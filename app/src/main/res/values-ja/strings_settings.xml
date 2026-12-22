@@ -892,6 +892,9 @@
     <string name="settings_estate_admin_confirm_kick_action">キック</string>
     <string name="settings_estate_admin_confirm_kick_message">%1$s をこのエステートから即座にキックしますか？</string>
     <string name="settings_estate_admin_confirm_kick_title">エステートからキックしますか？</string>
+    <string name="settings_estate_admin_confirm_object_return_estate_message">このエステートのすべてのリージョンで %1$s が所有する該当オブジェクトを返却しますか？</string>
+    <string name="settings_estate_admin_confirm_object_return_region_message">このリージョンで %1$s が所有する該当オブジェクトを返却しますか？</string>
+    <string name="settings_estate_admin_confirm_object_return_title">オブジェクトを返却しますか？</string>
     <string name="settings_estate_admin_confirm_tp_all_action">全員をホームへテレポート</string>
     <string name="settings_estate_admin_confirm_tp_all_message">現在このリージョンにいるすべての住人をホームの位置に戻しますか？</string>
     <string name="settings_estate_admin_confirm_tp_all_title">すべての住人をホームへテレポートしますか？</string>
@@ -899,6 +902,13 @@
     <string name="settings_estate_admin_debug_disable_collisions">衝突を無効化</string>
     <string name="settings_estate_admin_debug_disable_physics">物理演算を無効化</string>
     <string name="settings_estate_admin_debug_disable_scripts">スクリプトを無効化</string>
+    <string name="settings_estate_admin_debug_object_return_action">オブジェクトを返却</string>
+    <string name="settings_estate_admin_debug_object_return_all_regions">このエステートのすべてのリージョン</string>
+    <string name="settings_estate_admin_debug_object_return_choose">選択</string>
+    <string name="settings_estate_admin_debug_object_return_others_land_only">他人の土地上のみ</string>
+    <string name="settings_estate_admin_debug_object_return_resident_label">住人名または UUID</string>
+    <string name="settings_estate_admin_debug_object_return_scripted_only">スクリプト付きのみ</string>
+    <string name="settings_estate_admin_debug_object_return_title">オブジェクトの返却</string>
     <string name="settings_estate_admin_empty_list">このリストに項目はありません。</string>
     <string name="settings_estate_admin_estate_allow_voice">ボイスチャットを許可</string>
     <string name="settings_estate_admin_estate_apply">エステート設定を適用</string>

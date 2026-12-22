@@ -1839,6 +1839,8 @@
     <string name="world_estate_status_kicked">%1$s выгнан из владения.</string>
     <string name="world_estate_status_removed_from_list">%1$s удалён из списка владения.</string>
     <string name="world_estate_status_requested_info">Запрошены сведения о регионе и владении.</string>
+    <string name="world_estate_status_returned_objects_estate">Запрошен возврат объектов для %1$s по всему поместью.</string>
+    <string name="world_estate_status_returned_objects_region">Запрошен возврат объектов для %1$s.</string>
     <string name="world_estate_status_sent_home">%1$s отправлен домой.</string>
     <string name="world_estate_status_teleported_all_home">Все жители телепортированы домой.</string>
     <string name="world_estate_status_updated_list">Список владения обновлён для %1$s.</string>

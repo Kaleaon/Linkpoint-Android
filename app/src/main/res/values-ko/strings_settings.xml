@@ -892,6 +892,9 @@
     <string name="settings_estate_admin_confirm_kick_action">추방</string>
     <string name="settings_estate_admin_confirm_kick_message">%1$s님을 이 에스테이트에서 즉시 추방할까요?</string>
     <string name="settings_estate_admin_confirm_kick_title">에스테이트에서 추방할까요?</string>
+    <string name="settings_estate_admin_confirm_object_return_estate_message">이 에스테이트의 모든 지역에서 %1$s 소유 일치 오브젝트를 반환할까요?</string>
+    <string name="settings_estate_admin_confirm_object_return_region_message">이 지역에서 %1$s 소유 일치 오브젝트를 반환할까요?</string>
+    <string name="settings_estate_admin_confirm_object_return_title">오브젝트를 반환할까요?</string>
     <string name="settings_estate_admin_confirm_tp_all_action">모두 홈으로 텔레포트</string>
     <string name="settings_estate_admin_confirm_tp_all_message">현재 이 리전에 있는 모든 주민을 각자의 홈 위치로 돌려보낼까요?</string>
     <string name="settings_estate_admin_confirm_tp_all_title">모든 주민을 홈으로 텔레포트할까요?</string>
@@ -899,6 +902,13 @@
     <string name="settings_estate_admin_debug_disable_collisions">충돌 비활성화</string>
     <string name="settings_estate_admin_debug_disable_physics">물리 엔진 비활성화</string>
     <string name="settings_estate_admin_debug_disable_scripts">스크립트 비활성화</string>
+    <string name="settings_estate_admin_debug_object_return_action">오브젝트 반환</string>
+    <string name="settings_estate_admin_debug_object_return_all_regions">이 에스테이트의 모든 지역에서</string>
+    <string name="settings_estate_admin_debug_object_return_choose">선택</string>
+    <string name="settings_estate_admin_debug_object_return_others_land_only">다른 사람의 토지에 있는 경우만</string>
+    <string name="settings_estate_admin_debug_object_return_resident_label">주민 이름 또는 UUID</string>
+    <string name="settings_estate_admin_debug_object_return_scripted_only">스크립트가 있는 경우만</string>
+    <string name="settings_estate_admin_debug_object_return_title">오브젝트 반환</string>
     <string name="settings_estate_admin_empty_list">이 목록에 항목이 없습니다.</string>
     <string name="settings_estate_admin_estate_allow_voice">음성 채팅 허용</string>
     <string name="settings_estate_admin_estate_apply">에스테이트 설정 적용</string>

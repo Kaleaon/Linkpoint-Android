@@ -1665,6 +1665,8 @@
     <string name="world_estate_status_kicked">%1$sをエステートからキックしました。</string>
     <string name="world_estate_status_removed_from_list">エステートリストから%1$sを削除しました。</string>
     <string name="world_estate_status_requested_info">リージョンとエステートの情報を取得要求しました。</string>
+    <string name="world_estate_status_returned_objects_estate">%1$s のエステート全体のオブジェクト返却を要求しました。</string>
+    <string name="world_estate_status_returned_objects_region">%1$s のオブジェクト返却を要求しました。</string>
     <string name="world_estate_status_sent_home">%1$sをホームへ送還しました。</string>
     <string name="world_estate_status_teleported_all_home">すべての住人をホームへテレポートしました。</string>
     <string name="world_estate_status_updated_list">%1$sのエステートリストを更新しました。</string>

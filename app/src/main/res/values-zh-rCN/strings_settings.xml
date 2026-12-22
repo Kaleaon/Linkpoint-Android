@@ -892,6 +892,9 @@
     <string name="settings_estate_admin_confirm_kick_action">踢出</string>
     <string name="settings_estate_admin_confirm_kick_message">确定立即将 %1$s 踢出此庄园吗？</string>
     <string name="settings_estate_admin_confirm_kick_title">踢出庄园？</string>
+    <string name="settings_estate_admin_confirm_object_return_estate_message">要在此领地的所有区域退回 %1$s 拥有的匹配对象吗？</string>
+    <string name="settings_estate_admin_confirm_object_return_region_message">要在此区域退回 %1$s 拥有的匹配对象吗？</string>
+    <string name="settings_estate_admin_confirm_object_return_title">退回对象？</string>
     <string name="settings_estate_admin_confirm_tp_all_action">将所有人传送回家</string>
     <string name="settings_estate_admin_confirm_tp_all_message">确定将当前在此区域的所有居民送回各自的家吗？</string>
     <string name="settings_estate_admin_confirm_tp_all_title">将所有居民传送回家？</string>
@@ -899,6 +902,13 @@
     <string name="settings_estate_admin_debug_disable_collisions">禁用碰撞</string>
     <string name="settings_estate_admin_debug_disable_physics">禁用物理</string>
     <string name="settings_estate_admin_debug_disable_scripts">禁用脚本</string>
+    <string name="settings_estate_admin_debug_object_return_action">退回对象</string>
+    <string name="settings_estate_admin_debug_object_return_all_regions">在此领地的每个区域</string>
+    <string name="settings_estate_admin_debug_object_return_choose">选择</string>
+    <string name="settings_estate_admin_debug_object_return_others_land_only">仅在他人土地上</string>
+    <string name="settings_estate_admin_debug_object_return_resident_label">居民名称或 UUID</string>
+    <string name="settings_estate_admin_debug_object_return_scripted_only">仅限带脚本的对象</string>
+    <string name="settings_estate_admin_debug_object_return_title">退回对象</string>
     <string name="settings_estate_admin_empty_list">此列表中没有条目。</string>
     <string name="settings_estate_admin_estate_allow_voice">允许语音聊天</string>
     <string name="settings_estate_admin_estate_apply">应用庄园设置</string>

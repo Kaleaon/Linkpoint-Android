@@ -917,6 +917,9 @@
     <string name="settings_estate_admin_confirm_kick_action">Kick</string>
     <string name="settings_estate_admin_confirm_kick_message">Kick %1$s out of this estate immediately?</string>
     <string name="settings_estate_admin_confirm_kick_title">Kick from Estate?</string>
+    <string name="settings_estate_admin_confirm_object_return_estate_message">Return matching objects owned by %1$s in every region of this estate?</string>
+    <string name="settings_estate_admin_confirm_object_return_region_message">Return matching objects owned by %1$s in this region?</string>
+    <string name="settings_estate_admin_confirm_object_return_title">Return Objects?</string>
     <string name="settings_estate_admin_confirm_tp_all_action">Teleport All Home</string>
     <string name="settings_estate_admin_confirm_tp_all_message">Send every resident currently in this region back to their home location?</string>
     <string name="settings_estate_admin_confirm_tp_all_title">Teleport All Residents Home?</string>
@@ -924,6 +927,13 @@
     <string name="settings_estate_admin_debug_disable_collisions">Disable Collisions</string>
     <string name="settings_estate_admin_debug_disable_physics">Disable Physics</string>
     <string name="settings_estate_admin_debug_disable_scripts">Disable Scripts</string>
+    <string name="settings_estate_admin_debug_object_return_action">Return Objects</string>
+    <string name="settings_estate_admin_debug_object_return_all_regions">In every region of this estate</string>
+    <string name="settings_estate_admin_debug_object_return_choose">Choose</string>
+    <string name="settings_estate_admin_debug_object_return_others_land_only">On someone else\'s land only</string>
+    <string name="settings_estate_admin_debug_object_return_resident_label">Resident name or UUID</string>
+    <string name="settings_estate_admin_debug_object_return_scripted_only">With scripts only</string>
+    <string name="settings_estate_admin_debug_object_return_title">Object Return</string>
     <string name="settings_estate_admin_empty_list">No entries in this list.</string>
     <string name="settings_estate_admin_estate_allow_voice">Allow Voice Chat</string>
     <string name="settings_estate_admin_estate_apply">Apply Estate Settings</string>

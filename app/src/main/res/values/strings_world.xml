@@ -1724,6 +1724,8 @@
     <string name="world_estate_status_kicked">Kicked %1$s from estate.</string>
     <string name="world_estate_status_removed_from_list">Removed %1$s from estate list.</string>
     <string name="world_estate_status_requested_info">Requested region and estate info.</string>
+    <string name="world_estate_status_returned_objects_estate">Requested estate-wide object return for %1$s.</string>
+    <string name="world_estate_status_returned_objects_region">Requested object return for %1$s.</string>
     <string name="world_estate_status_sent_home">Sent %1$s home.</string>
     <string name="world_estate_status_teleported_all_home">Teleported all residents home.</string>
     <string name="world_estate_status_updated_list">Updated estate list for %1$s.</string>

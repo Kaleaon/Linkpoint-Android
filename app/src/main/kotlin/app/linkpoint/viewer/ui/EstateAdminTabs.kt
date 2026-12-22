@@ -83,7 +83,16 @@ enum class EstateAccessListKind(
 private enum class EstateResidentPickerMode {
     TELEPORT_HOME,
     KICK_FROM_ESTATE,
+    OBJECT_RETURN,
 }
+
+private data class EstateObjectReturnRequest(
+    val targetId: UUID,
+    val targetLabel: String,
+    val scriptedOnly: Boolean,
+    val othersLandOnly: Boolean,
+    val allEstateRegions: Boolean,
+)
 
 private data class EstateRegionDraftDefaults(
     val regionFlagsKey: Long?,
@@ -156,6 +165,12 @@ fun EstateAdminTabs(
     var confirmTpAllHome by remember { mutableStateOf(false) }
     var residentPickerMode by remember { mutableStateOf<EstateResidentPickerMode?>(null) }
     var pendingDebugApply by remember { mutableStateOf<Triple<Boolean, Boolean, Boolean>?>(null) }
+    var objectReturnInput by remember { mutableStateOf("") }
+    var selectedObjectReturnTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
+    var returnScriptedOnly by remember { mutableStateOf(false) }
+    var returnOthersLandOnly by remember { mutableStateOf(false) }
+    var returnAllEstateRegions by remember { mutableStateOf(false) }
+    var pendingObjectReturn by remember { mutableStateOf<EstateObjectReturnRequest?>(null) }
 
     // Trigger non-blocking name/group-name resolution whenever estate lists update.
     LaunchedEffect(estateAccess, isConnected) {
@@ -574,59 +589,35 @@ fun EstateAdminTabs(
             }
 
             EstateAdminTab.DEBUG -> {
-                Surface(
-                    color = cs.surfaceContainerLow,
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(14.dp),
-                    ) {
-                        EstateSwitchRow(
-                            label = stringResource(R.string.settings_estate_admin_debug_disable_scripts),
-                            checked = disableScripts,
-                            enabled = canEdit,
-                            testTag = "estate_debug_disable_scripts",
-                            onCheckedChange = { disableScripts = it },
-                        )
-                        EstateSwitchRow(
-                            label = stringResource(R.string.settings_estate_admin_debug_disable_collisions),
-                            checked = disableCollisions,
-                            enabled = canEdit,
-                            testTag = "estate_debug_disable_collisions",
-                            onCheckedChange = { disableCollisions = it },
-                        )
-                        EstateSwitchRow(
-                            label = stringResource(R.string.settings_estate_admin_debug_disable_physics),
-                            checked = disablePhysics,
-                            enabled = canEdit,
-                            testTag = "estate_debug_disable_physics",
-                            onCheckedChange = { disablePhysics = it },
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        ThemedButton(
-                            onClick = {
-                                if (disableScripts || disablePhysics) {
-                                    pendingDebugApply = Triple(disableScripts, disableCollisions, disablePhysics)
-                                } else if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                                        host.session.setRegionDebug(disableScripts, disableCollisions, disablePhysics)
-                                    }
-                                ) {
-                                    onStatus(context.getString(R.string.world_estate_status_applied_debug_switches))
-                                }
-                            },
-                            enabled = canEdit,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("estate_debug_apply_btn"),
-                        ) {
-                            Text(stringResource(R.string.settings_estate_admin_debug_apply))
-                        }
-                    }
-                }
+                EstateDebugTabContent(
+                    host = host,
+                    canEdit = canEdit,
+                    disconnectedMsg = disconnectedMsg,
+                    disableScripts = disableScripts,
+                    onDisableScriptsChange = { disableScripts = it },
+                    disableCollisions = disableCollisions,
+                    onDisableCollisionsChange = { disableCollisions = it },
+                    disablePhysics = disablePhysics,
+                    onDisablePhysicsChange = { disablePhysics = it },
+                    onPendingDebugApply = { pendingDebugApply = it },
+                    objectReturnInput = objectReturnInput,
+                    onObjectReturnInputChange = {
+                        objectReturnInput = it
+                        selectedObjectReturnTarget = null
+                    },
+                    selectedObjectReturnTarget = selectedObjectReturnTarget,
+                    nearbyAvatars = nearbyAvatars,
+                    knownNames = knownNames,
+                    returnScriptedOnly = returnScriptedOnly,
+                    onReturnScriptedOnlyChange = { returnScriptedOnly = it },
+                    returnOthersLandOnly = returnOthersLandOnly,
+                    onReturnOthersLandOnlyChange = { returnOthersLandOnly = it },
+                    returnAllEstateRegions = returnAllEstateRegions,
+                    onReturnAllEstateRegionsChange = { returnAllEstateRegions = it },
+                    onChooseObjectReturnResident = { residentPickerMode = EstateResidentPickerMode.OBJECT_RETURN },
+                    onRequestObjectReturn = { pendingObjectReturn = it },
+                    onStatus = onStatus,
+                )
             }
 
             EstateAdminTab.ESTATE -> {
@@ -777,12 +768,18 @@ fun EstateAdminTabs(
                                     EstateResidentPickerMode.KICK_FROM_ESTATE -> {
                                         pendingKickTarget = avatar.id to label
                                     }
+
+                                    EstateResidentPickerMode.OBJECT_RETURN -> {
+                                        selectedObjectReturnTarget = avatar.id to label
+                                        objectReturnInput = label
+                                    }
                                 }
                             },
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp),
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("estate_resident_picker_item_${avatar.id}"),
                         ) {
                             Text(label)
                         }
@@ -872,6 +869,276 @@ fun EstateAdminTabs(
             },
         )
     }
+
+    pendingObjectReturn?.let { req ->
+        EstateObjectReturnConfirmDialog(
+            req = req,
+            host = host,
+            disconnectedMsg = disconnectedMsg,
+            onDismiss = { pendingObjectReturn = null },
+            onStatus = onStatus,
+        )
+    }
+}
+
+@Composable
+private fun EstateDebugTabContent(
+    host: ViewerHost,
+    canEdit: Boolean,
+    disconnectedMsg: String,
+    disableScripts: Boolean,
+    onDisableScriptsChange: (Boolean) -> Unit,
+    disableCollisions: Boolean,
+    onDisableCollisionsChange: (Boolean) -> Unit,
+    disablePhysics: Boolean,
+    onDisablePhysicsChange: (Boolean) -> Unit,
+    onPendingDebugApply: (Triple<Boolean, Boolean, Boolean>) -> Unit,
+    objectReturnInput: String,
+    onObjectReturnInputChange: (String) -> Unit,
+    selectedObjectReturnTarget: Pair<UUID, String>?,
+    nearbyAvatars: List<app.linkpoint.core.model.NearbyAvatar>,
+    knownNames: Map<UUID, String>,
+    returnScriptedOnly: Boolean,
+    onReturnScriptedOnlyChange: (Boolean) -> Unit,
+    returnOthersLandOnly: Boolean,
+    onReturnOthersLandOnlyChange: (Boolean) -> Unit,
+    returnAllEstateRegions: Boolean,
+    onReturnAllEstateRegionsChange: (Boolean) -> Unit,
+    onChooseObjectReturnResident: () -> Unit,
+    onRequestObjectReturn: (EstateObjectReturnRequest) -> Unit,
+    onStatus: (String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+
+    Surface(
+        color = cs.surfaceContainerLow,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(14.dp),
+        ) {
+            EstateSwitchRow(
+                label = stringResource(R.string.settings_estate_admin_debug_disable_scripts),
+                checked = disableScripts,
+                enabled = canEdit,
+                testTag = "estate_debug_disable_scripts",
+                onCheckedChange = onDisableScriptsChange,
+            )
+            EstateSwitchRow(
+                label = stringResource(R.string.settings_estate_admin_debug_disable_collisions),
+                checked = disableCollisions,
+                enabled = canEdit,
+                testTag = "estate_debug_disable_collisions",
+                onCheckedChange = onDisableCollisionsChange,
+            )
+            EstateSwitchRow(
+                label = stringResource(R.string.settings_estate_admin_debug_disable_physics),
+                checked = disablePhysics,
+                enabled = canEdit,
+                testTag = "estate_debug_disable_physics",
+                onCheckedChange = onDisablePhysicsChange,
+            )
+            Spacer(Modifier.height(4.dp))
+            ThemedButton(
+                onClick = {
+                    if (disableScripts || disablePhysics) {
+                        onPendingDebugApply(Triple(disableScripts, disableCollisions, disablePhysics))
+                    } else if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                            host.session.setRegionDebug(disableScripts, disableCollisions, disablePhysics)
+                        }
+                    ) {
+                        onStatus(context.getString(R.string.world_estate_status_applied_debug_switches))
+                    }
+                },
+                enabled = canEdit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("estate_debug_apply_btn"),
+            ) {
+                Text(stringResource(R.string.settings_estate_admin_debug_apply))
+            }
+        }
+    }
+
+    val resolvedObjectReturnTarget = remember(
+        objectReturnInput,
+        selectedObjectReturnTarget,
+        nearbyAvatars,
+        knownNames,
+    ) {
+        val picked = selectedObjectReturnTarget
+        if (picked != null && picked.second == objectReturnInput) {
+            picked
+        } else {
+            val trimmed = objectReturnInput.trim()
+            if (trimmed.isEmpty()) {
+                null
+            } else {
+                parseUuidOrNull(trimmed)?.let { id ->
+                    id to (knownNames[id] ?: host.session.knownName(id) ?: id.toString())
+                } ?: run {
+                    val lower = trimmed.lowercase(Locale.getDefault())
+                    nearbyAvatars.firstOrNull { it.name?.lowercase(Locale.getDefault()) == lower }
+                        ?.let { it.id to (it.name ?: it.id.toString()) }
+                        ?: knownNames.entries.firstOrNull { it.value.lowercase(Locale.getDefault()) == lower }
+                            ?.let { it.key to it.value }
+                }
+            }
+        }
+    }
+
+    Surface(
+        color = cs.surfaceContainerLow,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("estate_debug_object_return_card"),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(14.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_estate_admin_debug_object_return_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = cs.onSurface,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                ThemedTextField(
+                    value = objectReturnInput,
+                    onValueChange = onObjectReturnInputChange,
+                    label = {
+                        Text(stringResource(R.string.settings_estate_admin_debug_object_return_resident_label))
+                    },
+                    singleLine = true,
+                    enabled = canEdit,
+                    modifier = Modifier
+                        .weight(1f)
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("estate_debug_object_return_input"),
+                )
+                ThemedButton(
+                    onClick = onChooseObjectReturnResident,
+                    enabled = canEdit,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("estate_debug_object_return_choose_btn"),
+                ) {
+                    Text(stringResource(R.string.settings_estate_admin_debug_object_return_choose))
+                }
+            }
+            EstateSwitchRow(
+                label = stringResource(R.string.settings_estate_admin_debug_object_return_scripted_only),
+                checked = returnScriptedOnly,
+                enabled = canEdit,
+                testTag = "estate_debug_object_return_scripted_only",
+                onCheckedChange = onReturnScriptedOnlyChange,
+            )
+            EstateSwitchRow(
+                label = stringResource(R.string.settings_estate_admin_debug_object_return_others_land_only),
+                checked = returnOthersLandOnly,
+                enabled = canEdit,
+                testTag = "estate_debug_object_return_others_land_only",
+                onCheckedChange = onReturnOthersLandOnlyChange,
+            )
+            EstateSwitchRow(
+                label = stringResource(R.string.settings_estate_admin_debug_object_return_all_regions),
+                checked = returnAllEstateRegions,
+                enabled = canEdit,
+                testTag = "estate_debug_object_return_all_regions",
+                onCheckedChange = onReturnAllEstateRegionsChange,
+            )
+            Spacer(Modifier.height(4.dp))
+            val returnEnabled = canEdit && resolvedObjectReturnTarget != null
+            ThemedButton(
+                onClick = {
+                    val target = resolvedObjectReturnTarget ?: return@ThemedButton
+                    onRequestObjectReturn(
+                        EstateObjectReturnRequest(
+                            targetId = target.first,
+                            targetLabel = target.second,
+                            scriptedOnly = returnScriptedOnly,
+                            othersLandOnly = returnOthersLandOnly,
+                            allEstateRegions = returnAllEstateRegions,
+                        ),
+                    )
+                },
+                enabled = returnEnabled,
+                variant = ThemedButtonVariant.OUTLINED,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                border = BorderStroke(
+                    1.dp,
+                    if (returnEnabled) cs.error else cs.outlineVariant.copy(alpha = 0.5f),
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("estate_debug_object_return_btn"),
+            ) {
+                Text(stringResource(R.string.settings_estate_admin_debug_object_return_action))
+            }
+        }
+    }
+}
+
+@Composable
+private fun EstateObjectReturnConfirmDialog(
+    req: EstateObjectReturnRequest,
+    host: ViewerHost,
+    disconnectedMsg: String,
+    onDismiss: () -> Unit,
+    onStatus: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    ConfirmDestructiveDialog(
+        title = stringResource(R.string.settings_estate_admin_confirm_object_return_title),
+        message = stringResource(
+            if (req.allEstateRegions) {
+                R.string.settings_estate_admin_confirm_object_return_estate_message
+            } else {
+                R.string.settings_estate_admin_confirm_object_return_region_message
+            },
+            req.targetLabel,
+        ),
+        confirmLabel = stringResource(R.string.settings_estate_admin_debug_object_return_action),
+        confirmTestTag = "estate_debug_object_return_confirm_btn",
+        dismissTestTag = "estate_debug_object_return_dismiss_btn",
+        onDismiss = onDismiss,
+        onConfirm = {
+            onDismiss()
+            if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                    host.session.returnEstateObjects(
+                        targetId = req.targetId,
+                        scriptedOnly = req.scriptedOnly,
+                        othersLandOnly = req.othersLandOnly,
+                        allEstateRegions = req.allEstateRegions,
+                    )
+                }
+            ) {
+                onStatus(
+                    context.getString(
+                        if (req.allEstateRegions) {
+                            R.string.world_estate_status_returned_objects_estate
+                        } else {
+                            R.string.world_estate_status_returned_objects_region
+                        },
+                        req.targetLabel,
+                    ),
+                )
+            }
+        },
+    )
 }
 
 @Composable

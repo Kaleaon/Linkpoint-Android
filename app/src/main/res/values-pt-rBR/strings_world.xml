@@ -1781,6 +1781,8 @@
     <string name="world_estate_status_kicked">%1$s expulso da propriedade.</string>
     <string name="world_estate_status_removed_from_list">%1$s removido da lista da propriedade.</string>
     <string name="world_estate_status_requested_info">Informações da região e propriedade solicitadas.</string>
+    <string name="world_estate_status_returned_objects_estate">Solicitada devolução de objetos em toda a propriedade para %1$s.</string>
+    <string name="world_estate_status_returned_objects_region">Solicitada devolução de objetos para %1$s.</string>
     <string name="world_estate_status_sent_home">%1$s enviado para casa.</string>
     <string name="world_estate_status_teleported_all_home">Todos os residentes foram teleportados para casa.</string>
     <string name="world_estate_status_updated_list">Lista da propriedade atualizada para %1$s.</string>

@@ -1665,6 +1665,8 @@
     <string name="world_estate_status_kicked">%1$s을(를) 에스테이트에서 추방함.</string>
     <string name="world_estate_status_removed_from_list">에스테이트 목록에서 %1$s 제거됨.</string>
     <string name="world_estate_status_requested_info">지역 및 에스테이트 정보 요청됨.</string>
+    <string name="world_estate_status_returned_objects_estate">%1$s의 에스테이트 전체 오브젝트 반환을 요청했습니다.</string>
+    <string name="world_estate_status_returned_objects_region">%1$s의 오브젝트 반환을 요청했습니다.</string>
     <string name="world_estate_status_sent_home">%1$s을(를) 홈으로 보냈습니다.</string>
     <string name="world_estate_status_teleported_all_home">모든 주민을 홈으로 텔레포트함.</string>
     <string name="world_estate_status_updated_list">%1$s의 에스테이트 목록 업데이트됨.</string>

@@ -31400,6 +31400,40 @@ class ViewerSession(
         )
     }
 
+    /**
+     * Return objects owned by [targetId] in the current region (`SimWideDeletes`, Low 129) or
+     * across every region in this estate (`EstateOwnerMessage("estateobjectreturn", ...)`).
+     * Always sets [SimWideDeletesFlags.ALWAYS_RETURN_OBJECTS] and optionally combines
+     * [SimWideDeletesFlags.SCRIPTED_ONLY] and [SimWideDeletesFlags.OTHERS_LAND_ONLY].
+     */
+    fun returnEstateObjects(
+        targetId: UUID,
+        scriptedOnly: Boolean = false,
+        othersLandOnly: Boolean = false,
+        allEstateRegions: Boolean = false,
+    ) {
+        requireConnected()
+        var flags = SimWideDeletesFlags.ALWAYS_RETURN_OBJECTS
+        if (scriptedOnly) flags = flags or SimWideDeletesFlags.SCRIPTED_ONLY
+        if (othersLandOnly) flags = flags or SimWideDeletesFlags.OTHERS_LAND_ONLY
+        if (allEstateRegions) {
+            sendEstateOwnerMessage(
+                method = "estateobjectreturn",
+                params = listOf(flags.toUInt().toString(), targetId.toString()),
+            )
+        } else {
+            circuit!!.send(
+                Messages.simWideDeletes(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    targetId = targetId,
+                    flags = flags,
+                ),
+            )
+            system("Requested object return for $targetId")
+        }
+    }
+
     /** Kick a resident from the estate via `kickuser`. */
     fun kickEstateUser(targetId: UUID) {
         sendEstateOwnerMessage("kickuser", listOf(targetId.toString()))

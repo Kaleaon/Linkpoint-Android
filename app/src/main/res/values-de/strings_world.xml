@@ -1723,6 +1723,8 @@
     <string name="world_estate_status_kicked">%1$s vom Estate geworfen.</string>
     <string name="world_estate_status_removed_from_list">%1$s aus der Estate-Liste entfernt.</string>
     <string name="world_estate_status_requested_info">Regions- und Estate-Infos angefordert.</string>
+    <string name="world_estate_status_returned_objects_estate">Estate-weite Objektrückgabe für %1$s angefordert.</string>
+    <string name="world_estate_status_returned_objects_region">Objektrückgabe für %1$s angefordert.</string>
     <string name="world_estate_status_sent_home">%1$s nach Hause geschickt.</string>
     <string name="world_estate_status_teleported_all_home">Alle Bewohner nach Hause teleportiert.</string>
     <string name="world_estate_status_updated_list">Estate-Liste für %1$s aktualisiert.</string>

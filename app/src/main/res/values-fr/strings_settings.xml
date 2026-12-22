@@ -936,6 +936,9 @@
     <string name="settings_estate_admin_confirm_kick_action">Expulser</string>
     <string name="settings_estate_admin_confirm_kick_message">Expulser immédiatement %1$s de ce domaine ?</string>
     <string name="settings_estate_admin_confirm_kick_title">Expulser du domaine ?</string>
+    <string name="settings_estate_admin_confirm_object_return_estate_message">Renvoyer les objets correspondants appartenant à %1$s dans chaque région de ce domaine ?</string>
+    <string name="settings_estate_admin_confirm_object_return_region_message">Renvoyer les objets correspondants appartenant à %1$s dans cette région ?</string>
+    <string name="settings_estate_admin_confirm_object_return_title">Renvoyer les objets ?</string>
     <string name="settings_estate_admin_confirm_tp_all_action">Téléporter tout le monde chez soi</string>
     <string name="settings_estate_admin_confirm_tp_all_message">Renvoyer chaque résident actuellement dans cette région vers son lieu de domicile ?</string>
     <string name="settings_estate_admin_confirm_tp_all_title">Téléporter tous les résidents chez eux ?</string>
@@ -943,6 +946,13 @@
     <string name="settings_estate_admin_debug_disable_collisions">Désactiver les collisions</string>
     <string name="settings_estate_admin_debug_disable_physics">Désactiver la physique</string>
     <string name="settings_estate_admin_debug_disable_scripts">Désactiver les scripts</string>
+    <string name="settings_estate_admin_debug_object_return_action">Renvoyer les objets</string>
+    <string name="settings_estate_admin_debug_object_return_all_regions">Dans chaque région de ce domaine</string>
+    <string name="settings_estate_admin_debug_object_return_choose">Choisir</string>
+    <string name="settings_estate_admin_debug_object_return_others_land_only">Uniquement sur le terrain d\'un autre</string>
+    <string name="settings_estate_admin_debug_object_return_resident_label">Nom du résident ou UUID</string>
+    <string name="settings_estate_admin_debug_object_return_scripted_only">Avec scripts uniquement</string>
+    <string name="settings_estate_admin_debug_object_return_title">Renvoi d\'objets</string>
     <string name="settings_estate_admin_empty_list">Aucune entrée dans cette liste.</string>
     <string name="settings_estate_admin_estate_allow_voice">Autoriser le chat vocal</string>
     <string name="settings_estate_admin_estate_apply">Appliquer les paramètres du domaine</string>

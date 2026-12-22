@@ -936,6 +936,9 @@
     <string name="settings_estate_admin_confirm_kick_action">Expulsar</string>
     <string name="settings_estate_admin_confirm_kick_message">¿Expulsar a %1$s de esta finca inmediatamente?</string>
     <string name="settings_estate_admin_confirm_kick_title">¿Expulsar de la finca?</string>
+    <string name="settings_estate_admin_confirm_object_return_estate_message">¿Devolver los objetos coincidentes propiedad de %1$s en todas las regiones de este estado?</string>
+    <string name="settings_estate_admin_confirm_object_return_region_message">¿Devolver los objetos coincidentes propiedad de %1$s en esta región?</string>
+    <string name="settings_estate_admin_confirm_object_return_title">¿Devolver objetos?</string>
     <string name="settings_estate_admin_confirm_tp_all_action">Teletransportar a todos a casa</string>
     <string name="settings_estate_admin_confirm_tp_all_message">¿Enviar a cada residente actualmente en esta región de vuelta a su ubicación de inicio?</string>
     <string name="settings_estate_admin_confirm_tp_all_title">¿Teletransportar a todos los residentes a casa?</string>
@@ -943,6 +946,13 @@
     <string name="settings_estate_admin_debug_disable_collisions">Desactivar colisiones</string>
     <string name="settings_estate_admin_debug_disable_physics">Desactivar física</string>
     <string name="settings_estate_admin_debug_disable_scripts">Desactivar scripts</string>
+    <string name="settings_estate_admin_debug_object_return_action">Devolver objetos</string>
+    <string name="settings_estate_admin_debug_object_return_all_regions">En todas las regiones de este estado</string>
+    <string name="settings_estate_admin_debug_object_return_choose">Elegir</string>
+    <string name="settings_estate_admin_debug_object_return_others_land_only">Solo en terrenos de otra persona</string>
+    <string name="settings_estate_admin_debug_object_return_resident_label">Nombre del residente o UUID</string>
+    <string name="settings_estate_admin_debug_object_return_scripted_only">Solo con scripts</string>
+    <string name="settings_estate_admin_debug_object_return_title">Devolución de objetos</string>
     <string name="settings_estate_admin_empty_list">No hay entradas en esta lista.</string>
     <string name="settings_estate_admin_estate_allow_voice">Permitir chat de voz</string>
     <string name="settings_estate_admin_estate_apply">Aplicar ajustes de la finca</string>

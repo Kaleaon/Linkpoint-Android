@@ -1665,6 +1665,8 @@
     <string name="world_estate_status_kicked">已将 %1$s 踢出领地。</string>
     <string name="world_estate_status_removed_from_list">已从领地列表中移除 %1$s。</string>
     <string name="world_estate_status_requested_info">已请求区域和领地信息。</string>
+    <string name="world_estate_status_returned_objects_estate">已请求在全领地退回 %1$s 的对象。</string>
+    <string name="world_estate_status_returned_objects_region">已请求退回 %1$s 的对象。</string>
     <string name="world_estate_status_sent_home">已将 %1$s 送回主页。</string>
     <string name="world_estate_status_teleported_all_home">已将所有居民传送回主页。</string>
     <string name="world_estate_status_updated_list">已更新 %1$s 的领地列表。</string>

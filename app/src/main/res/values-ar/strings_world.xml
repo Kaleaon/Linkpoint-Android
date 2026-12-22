@@ -1955,6 +1955,8 @@
     <string name="world_estate_status_kicked">تم طرد %1$s من العقار.</string>
     <string name="world_estate_status_removed_from_list">تمت إزالة %1$s من قائمة العقار.</string>
     <string name="world_estate_status_requested_info">تم طلب معلومات المنطقة والعقار.</string>
+    <string name="world_estate_status_returned_objects_estate">تم طلب إرجاع عناصر %1$s على مستوى العقار.</string>
+    <string name="world_estate_status_returned_objects_region">تم طلب إرجاع عناصر %1$s.</string>
     <string name="world_estate_status_sent_home">تم إرسال %1$s إلى المنزل.</string>
     <string name="world_estate_status_teleported_all_home">تم نقل جميع المقيمين إلى منازلهم.</string>
     <string name="world_estate_status_updated_list">تم تحديث قائمة العقار لـ %1$s.</string>

@@ -1002,6 +1002,9 @@
     <string name="settings_estate_admin_confirm_kick_action">طرد</string>
     <string name="settings_estate_admin_confirm_kick_message">هل تريد طرد %1$s من هذا العقار فوراً؟</string>
     <string name="settings_estate_admin_confirm_kick_title">طرد من العقار؟</string>
+    <string name="settings_estate_admin_confirm_object_return_estate_message">إرجاع العناصر المطابقة المملوكة لـ %1$s في كل منطقة من هذا العقار؟</string>
+    <string name="settings_estate_admin_confirm_object_return_region_message">إرجاع العناصر المطابقة المملوكة لـ %1$s في هذه المنطقة؟</string>
+    <string name="settings_estate_admin_confirm_object_return_title">إرجاع العناصر؟</string>
     <string name="settings_estate_admin_confirm_tp_all_action">إعادة الجميع إلى المنزل</string>
     <string name="settings_estate_admin_confirm_tp_all_message">هل تريد إعادة كل مقيم متواجد حالياً في هذه المنطقة إلى موقع منزله؟</string>
     <string name="settings_estate_admin_confirm_tp_all_title">إعادة جميع المقيمين إلى المنزل؟</string>
@@ -1009,6 +1012,13 @@
     <string name="settings_estate_admin_debug_disable_collisions">تعطيل التصادمات</string>
     <string name="settings_estate_admin_debug_disable_physics">تعطيل الفيزياء</string>
     <string name="settings_estate_admin_debug_disable_scripts">تعطيل البرامج النصية</string>
+    <string name="settings_estate_admin_debug_object_return_action">إرجاع العناصر</string>
+    <string name="settings_estate_admin_debug_object_return_all_regions">في كل منطقة من هذا العقار</string>
+    <string name="settings_estate_admin_debug_object_return_choose">اختيار</string>
+    <string name="settings_estate_admin_debug_object_return_others_land_only">على أرض شخص آخر فقط</string>
+    <string name="settings_estate_admin_debug_object_return_resident_label">اسم المقيم أو UUID</string>
+    <string name="settings_estate_admin_debug_object_return_scripted_only">مع نصوص برمجية فقط</string>
+    <string name="settings_estate_admin_debug_object_return_title">إرجاع العناصر</string>
     <string name="settings_estate_admin_empty_list">لا توجد إدخالات في هذه القائمة.</string>
     <string name="settings_estate_admin_estate_allow_voice">السماح بالدردشة الصوتية</string>
     <string name="settings_estate_admin_estate_apply">تطبيق إعدادات العقار</string>

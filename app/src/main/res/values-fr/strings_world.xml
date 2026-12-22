@@ -1781,6 +1781,8 @@
     <string name="world_estate_status_kicked">%1$s expulsé du domaine.</string>
     <string name="world_estate_status_removed_from_list">%1$s retiré de la liste du domaine.</string>
     <string name="world_estate_status_requested_info">Informations de région et domaine demandées.</string>
+    <string name="world_estate_status_returned_objects_estate">Renvoi d\'objets demandé pour %1$s sur tout le domaine.</string>
+    <string name="world_estate_status_returned_objects_region">Renvoi d\'objets demandé pour %1$s.</string>
     <string name="world_estate_status_sent_home">%1$s renvoyé chez lui.</string>
     <string name="world_estate_status_teleported_all_home">Tous les résidents ont été téléportés chez eux.</string>
     <string name="world_estate_status_updated_list">Liste du domaine mise à jour pour %1$s.</string>

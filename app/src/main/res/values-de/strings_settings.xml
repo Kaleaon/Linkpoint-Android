@@ -914,6 +914,9 @@
     <string name="settings_estate_admin_confirm_kick_action">Ausweisen</string>
     <string name="settings_estate_admin_confirm_kick_message">%1$s sofort aus diesem Estate ausweisen?</string>
     <string name="settings_estate_admin_confirm_kick_title">Aus dem Estate ausweisen?</string>
+    <string name="settings_estate_admin_confirm_object_return_estate_message">Passende Objekte von %1$s in jeder Region dieses Estates zurückgeben?</string>
+    <string name="settings_estate_admin_confirm_object_return_region_message">Passende Objekte von %1$s in dieser Region zurückgeben?</string>
+    <string name="settings_estate_admin_confirm_object_return_title">Objekte zurückgeben?</string>
     <string name="settings_estate_admin_confirm_tp_all_action">Alle nach Hause teleportieren</string>
     <string name="settings_estate_admin_confirm_tp_all_message">Alle derzeit in dieser Region anwesenden Bewohner zurück zu ihrem Zuhause senden?</string>
     <string name="settings_estate_admin_confirm_tp_all_title">Alle Bewohner nach Hause teleportieren?</string>
@@ -921,6 +924,13 @@
     <string name="settings_estate_admin_debug_disable_collisions">Kollisionen deaktivieren</string>
     <string name="settings_estate_admin_debug_disable_physics">Physik deaktivieren</string>
     <string name="settings_estate_admin_debug_disable_scripts">Skripte deaktivieren</string>
+    <string name="settings_estate_admin_debug_object_return_action">Objekte zurückgeben</string>
+    <string name="settings_estate_admin_debug_object_return_all_regions">In jeder Region dieses Estates</string>
+    <string name="settings_estate_admin_debug_object_return_choose">Auswählen</string>
+    <string name="settings_estate_admin_debug_object_return_others_land_only">Nur auf fremdem Land</string>
+    <string name="settings_estate_admin_debug_object_return_resident_label">Einwohnername oder UUID</string>
+    <string name="settings_estate_admin_debug_object_return_scripted_only">Nur mit Skripten</string>
+    <string name="settings_estate_admin_debug_object_return_title">Objektrückgabe</string>
     <string name="settings_estate_admin_empty_list">Keine Einträge in dieser Liste.</string>
     <string name="settings_estate_admin_estate_allow_voice">Sprachchat erlauben</string>
     <string name="settings_estate_admin_estate_apply">Estate-Einstellungen anwenden</string>
