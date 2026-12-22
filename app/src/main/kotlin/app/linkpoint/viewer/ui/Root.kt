@@ -1291,9 +1291,14 @@ private fun BoxScope.RootModalAndStatusOverlays(
         host = host,
         modifier = Modifier.align(Alignment.TopCenter),
     )
+    val posture = LocalWindowPosture.current
     SystemDialogSheetHost(
         host = host,
-        modifier = Modifier.align(Alignment.BottomCenter),
+        modifier = if (posture.isBook || posture.isTabletop) {
+            Modifier.fillMaxSize()
+        } else {
+            Modifier.align(Alignment.BottomCenter)
+        },
         isZen = isZen,
         renderPaymentModal = { target ->
             LindenPaymentModal(
