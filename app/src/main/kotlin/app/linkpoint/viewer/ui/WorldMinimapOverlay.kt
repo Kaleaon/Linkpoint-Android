@@ -117,16 +117,12 @@ import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.MapTileLoader
-import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
-import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.MapCartographicPalette
-import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
@@ -2394,24 +2390,6 @@ private fun DrawScope.drawPipAltitudeCaret(
     }
 }
 
-internal data class MinimapResidentCalloutChrome(
-    val containerColor: Color,
-    val border: BorderStroke,
-)
-
-internal fun resolveMinimapResidentCalloutChrome(
-    layout: LayoutPack,
-    look: ResolvedLook,
-    colorScheme: ColorScheme,
-): MinimapResidentCalloutChrome = MinimapResidentCalloutChrome(
-    containerColor = if (layout.look.card == CardStyle.CHAMFER) {
-        look.panelSurface
-    } else {
-        colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
-    },
-    border = look.panelBorder ?: look.borderStroke(color = colorScheme.outlineVariant.copy(alpha = 0.65f)),
-)
-
 @Composable
 private fun MinimapResidentCalloutPill(
     pip: MiniMapAvatarPip,
@@ -2433,11 +2411,8 @@ private fun MinimapResidentCalloutPill(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
-    val calloutChrome = remember(layout, look, cs) {
-        resolveMinimapResidentCalloutChrome(layout = layout, look = look, colorScheme = cs)
-    }
+    val calloutChrome = rememberMinimapResidentCalloutChrome()
     var markPickerExpanded by remember(pip.id) { mutableStateOf(false) }
     val displayName = MinimapAccessibility.displayNameForPip(
         pip,
@@ -2479,9 +2454,7 @@ private fun MinimapResidentCalloutPill(
     val markLabel = stringResource(R.string.world_minimap_mark)
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("minimap_resident_callout"),
+        modifier = Modifier.fillMaxWidth().testTag("minimap_resident_callout"),
         shape = look.tileShape,
         color = calloutChrome.containerColor,
         border = calloutChrome.border,
