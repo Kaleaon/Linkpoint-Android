@@ -333,4 +333,59 @@ class MoreHubNavigationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_item_outfits").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("more_item_settings").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
     }
+
+    @Test
+    fun moreHubRendersMacAquaProfileCardAndQuickTilesWithWorkingClickTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.closePlacesDrawer()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.MAC_AQUA,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    MoreScreen(host = host)
+                    val drawerOpen by host.placesDrawerOpen.collectAsState()
+                    if (drawerOpen) {
+                        PlacesDrawer(
+                            host = host,
+                            onDismiss = host::closePlacesDrawer,
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("more_quick_tiles").assertIsDisplayed()
+
+        val quickTileTags = listOf(
+            "more_item_outfits",
+            "more_item_grid_search",
+            "more_item_places",
+            "more_item_settings",
+        )
+        quickTileTags.forEach { tag ->
+            val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        }
+
+        val _ = composeRule.onNodeWithTag("more_item_my_profile").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Expected tapping MAC_AQUA profile card to open PROFILE", "PROFILE", host.activeMoreSubscreen.value)
+        val _ = composeRule.onNodeWithTag("more_back_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("more_item_outfits").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Expected tapping MAC_AQUA outfits tile to open OUTFITS", "OUTFITS", host.activeMoreSubscreen.value)
+        val _ = composeRule.onNodeWithTag("more_back_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("more_item_places").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected tapping MAC_AQUA places tile to open PlacesDrawer", host.placesDrawerOpen.value)
+        assertEquals(PlacesTab.FAVORITES, host.placesDrawerTab.value)
+    }
 }

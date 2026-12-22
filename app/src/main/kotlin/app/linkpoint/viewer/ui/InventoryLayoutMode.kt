@@ -3,17 +3,10 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.inventoryLayoutModeOverride
 import app.linkpoint.viewer.layout.LpLayoutPackDescriptors
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
-import java.util.UUID
-
-internal val UuidListSaver = listSaver<List<UUID>, String>(
-    save = { list -> list.map(UUID::toString) },
-    restore = { saved -> saved.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() } },
-)
 
 enum class InventoryLayoutMode(val prefValue: String) {
     LIST("list"),
