@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -376,7 +377,10 @@ internal fun BrutalistShell(
                             )
                             Text(
                                 text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = state.layout.displayFontFamily,
+                                    letterSpacing = state.layout.headerLetterSpacing.sp,
+                                ),
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
                                 softWrap = true,
@@ -455,7 +459,10 @@ internal fun BrutalistShell(
                                     )
                                     Text(
                                         text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = state.layout.displayFontFamily,
+                                            letterSpacing = state.layout.headerLetterSpacing.sp,
+                                        ),
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         softWrap = !scrollableBar,

@@ -20,6 +20,9 @@ import kotlin.math.abs
  */
 object LocaleFormatters {
 
+    /** Returns the active JVM default [Locale] at call time for non-Context formatting helpers. */
+    fun defaultLocale(): Locale = Locale.getDefault()
+
     /** Format an [Int] with locale-appropriate grouping separators (e.g., `12,500` or `12.500`). */
     fun formatInteger(
         value: Int,
