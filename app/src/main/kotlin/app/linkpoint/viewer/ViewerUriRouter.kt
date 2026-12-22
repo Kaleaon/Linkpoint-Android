@@ -118,6 +118,8 @@ interface ViewerUriRouteTarget {
         triggerSource: TriggerSource = TriggerSource.Uri,
     ) = Unit
 
+    fun onImportHopTour(payload: PairingPayload.HopTour) = Unit
+
     fun onRecordBreadcrumb(
         category: String,
         message: String,
@@ -162,6 +164,15 @@ class ViewerUriRouter(
                     ?: sourceLabel?.trim()?.takeIf { it.isNotEmpty() }?.let { TriggerSource.Custom(it) }
                     ?: TriggerSource.Uri
                 target.onRunRoutineTrigger(pairing, resolvedSource)
+                return true
+            }
+
+            is PairingPayload.HopTour -> {
+                target.onRecordBreadcrumb(
+                    "itinerary",
+                    "Hop tour URI received: ${pairing.tour.name} (${pairing.tour.stops.size} stops)",
+                )
+                target.onImportHopTour(pairing)
                 return true
             }
 

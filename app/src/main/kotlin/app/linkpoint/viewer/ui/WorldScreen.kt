@@ -3784,6 +3784,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
             }
 
             // Slot 3 (Top-Center): Single-item priority banner queue (only highest-priority banner renders at a time; MCP approval stays visible in Zen mode)
+            val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
             val activeTopBanner = WorldHudBannerQueue.selectHighestPriority(
                 hudAdjustActive = !zenMode && rlvaCanShowHud && hudEditLayoutMode && displayedHud != null,
                 hud2dLayoutEditActive = !zenMode && hud2dEditLayoutMode,
@@ -3795,6 +3796,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                 autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
                 captureStatusVisible = !zenMode && !captureStatus.isNullOrBlank(),
                 worldFrozen = freezeFrameEnabled && !capturingPhoto && !capturing360 && !retakingSnapshotPreview,
+                hopItineraryActive = !zenMode && hopItineraryState.isHudVisible,
                 cameraDecoupled = !zenMode && isCameraDecoupled,
             )
             LaunchedEffect(activeTopBanner) {
@@ -4541,6 +4543,39 @@ private fun BoxScope.WorldTopCenterBannerSlot(
                     WorldFrozenBanner(
                         onResume = onResumeFreezeFrame,
                     )
+                }
+
+                TopCenterBannerKind.HOP_ITINERARY -> {
+                    val hopState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+                    hopState.activeItinerary?.let { activeTour ->
+                        HopItineraryHudPill(
+                            itinerary = activeTour,
+                            paused = hopState.activePaused,
+                            collapsed = hopState.hudCollapsed,
+                            onToggleCollapsed = host.hopItineraryController::toggleHudCollapsed,
+                            onNextStop = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                val _ = host.hopItineraryController.teleportToNextStop()
+                            },
+                            onSkipStop = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                val _ = host.hopItineraryController.skipCurrentStop()
+                            },
+                            onTogglePause = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                if (hopState.activePaused) {
+                                    host.hopItineraryController.resumeActiveItinerary()
+                                } else {
+                                    host.hopItineraryController.pauseActiveItinerary()
+                                }
+                            },
+                            onExit = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                host.hopItineraryController.exitActiveItinerary()
+                            },
+                            maxWidth = topBannerMaxWidth,
+                        )
+                    }
                 }
 
                 TopCenterBannerKind.CAMERA_RESET -> {
@@ -7148,8 +7183,8 @@ internal const val STEP_TURN_RAD = 0.28f
 private const val KEY_TAP_PULSE_MS = 160L
 private const val KEY_TAP_TURN_RAD = 0.08f
 private const val DPAD_HOLD_THRESHOLD_MS = 220L
-private const val CAMERA_ZOOM_STEP_METERS = 1.4f
-private const val CAMERA_PITCH_STEP_RADIANS = 0.14f
+internal const val CAMERA_ZOOM_STEP_METERS = 1.4f
+internal const val CAMERA_PITCH_STEP_RADIANS = 0.14f
 private const val HUD_SCALE_STEP = 0.15f
 private const val HUD_PAN_STEP = 0.12f
 private const val MAX_FOCUS_PILL_NAME_CHARS = 24
