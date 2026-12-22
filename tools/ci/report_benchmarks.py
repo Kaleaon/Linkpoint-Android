@@ -37,7 +37,8 @@ DEFAULT_P95_HARD_THRESHOLD_PCT = 150.0
 DEFAULT_MIN_DELTA_ABS = 0.05
 DEFAULT_MIN_DELTA_REL_CAP = 0.15
 MAX_UNCAPPED_NOISE_FLOOR_REL_CAP = 3.0
-DEFAULT_MIN_SAMPLES = 5
+DEFAULT_MIN_SAMPLES = 15
+DEFAULT_MAX_P95_TO_MEDIAN_RATIO = 4.0
 DEFAULT_MIN_DELTA_ABS_BY_UNIT: dict[str, float] = {
     "ms": 0.05,
     "us/pass": 2.0,
@@ -722,6 +723,18 @@ def validate_baseline_document(
                 f"Baseline file {source!r} defaults.minSamples has invalid value {default_min_samples!r} "
                 "(expected positive integer)"
             )
+    default_max_spread: float | None = None
+    if "maxP95ToMedianRatio" in defaults:
+        default_max_spread = _require_finite_number(
+            defaults["maxP95ToMedianRatio"],
+            f"Baseline file {source!r} defaults.maxP95ToMedianRatio",
+            non_negative=True,
+        )
+        if default_max_spread <= 1.0:
+            raise ValueError(
+                f"Baseline file {source!r} defaults.maxP95ToMedianRatio ({default_max_spread}) "
+                "must be > 1.0"
+            )
 
     benchmarks = data.get("benchmarks")
     if not isinstance(benchmarks, dict) or not benchmarks:
@@ -765,7 +778,7 @@ def validate_baseline_document(
             )
 
         entry_median = _require_finite_number(entry.get("median"), f"Baseline entry {key!r} median")
-        _require_finite_number(entry.get("p95"), f"Baseline entry {key!r} p95")
+        entry_p95 = _require_finite_number(entry.get("p95"), f"Baseline entry {key!r} p95")
 
         entry_soft = default_soft
         if "softThresholdPct" in entry:
@@ -860,6 +873,44 @@ def validate_baseline_document(
                 f"Baseline entry {key!r} has sampleCount ({sample_count}) "
                 f"< effective minSamples ({effective_min_samples})"
             )
+
+        allow_bimodal_spread = False
+        if "allowBimodalSpread" in entry:
+            raw_allow_bimodal = entry["allowBimodalSpread"]
+            if not isinstance(raw_allow_bimodal, bool):
+                raise ValueError(
+                    f"Baseline entry {key!r} allowBimodalSpread must be a boolean "
+                    f"(got {raw_allow_bimodal!r})"
+                )
+            allow_bimodal_spread = raw_allow_bimodal
+
+        effective_max_spread = default_max_spread
+        if "maxP95ToMedianRatio" in entry:
+            entry_max_spread = _require_finite_number(
+                entry["maxP95ToMedianRatio"],
+                f"Baseline entry {key!r} maxP95ToMedianRatio",
+                non_negative=True,
+            )
+            if entry_max_spread <= 1.0:
+                raise ValueError(
+                    f"Baseline entry {key!r} maxP95ToMedianRatio ({entry_max_spread}) must be > 1.0"
+                )
+            effective_max_spread = entry_max_spread
+
+        if (
+            effective_max_spread is not None
+            and not allow_bimodal_spread
+            and entry_median > 0.0
+            and entry_p95 > 0.0
+        ):
+            spread_ratio = entry_p95 / entry_median
+            if spread_ratio > effective_max_spread:
+                raise ValueError(
+                    f"Baseline entry {key!r} has bimodal/noisy p95-to-median spread ratio "
+                    f"({spread_ratio:.2f}x = {entry_p95:.6g} / {entry_median:.6g}) "
+                    f"> maxP95ToMedianRatio ({effective_max_spread:.2f}x); "
+                    f"split mixed paths, improve warmup/sampling, or set 'allowBimodalSpread': true."
+                )
 
     return data
 
@@ -1029,6 +1080,7 @@ def compare_against_baseline(
     min_delta_abs: float | None = None,
     min_delta_rel_cap: float | None = None,
     min_samples: int | None = None,
+    max_p95_to_median_ratio: float | None = None,
     in_ci: bool | None = None,
     tier: str | None = None,
     suites: list[str] | set[str] | None = None,
@@ -1071,6 +1123,15 @@ def compare_against_baseline(
         int(min_samples)
         if min_samples is not None
         else int(defaults.get("minSamples", DEFAULT_MIN_SAMPLES))
+    )
+    default_max_spread = (
+        float(max_p95_to_median_ratio)
+        if max_p95_to_median_ratio is not None
+        else (
+            float(defaults["maxP95ToMedianRatio"])
+            if defaults.get("maxP95ToMedianRatio") is not None
+            else None
+        )
     )
     unit_floors = _merge_unit_floors(defaults.get("minDeltaAbsByUnit"))
     if min_delta_abs is not None:
@@ -1194,6 +1255,23 @@ def compare_against_baseline(
                     "message": (
                         f"Insufficient sample count in {key}: sampleCount={rec['sampleCount']} "
                         f"< minSamples={default_min_samples} (median and p95 are unreliable)."
+                    ),
+                })
+            if (
+                default_max_spread is not None
+                and rec["median"] > 0.0
+                and rec["p95"] > 0.0
+                and (rec["p95"] / rec["median"]) > default_max_spread
+            ):
+                spread_ratio = rec["p95"] / rec["median"]
+                new_status = _merge_status(new_status, STATUS_WARN)
+                warnings.append({
+                    "key": key,
+                    "kind": "bimodal_spread",
+                    "message": (
+                        f"Bimodal/noisy spread in {key}: p95/median={spread_ratio:.2f}x "
+                        f"(p95={rec['p95']:.4f}, median={rec['median']:.4f} {rec['unit']}) "
+                        f"> maxP95ToMedianRatio={default_max_spread:.2f}x."
                     ),
                 })
             rows.append({
@@ -1331,6 +1409,31 @@ def compare_against_baseline(
                 ),
             })
 
+        metric_allow_bimodal = bool(base.get("allowBimodalSpread", False))
+        metric_max_spread = (
+            float(base["maxP95ToMedianRatio"])
+            if base.get("maxP95ToMedianRatio") is not None
+            else default_max_spread
+        )
+        if (
+            metric_max_spread is not None
+            and not metric_allow_bimodal
+            and actual_median > 0.0
+            and actual_p95 > 0.0
+            and (actual_p95 / actual_median) > metric_max_spread
+        ):
+            spread_ratio = actual_p95 / actual_median
+            status = _merge_status(status, STATUS_WARN)
+            warnings.append({
+                "key": key,
+                "kind": "bimodal_spread",
+                "message": (
+                    f"Bimodal/noisy spread in {key}: p95/median={spread_ratio:.2f}x "
+                    f"(p95={actual_p95:.4f}, median={actual_median:.4f} {rec['unit']}) "
+                    f"> maxP95ToMedianRatio={metric_max_spread:.2f}x."
+                ),
+            })
+
         row: dict[str, Any] = {
             "key": key,
             "suite": rec["suite"],
@@ -1425,6 +1528,11 @@ def compare_against_baseline(
             "minDeltaRelCap": default_min_rel_cap,
             "minDeltaAbsByUnit": unit_floors,
             "minSamples": default_min_samples,
+            **(
+                {"maxP95ToMedianRatio": default_max_spread}
+                if default_max_spread is not None
+                else {}
+            ),
         },
     }
 
@@ -1638,6 +1746,7 @@ def build_baseline_document(
     min_delta_abs: float | None = None,
     min_delta_rel_cap: float | None = None,
     min_samples: int | None = None,
+    max_p95_to_median_ratio: float | None = None,
 ) -> dict[str, Any]:
     existing_defaults = existing_baseline.get("defaults", {}) if isinstance(existing_baseline, dict) else {}
     existing_benchmarks = existing_baseline.get("benchmarks", {}) if isinstance(existing_baseline, dict) else {}
@@ -1680,6 +1789,17 @@ def build_baseline_document(
             else existing_defaults.get("minSamples", DEFAULT_MIN_SAMPLES)
         ),
     }
+    resolved_max_spread = (
+        float(max_p95_to_median_ratio)
+        if max_p95_to_median_ratio is not None
+        else (
+            float(existing_defaults["maxP95ToMedianRatio"])
+            if existing_defaults.get("maxP95ToMedianRatio") is not None
+            else None
+        )
+    )
+    if resolved_max_spread is not None:
+        defaults["maxP95ToMedianRatio"] = resolved_max_spread
 
     commit_meta = {"sha": "local", "ref": "local", "timestampUtc": ""}
     for key in sorted(records.keys()):
@@ -1712,6 +1832,8 @@ def build_baseline_document(
                 "p95SoftThresholdPct",
                 "p95HardThresholdPct",
                 "minSamples",
+                "maxP95ToMedianRatio",
+                "allowBimodalSpread",
                 "tier",
                 "allowUncappedNoiseFloor",
             ):
@@ -1820,10 +1942,15 @@ def render_markdown(
         overall = "PASSED"
 
     lines.append(f"**Status:** `{overall}`")
+    spread_clause = (
+        f", max p95/median spread `{defaults['maxP95ToMedianRatio']:.2f}x`"
+        if defaults.get("maxP95ToMedianRatio") is not None
+        else ""
+    )
     lines.append(
         f"**Thresholds:** median soft `+{defaults['softThresholdPct']:.0f}%` / hard `+{defaults['hardThresholdPct']:.0f}%`, "
         f"p95 soft `+{defaults['p95SoftThresholdPct']:.0f}%` / hard `+{defaults['p95HardThresholdPct']:.0f}%`, "
-        f"min samples `{defaults['minSamples']}`, "
+        f"min samples `{defaults['minSamples']}`{spread_clause}, "
         f"noise floor `unit-aware (cap {defaults['minDeltaRelCap'] * 100:.0f}% of baseline)`"
     )
     if baseline_path:
@@ -2022,6 +2149,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Override minimum required sampleCount per benchmark metric.",
     )
     ap.add_argument(
+        "--max-p95-to-median-ratio",
+        type=float,
+        default=None,
+        help="Override maximum allowed p95-to-median spread ratio per benchmark metric.",
+    )
+    ap.add_argument(
         "--write-baseline",
         default="",
         help="Write a refreshed baseline JSON document from the discovered reports to this path.",
@@ -2129,6 +2262,7 @@ def main(argv: list[str] | None = None) -> int:
         min_delta_abs=args.min_delta_abs,
         min_delta_rel_cap=args.min_delta_rel_cap,
         min_samples=args.min_samples,
+        max_p95_to_median_ratio=args.max_p95_to_median_ratio,
         tier=args.tier,
         suites=args.suites,
         require_gpu_backed=args.require_gpu_backed,
@@ -2175,6 +2309,7 @@ def main(argv: list[str] | None = None) -> int:
             min_delta_abs=args.min_delta_abs,
             min_delta_rel_cap=args.min_delta_rel_cap,
             min_samples=args.min_samples,
+            max_p95_to_median_ratio=args.max_p95_to_median_ratio,
         )
         out_parent = os.path.dirname(os.path.abspath(args.write_baseline))
         if out_parent:
