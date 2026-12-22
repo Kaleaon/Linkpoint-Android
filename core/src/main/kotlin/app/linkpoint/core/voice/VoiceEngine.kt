@@ -103,6 +103,13 @@ interface VoicePeerConnection {
     /** Trigger an ICE restart on the underlying peer connection (e.g. after a network handover). */
     fun restartIce() {}
 
+    /**
+     * Whether the underlying ICE transport is currently connected (`CONNECTED` or `COMPLETED`)
+     * and the peer connection has not been closed. Defaults to `false` for engines that do not
+     * track live ICE state.
+     */
+    fun isIceConnected(): Boolean = false
+
     fun close()
 }
 
