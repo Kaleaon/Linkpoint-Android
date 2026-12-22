@@ -46,7 +46,7 @@ class StackedWearablesUiContractTest {
 
     @Test
     fun inventoryActionBottomSheetExposesDistinctAddAndReplaceActions() {
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt")
+        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt") + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt")
         assertTrue(
             "InventoryActionBottomSheet must gate Add Layer on allowsMultipleLayers",
             src.contains("wt != null && wt.allowsMultipleLayers"),
