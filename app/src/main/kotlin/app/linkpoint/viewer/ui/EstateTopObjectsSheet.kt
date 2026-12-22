@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,6 +50,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -187,6 +187,7 @@ fun EstateTopObjectsSheet(
             }
         },
         modifier = Modifier.testTag("estate_top_objects_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         EstateTopObjectsContent(
             reportType = selectedType,
@@ -458,7 +459,7 @@ internal fun EstateTopObjectsContent(
                     verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 460.dp)
+                        .weight(1f, fill = false)
                         .testTag("estate_top_objects_list"),
                 ) {
                     items(

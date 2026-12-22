@@ -47,6 +47,7 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPack
@@ -116,7 +117,7 @@ internal fun modalChromeTokens(
     val isGloss = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS
     val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
     val baseSurfaceRef = when {
-        pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> colorScheme.background
+        resolved.chromeProfile == ChromeProfile.TERMINAL_CRT -> colorScheme.background
         pack.navChrome == NavChrome.LIQUID_GLASS || pack.navChrome == NavChrome.ORBITAL_HUD || isGloss -> colorScheme.surfaceContainerHigh
         else -> resolved.panelSurface.copy(alpha = 1f)
     }
@@ -158,14 +159,12 @@ internal fun modalChromeTokens(
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
 
-    val rawBorderColor = when (pack.look.card) {
-        CardStyle.CHAMFER, CardStyle.CAP, CardStyle.CRT -> accentColor
+    val rawBorderColor = when {
+        resolved.chromeProfile == ChromeProfile.TERMINAL_CRT ||
+            pack.look.card == CardStyle.CHAMFER ||
+            pack.look.card == CardStyle.CAP -> accentColor
 
-        CardStyle.BOX -> if (pack.uppercaseHeaders) accentColor else colorScheme.outlineVariant
-
-        CardStyle.FLAT, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED,
-        CardStyle.RULE, CardStyle.QUIET, CardStyle.TONAL,
-        -> colorScheme.outlineVariant
+        else -> colorScheme.outlineVariant
     }
     val borderColor = ColorContrast.ensureMinContrast(
         fg = rawBorderColor,
@@ -183,17 +182,16 @@ internal fun modalChromeTokens(
     val border: BorderStroke? = when {
         isFrosted && glassEnabled -> null
         pack.look.card == CardStyle.BEVEL -> resolved.panelBorder
+        pack.look.card == CardStyle.TONAL -> null
         else -> BorderStroke(borderWidth, borderColor)
     }
 
-    val rawDragHandleColor = when (pack.look.card) {
-        CardStyle.CAP, CardStyle.CHAMFER, CardStyle.CRT -> accentColor
+    val rawDragHandleColor = when {
+        resolved.chromeProfile == ChromeProfile.TERMINAL_CRT ||
+            pack.look.card == CardStyle.CAP ||
+            pack.look.card == CardStyle.CHAMFER -> accentColor
 
-        CardStyle.BOX -> if (pack.uppercaseHeaders) accentColor else colorScheme.outline
-
-        CardStyle.FLAT, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED,
-        CardStyle.RULE, CardStyle.QUIET, CardStyle.TONAL,
-        -> colorScheme.outline
+        else -> colorScheme.outline
     }
     val dragHandleColor = ColorContrast.ensureMinContrast(
         fg = rawDragHandleColor,
@@ -333,6 +331,9 @@ fun ThemedDialog(
     topAccentBarHeight: Dp? = null,
     topAccentBarTestTag: String? = null,
     leadingHeaderContent: (@Composable () -> Unit)? = null,
+    softKeyLeft: app.linkpoint.viewer.ui.SoftKeyAction? = null,
+    softKeyCenter: app.linkpoint.viewer.ui.SoftKeyAction? = null,
+    softKeyRight: app.linkpoint.viewer.ui.SoftKeyAction? = null,
     dismissButton: (@Composable RowScope.() -> Unit)? = null,
     confirmButton: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -374,6 +375,9 @@ fun ThemedDialog(
         headerFocusRequester = headerFocusRequester,
         restoreFocusRequester = restoreFocusRequester,
         focusKey = focusKey,
+        softKeyLeft = softKeyLeft,
+        softKeyCenter = softKeyCenter,
+        softKeyRight = softKeyRight,
         dismissButton = dismissButton,
         confirmButton = confirmButton,
         content = content,
@@ -416,6 +420,9 @@ internal fun ThemedDialog(
     headerFocusRequester: FocusRequester = remember { FocusRequester() },
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,
+    softKeyLeft: app.linkpoint.viewer.ui.SoftKeyAction? = null,
+    softKeyCenter: app.linkpoint.viewer.ui.SoftKeyAction? = null,
+    softKeyRight: app.linkpoint.viewer.ui.SoftKeyAction? = null,
     dismissButton: (@Composable RowScope.() -> Unit)? = null,
     confirmButton: (@Composable RowScope.() -> Unit)? = null,
     content: (@Composable ColumnScope.() -> Unit)? = null,
@@ -454,12 +461,27 @@ internal fun ThemedDialog(
     val resolvedShape = shape ?: tokens.dialogShape
     val resolvedSurfaceColor = if (containerColor != Color.Unspecified) containerColor else tokens.surfaceColor
     val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else tokens.contentColor
+    val softKeyRegistry = app.linkpoint.viewer.ui.LocalSoftKeyRegistry.current
+    val defaultDialogCloseLabel = stringResource(R.string.shell_soft_key_close)
+    val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
+        app.linkpoint.viewer.ui.SoftKeyAction(
+            label = defaultDialogCloseLabel,
+            onInvoke = handleDismiss,
+        )
+    } else {
+        null
+    }
 
     RegisterBackdropBlurOverlay()
     Dialog(
         onDismissRequest = handleDismiss,
         properties = properties,
     ) {
+        app.linkpoint.viewer.ui.RegisterSoftKeys(
+            left = softKeyLeft,
+            center = softKeyCenter,
+            right = resolvedSoftKeyRight,
+        )
         SyncDialogWindowSystemBars()
         ProvideModalTransitionAudioScope(transitionAudio) {
             NonModalPanelFocusEffect(
@@ -529,7 +551,9 @@ internal fun ThemedDialog(
                     )
                     .accessibleOverlayPane(paneTitleText)
                     .onPreviewKeyEvent { keyEvent ->
-                        if (
+                        if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                            true
+                        } else if (
                             shouldRouteOverlayEscapeToDismissHandler(
                                 keyEvent.key,
                                 keyEvent.type,

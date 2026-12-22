@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.LiveFacialOverride
 import app.linkpoint.core.scene.PickHit
@@ -64,6 +65,7 @@ open class FakeWorldRenderEngine(
     override var auroraSettings: AuroraRenderSettings = AuroraRenderSettings.DEFAULT
     override var weatherSettings: WeatherSettings = WeatherSettings.DEFAULT
     override var cinematicLook: CinematicLookSettings = CinematicLookSettings.DEFAULT
+    override var cinematicLookComparison: CinematicLookComparisonState = CinematicLookComparisonState.DEFAULT
     override var avatarPoseState: AvatarPoseState = AvatarPoseState.INACTIVE
     override var selfLiveFaceOverrides: LiveFacialOverride = LiveFacialOverride.EMPTY
     override var voiceLipSyncOverrides: Map<UUID, LiveFacialOverride> = emptyMap()
@@ -94,6 +96,7 @@ open class FakeWorldRenderEngine(
     override val visibleHudIds: List<Long> = emptyList()
     override val displayedHudId: Long? = null
     override var hudEditLayoutMode: Boolean = false
+    override var showHudsInMouselook: Boolean = false
     override val hudScaleFactor: Float = 1f
     override val hudOffsetX: Float = 0f
     override val hudOffsetY: Float = 0f

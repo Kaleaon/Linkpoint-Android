@@ -44,10 +44,13 @@ internal fun capabilityAssetUrl(capabilityUrl: String, queryParam: String, id: U
  * Zero-allocation primitive atomic counters for asset fetcher cache, HTTP, and decode telemetry.
  * Derived averages and immutable [AssetFetcherTelemetry] snapshots are computed only on demand.
  */
-internal class AssetTelemetryCounters {
+internal class AssetTelemetryCounters(
+    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
+) {
     private val ramHits = AtomicLong(0L)
     private val diskHits = AtomicLong(0L)
     private val misses = AtomicLong(0L)
+    private val coalescedJoins = AtomicLong(0L)
     private val httpErrors = AtomicLong(0L)
     private val activeHttpRequests = AtomicInteger(0)
     private val decodeCount = AtomicLong(0L)
@@ -58,6 +61,25 @@ internal class AssetTelemetryCounters {
     private val httpFetchTotalMicros = AtomicLong(0L)
     private val httpFetchMaxMicros = AtomicLong(0L)
     private val httpFetchLastMicros = AtomicLong(0L)
+
+    /** Fixed-size circular bucket ring buffer (zero per-request allocations) for sliding-window HTTP error rate. */
+    private val windowLock = Any()
+    private val bucketEpochSec = LongArray(HTTP_ERROR_WINDOW_BUCKETS) { Long.MIN_VALUE }
+    private val bucketHttpAttempts = LongArray(HTTP_ERROR_WINDOW_BUCKETS)
+    private val bucketHttpErrors = LongArray(HTTP_ERROR_WINDOW_BUCKETS)
+
+    val ramHitCount: Long get() = ramHits.get()
+    val diskHitCount: Long get() = diskHits.get()
+    val totalCacheHits: Long get() = ramHits.get() + diskHits.get()
+    val missCount: Long get() = misses.get()
+    val coalescedJoinCount: Long get() = coalescedJoins.get()
+
+    val overallCacheHitRate: Float?
+        get() {
+            val hits = ramHits.get() + diskHits.get()
+            val total = hits + misses.get()
+            return if (total > 0L) (hits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+        }
 
     fun recordRamHit() {
         val _ = ramHits.incrementAndGet()
@@ -71,8 +93,13 @@ internal class AssetTelemetryCounters {
         val _ = misses.incrementAndGet()
     }
 
-    fun recordHttpError() {
+    fun recordCoalescedJoin() {
+        val _ = coalescedJoins.incrementAndGet()
+    }
+
+    fun recordHttpError(nowMs: Long = clockMs()) {
         val _ = httpErrors.incrementAndGet()
+        recordWindowSample(nowMs, errors = 1L)
     }
 
     fun beginHttpRequest() {
@@ -94,7 +121,7 @@ internal class AssetTelemetryCounters {
         }
     }
 
-    fun recordHttpFetchNanos(elapsedNanos: Long) {
+    fun recordHttpFetchNanos(elapsedNanos: Long, nowMs: Long = clockMs()) {
         val micros = (elapsedNanos.coerceAtLeast(0L) / 1_000L)
         val _ = httpFetchCount.incrementAndGet()
         val _ = httpFetchTotalMicros.addAndGet(micros)
@@ -103,18 +130,81 @@ internal class AssetTelemetryCounters {
         while (micros > prev && !httpFetchMaxMicros.compareAndSet(prev, micros)) {
             prev = httpFetchMaxMicros.get()
         }
+        recordWindowSample(nowMs, attempts = 1L)
     }
 
-    fun snapshot(pending: Int): AssetFetcherTelemetry {
+    fun reset() {
+        ramHits.set(0L)
+        diskHits.set(0L)
+        misses.set(0L)
+        coalescedJoins.set(0L)
+        httpErrors.set(0L)
+        activeHttpRequests.set(0)
+        decodeCount.set(0L)
+        decodeTotalMicros.set(0L)
+        decodeMaxMicros.set(0L)
+        decodeLastMicros.set(0L)
+        httpFetchCount.set(0L)
+        httpFetchTotalMicros.set(0L)
+        httpFetchMaxMicros.set(0L)
+        httpFetchLastMicros.set(0L)
+        synchronized(windowLock) {
+            for (i in 0 until HTTP_ERROR_WINDOW_BUCKETS) {
+                bucketEpochSec[i] = Long.MIN_VALUE
+                bucketHttpAttempts[i] = 0L
+                bucketHttpErrors[i] = 0L
+            }
+        }
+    }
+
+    private fun recordWindowSample(nowMs: Long, attempts: Long = 0L, errors: Long = 0L) {
+        val sec = Math.floorDiv(nowMs, HTTP_ERROR_BUCKET_MS)
+        val idx = Math.floorMod(sec, HTTP_ERROR_WINDOW_BUCKETS)
+        synchronized(windowLock) {
+            if (bucketEpochSec[idx] != sec) {
+                bucketEpochSec[idx] = sec
+                bucketHttpAttempts[idx] = 0L
+                bucketHttpErrors[idx] = 0L
+            }
+            if (attempts > 0L) bucketHttpAttempts[idx] += attempts
+            if (errors > 0L) bucketHttpErrors[idx] += errors
+        }
+    }
+
+    fun snapshot(pending: Int, nowMs: Long = clockMs()): AssetFetcherTelemetry {
         val count = decodeCount.get()
         val avgMs = if (count > 0L) (decodeTotalMicros.get().toDouble() / count.toDouble() / 1_000.0).toFloat() else 0f
         val fetchCount = httpFetchCount.get()
         val fetchAvgMs = if (fetchCount > 0L) (httpFetchTotalMicros.get().toDouble() / fetchCount.toDouble() / 1_000.0).toFloat() else 0f
+        val currentSec = Math.floorDiv(nowMs, HTTP_ERROR_BUCKET_MS)
+        var winAttempts = 0L
+        var winErrors = 0L
+        synchronized(windowLock) {
+            for (i in 0 until HTTP_ERROR_WINDOW_BUCKETS) {
+                val epoch = bucketEpochSec[i]
+                if (epoch != Long.MIN_VALUE) {
+                    val age = currentSec - epoch
+                    if (age in 0L until HTTP_ERROR_WINDOW_BUCKETS.toLong()) {
+                        winAttempts += bucketHttpAttempts[i]
+                        winErrors += bucketHttpErrors[i]
+                    }
+                }
+            }
+        }
+        val winErrRate = when {
+            winAttempts > 0L -> (winErrors.toFloat() / winAttempts.toFloat()).coerceIn(0f, 1f)
+            winErrors > 0L -> 1f
+            else -> 0f
+        }
         return AssetFetcherTelemetry(
             ramHits = ramHits.get(),
             diskHits = diskHits.get(),
             misses = misses.get(),
+            coalescedJoins = coalescedJoins.get(),
             httpErrors = httpErrors.get(),
+            windowHttpErrorRate = winErrRate,
+            windowHttpRequests = winAttempts,
+            windowHttpErrors = winErrors,
             activeHttpRequests = activeHttpRequests.get().coerceAtLeast(0),
             pending = pending,
             decodeCount = count,
@@ -138,11 +228,17 @@ internal class AssetTelemetryCounters {
         }
         return base.copy(
             ramHits = base.ramHits + decodeSource.ramHits.get(),
+            coalescedJoins = base.coalescedJoins + decodeSource.coalescedJoins.get(),
             decodeCount = count,
             decodeAvgMs = avgMs,
             decodeMaxMs = decodeSource.decodeMaxMicros.get() / 1_000f,
             decodeLastMs = decodeSource.decodeLastMicros.get() / 1_000f,
         )
+    }
+
+    companion object {
+        internal const val HTTP_ERROR_WINDOW_BUCKETS: Int = 10
+        internal const val HTTP_ERROR_BUCKET_MS: Long = 1_000L
     }
 }
 

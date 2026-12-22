@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -45,7 +44,7 @@ import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.world.BuildStudioCameraState
 import app.linkpoint.viewer.world.BuildStudioPreFlightDecision
 import app.linkpoint.viewer.world.BuildStudioViewportRenderer
@@ -266,46 +265,47 @@ internal fun OfflineBuildStudioViewport(
                 modifier = Modifier
                     .fillMaxSize()
                     .semantics { contentDescription = viewportContentDescription }
-                    .linkpointFocusable()
-                    .onKeyEvent { event ->
-                        if (event.type != KeyEventType.KeyDown) {
-                            false
-                        } else {
-                            when (event.key) {
-                                Key.DirectionLeft -> {
-                                    currentOnCameraChange(currentCamera.orbit(-24f, 0f))
-                                    true
-                                }
+                    .linkpointDpadCapture(
+                        onCapturedKeyEvent = { event ->
+                            if (event.type != KeyEventType.KeyDown) {
+                                false
+                            } else {
+                                when (event.key) {
+                                    Key.DirectionLeft -> {
+                                        currentOnCameraChange(currentCamera.orbit(-24f, 0f))
+                                        true
+                                    }
 
-                                Key.DirectionRight -> {
-                                    currentOnCameraChange(currentCamera.orbit(24f, 0f))
-                                    true
-                                }
+                                    Key.DirectionRight -> {
+                                        currentOnCameraChange(currentCamera.orbit(24f, 0f))
+                                        true
+                                    }
 
-                                Key.DirectionUp -> {
-                                    currentOnCameraChange(currentCamera.orbit(0f, -24f))
-                                    true
-                                }
+                                    Key.DirectionUp -> {
+                                        currentOnCameraChange(currentCamera.orbit(0f, -24f))
+                                        true
+                                    }
 
-                                Key.DirectionDown -> {
-                                    currentOnCameraChange(currentCamera.orbit(0f, 24f))
-                                    true
-                                }
+                                    Key.DirectionDown -> {
+                                        currentOnCameraChange(currentCamera.orbit(0f, 24f))
+                                        true
+                                    }
 
-                                Key.Plus, Key.Equals -> {
-                                    currentOnCameraChange(currentCamera.zoom(1.1f))
-                                    true
-                                }
+                                    Key.Plus, Key.Equals -> {
+                                        currentOnCameraChange(currentCamera.zoom(1.1f))
+                                        true
+                                    }
 
-                                Key.Minus -> {
-                                    currentOnCameraChange(currentCamera.zoom(0.9f))
-                                    true
-                                }
+                                    Key.Minus -> {
+                                        currentOnCameraChange(currentCamera.zoom(0.9f))
+                                        true
+                                    }
 
-                                else -> false
+                                    else -> false
+                                }
                             }
-                        }
-                    }
+                        },
+                    )
                     .pointerInput(activeRenderer) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
