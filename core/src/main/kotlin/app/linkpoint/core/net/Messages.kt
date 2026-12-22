@@ -582,6 +582,13 @@ sealed class Incoming {
     /** AbortXfer (Low 157): simulator aborted an Xfer transfer. */
     data class AbortXfer(val xferId: Long, val result: Int) : Incoming()
 
+    /** InitiateDownload (Low 403): simulator ready for viewer to Xfer-download a file (e.g. RAW terrain). */
+    data class InitiateDownload(
+        val agentId: UUID,
+        val simFilename: String,
+        val viewerFilename: String,
+    ) : Incoming()
+
     /** TransferInfo (Low 154): simulator metadata for a UDP asset transfer (status, size, params). */
     data class TransferInfo(
         val transferId: UUID,
@@ -829,6 +836,9 @@ data class MapItemInfo(
 
 object Messages {
     val NULL_UUID: UUID = UUID(0L, 0L)
+
+    /** `ELLPath::LL_PATH_NONE` (`lldir.h`), used by `RequestXfer` for simulator RAW terrain downloads. */
+    const val XFER_FILE_PATH_NONE = 0
 
     /** `ELLPath::LL_PATH_CACHE` (`lldir.h`), used by `RequestXfer` when fetching mute list files. */
     const val XFER_FILE_PATH_CACHE = 4
@@ -5209,6 +5219,12 @@ object Messages {
             Msg.SendXferPacket -> Incoming.SendXferPacket(r.u64(), r.u32(), r.bin2())
 
             Msg.AbortXfer -> Incoming.AbortXfer(r.u64(), r.s32())
+
+            Msg.InitiateDownload -> Incoming.InitiateDownload(
+                agentId = r.uuid(),
+                simFilename = r.str1(),
+                viewerFilename = r.str1(),
+            )
 
             Msg.ObjectProperties -> {
                 val n = r.u8()

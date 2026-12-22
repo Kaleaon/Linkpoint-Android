@@ -652,14 +652,6 @@ internal fun hasRetainedLiveChat(
     groupChat.values.any { entries -> entries.any { !it.isHistorical } } ||
     conferenceChat.values.any { it.isNotEmpty() }
 
-/** One sub-view entry inside a screen's CSUB sub-view list. */
-data class SubViewEntry(
-    val id: String,
-    val label: String,
-    val shortLabel: String = label,
-    val code: String = "",
-)
-
 /**
  * Shared sub-view registry (`CSUB`) driving both indented LCARS spine sub-segments
  * and [app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar] across all
@@ -804,7 +796,8 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "recent", label = "Recent", shortLabel = "RECENT", code = "02"),
                 SubViewEntry(id = "worn", label = "Worn", shortLabel = "WORN", code = "03"),
                 SubViewEntry(id = "inbox", label = "Inbox", shortLabel = "INBOX", code = "04"),
-                SubViewEntry(id = "library", label = "Library", shortLabel = "LIB", code = "05"),
+                SubViewEntry(id = "marketplace", label = "Marketplace", shortLabel = "MKT", code = "05"),
+                SubViewEntry(id = "library", label = "Library", shortLabel = "LIB", code = "06"),
             ),
             SCREEN_PROFILE to listOf(
                 SubViewEntry(id = "2nd_life", label = "2nd Life", shortLabel = "2ND LIFE", code = "01"),
@@ -1920,7 +1913,7 @@ class ViewerHost(
         scope = scope,
         settings = audioSettings,
         cacheDir = File(app.cacheDir, "ui_sounds"),
-        isAppInForeground = { appInForeground.value },
+        isAppInForeground = { uiAudioSurfaceActive.value },
         isVoiceActive = ::isVoiceOrRingingActive,
         policyGate = systemAudioPolicyGate,
         audioFocusCoordinator = audioFocusCoordinator,
@@ -2064,6 +2057,8 @@ class ViewerHost(
                 regionEnabled = radarAlertRegion.value,
             )
         },
+        isAppInForeground = { appInForeground.value },
+        isConversationOpenInBubble = { backgroundNotifications.isConversationOpenInBubble(it) },
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -3224,11 +3219,15 @@ class ViewerHost(
     /** Counted UI Activity tracker decoupling session persistence from Activity lifecycles. */
     val lifecycleTracker: SessionLifecycleTracker = SessionLifecycleTracker(
         onTransition = { visible -> onAppForegroundChanged(visible) },
+        onUiAudioSurfaceTransition = { active -> onUiAudioSurfaceChanged(active) },
     )
     val visibleActivityCount: StateFlow<Int> = lifecycleTracker.visibleActivityCount
 
     /** True while at least one UI Activity is started; message notifications post only when false. */
     val appInForeground: StateFlow<Boolean> = lifecycleTracker.appInForeground
+
+    /** True while either full-viewer foreground or at least one floating bubble window is active. */
+    val uiAudioSurfaceActive: StateFlow<Boolean> = lifecycleTracker.uiAudioSurfaceActive
 
     private val autoReconnectController = AutoReconnectController(
         scope = scope,
@@ -3411,6 +3410,12 @@ class ViewerHost(
         lifecycleTracker.onActivityStopped()
     }
 
+    /** Called from BubbleChatActivity.onStart() to enable UI audio without waking 3D foreground state. */
+    fun onBubbleWindowStarted(token: Any) = lifecycleTracker.onBubbleWindowStarted(token)
+
+    /** Called from BubbleChatActivity.onStop() to release UI audio once no bubble or full viewer is active. */
+    fun onBubbleWindowStopped(token: Any) = lifecycleTracker.onBubbleWindowStopped(token)
+
     /** Called from MainActivity.onPictureInPictureModeChanged() to sync PiP UI and AgentPause state. */
     fun setPictureInPictureMode(inPip: Boolean) {
         if (_isInPictureInPictureMode.value != inPip) {
@@ -3510,10 +3515,6 @@ class ViewerHost(
             val _ = scope.launch(Dispatchers.IO) {
                 val _ = offlineOutboxStore.flushPendingPeers()
             }
-            if (!audioSettings.value.spokenReadoutEnabled) {
-                systemAudioPolicyGate.stopObserving()
-            }
-            uiSounds.onAppBackgrounded()
             displayPowerMonitor.stop()
             soundController.cancelStereoPanTest()
             notificationTonePreview.stop()
@@ -3523,8 +3524,6 @@ class ViewerHost(
         if (inForeground) {
             clearForegroundServiceTimeoutState()
             cancelBackgroundWorldTeardown()
-            systemAudioPolicyGate.startObserving()
-            systemAudioPolicyGate.warmUpAsync()
             displayPowerMonitor.start()
             backgroundNotifications.onAppForegrounded()
             if (updatesDelegate.isInitialized()) {
@@ -4442,11 +4441,7 @@ class ViewerHost(
         buildGridSettings.value = next
     }
 
-    /**
-     * Session-scoped inventory clipboard (Copy/Paste/Paste as Link): the
-     * entries from the last Copy, single item or multi-selection; empty
-     * when nothing is copied. Never persisted.
-     */
+    /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
     private val navigationRequestSeq = java.util.concurrent.atomic.AtomicLong(0L)
     val activePeopleHubTab = MutableStateFlow<String?>(null)
@@ -4472,12 +4467,21 @@ class ViewerHost(
     private var spokenReadoutNoisyReceiver: BroadcastReceiver? = null
     private var spokenReadoutAudioDeviceCallback: AudioDeviceCallback? = null
 
+    private fun onUiAudioSurfaceChanged(active: Boolean) {
+        if (active) {
+            syncSystemAudioPolicyObservation(uiAudioSurfaceActive = true)
+        } else {
+            syncSystemAudioPolicyObservation(uiAudioSurfaceActive = false)
+            uiSounds.onAppBackgrounded()
+        }
+    }
+
     private fun syncSystemAudioPolicyObservation(
-        inForeground: Boolean = appInForeground.value,
+        uiAudioSurfaceActive: Boolean = this.uiAudioSurfaceActive.value,
         spokenReadoutEnabled: Boolean = audioSettings.value.spokenReadoutEnabled,
     ) {
         if (resourcesReleased.get()) return
-        if (inForeground || spokenReadoutEnabled) {
+        if (uiAudioSurfaceActive || spokenReadoutEnabled) {
             systemAudioPolicyGate.startObserving()
             systemAudioPolicyGate.warmUpAsync()
         } else {
@@ -4613,7 +4617,7 @@ class ViewerHost(
         }
         val _ = scope.launch {
             systemAudioPolicyGate.policyState.collect {
-                spokenReadout.onSystemAudioPolicyChanged()
+                notifySystemAudioPolicyChanged()
             }
         }
         val _ = scope.launch {
