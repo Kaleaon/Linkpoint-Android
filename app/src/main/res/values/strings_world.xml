@@ -1367,6 +1367,15 @@
     <string name="world_build_studio_pbr_emissive_color">Emissive Color</string>
     <string name="world_build_studio_pbr_green">Green</string>
     <string name="world_build_studio_pbr_loading_base">Loading base material asset…</string>
+    <string name="world_build_studio_pbr_local_applied_status">Local PBR preview applied: %1$s (L$0)</string>
+    <string name="world_build_studio_pbr_local_apply_failed">Could not apply local PBR preview to this face.</string>
+    <string name="world_build_studio_pbr_local_badge">Local PBR Preview (L$0 — visible only to you)</string>
+    <string name="world_build_studio_pbr_local_preview_btn">Preview</string>
+    <string name="world_build_studio_pbr_local_revert_btn">Revert</string>
+    <string name="world_build_studio_pbr_local_reverted_status">Local PBR preview reverted.</string>
+    <string name="world_build_studio_pbr_local_scan_btn">Scan PBR Material</string>
+    <string name="world_build_studio_pbr_local_section_title">On-Device PBR Scanner</string>
+    <string name="world_build_studio_pbr_local_upload_pack_btn">Upload Pack</string>
     <string name="world_build_studio_pbr_metallic">Metallic</string>
     <string name="world_build_studio_pbr_red">Red</string>
     <string name="world_build_studio_pbr_roughness">Roughness</string>

@@ -817,10 +817,10 @@ internal class GlesSkyIblManager(
     }
 
     companion object {
-        const val LIT_IBL_ENV_TEXTURE_UNIT: Int = 7
-        const val LIT_BRDF_LUT_TEXTURE_UNIT: Int = 8
-        const val TERRAIN_IBL_ENV_TEXTURE_UNIT: Int = 8
-        const val TERRAIN_BRDF_LUT_TEXTURE_UNIT: Int = 9
+        const val LIT_IBL_ENV_TEXTURE_UNIT: Int = 8
+        const val LIT_BRDF_LUT_TEXTURE_UNIT: Int = 9
+        const val TERRAIN_IBL_ENV_TEXTURE_UNIT: Int = 9
+        const val TERRAIN_BRDF_LUT_TEXTURE_UNIT: Int = 10
 
         /** Static neutral cubemap resolution (32x32, 6 mips) for fast startup and `dynamicSkyIbl = false`. */
         private const val NEUTRAL_CUBEMAP_SIZE: Int = 32

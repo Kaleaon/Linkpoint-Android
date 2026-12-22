@@ -344,11 +344,11 @@ class GlesSkyIblTest {
             assertTrue("$name ES3 must evaluate L2 SH irradiance", fs.contains("evalShIrradiance(n)"))
         }
 
-        // Verify texture unit assignments stay disjoint and after spot projectors.
-        assertEquals(7, GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT)
-        assertEquals(8, GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT)
-        assertEquals(8, GlesSkyIblManager.TERRAIN_IBL_ENV_TEXTURE_UNIT)
-        assertEquals(9, GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT)
+        // Verify texture unit assignments stay disjoint and after spot projectors + projector shadow map.
+        assertEquals(8, GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT)
+        assertEquals(9, GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT)
+        assertEquals(9, GlesSkyIblManager.TERRAIN_IBL_ENV_TEXTURE_UNIT)
+        assertEquals(10, GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT)
 
         // Verify ES 2.0 fallback shaders remain untouched without cubemap or IBL samplers.
         for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH, GlesShaderProgramId.TERRAIN)) {
