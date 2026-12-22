@@ -113,6 +113,7 @@ class MoreNavigationAndConsolidationTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionSheetRows.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt",
         ).joinToString("\n", transform = ::readAppSource)
         val areaSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt")
