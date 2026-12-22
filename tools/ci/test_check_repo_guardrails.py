@@ -4387,6 +4387,26 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("AGENTS.md: must document that app-tests passes --continue and app-lint-debug runs :app:lintDebug", result.stderr)
 
+    def test_fails_when_gmd_performance_baselines_have_duplicate_keys(self) -> None:
+        cases = (
+            ("tools/ci/macrobenchmark_baseline.json", '"schemaVersion": 1,'),
+            ("tools/ci/pss_soak_baseline.json", '"schemaVersion": 1,'),
+            ("tools/ci/thermal_stability_baseline.json", '"schemaVersion": 1,'),
+        )
+        for rel_path, needle in cases:
+            with self.subTest(baseline=rel_path):
+                fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+                target = fixture / rel_path
+                content = target.read_text(encoding="utf-8")
+                self.assertIn(needle, content)
+                target.write_text(
+                    content.replace(needle, f"{needle}\n  {needle}", 1),
+                    encoding="utf-8",
+                )
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Duplicate JSON key", result.stderr)
+
 
 class _SynchronizedTestResult:
     """Thread-safe proxy around a unittest.TestResult."""
