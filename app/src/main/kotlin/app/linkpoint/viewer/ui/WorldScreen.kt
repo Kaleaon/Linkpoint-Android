@@ -422,6 +422,13 @@ internal fun VulkanAutoSelectionReason.formatLocalized(): String = when (this) {
 
     VulkanAutoSelectionReason.RuntimeCrashLatched ->
         stringResource(R.string.render_auto_reason_runtime_crash_latched)
+
+    is VulkanAutoSelectionReason.InitFailureLatched ->
+        if (detail.isNotBlank()) {
+            stringResource(R.string.render_auto_reason_init_failure_latched, detail)
+        } else {
+            stringResource(R.string.render_auto_reason_init_failure_latched_generic)
+        }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -546,15 +553,18 @@ fun WorldScreen(
                 glesMajor = major
                 glesMinor = minor
                 vulkanCapability = capability
+                val activeLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(
+                    prefs = host.prefs,
+                    currentAppVersion = RenderBackendProbe.currentAppVersionToken(ctx),
+                )
                 val preFlight = RenderBackendProbe.evaluatePreFlight(
                     requested = renderEngineBackend,
                     glesMajor = glesMajor,
                     glesMinor = glesMinor,
                     filamentApiPreference = filamentGraphicsApi,
                     vulkanCapability = vulkanCapability,
-                    vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                        host.prefs.vulkanAutoFallbackFingerprint,
-                    ),
+                    vulkanRuntimeFallbackActive = activeLatch != null,
+                    vulkanRuntimeFallbackLatch = activeLatch,
                 )
                 needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
                 preFlightTargetApi = preFlight.activeFilamentApi.toMaterialTargetApi()

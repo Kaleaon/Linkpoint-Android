@@ -455,6 +455,8 @@
     <string name="render_auto_reason_driver_denylisted">この GPU ドライバー（%1$s）が Vulkan 安定性除外リストに含まれているため、自動モードは OpenGL ES を選択しました。</string>
     <string name="render_auto_reason_driver_denylisted_unknown">この端末の GPU ドライバーが Vulkan 安定性除外リストに含まれているため、自動モードは OpenGL ES を選択しました。</string>
     <string name="render_auto_reason_gpu_unverified">GPU ドライバー名をまだ確認できなかったため、自動モードは OpenGL ES を選択しました。</string>
+    <string name="render_auto_reason_init_failure_latched">この OS とアプリのバージョンで Vulkan の初期化に失敗したため、自動モードは OpenGL ES に切り替えました (%1$s)。再度試すには「Vulkan を再試行」をタップしてください。</string>
+    <string name="render_auto_reason_init_failure_latched_generic">この OS とアプリのバージョンで Vulkan の初期化に失敗したため、自動モードは OpenGL ES に切り替えました。再度試すには「Vulkan を再試行」をタップしてください。</string>
     <string name="render_auto_reason_runtime_crash_latched">この OS ビルドで以前の Vulkan ネイティブクラッシュが検出されたため、自動モードは OpenGL ES に切り替えました。再度試すには「Vulkan を再試行」をタップしてください。</string>
     <string name="render_auto_reason_sdk_too_old">自動 Vulkan には Android API %1$d 以上が必要なため（この端末は API %2$d）、自動モードは OpenGL ES を選択しました。</string>
     <string name="render_auto_reason_vulkan_unavailable">この端末では Vulkan 1.1 以上のハードウェアサポートが利用できないため、自動モードは OpenGL ES を選択しました。</string>

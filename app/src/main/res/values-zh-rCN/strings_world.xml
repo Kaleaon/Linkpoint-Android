@@ -455,6 +455,8 @@
     <string name="render_auto_reason_driver_denylisted">由于此 GPU 驱动（%1$s）位于 Vulkan 稳定性排除列表中，自动模式已选择 OpenGL ES。</string>
     <string name="render_auto_reason_driver_denylisted_unknown">由于此设备的 GPU 驱动位于 Vulkan 稳定性排除列表中，自动模式已选择 OpenGL ES。</string>
     <string name="render_auto_reason_gpu_unverified">由于尚未能验证 GPU 驱动名称，自动模式已选择 OpenGL ES。</string>
+    <string name="render_auto_reason_init_failure_latched">由于在此系统和应用版本上 Vulkan 初始化失败，自动模式已切换至 OpenGL ES（%1$s）。点按“重试 Vulkan”可再次测试。</string>
+    <string name="render_auto_reason_init_failure_latched_generic">由于在此系统和应用版本上 Vulkan 初始化失败，自动模式已切换至 OpenGL ES。点按“重试 Vulkan”可再次测试。</string>
     <string name="render_auto_reason_runtime_crash_latched">由于此前在此系统版本上发生过 Vulkan 原生崩溃，自动模式已切换至 OpenGL ES。点按“重试 Vulkan”可再次测试。</string>
     <string name="render_auto_reason_sdk_too_old">由于自动 Vulkan 需要 Android API %1$d 及以上版本（当前设备为 API %2$d），自动模式已选择 OpenGL ES。</string>
     <string name="render_auto_reason_vulkan_unavailable">由于此设备不支持 Vulkan 1.1+ 硬件加速，自动模式已选择 OpenGL ES。</string>
