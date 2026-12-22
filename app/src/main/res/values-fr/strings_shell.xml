@@ -580,6 +580,9 @@
     <string name="parcel_audio_bar_badge_live">EN DIRECT</string>
     <string name="parcel_audio_bar_badge_paused">EN PAUSE</string>
     <string name="parcel_audio_bar_badge_stopped">ARRÊTÉ</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">Activer ou désactiver le retour haptique musical</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">Haptique musicale désactivée</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">Haptique musicale activée</string>
     <string name="parcel_audio_bar_collapse_cd">Réduire les commandes de musique de parcelle</string>
     <string name="parcel_audio_bar_collapsed_state">Réduit</string>
     <string name="parcel_audio_bar_error_fallback">Erreur de flux. Touchez Réessayer pour reconnecter.</string>

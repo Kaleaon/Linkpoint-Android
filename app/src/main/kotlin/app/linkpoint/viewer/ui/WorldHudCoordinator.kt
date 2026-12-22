@@ -1082,6 +1082,7 @@ enum class TopCenterBannerKind {
     LOVENSE_CONSENT,
     GRIEF_GUARD,
     RENDER_FALLBACK,
+    LAND_WATCHDOG,
     AUTOPILOT,
     CAPTURE_STATUS,
     WORLD_FROZEN,
@@ -1098,6 +1099,7 @@ object WorldHudBannerQueue {
         lovenseConsentPending: Boolean = false,
         griefGuardBannerVisible: Boolean = false,
         renderFallbackVisible: Boolean = false,
+        landQuotaBannerVisible: Boolean = false,
         autopilotActive: Boolean = false,
         captureStatusVisible: Boolean = false,
         worldFrozen: Boolean = false,
@@ -1110,6 +1112,7 @@ object WorldHudBannerQueue {
         lovenseConsentPending -> TopCenterBannerKind.LOVENSE_CONSENT
         griefGuardBannerVisible -> TopCenterBannerKind.GRIEF_GUARD
         renderFallbackVisible -> TopCenterBannerKind.RENDER_FALLBACK
+        landQuotaBannerVisible -> TopCenterBannerKind.LAND_WATCHDOG
         autopilotActive -> TopCenterBannerKind.AUTOPILOT
         captureStatusVisible -> TopCenterBannerKind.CAPTURE_STATUS
         worldFrozen -> TopCenterBannerKind.WORLD_FROZEN

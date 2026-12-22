@@ -538,6 +538,9 @@
     <string name="parcel_audio_bar_badge_live">直播中</string>
     <string name="parcel_audio_bar_badge_paused">已暂停</string>
     <string name="parcel_audio_bar_badge_stopped">已停止</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">切换音乐节拍触觉反馈</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">节拍触觉已关闭</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">节拍触觉已开启</string>
     <string name="parcel_audio_bar_collapse_cd">收起地块音乐控件</string>
     <string name="parcel_audio_bar_collapsed_state">已收起</string>
     <string name="parcel_audio_bar_error_fallback">音频流错误。点击重试以重新连接。</string>

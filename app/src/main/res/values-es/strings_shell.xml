@@ -580,6 +580,9 @@
     <string name="parcel_audio_bar_badge_live">EN VIVO</string>
     <string name="parcel_audio_bar_badge_paused">EN PAUSA</string>
     <string name="parcel_audio_bar_badge_stopped">DETENIDO</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">Alternar háptica reactiva al ritmo musical</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">Háptica de ritmo desactivada</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">Háptica de ritmo activada</string>
     <string name="parcel_audio_bar_collapse_cd">Contraer controles de música de parcela</string>
     <string name="parcel_audio_bar_collapsed_state">Contraído</string>
     <string name="parcel_audio_bar_error_fallback">Error de transmisión. Toca Reintentar para reconectar.</string>

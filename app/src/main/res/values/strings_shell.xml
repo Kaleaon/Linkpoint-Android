@@ -564,6 +564,9 @@
     <string name="parcel_audio_bar_badge_live">LIVE</string>
     <string name="parcel_audio_bar_badge_paused">PAUSED</string>
     <string name="parcel_audio_bar_badge_stopped">STOPPED</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">Toggle beat-reactive music haptics</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">Beat haptics off</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">Beat haptics on</string>
     <string name="parcel_audio_bar_collapse_cd">Collapse parcel music controls</string>
     <string name="parcel_audio_bar_collapsed_state">Collapsed</string>
     <string name="parcel_audio_bar_error_fallback">Stream error. Tap Retry to reconnect.</string>

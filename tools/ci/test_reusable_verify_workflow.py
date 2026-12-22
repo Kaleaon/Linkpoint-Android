@@ -6,7 +6,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import subprocess
+import sys
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import prune_actions_caches
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CI_YML = REPO_ROOT / ".github" / "workflows" / "ci.yml"
@@ -31,6 +35,10 @@ CANONICAL_BUILD_CACHE_WRITERS = {
         "core",
         ["core-"],
     ),
+    "app-test-and-lint": (
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
+    ),
     "app-build": (
         "app-build",
         ["app-build-", "core-"],
@@ -43,33 +51,29 @@ CANONICAL_BUILD_CACHE_WRITERS = {
 
 EXPECTED_BUILD_CACHE_SPECS = {
     **CANONICAL_BUILD_CACHE_WRITERS,
-    "app-test-and-lint": (
-        "app-build",
-        ["app-build-", "core-"],
-    ),
     "app-lint-debug": (
-        "app-build",
-        ["app-build-", "core-"],
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
     ),
     "app-lint-release": (
         "app-build",
         ["app-build-", "core-"],
     ),
     "app-instrumentation": (
-        "app-build",
-        ["app-build-", "core-"],
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
     ),
     "app-macrobenchmark": (
-        "app-build",
-        ["app-build-", "core-"],
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
     ),
     "import-build-compile": (
-        "app-build",
-        ["app-build-", "core-"],
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
     ),
     "benchmarks": (
-        "app-build",
-        ["app-build-", "core-"],
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
     ),
 }
 
@@ -215,6 +219,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn("!cancelled()", build_save_if)
                     self.assertIn("github.event_name != 'pull_request'", build_save_if)
                     self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", build_save_if)
+                    if job_id == "app-test-and-lint":
+                        self.assertIn("needs.preflight.outputs.app == 'true'", build_save_if)
 
                     prune_steps = [
                         (idx, s)
@@ -335,6 +341,13 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         )
         self.assertIn("python3 tools/ci/prune_actions_caches.py", run_script)
         self.assertIn('--repo "${GITHUB_REPOSITORY}"', run_script)
+        for prefix, _ in CANONICAL_BUILD_CACHE_WRITERS.values():
+            expected_key_prefix = f"gradle-build-cache-v2-Linux-{prefix}-"
+            self.assertEqual(
+                prune_actions_caches.CANONICAL_BUILD_CACHE_PREFIXES.get(expected_key_prefix),
+                prefix,
+                f"prune_actions_caches.py must register canonical build cache scope {prefix!r}",
+            )
 
     def test_opensim_live_workflow_uses_readonly_setup_gradle_and_main_seeded_opensim_dist(self) -> None:
         wf = _load_workflow(OPENSIM_LIVE_YML)
