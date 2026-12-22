@@ -185,6 +185,9 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -2261,5 +2264,25 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
             onDragGuideChange = { active2dDragGuide = it },
             content = content,
         )
+    }
+}
+
+/**
+ * Consumes leftover [PointerEventType.Scroll] events on [PointerEventPass.Main] after child
+ * scrollables have had a chance to scroll, preventing mouse-wheel gestures over docked panel
+ * headers, drag handles, padding, or overscrolled list edges from leaking to `WorldSurfaceView`.
+ */
+internal fun Modifier.consumeUnconsumedScrollEvents(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Main)
+            if (event.type == PointerEventType.Scroll) {
+                event.changes.forEach { change ->
+                    if (!change.isConsumed) {
+                        change.consume()
+                    }
+                }
+            }
+        }
     }
 }

@@ -1446,6 +1446,11 @@ private fun BoxScope.RootModalAndStatusOverlays(
     val session = host.session
     val context = LocalContext.current
     val recentTeleportLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
+    val teleportState by session.teleportSession.collectAsStateWithLifecycle()
+    val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+    val canSkipAndRetryLater = remember(teleportState, hopItineraryState) {
+        host.hopItineraryController.canSkipAndRetryLater(teleportState)
+    }
     TeleportModalSheet(
         session = session,
         modifier = Modifier.align(Alignment.TopCenter),
@@ -1458,6 +1463,10 @@ private fun BoxScope.RootModalAndStatusOverlays(
             host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
             host.openSettingsRequested.value = true
             onNavigateToMore()
+        },
+        canSkipAndRetryLater = canSkipAndRetryLater,
+        onSkipAndRetryLater = {
+            val _ = host.hopItineraryController.skipAndRetryLaterCurrentStop()
         },
     )
     RootAutoPilotChipOverlay(
@@ -1526,6 +1535,14 @@ private fun RootModalDialogs(
     ExternalTeleportConfirmDialog(host)
     ExternalLocalRegionPairingDialog(host)
     CrossGridReminderTeleportConfirmDialog(host)
+    val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+    hopItineraryState.pendingCrossGridStop?.let { crossGridPrompt ->
+        CrossGridHopStopConfirmDialog(
+            prompt = crossGridPrompt,
+            onConfirm = host.hopItineraryController::confirmCrossGridStopTeleport,
+            onDismiss = host.hopItineraryController::dismissCrossGridStopTeleport,
+        )
+    }
     UriChatCommandConfirmDialog(host)
     UriRoutineTriggerConfirmDialog(host)
     UriGroupInspectorDialog(host)
