@@ -1063,7 +1063,7 @@ fun Modifier.bevel3DFrame(
     strokeWidth = strokeWidth,
 )
 
-private data class Bevel3DFrameElement(
+internal data class Bevel3DFrameElement(
     val sunken: Boolean,
     val lightEdge: Color?,
     val darkEdge: Color?,
@@ -1141,7 +1141,7 @@ internal fun resolveBevel3DColors(
     )
 }
 
-private class Bevel3DFrameNode(
+internal class Bevel3DFrameNode(
     private var sunken: Boolean,
     private var lightEdge: Color?,
     private var darkEdge: Color?,
@@ -1566,6 +1566,41 @@ fun Modifier.pipBoyCornerBrackets(
     // Bottom-right
     drawLine(color, Offset(w - len, h - half), Offset(w - half, h - half), sw)
     drawLine(color, Offset(w - half, h - len), Offset(w - half, h - half), sw)
+}
+
+/**
+ * Draws Cyberpunk chamfered corner neon accent ticks around a panel, sheet, or dialog.
+ */
+fun Modifier.cyberpunkCornerTicks(
+    color: Color,
+    cutSize: Dp = 8.dp,
+    armLength: Dp = 10.dp,
+    strokeWidth: Dp = 2.dp,
+): Modifier = drawWithContent {
+    drawContent()
+    val minDim = minOf(size.width, size.height)
+    val cut = cutSize.toPx().coerceAtMost(minDim * 0.20f)
+    val len = armLength.toPx().coerceAtMost(minDim * 0.25f)
+    val sw = strokeWidth.toPx()
+    val half = sw / 2f
+    val w = size.width
+    val h = size.height
+    // Top-left chamfer + ticks
+    drawLine(color, Offset(half, cut), Offset(cut, half), sw)
+    drawLine(color, Offset(cut, half), Offset(cut + len, half), sw)
+    drawLine(color, Offset(half, cut), Offset(half, cut + len), sw)
+    // Top-right chamfer + ticks
+    drawLine(color, Offset(w - cut, half), Offset(w - half, cut), sw)
+    drawLine(color, Offset(w - cut - len, half), Offset(w - cut, half), sw)
+    drawLine(color, Offset(w - half, cut), Offset(w - half, cut + len), sw)
+    // Bottom-left chamfer + ticks
+    drawLine(color, Offset(half, h - cut), Offset(cut, h - half), sw)
+    drawLine(color, Offset(cut, h - half), Offset(cut + len, h - half), sw)
+    drawLine(color, Offset(half, h - cut - len), Offset(half, h - cut), sw)
+    // Bottom-right chamfer + ticks
+    drawLine(color, Offset(w - cut, h - half), Offset(w - half, h - cut), sw)
+    drawLine(color, Offset(w - cut - len, h - half), Offset(w - cut, h - half), sw)
+    drawLine(color, Offset(w - half, h - cut - len), Offset(w - half, h - cut), sw)
 }
 
 /**
@@ -2023,11 +2058,15 @@ internal fun Modifier.themedSurfaceTreatment(
     glassEnabled: Boolean,
     useShaderBackdrop: Boolean,
     frostedRimBorderColor: Color = colorScheme.outlineVariant,
+    isSharpBevel: Boolean = false,
 ): Modifier {
     val highlightColor = if (isLight) colorScheme.surfaceContainerLowest else colorScheme.onSurface
     val shadowColor = colorScheme.scrim
     return when {
         resolvedContainer == Color.Transparent -> this
+
+        surfaceTreatment == SurfaceTreatment.BEVEL && isSharpBevel ->
+            bevel3DFrame(raised = true, thickness = bevelThickness, doubleBevel = bevelThickness >= 2.dp)
 
         surfaceTreatment == SurfaceTreatment.BEVEL ->
             drawBehind {

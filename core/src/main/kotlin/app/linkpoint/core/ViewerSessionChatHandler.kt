@@ -21,6 +21,7 @@ import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.ImDialog
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.tools.LureReplyEvent
 import app.linkpoint.core.tools.PresenceStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
@@ -345,6 +346,36 @@ internal class ViewerSessionChatHandler(
 
                 ImDialog.TYPING_STOP -> {
                     if (!m.fromGroup) noteTypingPeer(from, typing = false)
+                }
+
+                ImDialog.ACCEPT_LURE -> {
+                    if (!m.fromGroup && from != Messages.NULL_UUID) {
+                        val _ = _lureReplyEvents.tryEmit(
+                            LureReplyEvent(
+                                fromAgentId = from,
+                                fromName = m.fromName.takeIf { it.isNotBlank() },
+                                accepted = true,
+                                message = text.takeIf { it.isNotBlank() },
+                                sessionId = m.sessionId,
+                                timestampMs = clock(),
+                            ),
+                        )
+                    }
+                }
+
+                ImDialog.DENY_LURE -> {
+                    if (!m.fromGroup && from != Messages.NULL_UUID) {
+                        val _ = _lureReplyEvents.tryEmit(
+                            LureReplyEvent(
+                                fromAgentId = from,
+                                fromName = m.fromName.takeIf { it.isNotBlank() },
+                                accepted = false,
+                                message = text.takeIf { it.isNotBlank() },
+                                sessionId = m.sessionId,
+                                timestampMs = clock(),
+                            ),
+                        )
+                    }
                 }
 
                 else -> Unit // other dialogs are not shown

@@ -167,6 +167,7 @@ internal enum class PanelLeadingBadge {
     MAC_AQUA_TRAFFIC_LIGHTS,
     M3_PILL,
     PSP_DOT,
+    CYBERPUNK_BRACKET,
 }
 
 internal enum class PanelDividerStyle { NONE, SINGLE, DOUBLE_EDITORIAL }
@@ -282,9 +283,6 @@ internal fun panelChromeStyle(
         glassEnabled = glassEnabled,
     )
     val border: BorderStroke? = when {
-        pack.navChrome == NavChrome.WINAMP_CLASSIC ||
-            pack.navChrome == NavChrome.WIN95_CLASSIC -> null
-
         pack.navChrome == NavChrome.LIQUID_GLASS || look.card == CardStyle.FROSTED ->
             BorderStroke(1.dp, colorScheme.outlineVariant)
 
@@ -316,6 +314,7 @@ internal fun panelChromeStyle(
         NavChrome.MAC_AQUA -> PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS
         NavChrome.M3_EXPRESSIVE -> PanelLeadingBadge.M3_PILL
         NavChrome.PSP_XMB -> PanelLeadingBadge.PSP_DOT
+        NavChrome.CYBERPUNK -> PanelLeadingBadge.CYBERPUNK_BRACKET
         else -> PanelLeadingBadge.NONE
     }
     val topStripHeight = when (pack.navChrome) {
@@ -802,10 +801,10 @@ internal fun Modifier.themedChromeSurfaceDecoration(
 
         SurfaceTreatment.STANDARD -> this
     }
-    return if (pack.navChrome == NavChrome.PIP_BOY) {
-        treatmentModifier.pipBoyCornerBrackets(color = accentColor)
-    } else {
-        treatmentModifier
+    return when (pack.navChrome) {
+        NavChrome.PIP_BOY -> treatmentModifier.pipBoyCornerBrackets(color = accentColor)
+        NavChrome.CYBERPUNK -> treatmentModifier.cyberpunkCornerTicks(color = accentColor)
+        else -> treatmentModifier
     }
 }
 
@@ -859,6 +858,24 @@ internal fun PanelLeadingDecoration(
                     .background(accentColor),
             )
             Spacer(Modifier.width(8.dp))
+        }
+
+        PanelLeadingBadge.CYBERPUNK_BRACKET -> Row(
+            modifier = Modifier.clearAndSetSemantics {},
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(width = 4.dp, height = 14.dp)
+                    .clip(ChamferedCornerShape(1.5.dp))
+                    .background(accentColor),
+            )
+            Spacer(Modifier.width(2.dp))
+            Box(
+                Modifier
+                    .size(width = 6.dp, height = 2.dp)
+                    .background(accentColor.copy(alpha = 0.85f)),
+            )
         }
     }
 }
@@ -1452,6 +1469,11 @@ internal fun hudChipColors(
             fg to colorScheme.surfaceContainerLow
         }
 
+        NavChrome.CYBERPUNK -> {
+            val fg = ColorContrast.ensureMinContrast(accent, colorScheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)
+            fg to colorScheme.surfaceContainerLow
+        }
+
         else -> {
             val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
             fg to colorScheme.surfaceContainerHigh
@@ -1533,7 +1555,7 @@ internal fun hudChipUsesShaderBackdrop(
     isActive: Boolean,
 ): Boolean = when {
     navChrome == NavChrome.LIQUID_GLASS && !isActive -> true
-    navChrome == NavChrome.FRUTIGER_AERO && !isActive -> true
+    navChrome == NavChrome.FRUTIGER_AERO -> true
     navChrome == NavChrome.MAC_AQUA && isActive -> true
     else -> false
 }
@@ -1724,11 +1746,13 @@ fun ThemedHudChip(
         pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC ->
             Modifier.bevel3DFrame(raised = !isActive, thickness = 1.5.dp)
 
-        pack.navChrome == NavChrome.FRUTIGER_AERO && !isActive ->
+        pack.navChrome == NavChrome.FRUTIGER_AERO -> {
+            val aeroBaseTint = if (isActive) baseBg else cs.surfaceContainerHigh
             Modifier.frutigerAeroGloss(
                 cornerRadius = 24.dp,
-                tint = if (enabled) cs.surfaceContainerHigh else cs.surfaceContainerHigh.copy(alpha = 0.38f),
+                tint = if (enabled) aeroBaseTint else aeroBaseTint.copy(alpha = 0.38f),
             )
+        }
 
         pack.navChrome == NavChrome.MAC_AQUA && isActive ->
             Modifier.macAquaGel(tint = if (enabled) accent else accent.copy(alpha = 0.38f), cornerRadius = 24.dp)
@@ -1914,6 +1938,14 @@ fun ThemedSectionTitle(
                         .size(6.dp)
                         .clip(CircleShape)
                         .background(cs.primary),
+                )
+
+                NavChrome.CYBERPUNK -> Box(
+                    Modifier
+                        .size(width = 12.dp, height = 8.dp)
+                        .clip(ChamferedCornerShape(2.dp))
+                        .background(cs.primary)
+                        .clearAndSetSemantics {},
                 )
 
                 else -> Unit
