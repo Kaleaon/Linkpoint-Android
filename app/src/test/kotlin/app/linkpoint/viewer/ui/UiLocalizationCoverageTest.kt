@@ -3439,4 +3439,83 @@ class UiLocalizationCoverageTest {
         )
         assertFalse("ProfileExtrasDialog must not hardcode Text(\"IM\")", "Text(\"IM\")" in profileExtrasSrc)
     }
+
+    @Test
+    fun stargateShellStringsStayCompactAndWellFormedAcrossTier1Locales() {
+        val resDir = resolveAppFile("src/main/res")
+        val localeDirs = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val chevronTemplateRegex = Regex("""^[^\s;()]+ %1\${'$'}s ?[·・] ?%2\${'$'}s$""")
+        val factory = DocumentBuilderFactory.newInstance()
+        val chevronByLocale = mutableMapOf<String, String>()
+        val sgcByLocale = mutableMapOf<String, String>()
+
+        for (dirName in localeDirs) {
+            val xmlFile = File(File(resDir, dirName), "strings_shell.xml")
+            assertTrue("Missing catalog ${xmlFile.path}", xmlFile.isFile)
+            val doc = factory.newDocumentBuilder().parse(xmlFile)
+            val children = doc.documentElement.childNodes
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? Element ?: continue
+                if (node.tagName != "string") continue
+                when (node.getAttribute("name")) {
+                    "shell_design_pack_chevron" -> chevronByLocale[dirName] = node.textContent ?: ""
+                    "shell_design_pack_sgc" -> sgcByLocale[dirName] = node.textContent ?: ""
+                }
+            }
+        }
+
+        for (dirName in localeDirs) {
+            val chevron = chevronByLocale[dirName]
+            assertTrue("Missing shell_design_pack_chevron in $dirName/strings_shell.xml", !chevron.isNullOrBlank())
+            val chevronText = chevron!!
+            assertTrue(
+                "Missing positional placeholders %1\$s and %2\$s in $dirName/strings_shell.xml shell_design_pack_chevron: \"$chevronText\"",
+                "%1\$s" in chevronText && "%2\$s" in chevronText,
+            )
+            assertFalse(
+                "Leaked locale tag or parenthetical marker in $dirName/strings_shell.xml shell_design_pack_chevron: \"$chevronText\"",
+                '(' in chevronText || ')' in chevronText || "中文" in chevronText || "简体" in chevronText,
+            )
+            assertFalse(
+                "Unexpected semicolon separator in $dirName/strings_shell.xml shell_design_pack_chevron: \"$chevronText\"",
+                ';' in chevronText,
+            )
+            assertTrue(
+                "Malformed chevron template in $dirName/strings_shell.xml shell_design_pack_chevron: \"$chevronText\"",
+                chevronTemplateRegex.matches(chevronText),
+            )
+
+            val sgc = sgcByLocale[dirName]
+            assertTrue("Missing shell_design_pack_sgc in $dirName/strings_shell.xml", !sgc.isNullOrBlank())
+            val sgcText = sgc!!
+            assertTrue(
+                "Expected compact SGC rail badge (<= 4 chars) in $dirName/strings_shell.xml, got \"$sgcText\"",
+                sgcText.length <= 4,
+            )
+            assertEquals(
+                "Expected compact SGC badge in $dirName/strings_shell.xml",
+                "SGC",
+                sgcText,
+            )
+        }
+
+        val jaChevron = chevronByLocale.getValue("values-ja")
+        assertFalse("Japanese chevron must not contain シボロン typo: \"$jaChevron\"", "シボロン" in jaChevron)
+        assertEquals("シェブロン %1\$s・%2\$s", jaChevron)
+        assertEquals("CHEVRON %1\$s · %2\$s", chevronByLocale.getValue("values-zh-rCN"))
+        assertEquals("CHEVRON %1\$s · %2\$s", chevronByLocale.getValue("values-ar"))
+        assertTier1CatalogParity(resDir, listOf("strings_shell.xml"))
+    }
 }
