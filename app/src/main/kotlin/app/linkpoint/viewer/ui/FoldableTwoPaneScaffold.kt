@@ -1,0 +1,251 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+
+/**
+ * Resolved leading pane span in [Dp] when [FoldableTwoPaneScaffold] computes hinge-aligned
+ * geometry in `BOOK` or `TABLETOP` posture, or `null` when using weighted fallback sizing.
+ */
+internal val LocalFoldableLeadingPaneSpanDp = compositionLocalOf<Dp?> { null }
+
+/**
+ * Shared foldable-aware two-pane scaffold that centralizes [computeHingeSplitGeometry],
+ * `posture_hinge_spacer` rendering, and [movableContentOf] slot preservation across
+ * `TABLETOP`, `BOOK`, `WIDE_HORIZONTAL`, and single-pane (`NONE` / collapsed secondary) layouts.
+ *
+ * Both [primaryContent] and [secondaryContent] are wrapped in [movableContentOf] backed by
+ * [rememberUpdatedState] so remembered UI state (scroll positions, open menus, active tabs,
+ * focus) survives posture transitions while callbacks and state inputs stay up to date.
+ */
+@Composable
+internal fun FoldableTwoPaneScaffold(
+    splitMode: SplitCockpitMode,
+    posture: WindowPostureState,
+    containerOriginInWindow: Offset,
+    containerWidthPx: Float,
+    containerHeightPx: Float,
+    modifier: Modifier = Modifier,
+    showSecondary: Boolean = true,
+    primaryWeight: Float = 0.5f,
+    secondaryWeight: Float = 0.5f,
+    tabletopFallbackPrimaryWeight: Float = primaryWeight,
+    tabletopFallbackSecondaryWeight: Float = 1f,
+    bookFallbackPrimaryWeight: Float = primaryWeight,
+    bookFallbackSecondaryWeight: Float = 1f,
+    swapPanesInTabletop: Boolean = false,
+    fallbackToSinglePaneInTabletopWithoutHinge: Boolean = false,
+    horizontalHingeDividerColor: Color = Color.Unspecified,
+    verticalHingeDividerColor: Color = Color.Unspecified,
+    trailingHorizontalRail: (@Composable () -> Unit)? = null,
+    showDividerBeforeTrailingRailWhenSinglePane: Boolean = true,
+    primaryContent: @Composable (Modifier) -> Unit,
+    secondaryContent: @Composable (Modifier) -> Unit,
+) {
+    val density = LocalDensity.current
+    val currentPrimaryContent = rememberUpdatedState(primaryContent)
+    val currentSecondaryContent = rememberUpdatedState(secondaryContent)
+
+    val movablePrimary = remember {
+        movableContentOf<Modifier> { paneModifier ->
+            currentPrimaryContent.value(paneModifier)
+        }
+    }
+    val movableSecondary = remember {
+        movableContentOf<Modifier> { paneModifier ->
+            currentSecondaryContent.value(paneModifier)
+        }
+    }
+
+    val renderSinglePane: @Composable () -> Unit = {
+        if (trailingHorizontalRail != null) {
+            Row(modifier = modifier.fillMaxSize()) {
+                movablePrimary(Modifier.weight(1f).fillMaxHeight())
+                if (showDividerBeforeTrailingRailWhenSinglePane) {
+                    ThemedVerticalDivider()
+                }
+                trailingHorizontalRail()
+            }
+        } else {
+            Box(modifier = modifier.fillMaxSize()) {
+                movablePrimary(Modifier.fillMaxSize())
+            }
+        }
+    }
+
+    if (!showSecondary) {
+        renderSinglePane()
+        return
+    }
+
+    when (splitMode) {
+        SplitCockpitMode.TABLETOP -> {
+            val hingeBounds = posture.hingeBoundsPx
+            val geometry = hingeBounds?.let { bounds ->
+                with(density) {
+                    computeHingeSplitGeometry(
+                        containerOriginPx = containerOriginInWindow.y,
+                        containerSizePx = containerHeightPx,
+                        hingeStartPx = bounds.top.toFloat(),
+                        hingeEndPx = bounds.bottom.toFloat(),
+                        minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP.dp.toPx(),
+                        minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
+                    )
+                }
+            }
+            if (geometry == null && fallbackToSinglePaneInTabletopWithoutHinge) {
+                renderSinglePane()
+                return
+            }
+            val leadingSizeDp = geometry?.let { with(density) { it.leadingSizePx.toDp() } }
+            val hingeGapDp = with(density) {
+                geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
+            }
+            val topSlot = if (swapPanesInTabletop) movableSecondary else movablePrimary
+            val bottomSlot = if (swapPanesInTabletop) movablePrimary else movableSecondary
+
+            Column(modifier = modifier.fillMaxSize()) {
+                val topModifier = if (leadingSizeDp != null) {
+                    Modifier
+                        .fillMaxWidth()
+                        .height(leadingSizeDp)
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(tabletopFallbackPrimaryWeight)
+                }
+                val bottomModifier = if (leadingSizeDp != null) {
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                } else {
+                    Modifier
+                        .weight(tabletopFallbackSecondaryWeight)
+                        .fillMaxWidth()
+                }
+                CompositionLocalProvider(LocalFoldableLeadingPaneSpanDp provides leadingSizeDp) {
+                    topSlot(topModifier)
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(hingeGapDp)
+                        .background(MaterialTheme.colorScheme.background)
+                        .testTag("posture_hinge_spacer"),
+                ) {
+                    ThemedHorizontalDivider(
+                        color = horizontalHingeDividerColor,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                    ThemedHorizontalDivider(
+                        color = horizontalHingeDividerColor,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+                bottomSlot(bottomModifier)
+            }
+        }
+
+        SplitCockpitMode.BOOK -> {
+            val hingeBounds = posture.hingeBoundsPx
+            val geometry = hingeBounds?.let { bounds ->
+                with(density) {
+                    computeHingeSplitGeometry(
+                        containerOriginPx = containerOriginInWindow.x,
+                        containerSizePx = containerWidthPx,
+                        hingeStartPx = bounds.left.toFloat(),
+                        hingeEndPx = bounds.right.toFloat(),
+                        minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP.dp.toPx(),
+                        minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
+                    )
+                }
+            }
+            val leadingSizeDp = geometry?.let { with(density) { it.leadingSizePx.toDp() } }
+            val hingeGapDp = with(density) {
+                geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
+            }
+            Row(modifier = modifier.fillMaxSize()) {
+                val leadingModifier = if (leadingSizeDp != null) {
+                    Modifier
+                        .width(leadingSizeDp)
+                        .fillMaxHeight()
+                } else {
+                    Modifier
+                        .weight(bookFallbackPrimaryWeight)
+                        .fillMaxHeight()
+                }
+                val trailingModifier = if (leadingSizeDp != null) {
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                } else {
+                    Modifier
+                        .weight(bookFallbackSecondaryWeight)
+                        .fillMaxHeight()
+                }
+                CompositionLocalProvider(LocalFoldableLeadingPaneSpanDp provides leadingSizeDp) {
+                    movablePrimary(leadingModifier)
+                }
+                Box(
+                    modifier = Modifier
+                        .width(hingeGapDp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.background)
+                        .testTag("posture_hinge_spacer"),
+                ) {
+                    ThemedVerticalDivider(
+                        color = verticalHingeDividerColor,
+                        modifier = Modifier.align(Alignment.CenterStart),
+                    )
+                    ThemedVerticalDivider(
+                        color = verticalHingeDividerColor,
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                    )
+                }
+                movableSecondary(trailingModifier)
+                trailingHorizontalRail?.invoke()
+            }
+        }
+
+        SplitCockpitMode.WIDE_HORIZONTAL, SplitCockpitMode.NONE -> {
+            Row(modifier = modifier.fillMaxSize()) {
+                movablePrimary(
+                    Modifier
+                        .weight(primaryWeight)
+                        .fillMaxHeight(),
+                )
+                ThemedVerticalDivider()
+                movableSecondary(
+                    Modifier
+                        .weight(secondaryWeight)
+                        .fillMaxHeight(),
+                )
+                trailingHorizontalRail?.invoke()
+            }
+        }
+    }
+}
