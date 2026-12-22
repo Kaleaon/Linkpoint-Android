@@ -1138,5 +1138,49 @@ class BugReportAndMatParserTest {
         assertNull(defaults.specularAntiAliasingThreshold)
         assertNull(defaults.specularAmbientOcclusion)
         assertFalse(defaults.multiBounceAmbientOcclusion)
+        assertFalse(defaults.alphaToCoverage)
+    }
+
+    @Test
+    fun matFileParserExtractsAlphaToCoverageAndDefaultsFalseWhenOmitted() {
+        val enabledSrc = """
+            material {
+                name : prim_lit_mask,
+                shadingModel : lit,
+                blending : masked,
+                maskThreshold : 0.5,
+                alphaToCoverage : true
+            }
+            fragment {
+                void material(inout MaterialInputs material) {
+                    prepareMaterial(material);
+                    material.baseColor = vec4(1.0);
+                }
+            }
+        """.trimIndent()
+        val enabled = MatFileParser.parse(enabledSrc)
+        assertTrue(enabled.alphaToCoverage)
+        assertEquals(0.5f, enabled.maskThreshold!!, 1e-6f)
+
+        val upperCaseSrc = enabledSrc.replace("alphaToCoverage : true", "alphaToCoverage : TRUE")
+        assertTrue(MatFileParser.parse(upperCaseSrc).alphaToCoverage)
+
+        val disabledSrc = enabledSrc.replace("alphaToCoverage : true", "alphaToCoverage : false")
+        assertFalse(MatFileParser.parse(disabledSrc).alphaToCoverage)
+
+        val omittedSrc = """
+            material {
+                name : prim_lit,
+                shadingModel : lit,
+                blending : opaque
+            }
+            fragment {
+                void material(inout MaterialInputs material) {
+                    prepareMaterial(material);
+                    material.baseColor = vec4(1.0);
+                }
+            }
+        """.trimIndent()
+        assertFalse(MatFileParser.parse(omittedSrc).alphaToCoverage)
     }
 }
