@@ -32,6 +32,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import app.linkpoint.viewer.ui.components.sheetLeadingEdgeShapeFor
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
+import app.linkpoint.viewer.ui.moreTileAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardContainerColor
 import kotlinx.serialization.json.Json
@@ -1111,6 +1112,9 @@ class LookTokenAndControlContractTest {
         assertTrue(cyberpunk.avatarClipShape is CutCornerShape)
         assertEquals(LoginHeaderStyle.CYBERPUNK_HUD, cyberpunk.loginHeaderStyle)
         assertEquals(PreviewCardChrome.CYBERPUNK_CHAMFER, cyberpunk.previewCardChrome)
+        assertEquals(ShadowPolicy.ELEVATED, cyberpunk.shadowPolicy)
+        assertTrue("Cyberpunk cardElevation must be > 0.dp under ShadowPolicy.ELEVATED", cyberpunk.cardElevation > 0.dp)
+        assertEquals(2.dp, cyberpunk.cardElevation)
 
         // Verify all 21 NavChrome packs resolve explicit controlProfile and non-NONE loginHeaderStyle
         for (layout in LayoutPacks.ALL) {
@@ -1852,11 +1856,21 @@ class LookTokenAndControlContractTest {
             )
         }
 
-        // LiveDesignPreviewCard must clip MAC_AQUA pinstripes inside Surface's rounded previewShape
-        assertTrue(
-            "MAC_AQUA_PINSTRIPE must render inside Surface clip bounds",
-            previewCardAppliesBackdropInsideSurfaceClip(PreviewCardChrome.MAC_AQUA_PINSTRIPE),
-        )
+        // LiveDesignPreviewCard and More screen must clip MAC_AQUA pinstripes inside Surface's rounded shapes
+        for (chrome in PreviewCardChrome.entries) {
+            assertEquals(
+                "$chrome previewCardAppliesBackdropInsideSurfaceClip must be true only for MAC_AQUA_PINSTRIPE",
+                chrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+                previewCardAppliesBackdropInsideSurfaceClip(chrome),
+            )
+        }
+        for (navChrome in NavChrome.entries) {
+            assertEquals(
+                "$navChrome moreTileAppliesBackdropInsideSurfaceClip must be true only for MAC_AQUA",
+                navChrome == NavChrome.MAC_AQUA,
+                moreTileAppliesBackdropInsideSurfaceClip(navChrome),
+            )
+        }
         assertEquals(
             "MAC_AQUA must resolve PreviewCardChrome.MAC_AQUA_PINSTRIPE",
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
@@ -1865,6 +1879,16 @@ class LookTokenAndControlContractTest {
         assertTrue(
             "MAC_AQUA previewShape must be RoundedCornerShape",
             LookResolver.cardShapeFor(LayoutPacks.MAC_AQUA) is RoundedCornerShape,
+        )
+        val macAquaPalette = Palettes.ALL.first()
+        val macAquaLook = LookResolver.resolve(
+            LayoutPacks.MAC_AQUA,
+            buildLinkpointColorScheme(macAquaPalette, LayoutPacks.MAC_AQUA),
+            buildLinkpointExtraColors(macAquaPalette, LayoutPacks.MAC_AQUA),
+        )
+        assertTrue(
+            "MAC_AQUA tileShape must be RoundedCornerShape",
+            macAquaLook.tileShape is RoundedCornerShape,
         )
     }
 
@@ -1918,7 +1942,7 @@ class LookTokenAndControlContractTest {
                 "${pack.key} CardStyle.CHAMFER under ShadowPolicy.ELEVATED must have non-zero cardElevation (was ${resolved.cardElevation})",
                 resolved.cardElevation > 0.dp,
             )
-            assertEquals("${pack.key} cardElevation must resolve to 4.dp", 4.dp, resolved.cardElevation)
+            assertEquals("${pack.key} cardElevation must resolve to 2.dp", 2.dp, resolved.cardElevation)
         }
 
         val stargateNoneShadow = LayoutPacks.STARGATE.copy(shadowPolicy = ShadowPolicy.NONE)
