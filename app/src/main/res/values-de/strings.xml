@@ -47,7 +47,10 @@
     <string name="chat_link_copy_link">Kopierlink</string>
     <string name="chat_link_copy_message">Kopiermeldung</string>
     <string name="chat_link_copy_specific_link">Link kopieren: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">Link-Aktionen</string>
     <string name="chat_link_open_copy_menu_a11y">Offene Kopieroptionen</string>
+    <string name="chat_link_open_link">Link öffnen</string>
+    <string name="chat_link_open_specific_link">Link öffnen: %1$s</string>
     <string name="chat_logs_channels_more_cd">Weitere Protokollkanäle (%1$d)</string>
     <string name="contacts_open_link_failed">Keine App zum Öffnen dieses Links verfügbar.</string>
     <string name="core_appearance_bake_in_progress">Aussehen wird gebacken…</string>
@@ -363,6 +366,7 @@
     <string name="core_notice_teleport_failed">Teleport fehlgeschlagen</string>
     <string name="core_notice_teleport_failed_detail">Teleport fehlgeschlagen: %1$s</string>
     <string name="core_notice_teleport_timed_out">Zeitüberschreitung beim Teleport</string>
+    <string name="core_notice_temp_attachment_cannot_drop">Temporäre Anhänge können nicht auf dem Boden abgelegt werden.</string>
     <string name="core_notice_trash_folder_cannot_remove">Outfits im Papierkorb können nicht entfernt werden.</string>
     <string name="core_notice_trash_folder_cannot_update">Ein Outfit im Papierkorb kann nicht aktualisiert werden.</string>
     <string name="core_notice_trash_folder_cannot_wear">Ein Outfit im Papierkorb kann nicht getragen werden.</string>
@@ -1305,7 +1309,6 @@
     <string name="offline_grid_assets_refresh">Szene aktualisieren</string>
     <string name="offline_grid_assets_search">Szenenobjekte filtern</string>
     <string name="offline_grid_cache_budget_announced">Offline-Cache-Budget auf %1$s aktualisiert.</string>
-    <string name="offline_grid_cache_clear_all">Alle Grid-Caches leeren</string>
     <string name="offline_grid_cache_clear_bucket">Leeren</string>
     <string name="offline_grid_cache_gauge_cd">Auslastung der Offline-Cache-Kapazität</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -1335,7 +1338,10 @@
     <string name="offline_grid_recovery_cancel_btn">ABBRECHEN</string>
     <string name="offline_grid_recovery_cancelled_notice">Automatische Wiederherstellung abgebrochen.</string>
     <string name="offline_grid_recovery_exhausted_badge">Erschöpft</string>
-    <string name="offline_grid_recovery_exhausted_body">Die automatische Wiederverbindung wurde nach %1$d Versuchen gestoppt. Manuell erneut versuchen oder lokalen Server neu starten.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="one">Die automatische Wiederverbindung wurde nach %1$d Versuch gestoppt. Manuell erneut versuchen oder lokalen Server neu starten.</item>
+        <item quantity="other">Die automatische Wiederverbindung wurde nach %1$d Versuchen gestoppt. Manuell erneut versuchen oder lokalen Server neu starten.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">Fortschritt der automatischen Wiederherstellung</string>
     <string name="offline_grid_recovery_progress_state">%1$d%% Wiederherstellungsfortschritt</string>
     <string name="offline_grid_recovery_retry_btn">JETZT ERNEUT VERBINDEN</string>
@@ -2037,7 +2043,10 @@
     <string name="world_eep_slider_cloud_coverage">Wolkendeckung</string>
     <string name="world_eep_slider_cloud_scale">Wolkenskalierung</string>
     <string name="world_eep_slider_day_length">Tageslänge</string>
-    <string name="world_eep_slider_day_length_hours">%1$d Std.</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="one">%1$d Std.</item>
+        <item quantity="other">%1$d Std.</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">Nebeldichte</string>
     <string name="world_eep_slider_fresnel_offset">Fresnel-Versatz</string>
     <string name="world_eep_slider_fresnel_scale">Fresnel-Skalierung</string>

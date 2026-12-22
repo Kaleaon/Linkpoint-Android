@@ -149,6 +149,14 @@ class StargateTacticalFramingComposeRobolectricTest {
         var splitMode by mutableStateOf(SplitCockpitMode.WIDE_HORIZONTAL)
         var toggleClicks = 0
 
+        fun pumpFrames() {
+            repeat(4) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+        }
+
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -171,6 +179,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                 }
             }
         }
+        pumpFrames()
 
         val _ = composeRule.onNodeWithTag("non_world_split_host").assertIsDisplayed()
         val accentBounds = composeRule.onNodeWithTag("non_world_split_stargate_chevron_accent", useUnmergedTree = true)
@@ -181,11 +190,12 @@ class StargateTacticalFramingComposeRobolectricTest {
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
         val _ = toggleNode.performClick()
+        pumpFrames()
         assertEquals(1, toggleClicks)
 
         // Tabletop hinge spacer renders Stargate chevron accent
         composeRule.runOnUiThread { splitMode = SplitCockpitMode.TABLETOP }
-        composeRule.waitForIdle()
+        pumpFrames()
         val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("non_world_split_hinge_stargate_chevron_accent").assertIsDisplayed()
 
@@ -194,7 +204,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             layout = LayoutPacks.DEFAULT
             splitMode = SplitCockpitMode.WIDE_HORIZONTAL
         }
-        composeRule.waitForIdle()
+        pumpFrames()
         composeRule.onNodeWithTag("non_world_split_stargate_chevron_accent").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle")
             .assertIsDisplayed()

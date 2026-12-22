@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.GridOn
@@ -33,6 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -43,6 +45,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.shared.GizmoAxis
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoHandleId
@@ -203,6 +206,7 @@ internal fun ViewportGizmoOverlay(
                             placeable.place(px, py)
                         }
                     }
+                    .linkpointPoliteStatus(mergeDescendants = true)
                     .testTag("viewport_gizmo_delta_badge"),
             ) {
                 Text(
@@ -226,44 +230,60 @@ internal fun ViewportGizmoOverlay(
                     .padding(top = topHudClearance, start = 12.dp, end = 12.dp)
                     .testTag("viewport_gizmo_mode_bar"),
             ) {
-                ThemedHudChip(
-                    label = stringResource(R.string.inventory_bulk_move),
-                    icon = Icons.Filled.OpenWith,
-                    selected = state.mode == GizmoMode.TRANSLATE,
-                    onClick = { onModeChange(GizmoMode.TRANSLATE) },
-                    modifier = Modifier.testTag("gizmo_mode_translate"),
+                ThemedFlowActionRow(
+                    horizontalSpacing = densityTokens.listSpacing,
+                    fillMaxWidth = false,
+                    modifier = Modifier
+                        .selectableGroup()
+                        .testTag("viewport_gizmo_mode_group"),
+                ) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.inventory_bulk_move),
+                        icon = Icons.Filled.OpenWith,
+                        selected = state.mode == GizmoMode.TRANSLATE,
+                        role = Role.RadioButton,
+                        onClick = { onModeChange(GizmoMode.TRANSLATE) },
+                        modifier = Modifier.testTag("gizmo_mode_translate"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(R.string.world_build_studio_rotation),
+                        icon = Icons.AutoMirrored.Filled.RotateRight,
+                        selected = state.mode == GizmoMode.ROTATE,
+                        role = Role.RadioButton,
+                        onClick = { onModeChange(GizmoMode.ROTATE) },
+                        modifier = Modifier.testTag("gizmo_mode_rotate"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(R.string.world_build_studio_size_section),
+                        icon = Icons.Filled.Straighten,
+                        selected = state.mode == GizmoMode.SCALE,
+                        role = Role.RadioButton,
+                        onClick = { onModeChange(GizmoMode.SCALE) },
+                        modifier = Modifier.testTag("gizmo_mode_scale"),
+                    )
+                }
+                val frameLabel = stringResource(
+                    if (state.coordFrame == GizmoCoordFrame.WORLD) {
+                        R.string.world_build_studio_grid_frame_world
+                    } else {
+                        R.string.world_build_studio_grid_frame_local
+                    },
                 )
                 ThemedHudChip(
-                    label = stringResource(R.string.world_build_studio_rotation),
-                    icon = Icons.AutoMirrored.Filled.RotateRight,
-                    selected = state.mode == GizmoMode.ROTATE,
-                    onClick = { onModeChange(GizmoMode.ROTATE) },
-                    modifier = Modifier.testTag("gizmo_mode_rotate"),
-                )
-                ThemedHudChip(
-                    label = stringResource(R.string.world_build_studio_size_section),
-                    icon = Icons.Filled.Straighten,
-                    selected = state.mode == GizmoMode.SCALE,
-                    onClick = { onModeChange(GizmoMode.SCALE) },
-                    modifier = Modifier.testTag("gizmo_mode_scale"),
-                )
-                ThemedHudChip(
-                    label = stringResource(
-                        if (state.coordFrame == GizmoCoordFrame.WORLD) {
-                            R.string.world_quick_prefs_audio_world
-                        } else {
-                            R.string.social_chat_local
-                        },
-                    ),
+                    label = frameLabel,
                     icon = Icons.Filled.Public,
-                    selected = state.coordFrame == GizmoCoordFrame.LOCAL,
+                    active = state.coordFrame == GizmoCoordFrame.LOCAL,
+                    role = Role.Button,
+                    contentDescription = stringResource(R.string.world_build_studio_grid_frame_cd),
+                    stateDescription = frameLabel,
                     onClick = onCoordFrameToggle,
                     modifier = Modifier.testTag("gizmo_frame_toggle"),
                 )
                 ThemedHudChip(
-                    label = stringResource(R.string.upload_camera_snap),
+                    label = stringResource(R.string.world_build_studio_grid_snap_off),
                     icon = Icons.Filled.GridOn,
-                    selected = state.snapEnabled,
+                    checked = state.snapEnabled,
+                    role = Role.Switch,
                     onClick = onSnapToggle,
                     modifier = Modifier.testTag("gizmo_snap_toggle"),
                 )

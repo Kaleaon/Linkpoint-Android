@@ -183,6 +183,20 @@ class LayoutPackGeometryContractTest {
     }
 
     @Test
+    fun compactPackDeclaresUltraSlim72DpRailOverrideNarrowerThanLcars() {
+        val compact = LpLayoutModel.geometryFor("compact")
+        val lcars = LpLayoutModel.geometryFor("lcars")
+        assertEquals(72, compact.dockRailWidthDp)
+        assertTrue(
+            "Compact rail width (${compact.dockRailWidthDp}dp) must be strictly narrower than LCARS (${lcars.dockRailWidthDp}dp)",
+            compact.dockRailWidthDp < lcars.dockRailWidthDp,
+        )
+        assertEquals(240, LpLayoutModel.sideDockWidth(compact))
+        assertEquals(48, compact.dockBarHeightDp)
+        assertEquals(48, compact.toolbarHeightDp)
+    }
+
+    @Test
     fun deriveGeometryPreservesZeroGapAndClampsPositiveGaps() {
         val zeroGapDescriptor = LpLayoutPackDescriptor(
             key = "synthetic_zero_gap",
