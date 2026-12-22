@@ -231,6 +231,16 @@ object EstateAccessDeltaFlags {
     const val NO_REPLY: Int = 1024
 }
 
+/**
+ * Bitmask flags for outgoing `SimWideDeletes` (Low 129) and
+ * `EstateOwnerMessage("estateobjectreturn", ...)` commands (`llregionflags.h`).
+ */
+object SimWideDeletesFlags {
+    const val OTHERS_LAND_ONLY: Int = 1 shl 0
+    const val ALWAYS_RETURN_OBJECTS: Int = 1 shl 1
+    const val SCRIPTED_ONLY: Int = 1 shl 2
+}
+
 /** Bitmask flags carried in incoming `EstateOwnerMessage("setaccess", ...)` replies. */
 object EstateAccessListFlags {
     const val ALLOWED_AGENTS: Int = 1

@@ -414,8 +414,12 @@
     <string name="transactions_30d_outflow">30日間の支出</string>
     <string name="transactions_7d_inflow">7日間の収入</string>
     <string name="transactions_7d_outflow">7日間の支出</string>
+    <string name="transactions_action_profile">プロフィール</string>
+    <string name="transactions_action_view_profile">プロフィールを表示</string>
+    <string name="transactions_action_view_receipt">領収書を表示</string>
     <string name="transactions_all_inflow">全期間の収入</string>
     <string name="transactions_all_outflow">全期間の支出</string>
+    <string name="transactions_approx_usd_format">約 $%1$s USD（目安）</string>
     <string name="transactions_budget_over_pill">上限超過 +%1$s</string>
     <string name="transactions_clear_history">履歴を削除</string>
     <string name="transactions_clear_history_confirm">削除</string>
@@ -425,6 +429,10 @@
     <string name="transactions_daily_budget_over">1日の上限に到達（+L$ %1$d 超過）</string>
     <string name="transactions_daily_budget_progress">今日 L$ %1$d / L$ %2$d</string>
     <string name="transactions_daily_budget_title">1日のL$予算</string>
+    <string name="transactions_direction_failed_cd">送金失敗</string>
+    <string name="transactions_direction_incoming_cd">入金</string>
+    <string name="transactions_direction_outgoing_cd">支払い</string>
+    <string name="transactions_direction_system_cd">システム通知</string>
     <string name="transactions_export_csv">CSV出力</string>
     <string name="transactions_export_csv_failed">CSV出力に失敗しました: %1$s</string>
     <string name="transactions_export_csv_open_error">CSV出力先を開けませんでした</string>
@@ -446,6 +454,7 @@
     <string name="transactions_guardrails_saved">支出ガード設定を保存しました。</string>
     <string name="transactions_guardrails_single_limit_label">1回あたりの警告しきい値（L$、0=オフ）</string>
     <string name="transactions_guardrails_title">L$支出ガード設定</string>
+    <string name="transactions_hero_approx_usd_format">約 $%1$s USD（目安、~%2$s L$/USD）</string>
     <string name="transactions_insights_title">分析と支出ガード</string>
     <string name="transactions_net_flow">純収支</string>
     <string name="transactions_today_inflow">今日の収入</string>

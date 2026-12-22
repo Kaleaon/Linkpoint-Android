@@ -319,6 +319,7 @@ class ParcelAudioBarComposeRobolectricTest {
             "brutalist",
             "win95",
             "frutiger_aero",
+            "mac_aqua",
             "liquid_glass",
             "metro",
             "swiss",
