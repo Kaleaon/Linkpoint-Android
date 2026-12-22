@@ -345,4 +345,68 @@ class SkinControlProfileComposeRobolectricTest {
             thumbHeight > thumbWidth,
         )
     }
+
+    @Test
+    fun lcarsRadioIndicatorTogglesWithSelectionAndSwitchTagMeasuresPillContainer() {
+        val palette = Palettes.ALL.first()
+        var selected by mutableStateOf(false)
+        var checked by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.LCARS) {
+                Column {
+                    SkinRadioIndicator(selected = selected, enabled = true)
+                    SkinSwitchIndicator(checked = checked, enabled = true)
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("skin_radio_lcars", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("skin_radio_lcars_indicator", useUnmergedTree = true).assertDoesNotExist()
+
+        val uncheckedBounds = composeRule.onNodeWithTag("skin_switch_lcars", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue(
+            "Expected LCARS switch container width >= 64.dp when unchecked (got ${uncheckedBounds.right - uncheckedBounds.left})",
+            (uncheckedBounds.right - uncheckedBounds.left) >= 64.dp,
+        )
+        assertTrue(
+            "Expected LCARS switch container height >= 28.dp when unchecked (got ${uncheckedBounds.bottom - uncheckedBounds.top})",
+            (uncheckedBounds.bottom - uncheckedBounds.top) >= 28.dp,
+        )
+
+        composeRule.runOnUiThread {
+            selected = true
+            checked = true
+        }
+        composeRule.waitForIdle()
+
+        val radioIndicator = composeRule.onNodeWithTag("skin_radio_lcars_indicator", useUnmergedTree = true)
+        val _ = radioIndicator.assertExists()
+        val radioIndicatorBounds = radioIndicator.getBoundsInRoot()
+        assertTrue(
+            "Expected non-zero LCARS radio indicator width (got ${radioIndicatorBounds.right - radioIndicatorBounds.left})",
+            (radioIndicatorBounds.right - radioIndicatorBounds.left) > 0.dp,
+        )
+        assertTrue(
+            "Expected non-zero LCARS radio indicator height (got ${radioIndicatorBounds.bottom - radioIndicatorBounds.top})",
+            (radioIndicatorBounds.bottom - radioIndicatorBounds.top) > 0.dp,
+        )
+
+        val checkedBounds = composeRule.onNodeWithTag("skin_switch_lcars", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue(
+            "Expected LCARS switch container width >= 64.dp when checked (got ${checkedBounds.right - checkedBounds.left})",
+            (checkedBounds.right - checkedBounds.left) >= 64.dp,
+        )
+        assertTrue(
+            "Expected LCARS switch container height >= 28.dp when checked (got ${checkedBounds.bottom - checkedBounds.top})",
+            (checkedBounds.bottom - checkedBounds.top) >= 28.dp,
+        )
+
+        composeRule.runOnUiThread {
+            selected = false
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("skin_radio_lcars_indicator", useUnmergedTree = true).assertDoesNotExist()
+    }
 }
