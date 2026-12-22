@@ -284,7 +284,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": False,
-                "import_build": False,
+                "import_build": True,
                 "benchmarks": True,
                 "opensim": True,
             },
@@ -530,7 +530,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": False,
-                "import_build": False,
+                "import_build": True,
                 "benchmarks": True,
                 "opensim": False,
             },
@@ -699,6 +699,12 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertFalse(flags["filament_matc"], flags)
 
     def test_macrobenchmark_paths_trigger_app_instrumentation(self) -> None:
+        refresh_workflows = (
+            ".github/workflows/thermal-stability-baseline-refresh.yml",
+            ".github/workflows/macrobenchmark-baseline-refresh.yml",
+            ".github/workflows/baseline-profile-refresh.yml",
+            ".github/workflows/pss-soak-baseline-refresh.yml",
+        )
         for path in (
             "macrobenchmark/build.gradle.kts",
             "macrobenchmark/src/main/kotlin/app/linkpoint/macrobenchmark/StartupBenchmark.kt",
@@ -709,7 +715,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "tools/ci/report_pss_soak.py",
             "tools/ci/thermal_stability_baseline.json",
             "tools/ci/verify_thermal_stability_report.py",
-            ".github/workflows/thermal-stability-baseline-refresh.yml",
+            *refresh_workflows,
             "tools/ci/report_benchmarks.py",
         ):
             with self.subTest(path=path):
@@ -718,6 +724,33 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertFalse(flags["core"], flags)
                 self.assertFalse(flags["mockgrid"], flags)
                 self.assertFalse(flags["import_build"], flags)
+                if path in refresh_workflows:
+                    self.assertTrue(flags["ci_helpers"], flags)
+                    self.assertFalse(flags["benchmarks"], flags)
+
+    def test_install_ccache_script_triggers_app_build_and_instrumentation_only(self) -> None:
+        flags = detector.classify_changed_files(["tools/ci/install_ccache.sh"])
+        self.assertEqual(
+            flags,
+            {
+                "code": True,
+                "ci_helpers": True,
+                "spotless": False,
+                "spotless_full": False,
+                "core": False,
+                "mockgrid": False,
+                "jvm_gradle": False,
+                "jvm_tests": False,
+                "app": False,
+                "wear": False,
+                "filament_matc": False,
+                "app_build": True,
+                "app_instrumentation": True,
+                "import_build": False,
+                "benchmarks": False,
+                "opensim": False,
+            },
+        )
 
     def test_world_renderer_and_core_viewport_ui_paths_trigger_app_instrumentation(self) -> None:
         for path in (
@@ -986,9 +1019,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             ("tools/ci/benchmark_baseline.json", False, False),
             ("tools/ci/report_benchmarks.py", True, True),
             (".github/workflows/benchmark-baseline-refresh.yml", False, False),
-            (".github/workflows/macrobenchmark-baseline-refresh.yml", False, False),
-            (".github/workflows/baseline-profile-refresh.yml", False, False),
-            (".github/workflows/pss-soak-baseline-refresh.yml", False, False),
         ):
             with self.subTest(path=path):
                 flags = detector.classify_changed_files([path])
@@ -1075,6 +1105,11 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "app/src/debug/res/xml/network_security_config.xml",
             "app/src/main/AndroidManifest.xml",
             "app/src/main/res/values/strings.xml",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt",
+            "core/src/main/kotlin/app/linkpoint/core/util/Protocol.kt",
+            "app/src/main/java/app/linkpoint/viewer/LegacyHelper.java",
+            "app/src/main/assets/fonts/default.ttf",
+            "app/src/main/baseline-prof.txt",
             "core/src/main/resources/message_template.msg",
             "gradle/libs.versions.toml",
             "gradlew",
@@ -1100,6 +1135,8 @@ class ClassifyChangedFilesTest(unittest.TestCase):
 
         non_import_build_paths = [
             "docs/IMPORT-BUILD.md",
+            "app/src/main/design-tokens/tokens.json",
+            "materials/README.md",
             "core/src/test/kotlin/app/linkpoint/core/FooTest.kt",
             "app/src/test/kotlin/app/linkpoint/viewer/UiTest.kt",
             "tools/ci/report_junit.py",
