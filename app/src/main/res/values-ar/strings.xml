@@ -519,7 +519,10 @@
     <string name="chat_link_copy_link">وصلة نسخ</string>
     <string name="chat_link_copy_message">رسالة</string>
     <string name="chat_link_copy_specific_link">وصلة نسخ: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">إجراءات الرابط</string>
     <string name="chat_link_open_copy_menu_a11y">خيارات النسخ المفتوحة</string>
+    <string name="chat_link_open_link">فتح الرابط</string>
+    <string name="chat_link_open_specific_link">فتح الرابط: %1$s</string>
     <string name="chat_logs_channels_more_cd">المزيد من قنوات السجل (%1$d)</string>
     <string name="chat_message_hint">الرسالة %1$s</string>
     <string name="chat_open_profile_cd">نبذة مفتوحة</string>
@@ -800,7 +803,14 @@
     <string name="commerce_mesh_upload_inventory_item_name">اسم المخزون</string>
     <string name="commerce_mesh_upload_next_owner_permissions">الرخصة التالية:</string>
     <string name="commerce_mesh_upload_photo_picker">منتقي الصور</string>
-    <string name="commerce_notecard_body_too_large">تتجاوز بطاقة الملاحظات الحد الأقصى (%1$d بايت) بمقدار %2$d بايت.</string>
+    <plurals name="commerce_notecard_body_too_large">
+        <item quantity="zero">تتجاوز بطاقة الملاحظات الحد الأقصى (%1$d بايت) بمقدار %2$d بايت.</item>
+        <item quantity="one">تتجاوز بطاقة الملاحظات الحد الأقصى (%1$d بايت) بمقدار بايت واحد (%2$d).</item>
+        <item quantity="two">تتجاوز بطاقة الملاحظات الحد الأقصى (%1$d بايت) بمقدار بايتين (%2$d).</item>
+        <item quantity="few">تتجاوز بطاقة الملاحظات الحد الأقصى (%1$d بايت) بمقدار %2$d بايتات.</item>
+        <item quantity="many">تتجاوز بطاقة الملاحظات الحد الأقصى (%1$d بايت) بمقدار %2$d بايتًا.</item>
+        <item quantity="other">تتجاوز بطاقة الملاحظات الحد الأقصى (%1$d بايت) بمقدار %2$d بايت.</item>
+    </plurals>
     <string name="commerce_notecard_create_action">إنشاء</string>
     <string name="commerce_notecard_discard_body">لم يتم حفظ تعديلاتك على \"%1$s\" بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
     <string name="commerce_notecard_discard_title">تجاهل التغييرات غير المحفوظة؟</string>
@@ -1284,6 +1294,7 @@
     <string name="core_notice_teleport_failed">فشل الانتقال الفوري</string>
     <string name="core_notice_teleport_failed_detail">فشل الانتقال الفوري: %1$s</string>
     <string name="core_notice_teleport_timed_out">انتهت مهلة الانتقال الفوري</string>
+    <string name="core_notice_temp_attachment_cannot_drop">لا يمكن إسقاط الملحقات المؤقتة على الأرض.</string>
     <string name="core_notice_trash_folder_cannot_remove">لا يمكن إزالة الأزياء أثناء وجودها في سلة المهملات.</string>
     <string name="core_notice_trash_folder_cannot_update">لا يمكن تحديث زي أثناء وجوده في سلة المهملات.</string>
     <string name="core_notice_trash_folder_cannot_wear">لا يمكن ارتداء زي أثناء وجوده في سلة المهملات.</string>
@@ -3444,6 +3455,20 @@
     </plurals>
     <string name="notif_world_alert_fallback">تنبيه العالم</string>
     <string name="notification_web_link_in_chat">رابط ويب في المحادثة</string>
+    <string name="offline_build_shape_box">مكعب</string>
+    <string name="offline_build_shape_cylinder">أسطوانة</string>
+    <string name="offline_build_shape_prism">منشور</string>
+    <string name="offline_build_shape_sphere">كرة</string>
+    <string name="offline_build_shape_torus">حلقة</string>
+    <string name="offline_build_studio_alpha">الشفافية</string>
+    <string name="offline_build_studio_create_prim">إنشاء مجسم</string>
+    <string name="offline_build_studio_delete">حذف</string>
+    <string name="offline_build_studio_empty_scene">لا توجد مجسمات في المشهد المحلي بعد. اضغط إنشاء مجسم للبدء.</string>
+    <string name="offline_build_studio_position_section">الموضع (م)</string>
+    <string name="offline_build_studio_prim_count">%1$d مجسمات · %2$d محددة</string>
+    <string name="offline_build_studio_select_all">تحديد الكل</string>
+    <string name="offline_build_studio_subtitle">مساحة عمل محلية · لا يتطلب حساباً أو اتصالاً</string>
+    <string name="offline_build_studio_title">استوديو البناء دون اتصال</string>
     <string name="offline_dressing_room_backend_fallback_banner">المعاينة ثلاثية الأبعاد غير متاحة على محرك الرسوميات هذا؛ يتم عرض الصورة المصغرة ثنائية الأبعاد بدلاً من ذلك.</string>
     <string name="offline_dressing_room_close_cd">إغلاق غرفة القياس</string>
     <string name="offline_dressing_room_light_neutral_daylight">ضوء النهار</string>
@@ -3512,7 +3537,6 @@
     <string name="offline_grid_assets_refresh">تحديث المشهد</string>
     <string name="offline_grid_assets_search">تصفية كائنات المشهد</string>
     <string name="offline_grid_cache_budget_announced">تم تحديث حد ذاكرة التخزين المؤقت دون اتصال إلى %1$s.</string>
-    <string name="offline_grid_cache_clear_all">مسح جميع ذاكرات التخزين المؤقت للشبكة</string>
     <string name="offline_grid_cache_clear_bucket">مسح</string>
     <string name="offline_grid_cache_gauge_cd">استخدام سعة التخزين المؤقت دون اتصال</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -3520,7 +3544,6 @@
     <string name="offline_grid_cache_gauge_summary">المستخدم %1$s / %2$s</string>
     <string name="offline_grid_cache_sizing_subtitle">اضبط إجمالي تخصيص التخزين المؤقت (256 ميجابايت إلى 100 جيجابايت) المتزامن مع الإعدادات</string>
     <string name="offline_grid_cache_sizing_title">مدير التخزين وحجم الذاكرة المؤقتة</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · نشطة</string>
     <string name="offline_grid_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
     <string name="offline_grid_create_account_btn">إنشاء حساب محلي</string>
     <string name="offline_grid_endpoint_label">نقطة النهاية: %1$s</string>
@@ -3548,7 +3571,14 @@
     <string name="offline_grid_recovery_cancel_btn">إلغاء</string>
     <string name="offline_grid_recovery_cancelled_notice">تم إلغاء الاسترداد التلقائي.</string>
     <string name="offline_grid_recovery_exhausted_badge">مستنفد</string>
-    <string name="offline_grid_recovery_exhausted_body">توقفت إعادة الاتصال التلقائية بعد %1$d محاولات. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="zero">توقفت إعادة الاتصال التلقائية بعد %1$d محاولات. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="one">توقفت إعادة الاتصال التلقائية بعد محاولة واحدة (%1$d). أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="two">توقفت إعادة الاتصال التلقائية بعد محاولتين (%1$d). أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="few">توقفت إعادة الاتصال التلقائية بعد %1$d محاولات. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="many">توقفت إعادة الاتصال التلقائية بعد %1$d محاولة. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="other">توقفت إعادة الاتصال التلقائية بعد %1$d محاولة. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">تقدم مهلة الاسترداد التلقائي</string>
     <string name="offline_grid_recovery_progress_state">تقدم الاسترداد %1$d%%</string>
     <string name="offline_grid_recovery_retry_btn">إعادة الاتصال الآن</string>
@@ -3666,6 +3696,7 @@
         <item quantity="many">وضع عدم الاتصال · %1$d عنصراً في قائمة الدخول التالي</item>
         <item quantity="other">وضع عدم الاتصال · %1$d عنصر في قائمة الدخول التالي</item>
     </plurals>
+    <string name="offline_hub_tab_build_studio">استوديو البناء</string>
     <string name="offline_hub_tab_chat_logs">سجلات الدردشة</string>
     <string name="offline_hub_tab_journal">سجل الرحلات</string>
     <string name="offline_hub_tab_landmarks">المعالم</string>
@@ -5230,7 +5261,14 @@
     <string name="settings_estate_admin_terrain_status_download_failed">فشل تنزيل ملف التضاريس RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">تم حفظ تضاريس RAW (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">جارٍ تنزيل تضاريس RAW (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">حجم ملف RAW غير صالح (%1$d بايت). المتوقع %2$d بايت لمنطقة 256×256.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="zero">حجم ملف RAW غير صالح (%1$d بايت). المتوقع %2$d بايت لمنطقة 256×256.</item>
+        <item quantity="one">حجم ملف RAW غير صالح (بايت واحد، %1$d). المتوقع %2$d بايت لمنطقة 256×256.</item>
+        <item quantity="two">حجم ملف RAW غير صالح (بايتان، %1$d). المتوقع %2$d بايت لمنطقة 256×256.</item>
+        <item quantity="few">حجم ملف RAW غير صالح (%1$d بايتات). المتوقع %2$d بايت لمنطقة 256×256.</item>
+        <item quantity="many">حجم ملف RAW غير صالح (%1$d بايتًا). المتوقع %2$d بايت لمنطقة 256×256.</item>
+        <item quantity="other">حجم ملف RAW غير صالح (%1$d بايت). المتوقع %2$d بايت لمنطقة 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">فشل تحديث مواد التضاريس PBR عبر ModifyRegion.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">فشل رفع ملف التضاريس RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">تم رفع تضاريس RAW (%1$s)</string>
@@ -6080,7 +6118,14 @@
     <string name="settings_outfits_group_clothing_layers">الملابس والطبقات</string>
     <string name="settings_outfits_hero_active_badge">نشط</string>
     <string name="settings_outfits_hero_custom_look">مظهر مخصص</string>
-    <string name="settings_outfits_hero_hud_count">%1$d واجهة HUD</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="zero">%1$d واجهات HUD</item>
+        <item quantity="one">واجهة HUD واحدة (%1$d)</item>
+        <item quantity="two">واجهتا HUD (%1$d)</item>
+        <item quantity="few">%1$d واجهات HUD</item>
+        <item quantity="many">%1$d واجهة HUD</item>
+        <item quantity="other">%1$d واجهة HUD</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">إعادة ضبط الهيكل</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">إعادة ضبط هيكل ووضعية الصورة الرمزية</string>
     <string name="settings_outfits_hero_reset_skeleton_status">تمت إعادة ضبط هيكل ووضعية الصورة الرمزية.</string>
@@ -7027,6 +7072,7 @@
     <string name="shell_login_mode_grid">تسجيل دخول الشبكة</string>
     <string name="shell_login_mode_offline">دون اتصال</string>
     <string name="shell_login_need_help_logging_in">هل تحتاج للمساعدة في تسجيل الدخول؟</string>
+    <string name="shell_login_offline_build_studio">استوديو البناء دون اتصال</string>
     <string name="shell_login_orbital_cockpit_link">رابط قمرة القيادة المدارية</string>
     <string name="shell_login_overlay_controls">عناصر التحكم واختصارات المفاتيح</string>
     <string name="shell_login_overlay_developer_settings">إعدادات المطور</string>
@@ -7344,6 +7390,45 @@
     <string name="shell_stargate_sector_operations">العمليات</string>
     <string name="shell_state_off">متوقف</string>
     <string name="shell_state_on">مفعّل</string>
+    <string name="shell_subview_build_align_short">محاذ</string>
+    <string name="shell_subview_build_contents_short">محتوى</string>
+    <string name="shell_subview_build_create_short">جديد</string>
+    <string name="shell_subview_build_features_short">مزايا</string>
+    <string name="shell_subview_build_perms_short">أذون</string>
+    <string name="shell_subview_build_shape_short">شكل</string>
+    <string name="shell_subview_build_texture_short">خامة</string>
+    <string name="shell_subview_cache">التخزين المؤقت</string>
+    <string name="shell_subview_chat_local_short">محلي</string>
+    <string name="shell_subview_grid_console_errors">أخطاء</string>
+    <string name="shell_subview_groups_short">مجم</string>
+    <string name="shell_subview_inventory_library_short">مكتبة</string>
+    <string name="shell_subview_inventory_marketplace_short">السوق</string>
+    <string name="shell_subview_land_short">أرض</string>
+    <string name="shell_subview_map_mini">مصغرة</string>
+    <string name="shell_subview_mute_residents_short">سكان</string>
+    <string name="shell_subview_mute_sounds_short">أصوات</string>
+    <string name="shell_subview_notices_system">النظام</string>
+    <string name="shell_subview_objects_short">عناصر</string>
+    <string name="shell_subview_offline_grid_assets">الأصول</string>
+    <string name="shell_subview_offline_grid_status">الحالة</string>
+    <string name="shell_subview_outfits_appearance_short">مظهر</string>
+    <string name="shell_subview_parcel_access_short">وصول</string>
+    <string name="shell_subview_parcel_estate_short">إقليم</string>
+    <string name="shell_subview_parcel_experiences_short">تجارب</string>
+    <string name="shell_subview_parcel_general_short">عام</string>
+    <string name="shell_subview_parcel_permissions_short">أذون</string>
+    <string name="shell_subview_people_all_friends">كل الأصدقاء</string>
+    <string name="shell_subview_people_offline_short">غائب</string>
+    <string name="shell_subview_people_online_short">متصل</string>
+    <string name="shell_subview_search_classifieds_short">إعلان</string>
+    <string name="shell_subview_search_events_short">حدث</string>
+    <string name="shell_subview_search_people_short">أشخاص</string>
+    <string name="shell_subview_search_places_short">أماكن</string>
+    <string name="shell_subview_settings_prefs">تفضيلات</string>
+    <string name="shell_subview_transactions_payments">المدفوعات</string>
+    <string name="shell_subview_transactions_receipts">الإيصالات</string>
+    <string name="shell_subview_world_camera_short">كاميرا</string>
+    <string name="shell_subview_world_graphics_short">رسوم</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="zero">لا توجد رسائل غير مقروءة (%1$d)</item>
         <item quantity="one">رسالة واحدة غير مقروءة (%1$d)</item>
@@ -7669,7 +7754,14 @@
     <string name="social_chat_logs_loading">جارٍ تحميل سجلات الدردشة…</string>
     <string name="social_chat_lure_from">من %1$s</string>
     <string name="social_chat_mention_chip_cd">الإشارة إلى %1$s</string>
-    <string name="social_chat_mention_chip_distance_cd">الإشارة إلى %1$s، على بُعد %2$d متر</string>
+    <plurals name="social_chat_mention_chip_distance_cd">
+        <item quantity="zero">الإشارة إلى %1$s، على بُعد %2$d أمتار</item>
+        <item quantity="one">الإشارة إلى %1$s، على بُعد متر واحد (%2$d)</item>
+        <item quantity="two">الإشارة إلى %1$s، على بُعد مترين (%2$d)</item>
+        <item quantity="few">الإشارة إلى %1$s، على بُعد %2$d أمتار</item>
+        <item quantity="many">الإشارة إلى %1$s، على بُعد %2$d مترًا</item>
+        <item quantity="other">الإشارة إلى %1$s، على بُعد %2$d متر</item>
+    </plurals>
     <string name="social_chat_mention_distance_short">· %1$d م</string>
     <string name="social_chat_message_actions">الرسائل</string>
     <string name="social_chat_messages">الرسائل</string>
@@ -8254,6 +8346,13 @@
     <string name="social_profile_copy_name">نسخ الاسم</string>
     <string name="social_profile_create_classified_ad">إنشاء إعلان مبوب</string>
     <string name="social_profile_current_region">المنطقة الحالية: %1$s</string>
+    <string name="social_profile_delete_classified_confirm">حذف الإعلان المبوب</string>
+    <string name="social_profile_delete_classified_message">هل تريد حذف الإعلان المبوب \"%1$s\" نهائيًا؟ سيؤدي هذا إلى إزالة الإعلان من ملفك الشخصي ومن البحث. رسوم الإعلان الأسبوعية بـ L$ غير قابلة للاسترداد.</string>
+    <string name="social_profile_delete_classified_message_with_fee">هل تريد حذف الإعلان المبوب \"%1$s\" (L$%2$d/أسبوعيًا) نهائيًا؟ سيؤدي هذا إلى إزالة الإعلان من ملفك الشخصي ومن البحث. رسوم الإعلان الأسبوعية بـ L$ غير قابلة للاسترداد.</string>
+    <string name="social_profile_delete_classified_title">حذف الإعلان المبوب؟</string>
+    <string name="social_profile_delete_pick_confirm">حذف المختار</string>
+    <string name="social_profile_delete_pick_message">هل تريد حذف المختار \"%1$s\" نهائيًا؟ سيؤدي هذا إلى إزالته من ملفك الشخصي ولا يمكن التراجع عنه.</string>
+    <string name="social_profile_delete_pick_title">حذف المختار؟</string>
     <string name="social_profile_display_name_cooldown_hint">الحياة الثانية تسمح بتغيير إسم عرضك مرة كل 7 أيام</string>
     <string name="social_profile_display_name_cooldown_until">التغيير التالي متاح بعد %1$s.</string>
     <string name="social_profile_display_name_dialog_title">\"إيديت\" \"اسمها\"</string>
@@ -9410,6 +9509,22 @@
     <string name="upload_mic_use_clip">استخدام التسجيل</string>
     <string name="upload_panel_subtitle">المجسمات (.dae إلى glTF 2.0)، الصور، الحركات، الأصوات، المواد والسكربتات</string>
     <string name="upload_panel_title">مجموعة الأصول المحلية</string>
+    <plurals name="upload_pbr_pack_quoted_notice">
+        <item quantity="zero">تم تسعير حزمة PBR (%1$d أصول): الإجمالي %2$s لـ %3$s</item>
+        <item quantity="one">تم تسعير حزمة PBR (أصل واحد، %1$d): الإجمالي %2$s لـ %3$s</item>
+        <item quantity="two">تم تسعير حزمة PBR (أصلان، %1$d): الإجمالي %2$s لـ %3$s</item>
+        <item quantity="few">تم تسعير حزمة PBR (%1$d أصول): الإجمالي %2$s لـ %3$s</item>
+        <item quantity="many">تم تسعير حزمة PBR (%1$d أصلًا): الإجمالي %2$s لـ %3$s</item>
+        <item quantity="other">تم تسعير حزمة PBR (%1$d أصل): الإجمالي %2$s لـ %3$s</item>
+    </plurals>
+    <plurals name="upload_pbr_pack_uploaded_applied_notice">
+        <item quantity="zero">تم رفع حزمة مواد PBR %1$s وتطبيقها على %2$d أوجه</item>
+        <item quantity="one">تم رفع حزمة مواد PBR %1$s وتطبيقها على وجه واحد (%2$d)</item>
+        <item quantity="two">تم رفع حزمة مواد PBR %1$s وتطبيقها على وجهين (%2$d)</item>
+        <item quantity="few">تم رفع حزمة مواد PBR %1$s وتطبيقها على %2$d أوجه</item>
+        <item quantity="many">تم رفع حزمة مواد PBR %1$s وتطبيقها على %2$d وجهًا</item>
+        <item quantity="other">تم رفع حزمة مواد PBR %1$s وتطبيقها على %2$d وجه</item>
+    </plurals>
     <string name="upload_perm_copy">نسخ</string>
     <string name="upload_perm_modify">تعديل</string>
     <string name="upload_perm_transfer">التحويل</string>
@@ -9607,6 +9722,7 @@
     <string name="world_action_creator_fallback">المُنشئ</string>
     <string name="world_action_derender_perm">إخفاء العرض (دائم)</string>
     <string name="world_action_derender_temp">إخفاء العرض (مؤقت)</string>
+    <string name="world_action_drop_desc">إسقاط على الأرض في العالم</string>
     <string name="world_action_error_request_failed">فشل الطلب</string>
     <string name="world_action_object_blocked">تم حظر الكائن</string>
     <string name="world_action_object_unblocked">تم إلغاء حظر الكائن</string>
@@ -9733,7 +9849,14 @@
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · تعارض HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">متوقف مؤقتاً في الرؤية بالماوس</string>
     <string name="world_ao_subtitle_no_override">نشط · %1$s (لم يُعيَّن تجاوز)</string>
-    <string name="world_ao_subtitle_off">متوقف · %1$s (%2$d حركة)</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="zero">متوقف · %1$s (%2$d حركات)</item>
+        <item quantity="one">متوقف · %1$s (حركة واحدة، %2$d)</item>
+        <item quantity="two">متوقف · %1$s (حركتان، %2$d)</item>
+        <item quantity="few">متوقف · %1$s (%2$d حركات)</item>
+        <item quantity="many">متوقف · %1$s (%2$d حركة)</item>
+        <item quantity="other">متوقف · %1$s (%2$d حركة)</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">متوقف مؤقتاً عند الجلوس على الأثاث</string>
     <string name="world_ao_subtitle_yielded">تم التنازل لصالح %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">تم ترك التحكم للأثاث البرمجي</string>
@@ -9923,8 +10046,22 @@
     <string name="world_area_search_inspector_subtitle_empty">اختر كائناً من القريب للفحص</string>
     <string name="world_area_search_land_impact_short">أثر %1$d</string>
     <string name="world_area_search_lights">الأضواء</string>
-    <string name="world_area_search_matches_in_region">%1$d نتيجة في المنطقة</string>
-    <string name="world_area_search_matches_within">%1$d نتيجة ضمن %2$d م</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="zero">لا توجد نتائج في المنطقة (%1$d)</item>
+        <item quantity="one">نتيجة واحدة في المنطقة (%1$d)</item>
+        <item quantity="two">نتيجتان في المنطقة (%1$d)</item>
+        <item quantity="few">%1$d نتائج في المنطقة</item>
+        <item quantity="many">%1$d نتيجة في المنطقة</item>
+        <item quantity="other">%1$d نتيجة في المنطقة</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="zero">لا توجد نتائج ضمن %2$d م (%1$d)</item>
+        <item quantity="one">نتيجة واحدة ضمن %2$d م (%1$d)</item>
+        <item quantity="two">نتيجتان ضمن %2$d م (%1$d)</item>
+        <item quantity="few">%1$d نتائج ضمن %2$d م</item>
+        <item quantity="many">%1$d نتيجة ضمن %2$d م</item>
+        <item quantity="other">%1$d نتيجة ضمن %2$d م</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">لا توجد أجسام متطابقة أو مقيمين قريبين</string>
     <string name="world_area_search_object_inspector_title">فاحص الكائنات</string>
     <string name="world_area_search_objects">الكائنات</string>
@@ -10432,6 +10569,7 @@
     <string name="world_build_studio_fullbright">سطوع كامل</string>
     <string name="world_build_studio_glow">توهّج</string>
     <string name="world_build_studio_grid_decimal_precision_label">الدقة العشرية</string>
+    <string name="world_build_studio_grid_frame_cd">إطار الإحداثيات</string>
     <string name="world_build_studio_grid_frame_local">محلي</string>
     <string name="world_build_studio_grid_frame_reference">مرجع</string>
     <string name="world_build_studio_grid_frame_title">الشبكة والإطار</string>
@@ -11028,7 +11166,14 @@
     <string name="world_eep_slider_cloud_coverage">تغطية السحب</string>
     <string name="world_eep_slider_cloud_scale">مقياس السحب</string>
     <string name="world_eep_slider_day_length">طول اليوم</string>
-    <string name="world_eep_slider_day_length_hours">%1$d ساعة</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="zero">%1$d ساعات</item>
+        <item quantity="one">ساعة واحدة (%1$d)</item>
+        <item quantity="two">ساعتان (%1$d)</item>
+        <item quantity="few">%1$d ساعات</item>
+        <item quantity="many">%1$d ساعة</item>
+        <item quantity="other">%1$d ساعة</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">كثافة الضباب</string>
     <string name="world_eep_slider_fresnel_offset">إزاحة فرينل</string>
     <string name="world_eep_slider_fresnel_scale">مقياس فرينل</string>
@@ -11078,6 +11223,8 @@
     <string name="world_fire_button_state_firing">الاستحواذ</string>
     <string name="world_fire_button_state_ready">جاهز</string>
     <string name="world_fly_parcel_restricted_cd">طيران (القطعة تقيّد الطيران)</string>
+    <string name="world_focus_mode_hint_hud">وضع الواجهة · القائمة للتحرك</string>
+    <string name="world_focus_mode_hint_move">وضع التحرك · القائمة أو رجوع للواجهة</string>
     <string name="world_frozen_banner_label">تم تجميد العالم</string>
     <string name="world_frozen_banner_resume">استئناف</string>
     <string name="world_frozen_banner_resume_cd">استئناف حركة العالم</string>
@@ -11341,12 +11488,16 @@
     <string name="world_highlight_transparent_title">تمييز الشفاف</string>
     <string name="world_hud_action_adjust">عادل</string>
     <string name="world_hud_action_detach">فصل</string>
+    <string name="world_hud_action_drop">إسقاط</string>
     <string name="world_hud_action_front">للأمام</string>
     <string name="world_hud_action_front_cd">إحضار %1$s إلى الأمام</string>
     <string name="world_hud_action_reattach">إعادة الإرفاق</string>
     <string name="world_hud_attached_section">مرفق</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">تم فصله</string>
+    <string name="world_hud_drop_confirm_action">إسقاط شاشة العرض</string>
+    <string name="world_hud_drop_confirm_body">هل تريد إسقاط \"%1$s\" على الأرض؟ يمكنك التقاطه أو إرفاقه مجدداً في العالم إذا كانت قطعة الأرض تسمح بالبناء.</string>
+    <string name="world_hud_drop_confirm_title">إسقاط شاشة العرض على الأرض؟</string>
     <string name="world_hud_empty_attached">لا توجد شاشات HUD مرفقة حالياً</string>
     <string name="world_hud_exit_stereo_chip">إنهاء وضع الاستريو</string>
     <string name="world_hud_front_badge">في الأمام</string>
@@ -11380,8 +11531,16 @@
     <string name="world_hud_shown_badge">(شوين)</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d مرفق</string>
     <string name="world_hud_stats_jelly_dolls_suffix">(%1$d مبسّط)</string>
-    <string name="world_hud_stats_particles">%1$d جسيمات</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="zero">%1$d جسيمات</item>
+        <item quantity="one">جسيم واحد (%1$d)</item>
+        <item quantity="two">جسيمان (%1$d)</item>
+        <item quantity="few">%1$d جسيمات</item>
+        <item quantity="many">%1$d جسيمًا</item>
+        <item quantity="other">%1$d جسيم</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · ظلال</string>
+    <string name="world_hud_status_drop_requested">تم طلب إسقاط %1$s.</string>
     <string name="world_hud_toggle_cd">تبديل إظهار %1$s</string>
     <string name="world_inspector_action_derender">إخفاء</string>
     <string name="world_inspector_action_reset_scripts">إعادة ضبط السكربتات</string>
@@ -11646,6 +11805,7 @@
         <item quantity="other">الخريطة المصغرة · الشمال للأعلى · %1$d مقيم بالجوار</item>
     </plurals>
     <string name="world_map_mini_title">الخريطة المصغرة · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · التنقل نشط</string>
     <string name="world_map_no_regions_found">لا توجد مناطق على الانترنت وجدت مطابقة \"%1$s\".</string>
     <string name="world_map_offline_water">عرض/ماء</string>
     <string name="world_map_offline_water_unavailable">غير متصل / مياه (%1$d، %2$d) — الانتقال غير متاح</string>
@@ -11696,6 +11856,7 @@
         <item quantity="many">%1$d مقيمًا</item>
         <item quantity="other">%1$d مقيم</item>
     </plurals>
+    <string name="world_map_reticle_cd">مؤشر تحديد الخريطة</string>
     <string name="world_map_same_region_altitude_hint">الارتفاع الحالي (%1$d م)</string>
     <string name="world_map_scan_qr_prompt">امسح رمز QR لـ SLurl لتعبئة وجهة على الخريطة.</string>
     <string name="world_map_scanned_slurl">SLurl الممسوح: %1$s</string>

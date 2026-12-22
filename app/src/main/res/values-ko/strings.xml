@@ -424,7 +424,10 @@
     <string name="chat_link_copy_link">관련 링크</string>
     <string name="chat_link_copy_message">본문 바로가기</string>
     <string name="chat_link_copy_specific_link">복사 링크: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">링크 작업</string>
     <string name="chat_link_open_copy_menu_a11y">비밀번호 *</string>
+    <string name="chat_link_open_link">링크 열기</string>
+    <string name="chat_link_open_specific_link">링크 열기: %1$s</string>
     <string name="chat_logs_channels_more_cd">더 많은 로그 채널 (%1$d)</string>
     <string name="chat_message_hint">메시지 %1$s</string>
     <string name="chat_open_profile_cd">관련 상품</string>
@@ -695,7 +698,9 @@
     <string name="commerce_mesh_upload_inventory_item_name">Inventory 항목 이름</string>
     <string name="commerce_mesh_upload_next_owner_permissions">Next-Owner 권한</string>
     <string name="commerce_mesh_upload_photo_picker">사진 선택기</string>
-    <string name="commerce_notecard_body_too_large">노트카드가 %1$d바이트 제한을 %2$d바이트 초과했습니다.</string>
+    <plurals name="commerce_notecard_body_too_large">
+        <item quantity="other">노트카드가 %1$d바이트 제한을 %2$d바이트 초과했습니다.</item>
+    </plurals>
     <string name="commerce_notecard_create_action">만들기</string>
     <string name="commerce_notecard_discard_body">\"%1$s\"에 대한 편집 내용이 아직 저장되지 않았습니다. 지금 닫으면 삭제됩니다.</string>
     <string name="commerce_notecard_discard_title">저장되지 않은 변경 사항을 버릴까요?</string>
@@ -1104,6 +1109,7 @@
     <string name="core_notice_teleport_failed">텔레포트에 실패했습니다</string>
     <string name="core_notice_teleport_failed_detail">텔레포트 실패: %1$s</string>
     <string name="core_notice_teleport_timed_out">텔레포트 시간이 초과되었습니다</string>
+    <string name="core_notice_temp_attachment_cannot_drop">임시 부착물은 지면에 내려놓을 수 없습니다.</string>
     <string name="core_notice_trash_folder_cannot_remove">휴지통에 있는 의상은 제거할 수 없습니다.</string>
     <string name="core_notice_trash_folder_cannot_update">휴지통에 있는 의상은 업데이트할 수 없습니다.</string>
     <string name="core_notice_trash_folder_cannot_wear">휴지통에 있는 의상은 착용할 수 없습니다.</string>
@@ -3004,6 +3010,20 @@
     </plurals>
     <string name="notif_world_alert_fallback">월드 알림</string>
     <string name="notification_web_link_in_chat">채팅의 웹 링크</string>
+    <string name="offline_build_shape_box">상자</string>
+    <string name="offline_build_shape_cylinder">원기둥</string>
+    <string name="offline_build_shape_prism">프리즘</string>
+    <string name="offline_build_shape_sphere">구</string>
+    <string name="offline_build_shape_torus">토러스</string>
+    <string name="offline_build_studio_alpha">알파</string>
+    <string name="offline_build_studio_create_prim">프림 생성</string>
+    <string name="offline_build_studio_delete">삭제</string>
+    <string name="offline_build_studio_empty_scene">로컬 씬에 프림이 없습니다. 프림 생성을 눌러 시작하세요.</string>
+    <string name="offline_build_studio_position_section">위치 (m)</string>
+    <string name="offline_build_studio_prim_count">%1$d개 프림 · %2$d개 선택됨</string>
+    <string name="offline_build_studio_select_all">모두 선택</string>
+    <string name="offline_build_studio_subtitle">로컬 프림 작업 공간 · 계정 또는 네트워크 불필요</string>
+    <string name="offline_build_studio_title">오프라인 빌드 스튜디오</string>
     <string name="offline_dressing_room_backend_fallback_banner">이 그래픽 백엔드에서는 3D 미리보기를 사용할 수 없어 2D 룩북 썸네일을 표시합니다.</string>
     <string name="offline_dressing_room_close_cd">드레싱 룸 닫기</string>
     <string name="offline_dressing_room_light_neutral_daylight">주광</string>
@@ -3062,7 +3082,6 @@
     <string name="offline_grid_assets_refresh">장면 새로고침</string>
     <string name="offline_grid_assets_search">장면 오브젝트 필터링</string>
     <string name="offline_grid_cache_budget_announced">오프라인 캐시 한도가 %1$s(으)로 업데이트되었습니다.</string>
-    <string name="offline_grid_cache_clear_all">모든 그리드 캐시 지우기</string>
     <string name="offline_grid_cache_clear_bucket">지우기</string>
     <string name="offline_grid_cache_gauge_cd">오프라인 캐시 용량 사용량</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -3070,7 +3089,6 @@
     <string name="offline_grid_cache_gauge_summary">사용 중 %1$s / %2$s</string>
     <string name="offline_grid_cache_sizing_subtitle">설정과 동기화된 전체 캐시 할당량(256 MB~100 GB)을 조정합니다</string>
     <string name="offline_grid_cache_sizing_title">저장소 및 캐시 크기 관리자</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · 활성</string>
     <string name="offline_grid_cached_grids_title">캐시된 그리드</string>
     <string name="offline_grid_create_account_btn">로컬 계정 만들기</string>
     <string name="offline_grid_endpoint_label">엔드포인트: %1$s</string>
@@ -3098,7 +3116,9 @@
     <string name="offline_grid_recovery_cancel_btn">취소</string>
     <string name="offline_grid_recovery_cancelled_notice">자동 복구가 취소되었습니다.</string>
     <string name="offline_grid_recovery_exhausted_badge">소진됨</string>
-    <string name="offline_grid_recovery_exhausted_body">%1$d회 시도 후 자동 재연결이 중지되었습니다. 수동으로 재시도하거나 로컬 서버를 다시 시작하세요.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="other">%1$d회 시도 후 자동 재연결이 중지되었습니다. 수동으로 재시도하거나 로컬 서버를 다시 시작하세요.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">자동 복구 백오프 진행률</string>
     <string name="offline_grid_recovery_progress_state">복구 진행률 %1$d%%</string>
     <string name="offline_grid_recovery_retry_btn">지금 재연결 재시도</string>
@@ -3191,6 +3211,7 @@
     <plurals name="offline_hub_status_offline_queued">
         <item quantity="other">오프라인 모드 · 다음 로그인용 %1$d개 항목 예약됨</item>
     </plurals>
+    <string name="offline_hub_tab_build_studio">빌드 스튜디오</string>
     <string name="offline_hub_tab_chat_logs">채팅 로그</string>
     <string name="offline_hub_tab_journal">여행 일지</string>
     <string name="offline_hub_tab_landmarks">랜드마크</string>
@@ -4570,7 +4591,9 @@
     <string name="settings_estate_admin_terrain_status_download_failed">RAW 지형 다운로드 실패: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">RAW 지형 저장됨 (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">RAW 지형 다운로드 중 (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">잘못된 RAW 파일 크기입니다 (%1$d바이트). 256×256 리전에는 %2$d바이트가 필요합니다.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="other">잘못된 RAW 파일 크기입니다 (%1$d바이트). 256×256 리전에는 %2$d바이트가 필요합니다.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">ModifyRegion을 통한 PBR 지형 머티리얼 업데이트에 실패했습니다.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW 지형 업로드 실패: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW 지형 업로드됨 (%1$s)</string>
@@ -5325,7 +5348,9 @@
     <string name="settings_outfits_group_clothing_layers">의상 및 레이어</string>
     <string name="settings_outfits_hero_active_badge">활성</string>
     <string name="settings_outfits_hero_custom_look">사용자 지정 스타일</string>
-    <string name="settings_outfits_hero_hud_count">HUD %1$d개</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="other">HUD %1$d개</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">스켈레톤 초기화</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">아바타 스켈레톤 및 포즈 초기화</string>
     <string name="settings_outfits_hero_reset_skeleton_status">아바타 스켈레톤과 포즈를 초기화했습니다.</string>
@@ -6147,6 +6172,7 @@
     <string name="shell_login_mode_grid">그리드 로그인</string>
     <string name="shell_login_mode_offline">오프라인</string>
     <string name="shell_login_need_help_logging_in">로그인이 필요합니까?</string>
+    <string name="shell_login_offline_build_studio">오프라인 빌드 스튜디오</string>
     <string name="shell_login_orbital_cockpit_link">ORBITAL 주식 링크</string>
     <string name="shell_login_overlay_controls">컨트롤 및 키 바인딩</string>
     <string name="shell_login_overlay_developer_settings">개발자 설정</string>
@@ -6424,6 +6450,45 @@
     <string name="shell_stargate_sector_operations">작전</string>
     <string name="shell_state_off">꺼짐</string>
     <string name="shell_state_on">켜짐</string>
+    <string name="shell_subview_build_align_short">정렬</string>
+    <string name="shell_subview_build_contents_short">내용</string>
+    <string name="shell_subview_build_create_short">생성</string>
+    <string name="shell_subview_build_features_short">기능</string>
+    <string name="shell_subview_build_perms_short">권한</string>
+    <string name="shell_subview_build_shape_short">형태</string>
+    <string name="shell_subview_build_texture_short">텍스처</string>
+    <string name="shell_subview_cache">캐시</string>
+    <string name="shell_subview_chat_local_short">주변</string>
+    <string name="shell_subview_grid_console_errors">오류</string>
+    <string name="shell_subview_groups_short">그룹</string>
+    <string name="shell_subview_inventory_library_short">도서관</string>
+    <string name="shell_subview_inventory_marketplace_short">마켓</string>
+    <string name="shell_subview_land_short">토지</string>
+    <string name="shell_subview_map_mini">미니</string>
+    <string name="shell_subview_mute_residents_short">주민</string>
+    <string name="shell_subview_mute_sounds_short">소리</string>
+    <string name="shell_subview_notices_system">시스템</string>
+    <string name="shell_subview_objects_short">개체</string>
+    <string name="shell_subview_offline_grid_assets">에셋</string>
+    <string name="shell_subview_offline_grid_status">상태</string>
+    <string name="shell_subview_outfits_appearance_short">외형</string>
+    <string name="shell_subview_parcel_access_short">접근</string>
+    <string name="shell_subview_parcel_estate_short">영지</string>
+    <string name="shell_subview_parcel_experiences_short">경험</string>
+    <string name="shell_subview_parcel_general_short">일반</string>
+    <string name="shell_subview_parcel_permissions_short">권한</string>
+    <string name="shell_subview_people_all_friends">모든 친구</string>
+    <string name="shell_subview_people_offline_short">오프</string>
+    <string name="shell_subview_people_online_short">접속</string>
+    <string name="shell_subview_search_classifieds_short">광고</string>
+    <string name="shell_subview_search_events_short">행사</string>
+    <string name="shell_subview_search_people_short">사람</string>
+    <string name="shell_subview_search_places_short">장소</string>
+    <string name="shell_subview_settings_prefs">설정</string>
+    <string name="shell_subview_transactions_payments">결제</string>
+    <string name="shell_subview_transactions_receipts">영수증</string>
+    <string name="shell_subview_world_camera_short">카메라</string>
+    <string name="shell_subview_world_graphics_short">그래픽</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 읽음</item>
     </plurals>
@@ -6694,7 +6759,9 @@
     <string name="social_chat_logs_loading">채팅 로그 불러오는 중…</string>
     <string name="social_chat_lure_from">%1$s에서</string>
     <string name="social_chat_mention_chip_cd">%1$s 멘션</string>
-    <string name="social_chat_mention_chip_distance_cd">%1$s 멘션, %2$d미터 거리</string>
+    <plurals name="social_chat_mention_chip_distance_cd">
+        <item quantity="other">%1$s 멘션, %2$d미터 거리</item>
+    </plurals>
     <string name="social_chat_mention_distance_short">· %1$d미터</string>
     <string name="social_chat_message_actions">메시지 활동</string>
     <string name="social_chat_messages">이름 *</string>
@@ -7184,6 +7251,13 @@
     <string name="social_profile_copy_name">이름 복사</string>
     <string name="social_profile_create_classified_ad">분류 광고 만들기</string>
     <string name="social_profile_current_region">현재 지역: %1$s</string>
+    <string name="social_profile_delete_classified_confirm">광고 삭제</string>
+    <string name="social_profile_delete_classified_message">광고 \"%1$s\"을(를) 영구적으로 삭제하시겠습니까? 프로필과 검색에서 제거됩니다. 주간 L$ 등록 수수료는 환불되지 않습니다.</string>
+    <string name="social_profile_delete_classified_message_with_fee">광고 \"%1$s\"(L$%2$d/주)을(를) 영구적으로 삭제하시겠습니까? 프로필과 검색에서 제거됩니다. 주간 L$ 등록 수수료는 환불되지 않습니다.</string>
+    <string name="social_profile_delete_classified_title">광고를 삭제하시겠습니까?</string>
+    <string name="social_profile_delete_pick_confirm">추천 장소 삭제</string>
+    <string name="social_profile_delete_pick_message">추천 장소 \"%1$s\"을(를) 영구적으로 삭제하시겠습니까? 프로필에서 제거되며 되돌릴 수 없습니다.</string>
+    <string name="social_profile_delete_pick_title">추천 장소를 삭제하시겠습니까?</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life는 당신의 표시 이름을 매 7 일 한 번 바꾸는 것을 허용합니다.</string>
     <string name="social_profile_display_name_cooldown_until">%1$s 후 다음 변경 가능.</string>
     <string name="social_profile_display_name_dialog_title">편집 표시 이름</string>
@@ -8215,6 +8289,12 @@
     <string name="upload_mic_use_clip">녹음 사용</string>
     <string name="upload_panel_subtitle">Meshes (.dae → glTF 2.0), 이미지, 애니메이션, 사운드, 재료 및 스크립트</string>
     <string name="upload_panel_title">지역 자산 업로드 Studio</string>
+    <plurals name="upload_pbr_pack_quoted_notice">
+        <item quantity="other">PBR 팩 견적(%1$d개 에셋): %3$s 총 %2$s</item>
+    </plurals>
+    <plurals name="upload_pbr_pack_uploaded_applied_notice">
+        <item quantity="other">PBR 머티리얼 팩 %1$s을(를) 업로드하여 %2$d개 면에 적용했습니다</item>
+    </plurals>
     <string name="upload_perm_copy">복사</string>
     <string name="upload_perm_modify">수정하기</string>
     <string name="upload_perm_transfer">전송</string>
@@ -8402,6 +8482,7 @@
     <string name="world_action_creator_fallback">제작자</string>
     <string name="world_action_derender_perm">렌더링 (Perm)</string>
     <string name="world_action_derender_temp">디어렌더 (Temp)</string>
+    <string name="world_action_drop_desc">월드 지면에 내려놓기</string>
     <string name="world_action_error_request_failed">요청 실패</string>
     <string name="world_action_object_blocked">오브젝트를 차단했습니다</string>
     <string name="world_action_object_unblocked">오브젝트 차단을 해제했습니다</string>
@@ -8523,7 +8604,9 @@
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD 충돌(%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">마우스룩에서 일시 중지됨</string>
     <string name="world_ao_subtitle_no_override">활성 · %1$s (오버라이드 미지정)</string>
-    <string name="world_ao_subtitle_off">꺼짐 · %1$s(%2$d개 애니메이션)</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="other">꺼짐 · %1$s(%2$d개 애니메이션)</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">가구 착석 시 일시 중지됨</string>
     <string name="world_ao_subtitle_yielded">%1$s에 양보됨</string>
     <string name="world_ao_subtitle_yielded_furniture">스크립트 가구에 양보함</string>
@@ -8633,8 +8716,12 @@
     <string name="world_area_search_inspector_subtitle_empty">주변 목록에서 검사할 오브젝트를 선택하세요</string>
     <string name="world_area_search_land_impact_short">부하 %1$d</string>
     <string name="world_area_search_lights">의 특징</string>
-    <string name="world_area_search_matches_in_region">지역 내 %1$d개 일치</string>
-    <string name="world_area_search_matches_within">%2$d m 이내 %1$d개 일치</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="other">지역 내 %1$d개 일치</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="other">%2$d m 이내 %1$d개 일치</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">근처에 일치하는 개체 또는 거주지가 없습니다.</string>
     <string name="world_area_search_object_inspector_title">오브젝트 검사기</string>
     <string name="world_area_search_objects">오브젝트</string>
@@ -9007,6 +9094,7 @@
     <string name="world_build_studio_fullbright">최대 밝기</string>
     <string name="world_build_studio_glow">발광</string>
     <string name="world_build_studio_grid_decimal_precision_label">소수 자릿수</string>
+    <string name="world_build_studio_grid_frame_cd">좌표계</string>
     <string name="world_build_studio_grid_frame_local">로컬</string>
     <string name="world_build_studio_grid_frame_reference">참조</string>
     <string name="world_build_studio_grid_frame_title">그리드 및 좌표계</string>
@@ -9548,7 +9636,9 @@
     <string name="world_eep_slider_cloud_coverage">구름량</string>
     <string name="world_eep_slider_cloud_scale">구름 크기</string>
     <string name="world_eep_slider_day_length">하루 길이</string>
-    <string name="world_eep_slider_day_length_hours">%1$d시간</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="other">%1$d시간</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">안개 밀도</string>
     <string name="world_eep_slider_fresnel_offset">프레넬 오프셋</string>
     <string name="world_eep_slider_fresnel_scale">프레넬 크기</string>
@@ -9598,6 +9688,8 @@
     <string name="world_fire_button_state_firing">풋프링</string>
     <string name="world_fire_button_state_ready">지원하다</string>
     <string name="world_fly_parcel_restricted_cd">비행 (구획에서 비행이 제한됨)</string>
+    <string name="world_focus_mode_hint_hud">HUD 모드 · 메뉴로 이동 전환</string>
+    <string name="world_focus_mode_hint_move">이동 모드 · 메뉴/뒤로 HUD 전환</string>
     <string name="world_frozen_banner_label">월드 정지됨</string>
     <string name="world_frozen_banner_resume">재개</string>
     <string name="world_frozen_banner_resume_cd">월드 움직임 재개</string>
@@ -9801,12 +9893,16 @@
     <string name="world_highlight_transparent_title">투명 강조 표시</string>
     <string name="world_hud_action_adjust">지원하다</string>
     <string name="world_hud_action_detach">팟캐스트</string>
+    <string name="world_hud_action_drop">내려놓기</string>
     <string name="world_hud_action_front">맨 앞으로</string>
     <string name="world_hud_action_front_cd">%1$s 맨 앞으로 가져오기</string>
     <string name="world_hud_action_reattach">다시 부착</string>
     <string name="world_hud_attached_section">부착됨</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">분리됨</string>
+    <string name="world_hud_drop_confirm_action">HUD 내려놓기</string>
+    <string name="world_hud_drop_confirm_body">\"%1$s\" 항목을 바닥에 내려놓을까요? 토지에서 빌드가 허용되는 경우 월드에서 다시 줍거나 부착할 수 있습니다.</string>
+    <string name="world_hud_drop_confirm_title">HUD를 지면에 내려놓을까요?</string>
     <string name="world_hud_empty_attached">현재 부착된 HUD가 없습니다</string>
     <string name="world_hud_exit_stereo_chip">스테레오 종료</string>
     <string name="world_hud_front_badge">맨 앞</string>
@@ -9840,8 +9936,11 @@
     <string name="world_hud_shown_badge">이름 *</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d 부착</string>
     <string name="world_hud_stats_jelly_dolls_suffix">(%1$d 간소화)</string>
-    <string name="world_hud_stats_particles">%1$d 파티클</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="other">%1$d 파티클</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · 그림자</string>
+    <string name="world_hud_status_drop_requested">%1$s 내려놓기를 요청했습니다.</string>
     <string name="world_hud_toggle_cd">%1$s 표시 전환</string>
     <string name="world_inspector_action_derender">숨기기</string>
     <string name="world_inspector_action_reset_scripts">스크립트 재설정</string>
@@ -10086,6 +10185,7 @@
         <item quantity="other">Minimap · 북쪽 위 · %1$d 인근 주민</item>
     </plurals>
     <string name="world_map_mini_title">소형 지도 · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · 탐색 활성</string>
     <string name="world_map_no_regions_found">\"%1$s\"와 일치하는 온라인 지구가 없습니다.</string>
     <string name="world_map_offline_water">따로 잇기/물</string>
     <string name="world_map_offline_water_unavailable">오프라인 / 수역 (%1$d, %2$d) — 텔레포트 불가</string>
@@ -10121,6 +10221,7 @@
     <plurals name="world_map_resident_count">
         <item quantity="other">주민 %1$d명</item>
     </plurals>
+    <string name="world_map_reticle_cd">지도 선택 조준선</string>
     <string name="world_map_same_region_altitude_hint">현재 고도 (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">SLurl QR 코드를 스캔하여 지도 목적지를 입력하세요.</string>
     <string name="world_map_scanned_slurl">스캔된 SLurl: %1$s</string>

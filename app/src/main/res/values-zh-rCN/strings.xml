@@ -424,7 +424,10 @@
     <string name="chat_link_copy_link">复制链接</string>
     <string name="chat_link_copy_message">复制信件</string>
     <string name="chat_link_copy_specific_link">复制链接: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">链接操作</string>
     <string name="chat_link_open_copy_menu_a11y">打开复制选项</string>
+    <string name="chat_link_open_link">打开链接</string>
+    <string name="chat_link_open_specific_link">打开链接：%1$s</string>
     <string name="chat_logs_channels_more_cd">更多日志频道 (%1$d)</string>
     <string name="chat_message_hint">信件 %1$s</string>
     <string name="chat_open_profile_cd">打开配置文件</string>
@@ -695,7 +698,9 @@
     <string name="commerce_mesh_upload_inventory_item_name">库存物品名称</string>
     <string name="commerce_mesh_upload_next_owner_permissions">下一个 Owner 权限</string>
     <string name="commerce_mesh_upload_photo_picker">取相器</string>
-    <string name="commerce_notecard_body_too_large">记事卡超出 %1$d 字节上限 %2$d 字节。</string>
+    <plurals name="commerce_notecard_body_too_large">
+        <item quantity="other">记事卡超出 %1$d 字节上限 %2$d 字节。</item>
+    </plurals>
     <string name="commerce_notecard_create_action">创建</string>
     <string name="commerce_notecard_discard_body">您对“%1$s”的编辑尚未保存。现在关闭将放弃这些更改。</string>
     <string name="commerce_notecard_discard_title">放弃未保存的更改？</string>
@@ -1104,6 +1109,7 @@
     <string name="core_notice_teleport_failed">传送失败</string>
     <string name="core_notice_teleport_failed_detail">传送失败：%1$s</string>
     <string name="core_notice_teleport_timed_out">传送超时</string>
+    <string name="core_notice_temp_attachment_cannot_drop">临时穿戴物无法丢弃到地面。</string>
     <string name="core_notice_trash_folder_cannot_remove">无法移除位于回收站中的服装。</string>
     <string name="core_notice_trash_folder_cannot_update">无法更新位于回收站中的服装。</string>
     <string name="core_notice_trash_folder_cannot_wear">无法穿戴位于回收站中的服装。</string>
@@ -3004,6 +3010,20 @@
     </plurals>
     <string name="notif_world_alert_fallback">世界提醒</string>
     <string name="notification_web_link_in_chat">聊天中的网页链接</string>
+    <string name="offline_build_shape_box">立方体</string>
+    <string name="offline_build_shape_cylinder">圆柱体</string>
+    <string name="offline_build_shape_prism">棱柱</string>
+    <string name="offline_build_shape_sphere">球体</string>
+    <string name="offline_build_shape_torus">圆环</string>
+    <string name="offline_build_studio_alpha">透明度</string>
+    <string name="offline_build_studio_create_prim">创建图元</string>
+    <string name="offline_build_studio_delete">删除</string>
+    <string name="offline_build_studio_empty_scene">本地场景中还没有图元。点击“创建图元”开始原型设计。</string>
+    <string name="offline_build_studio_position_section">位置 (m)</string>
+    <string name="offline_build_studio_prim_count">%1$d 个图元 · 已选 %2$d 个</string>
+    <string name="offline_build_studio_select_all">全选</string>
+    <string name="offline_build_studio_subtitle">本地图元工作区 · 无需账号或网络</string>
+    <string name="offline_build_studio_title">离线建造工作室</string>
     <string name="offline_dressing_room_backend_fallback_banner">当前图形后端不支持 3D 预览，改为显示 2D 造型缩略图。</string>
     <string name="offline_dressing_room_close_cd">关闭试衣间</string>
     <string name="offline_dressing_room_light_neutral_daylight">日光</string>
@@ -3062,7 +3082,6 @@
     <string name="offline_grid_assets_refresh">刷新场景</string>
     <string name="offline_grid_assets_search">筛选场景物体</string>
     <string name="offline_grid_cache_budget_announced">离线缓存上限已更新为 %1$s。</string>
-    <string name="offline_grid_cache_clear_all">清除所有网格缓存</string>
     <string name="offline_grid_cache_clear_bucket">清除</string>
     <string name="offline_grid_cache_gauge_cd">离线缓存容量使用情况</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -3070,7 +3089,6 @@
     <string name="offline_grid_cache_gauge_summary">已用 %1$s / %2$s</string>
     <string name="offline_grid_cache_sizing_subtitle">调整与设置同步的总缓存配额（256 MB 至 100 GB）</string>
     <string name="offline_grid_cache_sizing_title">存储与缓存容量管理</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · 当前</string>
     <string name="offline_grid_cached_grids_title">已缓存的网格</string>
     <string name="offline_grid_create_account_btn">创建本地账号</string>
     <string name="offline_grid_endpoint_label">端点：%1$s</string>
@@ -3098,7 +3116,9 @@
     <string name="offline_grid_recovery_cancel_btn">取消</string>
     <string name="offline_grid_recovery_cancelled_notice">已取消自动恢复。</string>
     <string name="offline_grid_recovery_exhausted_badge">已耗尽</string>
-    <string name="offline_grid_recovery_exhausted_body">自动重连在 %1$d 次尝试后已停止。请手动重试或重启本地服务器。</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="other">自动重连在 %1$d 次尝试后已停止。请手动重试或重启本地服务器。</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">自动恢复退避进度</string>
     <string name="offline_grid_recovery_progress_state">恢复进度 %1$d%%</string>
     <string name="offline_grid_recovery_retry_btn">立即重试连接</string>
@@ -3191,6 +3211,7 @@
     <plurals name="offline_hub_status_offline_queued">
         <item quantity="other">离线模式 · 已为下次登录排队 %1$d 项</item>
     </plurals>
+    <string name="offline_hub_tab_build_studio">建造工作室</string>
     <string name="offline_hub_tab_chat_logs">聊天记录</string>
     <string name="offline_hub_tab_journal">旅行日志</string>
     <string name="offline_hub_tab_landmarks">地标</string>
@@ -4570,7 +4591,9 @@
     <string name="settings_estate_admin_terrain_status_download_failed">下载 RAW 地形失败：%1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">已保存 RAW 地形 (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">正在下载 RAW 地形 (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">无效的 RAW 文件大小（%1$d 字节）。256×256 区域应为 %2$d 字节。</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="other">无效的 RAW 文件大小（%1$d 字节）。256×256 区域应为 %2$d 字节。</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">无法通过 ModifyRegion 更新 PBR 地形材质。</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">上传 RAW 地形失败：%1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">已上传 RAW 地形 (%1$s)</string>
@@ -5325,7 +5348,9 @@
     <string name="settings_outfits_group_clothing_layers">服装与图层</string>
     <string name="settings_outfits_hero_active_badge">当前</string>
     <string name="settings_outfits_hero_custom_look">自定义造型</string>
-    <string name="settings_outfits_hero_hud_count">%1$d 个 HUD</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="other">%1$d 个 HUD</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">重置骨骼</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">重置化身骨骼与姿态</string>
     <string name="settings_outfits_hero_reset_skeleton_status">已重置化身骨骼与姿态。</string>
@@ -6147,6 +6172,7 @@
     <string name="shell_login_mode_grid">网格登录</string>
     <string name="shell_login_mode_offline">离线</string>
     <string name="shell_login_need_help_logging_in">需要帮忙吗?</string>
+    <string name="shell_login_offline_build_studio">离线建造工作室</string>
     <string name="shell_login_orbital_cockpit_link">有机锁链</string>
     <string name="shell_login_overlay_controls">控制与按键绑定</string>
     <string name="shell_login_overlay_developer_settings">开发者设置</string>
@@ -6424,6 +6450,45 @@
     <string name="shell_stargate_sector_operations">行动部</string>
     <string name="shell_state_off">关</string>
     <string name="shell_state_on">开</string>
+    <string name="shell_subview_build_align_short">对齐</string>
+    <string name="shell_subview_build_contents_short">内容</string>
+    <string name="shell_subview_build_create_short">新建</string>
+    <string name="shell_subview_build_features_short">特性</string>
+    <string name="shell_subview_build_perms_short">权限</string>
+    <string name="shell_subview_build_shape_short">形状</string>
+    <string name="shell_subview_build_texture_short">贴图</string>
+    <string name="shell_subview_cache">缓存</string>
+    <string name="shell_subview_chat_local_short">本地</string>
+    <string name="shell_subview_grid_console_errors">错误</string>
+    <string name="shell_subview_groups_short">群组</string>
+    <string name="shell_subview_inventory_library_short">资源库</string>
+    <string name="shell_subview_inventory_marketplace_short">市场</string>
+    <string name="shell_subview_land_short">土地</string>
+    <string name="shell_subview_map_mini">小地图</string>
+    <string name="shell_subview_mute_residents_short">居民</string>
+    <string name="shell_subview_mute_sounds_short">声音</string>
+    <string name="shell_subview_notices_system">系统</string>
+    <string name="shell_subview_objects_short">物体</string>
+    <string name="shell_subview_offline_grid_assets">资产</string>
+    <string name="shell_subview_offline_grid_status">状态</string>
+    <string name="shell_subview_outfits_appearance_short">外观</string>
+    <string name="shell_subview_parcel_access_short">访问</string>
+    <string name="shell_subview_parcel_estate_short">领地</string>
+    <string name="shell_subview_parcel_experiences_short">体验</string>
+    <string name="shell_subview_parcel_general_short">常规</string>
+    <string name="shell_subview_parcel_permissions_short">权限</string>
+    <string name="shell_subview_people_all_friends">全部好友</string>
+    <string name="shell_subview_people_offline_short">离线</string>
+    <string name="shell_subview_people_online_short">在线</string>
+    <string name="shell_subview_search_classifieds_short">广告</string>
+    <string name="shell_subview_search_events_short">活动</string>
+    <string name="shell_subview_search_people_short">人物</string>
+    <string name="shell_subview_search_places_short">地点</string>
+    <string name="shell_subview_settings_prefs">偏好</string>
+    <string name="shell_subview_transactions_payments">付款</string>
+    <string name="shell_subview_transactions_receipts">收据</string>
+    <string name="shell_subview_world_camera_short">镜头</string>
+    <string name="shell_subview_world_graphics_short">画质</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 未读</item>
     </plurals>
@@ -6694,7 +6759,9 @@
     <string name="social_chat_logs_loading">正在加载聊天记录…</string>
     <string name="social_chat_lure_from">从 %1$s</string>
     <string name="social_chat_mention_chip_cd">提及 %1$s</string>
-    <string name="social_chat_mention_chip_distance_cd">提及 %1$s，距离 %2$d 米</string>
+    <plurals name="social_chat_mention_chip_distance_cd">
+        <item quantity="other">提及 %1$s，距离 %2$d 米</item>
+    </plurals>
     <string name="social_chat_mention_distance_short">· %1$d米</string>
     <string name="social_chat_message_actions">信件动作</string>
     <string name="social_chat_messages">信件</string>
@@ -7184,6 +7251,13 @@
     <string name="social_profile_copy_name">复制名称</string>
     <string name="social_profile_create_classified_ad">创建分类广告</string>
     <string name="social_profile_current_region">当前区域：%1$s</string>
+    <string name="social_profile_delete_classified_confirm">删除分类广告</string>
+    <string name="social_profile_delete_classified_message">确定要永久删除分类广告“%1$s”吗？此操作会将其从您的个人资料和搜索中移除。每周 L$ 刊登费用不予退还。</string>
+    <string name="social_profile_delete_classified_message_with_fee">确定要永久删除分类广告“%1$s”（每周 L$%2$d）吗？此操作会将其从您的个人资料和搜索中移除。每周 L$ 刊登费用不予退还。</string>
+    <string name="social_profile_delete_classified_title">删除分类广告？</string>
+    <string name="social_profile_delete_pick_confirm">删除精选</string>
+    <string name="social_profile_delete_pick_message">确定要永久删除精选“%1$s”吗？此操作会将其从您的个人资料中移除且无法撤销。</string>
+    <string name="social_profile_delete_pick_title">删除精选？</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life允许每7天更改一次显示名.</string>
     <string name="social_profile_display_name_cooldown_until">%1$s之后的下一次更改可以使用.</string>
     <string name="social_profile_display_name_dialog_title">编辑显示名称</string>
@@ -8215,6 +8289,12 @@
     <string name="upload_mic_use_clip">使用录音</string>
     <string name="upload_panel_subtitle">Meshes (.dae → glTF 2.0),图像,动画,声音,材料和脚本</string>
     <string name="upload_panel_title">本地资产上传工作室</string>
+    <plurals name="upload_pbr_pack_quoted_notice">
+        <item quantity="other">已估算 PBR 资源包（%1$d 个资源）：%3$s 共计 %2$s</item>
+    </plurals>
+    <plurals name="upload_pbr_pack_uploaded_applied_notice">
+        <item quantity="other">已上传 PBR 材质包 %1$s 并应用到 %2$d 个面</item>
+    </plurals>
     <string name="upload_perm_copy">复制</string>
     <string name="upload_perm_modify">修改</string>
     <string name="upload_perm_transfer">转让</string>
@@ -8402,6 +8482,7 @@
     <string name="world_action_creator_fallback">创建者</string>
     <string name="world_action_derender_perm">德伦德( Perm)</string>
     <string name="world_action_derender_temp">德伦德 (Temp)</string>
+    <string name="world_action_drop_desc">丢弃到世界地面</string>
     <string name="world_action_error_request_failed">请求失败</string>
     <string name="world_action_object_blocked">已屏蔽该物体</string>
     <string name="world_action_object_unblocked">已取消屏蔽该物体</string>
@@ -8523,7 +8604,9 @@
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD 冲突（%3$s）</string>
     <string name="world_ao_subtitle_mouselook_paused">鼠标视角中已暂停</string>
     <string name="world_ao_subtitle_no_override">已激活 · %1$s（未分配覆盖）</string>
-    <string name="world_ao_subtitle_off">已关闭 · %1$s（%2$d 个动画）</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="other">已关闭 · %1$s（%2$d 个动画）</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">家具坐姿时已暂停</string>
     <string name="world_ao_subtitle_yielded">已让位于 %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">已让位于脚本家具</string>
@@ -8633,8 +8716,12 @@
     <string name="world_area_search_inspector_subtitle_empty">从附近列表选择一个物体进行检查</string>
     <string name="world_area_search_land_impact_short">负载 %1$d</string>
     <string name="world_area_search_lights">灯光</string>
-    <string name="world_area_search_matches_in_region">区域内有 %1$d 个匹配项</string>
-    <string name="world_area_search_matches_within">%2$d 米内有 %1$d 个匹配项</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="other">区域内有 %1$d 个匹配项</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="other">%2$d 米内有 %1$d 个匹配项</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">附近没有匹配对象或居民.</string>
     <string name="world_area_search_object_inspector_title">物体检查器</string>
     <string name="world_area_search_objects">物体</string>
@@ -9007,6 +9094,7 @@
     <string name="world_build_studio_fullbright">全亮</string>
     <string name="world_build_studio_glow">发光</string>
     <string name="world_build_studio_grid_decimal_precision_label">小数位数</string>
+    <string name="world_build_studio_grid_frame_cd">坐标系</string>
     <string name="world_build_studio_grid_frame_local">局部</string>
     <string name="world_build_studio_grid_frame_reference">参考</string>
     <string name="world_build_studio_grid_frame_title">网格与坐标系</string>
@@ -9548,7 +9636,9 @@
     <string name="world_eep_slider_cloud_coverage">云量</string>
     <string name="world_eep_slider_cloud_scale">云朵缩放</string>
     <string name="world_eep_slider_day_length">一天时长</string>
-    <string name="world_eep_slider_day_length_hours">%1$d 小时</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="other">%1$d 小时</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">雾密度</string>
     <string name="world_eep_slider_fresnel_offset">菲涅尔偏移</string>
     <string name="world_eep_slider_fresnel_scale">菲涅尔缩放</string>
@@ -9598,6 +9688,8 @@
     <string name="world_fire_button_state_firing">开火</string>
     <string name="world_fire_button_state_ready">准备</string>
     <string name="world_fly_parcel_restricted_cd">飞行（地块限制飞行）</string>
+    <string name="world_focus_mode_hint_hud">HUD 模式 · 按菜单键移动</string>
+    <string name="world_focus_mode_hint_move">移动模式 · 按菜单/返回键切到 HUD</string>
     <string name="world_frozen_banner_label">世界已定格</string>
     <string name="world_frozen_banner_resume">恢复</string>
     <string name="world_frozen_banner_resume_cd">恢复世界动态</string>
@@ -9801,12 +9893,16 @@
     <string name="world_highlight_transparent_title">高亮透明表面</string>
     <string name="world_hud_action_adjust">调整</string>
     <string name="world_hud_action_detach">调试</string>
+    <string name="world_hud_action_drop">丢弃</string>
     <string name="world_hud_action_front">置顶</string>
     <string name="world_hud_action_front_cd">将 %1$s 置于最前</string>
     <string name="world_hud_action_reattach">重新佩戴</string>
     <string name="world_hud_attached_section">已佩戴</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">已卸下</string>
+    <string name="world_hud_drop_confirm_action">丢弃 HUD</string>
+    <string name="world_hud_drop_confirm_body">要将“%1$s”丢弃到地面吗？如果地块允许建造，您可以在世界中将其拾回或重新穿戴。</string>
+    <string name="world_hud_drop_confirm_title">将 HUD 丢弃到地面？</string>
     <string name="world_hud_empty_attached">当前未佩戴任何 HUD</string>
     <string name="world_hud_exit_stereo_chip">退出立体模式</string>
     <string name="world_hud_front_badge">最前</string>
@@ -9840,8 +9936,11 @@
     <string name="world_hud_shown_badge">显示</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d 附着</string>
     <string name="world_hud_stats_jelly_dolls_suffix">（%1$d 简化）</string>
-    <string name="world_hud_stats_particles">%1$d 粒子</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="other">%1$d 粒子</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · 阴影</string>
+    <string name="world_hud_status_drop_requested">已请求丢弃 %1$s。</string>
     <string name="world_hud_toggle_cd">切换 %1$s 可见性</string>
     <string name="world_inspector_action_derender">隐藏渲染</string>
     <string name="world_inspector_action_reset_scripts">重置脚本</string>
@@ -10086,6 +10185,7 @@
         <item quantity="other">• 附近%1$d居民</item>
     </plurals>
     <string name="world_map_mini_title">%1$s 微型地图</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · 导航已激活</string>
     <string name="world_map_no_regions_found">没有找到匹配\"%1$s\"的在线区域.</string>
     <string name="world_map_offline_water">离线/ 水</string>
     <string name="world_map_offline_water_unavailable">离线 / 水域 (%1$d, %2$d) — 无法传送</string>
@@ -10121,6 +10221,7 @@
     <plurals name="world_map_resident_count">
         <item quantity="other">%1$d 位居民</item>
     </plurals>
+    <string name="world_map_reticle_cd">地图选择准星</string>
     <string name="world_map_same_region_altitude_hint">当前高度 (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">扫描 SLurl 二维码以填充地图目的地。</string>
     <string name="world_map_scanned_slurl">已扫描 SLurl：%1$s</string>

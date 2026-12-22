@@ -874,11 +874,15 @@ private fun resolveAoLiveSubtitle(
     val hudAoFallback = stringResource(R.string.world_ao_hud_fallback)
     val activePlayingName = runtime.playingName
     return when {
-        !runtime.enabled -> stringResource(
-            R.string.world_ao_subtitle_off,
-            activeSet.name,
-            activeSet.totalAnimationCount(),
-        )
+        !runtime.enabled -> {
+            val animationCount = activeSet.totalAnimationCount()
+            pluralStringResource(
+                R.plurals.world_ao_subtitle_off,
+                animationCount,
+                activeSet.name,
+                animationCount,
+            )
+        }
 
         runtime.yieldedToHudAo -> {
             val src = runtime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: hudAoFallback

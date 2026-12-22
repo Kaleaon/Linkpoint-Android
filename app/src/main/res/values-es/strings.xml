@@ -462,7 +462,10 @@
     <string name="chat_link_copy_link">Copiar el enlace</string>
     <string name="chat_link_copy_message">Mensaje de copia</string>
     <string name="chat_link_copy_specific_link">Enlace de copia: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">Acciones del enlace</string>
     <string name="chat_link_open_copy_menu_a11y">Opciones de copia abierta</string>
+    <string name="chat_link_open_link">Abrir enlace</string>
+    <string name="chat_link_open_specific_link">Abrir enlace: %1$s</string>
     <string name="chat_logs_channels_more_cd">Más canales de registro (%1$d)</string>
     <string name="chat_message_hint">Mensaje %1$s</string>
     <string name="chat_open_profile_cd">Perfil abierto</string>
@@ -737,7 +740,11 @@
     <string name="commerce_mesh_upload_inventory_item_name">Nombre del artículo del inventario</string>
     <string name="commerce_mesh_upload_next_owner_permissions">Permisos de Next-Owner</string>
     <string name="commerce_mesh_upload_photo_picker">Selector de fotos</string>
-    <string name="commerce_notecard_body_too_large">La nota supera el límite de %1$d bytes por %2$d bytes.</string>
+    <plurals name="commerce_notecard_body_too_large">
+        <item quantity="one">La nota supera el límite de %1$d bytes por %2$d byte.</item>
+        <item quantity="many">La nota supera el límite de %1$d bytes por %2$d bytes.</item>
+        <item quantity="other">La nota supera el límite de %1$d bytes por %2$d bytes.</item>
+    </plurals>
     <string name="commerce_notecard_create_action">Crear</string>
     <string name="commerce_notecard_discard_body">Tus ediciones en \"%1$s\" aún no se guardaron. Si cierras ahora, se descartarán.</string>
     <string name="commerce_notecard_discard_title">¿Descartar cambios sin guardar?</string>
@@ -1176,6 +1183,7 @@
     <string name="core_notice_teleport_failed">Error en el teletransporte</string>
     <string name="core_notice_teleport_failed_detail">Error en el teletransporte: %1$s</string>
     <string name="core_notice_teleport_timed_out">Se agotó el tiempo del teletransporte</string>
+    <string name="core_notice_temp_attachment_cannot_drop">Los accesorios temporales no se pueden soltar en el terreno.</string>
     <string name="core_notice_trash_folder_cannot_remove">No se pueden quitar atuendos mientras estén en la Papelera.</string>
     <string name="core_notice_trash_folder_cannot_update">No se puede actualizar un atuendo mientras esté en la Papelera.</string>
     <string name="core_notice_trash_folder_cannot_wear">No se puede vestir un atuendo mientras esté en la Papelera.</string>
@@ -3180,6 +3188,20 @@
     </plurals>
     <string name="notif_world_alert_fallback">Alerta del mundo</string>
     <string name="notification_web_link_in_chat">Enlace web en el chat</string>
+    <string name="offline_build_shape_box">Cubo</string>
+    <string name="offline_build_shape_cylinder">Cilindro</string>
+    <string name="offline_build_shape_prism">Prisma</string>
+    <string name="offline_build_shape_sphere">Esfera</string>
+    <string name="offline_build_shape_torus">Toro</string>
+    <string name="offline_build_studio_alpha">Alfa</string>
+    <string name="offline_build_studio_create_prim">Crear prim</string>
+    <string name="offline_build_studio_delete">Eliminar</string>
+    <string name="offline_build_studio_empty_scene">Aún no hay prims en la escena local. Toca Crear prim para empezar.</string>
+    <string name="offline_build_studio_position_section">Posición (m)</string>
+    <string name="offline_build_studio_prim_count">%1$d prims · %2$d seleccionados</string>
+    <string name="offline_build_studio_select_all">Seleccionar todo</string>
+    <string name="offline_build_studio_subtitle">Espacio local de prims · Sin cuenta ni red</string>
+    <string name="offline_build_studio_title">Estudio de construcción sin conexión</string>
     <string name="offline_dressing_room_backend_fallback_banner">La vista previa 3D no está disponible en este backend gráfico; se muestra la miniatura 2D del catálogo.</string>
     <string name="offline_dressing_room_close_cd">Cerrar vestidor</string>
     <string name="offline_dressing_room_light_neutral_daylight">Luz diurna</string>
@@ -3242,7 +3264,6 @@
     <string name="offline_grid_assets_refresh">Actualizar escena</string>
     <string name="offline_grid_assets_search">Filtrar objetos de escena</string>
     <string name="offline_grid_cache_budget_announced">Límite de caché sin conexión actualizado a %1$s.</string>
-    <string name="offline_grid_cache_clear_all">Limpiar todas las cachés de red</string>
     <string name="offline_grid_cache_clear_bucket">Limpiar</string>
     <string name="offline_grid_cache_gauge_cd">Uso de capacidad de caché sin conexión</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -3250,7 +3271,6 @@
     <string name="offline_grid_cache_gauge_summary">Usado %1$s / %2$s</string>
     <string name="offline_grid_cache_sizing_subtitle">Ajusta la asignación total de caché (256 MB a 100 GB) sincronizada con Ajustes</string>
     <string name="offline_grid_cache_sizing_title">Gestor de almacenamiento y tamaño de caché</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · Activo</string>
     <string name="offline_grid_cached_grids_title">Grids en caché</string>
     <string name="offline_grid_create_account_btn">Crear cuenta local</string>
     <string name="offline_grid_endpoint_label">Punto de conexión: %1$s</string>
@@ -3278,7 +3298,11 @@
     <string name="offline_grid_recovery_cancel_btn">CANCELAR</string>
     <string name="offline_grid_recovery_cancelled_notice">Recuperación automática cancelada.</string>
     <string name="offline_grid_recovery_exhausted_badge">Agotado</string>
-    <string name="offline_grid_recovery_exhausted_body">La reconexión automática se detuvo tras %1$d intentos. Reintenta manualmente o reinicia el servidor local.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="one">La reconexión automática se detuvo tras %1$d intento. Reintenta manualmente o reinicia el servidor local.</item>
+        <item quantity="many">La reconexión automática se detuvo tras %1$d intentos. Reintenta manualmente o reinicia el servidor local.</item>
+        <item quantity="other">La reconexión automática se detuvo tras %1$d intentos. Reintenta manualmente o reinicia el servidor local.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">Progreso de espera de recuperación automática</string>
     <string name="offline_grid_recovery_progress_state">%1$d%% de progreso de recuperación</string>
     <string name="offline_grid_recovery_retry_btn">REINTENTAR RECONEXIÓN AHORA</string>
@@ -3381,6 +3405,7 @@
         <item quantity="many">Modo sin conexión · %1$d elementos en cola para el próximo inicio</item>
         <item quantity="other">Modo sin conexión · %1$d elementos en cola para el próximo inicio</item>
     </plurals>
+    <string name="offline_hub_tab_build_studio">Construcción</string>
     <string name="offline_hub_tab_chat_logs">Registros de chat</string>
     <string name="offline_hub_tab_journal">Diario de viajes</string>
     <string name="offline_hub_tab_landmarks">Hitos</string>
@@ -4834,7 +4859,11 @@
     <string name="settings_estate_admin_terrain_status_download_failed">Error al descargar terreno RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">Terreno RAW guardado (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">Descargando terreno RAW (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">Tamaño de archivo RAW no válido (%1$d bytes). Se esperaban %2$d bytes para una región 256×256.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="one">Tamaño de archivo RAW no válido (%1$d byte). Se esperaban %2$d bytes para una región 256×256.</item>
+        <item quantity="many">Tamaño de archivo RAW no válido (%1$d bytes). Se esperaban %2$d bytes para una región 256×256.</item>
+        <item quantity="other">Tamaño de archivo RAW no válido (%1$d bytes). Se esperaban %2$d bytes para una región 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">No se pudieron actualizar los materiales PBR de terreno mediante ModifyRegion.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">Error al subir terreno RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Terreno RAW subido (%1$s)</string>
@@ -5627,7 +5656,11 @@
     <string name="settings_outfits_group_clothing_layers">Ropa y capas</string>
     <string name="settings_outfits_hero_active_badge">ACTIVO</string>
     <string name="settings_outfits_hero_custom_look">Estilo personalizado</string>
-    <string name="settings_outfits_hero_hud_count">%1$d HUDs</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="one">%1$d HUD</item>
+        <item quantity="many">%1$d HUDs</item>
+        <item quantity="other">%1$d HUDs</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">Restablecer esqueleto</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Restablecer esqueleto y pose del avatar</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Esqueleto y pose del avatar restablecidos.</string>
@@ -6499,6 +6532,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_mode_grid">Acceso a la red</string>
     <string name="shell_login_mode_offline">Sin conexión</string>
     <string name="shell_login_need_help_logging_in">¿Necesitas ayuda para entrar?</string>
+    <string name="shell_login_offline_build_studio">Estudio de construcción sin conexión</string>
     <string name="shell_login_orbital_cockpit_link">ENLACE DE CABINA ORBITAL</string>
     <string name="shell_login_overlay_controls">Controles y atajos</string>
     <string name="shell_login_overlay_developer_settings">Opciones de desarrollador</string>
@@ -6792,6 +6826,45 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_stargate_sector_operations">Operaciones</string>
     <string name="shell_state_off">APAGADO</string>
     <string name="shell_state_on">ENCENDIDO</string>
+    <string name="shell_subview_build_align_short">ALIN</string>
+    <string name="shell_subview_build_contents_short">CONT</string>
+    <string name="shell_subview_build_create_short">NUEV</string>
+    <string name="shell_subview_build_features_short">FUNC</string>
+    <string name="shell_subview_build_perms_short">PERM</string>
+    <string name="shell_subview_build_shape_short">FORM</string>
+    <string name="shell_subview_build_texture_short">TEXT</string>
+    <string name="shell_subview_cache">Caché</string>
+    <string name="shell_subview_chat_local_short">LOCAL</string>
+    <string name="shell_subview_grid_console_errors">Errores</string>
+    <string name="shell_subview_groups_short">GRUP</string>
+    <string name="shell_subview_inventory_library_short">BIBL</string>
+    <string name="shell_subview_inventory_marketplace_short">TIEND</string>
+    <string name="shell_subview_land_short">TIERR</string>
+    <string name="shell_subview_map_mini">Minimap</string>
+    <string name="shell_subview_mute_residents_short">RESID</string>
+    <string name="shell_subview_mute_sounds_short">SON</string>
+    <string name="shell_subview_notices_system">Sistema</string>
+    <string name="shell_subview_objects_short">OBJET</string>
+    <string name="shell_subview_offline_grid_assets">Recursos</string>
+    <string name="shell_subview_offline_grid_status">Estado</string>
+    <string name="shell_subview_outfits_appearance_short">APAR</string>
+    <string name="shell_subview_parcel_access_short">ACCES</string>
+    <string name="shell_subview_parcel_estate_short">DOMIN</string>
+    <string name="shell_subview_parcel_experiences_short">EXPER</string>
+    <string name="shell_subview_parcel_general_short">GRAL</string>
+    <string name="shell_subview_parcel_permissions_short">PERMS</string>
+    <string name="shell_subview_people_all_friends">Todos los amigos</string>
+    <string name="shell_subview_people_offline_short">DESC</string>
+    <string name="shell_subview_people_online_short">CON</string>
+    <string name="shell_subview_search_classifieds_short">ANUN</string>
+    <string name="shell_subview_search_events_short">EVEN</string>
+    <string name="shell_subview_search_people_short">GENTE</string>
+    <string name="shell_subview_search_places_short">LUG</string>
+    <string name="shell_subview_settings_prefs">Pref.</string>
+    <string name="shell_subview_transactions_payments">Pagos</string>
+    <string name="shell_subview_transactions_receipts">Recibos</string>
+    <string name="shell_subview_world_camera_short">CÁM</string>
+    <string name="shell_subview_world_graphics_short">GRÁF</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d sin leer</item>
         <item quantity="many">%1$d sin leer</item>
@@ -7084,7 +7157,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_chat_logs_loading">Cargando registros de chat…</string>
     <string name="social_chat_lure_from">De %1$s</string>
     <string name="social_chat_mention_chip_cd">Mencionar a %1$s</string>
-    <string name="social_chat_mention_chip_distance_cd">Mencionar a %1$s, a %2$d metros</string>
+    <plurals name="social_chat_mention_chip_distance_cd">
+        <item quantity="one">Mencionar a %1$s, a %2$d metro</item>
+        <item quantity="many">Mencionar a %1$s, a %2$d metros</item>
+        <item quantity="other">Mencionar a %1$s, a %2$d metros</item>
+    </plurals>
     <string name="social_chat_mention_distance_short">· %1$d m</string>
     <string name="social_chat_message_actions">Acciones del mensaje</string>
     <string name="social_chat_messages">Mensajes</string>
@@ -7612,6 +7689,13 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_profile_copy_name">Copiar nombre</string>
     <string name="social_profile_create_classified_ad">Crear anuncio clasificado</string>
     <string name="social_profile_current_region">Región actual: %1$s</string>
+    <string name="social_profile_delete_classified_confirm">Eliminar clasificado</string>
+    <string name="social_profile_delete_classified_message">¿Eliminar permanentemente el clasificado \"%1$s\"? Esto lo quitará de tu perfil y de la búsqueda. Las tarifas semanales en L$ no son reembolsables.</string>
+    <string name="social_profile_delete_classified_message_with_fee">¿Eliminar permanentemente el clasificado \"%1$s\" (L$%2$d/semana)? Esto lo quitará de tu perfil y de la búsqueda. Las tarifas semanales en L$ no son reembolsables.</string>
+    <string name="social_profile_delete_classified_title">¿Eliminar clasificado?</string>
+    <string name="social_profile_delete_pick_confirm">Eliminar destacado</string>
+    <string name="social_profile_delete_pick_message">¿Eliminar permanentemente el destacado \"%1$s\"? Se quitará de tu perfil y no se puede deshacer.</string>
+    <string name="social_profile_delete_pick_title">¿Eliminar destacado?</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life permite cambiar su nombre de pantalla una vez cada 7 días.</string>
     <string name="social_profile_display_name_cooldown_until">Siguiente cambio disponible después de %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Editar nombre de pantalla</string>
@@ -8693,6 +8777,16 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_mic_use_clip">Usar grabación</string>
     <string name="upload_panel_subtitle">Mallas (.dae → glTF 2.0), imágenes, animaciones, sonidos, materiales y scripts</string>
     <string name="upload_panel_title">Estudio de carga de activos locales</string>
+    <plurals name="upload_pbr_pack_quoted_notice">
+        <item quantity="one">Paquete PBR cotizado (%1$d recurso): %2$s en total para %3$s</item>
+        <item quantity="many">Paquete PBR cotizado (%1$d recursos): %2$s en total para %3$s</item>
+        <item quantity="other">Paquete PBR cotizado (%1$d recursos): %2$s en total para %3$s</item>
+    </plurals>
+    <plurals name="upload_pbr_pack_uploaded_applied_notice">
+        <item quantity="one">Paquete de material PBR %1$s subido y aplicado a %2$d cara</item>
+        <item quantity="many">Paquete de material PBR %1$s subido y aplicado a %2$d caras</item>
+        <item quantity="other">Paquete de material PBR %1$s subido y aplicado a %2$d caras</item>
+    </plurals>
     <string name="upload_perm_copy">Copiado</string>
     <string name="upload_perm_modify">Modificar</string>
     <string name="upload_perm_transfer">Transferencia</string>
@@ -8884,6 +8978,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_action_creator_fallback">Creador</string>
     <string name="world_action_derender_perm">Ocultar (Perm.)</string>
     <string name="world_action_derender_temp">Ocultar (Temp.)</string>
+    <string name="world_action_drop_desc">Soltar en el terreno del mundo</string>
     <string name="world_action_error_request_failed">Error en la solicitud</string>
     <string name="world_action_object_blocked">Objeto bloqueado</string>
     <string name="world_action_object_unblocked">Objeto desbloqueado</string>
@@ -9007,7 +9102,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflicto de HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">En pausa en vista de ratón</string>
     <string name="world_ao_subtitle_no_override">Activo · %1$s (sin anulación asignada)</string>
-    <string name="world_ao_subtitle_off">Apagado · %1$s (%2$d anim.)</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="one">Apagado · %1$s (%2$d anim.)</item>
+        <item quantity="many">Apagado · %1$s (%2$d anim.)</item>
+        <item quantity="other">Apagado · %1$s (%2$d anim.)</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">En pausa al sentarse en muebles</string>
     <string name="world_ao_subtitle_yielded">Cedido a %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Cedido a muebles con script</string>
@@ -9149,8 +9248,16 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_area_search_inspector_subtitle_empty">Selecciona un objeto de Cercanos para inspeccionarlo</string>
     <string name="world_area_search_land_impact_short">IT %1$d</string>
     <string name="world_area_search_lights">Luces</string>
-    <string name="world_area_search_matches_in_region">%1$d resultados en la región</string>
-    <string name="world_area_search_matches_within">%1$d resultados en %2$d m</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="one">%1$d resultado en la región</item>
+        <item quantity="many">%1$d resultados en la región</item>
+        <item quantity="other">%1$d resultados en la región</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="one">%1$d resultado en %2$d m</item>
+        <item quantity="many">%1$d resultados en %2$d m</item>
+        <item quantity="other">%1$d resultados en %2$d m</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">No hay objetos o residentes cercanos.</string>
     <string name="world_area_search_object_inspector_title">Inspector de objetos</string>
     <string name="world_area_search_objects">Objetos</string>
@@ -9577,6 +9684,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_fullbright">Brillo total</string>
     <string name="world_build_studio_glow">Resplandor</string>
     <string name="world_build_studio_grid_decimal_precision_label">Precisión decimal</string>
+    <string name="world_build_studio_grid_frame_cd">Marco de coordenadas</string>
     <string name="world_build_studio_grid_frame_local">Objeto</string>
     <string name="world_build_studio_grid_frame_reference">Referencia</string>
     <string name="world_build_studio_grid_frame_title">Cuadrícula y marco</string>
@@ -10140,7 +10248,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_eep_slider_cloud_coverage">Cobertura de nubes</string>
     <string name="world_eep_slider_cloud_scale">Escala de nubes</string>
     <string name="world_eep_slider_day_length">Duración del día</string>
-    <string name="world_eep_slider_day_length_hours">%1$d h</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="one">%1$d h</item>
+        <item quantity="many">%1$d h</item>
+        <item quantity="other">%1$d h</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">Densidad de niebla</string>
     <string name="world_eep_slider_fresnel_offset">Desplazamiento Fresnel</string>
     <string name="world_eep_slider_fresnel_scale">Escala Fresnel</string>
@@ -10190,6 +10302,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_fire_button_state_firing">Disparando</string>
     <string name="world_fire_button_state_ready">Listo</string>
     <string name="world_fly_parcel_restricted_cd">Volar (la parcela restringe el vuelo)</string>
+    <string name="world_focus_mode_hint_hud">Modo HUD · Menú para moverse</string>
+    <string name="world_focus_mode_hint_move">Modo movimiento · Menú/Atrás para HUD</string>
     <string name="world_frozen_banner_label">Mundo congelado</string>
     <string name="world_frozen_banner_resume">Reanudar</string>
     <string name="world_frozen_banner_resume_cd">Reanudar el movimiento del mundo</string>
@@ -10417,12 +10531,16 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_highlight_transparent_title">Resaltar transparentes</string>
     <string name="world_hud_action_adjust">Ajuste</string>
     <string name="world_hud_action_detach">Desmontaje</string>
+    <string name="world_hud_action_drop">Soltar</string>
     <string name="world_hud_action_front">Al frente</string>
     <string name="world_hud_action_front_cd">Traer %1$s al frente</string>
     <string name="world_hud_action_reattach">Volver a adjuntar</string>
     <string name="world_hud_attached_section">Adjuntados</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Desacoplados</string>
+    <string name="world_hud_drop_confirm_action">Soltar HUD</string>
+    <string name="world_hud_drop_confirm_body">¿Soltar \"%1$s\" en el suelo? Puedes recogerlo o volver a anexarlo en el mundo si la parcela permite construir.</string>
+    <string name="world_hud_drop_confirm_title">¿Soltar HUD en el terreno?</string>
     <string name="world_hud_empty_attached">No hay HUDs adjuntados actualmente</string>
     <string name="world_hud_exit_stereo_chip">Salir de estéreo</string>
     <string name="world_hud_front_badge">Al frente</string>
@@ -10456,8 +10574,13 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_hud_shown_badge">Visible</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d adj</string>
     <string name="world_hud_stats_jelly_dolls_suffix"> (%1$d simplificados)</string>
-    <string name="world_hud_stats_particles">%1$d partículas</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="one">%1$d partícula</item>
+        <item quantity="many">%1$d partículas</item>
+        <item quantity="other">%1$d partículas</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · sombras</string>
+    <string name="world_hud_status_drop_requested">Se solicitó soltar %1$s.</string>
     <string name="world_hud_toggle_cd">Alternar visibilidad de %1$s</string>
     <string name="world_inspector_action_derender">Ocultar</string>
     <string name="world_inspector_action_reset_scripts">Reiniciar scripts</string>
@@ -10710,6 +10833,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Minimap · Norte arriba · %1$d residentes cercanos</item>
     </plurals>
     <string name="world_map_mini_title">Minimapa · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Navegación activa</string>
     <string name="world_map_no_regions_found">No hay regiones en línea que se encuentran \"%1$s\".</string>
     <string name="world_map_offline_water">Sin conexión / Agua</string>
     <string name="world_map_offline_water_unavailable">Sin conexión / Agua (%1$d, %2$d) — teletransporte no disponible</string>
@@ -10751,6 +10875,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">%1$d residentes</item>
         <item quantity="other">%1$d residentes</item>
     </plurals>
+    <string name="world_map_reticle_cd">Retícula de selección del mapa</string>
     <string name="world_map_same_region_altitude_hint">Altitud actual (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">Escanea un código QR de SLurl para rellenar un destino en el mapa.</string>
     <string name="world_map_scanned_slurl">SLurl escaneada: %1$s</string>

@@ -445,7 +445,10 @@
     <string name="chat_link_copy_link">Copy link</string>
     <string name="chat_link_copy_message">Copy message</string>
     <string name="chat_link_copy_specific_link">Copy link: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">Link actions</string>
     <string name="chat_link_open_copy_menu_a11y">Open copy options</string>
+    <string name="chat_link_open_link">Open link</string>
+    <string name="chat_link_open_specific_link">Open link: %1$s</string>
     <string name="chat_logs_channels_more_cd">More log channels (%1$d)</string>
     <string name="chat_message_hint">Message %1$s</string>
     <string name="chat_open_profile_cd">Open profile</string>
@@ -680,9 +683,13 @@
     <string name="commerce_linden_payment_error_self_transfer">You cannot send L$ to yourself.</string>
     <string name="commerce_linden_payment_modal_asset">Asset</string>
     <string name="commerce_linden_payment_modal_asset_type">Asset Type</string>
+    <string name="commerce_linden_payment_modal_asset_types">Asset Types</string>
     <string name="commerce_linden_payment_modal_asset_upload_subtitle">%1$s Upload</string>
     <string name="commerce_linden_payment_modal_back">Back</string>
     <string name="commerce_linden_payment_modal_balance_after">Balance After</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_confirm_title">Confirm Bulk Upload Fee</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_items_label">Items</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_subtitle">Bulk Asset Upload</string>
     <string name="commerce_linden_payment_modal_buy_l">Buy L$</string>
     <string name="commerce_linden_payment_modal_confirm_pay_l">Confirm Pay L$ %1$s</string>
     <string name="commerce_linden_payment_modal_confirm_title">Confirm L$ Payment</string>
@@ -698,6 +705,7 @@
     <string name="commerce_linden_payment_modal_owner">Owner</string>
     <string name="commerce_linden_payment_modal_pay_title">Pay L$</string>
     <string name="commerce_linden_payment_modal_payment_note_optional">Payment note (optional)</string>
+    <string name="commerce_linden_payment_modal_please_confirm_bulk_upload_fee">Please confirm combined L$ bulk upload fee</string>
     <string name="commerce_linden_payment_modal_please_confirm_exact_payment_details">Please confirm exact payment details</string>
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">Please confirm quoted L$ upload fee</string>
     <string name="commerce_linden_payment_modal_quick_amounts">Quick Amounts</string>
@@ -708,6 +716,7 @@
     <string name="commerce_linden_payment_modal_review_payment">Review Payment</string>
     <string name="commerce_linden_payment_modal_target_folder">Target Folder</string>
     <string name="commerce_linden_payment_modal_this_object_has_hidden_all">This object has hidden all L$ payment buttons and custom input.</string>
+    <string name="commerce_linden_payment_modal_total_upload_fee">Total Upload Fee</string>
     <string name="commerce_linden_payment_modal_transaction_history">Transaction History</string>
     <string name="commerce_linden_payment_modal_upload_fee">Upload Fee</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Vendor Amounts</string>
@@ -721,7 +730,10 @@
     <string name="commerce_mesh_upload_inventory_item_name">Inventory Item Name</string>
     <string name="commerce_mesh_upload_next_owner_permissions">Next-Owner Permissions</string>
     <string name="commerce_mesh_upload_photo_picker">Photo Picker</string>
-    <string name="commerce_notecard_body_too_large" tools:ignore="PluralsCandidate">Notecard exceeds the %1$d-byte limit by %2$d bytes.</string>
+    <plurals name="commerce_notecard_body_too_large">
+        <item quantity="one">Notecard exceeds the %1$d-byte limit by %2$d byte.</item>
+        <item quantity="other">Notecard exceeds the %1$d-byte limit by %2$d bytes.</item>
+    </plurals>
     <string name="commerce_notecard_create_action">Create</string>
     <string name="commerce_notecard_discard_body">Your edits to \"%1$s\" have not been saved yet. Closing now will discard them.</string>
     <string name="commerce_notecard_discard_title">Discard unsaved changes?</string>
@@ -1148,6 +1160,7 @@
     <string name="core_notice_teleport_failed">Teleport failed</string>
     <string name="core_notice_teleport_failed_detail">Teleport failed: %1$s</string>
     <string name="core_notice_teleport_timed_out">Teleport timed out</string>
+    <string name="core_notice_temp_attachment_cannot_drop">Temporary attachments cannot be dropped onto land.</string>
     <string name="core_notice_trash_folder_cannot_remove">Cannot remove outfits while they are in Trash.</string>
     <string name="core_notice_trash_folder_cannot_update">Cannot update an outfit while it is in Trash.</string>
     <string name="core_notice_trash_folder_cannot_wear">Cannot wear an outfit while it is in Trash.</string>
@@ -2437,6 +2450,7 @@
         <item quantity="other">Pasted %1$d items into %2$s.</item>
     </plurals>
     <string name="inventory_clipboard_readonly_folder">This folder can\'t receive pastes</string>
+    <string name="inventory_create_bulk_upload_assets">Bulk Upload Assets</string>
     <string name="inventory_create_menu">Create</string>
     <string name="inventory_create_menu_title">Create in %1$s</string>
     <string name="inventory_create_new_body_parts">New Body Parts</string>
@@ -3144,6 +3158,20 @@
     </plurals>
     <string name="notif_world_alert_fallback">World alert</string>
     <string name="notification_web_link_in_chat">Web link in chat</string>
+    <string name="offline_build_shape_box">Box</string>
+    <string name="offline_build_shape_cylinder">Cylinder</string>
+    <string name="offline_build_shape_prism">Prism</string>
+    <string name="offline_build_shape_sphere">Sphere</string>
+    <string name="offline_build_shape_torus">Torus</string>
+    <string name="offline_build_studio_alpha">Alpha</string>
+    <string name="offline_build_studio_create_prim">Create Prim</string>
+    <string name="offline_build_studio_delete">Delete</string>
+    <string name="offline_build_studio_empty_scene">No prims in local scene yet. Tap Create Prim to start prototyping.</string>
+    <string name="offline_build_studio_position_section">Position (m)</string>
+    <string name="offline_build_studio_prim_count">%1$d prims · %2$d selected</string>
+    <string name="offline_build_studio_select_all">Select All</string>
+    <string name="offline_build_studio_subtitle">Local prim workspace · No account or network required</string>
+    <string name="offline_build_studio_title">Offline Build Studio</string>
     <string name="offline_dressing_room_backend_fallback_banner">3D preview is unavailable on this graphics backend; showing the 2D lookbook thumbnail instead.</string>
     <string name="offline_dressing_room_close_cd">Close dressing room</string>
     <string name="offline_dressing_room_light_neutral_daylight">Daylight</string>
@@ -3206,7 +3234,6 @@
     <string name="offline_grid_assets_refresh">Refresh Scene</string>
     <string name="offline_grid_assets_search">Filter scene objects</string>
     <string name="offline_grid_cache_budget_announced">Offline cache budget updated to %1$s.</string>
-    <string name="offline_grid_cache_clear_all">Clear All Grid Caches</string>
     <string name="offline_grid_cache_clear_bucket">Clear</string>
     <string name="offline_grid_cache_gauge_cd">Offline cache capacity usage</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -3214,7 +3241,6 @@
     <string name="offline_grid_cache_gauge_summary">Used %1$s / %2$s</string>
     <string name="offline_grid_cache_sizing_subtitle">Adjust total cache allocation (256 MB to 100 GB) synchronized with Settings</string>
     <string name="offline_grid_cache_sizing_title">Storage &amp; Cache Sizing Manager</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · Active</string>
     <string name="offline_grid_cached_grids_title">Cached Grids</string>
     <string name="offline_grid_create_account_btn">Create Local Account</string>
     <string name="offline_grid_endpoint_label">Endpoint: %1$s</string>
@@ -3242,7 +3268,10 @@
     <string name="offline_grid_recovery_cancel_btn">CANCEL</string>
     <string name="offline_grid_recovery_cancelled_notice">Automated recovery cancelled.</string>
     <string name="offline_grid_recovery_exhausted_badge">Exhausted</string>
-    <string name="offline_grid_recovery_exhausted_body">Automatic reconnection stopped after %1$d attempts. Retry manually or restart the local server.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="one">Automatic reconnection stopped after %1$d attempt. Retry manually or restart the local server.</item>
+        <item quantity="other">Automatic reconnection stopped after %1$d attempts. Retry manually or restart the local server.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">Automated recovery backoff progress</string>
     <string name="offline_grid_recovery_progress_state">%1$d%% recovery progress</string>
     <string name="offline_grid_recovery_retry_btn">RETRY RECONNECTION NOW</string>
@@ -3340,6 +3369,7 @@
         <item quantity="one">Offline mode · %1$d item queued for next login</item>
         <item quantity="other">Offline mode · %1$d items queued for next login</item>
     </plurals>
+    <string name="offline_hub_tab_build_studio">Build Studio</string>
     <string name="offline_hub_tab_chat_logs">Chat Logs</string>
     <string name="offline_hub_tab_journal">Travel Journal</string>
     <string name="offline_hub_tab_landmarks">Landmarks</string>
@@ -4798,7 +4828,10 @@
     <string name="settings_estate_admin_terrain_status_download_failed">RAW terrain download failed: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">Saved RAW terrain (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">Downloading RAW terrain (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">Invalid RAW file size (%1$d bytes). Expected %2$d bytes for a 256×256 region.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="one">Invalid RAW file size (%1$d byte). Expected %2$d bytes for a 256×256 region.</item>
+        <item quantity="other">Invalid RAW file size (%1$d bytes). Expected %2$d bytes for a 256×256 region.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Failed to update PBR terrain materials via ModifyRegion.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW terrain upload failed: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Uploaded RAW terrain (%1$s)</string>
@@ -5574,7 +5607,10 @@
     <string name="settings_outfits_group_clothing_layers">Clothing &amp; Layers</string>
     <string name="settings_outfits_hero_active_badge">ACTIVE</string>
     <string name="settings_outfits_hero_custom_look">Custom Look</string>
-    <string name="settings_outfits_hero_hud_count">%1$d HUDs</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="one">%1$d HUD</item>
+        <item quantity="other">%1$d HUDs</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">Reset Skeleton</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Reset avatar skeleton and pose</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Reset avatar skeleton and pose.</string>
@@ -6422,6 +6458,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_mode_grid">Grid Login</string>
     <string name="shell_login_mode_offline">Offline</string>
     <string name="shell_login_need_help_logging_in">Need help logging in?</string>
+    <string name="shell_login_offline_build_studio">Offline Build Studio</string>
     <string name="shell_login_orbital_cockpit_link">ORBITAL COCKPIT LINK</string>
     <string name="shell_login_overlay_controls">Controls &amp; Keybindings</string>
     <string name="shell_login_overlay_developer_settings">Developer Settings</string>
@@ -6709,6 +6746,48 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_stargate_sector_operations">Operations</string>
     <string name="shell_state_off">OFF</string>
     <string name="shell_state_on">ON</string>
+    <string name="shell_subview_build_align_short">ALN</string>
+    <string name="shell_subview_build_contents_short">CNT</string>
+    <string name="shell_subview_build_create_short">NEW</string>
+    <string name="shell_subview_build_features_short">FTR</string>
+    <string name="shell_subview_build_perms_short">PRM</string>
+    <string name="shell_subview_build_shape_short">SHP</string>
+    <string name="shell_subview_build_texture_short">TEX</string>
+    <string name="shell_subview_cache">Cache</string>
+    <string name="shell_subview_chat_local_short">LOC</string>
+    <string name="shell_subview_diagnostics_aditi" translatable="false">Aditi</string>
+    <string name="shell_subview_diagnostics_agni" translatable="false">Agni</string>
+    <string name="shell_subview_grid_console_errors">Errors</string>
+    <string name="shell_subview_groups_short">GRP</string>
+    <string name="shell_subview_inventory_library_short">LIB</string>
+    <string name="shell_subview_inventory_marketplace_short">MKT</string>
+    <string name="shell_subview_land_short">LAND</string>
+    <string name="shell_subview_map_mini">Mini</string>
+    <string name="shell_subview_mute_residents_short">RES</string>
+    <string name="shell_subview_mute_sounds_short">SND</string>
+    <string name="shell_subview_notices_system">System</string>
+    <string name="shell_subview_objects_short">OBJ</string>
+    <string name="shell_subview_offline_grid_assets">Assets</string>
+    <string name="shell_subview_offline_grid_oar" translatable="false">OAR</string>
+    <string name="shell_subview_offline_grid_status">Status</string>
+    <string name="shell_subview_outfits_appearance_short">APP</string>
+    <string name="shell_subview_parcel_access_short">ACC</string>
+    <string name="shell_subview_parcel_estate_short">EST</string>
+    <string name="shell_subview_parcel_experiences_short">EXP</string>
+    <string name="shell_subview_parcel_general_short">GEN</string>
+    <string name="shell_subview_parcel_permissions_short">PERM</string>
+    <string name="shell_subview_people_all_friends">All Friends</string>
+    <string name="shell_subview_people_offline_short">OFF</string>
+    <string name="shell_subview_people_online_short">ONL</string>
+    <string name="shell_subview_search_classifieds_short">ADS</string>
+    <string name="shell_subview_search_events_short">EVT</string>
+    <string name="shell_subview_search_people_short">PPL</string>
+    <string name="shell_subview_search_places_short">PLC</string>
+    <string name="shell_subview_settings_prefs">Prefs</string>
+    <string name="shell_subview_transactions_payments">Payments</string>
+    <string name="shell_subview_transactions_receipts">Receipts</string>
+    <string name="shell_subview_world_camera_short">CAM</string>
+    <string name="shell_subview_world_graphics_short">GFX</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d unread</item>
         <item quantity="other">%1$d unread</item>
@@ -6990,7 +7069,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_chat_logs_loading">Loading chat logs…</string>
     <string name="social_chat_lure_from">From %1$s</string>
     <string name="social_chat_mention_chip_cd">Mention %1$s</string>
-    <string name="social_chat_mention_chip_distance_cd" tools:ignore="PluralsCandidate">Mention %1$s, %2$d meters away</string>
+    <plurals name="social_chat_mention_chip_distance_cd">
+        <item quantity="one">Mention %1$s, %2$d meter away</item>
+        <item quantity="other">Mention %1$s, %2$d meters away</item>
+    </plurals>
     <string name="social_chat_mention_distance_short">· %1$dm</string>
     <string name="social_chat_message_actions">Message Actions</string>
     <string name="social_chat_messages">Messages</string>
@@ -7500,6 +7582,13 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_profile_copy_name">Copy Name</string>
     <string name="social_profile_create_classified_ad">Create Classified Ad</string>
     <string name="social_profile_current_region">Current region: %1$s</string>
+    <string name="social_profile_delete_classified_confirm">Delete Classified</string>
+    <string name="social_profile_delete_classified_message">Permanently delete classified \"%1$s\"? This removes the listing from your profile and search. Weekly L$ listing fees are not refunded.</string>
+    <string name="social_profile_delete_classified_message_with_fee">Permanently delete classified \"%1$s\" (L$%2$d/week)? This removes the listing from your profile and search. Weekly L$ listing fees are not refunded.</string>
+    <string name="social_profile_delete_classified_title">Delete Classified?</string>
+    <string name="social_profile_delete_pick_confirm">Delete Pick</string>
+    <string name="social_profile_delete_pick_message">Permanently delete pick \"%1$s\"? This removes it from your profile and cannot be undone.</string>
+    <string name="social_profile_delete_pick_title">Delete Pick?</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life allows changing your display name once every 7 days.</string>
     <string name="social_profile_display_name_cooldown_until">Next change available after %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Edit Display Name</string>
@@ -8480,6 +8569,59 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="unpack_verifying_inventory">Verifying copied items in Inventory…</string>
     <string name="unpack_verifying_progress">Verifying copied items (%1$d/%2$d)…</string>
+    <string name="upload_bulk_add_files">Add Files</string>
+    <string name="upload_bulk_add_photos">Add Photos</string>
+    <string name="upload_bulk_clear">Clear</string>
+    <string name="upload_bulk_complete_notice">Bulk upload finished: %1$d uploaded, %2$d failed, %3$d skipped.</string>
+    <plurals name="upload_bulk_confirm_free">
+        <item quantity="one">Confirm Free Upload (%1$d Item)</item>
+        <item quantity="other">Confirm Free Upload (%1$d Items)</item>
+    </plurals>
+    <plurals name="upload_bulk_confirm_paid">
+        <item quantity="one">Confirm &amp; Upload %1$d Item (%2$s)</item>
+        <item quantity="other">Confirm &amp; Upload %1$d Items (%2$s)</item>
+    </plurals>
+    <string name="upload_bulk_dest_current">Current: %1$s</string>
+    <string name="upload_bulk_dest_default">Default Folders</string>
+    <string name="upload_bulk_dest_label">Destination</string>
+    <string name="upload_bulk_edit_cd">Edit %1$s</string>
+    <string name="upload_bulk_edit_done">Done</string>
+    <string name="upload_bulk_edit_name_label">Asset Name</string>
+    <string name="upload_bulk_empty_queue">No assets in upload queue</string>
+    <plurals name="upload_bulk_fee_subtext">
+        <item quantity="one">%1$d item · Balance %2$s</item>
+        <item quantity="other">%1$d items · Balance %2$s</item>
+    </plurals>
+    <string name="upload_bulk_include_item">Include</string>
+    <plurals name="upload_bulk_items_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="upload_bulk_mesh_not_supported">3D meshes must be uploaded individually</string>
+    <string name="upload_bulk_next_owner_label">Next Owner</string>
+    <string name="upload_bulk_preparing">Preparing…</string>
+    <string name="upload_bulk_queue_subtitle">Bulk Upload Queue</string>
+    <string name="upload_bulk_queue_summary">Upload Queue · %1$d compatible, %2$d skipped</string>
+    <string name="upload_bulk_queue_summary_compatible_only">Upload Queue · %1$d compatible</string>
+    <plurals name="upload_bulk_quote_and_upload">
+        <item quantity="one">Quote &amp; Upload %1$d Item</item>
+        <item quantity="other">Quote &amp; Upload %1$d Items</item>
+    </plurals>
+    <string name="upload_bulk_quoting_progress">Quoting %1$d / %2$d…</string>
+    <string name="upload_bulk_remove_cd">Remove %1$s</string>
+    <plurals name="upload_bulk_retry_failed">
+        <item quantity="one">Retry %1$d Failed Item</item>
+        <item quantity="other">Retry %1$d Failed Items</item>
+    </plurals>
+    <string name="upload_bulk_skip_item">Skip</string>
+    <string name="upload_bulk_skipped_prefix">Skipped · %1$s</string>
+    <string name="upload_bulk_status_failed">Failed · %1$s</string>
+    <string name="upload_bulk_status_uploaded">Uploaded</string>
+    <string name="upload_bulk_status_uploading">Uploading…</string>
+    <string name="upload_bulk_total_fee_label">Total Upload Fee</string>
+    <string name="upload_bulk_unsupported_format">Unsupported file format</string>
+    <string name="upload_bulk_uploading_progress">Uploading %1$d / %2$d: %3$s…</string>
+    <string name="upload_bulk_user_skipped">Skipped by user</string>
     <string name="upload_camera_capturing">Capturing…</string>
     <string name="upload_camera_decode_failed">Failed to decode captured frame</string>
     <string name="upload_camera_dialog_title">Capture Texture Photo</string>
@@ -8572,8 +8714,14 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_pbr_pack_banner">Local PBR Pack: %1$s</string>
     <string name="upload_pbr_pack_card_title">Synthesized PBR Material Pack (3 textures + glTF material)</string>
     <string name="upload_pbr_pack_partial_retry">Upload paused on %1$s (%2$s). Confirmed textures are preserved — retry to upload only remaining assets.</string>
-    <string name="upload_pbr_pack_quoted_notice">Quoted PBR pack (%1$d assets): %2$s total for %3$s</string>
-    <string name="upload_pbr_pack_uploaded_applied_notice">Uploaded PBR material pack %1$s and applied to %2$d face(s)</string>
+    <plurals name="upload_pbr_pack_quoted_notice">
+        <item quantity="one">Quoted PBR pack (%1$d asset): %2$s total for %3$s</item>
+        <item quantity="other">Quoted PBR pack (%1$d assets): %2$s total for %3$s</item>
+    </plurals>
+    <plurals name="upload_pbr_pack_uploaded_applied_notice">
+        <item quantity="one">Uploaded PBR material pack %1$s and applied to %2$d face</item>
+        <item quantity="other">Uploaded PBR material pack %1$s and applied to %2$d faces</item>
+    </plurals>
     <string name="upload_pbr_pack_uploaded_notice">Uploaded PBR material pack %1$s to %2$s</string>
     <string name="upload_pbr_roughness_bias">Roughness</string>
     <string name="upload_pbr_scan_button">Scan PBR Material</string>
@@ -8769,6 +8917,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_action_creator_fallback">Creator</string>
     <string name="world_action_derender_perm">Derender (Perm)</string>
     <string name="world_action_derender_temp">Derender (Temp)</string>
+    <string name="world_action_drop_desc">Drop onto land in world</string>
     <string name="world_action_error_request_failed">Request failed</string>
     <string name="world_action_object_blocked">Object blocked</string>
     <string name="world_action_object_unblocked">Object unblocked</string>
@@ -8891,7 +9040,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD conflict (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Paused in Mouselook</string>
     <string name="world_ao_subtitle_no_override">Active · %1$s (no override assigned)</string>
-    <string name="world_ao_subtitle_off" tools:ignore="PluralsCandidate">Off · %1$s (%2$d anims)</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="one">Off · %1$s (%2$d anim)</item>
+        <item quantity="other">Off · %1$s (%2$d anims)</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">Paused on furniture sit</string>
     <string name="world_ao_subtitle_yielded">Yielded to %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Yielded to scripted furniture</string>
@@ -9017,8 +9169,14 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_area_search_inspector_subtitle_empty">Select an object from Nearby to inspect</string>
     <string name="world_area_search_land_impact_short">LI %1$d</string>
     <string name="world_area_search_lights">Lights</string>
-    <string name="world_area_search_matches_in_region" tools:ignore="PluralsCandidate">%1$d matches in region</string>
-    <string name="world_area_search_matches_within" tools:ignore="PluralsCandidate">%1$d matches within %2$d m</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="one">%1$d match in region</item>
+        <item quantity="other">%1$d matches in region</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="one">%1$d match within %2$d m</item>
+        <item quantity="other">%1$d matches within %2$d m</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">No matching objects or residents nearby.</string>
     <string name="world_area_search_object_inspector_title">Object Inspector</string>
     <string name="world_area_search_objects">Objects</string>
@@ -9419,6 +9577,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_fullbright">Fullbright</string>
     <string name="world_build_studio_glow">Glow</string>
     <string name="world_build_studio_grid_decimal_precision_label">Decimal precision</string>
+    <string name="world_build_studio_grid_frame_cd">Coordinate frame</string>
     <string name="world_build_studio_grid_frame_local">Local</string>
     <string name="world_build_studio_grid_frame_reference">Reference</string>
     <string name="world_build_studio_grid_frame_title">Grid &amp; Frame</string>
@@ -9980,7 +10139,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_eep_slider_cloud_coverage">Cloud Coverage</string>
     <string name="world_eep_slider_cloud_scale">Cloud Scale</string>
     <string name="world_eep_slider_day_length">Day Length</string>
-    <string name="world_eep_slider_day_length_hours">%1$d hrs</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="one">%1$d hr</item>
+        <item quantity="other">%1$d hrs</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">Fog Density</string>
     <string name="world_eep_slider_fresnel_offset">Fresnel Offset</string>
     <string name="world_eep_slider_fresnel_scale">Fresnel Scale</string>
@@ -10030,6 +10192,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_fire_button_state_firing">Firing</string>
     <string name="world_fire_button_state_ready">Ready</string>
     <string name="world_fly_parcel_restricted_cd">Fly (parcel restricts flying)</string>
+    <string name="world_focus_mode_hint_hud">HUD mode · Menu to move</string>
+    <string name="world_focus_mode_hint_move">Move mode · Menu/Back for HUD</string>
     <string name="world_frozen_banner_label">World Frozen</string>
     <string name="world_frozen_banner_resume">Resume</string>
     <string name="world_frozen_banner_resume_cd">Resume world motion</string>
@@ -10245,12 +10409,16 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_highlight_transparent_title">Highlight Transparent</string>
     <string name="world_hud_action_adjust">Adjust</string>
     <string name="world_hud_action_detach">Detach</string>
+    <string name="world_hud_action_drop">Drop</string>
     <string name="world_hud_action_front">Front</string>
     <string name="world_hud_action_front_cd">Bring %1$s to front</string>
     <string name="world_hud_action_reattach">Re-attach</string>
     <string name="world_hud_attached_section">Attached</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Detached</string>
+    <string name="world_hud_drop_confirm_action">Drop HUD</string>
+    <string name="world_hud_drop_confirm_body">Drop \"%1$s\" onto the ground? You can pick it up or attach it again in world if the parcel allows building.</string>
+    <string name="world_hud_drop_confirm_title">Drop HUD onto land?</string>
     <string name="world_hud_empty_attached">No HUDs currently attached</string>
     <string name="world_hud_exit_stereo_chip">Exit Stereo</string>
     <string name="world_hud_front_badge">Front</string>
@@ -10285,8 +10453,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_hud_stats_attachments_suffix" tools:ignore="PluralsCandidate"> · %1$d att</string>
     <string name="world_hud_stats_gpu_skin_suffix" translatable="false"> · %1$d GPU</string>
     <string name="world_hud_stats_jelly_dolls_suffix" tools:ignore="PluralsCandidate"> (%1$d simplified)</string>
-    <string name="world_hud_stats_particles" tools:ignore="PluralsCandidate">%1$d particles</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="one">%1$d particle</item>
+        <item quantity="other">%1$d particles</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · shadows</string>
+    <string name="world_hud_status_drop_requested">Drop requested for %1$s.</string>
     <string name="world_hud_toggle_cd">Toggle %1$s visibility</string>
     <string name="world_inspector_action_derender">Derender</string>
     <string name="world_inspector_action_reset_scripts">Reset Scripts</string>
@@ -10535,6 +10707,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Minimap · North up · %1$d residents nearby</item>
     </plurals>
     <string name="world_map_mini_title">Mini Map · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Navigation active</string>
     <string name="world_map_no_regions_found">No online regions found matching \"%1$s\".</string>
     <string name="world_map_offline_water">Offline / Water</string>
     <string name="world_map_offline_water_unavailable">Offline / Water (%1$d, %2$d) — teleport unavailable</string>
@@ -10573,6 +10746,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d resident</item>
         <item quantity="other">%1$d residents</item>
     </plurals>
+    <string name="world_map_reticle_cd">Map selection reticle</string>
     <string name="world_map_same_region_altitude_hint">Current altitude (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">Scan a SLurl QR code to populate a map destination.</string>
     <string name="world_map_scanned_slurl">Scanned SLurl: %1$s</string>
