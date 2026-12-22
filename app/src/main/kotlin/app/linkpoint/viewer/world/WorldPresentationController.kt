@@ -9,6 +9,14 @@ import android.view.SurfaceView
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.scene.ReplayBufferDecision
+import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.VideoRecordingDecision
+import app.linkpoint.core.scene.VideoRecordingPolicy
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import com.google.android.filament.Skybox
 
 /**
  * Immutable UI and lifecycle state for dual-display Presentation Theater Mode.
@@ -309,3 +317,62 @@ class WorldPresentationController(
         }
     }
 }
+
+internal fun resolveWorldVideoRecordingPolicy(
+    deviceTier: DeviceTier,
+    graphicsPresetLevel: Int,
+    budget: AdaptiveFrameGovernor.BudgetSnapshot,
+    powerState: DevicePowerState,
+    batterySaverEnabled: Boolean = false,
+    gpuOverloaded: Boolean = false,
+    availableStorageBytes: Long? = null,
+): VideoRecordingDecision {
+    val videoPowerPolicy = budget.toFilamentPowerLoadPolicy(
+        batterySaverEnabled = powerState.isEffectiveBatterySaver(batterySaverEnabled),
+        thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
+        gpuOverloaded = gpuOverloaded,
+    )
+    return VideoRecordingPolicy.evaluate(
+        deviceTier = deviceTier,
+        graphicsPresetLevel = graphicsPresetLevel,
+        powerPolicy = videoPowerPolicy,
+        thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
+        budgetTier = budget.tier.toVideoBudgetTier(),
+        availableStorageBytes = availableStorageBytes,
+    )
+}
+
+internal fun resolveWorldReplayBufferPolicy(
+    deviceTier: DeviceTier,
+    graphicsPresetLevel: Int,
+    budget: AdaptiveFrameGovernor.BudgetSnapshot,
+    powerState: DevicePowerState,
+    batterySaverEnabled: Boolean = false,
+    gpuOverloaded: Boolean = false,
+    availableStorageBytes: Long? = null,
+): ReplayBufferDecision {
+    val videoPowerPolicy = budget.toFilamentPowerLoadPolicy(
+        batterySaverEnabled = powerState.isEffectiveBatterySaver(batterySaverEnabled),
+        thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
+        gpuOverloaded = gpuOverloaded,
+    )
+    return VideoRecordingPolicy.evaluateReplay(
+        deviceTier = deviceTier,
+        graphicsPresetLevel = graphicsPresetLevel,
+        powerPolicy = videoPowerPolicy,
+        thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
+        budgetTier = budget.tier.toVideoBudgetTier(),
+        availableStorageBytes = availableStorageBytes,
+    )
+}
+
+/**
+ * Decodes [StudioBackdropMode]'s display-sRGB backdrop channels to linear RGB for Filament's
+ * [Skybox.Builder.color], matching the ES 3.0 linear HDR path in `resolveGlesClearColor`.
+ * Filament's `ColorGrading` stage always performs linear-to-sRGB encoding on the main 3D view.
+ */
+internal fun resolveStudioBackdropLinearColor(mode: StudioBackdropMode): FloatArray = floatArrayOf(
+    DynamicSH.srgbToLinear(mode.clearR.coerceIn(0f, 1f).toDouble()).toFloat(),
+    DynamicSH.srgbToLinear(mode.clearG.coerceIn(0f, 1f).toDouble()).toFloat(),
+    DynamicSH.srgbToLinear(mode.clearB.coerceIn(0f, 1f).toDouble()).toFloat(),
+)

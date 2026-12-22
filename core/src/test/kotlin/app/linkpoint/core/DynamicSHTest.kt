@@ -43,6 +43,8 @@ class DynamicSHTest {
         blueDensity: DoubleArray? = null,
         sunRotation: DoubleArray? = null,
         moonRotation: DoubleArray? = null,
+        skyVersion: Int = Env.DEFAULT_SKY_VERSION,
+        ambientSkySaturation: Double = Env.DEFAULT_AMBIENT_SKY_SATURATION,
     ): Sky {
         val d = Env.DEFAULT_SKY
         return Sky(
@@ -54,6 +56,9 @@ class DynamicSHTest {
             d.cloudPosDensity1, d.cloudPosDensity2, d.cloudScale, d.cloudScrollRate, d.cloudVariance, d.cloudId, d.bloomId,
             d.sunId, d.moonId,
             d.moistureLevel, d.dropletRadius, d.iceLevel, d.rainbowId, d.haloId,
+            d.reflectionProbeAmbiance,
+            skyVersion,
+            ambientSkySaturation,
         )
     }
 
@@ -120,7 +125,9 @@ class DynamicSHTest {
     }
 
     @Test fun noonCalibrationMatchesCmgen() {
-        val sky = Env.DEFAULT_SKY
+        // EEP v2 sky with ambient_sky_saturation = 1.0 reproduces the full-saturation
+        // cmgen noon calibration reference.
+        val sky = skyWith(skyVersion = 2, ambientSkySaturation = 1.0)
         val state = Env.skyState(sky)
         // The default sun sits 10° off the zenith toward +X (defaults(0), W-6) — and
         // the moon is up too, 22.5° from the sun on its own track — so neither body
@@ -143,6 +150,29 @@ class DynamicSHTest {
         assertEquals(1.566, up[2], 0.1)
         assertEquals(0.225, down[2], 0.06)
         assertTrue("sky brighter above than below", up[2] > down[2] * 3)
+    }
+
+    @Test fun v1SkyDesaturatesDiffuseShWhileKeepingSkyRadianceFullColor() {
+        val v1Sky = Env.DEFAULT_SKY
+        val state = Env.skyState(v1Sky)
+        val v1Sh = DynamicSH.computeSH(v1Sky, state)
+        val v2ZeroSh = DynamicSH.computeSH(skyWith(skyVersion = 2, ambientSkySaturation = 0.0), state)
+        val v2FullSh = DynamicSH.computeSH(skyWith(skyVersion = 2, ambientSkySaturation = 1.0), state)
+
+        // v1 sky matches v2 ambient_sky_saturation = 0.0 bit-for-bit.
+        assertTrue(v1Sh.contentEquals(v2ZeroSh))
+
+        // Desaturated L0 has dramatically reduced blue/red imbalance compared to full-saturation sky.
+        val v1BlueToRed = v1Sh[2] / v1Sh[0]
+        val fullBlueToRed = v2FullSh[2] / v2FullSh[0]
+        assertTrue("Expected v1 B/R ($v1BlueToRed) << full-saturation B/R ($fullBlueToRed)", v1BlueToRed < 1.15f && fullBlueToRed > 3.0f)
+
+        // DynamicSH.skyRadiance (used by DynamicCubemap) stays at full color.
+        val zenithOut = DoubleArray(3)
+        DynamicSH.skyRadiance(v1Sky, state, 0.0, 0.0, 1.0, zenithOut)
+        assertEquals(v1Sky.blueDensity[0], zenithOut[0], 1e-3)
+        assertEquals(v1Sky.blueDensity[1], zenithOut[1], 1e-3)
+        assertEquals(v1Sky.blueDensity[2], zenithOut[2], 1e-3)
     }
 
     @Test fun horizonSunMovesLobe() {
@@ -328,11 +358,15 @@ class DynamicSHTest {
         val fp = DynamicSH.fingerprint(sh, intensity)
         assertEquals(fp, DynamicSH.fingerprint(sh, intensity))
         // A sub-quantum SH change (0.0005 on L00-R, quantum 0.002) does not move it.
-        val nudged = sh.copyOf().also { it[0] = it[0] + 0.0005f }
-        assertEquals(fp, DynamicSH.fingerprint(nudged, intensity))
+        // Pin L00-R mid-bucket (0.140 / 0.002 = 70.0) so +0.0005 stays in-bucket regardless
+        // of where the desaturated DEFAULT_SKY L00-R lands relative to a bucket edge.
+        val midBucketSh = sh.copyOf().also { it[0] = 0.140f }
+        val fpMid = DynamicSH.fingerprint(midBucketSh, intensity)
+        val nudged = midBucketSh.copyOf().also { it[0] = it[0] + 0.0005f }
+        assertEquals(fpMid, DynamicSH.fingerprint(nudged, intensity))
         // A visible SH change (0.01) does.
-        val moved = sh.copyOf().also { it[0] = it[0] + 0.01f }
-        assertNotEquals(fp, DynamicSH.fingerprint(moved, intensity))
+        val moved = midBucketSh.copyOf().also { it[0] = it[0] + 0.01f }
+        assertNotEquals(fpMid, DynamicSH.fingerprint(moved, intensity))
         // Intensity is in the fingerprint (absolute 0.01 step): +0.002 does not move it,
         // +0.05 does. (Lumiya's relative step collapsed to a constant 100 — see DynamicSH.)
         // Pinned at intensity 1.0, mid-bucket (1.0/0.01 = 100), so the +0.002 delta stays

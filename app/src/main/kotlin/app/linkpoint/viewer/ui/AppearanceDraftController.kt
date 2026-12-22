@@ -24,11 +24,14 @@ internal class AppearanceDraftController(
     private val setSessionEditingDirty: (Boolean) -> Unit = {},
     private val setSessionDirtySlots: ((Set<WearableType>) -> Unit)? = null,
     private val getSessionDirtySlots: (() -> Set<WearableType>)? = null,
+    private val setSessionDirtyLayers: ((Set<Pair<WearableType, UUID?>>) -> Unit)? = null,
+    private val getSessionDirtyLayers: (() -> Set<Pair<WearableType, UUID?>>)? = null,
     private val avatarAppearanceProvider: (UUID?) -> AvatarAppearanceState? = { null },
 ) {
     private val lock = Any()
     private var activeSelfId: UUID? = null
     private var lastReportedDirtySlots: Set<WearableType> = emptySet()
+    private var lastReportedDirtyLayers: Set<Pair<WearableType, UUID?>> = emptySet()
 
     private val _state = MutableStateFlow(BodyShapeEditorState())
     val state: StateFlow<BodyShapeEditorState> = _state.asStateFlow()
@@ -271,20 +274,31 @@ internal class AppearanceDraftController(
         _state.value = next
         _canUndo.value = next.canUndo
         _canRedo.value = next.canRedo
-        val nextDirtySlots: Set<WearableType> = buildSet {
-            for ((slot, _) in next.dirtySlots) add(slot)
-            if (next.dirty && isEmpty()) add(WearableType.SHAPE)
+        val nextDirtyLayers: Set<Pair<WearableType, UUID?>> = buildSet {
+            addAll(next.dirtySlots)
+            if (next.dirty && isEmpty()) add(WearableType.SHAPE to null)
         }
+        val nextDirtySlots: Set<WearableType> = nextDirtyLayers.mapTo(LinkedHashSet()) { it.first }
+        val layerSink = setSessionDirtyLayers
         val slotSink = setSessionDirtySlots
-        if (slotSink != null) {
+        if (layerSink != null) {
+            val sessionDiverged = getSessionDirtyLayers?.invoke()?.let { it != nextDirtyLayers } ?: false
+            if (nextDirtyLayers != lastReportedDirtyLayers || sessionDiverged) {
+                lastReportedDirtyLayers = nextDirtyLayers
+                lastReportedDirtySlots = nextDirtySlots
+                layerSink(nextDirtyLayers)
+            }
+        } else if (slotSink != null) {
             val sessionDiverged = getSessionDirtySlots?.invoke()?.let { it != nextDirtySlots } ?: false
             if (nextDirtySlots != lastReportedDirtySlots || sessionDiverged) {
+                lastReportedDirtyLayers = nextDirtyLayers
                 lastReportedDirtySlots = nextDirtySlots
                 slotSink(nextDirtySlots)
             }
         } else {
             val prevDirty = lastReportedDirtySlots.isNotEmpty()
             val nextDirty = nextDirtySlots.isNotEmpty()
+            lastReportedDirtyLayers = nextDirtyLayers
             lastReportedDirtySlots = nextDirtySlots
             if (nextDirty != prevDirty) {
                 setSessionEditingDirty(nextDirty)
