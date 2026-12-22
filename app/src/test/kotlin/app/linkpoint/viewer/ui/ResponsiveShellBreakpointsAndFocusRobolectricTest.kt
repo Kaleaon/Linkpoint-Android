@@ -1052,6 +1052,89 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
+    fun stargateCommandShell_rendersChevronLockBarsAndTouchTargetsAcrossCompactAndWide() {
+        var isWide by mutableStateOf(false)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.navChrome == NavChrome.STARGATE_COMMAND }
+            val viewportWidth = if (isWide) 840.dp else 360.dp
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.STARGATE_COMMAND,
+                        state = makeState(
+                            isWide = isWide,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Stargate command body")
+                    }
+                }
+            }
+        }
+
+        fun assertLockBarWidthsAndTouchHeights(modeLabel: String, activeDest: NavDestination, inactiveDest: NavDestination) {
+            val activeBarBounds =
+                composeRule
+                    .onNodeWithTag("stargate_chevron_lock_${activeDest.testTagKey}", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+            assertTrue(
+                "$modeLabel active ${activeDest.testTagKey} chevron lock bar width ${activeBarBounds.width} should be 18.dp",
+                activeBarBounds.width >= 17.5.dp && activeBarBounds.width <= 18.5.dp,
+            )
+            assertTrue(
+                "$modeLabel active ${activeDest.testTagKey} chevron lock bar height ${activeBarBounds.height} should be 2.5.dp",
+                activeBarBounds.height >= 2.dp && activeBarBounds.height <= 3.dp,
+            )
+
+            val inactiveBarBounds =
+                composeRule
+                    .onNodeWithTag("stargate_chevron_lock_${inactiveDest.testTagKey}", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+            assertTrue(
+                "$modeLabel inactive ${inactiveDest.testTagKey} chevron lock bar width ${inactiveBarBounds.width} should be 8.dp",
+                inactiveBarBounds.width >= 7.5.dp && inactiveBarBounds.width <= 8.5.dp,
+            )
+
+            for (dest in listOf(activeDest, inactiveDest)) {
+                val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "$modeLabel tab ${dest.testTagKey} height ${tabBounds.height} must be >= 48.dp",
+                    tabBounds.height >= 47.5.dp,
+                )
+            }
+        }
+
+        // Compact dock mode
+        val _ = composeRule.onNodeWithTag("shell_stargate_dock").assertExists()
+        composeRule.onNodeWithTag("shell_stargate_rail").assertDoesNotExist()
+        assertLockBarWidthsAndTouchHeights("compact", NavDestination.CHAT, NavDestination.FRIENDS)
+
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.FRIENDS, selected)
+        assertLockBarWidthsAndTouchHeights("compact-after-click", NavDestination.FRIENDS, NavDestination.CHAT)
+
+        // Wide rail mode
+        composeRule.runOnUiThread {
+            isWide = true
+            selected = NavDestination.CHAT
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_stargate_rail").assertExists()
+        composeRule.onNodeWithTag("shell_stargate_dock").assertDoesNotExist()
+        assertLockBarWidthsAndTouchHeights("wide", NavDestination.CHAT, NavDestination.FRIENDS)
+
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.FRIENDS, selected)
+        assertLockBarWidthsAndTouchHeights("wide-after-click", NavDestination.FRIENDS, NavDestination.CHAT)
+    }
+
+    @Test
     fun pipBoyConsoleShell_docksTelemetryInLeftRailOnShortWideScreensAndPreservesBottomBarOnPortraitAndTablet() {
         kotlinx.coroutines.runBlocking {
             testHost().errorRecoveryManager.setOnlineStatus(true)

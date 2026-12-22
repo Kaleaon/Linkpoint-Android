@@ -769,7 +769,6 @@ internal fun StargateCommandShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.25.dp)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
 
@@ -825,6 +824,12 @@ internal fun StargateCommandShell(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
+                            StargateChevronLockBar(
+                                active = active,
+                                activeColor = activeTabColors.content,
+                                inactiveColor = cs.outlineVariant.copy(alpha = 0.45f),
+                                modifier = Modifier.testTag("stargate_chevron_lock_${dest.testTagKey}"),
+                            )
                             ShellBadgedTabIcon(
                                 destination = dest,
                                 badgeCount = state.badgeCount(dest),
@@ -913,7 +918,6 @@ internal fun StargateCommandShell(
                 ShellBottomBarContainer(
                     minHeight = dockBarHeight,
                     color = cs.surfaceContainerLow,
-                    border = chromeBorder,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
                     modifier = Modifier.testTag("shell_stargate_dock"),
@@ -954,11 +958,11 @@ internal fun StargateCommandShell(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(if (active) 18.dp else 8.dp)
-                                        .height(2.5.dp)
-                                        .background(if (active) activeTabColors.content else cs.outlineVariant.copy(alpha = 0.45f)),
+                                StargateChevronLockBar(
+                                    active = active,
+                                    activeColor = activeTabColors.content,
+                                    inactiveColor = cs.outlineVariant.copy(alpha = 0.45f),
+                                    modifier = Modifier.testTag("stargate_chevron_lock_${dest.testTagKey}"),
                                 )
                                 ShellBadgedTabIcon(
                                     destination = dest,
@@ -984,6 +988,21 @@ internal fun StargateCommandShell(
             content = content,
         )
     }
+}
+
+@Composable
+private fun StargateChevronLockBar(
+    active: Boolean,
+    activeColor: Color,
+    inactiveColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .width(if (active) 18.dp else 8.dp)
+            .height(2.5.dp)
+            .background(if (active) activeColor else inactiveColor),
+    )
 }
 
 @Composable
