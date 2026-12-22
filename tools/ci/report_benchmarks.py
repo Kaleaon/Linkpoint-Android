@@ -697,6 +697,7 @@ def validate_baseline_document(
                 f"Baseline file {source!r} defaults.minDeltaAbsByUnit[{unit_key!r}]",
                 non_negative=True,
             )
+    default_min_samples: int | None = None
     unit_floors = _merge_unit_floors(defaults.get("minDeltaAbsByUnit"))
     if "minSamples" in defaults:
         default_min_samples = defaults["minSamples"]
@@ -829,6 +830,7 @@ def validate_baseline_document(
                 f"Baseline entry {key!r} p95SoftThresholdPct ({entry_p95_soft}) "
                 f"must be <= p95HardThresholdPct ({entry_p95_hard})"
             )
+        effective_min_samples = default_min_samples
         if "minSamples" in entry:
             entry_min_samples = entry["minSamples"]
             if not isinstance(entry_min_samples, int) or isinstance(entry_min_samples, bool) or entry_min_samples < 1:
@@ -836,8 +838,145 @@ def validate_baseline_document(
                     f"Baseline entry {key!r} has invalid minSamples {entry_min_samples!r} "
                     "(expected positive integer)"
                 )
+            effective_min_samples = entry_min_samples
+        if effective_min_samples is not None and sample_count < effective_min_samples:
+            raise ValueError(
+                f"Baseline entry {key!r} has sampleCount ({sample_count}) "
+                f"< effective minSamples ({effective_min_samples})"
+            )
 
     return data
+
+
+_WORKFLOW_INPUT_DEFAULT_RE = re.compile(r"^\s+default:\s*['\"]?([^'\"\s#]+)['\"]?\s*(?:#.*)?$")
+_WORKFLOW_ENV_FALLBACK_RE = re.compile(
+    r"^\s+([A-Z0-9_]+):\s*\$\{\{\s*inputs\.([a-z0-9_]+)\s*\|\|\s*['\"]([^'\"]+)['\"]\s*\}\}\s*(?:#.*)?$"
+)
+
+
+def parse_refresh_workflow_defaults(workflow_path: str) -> tuple[dict[str, str], dict[str, str]]:
+    """Extract workflow_dispatch input defaults and refresh-baseline env fallbacks using stdlib only."""
+    if not os.path.isfile(workflow_path):
+        raise FileNotFoundError(f"Refresh workflow file not found: {workflow_path}")
+    with open(workflow_path, encoding="utf-8") as fh:
+        lines = fh.readlines()
+
+    input_defaults: dict[str, str] = {}
+    env_fallbacks: dict[str, str] = {}
+
+    in_workflow_dispatch = False
+    in_inputs = False
+    current_input: str | None = None
+
+    in_jobs = False
+    in_refresh_baseline = False
+
+    for raw_line in lines:
+        line = raw_line.rstrip("\r\n")
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+
+        if indent == 0:
+            in_workflow_dispatch = False
+            in_inputs = False
+            current_input = None
+            in_jobs = stripped == "jobs:"
+            in_refresh_baseline = False
+            continue
+
+        if not in_jobs:
+            if indent == 2:
+                in_workflow_dispatch = stripped == "workflow_dispatch:"
+                in_inputs = False
+                current_input = None
+            elif in_workflow_dispatch and indent == 4:
+                in_inputs = stripped == "inputs:"
+                current_input = None
+            elif in_inputs and indent == 6 and stripped.endswith(":"):
+                current_input = stripped[:-1].strip()
+            elif in_inputs and current_input and indent == 8:
+                match = _WORKFLOW_INPUT_DEFAULT_RE.match(line)
+                if match:
+                    input_defaults[current_input] = match.group(1)
+        else:
+            if indent == 2 and stripped.endswith(":"):
+                in_refresh_baseline = stripped[:-1].strip() == "refresh-baseline"
+            elif in_refresh_baseline:
+                match = _WORKFLOW_ENV_FALLBACK_RE.match(line)
+                if match:
+                    env_name, _input_name, fallback_val = match.groups()
+                    env_fallbacks[env_name] = fallback_val
+
+    return input_defaults, env_fallbacks
+
+
+def validate_baseline_workflow_alignment(
+    baseline_doc: dict[str, Any],
+    workflow_path: str,
+    *,
+    baseline_source: str = "<baseline>",
+) -> None:
+    """Verify baseline defaults match benchmark-baseline-refresh.yml input defaults and env fallbacks."""
+    defaults = baseline_doc.get("defaults")
+    if not isinstance(defaults, dict):
+        raise ValueError(f"Baseline file {baseline_source!r} must contain a 'defaults' JSON object")
+
+    input_defaults, env_fallbacks = parse_refresh_workflow_defaults(workflow_path)
+    expected_mappings: tuple[tuple[str, str, str, type], ...] = (
+        ("softThresholdPct", "soft_threshold_pct", "SOFT_THRESHOLD_PCT", float),
+        ("hardThresholdPct", "hard_threshold_pct", "HARD_THRESHOLD_PCT", float),
+        ("p95HardThresholdPct", "p95_hard_threshold_pct", "P95_HARD_THRESHOLD_PCT", float),
+        ("minSamples", "min_samples", "MIN_SAMPLES", int),
+    )
+
+    mismatches: list[str] = []
+    for baseline_key, input_key, env_key, caster in expected_mappings:
+        if baseline_key not in defaults:
+            mismatches.append(f"{baseline_source} defaults.{baseline_key} is missing")
+            continue
+        baseline_val = caster(defaults[baseline_key])
+
+        raw_input_val = input_defaults.get(input_key)
+        if raw_input_val is None:
+            mismatches.append(f"{workflow_path} workflow_dispatch.inputs.{input_key}.default is missing")
+        else:
+            try:
+                parsed_input_val = caster(raw_input_val)
+            except ValueError:
+                mismatches.append(
+                    f"{workflow_path} workflow_dispatch.inputs.{input_key}.default={raw_input_val!r} is not a valid {caster.__name__}"
+                )
+            else:
+                if parsed_input_val != baseline_val:
+                    mismatches.append(
+                        f"defaults.{baseline_key}={baseline_val} != "
+                        f"workflow_dispatch.inputs.{input_key}.default={parsed_input_val}"
+                    )
+
+        raw_env_val = env_fallbacks.get(env_key)
+        if raw_env_val is None:
+            mismatches.append(f"{workflow_path} jobs.refresh-baseline env.{env_key} fallback is missing")
+        else:
+            try:
+                parsed_env_val = caster(raw_env_val)
+            except ValueError:
+                mismatches.append(
+                    f"{workflow_path} jobs.refresh-baseline env.{env_key} fallback={raw_env_val!r} is not a valid {caster.__name__}"
+                )
+            else:
+                if parsed_env_val != baseline_val:
+                    mismatches.append(
+                        f"defaults.{baseline_key}={baseline_val} != "
+                        f"jobs.refresh-baseline env.{env_key} fallback={parsed_env_val}"
+                    )
+
+    if mismatches:
+        raise ValueError(
+            f"Baseline defaults in {baseline_source!r} drifted from {workflow_path!r}: "
+            + "; ".join(mismatches)
+        )
 
 
 def load_baseline(baseline_path: str | None, *, require_commit: bool = False) -> dict[str, Any] | None:
@@ -1748,6 +1887,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Validate a versioned benchmark baseline JSON file without benchmark report inputs and exit.",
     )
     ap.add_argument(
+        "--check-refresh-workflow",
+        default="",
+        help="When used with --validate-baseline, verify baseline defaults match the given benchmark-baseline-refresh workflow.",
+    )
+    ap.add_argument(
         "--suite",
         dest="suites",
         action="append",
@@ -1852,14 +1996,25 @@ def main(argv: list[str] | None = None) -> int:
     if args.validate_baseline:
         try:
             baseline_doc = load_baseline(args.validate_baseline, require_commit=True)
+            assert baseline_doc is not None
+            if args.check_refresh_workflow:
+                validate_baseline_workflow_alignment(
+                    baseline_doc,
+                    args.check_refresh_workflow,
+                    baseline_source=args.validate_baseline,
+                )
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             print(f"Baseline validation failed for {args.validate_baseline}: {exc}", file=sys.stderr)
             return 1
-        assert baseline_doc is not None
+        extra = (
+            f", aligned with {args.check_refresh_workflow}"
+            if args.check_refresh_workflow
+            else ""
+        )
         print(
             f"[report_benchmarks] OK: validated {args.validate_baseline} "
             f"({len(baseline_doc['benchmarks'])} benchmark case(s), "
-            f"schemaVersion={baseline_doc['schemaVersion']})."
+            f"schemaVersion={baseline_doc['schemaVersion']}{extra})."
         )
         return 0
 
