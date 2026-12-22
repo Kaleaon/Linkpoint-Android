@@ -919,11 +919,11 @@
     <string name="shell_classic_winamp_status_online">Second Life · 在线</string>
     <string name="shell_crystal_loader_content_description">正在加载</string>
     <string name="shell_crystal_logo_content_description">Linkpoint 水晶标志</string>
-    <string name="shell_design_pack_chevron">CHEVRON %1$s - %2$s (中文(简体) ).</string>
+    <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // 锁起</string>
     <string name="shell_design_pack_link">链接</string>
     <string name="shell_design_pack_pip_os">[PIP-OS] (英语).</string>
-    <string name="shell_design_pack_sgc">SGC 高级秘书处</string>
+    <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_dest_account_create_failed">无法创建账户：%1$s</string>
     <string name="shell_dest_account_saved">已保存本地账户 %1$s。</string>
     <string name="shell_dest_invalid_input">无效输入</string>
