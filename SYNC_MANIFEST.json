@@ -1,6 +1,6 @@
 {
   "branch": "tests-only",
-  "import_build_file_count": 1115,
+  "import_build_file_count": 1116,
   "included_exact_files": [
     "tools/ci/benchmark_baseline.json",
     "tools/ci/collect_as_state_allowlist.txt",
@@ -23,6 +23,7 @@
     "core/src/liveTest/",
     "core/src/benchmarkTest/",
     "core/src/settingsTest/",
+    "world/src/test/",
     "wear/src/test/",
     "wear/src/androidTest/",
     "macrobenchmark/",
@@ -34,7 +35,7 @@
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "b962f9ea6ca3a04556bd2b35aa870f86a950e23d",
-  "tests_only_file_count": 1936,
-  "tests_only_total_files": 1937
+  "source_sha": "c2cf8852a221f2dea62fad8d42c428fedf1f4810",
+  "tests_only_file_count": 1933,
+  "tests_only_total_files": 1934
 }

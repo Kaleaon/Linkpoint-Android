@@ -12,7 +12,7 @@ import java.io.File
 class DeclutterUiContractTest {
 
     private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
+        val candidates = listOf(File(relPath), File("app", relPath), File("../world", relPath), File("world", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         val files = when (file.name) {
@@ -124,10 +124,10 @@ class DeclutterUiContractTest {
 
     @Test
     fun adjustHudModeGatesHudGesturesAndFallsThroughMissedHudTaps() {
-        val engine = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt")
-        val filament = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val sharedControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedHudControlCoordinator.kt")
+        val engine = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt")
+        val filament = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val gles = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val sharedControls = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedHudControlCoordinator.kt")
         val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
 
         assertTrue("WorldRenderEngine must declare hudEditLayoutMode", engine.contains("var hudEditLayoutMode: Boolean"))
@@ -135,7 +135,7 @@ class DeclutterUiContractTest {
         assertTrue("WorldRenderer must wire SharedHudControlCoordinator.isHudEditActive", filament.contains("isHudEditActive = hudControls::isHudEditActive"))
         assertTrue("GlesWorldRenderer must wire SharedHudControlCoordinator.isHudEditActive", gles.contains("isHudEditActive = hudControls::isHudEditActive"))
 
-        val sharedPicker = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedViewportPickCoordinator.kt")
+        val sharedPicker = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedViewportPickCoordinator.kt")
         val filamentTap = filament.substringAfter("private fun dispatchViewportTap(").substringBefore("override fun start()")
         val glesTap = gles.substringAfter("private fun dispatchViewportTap(").substringBefore("private fun buildVirtualAccessibilityNodes(")
         val sharedTap = sharedControls.substringAfter("fun dispatchHudTap(").substringBefore("// ---- ViewportTouchController")
