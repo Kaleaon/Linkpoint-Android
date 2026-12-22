@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.SubViewEntry
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -69,6 +70,16 @@ import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.shouldScrollCompactNavBar
 import kotlinx.coroutines.launch
 import java.util.Locale
+
+internal fun resolveSegmentedSubViewBarBorder(look: ResolvedLook): BorderStroke? = when (look.look.seg) {
+    SegStyle.FILL -> if (look.usesRetroBevelChrome() || look.look.card == CardStyle.TONAL) {
+        null
+    } else {
+        look.cardBorder ?: BorderStroke(look.controlBorderWidth, look.headerDividerColor)
+    }
+
+    SegStyle.PIVOT, SegStyle.TEXT -> null
+}
 
 internal val SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP: Dp = 360.dp
 
@@ -183,11 +194,10 @@ fun ThemedSegmentedSubViewBar(
         segStyle == SegStyle.FILL -> inactiveContainer
         else -> Color.Transparent
     }
-    val containerBorder = when {
-        useFrostedGlass -> null
-        segStyle == SegStyle.FILL && isRetroBevel -> null
-        segStyle == SegStyle.FILL -> look.cardBorder ?: BorderStroke(look.controlBorderWidth, dividerColor)
-        else -> null
+    val containerBorder = if (useFrostedGlass) {
+        null
+    } else {
+        resolveSegmentedSubViewBarBorder(look)
     }
     val containerShape = when (segStyle) {
         SegStyle.FILL -> segShape

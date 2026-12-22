@@ -21,6 +21,7 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BeaconClassifier
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CategoryBeacon
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentRenderPolicy
@@ -2911,6 +2912,8 @@ internal class GlesHudPass(
     onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
     onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
     mediaEnabledProvider: () -> Boolean = { true },
+    cameraModeProvider: () -> CameraMode = { CameraMode.ORBIT },
+    showHudsInMouselookProvider: () -> Boolean = { false },
     private val materialFetcher: MaterialFetcher? = null,
     private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
     private val drawOps: GlesHudDrawOps = RealGlesHudDrawOps,
@@ -2960,6 +2963,8 @@ internal class GlesHudPass(
         onHudMediaPickProvider = onHudMediaPickProvider,
         onHudClickActionProvider = onHudClickActionProvider,
         mediaEnabledProvider = mediaEnabledProvider,
+        cameraModeProvider = cameraModeProvider,
+        showHudsInMouselookProvider = showHudsInMouselookProvider,
     )
     private val slots = LinkedHashMap<Long, GlesHudSlot>()
     private val orthoProj = FloatArray(16)
