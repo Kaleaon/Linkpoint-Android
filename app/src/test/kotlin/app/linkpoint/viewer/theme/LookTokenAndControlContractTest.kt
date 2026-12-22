@@ -1700,8 +1700,8 @@ class LookTokenAndControlContractTest {
             )
             if (expected == ChromeSurfaceDecorationKind.FROSTED) {
                 assertEquals(
-                    "${pack.key} frosted decoration must yield to containerColorOverride",
-                    ChromeSurfaceDecorationKind.STANDARD,
+                    "${pack.key} frosted decoration must preserve frosted glass with custom tint override",
+                    ChromeSurfaceDecorationKind.FROSTED,
                     resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride = true),
                 )
                 assertEquals(
@@ -1734,6 +1734,55 @@ class LookTokenAndControlContractTest {
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.WINAMP))
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.WINAMP, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.PIP_BOY))
+    }
+
+    @Test
+    fun liquidGlassResolvesDedicatedFrostedControlProfileWhileAquaPacksStayOnAquaGel() {
+        val liquidGlass = LookResolver.controlProfileFor(LayoutPacks.LIQUID_GLASS)
+        assertEquals(SwitchControlStyle.FROSTED_GLASS, liquidGlass.switchStyle)
+        assertEquals(CheckboxControlStyle.FROSTED_GLASS, liquidGlass.checkboxStyle)
+        assertEquals(RadioControlStyle.FROSTED_GLASS, liquidGlass.radioStyle)
+        assertEquals(SliderThumbStyle.FROSTED_GLASS, liquidGlass.sliderThumbStyle)
+
+        val macAqua = LookResolver.controlProfileFor(LayoutPacks.MAC_AQUA)
+        assertEquals("mac_aqua switch must stay AQUA_GEL", SwitchControlStyle.AQUA_GEL, macAqua.switchStyle)
+        assertEquals("mac_aqua checkbox must stay AQUA_GEL", CheckboxControlStyle.AQUA_GEL, macAqua.checkboxStyle)
+        assertEquals("mac_aqua radio must stay AQUA_GEL", RadioControlStyle.AQUA_GEL, macAqua.radioStyle)
+        assertEquals("mac_aqua slider thumb must stay AQUA_ORB", SliderThumbStyle.AQUA_ORB, macAqua.sliderThumbStyle)
+
+        val frutigerAero = LookResolver.controlProfileFor(LayoutPacks.FRUTIGER_AERO)
+        assertEquals("frutiger_aero switch must use AERO_GLOSS", SwitchControlStyle.AERO_GLOSS, frutigerAero.switchStyle)
+        assertEquals("frutiger_aero checkbox must use AERO_GLOSS", CheckboxControlStyle.AERO_GLOSS, frutigerAero.checkboxStyle)
+        assertEquals("frutiger_aero radio must use AERO_GLOSS", RadioControlStyle.AERO_GLOSS, frutigerAero.radioStyle)
+        assertEquals("frutiger_aero slider thumb must stay AQUA_ORB", SliderThumbStyle.AQUA_ORB, frutigerAero.sliderThumbStyle)
+    }
+
+    @Test
+    fun themedSurfacePolicySupportsOpaqueScrimOptOutUnderLiquidGlass() {
+        val palette = Palettes.ALL.first()
+        val pack = LayoutPacks.LIQUID_GLASS
+        val cs = buildLinkpointColorScheme(palette, pack)
+        val extra = buildLinkpointExtraColors(palette, pack)
+        val look = LookResolver.resolve(pack, cs, extra)
+
+        val (style, scrimPolicy) = resolveThemedSurfacePolicy(
+            look = look,
+            colorScheme = cs,
+            glassEnabled = true,
+            role = ThemedSurfaceRole.PANEL,
+            shape = RectangleShape,
+            containerColor = cs.background,
+            contentColor = cs.onBackground,
+            useDefaultBorder = false,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            allowSurfaceTreatment = false,
+        )
+        assertEquals(RectangleShape, style.shape)
+        assertFalse("Opaque scrim opt-out must disable shader backdrop", scrimPolicy.useShaderBackdrop)
+        assertEquals("Opaque scrim opt-out must preserve full opacity background", cs.background, scrimPolicy.surfaceColor)
+        assertEquals(1f, scrimPolicy.surfaceColor.alpha, 0.0001f)
+        assertNull("Opaque scrim opt-out must not add default border", scrimPolicy.surfaceBorder)
     }
 
     @Test
@@ -2632,7 +2681,6 @@ class LookTokenAndControlContractTest {
         assertEquals(RectangleShape, sheetLeadingEdgeShapeFor(LayoutPacks.PRESS))
 
         // Rounded packs remain unaffected
-
         assertTrue(LookResolver.controlTrackShapeFor(LayoutPacks.POLISHED) is RoundedCornerShape)
         assertEquals(CircleShape, LookResolver.avatarClipShapeFor(LayoutPacks.POLISHED))
         assertEquals(SliderTrackStyle.ROUNDED, LookResolver.sliderTrackStyleFor(LayoutPacks.POLISHED))
@@ -3156,18 +3204,21 @@ class LookTokenAndControlContractTest {
         assertEquals(LookResolver.buttonShapeFor(macAquaPack), macAquaLook.buttonShape)
         assertEquals(LookResolver.buttonShapeFor(macAquaPack), macAquaLook.segShape)
 
-        // Requirement 5: FRUTIGER_AERO maps to dedicated AERO_GLOSS controls; MAC_AQUA and LIQUID_GLASS keep AQUA_GEL
+        // Requirement 5: FRUTIGER_AERO maps to dedicated AERO_GLOSS, MAC_AQUA keeps AQUA_GEL, LIQUID_GLASS uses FROSTED_GLASS
         val aeroControls = LookResolver.controlProfileFor(aeroPack)
         assertEquals(SwitchControlStyle.AERO_GLOSS, aeroControls.switchStyle)
         assertEquals(CheckboxControlStyle.AERO_GLOSS, aeroControls.checkboxStyle)
         assertEquals(RadioControlStyle.AERO_GLOSS, aeroControls.radioStyle)
 
-        for (aquaPack in listOf(macAquaPack, liquidGlassPack)) {
-            val aquaControls = LookResolver.controlProfileFor(aquaPack)
-            assertEquals(SwitchControlStyle.AQUA_GEL, aquaControls.switchStyle)
-            assertEquals(CheckboxControlStyle.AQUA_GEL, aquaControls.checkboxStyle)
-            assertEquals(RadioControlStyle.AQUA_GEL, aquaControls.radioStyle)
-        }
+        val macAquaControls = LookResolver.controlProfileFor(macAquaPack)
+        assertEquals(SwitchControlStyle.AQUA_GEL, macAquaControls.switchStyle)
+        assertEquals(CheckboxControlStyle.AQUA_GEL, macAquaControls.checkboxStyle)
+        assertEquals(RadioControlStyle.AQUA_GEL, macAquaControls.radioStyle)
+
+        val liquidGlassControls = LookResolver.controlProfileFor(liquidGlassPack)
+        assertEquals(SwitchControlStyle.FROSTED_GLASS, liquidGlassControls.switchStyle)
+        assertEquals(CheckboxControlStyle.FROSTED_GLASS, liquidGlassControls.checkboxStyle)
+        assertEquals(RadioControlStyle.FROSTED_GLASS, liquidGlassControls.radioStyle)
 
         // Requirement 6: AppearancePicker LayoutWireframePreview maps FRUTIGER_AERO to curved corner radius (not 2f fallback)
         val aeroPreviewRadius = wireframeOuterCornerRadius(NavChrome.FRUTIGER_AERO)

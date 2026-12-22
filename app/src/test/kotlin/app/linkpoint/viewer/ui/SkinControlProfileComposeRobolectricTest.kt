@@ -118,14 +118,22 @@ class SkinControlProfileComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag(tag).assertExists()
         }
 
-        // FRUTIGER_AERO, MAC_AQUA, and LIQUID_GLASS share AQUA_GEL indicators.
-        val sharedGlassTags = listOf(
+        // MAC_AQUA uses AQUA_GEL indicators; FRUTIGER_AERO uses AERO_GLOSS; LIQUID_GLASS uses FROSTED_GLASS.
+        val aquaGlassTags = listOf(
             "skin_switch_glass",
             "skin_checkbox_glass",
             "skin_radio_glass",
         )
-        for (tag in sharedGlassTags) {
-            composeRule.onAllNodesWithTag(tag).assertCountEquals(3)
+        for (tag in aquaGlassTags) {
+            composeRule.onAllNodesWithTag(tag).assertCountEquals(1)
+        }
+        val frostedGlassTags = listOf(
+            "skin_switch_frosted_glass",
+            "skin_checkbox_frosted_glass",
+            "skin_radio_frosted_glass",
+        )
+        for (tag in frostedGlassTags) {
+            val _ = composeRule.onNodeWithTag(tag).assertExists()
         }
     }
 

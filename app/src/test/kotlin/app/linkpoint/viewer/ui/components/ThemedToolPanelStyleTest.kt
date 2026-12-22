@@ -340,9 +340,8 @@ class ThemedToolPanelStyleTest {
                         glassOffStyle.border,
                         resolveChromeSurfaceBorder(pack, glassOffStyle.border, hasContainerColorOverride = false, glassEnabled = false),
                     )
-                    assertEquals(
-                        "${pack.key} FROSTED must restore Surface border when containerColorOverride is set",
-                        glassOffStyle.border,
+                    assertNull(
+                        "${pack.key} FROSTED must suppress Surface border when containerColorOverride is set so frosted rim owns border",
                         resolveChromeSurfaceBorder(pack, glassOffStyle.border, hasContainerColorOverride = true, glassEnabled = true),
                     )
                     assertFalse(
@@ -354,19 +353,14 @@ class ThemedToolPanelStyleTest {
                         resolved.panelSurface.copy(alpha = 1f),
                         resolveChromeSurfaceContainerColor(pack, resolved.panelSurface, glassEnabled = false),
                     )
-                    assertFalse(
-                        "${pack.key} FROSTED must disable shader backdrop when containerColorOverride is set",
+                    assertTrue(
+                        "${pack.key} FROSTED must keep shader backdrop when containerColorOverride is set so themedLiquidGlass paints custom tint",
                         chromeSurfaceUsesShaderBackdrop(pack, hasContainerColorOverride = true),
                     )
                     assertEquals(
-                        "${pack.key} FROSTED with override must keep opaque override color",
-                        overrideColor,
+                        "${pack.key} FROSTED with override stays transparent so themedLiquidGlass paints custom tint",
+                        Color.Transparent,
                         resolveChromeSurfaceContainerColor(pack, overrideColor, hasContainerColorOverride = true),
-                    )
-                    assertEquals(
-                        "${pack.key} FROSTED with override must keep Surface border",
-                        glassOffStyle.border,
-                        resolveChromeSurfaceBorder(pack, glassOffStyle.border, hasContainerColorOverride = true, glassEnabled = true),
                     )
                     val fallbackBorder = resolved.panelBorder ?: BorderStroke(1.dp, cs.outlineVariant)
                     val defaultHudBorder = resolveHudSurfaceBorderPolicy(
@@ -389,16 +383,27 @@ class ThemedToolPanelStyleTest {
                     assertEquals("${pack.key} frosted HUD surface must route borderOverride color into rim", cs.error, accentHudBorder.rimBorderColor)
                     assertEquals("${pack.key} frosted HUD surface must route borderOverride width into rim", 1.5.dp, accentHudBorder.rimBorderWidth)
 
-                    val opaqueOverrideHudBorder = resolveHudSurfaceBorderPolicy(
+                    val overrideHudBorder = resolveHudSurfaceBorderPolicy(
                         pack = pack,
                         styleBorder = style.border,
                         fallbackBorder = fallbackBorder,
                         hasContainerColorOverride = true,
                     )
+                    assertNull(
+                        "${pack.key} frosted HUD surface with containerColorOverride keeps frosted rim border ownership",
+                        overrideHudBorder.surfaceBorder,
+                    )
+
+                    val glassDisabledHudBorder = resolveHudSurfaceBorderPolicy(
+                        pack = pack,
+                        styleBorder = style.border,
+                        fallbackBorder = fallbackBorder,
+                        glassEnabled = false,
+                    )
                     assertEquals(
-                        "${pack.key} frosted HUD surface with containerColorOverride must restore fallback Surface border",
+                        "${pack.key} frosted HUD surface with glass disabled must restore fallback Surface border",
                         fallbackBorder,
-                        opaqueOverrideHudBorder.surfaceBorder,
+                        glassDisabledHudBorder.surfaceBorder,
                     )
                 }
 
