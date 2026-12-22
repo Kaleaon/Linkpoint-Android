@@ -805,25 +805,30 @@ class McpSessionBridgeImpl(
         val expectedUiText = arguments.argNonBlank("expectedUiText")
         val expectedUiTestTag = arguments.argNonBlank("expectedUiTestTag")
         if (expectedUiText != null || expectedUiTestTag != null) {
-            val tree = try {
-                McpUiAutomation.uiTree(maxNodes = 1000, maxDepth = 64, includeDiagnostics = false)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failures += "UI tree unavailable for UI assertions: ${e.message ?: e::class.simpleName}"
-                null
-            }
-            if (tree != null) {
-                if (expectedUiText != null) {
-                    uiTextFound = mcpUiTreeContainsText(tree.nodes, expectedUiText)
-                    if (uiTextFound != true) {
-                        failures += "Expected UI text containing '$expectedUiText' was not found in the UI tree"
-                    }
+            val denial = subCapabilityDenial("get_ui_tree", "UI assertions blocked", "assert_app_state")
+            if (denial != null) {
+                failures += denial
+            } else {
+                val tree = try {
+                    McpUiAutomation.uiTree(maxNodes = 1000, maxDepth = 64, includeDiagnostics = false)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failures += "UI tree unavailable for UI assertions: ${e.message ?: e::class.simpleName}"
+                    null
                 }
-                if (expectedUiTestTag != null) {
-                    uiTestTagFound = mcpUiTreeContainsTestTag(tree.nodes, expectedUiTestTag)
-                    if (uiTestTagFound != true) {
-                        failures += "Expected UI testTag '$expectedUiTestTag' was not found in the UI tree"
+                if (tree != null) {
+                    if (expectedUiText != null) {
+                        uiTextFound = mcpUiTreeContainsText(tree.nodes, expectedUiText)
+                        if (uiTextFound != true) {
+                            failures += "Expected UI text containing '$expectedUiText' was not found in the UI tree"
+                        }
+                    }
+                    if (expectedUiTestTag != null) {
+                        uiTestTagFound = mcpUiTreeContainsTestTag(tree.nodes, expectedUiTestTag)
+                        if (uiTestTagFound != true) {
+                            failures += "Expected UI testTag '$expectedUiTestTag' was not found in the UI tree"
+                        }
                     }
                 }
             }
@@ -1597,15 +1602,8 @@ class McpSessionBridgeImpl(
             return uiToolError(e)
         }
         var imageBase64: String? = null
-        var captureError: String? = null
-        if (arguments.argBoolean("captureAfter") == true &&
-            host.mcpPolicy.permissionFor("capture_ui") != McpToolPermission.ALLOW
-        ) {
-            captureError = "captureAfter omitted: capture_ui permission is " +
-                host.mcpPolicy.permissionFor("capture_ui").name +
-                " (not ALLOW); ui_interact does not bypass capture_ui approval."
-        } else if (arguments.argBoolean("captureAfter") == true) {
-            try {
+        val captureError = if (arguments.argBoolean("captureAfter") == true) {
+            runSubCapability("capture_ui", "captureAfter omitted", "ui_interact") {
                 // Let the UI settle one frame-ish beat before capturing the result.
                 delay(150L)
                 val capture = McpUiAutomation.captureUi(
@@ -1614,32 +1612,22 @@ class McpSessionBridgeImpl(
                     maxWidthPx = 1080,
                 )
                 imageBase64 = Base64.Default.encode(capture.jpegBytes)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                captureError = e.message ?: e::class.simpleName
             }
+        } else {
+            null
         }
         var treeJson: JsonObject? = null
-        var treeError: String? = null
-        if (arguments.argBoolean("treeAfter") == true &&
-            host.mcpPolicy.permissionFor("get_ui_tree") != McpToolPermission.ALLOW
-        ) {
-            treeError = "treeAfter omitted: get_ui_tree permission is " +
-                host.mcpPolicy.permissionFor("get_ui_tree").name + " (not ALLOW)."
-        } else if (arguments.argBoolean("treeAfter") == true) {
-            try {
+        val treeError = if (arguments.argBoolean("treeAfter") == true) {
+            runSubCapability("get_ui_tree", "treeAfter omitted") {
                 delay(150L)
                 treeJson = McpUiAutomation.uiTree(
                     maxNodes = 400,
                     maxDepth = 32,
                     includeDiagnostics = true,
                 ).toJsonObject()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                treeError = e.message ?: e::class.simpleName
             }
+        } else {
+            null
         }
         val payload = buildJsonObject {
             put("success", result.success)
@@ -1662,72 +1650,74 @@ class McpSessionBridgeImpl(
         )
     }
 
+    private fun subCapabilityDenial(toolName: String, subject: String, caller: String? = null): String? {
+        val perm = host.mcpPolicy.permissionFor(toolName)
+        if (perm == McpToolPermission.ALLOW) return null
+        val suffix = caller?.let { "; $it does not bypass $toolName approval." } ?: "."
+        return "$subject: $toolName permission is ${perm.name} (not ALLOW)$suffix"
+    }
+
+    private inline fun runSubCapability(
+        toolName: String,
+        subject: String,
+        caller: String? = null,
+        block: () -> Unit,
+    ): String? {
+        subCapabilityDenial(toolName, subject, caller)?.let { return it }
+        return try {
+            block()
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.message ?: e::class.simpleName
+        }
+    }
+
     private suspend fun diagnosticsBundleTool(arguments: JsonObject): McpExecutionResult {
         val includeUiCapture = arguments.argBoolean("includeUiCapture") ?: true
         val includeViewport = arguments.argBoolean("includeViewport") ?: true
         val includeTree = arguments.argBoolean("includeTree") ?: true
 
         var uiCapture: McpUiCaptureResult? = null
-        var uiCaptureError: String? = null
-        if (includeUiCapture &&
-            host.mcpPolicy.permissionFor("capture_ui") != McpToolPermission.ALLOW
-        ) {
-            uiCaptureError = "UI capture omitted: capture_ui permission is " +
-                host.mcpPolicy.permissionFor("capture_ui").name +
-                " (not ALLOW); the bundle does not bypass capture_ui approval."
-        } else if (includeUiCapture) {
-            try {
-                uiCapture = McpUiAutomation.captureUi(
-                    redactSensitive = true,
-                    redactChat = false,
-                    maxWidthPx = 720,
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                uiCaptureError = e.message ?: e::class.simpleName
+        val uiCaptureError = if (includeUiCapture) {
+            runSubCapability("capture_ui", "UI capture omitted", "the bundle") {
+                uiCapture = McpUiAutomation.captureUi(redactSensitive = true, redactChat = false, maxWidthPx = 720)
             }
+        } else {
+            null
         }
         var treeJson: JsonObject? = null
-        var treeError: String? = null
-        if (includeTree &&
-            host.mcpPolicy.permissionFor("get_ui_tree") != McpToolPermission.ALLOW
-        ) {
-            treeError = "UI tree omitted: get_ui_tree permission is " +
-                host.mcpPolicy.permissionFor("get_ui_tree").name + " (not ALLOW)."
-        } else if (includeTree) {
-            try {
-                treeJson = McpUiAutomation.uiTree(
-                    maxNodes = 600,
-                    maxDepth = 32,
-                    includeDiagnostics = true,
-                ).toJsonObject()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                treeError = e.message ?: e::class.simpleName
+        val treeError = if (includeTree) {
+            runSubCapability("get_ui_tree", "UI tree omitted") {
+                treeJson = McpUiAutomation.uiTree(maxNodes = 600, maxDepth = 32, includeDiagnostics = true)
+                    .toJsonObject()
             }
+        } else {
+            null
         }
         var viewportJson: JsonObject? = null
         var viewportImageBase64: String? = null
-        if (includeViewport) {
-            val bundle = host.captureFullSceneForBugReport(
-                includeScene = false,
-                includeSnapshot = true,
-                resolveMissingNames = false,
-            )
-            val snap = bundle.snapshot
-            viewportImageBase64 = snap?.jpegBytes
-                ?.takeIf { it.isNotEmpty() }
-                ?.let { Base64.Default.encode(it) }
-            viewportJson = buildJsonObject {
-                put("sceneObjectCount", bundle.sceneObjectCount)
-                put("sceneDrawnCount", bundle.sceneDrawnCount)
-                put("hasViewportImage", viewportImageBase64 != null)
-                put("imageWidthPx", snap?.width ?: 0)
-                put("imageHeightPx", snap?.height ?: 0)
-                put("activeBackend", host.renderBackendStatus.value.activeBackend.shortLabel)
+        val viewportError = if (includeViewport) {
+            runSubCapability("capture_viewport_and_scene", "Viewport capture omitted", "the bundle") {
+                val bundle = host.captureFullSceneForBugReport(
+                    includeScene = false,
+                    includeSnapshot = true,
+                    resolveMissingNames = false,
+                )
+                val snap = bundle.snapshot
+                viewportImageBase64 = snap?.jpegBytes?.takeIf { it.isNotEmpty() }?.let { Base64.Default.encode(it) }
+                viewportJson = buildJsonObject {
+                    put("sceneObjectCount", bundle.sceneObjectCount)
+                    put("sceneDrawnCount", bundle.sceneDrawnCount)
+                    put("hasViewportImage", viewportImageBase64 != null)
+                    put("imageWidthPx", snap?.width ?: 0)
+                    put("imageHeightPx", snap?.height ?: 0)
+                    put("activeBackend", host.renderBackendStatus.value.activeBackend.shortLabel)
+                }
             }
+        } else {
+            null
         }
         // McpExecutionResult carries one image: UI capture wins, viewport is the fallback.
         val attachedImage = when {
@@ -1764,7 +1754,10 @@ class McpSessionBridgeImpl(
                 treeJson?.let { put("uiTree", it) }
                 treeError?.let { put("uiTreeError", it) }
             }
-            viewportJson?.let { put("viewport", it) }
+            if (includeViewport) {
+                viewportJson?.let { put("viewport", it) }
+                viewportError?.let { put("viewportError", it) }
+            }
             put("attachedImage", attachedImage)
             if (uiCapture != null && viewportImageBase64 != null) {
                 put(

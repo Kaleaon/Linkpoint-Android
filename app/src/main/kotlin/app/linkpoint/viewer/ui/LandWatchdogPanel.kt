@@ -1,0 +1,855 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.DetectedRentalSignal
+import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.calendar.EventCalendarIntents
+import app.linkpoint.viewer.calendar.ReminderLeadTime
+import app.linkpoint.viewer.data.RentLeaseRecord
+import app.linkpoint.viewer.land.LandQuotaAlert
+import app.linkpoint.viewer.land.LandWatchdogTimeFormat
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import kotlinx.coroutines.launch
+import java.time.ZoneId
+import java.util.UUID
+
+/**
+ * Dismissible top-center HUD warning chip rendered when parcel prim usage reaches 90%
+ * or a group's available land tier drops below zero.
+ */
+@Composable
+internal fun LandQuotaHudChip(
+    alert: LandQuotaAlert,
+    onOpenTarget: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val headline = when (alert) {
+        is LandQuotaAlert.ParcelPrimQuota -> stringResource(
+            R.string.land_watchdog_hud_prim_title,
+            alert.usagePercent,
+            alert.totalPrims,
+            alert.maxPrims,
+        )
+
+        is LandQuotaAlert.GroupTierDeficit -> stringResource(
+            R.string.land_watchdog_hud_tier_title,
+            alert.groupName.ifBlank { stringResource(R.string.land_watchdog_group_fallback) },
+            alert.availableLandSqm,
+        )
+    }
+    val subtitle = when (alert) {
+        is LandQuotaAlert.ParcelPrimQuota -> if (alert.otherCleanTimeMinutes > 0) {
+            stringResource(
+                R.string.land_watchdog_hud_prim_autoreturn,
+                alert.parcelName.ifBlank { stringResource(R.string.land_watchdog_parcel_fallback) },
+                alert.otherCleanTimeMinutes,
+            )
+        } else {
+            alert.parcelName.ifBlank { stringResource(R.string.land_watchdog_parcel_fallback) }
+        }
+
+        is LandQuotaAlert.GroupTierDeficit -> stringResource(
+            R.string.land_watchdog_hud_tier_subtitle,
+            alert.totalLandInUseSqm,
+            alert.totalContributedSqm,
+        )
+    }
+    val actionLabel = when (alert) {
+        is LandQuotaAlert.ParcelPrimQuota -> stringResource(R.string.land_watchdog_hud_open_parcel)
+        is LandQuotaAlert.GroupTierDeficit -> stringResource(R.string.land_watchdog_hud_open_group_land)
+    }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        shape = MaterialTheme.shapes.medium,
+        containerColor = cs.errorContainer,
+        borderColor = cs.error,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("land_quota_hud_chip"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Warning,
+                contentDescription = null,
+                tint = cs.onErrorContainer,
+                modifier = Modifier.size(18.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = headline,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onErrorContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onErrorContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            ThemedButton(
+                onClick = onOpenTarget,
+                variant = ThemedButtonVariant.PRIMARY,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("land_quota_hud_open_button"),
+            ) {
+                Text(actionLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            ThemedIconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("land_quota_hud_dismiss_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.land_watchdog_dismiss_cd),
+                    tint = cs.onErrorContainer,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Confirmation-gated prompt shown when a rental payment or CasperLet/HippoRent object IM is
+ * detected for an untracked rent box, allowing one-tap tracking with pre-filled SLURL and expiry.
+ */
+@Composable
+internal fun RentLeaseConfirmDialog(
+    signal: DetectedRentalSignal,
+    onConfirm: (name: String, slurl: String, cycleDays: Int, expiryUtcMs: Long) -> Unit,
+    onDismiss: () -> Unit,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+) {
+    val defaultCycle = (signal.estimatedCycleDays ?: RentLeaseRecord.DEFAULT_CYCLE_DAYS).coerceIn(1, 365)
+    val defaultExpiry = signal.estimatedExpiryUtcMs
+        ?: ((signal.detectedAtUtcMs.takeIf { it > 0L } ?: System.currentTimeMillis()) + defaultCycle * RentLeaseRecord.MS_PER_DAY)
+
+    var nameInput by remember(signal) { mutableStateOf(signal.rentBoxName) }
+    var slurlInput by remember(signal) { mutableStateOf(signal.slurl) }
+    var cycleInput by remember(signal) { mutableStateOf(defaultCycle.toString()) }
+    var expiryInput by remember(signal) {
+        mutableStateOf(
+            LandWatchdogTimeFormat.formatInput(defaultExpiry, zoneId),
+        )
+    }
+    var formError by remember(signal) { mutableStateOf<String?>(null) }
+    val invalidDateMsg = stringResource(R.string.land_watchdog_error_expiry_format)
+
+    ThemedDialog(
+        title = stringResource(R.string.land_watchdog_confirm_title),
+        subtitle = stringResource(R.string.land_watchdog_confirm_subtitle),
+        onDismissRequest = onDismiss,
+        maxWidth = 480.dp,
+        scrollableBody = true,
+        modifier = Modifier.testTag("rent_lease_confirm_dialog"),
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("rent_lease_confirm_dismiss"),
+            ) {
+                Text(stringResource(R.string.land_watchdog_not_now))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = {
+                    val parsedExpiry = parseLeaseDateTime(expiryInput, zoneId)
+                    if (parsedExpiry == null) {
+                        formError = invalidDateMsg
+                    } else {
+                        val cycleDays = cycleInput.trim().toIntOrNull()?.coerceIn(1, 365) ?: defaultCycle
+                        onConfirm(
+                            nameInput.trim().ifBlank { signal.rentBoxName },
+                            slurlInput.trim(),
+                            cycleDays,
+                            parsedExpiry,
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("rent_lease_confirm_track"),
+            ) {
+                Text(stringResource(R.string.land_watchdog_track_lease))
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedTextField(
+                value = nameInput,
+                onValueChange = { nameInput = it },
+                label = { Text(stringResource(R.string.land_watchdog_field_box_name)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("rent_lease_confirm_name_field"),
+            )
+            ThemedTextField(
+                value = slurlInput,
+                onValueChange = { slurlInput = it },
+                label = { Text(stringResource(R.string.land_watchdog_field_slurl)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("rent_lease_confirm_slurl_field"),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedTextField(
+                    value = expiryInput,
+                    onValueChange = {
+                        expiryInput = it
+                        formError = null
+                    },
+                    label = { Text(stringResource(R.string.land_watchdog_field_expiry)) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1.4f).testTag("rent_lease_confirm_expiry_field"),
+                )
+                ThemedTextField(
+                    value = cycleInput,
+                    onValueChange = { cycleInput = it },
+                    label = { Text(stringResource(R.string.land_watchdog_field_cycle_days)) },
+                    singleLine = true,
+                    modifier = Modifier.weight(0.8f).testTag("rent_lease_confirm_cycle_field"),
+                )
+            }
+            Text(
+                text = stringResource(R.string.land_watchdog_stages_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (formError != null) {
+                Text(
+                    text = formError.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Land Watchdog management panel listing tracked rent leases with manual creation, editing,
+ * deletion, Teleport Now, and native Android Calendar / `.ics` export.
+ */
+@Composable
+internal fun LandWatchdogPanel(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+    clock: () -> Long = System::currentTimeMillis,
+) {
+    val leases by host.landWatchdog.leases.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var editingLease by remember { mutableStateOf<RentLeaseRecord?>(null) }
+    var showCreateDialog by remember { mutableStateOf(false) }
+
+    LandWatchdogPanelContent(
+        leases = leases,
+        nowMs = clock(),
+        onAddLeaseClick = { showCreateDialog = true },
+        onEditLeaseClick = { editingLease = it },
+        onDeleteLeaseClick = { host.landWatchdog.deleteLease(it.id) },
+        onTeleportLeaseClick = { lease ->
+            if (lease.slurl.isNotBlank()) {
+                val _ = host.handleReminderSlurl(lease.slurl, lease.gridScope)
+            }
+        },
+        onExportCalendarClick = { lease ->
+            val draft = EventCalendarIntents.fromRentLease(lease)
+            val _ = scope.launch {
+                val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
+            }
+        },
+        modifier = modifier,
+    )
+
+    if (showCreateDialog) {
+        val currentRegion = host.session.region.value?.name.orEmpty()
+        val pos = host.session.agentPosition.value
+        val defaultSlurl = if (currentRegion.isNotBlank()) {
+            EventCalendarIntents.formatAppSlurl(
+                regionName = currentRegion,
+                localX = pos?.x?.toInt() ?: SlurlParser.DEFAULT_X,
+                localY = pos?.y?.toInt() ?: SlurlParser.DEFAULT_Y,
+                localZ = pos?.z?.toInt() ?: SlurlParser.DEFAULT_Z,
+                gridHost = host.activeGridCacheKey.value,
+            )
+        } else {
+            ""
+        }
+        RentLeaseEditorDialog(
+            initial = null,
+            defaultSlurl = defaultSlurl,
+            defaultParcelName = host.session.parcel.value?.name.orEmpty(),
+            onSave = { lease ->
+                val _ = host.landWatchdog.saveManualLease(lease)
+                showCreateDialog = false
+            },
+            onDismiss = { showCreateDialog = false },
+        )
+    }
+
+    editingLease?.let { target ->
+        RentLeaseEditorDialog(
+            initial = target,
+            defaultSlurl = target.slurl,
+            defaultParcelName = target.parcelName,
+            onSave = { updated ->
+                val _ = host.landWatchdog.saveManualLease(updated)
+                editingLease = null
+            },
+            onDismiss = { editingLease = null },
+        )
+    }
+}
+
+@Composable
+internal fun LandWatchdogPanelContent(
+    leases: List<RentLeaseRecord>,
+    nowMs: Long,
+    onAddLeaseClick: () -> Unit,
+    onEditLeaseClick: (RentLeaseRecord) -> Unit,
+    onDeleteLeaseClick: (RentLeaseRecord) -> Unit,
+    onTeleportLeaseClick: (RentLeaseRecord) -> Unit,
+    onExportCalendarClick: (RentLeaseRecord) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedToolPanel(
+        title = stringResource(R.string.land_watchdog_panel_title),
+        modifier = modifier.testTag("land_watchdog_panel"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.land_watchdog_panel_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            ThemedButton(
+                onClick = onAddLeaseClick,
+                variant = ThemedButtonVariant.PRIMARY,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("land_watchdog_add_lease_button"),
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.land_watchdog_add_lease))
+            }
+        }
+
+        if (leases.isEmpty()) {
+            Text(
+                text = stringResource(R.string.land_watchdog_empty_state),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("land_watchdog_empty_state"),
+            )
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (lease in leases) {
+                    RentLeaseCard(
+                        lease = lease,
+                        nowMs = nowMs,
+                        onEdit = { onEditLeaseClick(lease) },
+                        onDelete = { onDeleteLeaseClick(lease) },
+                        onTeleport = { onTeleportLeaseClick(lease) },
+                        onExportCalendar = { onExportCalendarClick(lease) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RentLeaseCard(
+    lease: RentLeaseRecord,
+    nowMs: Long,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onTeleport: () -> Unit,
+    onExportCalendar: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val countdown = formatReminderCountdownLabel(startTimeUtcMs = lease.expiryTimeUtcMs, nowMs = nowMs)
+    val localExpiry = formatEventLocalDateTime(lease.expiryTimeUtcMs)
+    val isUrgent = lease.expiryTimeUtcMs - nowMs <= 24L * 60L * 60_000L
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = MaterialTheme.shapes.small,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = if (isUrgent) cs.error else cs.outlineVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("rent_lease_card_${lease.id}"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = lease.displayTitle(),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = countdown,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isUrgent) cs.error else cs.primary,
+                )
+            }
+            Text(
+                text = stringResource(
+                    R.string.land_watchdog_lease_meta,
+                    localExpiry,
+                    lease.cycleDurationDays,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            if (lease.slurl.isNotBlank()) {
+                Text(
+                    text = lease.slurl,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (lease.slurl.isNotBlank()) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.land_watchdog_action_teleport),
+                        icon = Icons.Filled.Place,
+                        onClick = onTeleport,
+                        modifier = Modifier.testTag("rent_lease_teleport_${lease.id}"),
+                    )
+                }
+                ThemedHudChip(
+                    label = stringResource(R.string.land_watchdog_action_calendar),
+                    icon = Icons.Filled.Event,
+                    onClick = onExportCalendar,
+                    modifier = Modifier.testTag("rent_lease_calendar_${lease.id}"),
+                )
+                ThemedHudChip(
+                    label = stringResource(R.string.land_watchdog_action_edit),
+                    icon = Icons.Filled.Edit,
+                    onClick = onEdit,
+                    modifier = Modifier.testTag("rent_lease_edit_${lease.id}"),
+                )
+                ThemedHudChip(
+                    label = stringResource(R.string.land_watchdog_action_delete),
+                    icon = Icons.Filled.Delete,
+                    onClick = onDelete,
+                    modifier = Modifier.testTag("rent_lease_delete_${lease.id}"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun RentLeaseEditorDialog(
+    initial: RentLeaseRecord?,
+    defaultSlurl: String,
+    defaultParcelName: String,
+    onSave: (RentLeaseRecord) -> Unit,
+    onDismiss: () -> Unit,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+) {
+    val defaultExpiryMs = initial?.expiryTimeUtcMs
+        ?: (System.currentTimeMillis() + RentLeaseRecord.DEFAULT_CYCLE_DAYS * RentLeaseRecord.MS_PER_DAY)
+    var nameInput by remember(initial) { mutableStateOf(initial?.rentBoxName.orEmpty()) }
+    var parcelInput by remember(initial) { mutableStateOf(initial?.parcelName ?: defaultParcelName) }
+    var slurlInput by remember(initial) { mutableStateOf(initial?.slurl ?: defaultSlurl) }
+    var cycleInput by remember(initial) {
+        mutableStateOf((initial?.cycleDurationDays ?: RentLeaseRecord.DEFAULT_CYCLE_DAYS).toString())
+    }
+    var expiryInput by remember(initial) {
+        mutableStateOf(
+            LandWatchdogTimeFormat.formatInput(defaultExpiryMs, zoneId),
+        )
+    }
+    val initialLeads = initial?.normalizedLeadTimesMinutes() ?: RentLeaseRecord.DEFAULT_LEAD_TIMES_MINUTES
+    var stage48h by remember(initial) { mutableStateOf(ReminderLeadTime.HOURS_48.minutes in initialLeads) }
+    var stage24h by remember(initial) { mutableStateOf(ReminderLeadTime.HOURS_24.minutes in initialLeads) }
+    var stage2h by remember(initial) { mutableStateOf(ReminderLeadTime.HOURS_2.minutes in initialLeads) }
+    var validationError by remember(initial) { mutableStateOf<String?>(null) }
+    val nameRequiredMsg = stringResource(R.string.land_watchdog_error_name_required)
+    val invalidDateMsg = stringResource(R.string.land_watchdog_error_expiry_format)
+
+    ThemedDialog(
+        title = if (initial == null) {
+            stringResource(R.string.land_watchdog_add_lease_title)
+        } else {
+            stringResource(R.string.land_watchdog_edit_lease_title)
+        },
+        onDismissRequest = onDismiss,
+        maxWidth = 480.dp,
+        scrollableBody = true,
+        modifier = Modifier.testTag("rent_lease_editor_dialog"),
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text(stringResource(R.string.event_reminder_cancel_short))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = {
+                    val cleanName = nameInput.trim()
+                    val parsedExpiry = parseLeaseDateTime(expiryInput, zoneId)
+                    when {
+                        cleanName.isEmpty() -> validationError = nameRequiredMsg
+
+                        parsedExpiry == null -> validationError = invalidDateMsg
+
+                        else -> {
+                            val cleanSlurl = slurlInput.trim()
+                            val dest = cleanSlurl.takeIf { it.isNotEmpty() }?.let { SlurlParser.parse(it) }
+                            val selectedLeads = buildList {
+                                if (stage48h) add(ReminderLeadTime.HOURS_48.minutes)
+                                if (stage24h) add(ReminderLeadTime.HOURS_24.minutes)
+                                if (stage2h) add(ReminderLeadTime.HOURS_2.minutes)
+                            }.ifEmpty { RentLeaseRecord.DEFAULT_LEAD_TIMES_MINUTES }
+                            val cycleDays = cycleInput.trim().toIntOrNull()?.coerceIn(1, 365)
+                                ?: RentLeaseRecord.DEFAULT_CYCLE_DAYS
+                            onSave(
+                                (initial ?: RentLeaseRecord(id = "", rentBoxName = cleanName, expiryTimeUtcMs = parsedExpiry)).copy(
+                                    rentBoxName = cleanName,
+                                    parcelName = parcelInput.trim(),
+                                    regionName = dest?.region?.trim().orEmpty().ifBlank { initial?.regionName.orEmpty() },
+                                    localX = dest?.x ?: (initial?.localX ?: SlurlParser.DEFAULT_X),
+                                    localY = dest?.y ?: (initial?.localY ?: SlurlParser.DEFAULT_Y),
+                                    localZ = dest?.z ?: (initial?.localZ ?: SlurlParser.DEFAULT_Z),
+                                    slurl = cleanSlurl,
+                                    cycleDurationDays = cycleDays,
+                                    expiryTimeUtcMs = parsedExpiry,
+                                    leadTimesMinutes = selectedLeads,
+                                ),
+                            )
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("rent_lease_editor_save"),
+            ) {
+                Text(stringResource(R.string.land_watchdog_save_lease))
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedTextField(
+                value = nameInput,
+                onValueChange = {
+                    nameInput = it
+                    validationError = null
+                },
+                label = { Text(stringResource(R.string.land_watchdog_field_box_name)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("rent_lease_editor_name"),
+            )
+            ThemedTextField(
+                value = parcelInput,
+                onValueChange = { parcelInput = it },
+                label = { Text(stringResource(R.string.land_watchdog_field_parcel_name)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("rent_lease_editor_parcel"),
+            )
+            ThemedTextField(
+                value = slurlInput,
+                onValueChange = { slurlInput = it },
+                label = { Text(stringResource(R.string.land_watchdog_field_slurl)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("rent_lease_editor_slurl"),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedTextField(
+                    value = expiryInput,
+                    onValueChange = {
+                        expiryInput = it
+                        validationError = null
+                    },
+                    label = { Text(stringResource(R.string.land_watchdog_field_expiry)) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1.4f).testTag("rent_lease_editor_expiry"),
+                )
+                ThemedTextField(
+                    value = cycleInput,
+                    onValueChange = { cycleInput = it },
+                    label = { Text(stringResource(R.string.land_watchdog_field_cycle_days)) },
+                    singleLine = true,
+                    modifier = Modifier.weight(0.8f).testTag("rent_lease_editor_cycle"),
+                )
+            }
+            Text(
+                text = stringResource(R.string.land_watchdog_lead_stages_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ThemedHudChip(
+                    label = stringResource(R.string.land_watchdog_stage_48h),
+                    selected = stage48h,
+                    onClick = { stage48h = !stage48h },
+                    modifier = Modifier.testTag("rent_lease_stage_48h"),
+                )
+                ThemedHudChip(
+                    label = stringResource(R.string.land_watchdog_stage_24h),
+                    selected = stage24h,
+                    onClick = { stage24h = !stage24h },
+                    modifier = Modifier.testTag("rent_lease_stage_24h"),
+                )
+                ThemedHudChip(
+                    label = stringResource(R.string.land_watchdog_stage_2h),
+                    selected = stage2h,
+                    onClick = { stage2h = !stage2h },
+                    modifier = Modifier.testTag("rent_lease_stage_2h"),
+                )
+            }
+            if (validationError != null) {
+                Text(
+                    text = validationError.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ParcelGeneralLandWatchdogAction(host: ViewerHost) {
+    var showLandWatchdogDialog by remember { mutableStateOf(false) }
+    ThemedButton(
+        onClick = { showLandWatchdogDialog = true },
+        variant = ThemedButtonVariant.TONAL,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("parcel_general_land_watchdog_button"),
+    ) {
+        Text(stringResource(R.string.land_watchdog_open_panel_action))
+    }
+    if (showLandWatchdogDialog) {
+        ThemedDialog(
+            title = stringResource(R.string.land_watchdog_panel_title),
+            onDismissRequest = { showLandWatchdogDialog = false },
+            modifier = Modifier.testTag("parcel_land_watchdog_dialog"),
+            confirmButton = {
+                ThemedButton(
+                    onClick = { showLandWatchdogDialog = false },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.shell_login_cancel))
+                }
+            },
+        ) {
+            LandWatchdogPanel(host = host)
+        }
+    }
+}
+
+@Composable
+internal fun LandWatchdogLeasePromptHost(
+    host: ViewerHost,
+    signal: DetectedRentalSignal?,
+) {
+    signal ?: return
+    RentLeaseConfirmDialog(
+        signal = signal,
+        onConfirm = { name, slurl, cycleDays, expiryUtcMs ->
+            val _ = host.landWatchdog.confirmPendingLease(
+                rentBoxNameOverride = name,
+                slurlOverride = slurl,
+                cycleDurationDaysOverride = cycleDays,
+                expiryTimeUtcMsOverride = expiryUtcMs,
+            )
+        },
+        onDismiss = host.landWatchdog::dismissPendingLease,
+    )
+}
+
+@Composable
+internal fun LandWatchdogTopBanner(
+    host: ViewerHost,
+    alert: LandQuotaAlert?,
+) {
+    alert ?: return
+    LandQuotaHudChip(
+        alert = alert,
+        onOpenTarget = {
+            when (alert) {
+                is LandQuotaAlert.ParcelPrimQuota -> host.openParcelAdminFromWatchdog()
+                is LandQuotaAlert.GroupTierDeficit -> host.openGroupLandAndMoney(alert.groupId)
+            }
+        },
+        onDismiss = host.landWatchdog::dismissActiveQuotaAlert,
+    )
+}
+
+private fun ViewerHost.openGroupLandAndMoney(groupId: UUID) {
+    val stamp = requestAppNavigation(tab = "MORE", moreScreen = "GROUPS")
+    pendingGroupLandNavigation.value = stamp to groupId
+}
+
+private fun ViewerHost.consumeGroupLandNavigation(requestId: Long) {
+    if (pendingGroupLandNavigation.value?.first == requestId) {
+        pendingGroupLandNavigation.value = null
+    }
+}
+
+private fun ViewerHost.openParcelAdminFromWatchdog() {
+    val _ = requestAppNavigation(tab = "MORE", moreScreen = "PARCEL")
+}
+
+internal enum class GroupDetailTab {
+    OVERVIEW,
+    NOTICES,
+    MEMBERS,
+    ROLES,
+    BANS,
+    LAND_AND_MONEY,
+}
+
+@Composable
+internal fun rememberPendingGroupLandTab(
+    host: ViewerHost,
+    groups: List<GroupInfo>,
+    activeSubView: String,
+    selectedGroup: GroupInfo?,
+    onSelectGroup: (GroupInfo) -> Unit,
+): GroupDetailTab {
+    var pendingTab by remember { mutableStateOf<GroupDetailTab?>(null) }
+    val pendingGroupLandNav by host.pendingGroupLandNavigation.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingGroupLandNav, groups) {
+        val request = pendingGroupLandNav ?: return@LaunchedEffect
+        val target = groups.firstOrNull { it.id == request.second } ?: return@LaunchedEffect
+        if (activeSubView != "groups") {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "groups")
+        }
+        onSelectGroup(target)
+        pendingTab = GroupDetailTab.LAND_AND_MONEY
+        host.consumeGroupLandNavigation(request.first)
+    }
+    LaunchedEffect(selectedGroup) {
+        if (selectedGroup == null) {
+            pendingTab = null
+        }
+    }
+    return pendingTab ?: GroupDetailTab.OVERVIEW
+}
+
+internal fun parseLeaseDateTime(
+    raw: String,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): Long? = LandWatchdogTimeFormat.parseInput(raw, zoneId)

@@ -399,9 +399,9 @@ else:
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("unexpected rule type deletion (must be excluded)", result.stderr)
 
-    def test_verify_detects_forbidden_rules_on_sync_branches(self) -> None:
-        for forbidden_rule in ("pull_request", "non_fast_forward"):
-            with self.subTest(forbidden_rule=forbidden_rule):
+    def test_verify_detects_missing_required_rules_on_sync_branches(self) -> None:
+        for required_rule in ("deletion", "non_fast_forward"):
+            with self.subTest(required_rule=required_rule):
                 tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
                 main_ruleset = json.loads(MAIN_RULESET_FILE.read_text(encoding="utf-8"))
                 main_ruleset["id"] = 1
@@ -411,7 +411,9 @@ else:
 
                 sync_ruleset = json.loads(SYNC_RULESET_FILE.read_text(encoding="utf-8"))
                 sync_ruleset["id"] = 3
-                sync_ruleset["rules"].append({"type": forbidden_rule})
+                sync_ruleset["rules"] = [
+                    r for r in sync_ruleset["rules"] if r.get("type") != required_rule
+                ]
 
                 state_file = tmpdir / "state.json"
                 state_file.write_text(
@@ -422,7 +424,30 @@ else:
 
                 result = self._run_apply_script("--verify", fake_gh_dir=fake_gh_dir)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn(f"unexpected rule type {forbidden_rule} (must be excluded)", result.stderr)
+                self.assertIn(f"missing rule type {required_rule}", result.stderr)
+
+    def test_verify_detects_forbidden_rules_on_sync_branches(self) -> None:
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        main_ruleset = json.loads(MAIN_RULESET_FILE.read_text(encoding="utf-8"))
+        main_ruleset["id"] = 1
+
+        shared_ruleset = json.loads(SHARED_RULESET_FILE.read_text(encoding="utf-8"))
+        shared_ruleset["id"] = 2
+
+        sync_ruleset = json.loads(SYNC_RULESET_FILE.read_text(encoding="utf-8"))
+        sync_ruleset["id"] = 3
+        sync_ruleset["rules"].append({"type": "pull_request"})
+
+        state_file = tmpdir / "state.json"
+        state_file.write_text(
+            json.dumps({"rulesets": [main_ruleset, shared_ruleset, sync_ruleset], "calls": []}),
+            encoding="utf-8",
+        )
+        fake_gh_dir = self._create_fake_gh(state_file)
+
+        result = self._run_apply_script("--verify", fake_gh_dir=fake_gh_dir)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unexpected rule type pull_request (must be excluded)", result.stderr)
 
     def test_verify_alerts_when_zero_active_rulesets_exist(self) -> None:
         tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))

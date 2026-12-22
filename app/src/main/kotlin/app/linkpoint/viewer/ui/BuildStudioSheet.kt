@@ -1043,6 +1043,7 @@ fun BuildStudioSheet(
     val canMutateContents = canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
     val readOnlyObjectMsg = stringResource(R.string.world_build_studio_features_read_only)
     var showDeleteConfirm by remember(selectedObjectId) { mutableStateOf(false) }
+    var showRezStudioPlanWizard by remember { mutableStateOf(false) }
     val showGroupPickerState = remember(selectedObjectId) { mutableStateOf(false) }
     val showDeedConfirmState = remember(selectedObjectId) { mutableStateOf(false) }
     val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
@@ -1720,6 +1721,7 @@ fun BuildStudioSheet(
                         onClearMultiSelect = onClearMultiSelect,
                         onLinkSelected = onLinkSelected,
                         onRequestDelete = { showDeleteConfirm = true },
+                        onOpenRezStudioPlan = { showRezStudioPlanWizard = true },
                         onStatus = ::setStatus,
                     )
                 }
@@ -2030,6 +2032,15 @@ fun BuildStudioSheet(
         )
     }
 
+    if (showRezStudioPlanWizard) {
+        RezStudioPlanWizardDialog(
+            session = session,
+            rlvaAllowsRez = rlvaAllowsRez,
+            onDismiss = { showRezStudioPlanWizard = false },
+            onStatus = ::setStatus,
+        )
+    }
+
     BuildStudioGroupDeedDialogs(
         session = session,
         selectedObject = selectedObject,
@@ -2316,6 +2327,7 @@ internal fun BuildStudioCreateTab(
     onClearMultiSelect: () -> Unit,
     onLinkSelected: () -> Unit,
     onRequestDelete: () -> Unit,
+    onOpenRezStudioPlan: () -> Unit = {},
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -2359,6 +2371,17 @@ internal fun BuildStudioCreateTab(
                     ).testTag("build_rez_${preset.name.lowercase()}"),
             )
         }
+    }
+    if (isConnected) {
+        ThemedHudChip(
+            label = stringResource(R.string.world_build_rez_studio_plan_here),
+            icon = Icons.Filled.AddBox,
+            enabled = rlvaAllowsRez,
+            onClick = onOpenRezStudioPlan,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("build_rez_studio_plan_here"),
+        )
     }
     ThemedHorizontalDivider()
     ThemedSectionTitle(stringResource(R.string.world_build_section_multiselect_linking))
@@ -4486,6 +4509,9 @@ internal fun BuildStudioContentsTab(
     var pendingBulkScriptAction by remember(selectedObject.localId) {
         mutableStateOf<BulkScriptAction?>(null)
     }
+    var showRecompileSheet by remember(selectedObject.localId) {
+        mutableStateOf(false)
+    }
     val runningLabel = stringResource(R.string.world_build_studio_script_status_running)
     val stoppedLabel = stringResource(R.string.world_build_studio_script_status_stopped)
     val checkingLabel = stringResource(R.string.world_build_studio_script_status_checking)
@@ -4669,6 +4695,27 @@ internal fun BuildStudioContentsTab(
                             modifier = Modifier.padding(end = 6.dp),
                         )
                         Text(stringResource(R.string.world_build_studio_scripts_stop_all))
+                    }
+                    ThemedButton(
+                        enabled = canMutateContents,
+                        onClick = {
+                            if (!canModify) {
+                                onStatus(readOnlyMsg, true)
+                            } else if (!isConnected) {
+                                onStatus(disconnectedMsg, true)
+                            } else {
+                                showRecompileSheet = true
+                            }
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_scripts_recompile_all"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(
+                            Icons.Filled.Code,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                        Text(stringResource(R.string.world_build_studio_scripts_recompile_all))
                     }
                 }
             }
@@ -5136,6 +5183,18 @@ internal fun BuildStudioContentsTab(
         disconnectedMsg = disconnectedMsg,
         onStatus = onStatus,
     )
+    if (showRecompileSheet && scriptItems.isNotEmpty() && objId != null) {
+        BuildStudioBulkScriptRecompileSheet(
+            scriptItems = scriptItems,
+            objId = objId,
+            boxName = boxName,
+            session = session,
+            isConnected = isConnected,
+            disconnectedMsg = disconnectedMsg,
+            onStatus = onStatus,
+            onDismiss = { showRecompileSheet = false },
+        )
+    }
 }
 
 @Composable
@@ -5380,7 +5439,22 @@ private fun BuildStudioTextureTab(
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
-    val localTextureEntries by session.localTextures.activeEntries.collectAsStateWithLifecycle()
+    val studioLocalEntries by host.studioLocalAssetStore.activeEntries.collectAsStateWithLifecycle()
+    val sessionLocalEntries by session.localTextures.activeEntries.collectAsStateWithLifecycle()
+    val localTextureEntries = remember(studioLocalEntries, sessionLocalEntries) {
+        if (sessionLocalEntries.isEmpty()) {
+            studioLocalEntries
+        } else if (studioLocalEntries.isEmpty()) {
+            sessionLocalEntries
+        } else {
+            val merged = LinkedHashMap<UUID, app.linkpoint.core.image.LocalTextureEntry>(
+                studioLocalEntries.size + sessionLocalEntries.size,
+            )
+            for (entry in studioLocalEntries) merged[entry.id] = entry
+            for (entry in sessionLocalEntries) merged.putIfAbsent(entry.id, entry)
+            merged.values.toList()
+        }
+    }
     var showLocalTexturePicker by remember { mutableStateOf(false) }
     var sceneVersion by remember(selectedObject.localId) { mutableLongStateOf(session.scene.version) }
     LaunchedEffect(selectedObject.localId, isTextureTabActive) {
@@ -6022,6 +6096,7 @@ private fun BuildStudioLocalTexturePickerHost(
     val resources = LocalContext.current.resources
     LocalTexturePickerSheet(
         host = host,
+        textureStore = host.studioLocalAssetStore,
         onApplyLocalTexture = { entry ->
             val applied = host.session.applyLocalTextureOverride(liveObjectLocalId, faceIdx, entry.id)
             if (applied) {
