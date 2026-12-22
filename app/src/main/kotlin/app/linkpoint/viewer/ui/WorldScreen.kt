@@ -2652,7 +2652,10 @@ private fun WorldScreenState.WorldViewportAndOverlayHost(
     onHudSharedMediaHostChanged: (ViewGroup) -> Unit,
     onHudSharedMediaHostReleased: (ViewGroup) -> Unit,
 ) {
-    val hudInsetModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+    val shellOverlayInsets = LocalShellOverlayInsets.current
+    val hudInsetModifier = Modifier
+        .windowInsetsPadding(WindowInsets.safeDrawing)
+        .padding(shellOverlayInsets)
 
     LaunchedEffect(isActive, isInPip, anyOverlayOpen) {
         if (!isActive || isInPip || anyOverlayOpen) {

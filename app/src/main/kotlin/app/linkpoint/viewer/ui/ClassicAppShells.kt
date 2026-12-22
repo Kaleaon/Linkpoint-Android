@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
@@ -57,6 +58,7 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import java.util.Locale
 
 private val WINAMP_TITLEBAR_MIN_WINDOW_HEIGHT: Dp = 480.dp
 
@@ -211,31 +213,43 @@ internal fun WinampClassicShell(
                         }
                     }
 
-                    // Sunken LED digital readout strip with live 8-band EQ visualizer
-                    ShellHeaderRow(
-                        state = state,
-                        titleText = state.title.uppercase(),
-                        subtitleText = if (state.subtitle.isNotBlank()) "128KBPS · ${state.subtitle.uppercase()}" else "44KHZ · STEREO · ONLINE",
-                        titleStyle = MaterialTheme.typography.labelMedium,
-                        titleColor = cs.primary,
-                        titleFontWeight = FontWeight.Bold,
-                        subtitleColor = lp.ok,
-                        leadingContent = {
-                            WinampEqVisualizer(
-                                modifier = Modifier
-                                    .padding(end = 8.dp)
-                                    .width(52.dp)
-                                    .height(26.dp),
-                                active = true,
-                            )
-                        },
-                        modifier = Modifier
-                            .testTag("shell_winamp_led_strip")
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                            .background(cs.background)
-                            .bevel3DFrame(sunken = true, doubleBevel = false)
-                            .padding(horizontal = 8.dp),
-                    )
+                    // Sunken LED digital readout strip with responsive spectrum EQ visualizer
+                    val locale = Locale.getDefault()
+                    val fallbackStatus = stringResource(R.string.shell_classic_winamp_status_online)
+                    val resolvedSubtitle = state.subtitle.trim().ifBlank { fallbackStatus }.uppercase(locale)
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val compactStrip = maxWidth <= 360.dp
+                        val eqBars = if (compactStrip) 4 else 8
+                        val eqWidth = if (compactStrip) 24.dp else 52.dp
+                        val eqEndPadding = if (compactStrip) 4.dp else 8.dp
+                        val innerHorizontalPadding = if (compactStrip) 6.dp else 8.dp
+                        ShellHeaderRow(
+                            state = state,
+                            titleText = state.title.uppercase(locale),
+                            subtitleText = resolvedSubtitle,
+                            titleStyle = MaterialTheme.typography.labelMedium,
+                            titleColor = cs.primary,
+                            titleFontWeight = FontWeight.Bold,
+                            titleLetterSpacing = state.layout.headerLetterSpacing.sp,
+                            subtitleColor = lp.ok,
+                            leadingContent = {
+                                WinampEqVisualizer(
+                                    modifier = Modifier
+                                        .width(eqWidth)
+                                        .height(26.dp),
+                                    active = true,
+                                    bars = eqBars,
+                                )
+                                Spacer(Modifier.width(eqEndPadding))
+                            },
+                            modifier = Modifier
+                                .testTag("shell_winamp_led_strip")
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .background(cs.background)
+                                .bevel3DFrame(sunken = true, doubleBevel = false)
+                                .padding(horizontal = innerHorizontalPadding),
+                        )
+                    }
                 }
             },
             bottomBar = {

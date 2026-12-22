@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -308,6 +309,18 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn("steps.app-build-gradle.outputs.save_config_cache == 'true'", config_save_if)
                 if job_id == "app-test-and-lint":
                     self.assertIn("needs.preflight.outputs.app == 'true'", config_save_if)
+                if job_id == "app-instrumentation":
+                    self.assertIn(
+                        "steps.app-instrumentation-tests.outcome == 'success'",
+                        config_save_if,
+                        "app-instrumentation: config cache save must require test step success",
+                    )
+                if job_id == "app-macrobenchmark":
+                    self.assertIn(
+                        "steps.app-macrobenchmark-tests.outcome == 'success'",
+                        config_save_if,
+                        "app-macrobenchmark: config cache save must require test step success",
+                    )
 
     def test_ci_workflow_prunes_superseded_build_caches_on_main_push_only(self) -> None:
         ci_wf = _load_workflow(CI_YML)
@@ -702,6 +715,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(override["type"], "boolean")
         self.assertIs(override["default"], False)
         self.assertIs(override["required"], False)
+        self.assertIn("instrumentation", override["description"].lower())
+        self.assertIn("macrobenchmark", override["description"].lower())
 
         verify_with = publish["jobs"]["verify"]["with"]
         self.assertEqual(
@@ -717,11 +732,17 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ]
         self.assertEqual(reusable_input["type"], "boolean")
         self.assertIs(reusable_input["default"], False)
+        self.assertIn("instrumentation", reusable_input["description"].lower())
+        self.assertIn("macrobenchmark", reusable_input["description"].lower())
 
         reusable_outputs = reusable_triggers["workflow_call"].get("outputs", {})
         self.assertEqual(
             reusable_outputs.get("instrumentation_outcome", {}).get("value"),
             "${{ jobs.app-instrumentation.outputs.instrumentation_outcome }}",
+        )
+        self.assertEqual(
+            reusable_outputs.get("macrobenchmark_outcome", {}).get("value"),
+            "${{ jobs.app-macrobenchmark.outputs.macrobenchmark_outcome }}",
         )
 
         instrumentation_job = self._jobs["app-instrumentation"]
@@ -731,6 +752,14 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "steps.pss-soak-report.outcome == 'failure' || "
             "steps.thermal-stability-report.outcome == 'failure') && "
             "'failure' || steps.app-instrumentation-tests.outcome }}",
+        )
+
+        macrobenchmark_job = self._jobs["app-macrobenchmark"]
+        self.assertEqual(
+            macrobenchmark_job.get("outputs", {}).get("macrobenchmark_outcome"),
+            "${{ (steps.app-macrobenchmark-tests.outcome == 'failure' || "
+            "steps.macrobenchmark-report.outcome == 'failure') && "
+            "'failure' || steps.app-macrobenchmark-tests.outcome }}",
         )
 
         steps = instrumentation_job["steps"]
@@ -795,10 +824,73 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             if isinstance(s, dict) and s.get("name") == "Prepare GitHub Release notes"
         ]
         self.assertEqual(len(notes_steps), 1)
+        notes_step = notes_steps[0]
         self.assertEqual(
-            notes_steps[0].get("env", {}).get("INSTRUMENTATION_OUTCOME"),
+            notes_step.get("env", {}).get("INSTRUMENTATION_OUTCOME"),
             "${{ needs.verify.outputs.instrumentation_outcome }}",
         )
+        self.assertEqual(
+            notes_step.get("env", {}).get("MACROBENCHMARK_OUTCOME"),
+            "${{ needs.verify.outputs.macrobenchmark_outcome }}",
+        )
+
+        notes_script = str(notes_step.get("run") or "")
+        base_env = {
+            "PATH": "/usr/bin:/bin",
+            "COMMIT_SHA": "abc1234",
+            "REPO": "Kaleaon/Linkpoint-Android",
+            "VERSION_CODE": "100",
+            "WEAR_VERSION_CODE": "101",
+            "APK_FILENAME": "linkpoint.apk",
+            "SHA256_FILENAME": "linkpoint.apk.sha256",
+            "APK_SHA256": "deadbeef",
+            "WEAR_APK_FILENAME": "linkpoint-wear.apk",
+            "WEAR_SHA256_FILENAME": "linkpoint-wear.apk.sha256",
+            "WEAR_APK_SHA256": "cafebabe",
+            "HAS_NATIVE_SYMBOLS": "false",
+            "NATIVE_SYMBOLS_FILENAME": "",
+            "NATIVE_SYMBOLS_SHA256_FILENAME": "",
+            "NATIVE_SYMBOLS_SHA256": "",
+        }
+        scenarios = [
+            ("true", "failure", "success", "reported the instrumentation checks"),
+            ("true", "success", "failure", "reported the macrobenchmark checks"),
+            (
+                "true",
+                "failure",
+                "failure",
+                "reported the instrumentation and macrobenchmark checks",
+            ),
+            ("true", "success", "success", None),
+            ("false", "failure", "failure", None),
+        ]
+        for override_flag, instr_outcome, macro_outcome, expected_phrase in scenarios:
+            with self.subTest(
+                override=override_flag,
+                instrumentation=instr_outcome,
+                macrobenchmark=macro_outcome,
+            ):
+                with tempfile.TemporaryDirectory() as tmp_dir:
+                    env = {
+                        **base_env,
+                        "INSTRUMENTATION_OVERRIDE": override_flag,
+                        "INSTRUMENTATION_OUTCOME": instr_outcome,
+                        "MACROBENCHMARK_OUTCOME": macro_outcome,
+                    }
+                    subprocess.run(
+                        ["bash", "-c", notes_script],
+                        cwd=tmp_dir,
+                        env=env,
+                        check=True,
+                        capture_output=True,
+                        text=True,
+                    )
+                    body = (Path(tmp_dir) / "release-body.md").read_text(encoding="utf-8")
+                    if expected_phrase is None:
+                        self.assertNotIn("**Instrumentation override:**", body)
+                    else:
+                        self.assertIn("**Instrumentation override:**", body)
+                        self.assertIn(expected_phrase, body)
 
     def test_device_test_step_timeouts_fire_before_job_timeouts(self) -> None:
         # Publish #694: the instrumentation step hung until the 60-minute
