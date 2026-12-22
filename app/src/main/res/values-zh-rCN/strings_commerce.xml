@@ -260,7 +260,9 @@
     <string name="commerce_mesh_upload_inventory_item_name">库存物品名称</string>
     <string name="commerce_mesh_upload_next_owner_permissions">下一个 Owner 权限</string>
     <string name="commerce_mesh_upload_photo_picker">取相器</string>
-    <string name="commerce_notecard_body_too_large">记事卡超出 %1$d 字节上限 %2$d 字节。</string>
+    <plurals name="commerce_notecard_body_too_large">
+        <item quantity="other">记事卡超出 %1$d 字节上限 %2$d 字节。</item>
+    </plurals>
     <string name="commerce_notecard_create_action">创建</string>
     <string name="commerce_notecard_discard_body">您对“%1$s”的编辑尚未保存。现在关闭将放弃这些更改。</string>
     <string name="commerce_notecard_discard_title">放弃未保存的更改？</string>
@@ -515,6 +517,39 @@
     <string name="upload_mic_use_clip">使用录音</string>
     <string name="upload_panel_subtitle">Meshes (.dae → glTF 2.0),图像,动画,声音,材料和脚本</string>
     <string name="upload_panel_title">本地资产上传工作室</string>
+    <string name="upload_pbr_apply_after_upload">上传后应用到预览面</string>
+    <string name="upload_pbr_channel_base_color">基础色</string>
+    <string name="upload_pbr_channel_normal">法线</string>
+    <string name="upload_pbr_channel_occlusion">遮蔽</string>
+    <string name="upload_pbr_channel_roughness">粗糙度</string>
+    <string name="upload_pbr_dialog_title">扫描 PBR 材质</string>
+    <string name="upload_pbr_error_incomplete_texture_set">已确认的纹理集不完整</string>
+    <string name="upload_pbr_error_missing_material_quote">缺少材质的服务器费用报价</string>
+    <string name="upload_pbr_error_missing_texture_payload">缺少编码后的纹理数据</string>
+    <string name="upload_pbr_error_missing_texture_quote">缺少服务器费用报价</string>
+    <string name="upload_pbr_error_transport_failed">上传传输失败</string>
+    <string name="upload_pbr_guardrail_blocked">已被 L$ 消费保护拦截（材质包总费用 %1$s）。</string>
+    <string name="upload_pbr_invert_normal_y">反转法线 Y 轴</string>
+    <string name="upload_pbr_map_confirmed">已上传</string>
+    <string name="upload_pbr_map_pending">待上传</string>
+    <string name="upload_pbr_metallic">金属度</string>
+    <string name="upload_pbr_normal_strength">法线强度</string>
+    <string name="upload_pbr_pack_banner">本地 PBR 材质包：%1$s</string>
+    <string name="upload_pbr_pack_card_title">合成 PBR 材质包（3 张纹理 + glTF 材质）</string>
+    <string name="upload_pbr_pack_partial_retry">上传在 %1$s 处暂停（%2$s）。已确认的纹理已保留，请重试以仅上传剩余资产。</string>
+    <plurals name="upload_pbr_pack_quoted_notice">
+        <item quantity="other">已估算 PBR 资源包（%1$d 个资源）：%3$s 共计 %2$s</item>
+    </plurals>
+    <plurals name="upload_pbr_pack_uploaded_applied_notice">
+        <item quantity="other">已上传 PBR 材质包 %1$s 并应用到 %2$d 个面</item>
+    </plurals>
+    <string name="upload_pbr_pack_uploaded_notice">已将 PBR 材质包 %1$s 上传到 %2$s</string>
+    <string name="upload_pbr_roughness_bias">粗糙度</string>
+    <string name="upload_pbr_scan_button">扫描 PBR 材质</string>
+    <string name="upload_pbr_seam_blend">接缝融合</string>
+    <string name="upload_pbr_stage_material">材质</string>
+    <string name="upload_pbr_synthesizing">正在合成 PBR 贴图…</string>
+    <string name="upload_pbr_use_material">使用 PBR 材质</string>
     <string name="upload_perm_copy">复制</string>
     <string name="upload_perm_modify">修改</string>
     <string name="upload_perm_transfer">转让</string>

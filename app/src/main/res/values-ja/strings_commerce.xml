@@ -260,7 +260,9 @@
     <string name="commerce_mesh_upload_inventory_item_name">在庫項目名</string>
     <string name="commerce_mesh_upload_next_owner_permissions">次-所有者の許可</string>
     <string name="commerce_mesh_upload_photo_picker">フォトピッカー</string>
-    <string name="commerce_notecard_body_too_large">ノートカードが上限 %1$d バイトを %2$d バイト超えています。</string>
+    <plurals name="commerce_notecard_body_too_large">
+        <item quantity="other">ノートカードが上限 %1$d バイトを %2$d バイト超えています。</item>
+    </plurals>
     <string name="commerce_notecard_create_action">作成</string>
     <string name="commerce_notecard_discard_body">「%1$s」への編集はまだ保存されていません。今閉じると破棄されます。</string>
     <string name="commerce_notecard_discard_title">未保存の変更を破棄しますか？</string>
@@ -515,6 +517,39 @@
     <string name="upload_mic_use_clip">録音を使用</string>
     <string name="upload_panel_subtitle">メッシュ(.dae → glTF 2.0)、画像、アニメーション、音、材料、スクリプト</string>
     <string name="upload_panel_title">ローカルアセットのアップロードスタジオ</string>
+    <string name="upload_pbr_apply_after_upload">アップロード後にプレビュー面へ適用</string>
+    <string name="upload_pbr_channel_base_color">ベースカラー</string>
+    <string name="upload_pbr_channel_normal">ノーマル</string>
+    <string name="upload_pbr_channel_occlusion">オクルージョン</string>
+    <string name="upload_pbr_channel_roughness">ラフネス</string>
+    <string name="upload_pbr_dialog_title">PBRマテリアルをスキャン</string>
+    <string name="upload_pbr_error_incomplete_texture_set">確定済みテクスチャセットが不完全です</string>
+    <string name="upload_pbr_error_missing_material_quote">マテリアルのサーバー料金見積もりがありません</string>
+    <string name="upload_pbr_error_missing_texture_payload">エンコード済みテクスチャデータがありません</string>
+    <string name="upload_pbr_error_missing_texture_quote">サーバー料金見積もりがありません</string>
+    <string name="upload_pbr_error_transport_failed">アップロード転送に失敗しました</string>
+    <string name="upload_pbr_guardrail_blocked">パック合計料金 %1$s がL$支出ガードレールによりブロックされました。</string>
+    <string name="upload_pbr_invert_normal_y">ノーマルYを反転</string>
+    <string name="upload_pbr_map_confirmed">アップロード済み</string>
+    <string name="upload_pbr_map_pending">待機中</string>
+    <string name="upload_pbr_metallic">メタリック</string>
+    <string name="upload_pbr_normal_strength">ノーマル強度</string>
+    <string name="upload_pbr_pack_banner">ローカルPBRパック: %1$s</string>
+    <string name="upload_pbr_pack_card_title">合成PBRマテリアルパック（テクスチャ3点 + glTFマテリアル）</string>
+    <string name="upload_pbr_pack_partial_retry">%1$s でアップロードが一時停止しました（%2$s）。確定済みテクスチャは保持されます。再試行して残りのアセットのみアップロードしてください。</string>
+    <plurals name="upload_pbr_pack_quoted_notice">
+        <item quantity="other">PBR パックの見積もり（%1$d 件のアセット）：%3$s の合計 %2$s</item>
+    </plurals>
+    <plurals name="upload_pbr_pack_uploaded_applied_notice">
+        <item quantity="other">PBR マテリアルパック %1$s をアップロードし、%2$d 個の面に適用しました</item>
+    </plurals>
+    <string name="upload_pbr_pack_uploaded_notice">PBRマテリアルパック %1$s を %2$s にアップロードしました</string>
+    <string name="upload_pbr_roughness_bias">ラフネス</string>
+    <string name="upload_pbr_scan_button">PBRマテリアルをスキャン</string>
+    <string name="upload_pbr_seam_blend">シームブレンド</string>
+    <string name="upload_pbr_stage_material">マテリアル</string>
+    <string name="upload_pbr_synthesizing">PBRマップを合成中…</string>
+    <string name="upload_pbr_use_material">PBRマテリアルを使用</string>
     <string name="upload_perm_copy">コピー</string>
     <string name="upload_perm_modify">変更する</string>
     <string name="upload_perm_transfer">トランスファー</string>

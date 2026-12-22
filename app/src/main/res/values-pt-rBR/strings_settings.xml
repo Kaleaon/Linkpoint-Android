@@ -723,6 +723,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Ativado — transmitir status de digitação para residentes próximos no chat local</string>
     <string name="settings_chat_send_local_typing_indicators_title">Enviar status de digitação no chat local</string>
     <string name="settings_chat_translation_downloaded_packs_header">Pacotes offline baixados</string>
+    <string name="settings_chat_translation_follow_app_language_summary">Seguir o idioma do aplicativo (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Traduz automaticamente mensagens recebidas de outros idiomas no chat local no dispositivo</string>
     <string name="settings_chat_translation_local_auto_title">Traduzir chat local automaticamente</string>
     <string name="settings_chat_translation_manage_packs_action">Gerenciar pacotes de idioma offline</string>
@@ -904,6 +905,9 @@
     <string name="settings_controls_subtitle_haptics_off">Vibração tátil desativada · Controles SL %1$s</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
+    <string name="settings_desktop_floaters_summary_off">Usar o cockpit dividido em dois painéis em telas de 1440dp ou maiores</string>
+    <string name="settings_desktop_floaters_summary_on">Mostrar janelas flutuantes sobrepostas ao mundo 3D em telas de 1440dp ou maiores</string>
+    <string name="settings_desktop_floaters_title">Janelas flutuantes de desktop</string>
     <string name="settings_dev_activate_3d_hud">Ativar HUD de diagnóstico 3D</string>
     <string name="settings_dev_activate_file_log_export">Ativar exportação de arquivo de log para Downloads</string>
     <string name="settings_dev_activate_perf_overlay">Ativar sobreposição do monitor de desempenho</string>
@@ -1035,7 +1039,11 @@
     <string name="settings_estate_admin_terrain_status_download_failed">Falha ao baixar terreno RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">Terreno RAW salvo (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">Baixando terreno RAW (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">Tamanho de arquivo RAW inválido (%1$d bytes). Esperado: %2$d bytes para região 256×256.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="one">Tamanho de arquivo RAW inválido (%1$d byte). Esperado: %2$d bytes para região 256×256.</item>
+        <item quantity="many">Tamanho de arquivo RAW inválido (%1$d bytes). Esperado: %2$d bytes para região 256×256.</item>
+        <item quantity="other">Tamanho de arquivo RAW inválido (%1$d bytes). Esperado: %2$d bytes para região 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Falha ao atualizar materiais PBR do terreno via ModifyRegion.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">Falha ao enviar terreno RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Terreno RAW enviado (%1$s)</string>
@@ -1821,7 +1829,11 @@
     <string name="settings_outfits_group_clothing_layers">Roupas e camadas</string>
     <string name="settings_outfits_hero_active_badge">ATIVO</string>
     <string name="settings_outfits_hero_custom_look">Visual personalizado</string>
-    <string name="settings_outfits_hero_hud_count">%1$d HUDs</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="one">%1$d HUD</item>
+        <item quantity="many">%1$d HUDs</item>
+        <item quantity="other">%1$d HUDs</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">Redefinir esqueleto</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Redefinir esqueleto e pose do avatar</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Esqueleto e pose do avatar redefinidos.</string>
@@ -2098,7 +2110,7 @@
     <string name="settings_search_keywords_chat_ai">chat ia resumo respostas inteligentes aicore local</string>
     <string name="settings_search_keywords_chat_translation">bate-papo tradução traduzir offline pacote idioma</string>
     <string name="settings_search_keywords_connection">conexão reconectar wifi bateria segundo plano rede conectividade</string>
-    <string name="settings_search_keywords_controls">controles entrada controle teclado tátil vibração reduzir movimento texto grande ditado digitação animação indicador typing animation indicator</string>
+    <string name="settings_search_keywords_controls">controles entrada controle teclado tátil vibração reduzir movimento texto grande ditado digitação animação indicador</string>
     <string name="settings_search_keywords_diagnostics">desenvolvedor diagnóstico erro relatório registros falha desempenho monitor</string>
     <string name="settings_search_keywords_display_name">nome de exibição nome de usuário legado avatar formato</string>
     <string name="settings_search_keywords_graphics">gráficos qualidade quadros distância desenho sombras detalhe economia bateria memória</string>
@@ -2165,6 +2177,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Tons de joia profundos com dourado, prateado, bronze e platina</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Temas escuros de alto contraste: telemetria, fósforo e néon</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">Manter os HUDs vestidos visíveis e interativos em primeira pessoa, exceto quando bloqueados pelo RLVa.</string>
+    <string name="settings_show_huds_in_mouselook_title">Mostrar HUDs em primeira pessoa</string>
     <string name="settings_sound_3d_ambient">Sons de objetos 3D e ambiente</string>
     <string name="settings_sound_music_stream_summary">Motor Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS e .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Fluxo de música</string>

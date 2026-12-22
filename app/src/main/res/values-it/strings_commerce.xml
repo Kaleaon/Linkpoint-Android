@@ -264,7 +264,11 @@
     <string name="commerce_mesh_upload_inventory_item_name">Nome elemento inventario</string>
     <string name="commerce_mesh_upload_next_owner_permissions">Permessi prossimo proprietario</string>
     <string name="commerce_mesh_upload_photo_picker">Selettore foto</string>
-    <string name="commerce_notecard_body_too_large">La nota supera il limite di %1$d byte di %2$d byte.</string>
+    <plurals name="commerce_notecard_body_too_large">
+        <item quantity="one">La nota supera il limite di %1$d byte di %2$d byte.</item>
+        <item quantity="many">La nota supera il limite di %1$d byte di %2$d byte.</item>
+        <item quantity="other">La nota supera il limite di %1$d byte di %2$d byte.</item>
+    </plurals>
     <string name="commerce_notecard_create_action">Crea</string>
     <string name="commerce_notecard_discard_body">Le modifiche a \"%1$s\" non sono ancora state salvate. Chiudendo ora verranno scartate.</string>
     <string name="commerce_notecard_discard_title">Scartare le modifiche non salvate?</string>
@@ -527,6 +531,43 @@
     <string name="upload_mic_use_clip">Usa registrazione</string>
     <string name="upload_panel_subtitle">Mesh (.dae → glTF 2.0), immagini, animazioni, suoni, materiali e script</string>
     <string name="upload_panel_title">Studio caricamento risorse locali</string>
+    <string name="upload_pbr_apply_after_upload">Applica alla faccia in anteprima dopo il caricamento</string>
+    <string name="upload_pbr_channel_base_color">Colore di base</string>
+    <string name="upload_pbr_channel_normal">Normale</string>
+    <string name="upload_pbr_channel_occlusion">Occlusione</string>
+    <string name="upload_pbr_channel_roughness">Ruvidità</string>
+    <string name="upload_pbr_dialog_title">Scansiona materiale PBR</string>
+    <string name="upload_pbr_error_incomplete_texture_set">Set di texture confermate incompleto</string>
+    <string name="upload_pbr_error_missing_material_quote">Preventivo tariffa server mancante per il materiale</string>
+    <string name="upload_pbr_error_missing_texture_payload">Dati texture codificati mancanti</string>
+    <string name="upload_pbr_error_missing_texture_quote">Preventivo tariffa server mancante</string>
+    <string name="upload_pbr_error_transport_failed">Trasferimento caricamento non riuscito</string>
+    <string name="upload_pbr_guardrail_blocked">Bloccato dai limiti di spesa L$ per la tariffa combinata del pacchetto %1$s.</string>
+    <string name="upload_pbr_invert_normal_y">Inverti normale Y</string>
+    <string name="upload_pbr_map_confirmed">Caricato</string>
+    <string name="upload_pbr_map_pending">In attesa</string>
+    <string name="upload_pbr_metallic">Metallico</string>
+    <string name="upload_pbr_normal_strength">Intensità normale</string>
+    <string name="upload_pbr_pack_banner">Pacchetto PBR locale: %1$s</string>
+    <string name="upload_pbr_pack_card_title">Pacchetto materiale PBR sintetizzato (3 texture + materiale glTF)</string>
+    <string name="upload_pbr_pack_partial_retry">Caricamento in pausa su %1$s (%2$s). Le texture confermate sono conservate — riprova per caricare solo le risorse rimanenti.</string>
+    <plurals name="upload_pbr_pack_quoted_notice">
+        <item quantity="one">Pacchetto PBR quotato (%1$d risorsa): %2$s in totale per %3$s</item>
+        <item quantity="many">Pacchetto PBR quotato (%1$d risorse): %2$s in totale per %3$s</item>
+        <item quantity="other">Pacchetto PBR quotato (%1$d risorse): %2$s in totale per %3$s</item>
+    </plurals>
+    <plurals name="upload_pbr_pack_uploaded_applied_notice">
+        <item quantity="one">Pacchetto materiale PBR %1$s caricato e applicato a %2$d faccia</item>
+        <item quantity="many">Pacchetto materiale PBR %1$s caricato e applicato a %2$d facce</item>
+        <item quantity="other">Pacchetto materiale PBR %1$s caricato e applicato a %2$d facce</item>
+    </plurals>
+    <string name="upload_pbr_pack_uploaded_notice">Pacchetto materiale PBR %1$s caricato in %2$s</string>
+    <string name="upload_pbr_roughness_bias">Ruvidità</string>
+    <string name="upload_pbr_scan_button">Scansiona materiale PBR</string>
+    <string name="upload_pbr_seam_blend">Fusione bordi</string>
+    <string name="upload_pbr_stage_material">Materiale</string>
+    <string name="upload_pbr_synthesizing">Sintesi mappe PBR in corso…</string>
+    <string name="upload_pbr_use_material">Usa materiale PBR</string>
     <string name="upload_perm_copy">Copia</string>
     <string name="upload_perm_modify">Modifica</string>
     <string name="upload_perm_transfer">Trasferisci</string>

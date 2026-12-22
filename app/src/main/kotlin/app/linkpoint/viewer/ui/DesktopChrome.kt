@@ -70,7 +70,7 @@ import java.time.format.DateTimeFormatter
 internal val DESKTOP_CLOCK_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 internal val DESKTOP_MENU_BAR_HEIGHT = 32.dp
-internal val DESKTOP_TASKBAR_HEIGHT = 40.dp
+internal val DESKTOP_CHROME_TASKBAR_HEIGHT = 40.dp
 internal val DESKTOP_DROPDOWN_MIN_WIDTH = 216.dp
 internal val DESKTOP_DROPDOWN_ITEM_MIN_HEIGHT = 32.dp
 internal val DESKTOP_CHAT_INPUT_MIN_WIDTH = 260.dp
@@ -463,7 +463,7 @@ internal fun DesktopTaskbar(
         modifier = modifier
             .fillMaxWidth()
             .imePadding()
-            .height(DESKTOP_TASKBAR_HEIGHT)
+            .height(DESKTOP_CHROME_TASKBAR_HEIGHT)
             .testTag("desktop_taskbar"),
         color = cs.surfaceContainer,
         contentColor = cs.onSurface,

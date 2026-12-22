@@ -19,9 +19,13 @@ import app.linkpoint.viewer.ui.NavDestination
 import app.linkpoint.viewer.ui.PersistentSidePaneMode
 import app.linkpoint.viewer.ui.SplitCockpitMode
 import app.linkpoint.viewer.ui.WindowPostureState
+import app.linkpoint.viewer.ui.complementaryDefaultSidePaneModeFor
 import app.linkpoint.viewer.ui.isDetailSplitDestination
+import app.linkpoint.viewer.ui.isSwitchableSecondaryPaneVisible
+import app.linkpoint.viewer.ui.resolveEffectiveSidePaneMode
 import app.linkpoint.viewer.ui.resolveNonWorldSplitMode
 import app.linkpoint.viewer.ui.shouldCyclePersistentPaneOnKeyEvent
+import app.linkpoint.viewer.ui.shouldStackPersistentBothHorizontally
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -52,6 +56,10 @@ class ResponsiveModifierOrderContractTest {
         // Phone (< 600.dp)
         assertEquals(
             AdaptiveSheetPresentation.BOTTOM_SHEET,
+            resolveAdaptiveSheetSpec(412.dp, AdaptiveSheetArchetype.WORLD_HUD_DRAWER).presentation,
+        )
+        assertEquals(
+            AdaptiveSheetPresentation.BOTTOM_SHEET,
             resolveAdaptiveSheetSpec(412.dp, AdaptiveSheetArchetype.CONTENT_READER).presentation,
         )
         assertEquals(
@@ -60,6 +68,11 @@ class ResponsiveModifierOrderContractTest {
         )
 
         // Tablet (600..1023.dp)
+        val tabletWorldHud = resolveAdaptiveSheetSpec(720.dp, AdaptiveSheetArchetype.WORLD_HUD_DRAWER)
+        assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, tabletWorldHud.presentation)
+        assertEquals(340.dp, tabletWorldHud.maxWidth)
+        assertFalse(tabletWorldHud.twoColumn)
+
         val tabletReader = resolveAdaptiveSheetSpec(720.dp, AdaptiveSheetArchetype.CONTENT_READER)
         assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, tabletReader.presentation)
         assertEquals(480.dp, tabletReader.maxWidth)
@@ -71,6 +84,11 @@ class ResponsiveModifierOrderContractTest {
         assertTrue(tabletStudio.twoColumn)
 
         // Desktop (>= 1024.dp)
+        val desktopWorldHud = resolveAdaptiveSheetSpec(1024.dp, AdaptiveSheetArchetype.WORLD_HUD_DRAWER)
+        assertEquals(AdaptiveSheetPresentation.CENTERED_MODAL, desktopWorldHud.presentation)
+        assertEquals(360.dp, desktopWorldHud.maxWidth)
+        assertFalse(desktopWorldHud.twoColumn)
+
         val desktopReader = resolveAdaptiveSheetSpec(1024.dp, AdaptiveSheetArchetype.CONTENT_READER)
         assertEquals(AdaptiveSheetPresentation.CENTERED_MODAL, desktopReader.presentation)
         assertEquals(560.dp, desktopReader.maxWidth)
@@ -84,6 +102,27 @@ class ResponsiveModifierOrderContractTest {
         assertEquals(
             AdaptiveSheetPresentation.BOTTOM_SHEET,
             resolveAdaptiveSheetSpec(1280.dp, AdaptiveSheetArchetype.DEFAULT).presentation,
+        )
+
+        // Landscape phones (height < 480.dp) stay in single-column BOTTOM_SHEET even when wide.
+        for ((width, height) in listOf(640.dp to 360.dp, 800.dp to 360.dp, 915.dp to 412.dp)) {
+            val landscapeReader = resolveAdaptiveSheetSpec(width, AdaptiveSheetArchetype.CONTENT_READER, height)
+            assertEquals(AdaptiveSheetPresentation.BOTTOM_SHEET, landscapeReader.presentation)
+            assertFalse(landscapeReader.twoColumn)
+
+            val landscapeStudio = resolveAdaptiveSheetSpec(width, AdaptiveSheetArchetype.CREATIVE_STUDIO, height)
+            assertEquals(AdaptiveSheetPresentation.BOTTOM_SHEET, landscapeStudio.presentation)
+            assertFalse(landscapeStudio.twoColumn)
+        }
+
+        // Height == 480.dp preserves tablet/desktop adaptive presentation.
+        assertEquals(
+            AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+            resolveAdaptiveSheetSpec(600.dp, AdaptiveSheetArchetype.CONTENT_READER, 480.dp).presentation,
+        )
+        assertEquals(
+            AdaptiveSheetPresentation.CENTERED_MODAL,
+            resolveAdaptiveSheetSpec(1024.dp, AdaptiveSheetArchetype.CREATIVE_STUDIO, 480.dp).presentation,
         )
     }
 
@@ -175,8 +214,14 @@ class ResponsiveModifierOrderContractTest {
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(412f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(720f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(840f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(844f, WindowPostureState.FLAT, 384f))
+        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(915f, WindowPostureState.FLAT, 412f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(840f, WindowPostureState.FLAT, 480f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(1024f, WindowPostureState.FLAT, 768f))
         assertEquals(SplitCockpitMode.BOOK, resolveNonWorldSplitMode(720f, bookPosture))
+        assertEquals(SplitCockpitMode.BOOK, resolveNonWorldSplitMode(600f, bookPosture, 412f))
         assertEquals(SplitCockpitMode.TABLETOP, resolveNonWorldSplitMode(412f, tabletopPosture))
+        assertEquals(SplitCockpitMode.TABLETOP, resolveNonWorldSplitMode(600f, tabletopPosture, 412f))
         assertEquals(SplitCockpitMode.TABLETOP, resolveNonWorldSplitMode(720f, tabletopPosture))
         assertEquals(SplitCockpitMode.TABLETOP, resolveNonWorldSplitMode(960f, tabletopPosture))
 
@@ -240,6 +285,126 @@ class ResponsiveModifierOrderContractTest {
                 textInputFocused = false,
                 hasOpenModal = false,
                 isPersistentRadarMapVisible = true,
+            ),
+        )
+
+        // All 11 non-world destinations expose the switchable secondary pane for Ctrl+K when visible
+        val nonWorldDestinations = NavDestination.entries.filter { it != NavDestination.WORLD }
+        assertEquals(11, nonWorldDestinations.size)
+        for (dest in nonWorldDestinations) {
+            val visibleInWide = isSwitchableSecondaryPaneVisible(
+                destination = dest,
+                availWidthDp = 1024f,
+                posture = WindowPostureState.FLAT,
+                sidePaneVisible = true,
+            )
+            assertTrue("Expected $dest to enable Ctrl+K in wide split", visibleInWide)
+            assertTrue(
+                shouldCyclePersistentPaneOnKeyEvent(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    textInputFocused = false,
+                    hasOpenModal = false,
+                    isPersistentRadarMapVisible = visibleInWide,
+                ),
+            )
+            assertTrue(
+                "Expected $dest to enable Ctrl+K in tabletop split",
+                isSwitchableSecondaryPaneVisible(
+                    destination = dest,
+                    availWidthDp = 600f,
+                    posture = tabletopPosture,
+                    sidePaneVisible = true,
+                ),
+            )
+            assertFalse(
+                "Expected $dest to disable Ctrl+K when side pane is collapsed",
+                isSwitchableSecondaryPaneVisible(
+                    destination = dest,
+                    availWidthDp = 1024f,
+                    posture = WindowPostureState.FLAT,
+                    sidePaneVisible = false,
+                ),
+            )
+        }
+        assertFalse(
+            isSwitchableSecondaryPaneVisible(
+                destination = NavDestination.WORLD,
+                availWidthDp = 1024f,
+                posture = WindowPostureState.FLAT,
+                sidePaneVisible = true,
+            ),
+        )
+        assertFalse(
+            isSwitchableSecondaryPaneVisible(
+                destination = NavDestination.CHAT,
+                availWidthDp = 412f,
+                posture = WindowPostureState.FLAT,
+                sidePaneVisible = true,
+            ),
+        )
+    }
+
+    @Test
+    fun persistentBothHorizontalStackingAndComplementaryDefaults() {
+        // 600x800dp tabletop bottom pane below mode bar (~600x329dp) stacks horizontally
+        assertTrue(shouldStackPersistentBothHorizontally(availableWidthDp = 600f, availableHeightDp = 329f))
+        assertTrue(shouldStackPersistentBothHorizontally(availableWidthDp = 520f, availableHeightDp = 329f))
+        // Below 520dp width or square/portrait panes keep vertical stacking
+        assertFalse(shouldStackPersistentBothHorizontally(availableWidthDp = 519.9f, availableHeightDp = 329f))
+        assertFalse(shouldStackPersistentBothHorizontally(availableWidthDp = 520f, availableHeightDp = 520f))
+        assertFalse(shouldStackPersistentBothHorizontally(availableWidthDp = 429f, availableHeightDp = 707f))
+        assertFalse(shouldStackPersistentBothHorizontally(availableWidthDp = 302f, availableHeightDp = 839f))
+
+        // Complementary defaults on RADAR and MAP
+        assertEquals(PersistentSidePaneMode.MAP, complementaryDefaultSidePaneModeFor(NavDestination.RADAR))
+        assertEquals(PersistentSidePaneMode.RADAR, complementaryDefaultSidePaneModeFor(NavDestination.MAP))
+        for (dest in NavDestination.entries) {
+            if (dest != NavDestination.RADAR && dest != NavDestination.MAP) {
+                assertEquals(null, complementaryDefaultSidePaneModeFor(dest))
+            }
+        }
+
+        // Effective mode applies complementary default until explicit user selection
+        assertEquals(
+            PersistentSidePaneMode.MAP,
+            resolveEffectiveSidePaneMode(
+                destination = NavDestination.RADAR,
+                paneMode = PersistentSidePaneMode.BOTH,
+                hasExplicitModeForDestination = false,
+            ),
+        )
+        assertEquals(
+            PersistentSidePaneMode.BOTH,
+            resolveEffectiveSidePaneMode(
+                destination = NavDestination.RADAR,
+                paneMode = PersistentSidePaneMode.BOTH,
+                hasExplicitModeForDestination = true,
+            ),
+        )
+        assertEquals(
+            PersistentSidePaneMode.RADAR,
+            resolveEffectiveSidePaneMode(
+                destination = NavDestination.MAP,
+                paneMode = PersistentSidePaneMode.BOTH,
+                hasExplicitModeForDestination = false,
+            ),
+        )
+        assertEquals(
+            PersistentSidePaneMode.MAP,
+            resolveEffectiveSidePaneMode(
+                destination = NavDestination.MAP,
+                paneMode = PersistentSidePaneMode.MAP,
+                hasExplicitModeForDestination = true,
+            ),
+        )
+        assertEquals(
+            PersistentSidePaneMode.BOTH,
+            resolveEffectiveSidePaneMode(
+                destination = NavDestination.CHAT,
+                paneMode = PersistentSidePaneMode.BOTH,
+                hasExplicitModeForDestination = false,
             ),
         )
     }

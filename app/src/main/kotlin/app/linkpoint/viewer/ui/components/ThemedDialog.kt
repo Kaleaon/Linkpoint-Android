@@ -4,6 +4,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -45,6 +47,7 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPack
@@ -114,8 +117,8 @@ internal fun modalChromeTokens(
     val isGloss = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS
     val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
     val baseSurfaceRef = when {
-        pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> colorScheme.background
-        pack.navChrome == NavChrome.LIQUID_GLASS || isGloss -> colorScheme.surfaceContainerHigh
+        resolved.chromeProfile == ChromeProfile.TERMINAL_CRT -> colorScheme.background
+        pack.navChrome == NavChrome.LIQUID_GLASS || pack.navChrome == NavChrome.ORBITAL_HUD || isGloss -> colorScheme.surfaceContainerHigh
         else -> resolved.panelSurface.copy(alpha = 1f)
     }
     val opaqueSurfaceRef = if (isGloss) {
@@ -156,14 +159,12 @@ internal fun modalChromeTokens(
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
 
-    val rawBorderColor = when (pack.look.card) {
-        CardStyle.CHAMFER, CardStyle.CAP, CardStyle.CRT -> accentColor
+    val rawBorderColor = when {
+        resolved.chromeProfile == ChromeProfile.TERMINAL_CRT ||
+            pack.look.card == CardStyle.CHAMFER ||
+            pack.look.card == CardStyle.CAP -> accentColor
 
-        CardStyle.BOX -> if (pack.uppercaseHeaders) accentColor else colorScheme.outlineVariant
-
-        CardStyle.FLAT, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED,
-        CardStyle.RULE, CardStyle.QUIET, CardStyle.TONAL,
-        -> colorScheme.outlineVariant
+        else -> colorScheme.outlineVariant
     }
     val borderColor = ColorContrast.ensureMinContrast(
         fg = rawBorderColor,
@@ -177,20 +178,20 @@ internal fun modalChromeTokens(
         CardStyle.FROSTED, CardStyle.RULE, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL,
         -> pack.borderWidth.coerceAtLeast(1.dp)
     }
-    val border: BorderStroke? = if (pack.look.card == CardStyle.BEVEL) {
-        resolved.panelBorder
-    } else {
-        BorderStroke(borderWidth, borderColor)
+    val isFrosted = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED
+    val border: BorderStroke? = when {
+        isFrosted && glassEnabled -> null
+        pack.look.card == CardStyle.BEVEL -> resolved.panelBorder
+        pack.look.card == CardStyle.TONAL -> null
+        else -> BorderStroke(borderWidth, borderColor)
     }
 
-    val rawDragHandleColor = when (pack.look.card) {
-        CardStyle.CAP, CardStyle.CHAMFER, CardStyle.CRT -> accentColor
+    val rawDragHandleColor = when {
+        resolved.chromeProfile == ChromeProfile.TERMINAL_CRT ||
+            pack.look.card == CardStyle.CAP ||
+            pack.look.card == CardStyle.CHAMFER -> accentColor
 
-        CardStyle.BOX -> if (pack.uppercaseHeaders) accentColor else colorScheme.outline
-
-        CardStyle.FLAT, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED,
-        CardStyle.RULE, CardStyle.QUIET, CardStyle.TONAL,
-        -> colorScheme.outline
+        else -> colorScheme.outline
     }
     val dragHandleColor = ColorContrast.ensureMinContrast(
         fg = rawDragHandleColor,
@@ -330,6 +331,9 @@ fun ThemedDialog(
     topAccentBarHeight: Dp? = null,
     topAccentBarTestTag: String? = null,
     leadingHeaderContent: (@Composable () -> Unit)? = null,
+    softKeyLeft: app.linkpoint.viewer.ui.SoftKeyAction? = null,
+    softKeyCenter: app.linkpoint.viewer.ui.SoftKeyAction? = null,
+    softKeyRight: app.linkpoint.viewer.ui.SoftKeyAction? = null,
     dismissButton: (@Composable RowScope.() -> Unit)? = null,
     confirmButton: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -371,6 +375,9 @@ fun ThemedDialog(
         headerFocusRequester = headerFocusRequester,
         restoreFocusRequester = restoreFocusRequester,
         focusKey = focusKey,
+        softKeyLeft = softKeyLeft,
+        softKeyCenter = softKeyCenter,
+        softKeyRight = softKeyRight,
         dismissButton = dismissButton,
         confirmButton = confirmButton,
         content = content,
@@ -413,6 +420,9 @@ internal fun ThemedDialog(
     headerFocusRequester: FocusRequester = remember { FocusRequester() },
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,
+    softKeyLeft: app.linkpoint.viewer.ui.SoftKeyAction? = null,
+    softKeyCenter: app.linkpoint.viewer.ui.SoftKeyAction? = null,
+    softKeyRight: app.linkpoint.viewer.ui.SoftKeyAction? = null,
     dismissButton: (@Composable RowScope.() -> Unit)? = null,
     confirmButton: (@Composable RowScope.() -> Unit)? = null,
     content: (@Composable ColumnScope.() -> Unit)? = null,
@@ -451,12 +461,27 @@ internal fun ThemedDialog(
     val resolvedShape = shape ?: tokens.dialogShape
     val resolvedSurfaceColor = if (containerColor != Color.Unspecified) containerColor else tokens.surfaceColor
     val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else tokens.contentColor
+    val softKeyRegistry = app.linkpoint.viewer.ui.LocalSoftKeyRegistry.current
+    val defaultDialogCloseLabel = stringResource(R.string.shell_soft_key_close)
+    val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
+        app.linkpoint.viewer.ui.SoftKeyAction(
+            label = defaultDialogCloseLabel,
+            onInvoke = handleDismiss,
+        )
+    } else {
+        null
+    }
 
     RegisterBackdropBlurOverlay()
     Dialog(
         onDismissRequest = handleDismiss,
         properties = properties,
     ) {
+        app.linkpoint.viewer.ui.RegisterSoftKeys(
+            left = softKeyLeft,
+            center = softKeyCenter,
+            right = resolvedSoftKeyRight,
+        )
         SyncDialogWindowSystemBars()
         ProvideModalTransitionAudioScope(transitionAudio) {
             NonModalPanelFocusEffect(
@@ -465,129 +490,173 @@ internal fun ThemedDialog(
                 focusKey = focusKey,
             )
 
-            val dialogMaxWidth = if (maxWidth != Dp.Unspecified) {
-                resolvedLook.measure?.coerceAtMost(maxWidth) ?: maxWidth
-            } else {
-                Dp.Unspecified
-            }
-            val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
-            val baseModifier = modifier
-                .safeAreaChromePadding()
-                .then(if (dialogMaxWidth != Dp.Unspecified) Modifier.widthIn(max = dialogMaxWidth) else Modifier)
-                .fillMaxWidth(widthFraction)
-                .then(
-                    when {
-                        fillMaxHeight -> Modifier.fillMaxHeight()
-                        maxHeight != Dp.Unspecified -> Modifier.heightIn(max = maxHeight)
-                        else -> Modifier
-                    },
-                )
-                .imePadding()
-                .accessibleOverlayPane(paneTitleText)
-                .onPreviewKeyEvent { keyEvent ->
-                    if (
-                        shouldRouteOverlayEscapeToDismissHandler(
-                            keyEvent.key,
-                            keyEvent.type,
-                            currentDismissOnBackPress,
-                            currentCanDismiss,
-                        )
-                    ) {
-                        handleDismiss()
-                        true
-                    } else {
-                        false
+            HingeSafeModalFrame(
+                paneContentAlignment = Alignment.Center,
+                fillWindowWhenUnconstrained = false,
+                onScrimClick = if (properties.dismissOnClickOutside) {
+                    {
+                        if (currentCanDismiss || currentOnDismissBlocked != null) {
+                            handleDismiss()
+                        }
                     }
+                } else {
+                    null
+                },
+                paneTestTag = "hinge_safe_dialog_pane",
+            ) { safePane ->
+                val baseMaxWidth = if (maxWidth != Dp.Unspecified) {
+                    resolvedLook.measure?.coerceAtMost(maxWidth) ?: maxWidth
+                } else {
+                    Dp.Unspecified
                 }
-
-            val decoratedModifier = baseModifier.themedChromeSurfaceDecoration(
-                pack = pack,
-                accentColor = accentColor,
-                colorScheme = cs,
-                glassAlpha = 0.88f,
-                glassEnabled = glassEnabled,
-            )
-
-            val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->
-                Column(
-                    modifier = colModifier.then(
-                        if (style.outerPadding > 0.dp) Modifier.padding(style.outerPadding) else Modifier,
-                    ),
-                ) {
-                    headerContent(style, headerFocusRequester, handleDismiss)
-
-                    if (content != null) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f, fill = fillMaxHeight)
-                                .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                                .padding(
-                                    horizontal = dialogPad,
-                                    vertical = if (pack.look.head == HeadStyle.SWEEP) {
-                                        (dialogPad + 2.dp).coerceAtMost(18.dp)
-                                    } else {
-                                        dialogPad
-                                    },
-                                ),
-                            verticalArrangement = Arrangement.spacedBy(style.bodySpacing),
+                val dialogMaxWidth = if (safePane.isConstrained && safePane.paneWidthDp > 0.dp) {
+                    if (baseMaxWidth != Dp.Unspecified) {
+                        baseMaxWidth.coerceAtMost(safePane.paneWidthDp)
+                    } else {
+                        safePane.paneWidthDp
+                    }
+                } else {
+                    baseMaxWidth
+                }
+                val dialogMaxHeight = if (safePane.isConstrained && safePane.paneHeightDp > 0.dp) {
+                    if (maxHeight != Dp.Unspecified) {
+                        maxHeight.coerceAtMost(safePane.paneHeightDp)
+                    } else {
+                        safePane.paneHeightDp
+                    }
+                } else {
+                    maxHeight
+                }
+                val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
+                val baseModifier = modifier
+                    .safeAreaChromePadding()
+                    .then(if (dialogMaxWidth != Dp.Unspecified) Modifier.widthIn(max = dialogMaxWidth) else Modifier)
+                    .fillMaxWidth(widthFraction)
+                    .then(
+                        when {
+                            fillMaxHeight -> Modifier.fillMaxHeight()
+                            dialogMaxHeight != Dp.Unspecified -> Modifier.heightIn(max = dialogMaxHeight)
+                            else -> Modifier
+                        },
+                    )
+                    .imePadding()
+                    .then(
+                        if (safePane.isConstrained) {
+                            Modifier.pointerInput(Unit) {
+                                detectTapGestures {}
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .accessibleOverlayPane(paneTitleText)
+                    .onPreviewKeyEvent { keyEvent ->
+                        if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                            true
+                        } else if (
+                            shouldRouteOverlayEscapeToDismissHandler(
+                                keyEvent.key,
+                                keyEvent.type,
+                                currentDismissOnBackPress,
+                                currentCanDismiss,
+                            )
                         ) {
-                            CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
-                                content()
+                            handleDismiss()
+                            true
+                        } else {
+                            false
+                        }
+                    }
+
+                val decoratedModifier = baseModifier.themedChromeSurfaceDecoration(
+                    pack = pack,
+                    accentColor = accentColor,
+                    colorScheme = cs,
+                    glassAlpha = 0.88f,
+                    glassEnabled = glassEnabled,
+                )
+
+                val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->
+                    Column(
+                        modifier = colModifier.then(
+                            if (style.outerPadding > 0.dp) Modifier.padding(style.outerPadding) else Modifier,
+                        ),
+                    ) {
+                        headerContent(style, headerFocusRequester, handleDismiss)
+
+                        if (content != null) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f, fill = fillMaxHeight)
+                                    .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                                    .padding(
+                                        horizontal = dialogPad,
+                                        vertical = if (pack.look.head == HeadStyle.SWEEP) {
+                                            (dialogPad + 2.dp).coerceAtMost(18.dp)
+                                        } else {
+                                            dialogPad
+                                        },
+                                    ),
+                                verticalArrangement = Arrangement.spacedBy(style.bodySpacing),
+                            ) {
+                                CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                                    content()
+                                }
+                            }
+                        }
+
+                        if (dismissButton != null || confirmButton != null) {
+                            val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp
+                            ThemedFlowActionRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(cs.surfaceDim.copy(alpha = 0.22f))
+                                    .padding(
+                                        PaddingValues(
+                                            start = dialogPad,
+                                            end = dialogPad,
+                                            top = (dialogPad * 0.5f).coerceAtLeast(6.dp),
+                                            bottom = dialogPad,
+                                        ),
+                                    ),
+                                horizontalSpacing = footerSpacing,
+                                verticalSpacing = 8.dp,
+                                horizontalArrangement = Arrangement.spacedBy(footerSpacing, Alignment.End),
+                            ) {
+                                dismissButton?.invoke(this)
+                                confirmButton?.invoke(this)
                             }
                         }
                     }
-
-                    if (dismissButton != null || confirmButton != null) {
-                        val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp
-                        ThemedFlowActionRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(cs.surfaceDim.copy(alpha = 0.22f))
-                                .padding(
-                                    PaddingValues(
-                                        start = dialogPad,
-                                        end = dialogPad,
-                                        top = (dialogPad * 0.5f).coerceAtLeast(6.dp),
-                                        bottom = dialogPad,
-                                    ),
-                                ),
-                            horizontalSpacing = footerSpacing,
-                            verticalSpacing = 8.dp,
-                            horizontalArrangement = Arrangement.spacedBy(footerSpacing, Alignment.End),
-                        ) {
-                            dismissButton?.invoke(this)
-                            confirmButton?.invoke(this)
-                        }
-                    }
                 }
-            }
 
-            val elevation = chromeElevationFor(
-                shadowPolicy = style.shadowPolicy,
-                elevatedShadow = 12.dp,
-                bevelShadow = 3.dp,
-                isTransparentSurface = resolvedSurfaceColor == Color.Transparent,
-            )
-            val resolvedTonalElevation = if (tonalElevation != Dp.Unspecified) {
-                tonalElevation
-            } else {
-                elevation.tonal
-            }
-            Surface(
-                modifier = decoratedModifier,
-                shape = resolvedShape,
-                color = resolvedSurfaceColor,
-                contentColor = resolvedContentColor,
-                border = tokens.border,
-                tonalElevation = resolvedTonalElevation,
-                shadowElevation = elevation.shadow,
-            ) {
-                PanelSpineContainer(
-                    spine = style.spine,
-                    accentColor = accentColor,
-                    content = dialogColumn,
+                val elevation = chromeElevationFor(
+                    shadowPolicy = style.shadowPolicy,
+                    elevatedShadow = 12.dp,
+                    bevelShadow = 3.dp,
+                    isTransparentSurface = resolvedSurfaceColor == Color.Transparent,
                 )
+                val resolvedTonalElevation = if (tonalElevation != Dp.Unspecified) {
+                    tonalElevation
+                } else {
+                    elevation.tonal
+                }
+                Surface(
+                    modifier = decoratedModifier,
+                    shape = resolvedShape,
+                    color = resolvedSurfaceColor,
+                    contentColor = resolvedContentColor,
+                    border = tokens.border,
+                    tonalElevation = resolvedTonalElevation,
+                    shadowElevation = elevation.shadow,
+                ) {
+                    PanelSpineContainer(
+                        spine = style.spine,
+                        accentColor = accentColor,
+                        content = dialogColumn,
+                    )
+                }
             }
         }
     }

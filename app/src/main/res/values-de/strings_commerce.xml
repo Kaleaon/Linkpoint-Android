@@ -262,7 +262,10 @@
     <string name="commerce_mesh_upload_inventory_item_name">Name des Bestandspostens</string>
     <string name="commerce_mesh_upload_next_owner_permissions">Berechtigungen für nächsten Eigentümer</string>
     <string name="commerce_mesh_upload_photo_picker">Foto-Picker</string>
-    <string name="commerce_notecard_body_too_large">Notizkarte überschreitet das Limit von %1$d Bytes um %2$d Bytes.</string>
+    <plurals name="commerce_notecard_body_too_large">
+        <item quantity="one">Notizkarte überschreitet das Limit von %1$d Bytes um %2$d Byte.</item>
+        <item quantity="other">Notizkarte überschreitet das Limit von %1$d Bytes um %2$d Bytes.</item>
+    </plurals>
     <string name="commerce_notecard_create_action">Erstellen</string>
     <string name="commerce_notecard_discard_body">Deine Bearbeitungen an \"%1$s\" wurden noch nicht gespeichert. Durch das Schließen werden sie verworfen.</string>
     <string name="commerce_notecard_discard_title">Ungespeicherte Änderungen verwerfen?</string>
@@ -521,6 +524,41 @@
     <string name="upload_mic_use_clip">Aufnahme verwenden</string>
     <string name="upload_panel_subtitle">Meshes (.dae → glTF 2.0), Bilder, Animationen, Sounds, Materialien und Skripte</string>
     <string name="upload_panel_title">Lokales Asset Upload Studio</string>
+    <string name="upload_pbr_apply_after_upload">Nach dem Hochladen auf die Vorschaufläche anwenden</string>
+    <string name="upload_pbr_channel_base_color">Grundfarbe</string>
+    <string name="upload_pbr_channel_normal">Normale</string>
+    <string name="upload_pbr_channel_occlusion">Okklusion</string>
+    <string name="upload_pbr_channel_roughness">Rauheit</string>
+    <string name="upload_pbr_dialog_title">PBR-Material scannen</string>
+    <string name="upload_pbr_error_incomplete_texture_set">Unvollständiger bestätigter Textursatz</string>
+    <string name="upload_pbr_error_missing_material_quote">Fehlender Server-Gebührenvorschlag für Material</string>
+    <string name="upload_pbr_error_missing_texture_payload">Fehlende codierte Texturdaten</string>
+    <string name="upload_pbr_error_missing_texture_quote">Fehlender Server-Gebührenvorschlag</string>
+    <string name="upload_pbr_error_transport_failed">Upload-Übertragung fehlgeschlagen</string>
+    <string name="upload_pbr_guardrail_blocked">Durch L$-Ausgabenlimits für die kombinierte Paketgebühr %1$s blockiert.</string>
+    <string name="upload_pbr_invert_normal_y">Normal-Y invertieren</string>
+    <string name="upload_pbr_map_confirmed">Hochgeladen</string>
+    <string name="upload_pbr_map_pending">Ausstehend</string>
+    <string name="upload_pbr_metallic">Metallisch</string>
+    <string name="upload_pbr_normal_strength">Normalenstärke</string>
+    <string name="upload_pbr_pack_banner">Lokales PBR-Paket: %1$s</string>
+    <string name="upload_pbr_pack_card_title">Synthetisiertes PBR-Materialpaket (3 Texturen + glTF-Material)</string>
+    <string name="upload_pbr_pack_partial_retry">Upload bei %1$s pausiert (%2$s). Bestätigte Texturen bleiben erhalten — erneut versuchen, um nur verbleibende Assets hochzuladen.</string>
+    <plurals name="upload_pbr_pack_quoted_notice">
+        <item quantity="one">PBR-Paket kalkuliert (%1$d Asset): %2$s gesamt für %3$s</item>
+        <item quantity="other">PBR-Paket kalkuliert (%1$d Assets): %2$s gesamt für %3$s</item>
+    </plurals>
+    <plurals name="upload_pbr_pack_uploaded_applied_notice">
+        <item quantity="one">PBR-Materialpaket %1$s hochgeladen und auf %2$d Fläche angewendet</item>
+        <item quantity="other">PBR-Materialpaket %1$s hochgeladen und auf %2$d Flächen angewendet</item>
+    </plurals>
+    <string name="upload_pbr_pack_uploaded_notice">PBR-Materialpaket %1$s in %2$s hochgeladen</string>
+    <string name="upload_pbr_roughness_bias">Rauheit</string>
+    <string name="upload_pbr_scan_button">PBR-Material scannen</string>
+    <string name="upload_pbr_seam_blend">Nahtüberblendung</string>
+    <string name="upload_pbr_stage_material">Material</string>
+    <string name="upload_pbr_synthesizing">PBR-Maps werden synthetisiert…</string>
+    <string name="upload_pbr_use_material">PBR-Material verwenden</string>
     <string name="upload_perm_copy">Kopie</string>
     <string name="upload_perm_modify">Ändern</string>
     <string name="upload_perm_transfer">Übertragung</string>

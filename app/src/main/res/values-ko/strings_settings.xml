@@ -685,6 +685,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">켜짐 — 로컬 채팅에서 주변 주민에게 입력 상태를 알립니다</string>
     <string name="settings_chat_send_local_typing_indicators_title">로컬 채팅 입력 상태 보내기</string>
     <string name="settings_chat_translation_downloaded_packs_header">다운로드된 오프라인 팩</string>
+    <string name="settings_chat_translation_follow_app_language_summary">앱 언어 따르기 (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">수신된 외국어 로컬 채팅 메시지를 기기에서 자동으로 인라인 번역합니다</string>
     <string name="settings_chat_translation_local_auto_title">로컬 채팅 자동 번역</string>
     <string name="settings_chat_translation_manage_packs_action">오프라인 언어 팩 관리</string>
@@ -864,6 +865,9 @@
     <string name="settings_controls_subtitle_haptics_off">촉각 햅틱 꺼짐 · %1$s SL 조작</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
+    <string name="settings_desktop_floaters_summary_off">1440dp 이상의 넓은 화면에서 2분할 조종석을 사용합니다</string>
+    <string name="settings_desktop_floaters_summary_on">1440dp 이상의 넓은 화면에서 3D 월드 위에 겹치는 플로팅 도구 창을 표시합니다</string>
+    <string name="settings_desktop_floaters_title">데스크톱 플로터</string>
     <string name="settings_dev_activate_3d_hud">3D 진단 HUD 활성화</string>
     <string name="settings_dev_activate_file_log_export">다운로드로 로그 파일 내보내기 활성화</string>
     <string name="settings_dev_activate_perf_overlay">성능 모니터 오버레이 활성화</string>
@@ -991,7 +995,9 @@
     <string name="settings_estate_admin_terrain_status_download_failed">RAW 지형 다운로드 실패: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">RAW 지형 저장됨 (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">RAW 지형 다운로드 중 (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">잘못된 RAW 파일 크기입니다 (%1$d바이트). 256×256 리전에는 %2$d바이트가 필요합니다.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="other">잘못된 RAW 파일 크기입니다 (%1$d바이트). 256×256 리전에는 %2$d바이트가 필요합니다.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">ModifyRegion을 통한 PBR 지형 머티리얼 업데이트에 실패했습니다.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW 지형 업로드 실패: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW 지형 업로드됨 (%1$s)</string>
@@ -1739,7 +1745,9 @@
     <string name="settings_outfits_group_clothing_layers">의상 및 레이어</string>
     <string name="settings_outfits_hero_active_badge">활성</string>
     <string name="settings_outfits_hero_custom_look">사용자 지정 스타일</string>
-    <string name="settings_outfits_hero_hud_count">HUD %1$d개</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="other">HUD %1$d개</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">스켈레톤 초기화</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">아바타 스켈레톤 및 포즈 초기화</string>
     <string name="settings_outfits_hero_reset_skeleton_status">아바타 스켈레톤과 포즈를 초기화했습니다.</string>
@@ -2010,7 +2018,7 @@
     <string name="settings_search_keywords_chat_ai">채팅 ai 요약 스마트 답장 aicore 온디바이스</string>
     <string name="settings_search_keywords_chat_translation">채팅 번역 오프라인 언어 팩</string>
     <string name="settings_search_keywords_connection">연결 재연결 와이파이 배터리 백그라운드 네트워크</string>
-    <string name="settings_search_keywords_controls">조작 입력 게임패드 컨트롤러 키보드 햅틱 진동 동작 줄이기 큰 글꼴 받아쓰기 타이핑 입력 애니메이션 표시기 typing animation indicator</string>
+    <string name="settings_search_keywords_controls">조작 입력 게임패드 컨트롤러 키보드 햅틱 진동 동작 줄이기 큰 글꼴 받아쓰기 타이핑 입력 애니메이션 표시기</string>
     <string name="settings_search_keywords_diagnostics">개발자 진단 버그 보고서 로그 충돌 성능 모니터</string>
     <string name="settings_search_keywords_display_name">표시 이름 사용자 이름 레거시 아바타 형식</string>
     <string name="settings_search_keywords_graphics">그래픽 품질 프레임 그리기 거리 그림자 절전 배터리 메모리</string>
@@ -2075,6 +2083,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">골드, 실버, 브론즈, 플래티넘과 어우러진 깊은 보석 톤</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">고대비 텔레메트리, 형광체 및 네온 다크 테마</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">RLVa가 차단하지 않는 한 1인칭 마우스룩에서도 착용 중인 HUD를 표시하고 조작할 수 있습니다.</string>
+    <string name="settings_show_huds_in_mouselook_title">마우스룩에서 HUD 표시</string>
     <string name="settings_sound_3d_ambient">3D 오브젝트 및 환경음</string>
     <string name="settings_sound_music_stream_summary">Media3 엔진 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS 및 .pls/.m3u 지원</string>
     <string name="settings_sound_music_stream_title">음악 스트림</string>

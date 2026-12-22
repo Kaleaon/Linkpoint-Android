@@ -31,8 +31,15 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.LLWearable
@@ -43,33 +50,42 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 /**
  * Behavioral Robolectric Compose tests verifying WCAG 2.2 SC 1.4.10 (Reflow) and SC 1.4.4
- * (Resize Text) at `320.dp` width and `2.0f` font scale for the four migrated
- * [app.linkpoint.viewer.ui.components.ThemedFlowActionRow] action bars:
+ * (Resize Text) at `320.dp` width and `2.0f` font scale for migrated
+ * [app.linkpoint.viewer.ui.components.ThemedFlowActionRow] action and chip bars:
  * - [BodyShapeStudioContent] (`BodyShapeHistoryBar` and `BodyShapeActionRow`)
  * - [LandmarkCard]
  * - [ParcelBoundsSelectorSection]
  * - [NotificationAlertsAndTonesPanel] (`NotificationToneChannelRow`)
+ * - [NotificationCenterDrawer] (`NotificationKind.OFFER` actions)
+ * - [AssetBlacklistScreen] (scope filter chips)
+ * - [WardrobeLayerPickerSheet] (`WardrobeCandidateRow` stacked actions)
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w320dp-h900dp", application = TestLinkpointApp::class)
 class FlowActionRowReflowComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Before
+    fun configureViewportQualifiers() {
+        RuntimeEnvironment.setQualifiers("w320dp-h900dp")
+    }
 
     @Test
     fun bodyShapeHistoryAndActionBarsReflowWithoutClippingAt320DpAnd2xFontScale() {
@@ -278,6 +294,185 @@ class FlowActionRowReflowComposeRobolectricTest {
         )) {
             val node = composeRule.onNodeWithTag(tag)
             val _ = node.performScrollTo().assertIsDisplayed()
+            assertButtonFitsAndNotClipped(tag, node, viewportBounds)
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    @Test
+    fun notificationOfferActionsReflowWithoutClippingAt320DpAnd2xFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val offerId = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val senderId = UUID.fromString("33333333-3333-4333-8333-333333333333")
+        val offer = PendingOffer.InventoryOffer(
+            id = offerId,
+            fromName = "Caledon Merchant",
+            text = "Complimentary Welcome Box",
+            fromId = senderId,
+        )
+        val record = NotificationRecord(
+            id = "offer-reflow-1",
+            category = NotificationCategory.ACTIONABLE,
+            kind = NotificationKind.OFFER,
+            title = "Inventory Offer",
+            body = "Caledon Merchant offered Complimentary Welcome Box",
+            timestampMs = 1_700_000_000_000L,
+            senderId = senderId.toString(),
+            referenceId = offerId.toString(),
+        )
+        val stateField = ViewerSession::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+        (stateField.get(host.session) as MutableStateFlow<ConnectionState>).value = ConnectionState.CONNECTED
+        val offersField = ViewerSession::class.java.getDeclaredField("_offers")
+        offersField.isAccessible = true
+        (offersField.get(host.session) as MutableStateFlow<List<PendingOffer>>).value = listOf(offer)
+        val notifField = ViewerSession::class.java.getDeclaredField("_notifications")
+        notifField.isAccessible = true
+        (notifField.get(host.session) as MutableStateFlow<List<NotificationRecord>>).value = listOf(record)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(
+                        modifier = Modifier
+                            .width(320.dp)
+                            .testTag("reflow_viewport"),
+                    ) {
+                        NotificationCenterDrawer(
+                            host = host,
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val viewportBounds = composeRule.onNodeWithTag("reflow_viewport").getUnclippedBoundsInRoot()
+        for (tag in listOf(
+            "notif_offer_accept_offer-reflow-1",
+            "notif_offer_decline_offer-reflow-1",
+            "notif_offer_block_offer-reflow-1",
+        )) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertIsDisplayed()
+            assertButtonFitsAndNotClipped(tag, node, viewportBounds)
+        }
+    }
+
+    @Test
+    fun assetBlacklistScopeChipsReflowWithoutClippingAt320DpAnd2xFontScale() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("flow_action_row_blacklist_reflow_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val host = ViewerHost(app, Prefs(sp))
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(
+                        modifier = Modifier
+                            .width(320.dp)
+                            .testTag("reflow_viewport"),
+                    ) {
+                        AssetBlacklistScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val viewportBounds = composeRule.onNodeWithTag("reflow_viewport").getUnclippedBoundsInRoot()
+        for (tag in listOf(
+            "blacklist_scope_all",
+            "blacklist_scope_temporary",
+            "blacklist_scope_permanent",
+        )) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertIsDisplayed()
+            assertButtonFitsAndNotClipped(tag, node, viewportBounds)
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    @Test
+    fun wardrobeLayerPickerStackedActionsReflowWithoutClippingAt320DpAnd2xFontScale() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("flow_action_row_wardrobe_reflow_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val host = ViewerHost(app, Prefs(sp))
+
+        val rootId = UUID.fromString("44444444-4444-4444-8444-444444444444")
+        val clothingId = UUID.fromString("55555555-5555-4555-8555-555555555555")
+        val unwornShirt = InventoryItem(
+            id = UUID.fromString("66666666-6666-4666-8666-666666666666"),
+            parentId = clothingId,
+            name = "Velvet Tunic",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("77777777-7777-4777-8777-777777777777"),
+            flags = WearableType.SHIRT.code,
+        )
+        val wornJacket = InventoryItem(
+            id = UUID.fromString("88888888-8888-4888-8888-888888888888"),
+            parentId = clothingId,
+            name = "Canvas Jacket",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("99999999-9999-4999-8999-999999999999"),
+            flags = WearableType.JACKET.code,
+        )
+        val invField = ViewerSession::class.java.getDeclaredField("_inventory")
+        invField.isAccessible = true
+        (invField.get(host.session) as MutableStateFlow<InventoryState>).value = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                clothingId to InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+            ),
+            items = mapOf(clothingId to listOf(unwornShirt, wornJacket)),
+            loaded = setOf(rootId, clothingId),
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    WardrobeLayerPickerSheet(
+                        host = host,
+                        initialSlot = null,
+                        initialCategory = LayerManagerCategory.ALL,
+                        wornWearableIds = setOf(wornJacket.id),
+                        attachedIds = emptySet(),
+                        onWearItem = { _, _ -> },
+                        onDismiss = {},
+                        filterDispatcher = Dispatchers.Unconfined,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val viewportBounds = DpRect(left = 0.dp, top = 0.dp, right = 320.dp, bottom = 900.dp)
+        for (tag in listOf(
+            "bom_pick_replace_${unwornShirt.id}",
+            "bom_pick_add_${unwornShirt.id}",
+            "bom_pick_replace_${wornJacket.id}",
+            "bom_pick_add_${wornJacket.id}",
+        )) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertIsDisplayed()
             assertButtonFitsAndNotClipped(tag, node, viewportBounds)
         }
     }

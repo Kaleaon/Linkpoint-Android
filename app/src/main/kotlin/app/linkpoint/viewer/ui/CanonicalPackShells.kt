@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -376,7 +377,10 @@ internal fun BrutalistShell(
                             )
                             Text(
                                 text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = state.layout.displayFontFamily,
+                                    letterSpacing = state.layout.headerLetterSpacing.sp,
+                                ),
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
                                 softWrap = true,
@@ -456,7 +460,10 @@ internal fun BrutalistShell(
                                     )
                                     Text(
                                         text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = state.layout.displayFontFamily,
+                                            letterSpacing = state.layout.headerLetterSpacing.sp,
+                                        ),
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         softWrap = !scrollableBar,
@@ -651,6 +658,42 @@ internal fun SkeuomorphShell(
     }
 }
 
+internal data class CyberpunkShellChromeColors(
+    val activeTabBorder: Color,
+    val inactiveTabBorder: Color,
+    val railDivider: Color,
+    val topBarDivider: Color,
+    val bottomBarDivider: Color,
+)
+
+internal fun resolveCyberpunkShellChromeColors(cs: ColorScheme): CyberpunkShellChromeColors = CyberpunkShellChromeColors(
+    activeTabBorder = ColorContrast.ensureMinContrast(
+        cs.primary,
+        cs.primaryContainer,
+        ColorContrast.WCAG_AA_CHROME,
+    ),
+    inactiveTabBorder = ColorContrast.ensureMinContrast(
+        cs.outlineVariant,
+        cs.surfaceContainer,
+        ColorContrast.WCAG_AA_CHROME,
+    ),
+    railDivider = ColorContrast.ensureMinContrast(
+        cs.primary,
+        cs.surfaceContainerLowest,
+        ColorContrast.WCAG_AA_CHROME,
+    ),
+    topBarDivider = ColorContrast.ensureMinContrast(
+        cs.primary,
+        cs.surfaceContainerLow,
+        ColorContrast.WCAG_AA_CHROME,
+    ),
+    bottomBarDivider = ColorContrast.ensureMinContrast(
+        cs.primary,
+        cs.surfaceContainerLowest,
+        ColorContrast.WCAG_AA_CHROME,
+    ),
+)
+
 /**
  * Cyberpunk HUD shell: chamfered cuts, wireframe borders, monospace telemetry headers,
  * and persistent left HUD rail.
@@ -661,6 +704,7 @@ internal fun CyberpunkShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val cyberpunkChrome = resolveCyberpunkShellChromeColors(cs)
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
@@ -707,7 +751,7 @@ internal fun CyberpunkShell(
                         contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                         border = BorderStroke(
                             width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
-                            color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.7f),
+                            color = if (active) cyberpunkChrome.activeTabBorder else cyberpunkChrome.inactiveTabBorder,
                         ),
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
@@ -742,7 +786,7 @@ internal fun CyberpunkShell(
                 }
                 CyberpunkRailTelemetryStrip(state = state)
             }
-            ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f))
+            ThemedVerticalDivider(thickness = chromeRuleWidth, color = cyberpunkChrome.railDivider)
         }
         ShellScaffoldFrame(
             state = state,
@@ -763,7 +807,7 @@ internal fun CyberpunkShell(
                         titleFontWeight = FontWeight.Bold,
                         subtitleColor = cs.secondary,
                     )
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cyberpunkChrome.topBarDivider)
                 }
             },
             bottomBar = {
@@ -792,7 +836,7 @@ internal fun CyberpunkShell(
                             contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             border = BorderStroke(
                                 width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
-                                color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.7f),
+                                color = if (active) cyberpunkChrome.activeTabBorder else cyberpunkChrome.inactiveTabBorder,
                             ),
                             onClick = { state.onSelectDestination(dest) },
                             modifier = itemModifier

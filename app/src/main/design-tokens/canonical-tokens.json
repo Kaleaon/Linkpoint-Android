@@ -3,7 +3,7 @@
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 5,
   "sourceCommit": "001dacaafbdeafeb6152995c9c4143a31b4a3187",
-  "contentHash": "sha256:b5508ae9e800ae730bb632ff562541982aea601f4560e9b1dac562453858ee8b",
+  "contentHash": "sha256:7a12467f262e303fd4953cb2d426fd47bc1d15f537f8d526790cf300b1ce21a2",
   "layoutAliases": {
     "art_deco": "rule_rail",
     "modern_glass": "liquid_glass",
@@ -91,7 +91,7 @@
       "constName": "TERMINAL",
       "name": "Terminal",
       "canonicalName": "Terminal",
-      "subtitle": "Sharp 2dp wireframes, monospace telemetry, command bar",
+      "subtitle": "1dp wireframes, 4dp corners, monospace telemetry, command bar",
       "navChrome": "BOTTOM_TERMINAL",
       "cornerSmallDp": 4,
       "cornerMediumDp": 4,
@@ -3604,10 +3604,10 @@
       "surfaceTokens": {
         "surfaceDim": "#E7E0EC",
         "surfaceContainerLowest": "#FFFFFF",
-        "surfaceContainerLow": "#FEF7FF",
-        "surfaceContainer": "#FEF7FF",
-        "surfaceContainerHigh": "#E7E0EC",
-        "surfaceContainerHighest": "#E7E0EC",
+        "surfaceContainerLow": "#F7F2FA",
+        "surfaceContainer": "#F3EDF7",
+        "surfaceContainerHigh": "#ECE6F0",
+        "surfaceContainerHighest": "#E6E0E9",
         "surfaceBright": "#FEF7FF"
       },
       "effects": {
@@ -3657,11 +3657,11 @@
       },
       "surfaceTokens": {
         "surfaceDim": "#141218",
-        "surfaceContainerLowest": "#141218",
-        "surfaceContainerLow": "#141218",
-        "surfaceContainer": "#141218",
-        "surfaceContainerHigh": "#49454F",
-        "surfaceContainerHighest": "#49454F",
+        "surfaceContainerLowest": "#0F0D13",
+        "surfaceContainerLow": "#1D1B20",
+        "surfaceContainer": "#211F26",
+        "surfaceContainerHigh": "#2B2930",
+        "surfaceContainerHighest": "#36343B",
         "surfaceBright": "#49454F"
       },
       "effects": {

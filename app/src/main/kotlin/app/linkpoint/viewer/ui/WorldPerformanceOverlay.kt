@@ -47,13 +47,17 @@ import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.resolveStargateTacticalColors
 import app.linkpoint.viewer.world.WorldStats
 
 /**
@@ -153,10 +157,12 @@ internal fun WorldPerformanceMonitorOverlay(
     val simFpsText = stats.simFps?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
     val timeDilationText = stats.timeDilation?.let { LocaleFormatters.formatDecimal(it, decimals = 2) } ?: "—"
     val pingText = stats.pingRttMs?.let { "${it}ms" } ?: "—"
-    val lossText = stats.packetLossRatio?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 1)}%" } ?: "—"
+    val effectiveLossRatio = networkTelemetry?.takeIf { it.hasUdpActivity }?.windowPacketLossRatio ?: stats.packetLossRatio
+    val lossText = effectiveLossRatio?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 1)}%" } ?: "—"
     val eqLatencyText = stats.eventQueueLatencyMs?.let { "${it}ms" } ?: "—"
     val j2kDecodeText = stats.j2kMeanDecodeMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
-    val cacheHitText = stats.textureCacheHitRate?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 0)}%" } ?: "—"
+    val effectiveTextureCacheHitRate = assetTelemetry?.textures?.overallCacheHitRate ?: stats.textureCacheHitRate
+    val cacheHitText = effectiveTextureCacheHitRate?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 0)}%" } ?: "—"
     val budgetTierText = thermalGovernor?.budgetTier ?: stats.budgetTier ?: "—"
     val thermalPressureText = thermalGovernor?.thermalPressure ?: stats.thermalPressure ?: "—"
     val thermalHeadroomText = thermalGovernor?.let { gov ->
@@ -180,7 +186,19 @@ internal fun WorldPerformanceMonitorOverlay(
     val maxWidthCeiling = computePerfOverlayMaxWidthCeiling(clampedScale)
         .coerceAtLeast(HUD_PERF_OVERLAY_MIN_WIDTH)
     val effectiveMaxWidth = maxWidth.coerceIn(HUD_PERF_OVERLAY_MIN_WIDTH, maxWidthCeiling)
-    val monoFont = LocalLinkpointLook.current.monoFontFamily
+    val pack = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
+    val stargateColors = if (isStargate) {
+        resolveStargateTacticalColors(
+            accentColor = fpsColor,
+            containerColor = look.panelSurface,
+            colorScheme = cs,
+        )
+    } else {
+        null
+    }
+    val monoFont = look.monoFontFamily
     val headerTextStyle = MaterialTheme.typography.labelMedium.copy(
         fontFamily = monoFont,
         fontWeight = FontWeight.Bold,
@@ -217,6 +235,15 @@ internal fun WorldPerformanceMonitorOverlay(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(headerGap),
             ) {
+                if (isStargate) {
+                    StargateChevronTelemetryAccent(
+                        accentColor = fpsColor,
+                        containerColor = look.panelSurface,
+                        chevronCount = 3,
+                        activeIndex = 0,
+                        compact = true,
+                    )
+                }
                 Icon(
                     imageVector = Icons.Filled.Speed,
                     contentDescription = null,
@@ -246,7 +273,11 @@ internal fun WorldPerformanceMonitorOverlay(
                 }
             }
 
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            if (stargateColors != null) {
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE, color = stargateColors.border)
+            } else {
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            }
 
             Text(
                 text = stringResource(
@@ -395,6 +426,8 @@ internal fun WorldPerformanceMonitorOverlay(
                     streamerStats = streamerStats,
                     gpuTextureEvictions = stats.gpuTextureEvictions,
                     gpuTextureEvictedBytes = stats.gpuTextureEvictedBytes,
+                    j2kDecodeMegapixelsPerSec = stats.j2kDecodeMegapixelsPerSec,
+                    j2kDecodeMegabytesPerSec = stats.j2kDecodeMegabytesPerSec,
                     bodyTextStyle = bodyTextStyle,
                     rowSpacing = (2f * clampedScale).dp,
                 )
@@ -472,6 +505,8 @@ private fun PerfOverlayAssetSection(
     streamerStats: TextureStreamerTelemetry?,
     gpuTextureEvictions: Long = 0L,
     gpuTextureEvictedBytes: Long = 0L,
+    j2kDecodeMegapixelsPerSec: Float? = null,
+    j2kDecodeMegabytesPerSec: Float? = null,
     bodyTextStyle: TextStyle,
     rowSpacing: Dp,
 ) {
@@ -501,6 +536,15 @@ private fun PerfOverlayAssetSection(
     val gpuCountText = streamerStats?.let { LocaleFormatters.formatInteger(it.readyForGpuCount) } ?: "—"
     val gpuMbText = streamerStats?.let { LocaleFormatters.formatDecimal(it.readyForGpuBytes / (1024f * 1024f), decimals = 1) } ?: "—"
     val failText = streamerStats?.let { LocaleFormatters.formatInteger(it.failedStreams.toInt()) } ?: "—"
+    val j2kMpxText = j2kDecodeMegapixelsPerSec?.takeIf { it.isFinite() && it >= 0f }
+        ?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
+    val j2kMbText = j2kDecodeMegabytesPerSec?.takeIf { it.isFinite() && it >= 0f }
+        ?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
+    val httpErrRateText = if (hasCacheStats) {
+        "${LocaleFormatters.formatDecimal(assetTelemetry.windowHttpErrorRate.coerceIn(0f, 1f) * 100f, decimals = 1)}%"
+    } else {
+        "—"
+    }
 
     Column(
         modifier = Modifier.testTag("world_perf_overlay_asset_section"),
@@ -565,6 +609,17 @@ private fun PerfOverlayAssetSection(
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("world_perf_overlay_asset_streamer_row"),
         )
+        Text(
+            text = stringResource(
+                R.string.world_perf_overlay_asset_rates,
+                j2kMpxText,
+                j2kMbText,
+                httpErrRateText,
+            ),
+            style = bodyTextStyle,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("world_perf_overlay_asset_rates_row"),
+        )
     }
 }
 
@@ -580,6 +635,7 @@ private fun PerfOverlayNetworkSection(
     val inKbpsText = if (hasUdp) LocaleFormatters.formatDecimal(networkTelemetry.udpInKbps, decimals = 1) else "—"
     val outKbpsText = if (hasUdp) LocaleFormatters.formatDecimal(networkTelemetry.udpOutKbps, decimals = 1) else "—"
     val lossText = if (hasUdp) "${LocaleFormatters.formatDecimal(networkTelemetry.windowPacketLossRatio * 100f, decimals = 1)}%" else "—"
+    val resendRateText = if (hasUdp) "${LocaleFormatters.formatDecimal(networkTelemetry.windowResendRate.coerceIn(0f, 1f) * 100f, decimals = 1)}%" else "—"
     val resentText = if (hasUdp) LocaleFormatters.formatInteger(networkTelemetry.packetsResent.toInt()) else "—"
     val lostText = if (hasUdp) LocaleFormatters.formatInteger(networkTelemetry.packetsLost.toInt()) else "—"
     val pingMs = networkTelemetry?.pingRttMs ?: simTelemetry?.pingRttMs
@@ -690,6 +746,15 @@ private fun PerfOverlayNetworkSection(
             style = bodyTextStyle,
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("world_perf_overlay_network_eq_row"),
+        )
+        Text(
+            text = stringResource(
+                R.string.world_perf_overlay_network_resend_rate,
+                resendRateText,
+            ),
+            style = bodyTextStyle,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("world_perf_overlay_network_resend_row"),
         )
         Text(
             text = stringResource(

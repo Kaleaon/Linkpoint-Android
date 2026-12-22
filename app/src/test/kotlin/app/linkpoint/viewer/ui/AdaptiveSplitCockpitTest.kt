@@ -95,6 +95,14 @@ class AdaptiveSplitCockpitTest {
         assertTrue(isSplitCockpitEligible(960.dp))
         assertTrue(isSplitCockpitEligible(1280.dp))
 
+        // Compact-height landscape phones stay ineligible even at wide widths.
+        assertFalse(isSplitCockpitEligible(640.dp, 360.dp))
+        assertFalse(isSplitCockpitEligible(800.dp, 360.dp))
+        assertFalse(isSplitCockpitEligible(844.dp, 384.dp))
+        assertFalse(isSplitCockpitEligible(915.dp, 412.dp))
+        assertTrue(isSplitCockpitEligible(840.dp, 480.dp))
+        assertTrue(isSplitCockpitEligible(1024.dp, 768.dp))
+
         assertEquals(0.60f to 0.40f, splitCockpitWeights(840.dp))
         assertEquals(0.60f to 0.40f, splitCockpitWeights(900.dp))
         assertEquals(0.60f to 0.40f, splitCockpitWeights(959.dp))
@@ -237,19 +245,19 @@ class AdaptiveSplitCockpitTest {
     fun rootKeepsImAndGroupTriggersDockedInWorldAndPassesDockedStateThroughWorldViewport() {
         val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
 
-        val imEffect = rootSrc.substringAfter("LaunchedEffect(imTarget)").substringBefore("val groupTarget")
-        assertTrue(imEffect.contains("shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable)"))
-        assertTrue(imEffect.contains("resolveDeepLinkNavigation("))
-        assertTrue(imEffect.contains("splitCockpitEnabled = true"))
-        assertTrue(imEffect.contains("SplitCockpitPane.CHAT"))
-        assertTrue(imEffect.contains("destination = nav.destination"))
+        val deepLinkHelper = rootSrc.substringAfter("private fun DeepLinkNavigationEffect(").substringBefore("private fun Main(")
+        assertTrue(deepLinkHelper.contains("shouldRouteChatTriggerToDockedCockpit(currentDestination, splitCockpitAvailable)"))
+        assertTrue(deepLinkHelper.contains("resolveDeepLinkNavigation("))
 
-        val groupEffect = rootSrc.substringAfter("LaunchedEffect(groupTarget)").substringBefore("val debugTab")
-        assertTrue(groupEffect.contains("shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable)"))
-        assertTrue(groupEffect.contains("resolveDeepLinkNavigation("))
-        assertTrue(groupEffect.contains("splitCockpitEnabled = true"))
-        assertTrue(groupEffect.contains("SplitCockpitPane.CHAT"))
-        assertTrue(groupEffect.contains("destination = nav.destination"))
+        val imEffect = rootSrc.substringAfter("val imTarget by").substringBefore("val groupTarget by")
+        assertTrue(imEffect.contains("DeepLinkNavigationEffect("))
+        assertTrue(imEffect.contains("target = imTarget"))
+        assertTrue(imEffect.contains("onNavigate = applyDeepLinkNavigation"))
+
+        val groupEffect = rootSrc.substringAfter("val groupTarget by").substringBefore("val conferenceTarget by")
+        assertTrue(groupEffect.contains("DeepLinkNavigationEffect("))
+        assertTrue(groupEffect.contains("target = groupTarget"))
+        assertTrue(groupEffect.contains("onNavigate = applyDeepLinkNavigation"))
 
         val viewportBlock = rootSrc.substringAfter("val worldViewport =").substringBefore("val activeContent =")
         assertTrue(viewportBlock.contains("movableContentOf"))
@@ -258,8 +266,8 @@ class AdaptiveSplitCockpitTest {
         assertTrue(viewportBlock.contains("splitPaneTab = pane"))
 
         assertTrue(rootSrc.contains("internal fun SubViewBarHost("))
-        assertTrue(rootSrc.contains("isSplitCockpitEligible(currentWindowWidthDp)"))
-        assertTrue(rootSrc.contains("splitCockpitWeights(currentWindowWidthDp)"))
+        assertTrue(rootSrc.contains("isSplitCockpitEligible(effectiveViewportWidthDp, currentWindowHeightDp)"))
+        assertTrue(rootSrc.contains("splitCockpitWeights(effectiveViewportWidthDp)"))
         assertTrue(rootSrc.contains("resolveShellDestinationSelection("))
         assertTrue(rootSrc.contains("dockedDestination ="))
     }

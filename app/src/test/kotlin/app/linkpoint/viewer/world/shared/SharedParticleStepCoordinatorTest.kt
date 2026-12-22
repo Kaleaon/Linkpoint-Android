@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
@@ -8,12 +9,14 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.ParticleEmitter
 import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
@@ -148,9 +151,9 @@ class SharedParticleStepCoordinatorTest {
 
         assertEquals(1, coordinator.activeEmitterCount)
         assertEquals(4, result.totalSprites)
-        assertTrue(result.batches.contains(defaultTex, false))
-        assertTrue(!result.batches.contains(secondTex, false))
-        val sprites = result.batches.find(defaultTex, false)!!
+        assertTrue(result.batches.contains(defaultTex, ParticleParams.DEFAULT_BLEND_MODE))
+        assertTrue(!result.batches.contains(secondTex, ParticleParams.DEFAULT_BLEND_MODE))
+        val sprites = result.batches.find(defaultTex, ParticleParams.DEFAULT_BLEND_MODE)!!
         assertEquals(4, sprites.size)
         for (i in 0 until sprites.size) {
             assertEquals(resolvedPos.x, sprites.x(i), 1e-4f)
@@ -414,7 +417,7 @@ class SharedParticleStepCoordinatorTest {
         )
         assertEquals(2, first.totalSprites)
         // At dt = 0.25f with partMaxAge = 5f (t = 0.05f), red interpolates from 1f -> 0f to 0.95f.
-        assertEquals(0.95f, first.batches.find(defaultTex, false)!!.r(0), 1e-4f)
+        assertEquals(0.95f, first.batches.find(defaultTex, ParticleParams.DEFAULT_BLEND_MODE)!!.r(0), 1e-4f)
 
         // Update only startColor contents on the same localId.
         val greenParams = redParams.copy(startColor = floatArrayOf(0f, 1f, 0f, 1f))
@@ -435,7 +438,7 @@ class SharedParticleStepCoordinatorTest {
         )
         // Fresh emitter has only 2 sprites (not 4 accumulated from old emitter) and uses green color.
         assertEquals(2, second.totalSprites)
-        val sprite = second.batches.find(defaultTex, false)!!
+        val sprite = second.batches.find(defaultTex, ParticleParams.DEFAULT_BLEND_MODE)!!
         assertEquals(0f, sprite.r(0), 1e-4f)
         assertEquals(0.95f, sprite.g(0), 1e-4f)
 
@@ -457,7 +460,7 @@ class SharedParticleStepCoordinatorTest {
             frustumCuller = null,
         )
         assertEquals(2, third.totalSprites)
-        val thirdSprite = third.batches.find(defaultTex, false)!!
+        val thirdSprite = third.batches.find(defaultTex, ParticleParams.DEFAULT_BLEND_MODE)!!
         assertEquals(0.05f, thirdSprite.r(0), 1e-4f)
         assertEquals(0.95f, thirdSprite.g(0), 1e-4f)
     }
@@ -544,7 +547,7 @@ class SharedParticleStepCoordinatorTest {
             outBatches = reusableBatches,
         )
         assertEquals(2, frame1.totalSprites)
-        val firstBuffer = reusableBatches.find(defaultTex, false)!!
+        val firstBuffer = reusableBatches.find(defaultTex, ParticleParams.DEFAULT_BLEND_MODE)!!
 
         val frame2 = coordinator.step(
             dt = 0.25f,
@@ -561,6 +564,218 @@ class SharedParticleStepCoordinatorTest {
             outBatches = reusableBatches,
         )
         assertEquals(4, frame2.totalSprites)
-        assertTrue("Expected reused ParticleSpriteBuffer instance across frames", reusableBatches.find(defaultTex, false) === firstBuffer)
+        assertTrue(
+            "Expected reused ParticleSpriteBuffer instance across frames",
+            reusableBatches.find(defaultTex, ParticleParams.DEFAULT_BLEND_MODE) === firstBuffer,
+        )
+    }
+
+    @Test
+    fun `resolves targetId via SceneStore findByFullId and keeps targeted beam unculled when source leaves frustum`() {
+        val scene = SceneStore()
+        val targetUuid = UUID(0xBEEFL, 1L)
+        // Camera looks along +Y from origin (0,0,0).
+        // Source is behind the camera at (0, -25, 0) (outside frustum & >8m near guard);
+        // Target is in front of the camera at (0, 25, 0) (inside frustum).
+        val targetPrim = testPrim(
+            localId = 61L,
+            fullId = targetUuid,
+            position = Vec3(0f, 25f, 0f),
+            particles = null,
+        )
+        val beamParams = testParams(
+            textureId = defaultTex,
+            burstRate = 0.5f,
+            burstPartCount = 1,
+            partMaxAge = 1f,
+        ).copy(
+            targetId = targetUuid,
+            dataFlags = ParticleParams.FLAG_TARGET_LINEAR,
+        )
+        val sourcePrim = testPrim(
+            localId = 60L,
+            position = Vec3(0f, -25f, 0f),
+            particles = beamParams,
+        )
+        scene.putForTest(targetPrim)
+        scene.putForTest(sourcePrim)
+
+        val coordinator = newCoordinator()
+        val result = coordinator.step(
+            dt = 0.5f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = forwardLookingCuller(),
+        )
+
+        assertEquals("Targeted emitter must stay active while target is in frustum", 1, coordinator.activeEmitterCount)
+        assertEquals(1, result.totalSprites)
+        val buf = result.batches.find(defaultTex, ParticleParams.DEFAULT_BLEND_MODE)!!
+        // At t = 0.5 / 1.0 = 0.5 along (-25 -> +25), particle lies at midpoint y = 0.
+        assertEquals(0f, buf.y(0), 1e-3f)
+    }
+
+    @Test
+    fun `batches sprites by textureId and blendMode independent of emissive flag`() {
+        val scene = SceneStore()
+        val addBlend = ParticleParams.packBlendMode(ParticleParams.BF_SOURCE_ALPHA, ParticleParams.BF_ONE)
+        scene.putForTest(
+            testPrim(
+                localId = 70L,
+                position = Vec3(0f, 5f, 0f),
+                particles = testParams(textureId = defaultTex, emissive = false, burstRate = 0.5f, burstPartCount = 1),
+            ),
+        )
+        scene.putForTest(
+            testPrim(
+                localId = 71L,
+                position = Vec3(1f, 5f, 0f),
+                particles = testParams(textureId = defaultTex, emissive = true, burstRate = 0.5f, burstPartCount = 1),
+            ),
+        )
+        scene.putForTest(
+            testPrim(
+                localId = 72L,
+                position = Vec3(2f, 5f, 0f),
+                particles = testParams(textureId = defaultTex, emissive = false, burstRate = 0.5f, burstPartCount = 1).copy(
+                    blendFuncSource = ParticleParams.BF_SOURCE_ALPHA,
+                    blendFuncDest = ParticleParams.BF_ONE,
+                ),
+            ),
+        )
+
+        val coordinator = newCoordinator()
+        val result = coordinator.step(
+            dt = 0.5f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+        )
+
+        assertEquals(3, result.totalSprites)
+        assertEquals("Expected 2 batches: default blend (emissive + non-emissive) and additive blend", 2, result.batches.batchCount)
+        assertEquals(2, result.batches.find(defaultTex, ParticleParams.DEFAULT_BLEND_MODE)!!.size)
+        assertEquals(1, result.batches.find(defaultTex, addBlend)!!.size)
+    }
+
+    @Test
+    fun `suppresses rigged-head linkset particles on non-head slots in HIDE_HEAD_ONLY mouselook while keeping body attachment particles active`() {
+        val scene = SceneStore()
+        val selfAv = testAvatar(localId = 100L, position = Vec3(0f, 5f, 0f))
+        val otherAv = testAvatar(localId = 200L, position = Vec3(2f, 5f, 0f))
+        val headMeshId = UUID(0x7001L, 1L)
+        val headRootTex = UUID(0x8001L, 1L)
+        val headChildTex = UUID(0x8001L, 2L)
+        val handTex = UUID(0x8001L, 3L)
+        val otherHeadTex = UUID(0x8001L, 4L)
+
+        // Self rigged mesh head worn on Avatar Center (non-head slot 40) + unrigged child prim emitter.
+        val selfHeadRoot = SimObject(
+            localId = 101L,
+            fullId = UUID(0L, 101L),
+            pcode = PCode.PRIM,
+            parentId = selfAv.localId,
+            attachmentPoint = 40,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.3f, 0.3f, 0.3f),
+            sculpt = SculptInfo(assetId = headMeshId, type = 5),
+            particles = testParams(textureId = headRootTex),
+        )
+        val selfHeadChild = testPrim(
+            localId = 102L,
+            position = Vec3.ZERO,
+            parentId = selfHeadRoot.localId,
+            attachmentPoint = 0,
+            particles = testParams(textureId = headChildTex),
+        )
+        // Self non-head body attachment on Right Hand (slot 6) must keep emitting.
+        val selfHand = testPrim(
+            localId = 103L,
+            position = Vec3.ZERO,
+            parentId = selfAv.localId,
+            attachmentPoint = 6,
+            particles = testParams(textureId = handTex),
+        )
+        // Other avatar's rigged mesh head on Avatar Center (slot 40) must keep emitting.
+        val otherHead = SimObject(
+            localId = 201L,
+            fullId = UUID(0L, 201L),
+            pcode = PCode.PRIM,
+            parentId = otherAv.localId,
+            attachmentPoint = 40,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.3f, 0.3f, 0.3f),
+            sculpt = SculptInfo(assetId = headMeshId, type = 5),
+            particles = testParams(textureId = otherHeadTex),
+        )
+
+        scene.putForTest(selfAv)
+        scene.putForTest(otherAv)
+        scene.putForTest(selfHeadRoot)
+        scene.putForTest(selfHeadChild)
+        scene.putForTest(selfHand)
+        scene.putForTest(otherHead)
+
+        val filter = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.HIDE_HEAD_ONLY)
+        val snapshot = MouselookSelfVisibilitySnapshot.resolve(
+            scene = scene,
+            isMouselook = true,
+            visibility = MouselookSelfVisibility.HIDE_HEAD_ONLY,
+            selfLocalId = selfAv.localId,
+            selfAvatarId = selfAv.fullId,
+            isHeadRiggedMesh = { it == headMeshId },
+        )
+
+        val coordinator = newCoordinator()
+        val result = coordinator.step(
+            dt = 0.5f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = filter,
+            isMouselook = true,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            ownLocalId = selfAv.localId,
+            selfUuid = selfAv.fullId,
+            mouselookSelfVisibility = snapshot,
+        )
+
+        assertTrue(
+            "Self rigged-head root particles must be suppressed in HIDE_HEAD_ONLY mouselook",
+            !result.batches.contains(headRootTex, ParticleParams.DEFAULT_BLEND_MODE),
+        )
+        assertTrue(
+            "Self rigged-head unrigged sibling particles must be suppressed in HIDE_HEAD_ONLY mouselook",
+            !result.batches.contains(headChildTex, ParticleParams.DEFAULT_BLEND_MODE),
+        )
+        assertTrue(
+            "Self non-head body attachment particles must continue emitting",
+            result.batches.contains(handTex, ParticleParams.DEFAULT_BLEND_MODE),
+        )
+        assertTrue(
+            "Other avatar rigged-head particles must continue emitting",
+            result.batches.contains(otherHeadTex, ParticleParams.DEFAULT_BLEND_MODE),
+        )
+        assertEquals(2, coordinator.activeEmitterCount)
     }
 }

@@ -685,6 +685,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">オン — ローカルチャットで周囲の住人に入力状態を送信します</string>
     <string name="settings_chat_send_local_typing_indicators_title">ローカルチャットの入力状態を送信</string>
     <string name="settings_chat_translation_downloaded_packs_header">ダウンロード済みのオフラインパック</string>
+    <string name="settings_chat_translation_follow_app_language_summary">アプリの言語に合わせる (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">受信した外国語のローカルチャットを端末内で自動的にインライン翻訳します</string>
     <string name="settings_chat_translation_local_auto_title">ローカルチャットを自動翻訳</string>
     <string name="settings_chat_translation_manage_packs_action">オフライン言語パックを管理</string>
@@ -864,6 +865,9 @@
     <string name="settings_controls_subtitle_haptics_off">触覚フィードバック無効 · %1$s SL操作</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
+    <string name="settings_desktop_floaters_summary_off">幅1440dp以上の画面で2ペイン分割コックピットを使用します</string>
+    <string name="settings_desktop_floaters_summary_on">幅1440dp以上の画面で3Dワールド上に重ねられるフローティングツールウィンドウを表示します</string>
+    <string name="settings_desktop_floaters_title">デスクトップフローター</string>
     <string name="settings_dev_activate_3d_hud">3D 診断 HUD を有効化</string>
     <string name="settings_dev_activate_file_log_export">ダウンロードへのログファイル出力を有効化</string>
     <string name="settings_dev_activate_perf_overlay">パフォーマンスモニターオーバーレイを有効化</string>
@@ -991,7 +995,9 @@
     <string name="settings_estate_admin_terrain_status_download_failed">RAW 地形のダウンロードに失敗しました: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">RAW 地形を保存しました (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">RAW 地形をダウンロード中 (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">RAW ファイルサイズが無効です (%1$d バイト)。256×256 リージョンでは %2$d バイトが必要です。</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="other">RAW ファイルサイズが無効です (%1$d バイト)。256×256 リージョンでは %2$d バイトが必要です。</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">ModifyRegion による PBR 地形マテリアルの更新に失敗しました。</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW 地形のアップロードに失敗しました: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW 地形をアップロードしました (%1$s)</string>
@@ -1739,7 +1745,9 @@
     <string name="settings_outfits_group_clothing_layers">衣装とレイヤー</string>
     <string name="settings_outfits_hero_active_badge">使用中</string>
     <string name="settings_outfits_hero_custom_look">カスタムスタイル</string>
-    <string name="settings_outfits_hero_hud_count">HUD %1$d個</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="other">HUD %1$d個</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">スケルトン初期化</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">アバターのスケルトンとポーズを初期化</string>
     <string name="settings_outfits_hero_reset_skeleton_status">アバターのスケルトンとポーズを初期化しました。</string>
@@ -2010,7 +2018,7 @@
     <string name="settings_search_keywords_chat_ai">チャット ai 要約 スマートリプライ aicore 端末内</string>
     <string name="settings_search_keywords_chat_translation">チャット 翻訳 オフライン 言語パック</string>
     <string name="settings_search_keywords_connection">接続 再接続 バッテリー バックグラウンド ネットワーク 無線</string>
-    <string name="settings_search_keywords_controls">操作 入力 ゲームパッド コントローラー キーボード 触覚 振動 視差効果 大きな文字 音声入力 タイピング 入力 アニメーション インジケーター typing animation indicator</string>
+    <string name="settings_search_keywords_controls">操作 入力 ゲームパッド コントローラー キーボード 触覚 振動 視差効果 大きな文字 音声入力 タイピング 入力 アニメーション インジケーター</string>
     <string name="settings_search_keywords_diagnostics">開発者 診断 バグ 不具合 レポート ログ クラッシュ パフォーマンス モニター</string>
     <string name="settings_search_keywords_display_name">表示名 ユーザー名 レガシー アバター 形式</string>
     <string name="settings_search_keywords_graphics">グラフィック 品質 描画距離 影 シャドウ 省電力 バッテリー メモリ アンチエイリアス</string>
@@ -2075,6 +2083,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">ゴールド、シルバー、ブロンズ、プラチナと深いジュエルトーン</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">高コントラストのテレメトリ、蛍光体、ネオンのダークテーマ</string>
     <string name="settings_settings_theme_style_v">%1$s・v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">RLVaで制限されていない限り、マウスルック中も装着中のHUDを表示・操作可能にします。</string>
+    <string name="settings_show_huds_in_mouselook_title">マウスルック時にHUDを表示</string>
     <string name="settings_sound_3d_ambient">3D オブジェクトと環境音</string>
     <string name="settings_sound_music_stream_summary">Media3 エンジン · SHOUTcast、Icecast、MP3、AAC+、Ogg、HLS、.pls/.m3u 対応</string>
     <string name="settings_sound_music_stream_title">音楽ストリーム</string>

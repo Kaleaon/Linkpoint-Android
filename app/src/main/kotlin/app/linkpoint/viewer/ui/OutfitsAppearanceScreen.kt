@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
@@ -117,6 +118,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -148,6 +150,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.poseStandControlItem
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -1615,6 +1618,35 @@ private fun OutfitsAndWornTab(
             )
         }
     }
+    var pendingDropHudTarget by remember { mutableStateOf<Pair<MergedWornAttachment, String>?>(null) }
+    val onDropWornAttachment: (MergedWornAttachment, String) -> Unit = { entry, resolvedPointName ->
+        val localId = entry.localId ?: resolveLiveWornAttachmentLocalId(entry, host.session.scene)
+        val detachId = entry.detachItemId
+        val res =
+            when {
+                localId != null -> {
+                    host.session.dropWornObjectResult(localId, resolvedPointName)
+                }
+
+                detachId != null -> {
+                    val pointName =
+                        resolvedPointName.ifEmpty {
+                            host.session.resolveAttachmentPointName(detachId).orEmpty()
+                        }
+                    host.session.dropInventoryItemResult(detachId, pointName)
+                }
+
+                else -> null
+            }
+        if (res != null) {
+            status = OutfitStatusMessage(
+                text = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
+                    ctx.getString(R.string.world_hud_status_drop_requested, entry.name)
+                },
+                isError = !res.isSuccess,
+            )
+        }
+    }
 
     ResponsiveLazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -2290,6 +2322,13 @@ private fun OutfitsAndWornTab(
         val liveLocalId = remember(activeSheetAttachment, structuralRevision) {
             resolveLiveWornAttachmentLocalId(activeSheetAttachment, host.session.scene)
         }
+        val sheetIsHud = remember(activeSheetAttachment, structuralRevision) {
+            isWornHudAttachment(
+                entry = activeSheetAttachment,
+                scene = host.session.scene,
+                resolveTrackedPointId = host.session::resolveAttachmentPointId,
+            )
+        }
         WornAttachmentActionSheet(
             entry = activeSheetAttachment,
             slotLabel = sheetSlotLabel,
@@ -2314,10 +2353,31 @@ private fun OutfitsAndWornTab(
                 actionSheetAttachmentKey = null
                 host.requestInventoryReveal(revealId, fallbackName = activeSheetAttachment.name)
             },
+            onDrop = {
+                actionSheetAttachmentKey = null
+                if (sheetIsHud) {
+                    pendingDropHudTarget = activeSheetAttachment to sheetPointName
+                } else {
+                    onDropWornAttachment(activeSheetAttachment, sheetPointName)
+                }
+            },
             onTakeOff = {
                 actionSheetAttachmentKey = null
                 onDetachWornAttachment(activeSheetAttachment, sheetPointName)
             },
+        )
+    }
+
+    pendingDropHudTarget?.let { (hudEntry, hudPointName) ->
+        DropHudConfirmDialog(
+            hudName = hudEntry.name,
+            confirmTestTag = "outfits_drop_hud_confirm",
+            cancelTestTag = "outfits_drop_hud_cancel",
+            onConfirm = {
+                pendingDropHudTarget = null
+                onDropWornAttachment(hudEntry, hudPointName)
+            },
+            onDismiss = { pendingDropHudTarget = null },
         )
     }
 
@@ -2606,7 +2666,7 @@ private fun ActiveOutfitHeroCard(
                             modifier = Modifier.testTag("outfits_hero_worn_count"),
                         )
                         Text(
-                            text = stringResource(R.string.settings_outfits_hero_hud_count, wornHudCount),
+                            text = pluralStringResource(R.plurals.settings_outfits_hero_hud_count, wornHudCount, wornHudCount),
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                             color = if (wornHudCount > 0) cs.primary else cs.onSurfaceVariant,
                             modifier = Modifier.testTag("outfits_hero_hud_count"),
@@ -2978,6 +3038,7 @@ internal fun WornAttachmentActionSheet(
     onAttachTo: (InventoryItem) -> Unit,
     onFindOriginal: (UUID) -> Unit,
     onTakeOff: () -> Unit,
+    onDrop: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val subtitle = if (slotLabel != fallbackSlotLabel) {
@@ -3002,6 +3063,7 @@ internal fun WornAttachmentActionSheet(
         title = entry.name,
         subtitle = subtitle,
         modifier = Modifier.testTag("worn_attachment_action_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier
@@ -3115,6 +3177,36 @@ internal fun WornAttachmentActionSheet(
                             onFindOriginal(revealItemId)
                         }
                         .testTag("cof_find_original_${entry.testTagId}"),
+                )
+            }
+            if (onDrop != null && !entry.isTemporary) {
+                val dropLabel = stringResource(R.string.world_hud_action_drop)
+                SafeListItem(
+                    headlineContent = { Text(dropLabel) },
+                    supportingContent = {
+                        Text(
+                            if (liveLocalId != null) {
+                                stringResource(R.string.world_action_drop_desc)
+                            } else {
+                                sceneUnavailableText
+                            },
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Filled.ArrowDownward,
+                            contentDescription = null,
+                            tint = if (canActInScene) cs.primary else cs.onSurfaceVariant,
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .alpha(if (canActInScene) 1f else 0.5f)
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(dropLabel, entry.name)
+                        }
+                        .audioClickable(enabled = canActInScene, role = Role.Button, onClick = onDrop)
+                        .testTag("worn_attachment_action_drop"),
                 )
             }
             SafeListItem(
@@ -4184,6 +4276,7 @@ internal fun AppearanceEditorTab(
                 }
             }
 
+            poseStandControlItem(host, "appearance")
             // 2. Compact Action Card (Title, Unsaved Status, Discard, Save, Save As Copy)
             item(key = "appearance_action_card") {
                 ThemedSurface(

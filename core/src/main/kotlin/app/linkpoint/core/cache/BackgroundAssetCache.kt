@@ -86,6 +86,8 @@ class BackgroundAssetCacheEngine(
     maxPendingWriteBytes: Long = MAX_PENDING_WRITE_BYTES,
     private val onOverviewChanged: ((CacheOverview) -> Unit)? = null,
     private val sweepMutex: Mutex? = null,
+    private val topologyEpochProvider: (() -> Long)? = null,
+    private val onOverviewChangedWithEpoch: ((CacheOverview, Long) -> Unit)? = null,
 ) {
     /** Maximum cumulative in-flight write-behind payload bytes retained in JVM memory. */
     @Volatile
@@ -220,9 +222,8 @@ class BackgroundAssetCacheEngine(
         hooks: AvatarPrefetchHooks,
         pollIntervalMs: Long = DEFAULT_PREFETCH_POLL_MS,
         enabled: StateFlow<Boolean> = ALWAYS_ENABLED,
-        maxAvatars: Int = DEFAULT_PREFETCH_MAX_AVATARS,
+        maxAvatars: StateFlow<Int> = DEFAULT_PREFETCH_MAX_AVATARS_FLOW,
     ) {
-        val safeMaxAvatars = maxAvatars.coerceAtLeast(0)
         prefetchJob?.cancel()
         prefetchJob = scope.launch(ioDispatcher) {
             var lastVersion = -1L
@@ -241,7 +242,7 @@ class BackgroundAssetCacheEngine(
                                 scene = scene,
                                 selfId = selfIdProvider(),
                                 hooks = hooks,
-                                maxAvatars = safeMaxAvatars,
+                                maxAvatars = maxAvatars.value.coerceAtLeast(0),
                             )
                         }
                     }
@@ -253,6 +254,27 @@ class BackgroundAssetCacheEngine(
                 }
             }
         }
+    }
+
+    /**
+     * Backward-compatible overload accepting a fixed [maxAvatars] integer cap.
+     */
+    fun startAvatarPrefetcher(
+        sceneProvider: () -> SceneStore?,
+        selfIdProvider: () -> UUID?,
+        hooks: AvatarPrefetchHooks,
+        pollIntervalMs: Long = DEFAULT_PREFETCH_POLL_MS,
+        enabled: StateFlow<Boolean> = ALWAYS_ENABLED,
+        maxAvatars: Int,
+    ) {
+        startAvatarPrefetcher(
+            sceneProvider = sceneProvider,
+            selfIdProvider = selfIdProvider,
+            hooks = hooks,
+            pollIntervalMs = pollIntervalMs,
+            enabled = enabled,
+            maxAvatars = MutableStateFlow(maxAvatars),
+        )
     }
 
     /**
@@ -355,7 +377,7 @@ class BackgroundAssetCacheEngine(
                 if (overrides != null) {
                     for (override in overrides.values) {
                         override.textures.forEachIndexed { idx, rawId ->
-                            if (rawId == null || TextureSlot.entries.getOrNull(idx) == null) return@forEachIndexed
+                            if (rawId == null || app.linkpoint.core.scene.wireOverrideSlot(idx) == null) return@forEachIndexed
                             val resolved = AvatarAppearanceResolver.resolveTexture(rawId, appearance, avatar.textures)
                             if (!resolved.isInvisible) {
                                 warmTexture(resolved.textureId)
@@ -571,8 +593,18 @@ class BackgroundAssetCacheEngine(
     }
 
     private fun runSweepInternal(force: Boolean): AutoPurgeSummary {
+        val startEpoch = topologyEpochProvider?.invoke()
+        val isTopologyStale: () -> Boolean = if (startEpoch != null) {
+            { topologyEpochProvider.invoke() != startEpoch }
+        } else {
+            { false }
+        }
         val now = System.currentTimeMillis()
-        val summary = cacheManager.autoPurgeIfNeeded(nowMs = now, forceSweep = force)
+        val summary = cacheManager.autoPurgeIfNeeded(
+            nowMs = now,
+            forceSweep = force,
+            shouldAbort = isTopologyStale,
+        )
         _telemetry.update {
             it.copy(
                 pendingWrites = pendingWrites.size,
@@ -588,7 +620,16 @@ class BackgroundAssetCacheEngine(
                 },
             )
         }
-        onOverviewChanged?.invoke(cacheManager.overview())
+        if (!isTopologyStale() && (onOverviewChangedWithEpoch != null || onOverviewChanged != null)) {
+            val overview = cacheManager.overview()
+            if (!isTopologyStale()) {
+                if (onOverviewChangedWithEpoch != null && startEpoch != null) {
+                    onOverviewChangedWithEpoch.invoke(overview, startEpoch)
+                } else {
+                    onOverviewChanged?.invoke(overview)
+                }
+            }
+        }
         return summary
     }
 
@@ -613,6 +654,7 @@ class BackgroundAssetCacheEngine(
         const val DEFAULT_PREFETCH_MAX_AVATARS: Int = 24
         const val CONSTRAINED_PREFETCH_MAX_AVATARS: Int = 8
         private val ALWAYS_ENABLED: StateFlow<Boolean> = MutableStateFlow(true)
+        private val DEFAULT_PREFETCH_MAX_AVATARS_FLOW: StateFlow<Int> = MutableStateFlow(DEFAULT_PREFETCH_MAX_AVATARS)
 
         private val BAKED_SLOTS_TO_PREFETCH = intArrayOf(
             AvatarTextureSlots.HEAD_BAKED,

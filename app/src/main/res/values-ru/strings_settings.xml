@@ -742,6 +742,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Вкл. — передавать статус набора текста ближайшим жителям в локальном чате</string>
     <string name="settings_chat_send_local_typing_indicators_title">Передавать статус набора в локальном чате</string>
     <string name="settings_chat_translation_downloaded_packs_header">Загруженные офлайн-пакеты</string>
+    <string name="settings_chat_translation_follow_app_language_summary">Как в приложении (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Автоматически переводить входящие сообщения локального чата на иностранном языке прямо на устройстве</string>
     <string name="settings_chat_translation_local_auto_title">Автоперевод локального чата</string>
     <string name="settings_chat_translation_manage_packs_action">Управление офлайн-пакетами языков</string>
@@ -924,6 +925,9 @@
     <string name="settings_controls_subtitle_haptics_off">Тактильный отклик выключен · Управление SL: %1$s</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
+    <string name="settings_desktop_floaters_summary_off">Использовать двухпанельную компоновку на экранах шириной от 1440dp</string>
+    <string name="settings_desktop_floaters_summary_on">Показывать перекрывающиеся плавающие окна поверх 3D-мира на экранах шириной от 1440dp</string>
+    <string name="settings_desktop_floaters_title">Плавающие окна рабочего стола</string>
     <string name="settings_dev_activate_3d_hud">Включить 3D-диагностический HUD</string>
     <string name="settings_dev_activate_file_log_export">Включить экспорт лог-файлов в «Загрузки»</string>
     <string name="settings_dev_activate_perf_overlay">Включить оверлей монитора производительности</string>
@@ -1057,7 +1061,12 @@
     <string name="settings_estate_admin_terrain_status_download_failed">Ошибка загрузки RAW-рельефа: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">RAW-рельеф сохранён (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">Загрузка RAW-рельефа (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">Недопустимый размер RAW-файла (%1$d байт). Ожидается %2$d байт для региона 256×256.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="one">Недопустимый размер RAW-файла (%1$d байт). Ожидается %2$d байт для региона 256×256.</item>
+        <item quantity="few">Недопустимый размер RAW-файла (%1$d байта). Ожидается %2$d байт для региона 256×256.</item>
+        <item quantity="many">Недопустимый размер RAW-файла (%1$d байт). Ожидается %2$d байт для региона 256×256.</item>
+        <item quantity="other">Недопустимый размер RAW-файла (%1$d байта). Ожидается %2$d байт для региона 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Не удалось обновить PBR-материалы рельефа через ModifyRegion.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">Ошибка отправки RAW-рельефа: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW-рельеф отправлен (%1$s)</string>
@@ -1862,7 +1871,12 @@
     <string name="settings_outfits_group_clothing_layers">Одежда и слои</string>
     <string name="settings_outfits_hero_active_badge">АКТИВЕН</string>
     <string name="settings_outfits_hero_custom_look">Свой образ</string>
-    <string name="settings_outfits_hero_hud_count">Панелей HUD: %1$d</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="one">%1$d панель HUD</item>
+        <item quantity="few">%1$d панели HUD</item>
+        <item quantity="many">%1$d панелей HUD</item>
+        <item quantity="other">Панелей HUD: %1$d</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">Сбросить скелет</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Сбросить скелет и позу аватара</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Скелет и поза аватара сброшены.</string>
@@ -2142,7 +2156,7 @@
     <string name="settings_search_keywords_chat_ai">чат ии сводка быстрые ответы aicore локально</string>
     <string name="settings_search_keywords_chat_translation">чат перевод перевести офлайн языковой пакет</string>
     <string name="settings_search_keywords_connection">подключение переподключение вайфай батарея фон сеть</string>
-    <string name="settings_search_keywords_controls">управление ввод геймпад контроллер клавиатура тактильный отклик вибрация уменьшение движения крупный шрифт диктовка набор печать анимация индикатор typing animation indicator</string>
+    <string name="settings_search_keywords_controls">управление ввод геймпад контроллер клавиатура тактильный отклик вибрация уменьшение движения крупный шрифт диктовка набор печать анимация индикатор</string>
     <string name="settings_search_keywords_diagnostics">разработчик диагностика ошибка отчёт журналы сбой производительность монитор</string>
     <string name="settings_search_keywords_display_name">отображаемое имя логин старое аватар формат</string>
     <string name="settings_search_keywords_graphics">графика качество кадры дальность прорисовки тени детализация экономия батареи память сглаживание</string>
@@ -2210,6 +2224,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Глубокие драгоценные тона с золотом, серебром, бронзой и платиной</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Контрастные тёмные темы: телеметрия, фосфор и неон</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">Оставлять надетые HUD видимыми и интерактивными в режиме обзора от первого лица, если это не запрещено RLVa.</string>
+    <string name="settings_show_huds_in_mouselook_title">Показывать HUD от первого лица</string>
     <string name="settings_sound_3d_ambient">3D-звуки объектов и окружения</string>
     <string name="settings_sound_music_stream_summary">Движок Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS и .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Музыкальный поток</string>

@@ -223,9 +223,13 @@
     <string name="commerce_linden_payment_error_self_transfer">You cannot send L$ to yourself.</string>
     <string name="commerce_linden_payment_modal_asset">Asset</string>
     <string name="commerce_linden_payment_modal_asset_type">Asset Type</string>
+    <string name="commerce_linden_payment_modal_asset_types">Asset Types</string>
     <string name="commerce_linden_payment_modal_asset_upload_subtitle">%1$s Upload</string>
     <string name="commerce_linden_payment_modal_back">Back</string>
     <string name="commerce_linden_payment_modal_balance_after">Balance After</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_confirm_title">Confirm Bulk Upload Fee</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_items_label">Items</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_subtitle">Bulk Asset Upload</string>
     <string name="commerce_linden_payment_modal_buy_l">Buy L$</string>
     <string name="commerce_linden_payment_modal_confirm_pay_l">Confirm Pay L$ %1$s</string>
     <string name="commerce_linden_payment_modal_confirm_title">Confirm L$ Payment</string>
@@ -241,6 +245,7 @@
     <string name="commerce_linden_payment_modal_owner">Owner</string>
     <string name="commerce_linden_payment_modal_pay_title">Pay L$</string>
     <string name="commerce_linden_payment_modal_payment_note_optional">Payment note (optional)</string>
+    <string name="commerce_linden_payment_modal_please_confirm_bulk_upload_fee">Please confirm combined L$ bulk upload fee</string>
     <string name="commerce_linden_payment_modal_please_confirm_exact_payment_details">Please confirm exact payment details</string>
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">Please confirm quoted L$ upload fee</string>
     <string name="commerce_linden_payment_modal_quick_amounts">Quick Amounts</string>
@@ -251,6 +256,7 @@
     <string name="commerce_linden_payment_modal_review_payment">Review Payment</string>
     <string name="commerce_linden_payment_modal_target_folder">Target Folder</string>
     <string name="commerce_linden_payment_modal_this_object_has_hidden_all">This object has hidden all L$ payment buttons and custom input.</string>
+    <string name="commerce_linden_payment_modal_total_upload_fee">Total Upload Fee</string>
     <string name="commerce_linden_payment_modal_transaction_history">Transaction History</string>
     <string name="commerce_linden_payment_modal_upload_fee">Upload Fee</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Vendor Amounts</string>
@@ -264,7 +270,10 @@
     <string name="commerce_mesh_upload_inventory_item_name">Inventory Item Name</string>
     <string name="commerce_mesh_upload_next_owner_permissions">Next-Owner Permissions</string>
     <string name="commerce_mesh_upload_photo_picker">Photo Picker</string>
-    <string name="commerce_notecard_body_too_large" tools:ignore="PluralsCandidate">Notecard exceeds the %1$d-byte limit by %2$d bytes.</string>
+    <plurals name="commerce_notecard_body_too_large">
+        <item quantity="one">Notecard exceeds the %1$d-byte limit by %2$d byte.</item>
+        <item quantity="other">Notecard exceeds the %1$d-byte limit by %2$d bytes.</item>
+    </plurals>
     <string name="commerce_notecard_create_action">Create</string>
     <string name="commerce_notecard_discard_body">Your edits to \"%1$s\" have not been saved yet. Closing now will discard them.</string>
     <string name="commerce_notecard_discard_title">Discard unsaved changes?</string>
@@ -473,6 +482,59 @@
     <string name="transactions_window_all">All</string>
     <string name="transactions_window_session">Session</string>
     <string name="transactions_window_today">Today</string>
+    <string name="upload_bulk_add_files">Add Files</string>
+    <string name="upload_bulk_add_photos">Add Photos</string>
+    <string name="upload_bulk_clear">Clear</string>
+    <string name="upload_bulk_complete_notice">Bulk upload finished: %1$d uploaded, %2$d failed, %3$d skipped.</string>
+    <plurals name="upload_bulk_confirm_free">
+        <item quantity="one">Confirm Free Upload (%1$d Item)</item>
+        <item quantity="other">Confirm Free Upload (%1$d Items)</item>
+    </plurals>
+    <plurals name="upload_bulk_confirm_paid">
+        <item quantity="one">Confirm &amp; Upload %1$d Item (%2$s)</item>
+        <item quantity="other">Confirm &amp; Upload %1$d Items (%2$s)</item>
+    </plurals>
+    <string name="upload_bulk_dest_current">Current: %1$s</string>
+    <string name="upload_bulk_dest_default">Default Folders</string>
+    <string name="upload_bulk_dest_label">Destination</string>
+    <string name="upload_bulk_edit_cd">Edit %1$s</string>
+    <string name="upload_bulk_edit_done">Done</string>
+    <string name="upload_bulk_edit_name_label">Asset Name</string>
+    <string name="upload_bulk_empty_queue">No assets in upload queue</string>
+    <plurals name="upload_bulk_fee_subtext">
+        <item quantity="one">%1$d item · Balance %2$s</item>
+        <item quantity="other">%1$d items · Balance %2$s</item>
+    </plurals>
+    <string name="upload_bulk_include_item">Include</string>
+    <plurals name="upload_bulk_items_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="upload_bulk_mesh_not_supported">3D meshes must be uploaded individually</string>
+    <string name="upload_bulk_next_owner_label">Next Owner</string>
+    <string name="upload_bulk_preparing">Preparing…</string>
+    <string name="upload_bulk_queue_subtitle">Bulk Upload Queue</string>
+    <string name="upload_bulk_queue_summary">Upload Queue · %1$d compatible, %2$d skipped</string>
+    <string name="upload_bulk_queue_summary_compatible_only">Upload Queue · %1$d compatible</string>
+    <plurals name="upload_bulk_quote_and_upload">
+        <item quantity="one">Quote &amp; Upload %1$d Item</item>
+        <item quantity="other">Quote &amp; Upload %1$d Items</item>
+    </plurals>
+    <string name="upload_bulk_quoting_progress">Quoting %1$d / %2$d…</string>
+    <string name="upload_bulk_remove_cd">Remove %1$s</string>
+    <plurals name="upload_bulk_retry_failed">
+        <item quantity="one">Retry %1$d Failed Item</item>
+        <item quantity="other">Retry %1$d Failed Items</item>
+    </plurals>
+    <string name="upload_bulk_skip_item">Skip</string>
+    <string name="upload_bulk_skipped_prefix">Skipped · %1$s</string>
+    <string name="upload_bulk_status_failed">Failed · %1$s</string>
+    <string name="upload_bulk_status_uploaded">Uploaded</string>
+    <string name="upload_bulk_status_uploading">Uploading…</string>
+    <string name="upload_bulk_total_fee_label">Total Upload Fee</string>
+    <string name="upload_bulk_unsupported_format">Unsupported file format</string>
+    <string name="upload_bulk_uploading_progress">Uploading %1$d / %2$d: %3$s…</string>
+    <string name="upload_bulk_user_skipped">Skipped by user</string>
     <string name="upload_camera_capturing">Capturing…</string>
     <string name="upload_camera_decode_failed">Failed to decode captured frame</string>
     <string name="upload_camera_dialog_title">Capture Texture Photo</string>
@@ -529,6 +591,11 @@
     <string name="upload_pbr_channel_occlusion">Occlusion</string>
     <string name="upload_pbr_channel_roughness">Roughness</string>
     <string name="upload_pbr_dialog_title">Scan PBR Material</string>
+    <string name="upload_pbr_error_incomplete_texture_set">Incomplete confirmed texture set</string>
+    <string name="upload_pbr_error_missing_material_quote">Missing server fee quote for material</string>
+    <string name="upload_pbr_error_missing_texture_payload">Missing encoded texture payload</string>
+    <string name="upload_pbr_error_missing_texture_quote">Missing server fee quote</string>
+    <string name="upload_pbr_error_transport_failed">Upload transport failed</string>
     <string name="upload_pbr_guardrail_blocked">Blocked by L$ spend guardrails for combined pack fee %1$s.</string>
     <string name="upload_pbr_invert_normal_y">Invert Normal Y</string>
     <string name="upload_pbr_map_confirmed">Uploaded</string>
@@ -538,12 +605,19 @@
     <string name="upload_pbr_pack_banner">Local PBR Pack: %1$s</string>
     <string name="upload_pbr_pack_card_title">Synthesized PBR Material Pack (3 textures + glTF material)</string>
     <string name="upload_pbr_pack_partial_retry">Upload paused on %1$s (%2$s). Confirmed textures are preserved — retry to upload only remaining assets.</string>
-    <string name="upload_pbr_pack_quoted_notice">Quoted PBR pack (%1$d assets): %2$s total for %3$s</string>
-    <string name="upload_pbr_pack_uploaded_applied_notice">Uploaded PBR material pack %1$s and applied to %2$d face(s)</string>
+    <plurals name="upload_pbr_pack_quoted_notice">
+        <item quantity="one">Quoted PBR pack (%1$d asset): %2$s total for %3$s</item>
+        <item quantity="other">Quoted PBR pack (%1$d assets): %2$s total for %3$s</item>
+    </plurals>
+    <plurals name="upload_pbr_pack_uploaded_applied_notice">
+        <item quantity="one">Uploaded PBR material pack %1$s and applied to %2$d face</item>
+        <item quantity="other">Uploaded PBR material pack %1$s and applied to %2$d faces</item>
+    </plurals>
     <string name="upload_pbr_pack_uploaded_notice">Uploaded PBR material pack %1$s to %2$s</string>
     <string name="upload_pbr_roughness_bias">Roughness</string>
     <string name="upload_pbr_scan_button">Scan PBR Material</string>
     <string name="upload_pbr_seam_blend">Seam Blend</string>
+    <string name="upload_pbr_stage_material">Material</string>
     <string name="upload_pbr_synthesizing">Synthesizing PBR maps…</string>
     <string name="upload_pbr_use_material">Use PBR Material</string>
     <string name="upload_perm_copy">Copy</string>
