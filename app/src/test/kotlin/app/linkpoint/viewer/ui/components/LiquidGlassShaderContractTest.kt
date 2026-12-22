@@ -247,4 +247,81 @@ class LiquidGlassShaderContractTest {
 
         assertNull(cache.asymmetricPath(size = Size(400f, 200f), topRadiusPx = 22f, bottomRadiusPx = 22f))
     }
+
+    @Test
+    fun liquidGlassDrawCacheCachesCompositeEnvelopeBorderContrastUntilInputsChange() {
+        val cache = LiquidGlassDrawCache()
+        val outline = Color(0.5f, 0.5f, 0.5f, 1f)
+        val opaqueSurface = Color(0.12f, 0.14f, 0.18f, 1f)
+        val tintA = Color(0.12f, 0.14f, 0.18f, 0.82f)
+        val tintB = Color(0.20f, 0.24f, 0.30f, 0.82f)
+        val highlight = Color(0.95f, 0.97f, 1f, 1f)
+        var contrastCalls = 0
+
+        val compute: () -> Color = {
+            contrastCalls += 1
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = outline,
+                backgrounds = listOf(opaqueSurface, tintA.copy(alpha = 1f)) +
+                    ColorContrast.liquidGlassCompositeEnvelope(
+                        tint = tintA,
+                        highlight = highlight,
+                        isLight = false,
+                        refractionStrength = 1.0f,
+                    ),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+
+        val first = cache.resolvedLiquidGlassBorderColor(
+            explicitBorderColor = null,
+            outlineVariant = outline,
+            opaqueSurfaceColor = opaqueSurface,
+            tint = tintA,
+            highlight = highlight,
+            isLight = false,
+            refractionStrength = 1.0f,
+            computeContrast = compute,
+        )
+        val second = cache.resolvedLiquidGlassBorderColor(
+            explicitBorderColor = null,
+            outlineVariant = outline,
+            opaqueSurfaceColor = opaqueSurface,
+            tint = tintA,
+            highlight = highlight,
+            isLight = false,
+            refractionStrength = 1.0f,
+            computeContrast = compute,
+        )
+        assertEquals(first, second)
+        assertEquals("Composite envelope contrast must be cached across repeated draws", 1, contrastCalls)
+
+        // Changing tint invalidates cached contrast
+        val afterTintChange = cache.resolvedLiquidGlassBorderColor(
+            explicitBorderColor = null,
+            outlineVariant = outline,
+            opaqueSurfaceColor = opaqueSurface,
+            tint = tintB,
+            highlight = highlight,
+            isLight = false,
+            refractionStrength = 1.0f,
+            computeContrast = compute,
+        )
+        assertEquals(2, contrastCalls)
+        assertTrue(afterTintChange != Color.Unspecified)
+
+        // Changing refractionStrength invalidates cached contrast
+        val afterRefractionChange = cache.resolvedLiquidGlassBorderColor(
+            explicitBorderColor = null,
+            outlineVariant = outline,
+            opaqueSurfaceColor = opaqueSurface,
+            tint = tintB,
+            highlight = highlight,
+            isLight = false,
+            refractionStrength = 0.5f,
+            computeContrast = compute,
+        )
+        assertEquals(3, contrastCalls)
+        assertTrue(afterRefractionChange != Color.Unspecified)
+    }
 }

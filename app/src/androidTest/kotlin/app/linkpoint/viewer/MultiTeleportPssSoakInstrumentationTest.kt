@@ -343,7 +343,12 @@ class MultiTeleportPssSoakInstrumentationTest {
         val externalLoginUrl = InstrumentationRegistry.getArguments().getString("mockGridLoginUrl")
             ?.takeIf { it.isNotBlank() }
         val localGrid = if (externalLoginUrl == null) {
-            AndroidLoopbackMultiRegionGrid(regionCount = TELEPORT_COUNT + 2).start()
+            AndroidLoopbackMultiRegionGrid(
+                regionCount = TELEPORT_COUNT + 2,
+                textureSizePx = SOAK_TEXTURE_SIZE_PX,
+                primTexturesPerRegion = SOAK_PRIM_TEXTURES_PER_REGION,
+                meshesPerRegion = SOAK_MESHES_PER_REGION,
+            ).start()
         } else {
             null
         }
@@ -585,13 +590,15 @@ class MultiTeleportPssSoakInstrumentationTest {
 
                     if (localGrid != null) {
                         markStage("await-assets")
+                        val minTextureRequests = TELEPORT_COUNT * SOAK_PRIM_TEXTURES_PER_REGION
+                        val minMeshRequests = TELEPORT_COUNT * SOAK_MESHES_PER_REGION
                         val assetsRequested = awaitCondition(timeoutMs = 5_000L) {
-                            localGrid.textureRequests.size >= TELEPORT_COUNT &&
-                                localGrid.meshRequests.size >= TELEPORT_COUNT
+                            localGrid.textureRequests.size >= minTextureRequests &&
+                                localGrid.meshRequests.size >= minMeshRequests
                         }
                         android.util.Log.i(
                             "PssSoakSuite",
-                            "asset-wait requested=$assetsRequested texture=${localGrid.textureRequests.size} mesh=${localGrid.meshRequests.size}",
+                            "asset-wait requested=$assetsRequested texture=${localGrid.textureRequests.size}/$minTextureRequests mesh=${localGrid.meshRequests.size}/$minMeshRequests",
                         )
                         android.util.Log.i(
                             "PssSoakSuite",
@@ -600,12 +607,12 @@ class MultiTeleportPssSoakInstrumentationTest {
                         android.util.Log.i("PssSoakSuite", "mesh-request-ids=${localGrid.meshRequests}")
                         android.util.Log.i("PssSoakSuite", "texture-request-ids=${localGrid.textureRequests}")
                         assertTrue(
-                            "Expected >= $TELEPORT_COUNT texture requests across teleports, got ${localGrid.textureRequests.size}",
-                            localGrid.textureRequests.size >= TELEPORT_COUNT,
+                            "Expected >= $minTextureRequests texture requests across teleports, got ${localGrid.textureRequests.size}",
+                            localGrid.textureRequests.size >= minTextureRequests,
                         )
                         assertTrue(
-                            "Expected >= $TELEPORT_COUNT mesh requests across teleports, got ${localGrid.meshRequests.size}",
-                            localGrid.meshRequests.size >= TELEPORT_COUNT,
+                            "Expected >= $minMeshRequests mesh requests across teleports, got ${localGrid.meshRequests.size}",
+                            localGrid.meshRequests.size >= minMeshRequests,
                         )
                     }
 
@@ -672,6 +679,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         postTrimSample = postBackground,
                         requireCacheResidencyDrop = true,
                         requireNativeOrGraphicsPssDrop = true,
+                        minCacheDropFraction = MemorySoakEvaluator.DEFAULT_BACKGROUND_MIN_CACHE_DROP_FRACTION,
                     )
                     trimEvaluations += backgroundTrimEval
 
@@ -694,6 +702,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         postTrimSample = postLowMemory,
                         requireCacheResidencyDrop = true,
                         requireNativeOrGraphicsPssDrop = true,
+                        minCacheDropFraction = MemorySoakEvaluator.DEFAULT_LOW_MEMORY_MIN_CACHE_DROP_FRACTION,
                     )
                     trimEvaluations += finalTrimEval
 
@@ -863,20 +872,26 @@ class MultiTeleportPssSoakInstrumentationTest {
         snapshotResidency: () -> RendererMemoryResidency,
         localGrid: AndroidLoopbackMultiRegionGrid? = null,
         expectedRegion: AndroidLoopbackMultiRegionGrid.SoakRegion? = null,
-        timeoutMs: Long = 20_000L,
+        timeoutMs: Long = 30_000L,
         frameDiagnostics: () -> String = { "" },
     ) {
-        val minSceneSize = if (localGrid != null && expectedRegion != null) 8 else 6
-        val expectedMeshId = expectedRegion?.meshAssetId?.toString()
+        val minSceneSize = if (localGrid != null && expectedRegion != null) {
+            expectedRegion.expectedObjectCount
+        } else {
+            6
+        }
+        val expectedMeshIds = expectedRegion?.meshAssetIds?.map { it.toString() }
         val expectedTexIds = expectedRegion?.primTextureIds?.map { it.toString() }
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             val currentRegion = host.session.region.value
             val sceneSize = host.session.scene.snapshot().size
             val residency = snapshotResidency()
-            val assetsReady = if (localGrid != null && expectedMeshId != null && expectedTexIds != null) {
-                expectedMeshId in localGrid.meshRequests &&
-                    expectedTexIds.any { it in localGrid.textureRequests }
+            val assetsReady = if (localGrid != null && expectedMeshIds != null && expectedTexIds != null) {
+                val requestedMeshes = localGrid.meshRequests.toHashSet()
+                val requestedTextures = localGrid.textureRequests.toHashSet()
+                expectedMeshIds.all { it in requestedMeshes } &&
+                    expectedTexIds.all { it in requestedTextures }
             } else {
                 true
             }
@@ -896,9 +911,15 @@ class MultiTeleportPssSoakInstrumentationTest {
         val sceneSize = host.session.scene.snapshot().size
         val residency = runCatching { snapshotResidency() }.getOrNull()
         val capsSettled = host.session.capabilitiesSettled.value
-        val meshRequested = expectedMeshId != null && localGrid != null && expectedMeshId in localGrid.meshRequests
+        val meshRequestedCount = if (expectedMeshIds != null && localGrid != null) {
+            val requestedMeshes = localGrid.meshRequests.toHashSet()
+            expectedMeshIds.count { it in requestedMeshes }
+        } else {
+            -1
+        }
         val texRequestedCount = if (expectedTexIds != null && localGrid != null) {
-            expectedTexIds.count { it in localGrid.textureRequests }
+            val requestedTextures = localGrid.textureRequests.toHashSet()
+            expectedTexIds.count { it in requestedTextures }
         } else {
             -1
         }
@@ -907,8 +928,8 @@ class MultiTeleportPssSoakInstrumentationTest {
             "PssSoakSuite",
             "settle-timeout expected=$expectedRegionName actual=$actual " +
                 "sceneSize=$sceneSize/$minSceneSize residency=$residency " +
-                "capsSettled=$capsSettled meshRequested=$meshRequested " +
-                "regionTexRequested=$texRequestedCount " +
+                "capsSettled=$capsSettled regionMeshRequested=$meshRequestedCount/${expectedMeshIds?.size ?: -1} " +
+                "regionTexRequested=$texRequestedCount/${expectedTexIds?.size ?: -1} " +
                 "totalTex=${localGrid?.textureRequests?.size ?: -1} " +
                 "totalMesh=${localGrid?.meshRequests?.size ?: -1} " +
                 frameInfo,
@@ -916,8 +937,8 @@ class MultiTeleportPssSoakInstrumentationTest {
         fail(
             "Timed out waiting to settle in $expectedRegionName " +
                 "(actual=$actual, sceneSize=$sceneSize/$minSceneSize, residency=$residency, " +
-                "capsSettled=$capsSettled, meshRequested=$meshRequested, " +
-                "regionTexRequested=$texRequestedCount, " +
+                "capsSettled=$capsSettled, regionMeshRequested=$meshRequestedCount/${expectedMeshIds?.size ?: -1}, " +
+                "regionTexRequested=$texRequestedCount/${expectedTexIds?.size ?: -1}, " +
                 "totalTex=${localGrid?.textureRequests?.size ?: -1}, " +
                 "totalMesh=${localGrid?.meshRequests?.size ?: -1}, $frameInfo)",
         )
@@ -1016,6 +1037,9 @@ class MultiTeleportPssSoakInstrumentationTest {
         private const val LOG_TAG = "PssSoakSuite"
         private const val TELEPORT_COUNT = 10
         private const val WARMUP_CYCLES = 2
+        private const val SOAK_TEXTURE_SIZE_PX = AndroidLoopbackMultiRegionGrid.DEFAULT_TEXTURE_SIZE_PX
+        private const val SOAK_PRIM_TEXTURES_PER_REGION = AndroidLoopbackMultiRegionGrid.DEFAULT_PRIM_TEXTURES_PER_REGION
+        private const val SOAK_MESHES_PER_REGION = AndroidLoopbackMultiRegionGrid.DEFAULT_MESHES_PER_REGION
         private const val SCENARIO_CLOSE_TIMEOUT_MS = 15_000L
     }
 }
