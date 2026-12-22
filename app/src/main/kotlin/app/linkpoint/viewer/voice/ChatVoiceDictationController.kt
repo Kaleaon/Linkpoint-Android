@@ -522,12 +522,26 @@ class ChatVoiceDictationController(
         }
     }
 
+    private fun isAudioModePermittedForDictation(
+        audioMode: Int,
+        voiceSessionActive: Boolean,
+    ): Boolean = when (audioMode) {
+        AudioManager.MODE_NORMAL -> true
+
+        AudioManager.MODE_IN_COMMUNICATION ->
+            voiceSessionActive && audioFocusCoordinator?.isVoiceFocusActiveAndUnheld == true
+
+        else -> false
+    }
+
     /** Begins listening for speech, gating on OS call mode and dictation audio focus. */
     fun startListening(languageTag: String? = null) {
         if (_state.value is DictationState.Listening) return
         stopRequested = false
 
-        if (systemAudioPolicyGate?.isAudioModeNormal() == false) {
+        val voiceSessionActive = voiceMicCoordinator?.isVoiceSessionActive() == true
+        val policyGate = systemAudioPolicyGate
+        if (policyGate != null && !isAudioModePermittedForDictation(policyGate.audioMode(), voiceSessionActive)) {
             _state.value = DictationState.Error(
                 errorCode = SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
                 message = UiText.DynamicString(CALL_ACTIVE_ERROR_MESSAGE),
@@ -543,7 +557,10 @@ class ChatVoiceDictationController(
             abandonDictationFocus()
             val owner = Any()
             activeFocusOwner.set(owner)
-            val result = focusCoordinator.requestDictationFocus(owner) { change ->
+            val result = focusCoordinator.requestDictationFocus(
+                owner = owner,
+                allowDuringActiveVoice = voiceSessionActive,
+            ) { change ->
                 onDictationFocusChange(owner, change)
             }
             if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED || activeFocusOwner.get() !== owner) {

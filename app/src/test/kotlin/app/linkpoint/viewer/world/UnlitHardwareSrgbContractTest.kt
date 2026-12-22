@@ -303,6 +303,8 @@ class UnlitHardwareSrgbContractTest {
             "prim_mask.mat",
             "particle.mat",
             "particle_add.mat",
+            "particle_multiply.mat",
+            "particle_screen.mat",
         )
         for (name in standardUnlitMats) {
             val src = mat(name)

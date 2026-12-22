@@ -16,16 +16,21 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.Received
+import app.linkpoint.core.net.TerrainRawXferException
+import app.linkpoint.core.net.TerrainRawXferFailure
 import app.linkpoint.core.net.TerrainRawXferManager
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.TextureTransform
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,6 +39,7 @@ import org.junit.Test
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 
 class RegionTerrainAdminTest {
 
@@ -61,7 +67,8 @@ class RegionTerrainAdminTest {
     @Test
     fun estateTerrainCommandsAndModifyRegionSerializeCorrectly(): Unit = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val eqQueue = ScriptedEventQueue()
         val postedCapBodies = CopyOnWriteArrayList<Pair<String, String>>()
         val fakeHttp = object : Http {
@@ -258,17 +265,23 @@ class RegionTerrainAdminTest {
             Locale.setDefault(originalLocale)
             eqQueue.close()
             scope.cancel()
+            dispatcher.close()
             sim.close()
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun terrainRawXferManagerDownloadsAndUploadsAndValidatesSize() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    fun terrainRawXferManagerDownloadsAndUploadsAndValidatesSize() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
         val sentPackets = CopyOnWriteArrayList<Outgoing>()
+        val packetSent = TestSignal()
         val manager = TerrainRawXferManager(
             scope = scope,
-            sendPacket = { sentPackets += it },
+            sendPacket = {
+                sentPackets += it
+                packetSent.signal()
+            },
             transferTimeoutMs = 5_000L,
             xferRetryIntervalMs = 200L,
             xferMaxRetries = 2,
@@ -288,20 +301,28 @@ class RegionTerrainAdminTest {
                 )
             }
             assertTrue(badUpload.isFailure)
+            val invalidSizeErr = badUpload.exceptionOrNull() as? TerrainRawXferException
+            assertEquals(
+                TerrainRawXferFailure.InvalidFileSize(
+                    actualBytes = 100,
+                    expectedBytes = TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES,
+                ),
+                invalidSizeErr?.failure,
+            )
             assertFalse(uploadRequestSent)
 
             // 2. Download RAW terrain via InitiateDownload + SendXferPacket
             val expectedDownloadBytes = ByteArray(2500) { (it % 251).toByte() }
             val downloadProgress = CopyOnWriteArrayList<Float>()
-            var requestedDownloadName: String? = null
+            val requestedDownloadNameDeferred = CompletableDeferred<String>()
             val dlJob = async {
                 manager.downloadRawTerrain(
                     filename = "My Region!.raw",
-                    sendEstateDownloadRequest = { requestedDownloadName = it },
+                    sendEstateDownloadRequest = { val _ = requestedDownloadNameDeferred.complete(it) },
                     onProgress = { downloadProgress += it },
                 )
             }
-            while (requestedDownloadName == null) delay(5)
+            val requestedDownloadName = requestedDownloadNameDeferred.await()
             assertEquals("My_Region_.raw", requestedDownloadName)
 
             assertTrue(
@@ -314,8 +335,9 @@ class RegionTerrainAdminTest {
                 ),
             )
             // Wait for RequestXfer packet
-            while (sentPackets.none { it.id == Msg.RequestXfer }) delay(5)
-            val reqPkt = sentPackets.first { it.id == Msg.RequestXfer }
+            val reqPkt = packetSent.awaitValue(what = "RequestXfer packet") {
+                sentPackets.firstOrNull { it.id == Msg.RequestXfer }
+            }
             val parsedReq = Messages.parse(Msg.RequestXfer, reqPkt.body) as Incoming.RequestXfer
             assertEquals("/tmp/sim_out.raw", parsedReq.filename)
             assertEquals(Messages.XFER_FILE_PATH_NONE, parsedReq.filePath)
@@ -343,15 +365,15 @@ class RegionTerrainAdminTest {
             // 3. Upload valid 851,968-byte RAW terrain via RequestXfer + SendXferPacket/ConfirmXferPacket
             sentPackets.clear()
             val uploadPayload = ByteArray(TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES) { (it * 7 % 256).toByte() }
-            var requestedUploadName: String? = null
+            val requestedUploadNameDeferred = CompletableDeferred<String>()
             val ulJob = async {
                 manager.uploadRawTerrain(
                     filename = "upload_region.raw",
                     payload = uploadPayload,
-                    sendEstateUploadRequest = { requestedUploadName = it },
+                    sendEstateUploadRequest = { val _ = requestedUploadNameDeferred.complete(it) },
                 )
             }
-            while (requestedUploadName == null) delay(5)
+            val requestedUploadName = requestedUploadNameDeferred.await()
             assertEquals("upload_region.raw", requestedUploadName)
 
             val uploadXferId = 987654321L
@@ -370,8 +392,13 @@ class RegionTerrainAdminTest {
             )
 
             // Confirm every SendXferPacket as it arrives
+            val expectedPackets = (uploadPayload.size + TerrainRawXferManager.BIG_XFER_CHUNK_BYTES - 1) /
+                TerrainRawXferManager.BIG_XFER_CHUNK_BYTES
             var confirmedCount = 0
-            while (!ulJob.isCompleted) {
+            while (confirmedCount < expectedPackets) {
+                packetSent.awaitCondition(what = "SendXferPacket #${confirmedCount + 1}") {
+                    sentPackets.size > confirmedCount || ulJob.isCompleted
+                }
                 while (confirmedCount < sentPackets.size) {
                     val out = sentPackets[confirmedCount]
                     confirmedCount++
@@ -381,15 +408,123 @@ class RegionTerrainAdminTest {
                         assertTrue(manager.onConfirmXferPacket(Incoming.ConfirmXferPacket(uploadXferId, parsed.packetNum.toLong())))
                     }
                 }
-                delay(1)
             }
             ulJob.await()
-            val expectedPackets = (uploadPayload.size + TerrainRawXferManager.BIG_XFER_CHUNK_BYTES - 1) /
-                TerrainRawXferManager.BIG_XFER_CHUNK_BYTES
             assertEquals(expectedPackets, sentPackets.count { it.id == Msg.SendXferPacket })
         } finally {
             manager.cancelAll()
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun terrainRawXferManagerEmitsTypedFailuresForAbortTruncatedOversizedAndDisconnect() = runTest {
+        var nextRequestXfer: CompletableDeferred<Incoming.RequestXfer>? = null
+        val manager = TerrainRawXferManager(
+            scope = backgroundScope,
+            sendPacket = { out ->
+                if (out.id == Msg.RequestXfer) {
+                    val parsed = Messages.parse(Msg.RequestXfer, out.body) as Incoming.RequestXfer
+                    val _ = nextRequestXfer?.complete(parsed)
+                }
+            },
+            transferTimeoutMs = 5_000L,
+            xferRetryIntervalMs = 50L,
+            xferMaxRetries = 1,
+        )
+        try {
+            // 1. Truncated packet 0
+            val truncName = CompletableDeferred<String>()
+            nextRequestXfer = CompletableDeferred()
+            val truncJob = async {
+                runCatching {
+                    manager.downloadRawTerrain("trunc.raw", sendEstateDownloadRequest = { val _ = truncName.complete(it) })
+                }
+            }
+            assertTrue(manager.onInitiateDownload(Incoming.InitiateDownload(UUID.randomUUID(), "/tmp/trunc.raw", truncName.await())))
+            val truncReq = nextRequestXfer.await()
+            assertTrue(manager.onSendXferPacket(Incoming.SendXferPacket(truncReq.xferId, 0L, byteArrayOf(1, 2))))
+            val truncErr = truncJob.await().exceptionOrNull() as? TerrainRawXferException
+            assertEquals(TerrainRawXferFailure.TruncatedHeaderPacket, truncErr?.failure)
+
+            // 2. Oversized declared download
+            val overName = CompletableDeferred<String>()
+            nextRequestXfer = CompletableDeferred()
+            val overJob = async {
+                runCatching {
+                    manager.downloadRawTerrain("over.raw", sendEstateDownloadRequest = { val _ = overName.complete(it) })
+                }
+            }
+            assertTrue(manager.onInitiateDownload(Incoming.InitiateDownload(UUID.randomUUID(), "/tmp/over.raw", overName.await())))
+            val overReq = nextRequestXfer.await()
+            val tooBig = TerrainRawXferManager.MAX_RAW_DOWNLOAD_BYTES + 1
+            assertTrue(manager.onSendXferPacket(Incoming.SendXferPacket(overReq.xferId, 0L, WireWriter().s32(tooBig).toByteArray())))
+            val overErr = overJob.await().exceptionOrNull() as? TerrainRawXferException
+            assertEquals(
+                TerrainRawXferFailure.DownloadSizeExceeded(
+                    declaredBytes = tooBig,
+                    maxBytes = TerrainRawXferManager.MAX_RAW_DOWNLOAD_BYTES,
+                ),
+                overErr?.failure,
+            )
+
+            // 3. Simulator abort on download
+            val abortDlName = CompletableDeferred<String>()
+            nextRequestXfer = CompletableDeferred()
+            val abortDlJob = async {
+                runCatching {
+                    manager.downloadRawTerrain("abort.raw", sendEstateDownloadRequest = { val _ = abortDlName.complete(it) })
+                }
+            }
+            assertTrue(manager.onInitiateDownload(Incoming.InitiateDownload(UUID.randomUUID(), "/tmp/abort.raw", abortDlName.await())))
+            val abortDlReq = nextRequestXfer.await()
+            assertTrue(manager.onAbortXfer(Incoming.AbortXfer(abortDlReq.xferId, -42)))
+            val abortDlErr = abortDlJob.await().exceptionOrNull() as? TerrainRawXferException
+            assertEquals(TerrainRawXferFailure.SimulatorAbortedDownload(abortCode = -42), abortDlErr?.failure)
+
+            // 4. Simulator abort on upload
+            val abortUlName = CompletableDeferred<String>()
+            val abortUlJob = async {
+                runCatching {
+                    manager.uploadRawTerrain(
+                        filename = "abort_ul.raw",
+                        payload = ByteArray(TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES),
+                        sendEstateUploadRequest = { val _ = abortUlName.complete(it) },
+                    )
+                }
+            }
+            assertEquals("abort_ul.raw", abortUlName.await())
+            val abortUlXferId = 555_001L
+            assertTrue(
+                manager.onRequestXfer(
+                    Incoming.RequestXfer(
+                        xferId = abortUlXferId,
+                        filename = "abort_ul.raw",
+                        filePath = Messages.XFER_FILE_PATH_NONE,
+                        deleteOnCompletion = true,
+                        useBigPackets = false,
+                        vFileId = Messages.NULL_UUID,
+                        vFileType = -1,
+                    ),
+                ),
+            )
+            assertTrue(manager.onAbortXfer(Incoming.AbortXfer(abortUlXferId, -7)))
+            val abortUlErr = abortUlJob.await().exceptionOrNull() as? TerrainRawXferException
+            assertEquals(TerrainRawXferFailure.SimulatorAbortedUpload(abortCode = -7), abortUlErr?.failure)
+
+            // 5. Session disconnect via cancelAll
+            val discName = CompletableDeferred<String>()
+            val discJob = async {
+                runCatching {
+                    manager.downloadRawTerrain("disc.raw", sendEstateDownloadRequest = { val _ = discName.complete(it) })
+                }
+            }
+            val _ = discName.await()
+            manager.cancelAll()
+            val discErr = discJob.await().exceptionOrNull() as? TerrainRawXferException
+            assertEquals(TerrainRawXferFailure.SessionDisconnected, discErr?.failure)
+        } finally {
+            manager.cancelAll()
         }
     }
 }

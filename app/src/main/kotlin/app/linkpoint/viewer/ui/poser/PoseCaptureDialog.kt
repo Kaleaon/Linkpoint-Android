@@ -17,6 +17,7 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -32,15 +34,20 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,6 +56,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -61,23 +69,32 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.FaceCaptureFrame
+import app.linkpoint.core.scene.FaceRetargetOptions
+import app.linkpoint.core.scene.MocapFrameRecorder
+import app.linkpoint.core.scene.MocapProcessOptions
+import app.linkpoint.core.scene.MocapProcessResult
+import app.linkpoint.core.scene.PoseRetargetOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.CameraPermissionReason
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.rememberCameraPermissionRequester
 import app.linkpoint.viewer.ui.safeLaunch
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
@@ -126,6 +143,12 @@ enum class PoseCaptureMode {
     FACE,
 }
 
+/** Single-frame snapshot vs continuous mocap clip recording mode inside [PoseCaptureDialog]. */
+enum class PoseCaptureActionMode {
+    SNAPSHOT,
+    RECORD,
+}
+
 /**
  * Coarse detection state used to throttle live camera TalkBack announcements in
  * [PoseCaptureDialog] so consecutive frames with unchanged detection presence do not
@@ -158,7 +181,10 @@ fun PoseCaptureDialog(
     onLandmarksCaptured: (landmarks: Map<BodyLandmarkType, BodyLandmark3D>, mirrorCamera: Boolean) -> Unit,
     onDismiss: () -> Unit,
     onFaceCaptured: ((frame: FaceCaptureFrame, mirrorCamera: Boolean) -> Unit)? = null,
+    onMocapClipCaptured: ((MocapProcessResult) -> Unit)? = null,
+    basePoseForRecording: AvatarPoseState = AvatarPoseState.INACTIVE,
     initialMode: PoseCaptureMode = PoseCaptureMode.BODY,
+    initialActionMode: PoseCaptureActionMode = PoseCaptureActionMode.SNAPSHOT,
     hasCameraHardwareOverride: Boolean? = null,
     cameraPermissionGrantedOverride: Boolean? = null,
     hasRequestedCameraPermission: (() -> Boolean)? = null,
@@ -173,6 +199,8 @@ fun PoseCaptureDialog(
             onDetectionError: (Throwable) -> Unit,
         ) -> Unit
     )? = null,
+    onLiveFaceCallbackReady: (((FaceCaptureFrame?) -> Unit) -> Unit)? = null,
+    recordingClockMs: () -> Long = { SystemClock.elapsedRealtime() },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -183,12 +211,18 @@ fun PoseCaptureDialog(
     }
 
     val captureModeState = rememberSaveable(initialMode) { mutableStateOf(initialMode) }
+    val actionModeState = rememberSaveable(initialActionMode) { mutableStateOf(initialActionMode) }
     val useFrontCameraState = rememberSaveable(initialMode) { mutableStateOf(initialMode == PoseCaptureMode.FACE) }
     val liveCameraActive = rememberSaveable { mutableStateOf(false) }
     val processingPhoto = remember { mutableStateOf(false) }
     val statusMessage = rememberSaveable { mutableStateOf<String?>(null) }
     val latestLiveLandmarks = remember { mutableStateOf<Map<BodyLandmarkType, BodyLandmark3D>>(emptyMap()) }
     val latestLiveFace = remember(liveFaceFrameOverride) { mutableStateOf(liveFaceFrameOverride) }
+    val seamlessLoopState = rememberSaveable { mutableStateOf(true) }
+    val isRecordingState = remember { mutableStateOf(false) }
+    val recordedFrameCountState = remember { mutableIntStateOf(0) }
+    val recordedElapsedSecState = remember { mutableFloatStateOf(0f) }
+    val mocapRecorder = remember { MocapFrameRecorder() }
 
     val cameraDeniedText = stringResource(R.string.world_poser_capture_camera_denied)
     val cameraUnavailableText = stringResource(R.string.world_poser_capture_camera_unavailable)
@@ -196,6 +230,48 @@ fun PoseCaptureDialog(
     val noPoseText = stringResource(R.string.world_poser_capture_no_pose)
     val noFaceText = stringResource(R.string.world_poser_capture_no_face)
     val photoPickerUnavailableText = stringResource(R.string.picker_photo_unavailable)
+    val recordTooShortText = stringResource(R.string.world_poser_capture_record_too_short)
+    val recordLimitReachedText = stringResource(R.string.world_poser_capture_record_limit_reached)
+
+    val currentOnMocapClipCaptured by rememberUpdatedState(onMocapClipCaptured)
+    val currentClockMs by rememberUpdatedState(recordingClockMs)
+
+    val finishRecording: (Boolean) -> Unit = remember(mocapRecorder, recordTooShortText, recordLimitReachedText) {
+        { hitLimit ->
+            isRecordingState.value = false
+            val result = mocapRecorder.stopAndProcess(
+                options = MocapProcessOptions(
+                    seamlessLoopBlend = seamlessLoopState.value,
+                ),
+            )
+            recordedFrameCountState.intValue = 0
+            recordedElapsedSecState.floatValue = 0f
+            if (result.keyframes.size < 2 || result.animatedBoneCount == 0) {
+                statusMessage.value = if (hitLimit) recordLimitReachedText else recordTooShortText
+            } else {
+                statusMessage.value = null
+                currentOnMocapClipCaptured?.invoke(result)
+            }
+        }
+    }
+
+    LaunchedEffect(isRecordingState.value) {
+        while (isRecordingState.value) {
+            val elapsed = mocapRecorder.elapsedSec(currentClockMs())
+            recordedElapsedSecState.floatValue = elapsed
+            if (elapsed >= app.linkpoint.core.scene.BvhToAnimEncoder.SL_MAX_ANIMATION_DURATION_SEC) {
+                finishRecording(true)
+                break
+            }
+            delay(100L)
+        }
+    }
+
+    DisposableEffect(mocapRecorder) {
+        onDispose {
+            mocapRecorder.cancel()
+        }
+    }
 
     val detectionErrorReporter = remember(detectionFailedText, mainExecutor) {
         ThrottledDetectionErrorReporter(
@@ -208,25 +284,51 @@ fun PoseCaptureDialog(
         )
     }
 
-    val handleLiveLandmarks: (Map<BodyLandmarkType, BodyLandmark3D>) -> Unit = remember(mainExecutor, detectionErrorReporter) {
+    val handleLiveLandmarks: (Map<BodyLandmarkType, BodyLandmark3D>) -> Unit = remember(mainExecutor, detectionErrorReporter, mocapRecorder) {
         { landmarks ->
             mainExecutor.execute {
                 latestLiveLandmarks.value = landmarks
                 if (landmarks.isNotEmpty()) {
                     detectionErrorReporter.reset()
                     statusMessage.value = null
+                    if (isRecordingState.value && captureModeState.value == PoseCaptureMode.BODY) {
+                        val nowMs = currentClockMs()
+                        val keepGoing = mocapRecorder.recordBodyFrame(
+                            landmarks = landmarks,
+                            timestampMs = nowMs,
+                            options = PoseRetargetOptions(mirrorCamera = useFrontCameraState.value),
+                        )
+                        recordedFrameCountState.intValue = mocapRecorder.frameCount
+                        recordedElapsedSecState.floatValue = mocapRecorder.elapsedSec(nowMs)
+                        if (!keepGoing) {
+                            finishRecording(true)
+                        }
+                    }
                 }
             }
         }
     }
 
-    val handleLiveFace: (FaceCaptureFrame?) -> Unit = remember(mainExecutor, detectionErrorReporter) {
+    val handleLiveFace: (FaceCaptureFrame?) -> Unit = remember(mainExecutor, detectionErrorReporter, mocapRecorder) {
         { frame ->
             mainExecutor.execute {
                 latestLiveFace.value = frame
                 if (frame != null && frame.blendshapes.isNotEmpty()) {
                     detectionErrorReporter.reset()
                     statusMessage.value = null
+                    if (isRecordingState.value && captureModeState.value == PoseCaptureMode.FACE) {
+                        val nowMs = currentClockMs()
+                        val keepGoing = mocapRecorder.recordFaceFrame(
+                            frame = frame,
+                            timestampMs = nowMs,
+                            options = FaceRetargetOptions(mirrorCamera = useFrontCameraState.value),
+                        )
+                        recordedFrameCountState.intValue = mocapRecorder.frameCount
+                        recordedElapsedSecState.floatValue = mocapRecorder.elapsedSec(nowMs)
+                        if (!keepGoing) {
+                            finishRecording(true)
+                        }
+                    }
                 }
             }
         }
@@ -239,6 +341,11 @@ fun PoseCaptureDialog(
     if (onLiveCaptureCallbacksReady != null) {
         SideEffect {
             onLiveCaptureCallbacksReady(handleLiveLandmarks, handleDetectionError)
+        }
+    }
+    if (onLiveFaceCallbackReady != null) {
+        SideEffect {
+            onLiveFaceCallbackReady(handleLiveFace)
         }
     }
 
@@ -306,13 +413,16 @@ fun PoseCaptureDialog(
     }
 
     val captureMode = captureModeState.value
+    val actionMode = actionModeState.value
     val useFrontCamera = useFrontCameraState.value
     val mirrorCamera = useFrontCamera
     val isLive = liveCameraActive.value
     val isProcessing = processingPhoto.value
+    val isRecording = isRecordingState.value
     val currentStatus = statusMessage.value
     val liveLandmarks = latestLiveLandmarks.value
     val liveFace = latestLiveFace.value
+    val canRecordClip = onMocapClipCaptured != null
     val canCaptureLiveFrame = when (captureMode) {
         PoseCaptureMode.BODY -> liveLandmarks.isNotEmpty()
         PoseCaptureMode.FACE -> liveFace != null && liveFace.blendshapes.isNotEmpty() && onFaceCaptured != null
@@ -320,41 +430,105 @@ fun PoseCaptureDialog(
 
     ThemedDialog(
         title = stringResource(R.string.world_poser_capture_dialog_title),
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            mocapRecorder.cancel()
+            isRecordingState.value = false
+            onDismiss()
+        },
         confirmButton = {
             if (isLive) {
-                ThemedButton(
-                    onClick = {
-                        when (captureMode) {
-                            PoseCaptureMode.BODY -> {
-                                if (liveLandmarks.isEmpty()) {
-                                    statusMessage.value = noPoseText
-                                } else {
-                                    onLandmarksCaptured(liveLandmarks, mirrorCamera)
+                if (actionMode == PoseCaptureActionMode.RECORD && canRecordClip) {
+                    ThemedButton(
+                        onClick = {
+                            if (isRecording) {
+                                finishRecording(false)
+                            } else {
+                                statusMessage.value = null
+                                val nowMs = currentClockMs()
+                                mocapRecorder.start(
+                                    basePose = basePoseForRecording,
+                                    startTimestampMs = nowMs,
+                                )
+                                isRecordingState.value = true
+                                recordedFrameCountState.intValue = 0
+                                recordedElapsedSecState.floatValue = 0f
+                                // Seed first frame immediately if live tracking is already locked.
+                                if (captureMode == PoseCaptureMode.BODY && liveLandmarks.isNotEmpty()) {
+                                    val _ = mocapRecorder.recordBodyFrame(
+                                        landmarks = liveLandmarks,
+                                        timestampMs = nowMs,
+                                        options = PoseRetargetOptions(mirrorCamera = mirrorCamera),
+                                    )
+                                    recordedFrameCountState.intValue = mocapRecorder.frameCount
+                                } else if (captureMode == PoseCaptureMode.FACE && liveFace != null && liveFace.blendshapes.isNotEmpty()) {
+                                    val _ = mocapRecorder.recordFaceFrame(
+                                        frame = liveFace,
+                                        timestampMs = nowMs,
+                                        options = FaceRetargetOptions(mirrorCamera = mirrorCamera),
+                                    )
+                                    recordedFrameCountState.intValue = mocapRecorder.frameCount
                                 }
                             }
+                        },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag(if (isRecording) "poser_capture_record_stop_button" else "poser_capture_record_start_button"),
+                    ) {
+                        Icon(
+                            imageVector = if (isRecording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            stringResource(
+                                if (isRecording) {
+                                    R.string.world_poser_capture_record_stop
+                                } else {
+                                    R.string.world_poser_capture_record_start
+                                },
+                            ),
+                        )
+                    }
+                } else {
+                    ThemedButton(
+                        onClick = {
+                            when (captureMode) {
+                                PoseCaptureMode.BODY -> {
+                                    if (liveLandmarks.isEmpty()) {
+                                        statusMessage.value = noPoseText
+                                    } else {
+                                        onLandmarksCaptured(liveLandmarks, mirrorCamera)
+                                    }
+                                }
 
-                            PoseCaptureMode.FACE -> {
-                                if (liveFace == null || liveFace.blendshapes.isEmpty() || onFaceCaptured == null) {
-                                    statusMessage.value = noFaceText
-                                } else {
-                                    onFaceCaptured(liveFace, mirrorCamera)
+                                PoseCaptureMode.FACE -> {
+                                    if (liveFace == null || liveFace.blendshapes.isEmpty() || onFaceCaptured == null) {
+                                        statusMessage.value = noFaceText
+                                    } else {
+                                        onFaceCaptured(liveFace, mirrorCamera)
+                                    }
                                 }
                             }
-                        }
-                    },
-                    enabled = canCaptureLiveFrame,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("poser_capture_frame_button"),
-                ) {
-                    Text(stringResource(R.string.world_poser_capture_frame_action))
+                        },
+                        enabled = canCaptureLiveFrame,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("poser_capture_frame_button"),
+                    ) {
+                        Text(stringResource(R.string.world_poser_capture_frame_action))
+                    }
                 }
             }
         },
         dismissButton = {
             ThemedButton(
-                onClick = onDismiss,
+                onClick = {
+                    mocapRecorder.cancel()
+                    isRecordingState.value = false
+                    onDismiss()
+                },
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -382,6 +556,10 @@ fun PoseCaptureDialog(
                 showFaceMode = onFaceCaptured != null,
                 useFrontCamera = useFrontCamera,
                 onSelectMode = { nextMode ->
+                    if (isRecording) {
+                        mocapRecorder.cancel()
+                        isRecordingState.value = false
+                    }
                     captureModeState.value = nextMode
                     useFrontCameraState.value = (nextMode == PoseCaptureMode.FACE)
                     statusMessage.value = null
@@ -389,31 +567,114 @@ fun PoseCaptureDialog(
                     latestLiveFace.value = liveFaceFrameOverride
                 },
                 onToggleCamera = {
-                    useFrontCameraState.value = !useFrontCameraState.value
+                    if (!isRecording) {
+                        useFrontCameraState.value = !useFrontCameraState.value
+                    }
                 },
             )
 
+            if (canRecordClip) {
+                ThemedFlowActionRow(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalSpacing = density.listSpacing,
+                    verticalSpacing = 6.dp,
+                ) {
+                    ThemedChip(
+                        selected = actionMode == PoseCaptureActionMode.SNAPSHOT,
+                        onClick = {
+                            if (isRecording) {
+                                mocapRecorder.cancel()
+                                isRecordingState.value = false
+                            }
+                            actionModeState.value = PoseCaptureActionMode.SNAPSHOT
+                        },
+                        label = { Text(stringResource(R.string.world_poser_capture_action_snapshot)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("poser_capture_action_snapshot"),
+                    )
+                    ThemedChip(
+                        selected = actionMode == PoseCaptureActionMode.RECORD,
+                        onClick = { actionModeState.value = PoseCaptureActionMode.RECORD },
+                        label = { Text(stringResource(R.string.world_poser_capture_action_record)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("poser_capture_action_record"),
+                    )
+                }
+            }
+
             if (isLive) {
-                if (liveCameraPreviewOverride != null) {
-                    liveCameraPreviewOverride(captureMode, useFrontCamera)
-                } else {
-                    key(captureMode, useFrontCamera) {
-                        LiveCameraCapturePreview(
-                            captureMode = captureMode,
-                            useFrontCamera = useFrontCamera,
-                            onLandmarksDetected = handleLiveLandmarks,
-                            onFaceDetected = handleLiveFace,
-                            onDetectionError = handleDetectionError,
-                            onCameraError = { err ->
-                                liveCameraActive.value = false
-                                statusMessage.value = err.message?.takeIf { it.isNotBlank() } ?: cameraUnavailableText
-                            },
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    if (liveCameraPreviewOverride != null) {
+                        liveCameraPreviewOverride(captureMode, useFrontCamera)
+                    } else {
+                        key(captureMode, useFrontCamera) {
+                            LiveCameraCapturePreview(
+                                captureMode = captureMode,
+                                useFrontCamera = useFrontCamera,
+                                onLandmarksDetected = handleLiveLandmarks,
+                                onFaceDetected = handleLiveFace,
+                                onDetectionError = handleDetectionError,
+                                onCameraError = { err ->
+                                    liveCameraActive.value = false
+                                    mocapRecorder.cancel()
+                                    isRecordingState.value = false
+                                    statusMessage.value = err.message?.takeIf { it.isNotBlank() } ?: cameraUnavailableText
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(260.dp)
+                                    .testTag("poser_capture_camera_preview"),
+                            )
+                        }
+                    }
+                    if (captureMode == PoseCaptureMode.BODY && liveLandmarks.isNotEmpty()) {
+                        LiveSkeletonOverlay(
+                            landmarks = liveLandmarks,
+                            mirrorX = mirrorCamera,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(260.dp)
-                                .testTag("poser_capture_camera_preview"),
+                                .testTag("poser_capture_skeleton_overlay"),
                         )
                     }
+                }
+                if (actionMode == PoseCaptureActionMode.RECORD && canRecordClip) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("poser_capture_record_status_row"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.world_poser_capture_record_timer,
+                                LocaleFormatters.formatDecimal(recordedElapsedSecState.floatValue, decimals = 1),
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.testTag("poser_capture_record_timer"),
+                        )
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.world_poser_capture_record_frames,
+                                recordedFrameCountState.intValue,
+                                recordedFrameCountState.intValue,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("poser_capture_record_frames"),
+                        )
+                    }
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.world_poser_capture_record_seamless_loop),
+                        summary = stringResource(R.string.world_poser_capture_record_seamless_loop_summary),
+                        checked = seamlessLoopState.value,
+                        onCheckedChange = { seamlessLoopState.value = it },
+                        modifier = Modifier.testTag("poser_capture_record_seamless_switch"),
+                    )
                 }
                 LiveCaptureHintText(
                     captureMode = captureMode,
@@ -969,5 +1230,69 @@ internal fun LiveCameraCapturePreview(
             },
             modifier = Modifier.fillMaxWidth().height(260.dp),
         )
+    }
+}
+
+private val SKELETON_OVERLAY_EDGES: List<Pair<BodyLandmarkType, BodyLandmarkType>> = listOf(
+    BodyLandmarkType.LEFT_SHOULDER to BodyLandmarkType.RIGHT_SHOULDER,
+    BodyLandmarkType.LEFT_SHOULDER to BodyLandmarkType.LEFT_ELBOW,
+    BodyLandmarkType.LEFT_ELBOW to BodyLandmarkType.LEFT_WRIST,
+    BodyLandmarkType.RIGHT_SHOULDER to BodyLandmarkType.RIGHT_ELBOW,
+    BodyLandmarkType.RIGHT_ELBOW to BodyLandmarkType.RIGHT_WRIST,
+    BodyLandmarkType.LEFT_SHOULDER to BodyLandmarkType.LEFT_HIP,
+    BodyLandmarkType.RIGHT_SHOULDER to BodyLandmarkType.RIGHT_HIP,
+    BodyLandmarkType.LEFT_HIP to BodyLandmarkType.RIGHT_HIP,
+    BodyLandmarkType.LEFT_HIP to BodyLandmarkType.LEFT_KNEE,
+    BodyLandmarkType.LEFT_KNEE to BodyLandmarkType.LEFT_ANKLE,
+    BodyLandmarkType.RIGHT_HIP to BodyLandmarkType.RIGHT_KNEE,
+    BodyLandmarkType.RIGHT_KNEE to BodyLandmarkType.RIGHT_ANKLE,
+)
+
+@Composable
+private fun LiveSkeletonOverlay(
+    landmarks: Map<BodyLandmarkType, BodyLandmark3D>,
+    mirrorX: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val lineColor = MaterialTheme.colorScheme.secondary
+    val jointColor = MaterialTheme.colorScheme.primary
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val visible = landmarks.values.filter { it.visibility >= 0.35f }
+        if (visible.isEmpty()) return@Canvas
+        val minX = visible.minOf { it.x }
+        val maxX = visible.maxOf { it.x }
+        val minY = visible.minOf { it.y }
+        val maxY = visible.maxOf { it.y }
+        val spanX = (maxX - minX).coerceAtLeast(1e-3f)
+        val spanY = (maxY - minY).coerceAtLeast(1e-3f)
+        val pad = 24f
+        val drawW = (size.width - pad * 2f).coerceAtLeast(1f)
+        val drawH = (size.height - pad * 2f).coerceAtLeast(1f)
+
+        fun toOffset(lm: BodyLandmark3D): Offset {
+            val nx = ((lm.x - minX) / spanX).coerceIn(0f, 1f)
+            val ny = ((lm.y - minY) / spanY).coerceIn(0f, 1f)
+            val px = pad + (if (mirrorX) 1f - nx else nx) * drawW
+            val py = pad + ny * drawH
+            return Offset(px, py)
+        }
+
+        for ((aType, bType) in SKELETON_OVERLAY_EDGES) {
+            val a = landmarks[aType]?.takeIf { it.visibility >= 0.35f } ?: continue
+            val b = landmarks[bType]?.takeIf { it.visibility >= 0.35f } ?: continue
+            drawLine(
+                color = lineColor,
+                start = toOffset(a),
+                end = toOffset(b),
+                strokeWidth = 3f,
+            )
+        }
+        for (lm in visible) {
+            drawCircle(
+                color = jointColor,
+                radius = 5f,
+                center = toOffset(lm),
+            )
+        }
     }
 }

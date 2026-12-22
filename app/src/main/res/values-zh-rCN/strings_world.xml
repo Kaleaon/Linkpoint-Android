@@ -376,9 +376,27 @@
     <string name="outfits_remove_folder_failed_fallback">无法脱下 %1$s</string>
     <string name="outfits_remove_folder_success_fallback">已脱下 %1$s</string>
     <string name="phototools_camera_rail_default_name">轨道 %1$d（%2$d秒）</string>
+    <string name="phototools_clear_reference_a">清除 A</string>
+    <string name="phototools_clear_reference_a_cd">清除已固定的参考 A</string>
+    <string name="phototools_compare_after_badge">调整后</string>
+    <string name="phototools_compare_before_badge">调整前</string>
+    <string name="phototools_compare_divider_cd">分屏对比分隔线</string>
+    <string name="phototools_compare_divider_state">调整前 %1$d%%</string>
+    <string name="phototools_compare_hold">对比</string>
+    <string name="phototools_compare_hold_active_state">正在显示调整前效果</string>
+    <string name="phototools_compare_hold_cd">按住以对比原始画面</string>
+    <string name="phototools_compare_hold_inactive_state">正在显示当前效果</string>
     <string name="phototools_lens_caption">框选视口中的标牌、海报或二维码，即可提取文字、安全打开链接或离线翻译。</string>
     <string name="phototools_lens_capture">框选并扫描视口</string>
     <string name="phototools_mode_lens">镜头</string>
+    <string name="phototools_pin_reference_a">固定 A</string>
+    <string name="phototools_pin_reference_a_cd">将当前调色固定为 A/B 对比参考 A</string>
+    <string name="phototools_split_compare">分屏</string>
+    <string name="phototools_split_compare_cd">切换实时分屏对比</string>
+    <string name="phototools_split_fallback_battery">省电模式下已暂停实时分屏；按住“对比”可预览原图。</string>
+    <string name="phototools_split_fallback_gles">实时分屏需要 Filament 渲染器；按住“对比”可预览原图。</string>
+    <string name="phototools_split_fallback_stereo">立体预览模式下不支持实时分屏；按住“对比”可预览原图。</string>
+    <string name="phototools_split_fallback_thermal">降温保护期间已暂停实时分屏；按住“对比”可预览原图。</string>
     <string name="planet_action_backward_cd">后退</string>
     <string name="planet_action_fly">飞行</string>
     <string name="planet_action_fly_active">飞行 ✓</string>
@@ -437,6 +455,8 @@
     <string name="render_auto_reason_driver_denylisted">由于此 GPU 驱动（%1$s）位于 Vulkan 稳定性排除列表中，自动模式已选择 OpenGL ES。</string>
     <string name="render_auto_reason_driver_denylisted_unknown">由于此设备的 GPU 驱动位于 Vulkan 稳定性排除列表中，自动模式已选择 OpenGL ES。</string>
     <string name="render_auto_reason_gpu_unverified">由于尚未能验证 GPU 驱动名称，自动模式已选择 OpenGL ES。</string>
+    <string name="render_auto_reason_init_failure_latched">由于在此系统和应用版本上 Vulkan 初始化失败，自动模式已切换至 OpenGL ES（%1$s）。点按“重试 Vulkan”可再次测试。</string>
+    <string name="render_auto_reason_init_failure_latched_generic">由于在此系统和应用版本上 Vulkan 初始化失败，自动模式已切换至 OpenGL ES。点按“重试 Vulkan”可再次测试。</string>
     <string name="render_auto_reason_runtime_crash_latched">由于此前在此系统版本上发生过 Vulkan 原生崩溃，自动模式已切换至 OpenGL ES。点按“重试 Vulkan”可再次测试。</string>
     <string name="render_auto_reason_sdk_too_old">由于自动 Vulkan 需要 Android API %1$d 及以上版本（当前设备为 API %2$d），自动模式已选择 OpenGL ES。</string>
     <string name="render_auto_reason_vulkan_unavailable">由于此设备不支持 Vulkan 1.1+ 硬件加速，自动模式已选择 OpenGL ES。</string>
@@ -451,6 +471,8 @@
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan无法在这个GPU(%1$s)上初始化. Filament自动切换到OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">这个设备上没有Vulkan 1.1+硬件支持. Filament自动切换到OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">这个设备报告Vulkan %1$d. %2$d,而Linkpoint则需要Vulkan 1.1+. Filament自动切换到OpenGL ES.</string>
+    <string name="snapshot_preview_split_compare_cd">切换调整前后分屏对比幕帘</string>
+    <string name="snapshot_preview_split_compare_toggle">A/B 分屏</string>
     <string name="sound_audio_profile_glass_aqua">玻璃与水色</string>
     <string name="sound_audio_profile_minimal_editorial">极简编辑风</string>
     <string name="sound_audio_profile_neutral">中性</string>
@@ -630,6 +652,11 @@
     <plurals name="world_action_arc_label_jellydoll">
         <item quantity="other">ARC %1$d · %2$d 个附件 (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">果冻人</string>
+    <string name="world_action_arc_triage_near_limit">接近上限</string>
+    <string name="world_action_arc_triage_over_limit">超出上限</string>
+    <string name="world_action_arc_triage_title">渲染复杂度 (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">预算内</string>
     <string name="world_action_attach_blocked_rlva">RLVa 限制了附加操作</string>
     <string name="world_action_attached_object">已附加 %1$s</string>
     <string name="world_action_build_chip">建造</string>
@@ -769,12 +796,10 @@
     <string name="world_ao_transport_off">客户端 AO 已关闭</string>
     <string name="world_ao_yield_hud_summary">当穿戴的脚本 HUD 驱动化身动画时暂停客户端 AO</string>
     <string name="world_ao_yield_hud_title">让位于已穿戴的 HUD AO</string>
-    <string name="world_area_search_action_beacon">信标</string>
     <string name="world_area_search_action_clear_beacon">清除信标</string>
     <string name="world_area_search_action_derez">移除</string>
     <string name="world_area_search_action_deselect">取消选择</string>
     <string name="world_area_search_action_focus">聚焦</string>
-    <string name="world_area_search_action_inspect">检查对象</string>
     <string name="world_area_search_action_inspect_short">检查</string>
     <string name="world_area_search_action_more">更多操作</string>
     <string name="world_area_search_action_owner_profile">所有者资料</string>
@@ -1050,10 +1075,24 @@
         <item quantity="other">已生成 %1$d 个图元。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">选择已保存的 PrimForge Studio（.pfs）文件，在生成前检查地块权限和上传费用。</string>
+    <string name="world_build_rez_studio_plan_error_open_file">无法打开所选文件。</string>
+    <string name="world_build_rez_studio_plan_failed_blocked_by_session">查看器会话阻止了生成图元“%1$s”。</string>
+    <string name="world_build_rez_studio_plan_failed_object_update_timeout">等待模拟器返回“%1$s”的 ObjectUpdate 超时。</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">生成失败（%2$s）。世界内已生成 %1$d 个图元。</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_failed_unexpected">生成工作室方案失败。</string>
     <string name="world_build_rez_studio_plan_here">在此生成工作室方案</string>
+    <string name="world_build_rez_studio_plan_interrupted_after_prim">生成图元“%1$s”后已断开连接。</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_after_prims">
+        <item quantity="other">已生成 %1$d / %2$d 个图元后断开连接。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_awaiting_object_update">等待模拟器返回“%1$s”的 ObjectUpdate 时已断开连接。</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
+        <item quantity="other">在链接 %1$d 个已生成图元前断开连接。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">在上传第 %1$d/%2$d 张纹理前已断开连接。</string>
+    <string name="world_build_rez_studio_plan_interrupted_connection_lost">生成期间连接丢失。</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="other">连接中断（%2$s）。世界内已生成 %1$d 个图元。重试前请先在世界内删除部分生成的图元。</item>
     </plurals>
@@ -1062,6 +1101,13 @@
         <item quantity="other">引用了 %1$d 张本地纹理</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">地块：%1$s</string>
+    <string name="world_build_rez_studio_plan_parse_empty_file">工作室方案文件为空。</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_json">无效的 .pfs 工作室方案 JSON。</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">本地纹理条目缺少有效的 localTextureId UUID。</string>
+    <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
+        <item quantity="other">根图元索引 %1$d 超出了 %2$d 个图元的范围。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parse_unsupported_version">不支持的 .pfs 架构版本 %1$d（应为 %2$d）。</string>
     <string name="world_build_rez_studio_plan_permission_allowed">创建对象：允许</string>
     <string name="world_build_rez_studio_plan_permission_denied">创建对象：禁止</string>
     <string name="world_build_rez_studio_plan_phase_linking">正在链接组合：%1$s</string>
@@ -2011,6 +2057,8 @@
     <string name="world_hud_action_front_cd">将 %1$s 置于最前</string>
     <string name="world_hud_action_reattach">重新佩戴</string>
     <string name="world_hud_attached_section">已佩戴</string>
+    <string name="world_hud_complexity_xray_cd">切换实时化身渲染复杂度徽章</string>
+    <string name="world_hud_complexity_xray_chip">ARC 透视</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">已卸下</string>
     <string name="world_hud_drop_confirm_action">丢弃 HUD</string>
@@ -2027,6 +2075,7 @@
     <string name="world_hud_live_face_inactive_cd">开启相机实时面部捕捉</string>
     <string name="world_hud_live_face_on">实时面部 · 相机</string>
     <string name="world_hud_menu_scale_padding">全局缩放与边距…</string>
+    <string name="world_hud_mouselook_hidden_notice">第一人称视角下已隐藏穿戴的 HUD。请退出第一人称视角，或在控制设置中开启“第一人称下显示 HUD”。</string>
     <string name="world_hud_pan_down_cd">向下移动 HUD</string>
     <string name="world_hud_pan_left_cd">将 HUD 左移</string>
     <string name="world_hud_pan_right_cd">将 HUD 右移</string>
@@ -3396,6 +3445,12 @@
     <string name="world_world_up">上边</string>
     <string name="world_xr_head_track_off">头轨: 关闭</string>
     <string name="world_xr_head_track_on">头轨: 打开</string>
+    <string name="world_xray_badge_arc_anon_cd">附近居民，ARC %1$s，点按调整</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">附近居民，ARC %1$s，果冻人已启用，点按调整</string>
+    <string name="world_xray_badge_arc_cd">%1$s，ARC %2$s，点按调整</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s，ARC %2$s，果冻人已启用，点按调整</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">进入 Zen 3D 模式</string>
     <string name="world_zen_mode_exit_cd">退出 Zen 3D 模式</string>
 </resources>

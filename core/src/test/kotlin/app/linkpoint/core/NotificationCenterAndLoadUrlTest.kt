@@ -1308,6 +1308,14 @@ class NotificationCenterAndLoadUrlTest {
         sc.cancel()
     }
 
+    private suspend fun flushTypingPackets(session: ViewerSession, sim: FakeSim) {
+        val before = sim.packets.count { it.first == Msg.AgentPause }
+        session.circuit!!.send(Messages.agentPause(sim.agent, UUID.randomUUID(), before + 1))
+        val _ = sim.awaitState(what = "circuit flush sentinel #${before + 1}") {
+            sim.packets.count { it.first == Msg.AgentPause }.takeIf { it > before }
+        }
+    }
+
     @Test
     fun typingSettingsGateLocalAnimationLocalChatAndImIndicators() = runBlocking {
         val sc = scope()
@@ -1326,7 +1334,7 @@ class NotificationCenterAndLoadUrlTest {
             val _ = sim.awaitState(what = "START_TYPING without animation") {
                 decodeChatFromViewerPackets(sim).takeIf { it.size == 1 }
             }
-            delay(100)
+            flushTypingPackets(s, sim)
             assertEquals(listOf(Triple("", ChatType.START_TYPING, 0)), decodeChatFromViewerPackets(sim))
             assertEquals(emptyList<List<Pair<UUID, Boolean>>>(), decodeAgentAnimationPackets(sim))
 
@@ -1334,7 +1342,7 @@ class NotificationCenterAndLoadUrlTest {
             val _ = sim.awaitState(what = "STOP_TYPING without animation") {
                 decodeChatFromViewerPackets(sim).takeIf { it.size == 2 }
             }
-            delay(100)
+            flushTypingPackets(s, sim)
             assertEquals(
                 listOf(
                     Triple("", ChatType.START_TYPING, 0),
@@ -1354,7 +1362,7 @@ class NotificationCenterAndLoadUrlTest {
             val _ = sim.awaitState(what = "AgentAnimation start without START_TYPING") {
                 decodeAgentAnimationPackets(sim).takeIf { it.size == 1 }
             }
-            delay(100)
+            flushTypingPackets(s, sim)
             assertEquals(2, decodeChatFromViewerPackets(sim).size)
             assertEquals(
                 listOf(listOf(app.linkpoint.core.scene.AvatarAnimations.TYPE_ANIM_ID to true)),
@@ -1365,7 +1373,7 @@ class NotificationCenterAndLoadUrlTest {
             val _ = sim.awaitState(what = "AgentAnimation stop without STOP_TYPING") {
                 decodeAgentAnimationPackets(sim).takeIf { it.size == 2 }
             }
-            delay(100)
+            flushTypingPackets(s, sim)
             assertEquals(2, decodeChatFromViewerPackets(sim).size)
             assertEquals(
                 listOf(app.linkpoint.core.scene.AvatarAnimations.TYPE_ANIM_ID to false),
@@ -1380,7 +1388,7 @@ class NotificationCenterAndLoadUrlTest {
             )
             s.setImTyping(pal, true)
             s.setImTyping(pal, false)
-            delay(100)
+            flushTypingPackets(s, sim)
             assertEquals(emptyList<Triple<Int, UUID, String>>(), sim.imsSent.toList())
 
             s.logout()
@@ -1418,7 +1426,7 @@ class NotificationCenterAndLoadUrlTest {
             val _ = sim.awaitState(what = "mid-typing animation stop") {
                 decodeAgentAnimationPackets(sim).takeIf { it.size == 2 }
             }
-            delay(100)
+            flushTypingPackets(s, sim)
             assertEquals(
                 listOf(app.linkpoint.core.scene.AvatarAnimations.TYPE_ANIM_ID to false),
                 decodeAgentAnimationPackets(sim)[1],
@@ -1430,13 +1438,13 @@ class NotificationCenterAndLoadUrlTest {
             val _ = sim.awaitState(what = "mid-typing STOP_TYPING") {
                 decodeChatFromViewerPackets(sim).takeIf { it.size == 2 }
             }
-            delay(100)
+            flushTypingPackets(s, sim)
             assertEquals(Triple("", ChatType.STOP_TYPING, 0), decodeChatFromViewerPackets(sim)[1])
             assertEquals(2, decodeAgentAnimationPackets(sim).size)
 
             // Subsequent setLocalChatTyping(false) is now a no-op (no duplicate stop packets).
             s.setLocalChatTyping(false)
-            delay(100)
+            flushTypingPackets(s, sim)
             assertEquals(2, decodeChatFromViewerPackets(sim).size)
             assertEquals(2, decodeAgentAnimationPackets(sim).size)
 
@@ -1457,7 +1465,7 @@ class NotificationCenterAndLoadUrlTest {
             // Subsequent setImTyping(false) is now a no-op (no duplicate TYPING_STOP).
             s.setImTyping(pal1, false)
             s.setImTyping(pal2, false)
-            delay(100)
+            flushTypingPackets(s, sim)
             assertEquals(4, sim.imsSent.size)
 
             s.logout()

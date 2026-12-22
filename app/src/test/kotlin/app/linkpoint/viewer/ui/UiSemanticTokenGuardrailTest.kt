@@ -246,7 +246,6 @@ class UiSemanticTokenGuardrailTest {
      * density tokens from day one.
      */
     private val legacyNonDensitySpacedFiles = setOf(
-        "AdaptiveNonWorldSplitHost.kt",
         "AdaptiveSplitCockpit.kt",
         "AddCustomGridDialog.kt",
         "AreaSearchPanel.kt",
@@ -513,7 +512,7 @@ class UiSemanticTokenGuardrailTest {
         "BuyLandModal.kt" to 3,
         "CacheSettingsSection.kt" to 3,
         "CameraTextureCaptureDialog.kt" to 1,
-        "CanonicalPackShells.kt" to 10,
+        "CanonicalPackShells.kt" to 8,
         "ChangeThumbnailSheet.kt" to 1,
         "ChatRichContent.kt" to 1,
         "CockpitDragAndDrop.kt" to 1,

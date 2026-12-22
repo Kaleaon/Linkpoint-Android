@@ -685,6 +685,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">켜짐 — 로컬 채팅에서 주변 주민에게 입력 상태를 알립니다</string>
     <string name="settings_chat_send_local_typing_indicators_title">로컬 채팅 입력 상태 보내기</string>
     <string name="settings_chat_translation_downloaded_packs_header">다운로드된 오프라인 팩</string>
+    <string name="settings_chat_translation_follow_app_language_summary">앱 언어 따르기 (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">수신된 외국어 로컬 채팅 메시지를 기기에서 자동으로 인라인 번역합니다</string>
     <string name="settings_chat_translation_local_auto_title">로컬 채팅 자동 번역</string>
     <string name="settings_chat_translation_manage_packs_action">오프라인 언어 팩 관리</string>
@@ -864,6 +865,9 @@
     <string name="settings_controls_subtitle_haptics_off">촉각 햅틱 꺼짐 · %1$s SL 조작</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
+    <string name="settings_desktop_floaters_summary_off">1440dp 이상의 넓은 화면에서 2분할 조종석을 사용합니다</string>
+    <string name="settings_desktop_floaters_summary_on">1440dp 이상의 넓은 화면에서 3D 월드 위에 겹치는 플로팅 도구 창을 표시합니다</string>
+    <string name="settings_desktop_floaters_title">데스크톱 플로터</string>
     <string name="settings_dev_activate_3d_hud">3D 진단 HUD 활성화</string>
     <string name="settings_dev_activate_file_log_export">다운로드로 로그 파일 내보내기 활성화</string>
     <string name="settings_dev_activate_perf_overlay">성능 모니터 오버레이 활성화</string>
@@ -970,6 +974,8 @@
     <string name="settings_estate_admin_terrain_download_raw">RAW 다운로드</string>
     <string name="settings_estate_admin_terrain_edit_slot_cd">%1$s 편집</string>
     <string name="settings_estate_admin_terrain_elevation_ranges">고도 범위</string>
+    <string name="settings_estate_admin_terrain_error_read_selected_file">선택한 파일을 읽을 수 없습니다.</string>
+    <string name="settings_estate_admin_terrain_error_write_selected_file">선택한 파일에 쓸 수 없습니다.</string>
     <string name="settings_estate_admin_terrain_ground_surfaces">지면 표면</string>
     <string name="settings_estate_admin_terrain_lower_limit">하강 한도 (m)</string>
     <string name="settings_estate_admin_terrain_material_picker_empty">인벤토리에서 PBR 머티리얼을 찾을 수 없습니다.</string>
@@ -1011,6 +1017,17 @@
     <string name="settings_estate_admin_terrain_uv_transform">UV 변환</string>
     <string name="settings_estate_admin_terrain_water_and_limits">수위 및 지형 편집 한도</string>
     <string name="settings_estate_admin_terrain_water_height">수위 높이 (m)</string>
+    <string name="settings_estate_admin_terrain_xfer_download_init_timeout">시뮬레이터가 RAW 지형 다운로드를 시작하기를 기다리는 중 시간이 초과되었습니다.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">시뮬레이터에서 RAW 지형 전송 패킷을 받는 중 시간이 초과되었습니다.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">RAW 지형 다운로드가 최대 허용 크기를 초과했습니다.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">RAW 지형 다운로드가 최대 허용 크기를 초과했습니다(%1$d바이트).</string>
+    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">RAW 지형 파일은 정확히 %1$d바이트여야 합니다(현재 %2$d바이트).</string>
+    <string name="settings_estate_admin_terrain_xfer_session_disconnected">RAW 지형 전송 중 세션 연결이 끊어졌습니다.</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">시뮬레이터가 RAW 지형 다운로드를 중단했습니다(코드 %1$d).</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">시뮬레이터가 RAW 지형 업로드를 중단했습니다(코드 %1$d).</string>
+    <string name="settings_estate_admin_terrain_xfer_truncated_header_packet">RAW 지형 전송 헤더 패킷이 잘렸습니다.</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_packet_stalled">패킷 %1$d 확인을 기다리는 중 RAW 지형 업로드가 멈췄습니다.</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_timeout">시뮬레이터로 RAW 지형 파일을 업로드하는 중 시간이 초과되었습니다.</string>
     <string name="settings_estate_admin_tp_home_all">모두 홈으로 텔레포트</string>
     <string name="settings_estate_admin_tp_home_resident">주민을 홈으로 텔레포트</string>
     <string name="settings_estate_tools_abandon_land">토지 포기</string>
@@ -2079,6 +2096,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">골드, 실버, 브론즈, 플래티넘과 어우러진 깊은 보석 톤</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">고대비 텔레메트리, 형광체 및 네온 다크 테마</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">RLVa가 차단하지 않는 한 1인칭 마우스룩에서도 착용 중인 HUD를 표시하고 조작할 수 있습니다.</string>
+    <string name="settings_show_huds_in_mouselook_title">마우스룩에서 HUD 표시</string>
     <string name="settings_sound_3d_ambient">3D 오브젝트 및 환경음</string>
     <string name="settings_sound_music_stream_summary">Media3 엔진 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS 및 .pls/.m3u 지원</string>
     <string name="settings_sound_music_stream_title">음악 스트림</string>

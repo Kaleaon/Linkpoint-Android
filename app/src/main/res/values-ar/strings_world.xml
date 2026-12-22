@@ -376,9 +376,27 @@
     <string name="outfits_remove_folder_failed_fallback">تعذرت إزالة %1$s</string>
     <string name="outfits_remove_folder_success_fallback">تمت إزالة %1$s</string>
     <string name="phototools_camera_rail_default_name">مسار %1$d (%2$d ث)</string>
+    <string name="phototools_clear_reference_a">مسح أ</string>
+    <string name="phototools_clear_reference_a_cd">مسح المظهر المرجعي المثبت أ</string>
+    <string name="phototools_compare_after_badge">بعد</string>
+    <string name="phototools_compare_before_badge">قبل</string>
+    <string name="phototools_compare_divider_cd">فاصل مقارنة التقسيم</string>
+    <string name="phototools_compare_divider_state">%1$d%% قبل</string>
+    <string name="phototools_compare_hold">مقارنة</string>
+    <string name="phototools_compare_hold_active_state">عرض المظهر قبل التعديل</string>
+    <string name="phototools_compare_hold_cd">اضغط مع الاستمرار لمقارنة المشهد الأصلي</string>
+    <string name="phototools_compare_hold_inactive_state">عرض المظهر النشط</string>
     <string name="phototools_lens_caption">ضع أي لافتة أو ملصق أو رمز QR داخل الإطار لاستخراج النص أو فتح الروابط بأمان أو الترجمة دون اتصال.</string>
     <string name="phototools_lens_capture">تأطير ومسح العرض</string>
     <string name="phototools_mode_lens">عدسة</string>
+    <string name="phototools_pin_reference_a">تثبيت أ</string>
+    <string name="phototools_pin_reference_a_cd">تثبيت المظهر الحالي كمرجع أ للمقارنة</string>
+    <string name="phototools_split_compare">تقسيم</string>
+    <string name="phototools_split_compare_cd">تبديل المقارنة المباشرة بتقسيم الشاشة</string>
+    <string name="phototools_split_fallback_battery">تم إيقاف التقسيم المباشر في موفر البطارية؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
+    <string name="phototools_split_fallback_gles">يتطلب التقسيم المباشر محرك Filament؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
+    <string name="phototools_split_fallback_stereo">التقسيم المباشر غير متاح في المعاينة المجسمة؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
+    <string name="phototools_split_fallback_thermal">تم إيقاف التقسيم المباشر أثناء التبريد؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
     <string name="planet_action_backward_cd">التحرك للخلف</string>
     <string name="planet_action_fly">طيران</string>
     <string name="planet_action_fly_active">طيران ✓</string>
@@ -452,6 +470,8 @@
     <string name="render_auto_reason_driver_denylisted">اختار الوضع التلقائي OpenGL ES لأن برنامج تشغيل وحدة الرسوميات (%1$s) مدرج في قائمة استبعاد استقرار Vulkan.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">اختار الوضع التلقائي OpenGL ES لأن برنامج تشغيل وحدة الرسوميات في هذا الجهاز مدرج في قائمة استبعاد استقرار Vulkan.</string>
     <string name="render_auto_reason_gpu_unverified">اختار الوضع التلقائي OpenGL ES لأنه تعذر التحقق من اسم برنامج تشغيل وحدة الرسوميات بعد.</string>
+    <string name="render_auto_reason_init_failure_latched">تحوّل الوضع التلقائي إلى OpenGL ES بعد فشل تهيئة Vulkan على إصدار النظام والتطبيق هذا (%1$s). اضغط على إعادة محاولة Vulkan لاختباره مجددًا.</string>
+    <string name="render_auto_reason_init_failure_latched_generic">تحوّل الوضع التلقائي إلى OpenGL ES بعد فشل تهيئة Vulkan على إصدار النظام والتطبيق هذا. اضغط على إعادة محاولة Vulkan لاختباره مجددًا.</string>
     <string name="render_auto_reason_runtime_crash_latched">تحوّل الوضع التلقائي إلى OpenGL ES بعد تعطل أصلي سابق في Vulkan على إصدار النظام هذا. اضغط على إعادة محاولة Vulkan لاختباره مجددًا.</string>
     <string name="render_auto_reason_sdk_too_old">اختار الوضع التلقائي OpenGL ES لأن Vulkan التلقائي يتطلب Android API %1$d+ (الجهاز يعمل بإصدار API %2$d).</string>
     <string name="render_auto_reason_vulkan_unavailable">اختار الوضع التلقائي OpenGL ES لأن دعم عتاد Vulkan 1.1+ غير متوفر على هذا الجهاز.</string>
@@ -466,6 +486,8 @@
     <string name="render_fallback_vulkan_init_failed">تعذر تهيئة Filament Vulkan على معالج الرسوميات هذا (%1$s). تم التبديل تلقائياً إلى OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">دعم أجهزة Vulkan 1.1+ غير متوفر على هذا الجهاز. تم تبديل Filament تلقائيًا إلى OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">ويفيد هذا الجهاز بـ Vulkan %1$d.%2$d، في حين أن Linkpoint تتطلب Vulkan.1+. Filament، التي تحول تلقائيا إلى OpenGL ES.</string>
+    <string name="snapshot_preview_split_compare_cd">تبديل ستارة المقارنة قبل وبعد</string>
+    <string name="snapshot_preview_split_compare_toggle">تقسيم أ/ب</string>
     <string name="sound_audio_profile_glass_aqua">زجاجي ومائي</string>
     <string name="sound_audio_profile_minimal_editorial">تحريري بسيط</string>
     <string name="sound_audio_profile_neutral">محايد</string>
@@ -705,6 +727,11 @@
         <item quantity="many">ARC %1$d · %2$d مرفقًا (JellyDoll)</item>
         <item quantity="other">ARC %1$d · %2$d مرفق (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">جيلي دول</string>
+    <string name="world_action_arc_triage_near_limit">قريب من الحد</string>
+    <string name="world_action_arc_triage_over_limit">فوق الحد</string>
+    <string name="world_action_arc_triage_title">تعقيد التصيير (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">ضمن الحد</string>
     <string name="world_action_attach_blocked_rlva">الإرفاق محظور بواسطة RLVa</string>
     <string name="world_action_attached_object">تم إرفاق %1$s</string>
     <string name="world_action_build_chip">بناء</string>
@@ -854,12 +881,10 @@
     <string name="world_ao_transport_off">AO العميل متوقف</string>
     <string name="world_ao_yield_hud_summary">يوقف AO العميل مؤقتاً عندما يحرّك HUD برمجي مرتدى أفاتارك</string>
     <string name="world_ao_yield_hud_title">إعطاء الأولوية لـ HUD AO المرتدى</string>
-    <string name="world_area_search_action_beacon">منارة</string>
     <string name="world_area_search_action_clear_beacon">مسح المنارة</string>
     <string name="world_area_search_action_derez">حذف</string>
     <string name="world_area_search_action_deselect">إلغاء التحديد</string>
     <string name="world_area_search_action_focus">تركيز</string>
-    <string name="world_area_search_action_inspect">فحص الكائن</string>
     <string name="world_area_search_action_inspect_short">فحص</string>
     <string name="world_area_search_action_more">مزيد من الإجراءات</string>
     <string name="world_area_search_action_owner_profile">ملف المالك</string>
@@ -1320,6 +1345,9 @@
         <item quantity="other">تم إنشاء %1$d كائن.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">اختر ملف PrimForge Studio (.pfs) محفوظًا لفحص أهلية القطعة ورسوم الرفع قبل الإنشاء.</string>
+    <string name="world_build_rez_studio_plan_error_open_file">تعذر فتح الملف المحدد.</string>
+    <string name="world_build_rez_studio_plan_failed_blocked_by_session">حظرت جلسة العارض إنشاء الكائن \"%1$s\".</string>
+    <string name="world_build_rez_studio_plan_failed_object_update_timeout">انتهت مهلة انتظار تحديث الكائن ObjectUpdate من المحاكي للكائن \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="zero">فشل الإنشاء (%2$s). لم يتم إنشاء أي كائن في العالم (%1$d).</item>
         <item quantity="one">فشل الإنشاء (%2$s). تم إنشاء كائن واحد (%1$d) في العالم.</item>
@@ -1328,7 +1356,28 @@
         <item quantity="many">فشل الإنشاء (%2$s). تم إنشاء %1$d كائنًا في العالم.</item>
         <item quantity="other">فشل الإنشاء (%2$s). تم إنشاء %1$d كائن في العالم.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_failed_unexpected">فشل إنشاء خطة الاستوديو.</string>
     <string name="world_build_rez_studio_plan_here">إنشاء خطة الاستوديو هنا</string>
+    <string name="world_build_rez_studio_plan_interrupted_after_prim">انقطع الاتصال بعد إنشاء الكائن \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_after_prims">
+        <item quantity="zero">انقطع الاتصال بعد إنشاء %1$d من أصل لا كائنات (%2$d).</item>
+        <item quantity="one">انقطع الاتصال بعد إنشاء %1$d من أصل كائن واحد (%2$d).</item>
+        <item quantity="two">انقطع الاتصال بعد إنشاء %1$d من أصل كائنين (%2$d).</item>
+        <item quantity="few">انقطع الاتصال بعد إنشاء %1$d من أصل %2$d كائنات.</item>
+        <item quantity="many">انقطع الاتصال بعد إنشاء %1$d من أصل %2$d كائنًا.</item>
+        <item quantity="other">انقطع الاتصال بعد إنشاء %1$d من أصل %2$d كائن.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_awaiting_object_update">انقطع الاتصال أثناء انتظار تحديث الكائن ObjectUpdate من المحاكي للكائن \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
+        <item quantity="zero">انقطع الاتصال قبل ربط أي كائن منشأ (%1$d).</item>
+        <item quantity="one">انقطع الاتصال قبل ربط كائن واحد منشأ (%1$d).</item>
+        <item quantity="two">انقطع الاتصال قبل ربط كائنين منشأين (%1$d).</item>
+        <item quantity="few">انقطع الاتصال قبل ربط %1$d كائنات منشأة.</item>
+        <item quantity="many">انقطع الاتصال قبل ربط %1$d كائنًا منشأً.</item>
+        <item quantity="other">انقطع الاتصال قبل ربط %1$d كائن منشأ.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">انقطع الاتصال قبل رفع الخامة %1$d من %2$d.</string>
+    <string name="world_build_rez_studio_plan_interrupted_connection_lost">فُقد الاتصال أثناء الإنشاء.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="zero">انقطع الاتصال (%2$s). لم يتم إنشاء أي كائن في العالم (%1$d). احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
         <item quantity="one">انقطع الاتصال (%2$s). تم إنشاء كائن واحد (%1$d) في العالم. احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
@@ -1347,6 +1396,18 @@
         <item quantity="other">%1$d نسيج محلي مشار إليه</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">القطعة: %1$s</string>
+    <string name="world_build_rez_studio_plan_parse_empty_file">ملف خطة الاستوديو فارغ.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_json">بيانات JSON لخطة الاستوديو .pfs غير صالحة.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">أحد مدخلات الخامات المحلية يفتقد معرف UUID صالحًا في localTextureId.</string>
+    <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
+        <item quantity="zero">فهرس الكائن الجذر %1$d خارج النطاق لعدم وجود كائنات (%2$d).</item>
+        <item quantity="one">فهرس الكائن الجذر %1$d خارج النطاق لكائن واحد (%2$d).</item>
+        <item quantity="two">فهرس الكائن الجذر %1$d خارج النطاق لكائنين (%2$d).</item>
+        <item quantity="few">فهرس الكائن الجذر %1$d خارج النطاق لـ %2$d كائنات.</item>
+        <item quantity="many">فهرس الكائن الجذر %1$d خارج النطاق لـ %2$d كائنًا.</item>
+        <item quantity="other">فهرس الكائن الجذر %1$d خارج النطاق لـ %2$d كائن.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parse_unsupported_version">إصدار مخطط .pfs غير مدعوم %1$d (المتوقع %2$d).</string>
     <string name="world_build_rez_studio_plan_permission_allowed">إنشاء الكائنات: مسموح</string>
     <string name="world_build_rez_studio_plan_permission_denied">إنشاء الكائنات: مرفوض</string>
     <string name="world_build_rez_studio_plan_phase_linking">جارٍ ربط المجموعة: %1$s</string>
@@ -2436,6 +2497,8 @@
     <string name="world_hud_action_front_cd">إحضار %1$s إلى الأمام</string>
     <string name="world_hud_action_reattach">إعادة الإرفاق</string>
     <string name="world_hud_attached_section">مرفق</string>
+    <string name="world_hud_complexity_xray_cd">تبديل شارات تعقيد الأفاتار المباشرة</string>
+    <string name="world_hud_complexity_xray_chip">أشعة ARC</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">تم فصله</string>
     <string name="world_hud_drop_confirm_action">إسقاط شاشة العرض</string>
@@ -2452,6 +2515,7 @@
     <string name="world_hud_live_face_inactive_cd">بدء تحريك الوجه المباشر بالكاميرا</string>
     <string name="world_hud_live_face_on">وجه مباشر · كاميرا</string>
     <string name="world_hud_menu_scale_padding">المقياس العام والهوامش…</string>
+    <string name="world_hud_mouselook_hidden_notice">شاشات HUD المرتداة مخفية في منظور الشخص الأول. اخرج من منظور الشخص الأول أو فعّل إظهار شاشات HUD في إعدادات التحكم.</string>
     <string name="world_hud_pan_down_cd">\"تحركوا\"</string>
     <string name="world_hud_pan_left_cd">حرّكْ HUD اليسار</string>
     <string name="world_hud_pan_right_cd">حرّكْ HUD إلى اليمين</string>
@@ -3956,6 +4020,12 @@
     <string name="world_world_up">فوق</string>
     <string name="world_xr_head_track_off">المسار الرئيسي:</string>
     <string name="world_xr_head_track_on">المسار الرئيسي:</string>
+    <string name="world_xray_badge_arc_anon_cd">مقيم قريب، تعقيد %1$s، انقر للفرز</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">مقيم قريب، تعقيد %1$s، جيلي دول نشط، انقر للفرز</string>
+    <string name="world_xray_badge_arc_cd">%1$s، تعقيد %2$s، انقر للفرز</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s، تعقيد %2$s، جيلي دول نشط، انقر للفرز</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">الدخول إلى وضع Zen ثلاثي الأبعاد</string>
     <string name="world_zen_mode_exit_cd">الخروج من وضع Zen ثلاثي الأبعاد</string>
 </resources>

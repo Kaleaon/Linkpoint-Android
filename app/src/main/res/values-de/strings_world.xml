@@ -376,9 +376,27 @@
     <string name="outfits_remove_folder_failed_fallback">%1$s konnte nicht entfernt werden</string>
     <string name="outfits_remove_folder_success_fallback">%1$s entfernt</string>
     <string name="phototools_camera_rail_default_name">Schiene %1$d (%2$ds)</string>
+    <string name="phototools_clear_reference_a">A lösen</string>
+    <string name="phototools_clear_reference_a_cd">Angehefteten Referenz-Look A entfernen</string>
+    <string name="phototools_compare_after_badge">Nachher</string>
+    <string name="phototools_compare_before_badge">Vorher</string>
+    <string name="phototools_compare_divider_cd">Trennlinie für Split-Vergleich</string>
+    <string name="phototools_compare_divider_state">%1$d%% Vorher</string>
+    <string name="phototools_compare_hold">Vergleichen</string>
+    <string name="phototools_compare_hold_active_state">Vorher-Look wird angezeigt</string>
+    <string name="phototools_compare_hold_cd">Gedrückt halten, um die Originalszene zu vergleichen</string>
+    <string name="phototools_compare_hold_inactive_state">Aktiver Look wird angezeigt</string>
     <string name="phototools_lens_caption">Rahme ein Schild, Poster oder einen QR-Code im Viewport ein, um Text auszulesen, Links sicher zu öffnen oder offline zu übersetzen.</string>
     <string name="phototools_lens_capture">Viewport einrahmen &amp; scannen</string>
     <string name="phototools_mode_lens">Linse</string>
+    <string name="phototools_pin_reference_a">A anheften</string>
+    <string name="phototools_pin_reference_a_cd">Aktuellen Look als Referenz A für den A/B-Vergleich anheften</string>
+    <string name="phototools_split_compare">Teilen</string>
+    <string name="phototools_split_compare_cd">Live-Splitscreen-Vergleich umschalten</string>
+    <string name="phototools_split_fallback_battery">Live-Split-Wipe im Energiesparmodus pausiert; zum Prüfen Vergleichen gedrückt halten.</string>
+    <string name="phototools_split_fallback_gles">Live-Split-Wipe erfordert Filament; zum Prüfen Vergleichen gedrückt halten.</string>
+    <string name="phototools_split_fallback_stereo">Live-Split-Wipe in der Stereo-Vorschau nicht verfügbar; Vergleichen gedrückt halten.</string>
+    <string name="phototools_split_fallback_thermal">Live-Split-Wipe beim Abkühlen pausiert; zum Prüfen Vergleichen gedrückt halten.</string>
     <string name="planet_action_backward_cd">Rückwärts bewegen</string>
     <string name="planet_action_fly">Fliegen</string>
     <string name="planet_action_fly_active">Fliegen ✓</string>
@@ -440,6 +458,8 @@
     <string name="render_auto_reason_driver_denylisted">Der Automatikmodus hat OpenGL ES gewählt, da dieser GPU-Treiber (%1$s) auf der Vulkan-Stabilitäts-Sperrliste steht.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">Der Automatikmodus hat OpenGL ES gewählt, da der GPU-Treiber dieses Geräts auf der Vulkan-Stabilitäts-Sperrliste steht.</string>
     <string name="render_auto_reason_gpu_unverified">Der Automatikmodus hat OpenGL ES gewählt, da der GPU-Treibername noch nicht überprüft werden konnte.</string>
+    <string name="render_auto_reason_init_failure_latched">Der Automatikmodus hat auf OpenGL ES umgestellt, nachdem Vulkan auf dieser Betriebssystem- und App-Version nicht initialisiert werden konnte (%1$s). Tippe auf Vulkan erneut versuchen, um Vulkan wieder zu testen.</string>
+    <string name="render_auto_reason_init_failure_latched_generic">Der Automatikmodus hat auf OpenGL ES umgestellt, nachdem Vulkan auf dieser Betriebssystem- und App-Version nicht initialisiert werden konnte. Tippe auf Vulkan erneut versuchen, um Vulkan wieder zu testen.</string>
     <string name="render_auto_reason_runtime_crash_latched">Der Automatikmodus hat nach einem vorherigen nativen Vulkan-Absturz auf diesem System-Build auf OpenGL ES umgestellt. Tippe auf Vulkan erneut versuchen, um Vulkan wieder zu testen.</string>
     <string name="render_auto_reason_sdk_too_old">Der Automatikmodus hat OpenGL ES gewählt, da automatisches Vulkan Android API %1$d+ erfordert (Gerät nutzt API %2$d).</string>
     <string name="render_auto_reason_vulkan_unavailable">Der Automatikmodus hat OpenGL ES gewählt, da auf diesem Gerät keine Vulkan-1.1+-Hardwareunterstützung verfügbar ist.</string>
@@ -454,6 +474,8 @@
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan konnte diese GPU (%1$s) nicht initialisieren. Filament wechselte automatisch zu OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">Vulkan 1.1+ Hardware-Unterstützung ist auf diesem Gerät nicht verfügbar. Filament wechselte automatisch zu OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">Dieses Gerät meldet Vulkan %1$d.%2$d, während Linkpoint Vulkan 1.1+ benötigt. Filament wechselt automatisch zu OpenGL ES.</string>
+    <string name="snapshot_preview_split_compare_cd">Vorher-Nachher-Trennvorhang umschalten</string>
+    <string name="snapshot_preview_split_compare_toggle">A/B-Split</string>
     <string name="sound_audio_profile_glass_aqua">Glas &amp; Aqua</string>
     <string name="sound_audio_profile_minimal_editorial">Minimalistisch-Redaktionell</string>
     <string name="sound_audio_profile_neutral">Neutral</string>
@@ -645,6 +667,11 @@
         <item quantity="one">ARC %1$d · %2$d Anhang (JellyDoll)</item>
         <item quantity="other">ARC %1$d · %2$d Anhänge (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
+    <string name="world_action_arc_triage_near_limit">Nahe Limit</string>
+    <string name="world_action_arc_triage_over_limit">Über Limit</string>
+    <string name="world_action_arc_triage_title">Render-Komplexität (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">Im Budget</string>
     <string name="world_action_attach_blocked_rlva">Anlegen durch RLVa blockiert</string>
     <string name="world_action_attached_object">%1$s angelegt</string>
     <string name="world_action_build_chip">Bauen</string>
@@ -786,12 +813,10 @@
     <string name="world_ao_transport_off">Client-AO aus</string>
     <string name="world_ao_yield_hud_summary">Pausiert den Client-AO, wenn ein getragenes Skript-HUD Ihren Avatar animiert</string>
     <string name="world_ao_yield_hud_title">Getragenem HUD-AO Vorrang geben</string>
-    <string name="world_area_search_action_beacon">Leuchtfeuer</string>
     <string name="world_area_search_action_clear_beacon">Leuchtfeuer löschen</string>
     <string name="world_area_search_action_derez">Entfernen</string>
     <string name="world_area_search_action_deselect">Auswahl aufheben</string>
     <string name="world_area_search_action_focus">Fokussieren</string>
-    <string name="world_area_search_action_inspect">Objekt untersuchen</string>
     <string name="world_area_search_action_inspect_short">Prüfen</string>
     <string name="world_area_search_action_more">Weitere Aktionen</string>
     <string name="world_area_search_action_owner_profile">Besitzerprofil</string>
@@ -1104,11 +1129,27 @@
         <item quantity="other">%1$d Prims gerezzt.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">Wähle eine gespeicherte PrimForge-Studio-Datei (.pfs), um Parzellenberechtigungen und Upload-Gebühren zu prüfen.</string>
+    <string name="world_build_rez_studio_plan_error_open_file">Die ausgewählte Datei konnte nicht geöffnet werden.</string>
+    <string name="world_build_rez_studio_plan_failed_blocked_by_session">Das Rezzen von Prim \"%1$s\" wurde von der Viewer-Sitzung blockiert.</string>
+    <string name="world_build_rez_studio_plan_failed_object_update_timeout">Zeitüberschreitung beim Warten auf ObjectUpdate des Simulators für \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rezzen fehlgeschlagen (%2$s). %1$d Prim wurde bereits in der Welt gerezzt.</item>
         <item quantity="other">Rezzen fehlgeschlagen (%2$s). %1$d Prims wurden bereits in der Welt gerezzt.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_failed_unexpected">Der Studio-Plan konnte nicht gerezzt werden.</string>
     <string name="world_build_rez_studio_plan_here">Studio-Plan hier rezzen</string>
+    <string name="world_build_rez_studio_plan_interrupted_after_prim">Verbindung nach dem Rezzen von Prim \"%1$s\" getrennt.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_after_prims">
+        <item quantity="one">Verbindung nach dem Rezzen von %1$d von %2$d Prim getrennt.</item>
+        <item quantity="other">Verbindung nach dem Rezzen von %1$d von %2$d Prims getrennt.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_awaiting_object_update">Verbindung getrennt beim Warten auf ObjectUpdate des Simulators für \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
+        <item quantity="one">Verbindung vor dem Verknüpfen von %1$d gerezztem Prim getrennt.</item>
+        <item quantity="other">Verbindung vor dem Verknüpfen von %1$d gerezzten Prims getrennt.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Verbindung vor Textur-Upload %1$d von %2$d getrennt.</string>
+    <string name="world_build_rez_studio_plan_interrupted_connection_lost">Verbindung während des Rezzens verloren.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Verbindung unterbrochen (%2$s). %1$d Prim wurde bereits in der Welt gerezzt. Lösche teilweise gerezzte Prims vor einem neuen Versuch.</item>
         <item quantity="other">Verbindung unterbrochen (%2$s). %1$d Prims wurden bereits in der Welt gerezzt. Lösche teilweise gerezzte Prims vor einem neuen Versuch.</item>
@@ -1119,6 +1160,14 @@
         <item quantity="other">%1$d lokale Texturen referenziert</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Parzelle: %1$s</string>
+    <string name="world_build_rez_studio_plan_parse_empty_file">Die Studio-Plan-Datei ist leer.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_json">Ungültiges JSON im .pfs-Studio-Plan.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">Einem lokalen Textureintrag fehlt eine gültige localTextureId-UUID.</string>
+    <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
+        <item quantity="one">Der Root-Prim-Index %1$d liegt außerhalb des gültigen Bereichs für %2$d Prim.</item>
+        <item quantity="other">Der Root-Prim-Index %1$d liegt außerhalb des gültigen Bereichs für %2$d Prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parse_unsupported_version">Nicht unterstützte .pfs-Schemaversion %1$d (erwartet %2$d).</string>
     <string name="world_build_rez_studio_plan_permission_allowed">Objekterstellung: Erlaubt</string>
     <string name="world_build_rez_studio_plan_permission_denied">Objekterstellung: Verweigert</string>
     <string name="world_build_rez_studio_plan_phase_linking">Verknüpfe Linkset: %1$s</string>
@@ -2096,6 +2145,8 @@
     <string name="world_hud_action_front_cd">%1$s in den Vordergrund bringen</string>
     <string name="world_hud_action_reattach">Erneut anlegen</string>
     <string name="world_hud_attached_section">Angelegt</string>
+    <string name="world_hud_complexity_xray_cd">Live-ARC-Komplexitätsabzeichen umschalten</string>
+    <string name="world_hud_complexity_xray_chip">ARC-Röntgen</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Abgelegt</string>
     <string name="world_hud_drop_confirm_action">HUD ablegen</string>
@@ -2112,6 +2163,7 @@
     <string name="world_hud_live_face_inactive_cd">Live-Gesichtssteuerung per Kamera starten</string>
     <string name="world_hud_live_face_on">Live-Gesicht · KAM</string>
     <string name="world_hud_menu_scale_padding">Globale Skalierung &amp; Abstand…</string>
+    <string name="world_hud_mouselook_hidden_notice">Getragene HUDs sind im Mouselook ausgeblendet. Beende Mouselook oder aktiviere HUDs im Mouselook anzeigen in den Steuerungseinstellungen.</string>
     <string name="world_hud_pan_down_cd">HUD nach unten bewegen</string>
     <string name="world_hud_pan_left_cd">HUD nach links</string>
     <string name="world_hud_pan_right_cd">HUD nach rechts bewegen</string>
@@ -3508,6 +3560,12 @@
     <string name="world_world_up">Aufwärts</string>
     <string name="world_xr_head_track_off">Head Track: Aus</string>
     <string name="world_xr_head_track_on">Head Track: Auf</string>
+    <string name="world_xray_badge_arc_anon_cd">Bewohner in der Nähe, ARC %1$s, zum Anpassen tippen</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">Bewohner in der Nähe, ARC %1$s, JellyDoll aktiv, zum Anpassen tippen</string>
+    <string name="world_xray_badge_arc_cd">%1$s, ARC %2$s, zum Anpassen tippen</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s, ARC %2$s, JellyDoll aktiv, zum Anpassen tippen</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">Zen-3D-Modus aktivieren</string>
     <string name="world_zen_mode_exit_cd">Zen-3D-Modus beenden</string>
 </resources>
