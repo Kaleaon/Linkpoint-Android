@@ -700,8 +700,8 @@ class LitShaderContractTest {
         val paramsSrc = File(File(materialsDir(), "include"), "pbr_lit_params.glsl").readText()
         val samplerCount = Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(paramsSrc).count()
         assertEquals(
-            "pbr_lit_params.glsl must not add a new DFG LUT sampler slot (keep exact sampler budget)",
-            8,
+            "pbr_lit_params.glsl must keep exact 9-sampler budget (8 existing + 1 packed uSpecularMap)",
+            9,
             samplerCount,
         )
 
@@ -720,6 +720,47 @@ class LitShaderContractTest {
             assertTrue(
                 "${spec.fileName}: must attenuate metallic ambientOcclusion by (1.0 - probeBlend) without 15% residual double-count",
                 src.contains("material.ambientOcclusion *= mix(1.0, max(1.0 - probeBlend, 0.0), material.metallic);"),
+            )
+        }
+    }
+
+    @Test
+    fun allLitShadersSupportKhrMaterialsIorAndPackedSpecularWithinNineSamplers() {
+        val paramsSrc = File(File(materialsDir(), "include"), "pbr_lit_params.glsl").readText()
+        val samplerCount = Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(paramsSrc).count()
+        assertTrue("pbr_lit_params.glsl must stay within 9 user samplers (got $samplerCount)", samplerCount <= 9)
+
+        for (spec in litShaders) {
+            val src = mat(spec.fileName)
+            assertTrue(
+                "${spec.fileName}: must keep reflections : screenspace intact",
+                Regex("""reflections\s*:\s*screenspace\b""").containsMatchIn(src),
+            )
+            assertTrue(
+                "${spec.fileName}: must declare IOR and specular uniforms plus packed uSpecularMap",
+                src.contains("name : uIor") &&
+                    src.contains("name : uSpecularFactor") &&
+                    src.contains("name : uSpecularColorFactor") &&
+                    src.contains("name : uUseSpecularMap") &&
+                    src.contains("name : uKhrSpecularXform") &&
+                    src.contains("name : uKhrSpecularRotation") &&
+                    src.contains("name : uSpecularMap"),
+            )
+            assertTrue(
+                "${spec.fileName}: must map uIor into material.reflectance and drive material.specularFactor / specularColorFactor",
+                src.contains("float clampedIor = max(materialParams.uIor, 1.0);") &&
+                    src.contains("float iorRatio = (clampedIor - 1.0) / (clampedIor + 1.0);") &&
+                    src.contains("material.reflectance = 2.5 * iorRatio;") &&
+                    src.contains("vec2 specUv = khrUv(uv, materialParams.uKhrSpecularXform, materialParams.uKhrSpecularRotation);") &&
+                    src.contains("vec4 specTex = texture(materialParams_uSpecularMap, specUv);") &&
+                    src.contains("specTex.rgb = srgbToLinear(specTex.rgb);") &&
+                    src.contains("material.specularFactor = specFactor;") &&
+                    src.contains("material.specularColorFactor = specColorFactor;"),
+            )
+            assertTrue(
+                "${spec.fileName}: must compute dielectric F0 from reflectance, specularColorFactor, and specularFactor for projector and box probe",
+                src.contains("vec3 projDielectricF0 = min(vec3(projDielectricBaseF0) * material.specularColorFactor, vec3(1.0)) * material.specularFactor;") &&
+                    src.contains("vec3 probeDielectricF0 = min(vec3(probeDielectricBaseF0) * material.specularColorFactor, vec3(1.0)) * material.specularFactor;"),
             )
         }
     }

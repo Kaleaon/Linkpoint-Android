@@ -481,7 +481,6 @@
     <string name="social_chat_announce_you_sender">你</string>
     <string name="social_chat_auto_replace_banner_summary">已将“%1$s”展开为“%2$s”</string>
     <string name="social_chat_auto_replace_undo">撤销</string>
-    <string name="social_chat_auto_translate_cd">自动翻译收到的消息</string>
     <string name="social_chat_auto_translate_chip">自动翻译</string>
     <string name="social_chat_auto_translate_pair">自动翻译：%1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">自动翻译 -&gt; %1$s</string>
