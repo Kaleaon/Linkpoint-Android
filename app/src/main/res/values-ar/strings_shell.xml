@@ -1113,8 +1113,8 @@
     <string name="shell_classic_start_menu">ابدأوا بالقائمة</string>
     <string name="shell_crystal_loader_content_description">جارٍ التحميل</string>
     <string name="shell_crystal_logo_content_description">شعار Linkpoint البلوري</string>
-    <string name="shell_design_pack_chevron">CHEVRON %1$s ; %2$s</string>
-    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // مقفل</string>
+    <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
+    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // مقفل</string>
     <string name="shell_design_pack_link">رابط</string>
     <string name="shell_design_pack_pip_os">[ نظام PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
@@ -1641,6 +1641,14 @@
     <string name="shell_split_cockpit_pane_search">بحث</string>
     <string name="shell_split_cockpit_pane_sound">الصوتيات</string>
     <string name="shell_split_cockpit_pane_voice">الصوت</string>
+    <string name="shell_stargate_chevron_strip_state">تم قفل الشيفرون %1$d من %2$d: %3$s (%4$s)</string>
+    <string name="shell_stargate_sector_armory">المستودع</string>
+    <string name="shell_stargate_sector_cartography">الخرائط</string>
+    <string name="shell_stargate_sector_command">القيادة</string>
+    <string name="shell_stargate_sector_comms">الاتصالات</string>
+    <string name="shell_stargate_sector_contacts">جهات الاتصال</string>
+    <string name="shell_stargate_sector_gate_room">غرفة البوابة</string>
+    <string name="shell_stargate_sector_operations">العمليات</string>
     <string name="shell_state_off">متوقف</string>
     <string name="shell_state_on">مفعّل</string>
     <plurals name="shell_tab_unread_count">
