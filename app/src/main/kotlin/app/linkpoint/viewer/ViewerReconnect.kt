@@ -109,3 +109,8 @@ internal suspend fun awaitReconnectAttempt(
         }
     }
 }
+
+internal fun shouldClearSessionAudioAndSnoozesOnLogin(
+    isAutoReconnect: Boolean,
+    sessionChanged: Boolean,
+): Boolean = !isAutoReconnect || sessionChanged
