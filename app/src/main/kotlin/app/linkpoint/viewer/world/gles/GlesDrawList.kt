@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.gles
 
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.ResolvedStudioLight
@@ -278,6 +279,64 @@ data class GlesDrawListBuckets<T>(
     val opaque: List<GlesDrawItem<T>>,
     val transparent: List<GlesDrawItem<T>>,
 )
+
+/**
+ * Returns draw items visible to the main camera pass by excluding [reflectionOnlyLocalIds].
+ *
+ * When [reflectionOnlyLocalIds] is empty, returns [items] directly with zero work or copying;
+ * otherwise populates reusable [out] without allocating.
+ */
+internal fun <T> filterDrawItemsForMainPass(
+    items: List<GlesDrawItem<T>>,
+    reflectionOnlyLocalIds: Set<Long>,
+    out: MutableList<GlesDrawItem<T>>,
+): List<GlesDrawItem<T>> {
+    if (reflectionOnlyLocalIds.isEmpty()) return items
+    out.clear()
+    for (i in items.indices) {
+        val item = items[i]
+        if (item.localId !in reflectionOnlyLocalIds) {
+            out += item
+        }
+    }
+    return out
+}
+
+/**
+ * Populates reusable [out] with opaque draw items eligible for the mirrored planar water
+ * reflection pass:
+ * - Always keeps items in [reflectionOnlyLocalIds] (already matched against the mirrored frustum).
+ * - Keeps rigged items and items without finite [GlesDrawItem.worldBoundingRadius] conservatively.
+ * - Tests remaining static opaque items against [reflectionCuller] when provided.
+ */
+internal fun <T> filterOpaqueDrawItemsForReflectionPass(
+    opaqueItems: List<GlesDrawItem<T>>,
+    reflectionCuller: FrustumCuller?,
+    reflectionOnlyLocalIds: Set<Long>,
+    out: MutableList<GlesDrawItem<T>>,
+): List<GlesDrawItem<T>> {
+    if (reflectionCuller == null) return opaqueItems
+    out.clear()
+    for (i in opaqueItems.indices) {
+        val item = opaqueItems[i]
+        val radius = item.worldBoundingRadius
+        val keep =
+            (reflectionOnlyLocalIds.isNotEmpty() && item.localId in reflectionOnlyLocalIds) ||
+                item.isRigged ||
+                !radius.isFinite() ||
+                item.modelMatrix.size < 15 ||
+                reflectionCuller.intersectsSphere(
+                    item.modelMatrix[12],
+                    item.modelMatrix[13],
+                    item.modelMatrix[14],
+                    radius,
+                )
+        if (keep) {
+            out += item
+        }
+    }
+    return out
+}
 
 /**
  * Pure-Kotlin draw-list planner modeled on Lumiya's `DrawList` pipeline:
