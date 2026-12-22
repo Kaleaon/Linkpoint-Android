@@ -1,20 +1,25 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.Env
+import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.RefractionMode
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrim
 import app.linkpoint.core.scene.WaterPrimRefraction
 import app.linkpoint.core.scene.WaterPrimRender
+import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesFramebufferInvalidationPolicy
 import app.linkpoint.viewer.world.gles.GlesMeshBuffer
 import app.linkpoint.viewer.world.gles.GlesPostBloomPass
@@ -23,7 +28,11 @@ import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesUniformBuffers
 import app.linkpoint.viewer.world.gles.GlesWaterPlanarReflectionPass
 import app.linkpoint.viewer.world.gles.GlesWaterPrimRenderer
+import app.linkpoint.viewer.world.gles.MAX_GL_ERROR_DRAIN_ITERATIONS
+import app.linkpoint.viewer.world.gles.filterDrawItemsForMainPass
+import app.linkpoint.viewer.world.gles.filterOpaqueDrawItemsForReflectionPass
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
+import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -546,9 +555,18 @@ class GlesWaterPlanarReflectionAndRefractionTest {
         val waterEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WATER, useEs3 = true)
         val waterEs2 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WATER, useEs3 = false)
 
-        // ES 3.0 water shader includes planar reflection, pre-water color/depth refraction, and foreground rejection.
+        // ES 3.0 water shader includes planar reflection, view-space reflection UV perturbation,
+        // pre-water color/depth refraction, and foreground rejection.
         assertTrue(waterEs3.fragmentSource.startsWith("#version 300 es"))
         assertTrue(waterEs3.fragmentSource.contains("uPlanarReflectionMap"))
+        assertTrue(
+            "ES 3.0 water shader must project reflection wave offsets through mat3(uViewMatrix)",
+            waterEs3.fragmentSource.contains("(mat3(uViewMatrix) * vec3(n.xy, 0.0)).xy"),
+        )
+        assertFalse(
+            "ES 3.0 water shader must not apply raw world-space n.xy directly to reflUv",
+            waterEs3.fragmentSource.contains("screenUv + n.xy * 0.038"),
+        )
         assertTrue(waterEs3.fragmentSource.contains("uRefractionColorMap"))
         assertTrue(waterEs3.fragmentSource.contains("uRefractionDepthMap"))
         assertTrue(waterEs3.fragmentSource.contains("linearizeWaterDepth"))
@@ -564,7 +582,11 @@ class GlesWaterPlanarReflectionAndRefractionTest {
         assertFalse(waterEs2.fragmentSource.contains("uRefractionColorMap"))
         assertFalse(waterEs2.fragmentSource.contains("texture("))
 
-        // Opaque ES 3.0 shaders discard below uWaterClipZ; ES 2.0 counterparts stay clean.
+        // Opaque ES 3.0 shaders discard below uWaterClipZ; ES 2.0 terrain fallback also enforces
+        // uWaterClipZ discard so driver fallbacks on ES 3.0 never bleed underwater terrain.
+        val terrainEs2Fs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3 = false).fragmentSource
+        assertTrue("TERRAIN ES2 must declare uWaterClipZ", terrainEs2Fs.contains("uniform HIGHP float uWaterClipZ;"))
+        assertTrue("TERRAIN ES2 must discard below uWaterClipZ", terrainEs2Fs.contains("if (vWorldPos.z < uWaterClipZ) discard;"))
         for (id in listOf(
             GlesShaderProgramId.TERRAIN,
             GlesShaderProgramId.PRIM_LIT,
@@ -572,9 +594,11 @@ class GlesWaterPlanarReflectionAndRefractionTest {
             GlesShaderProgramId.RIGGED_MESH,
         )) {
             val es3Fs = GlesShaderCatalog.shaderPair(id, useEs3 = true).fragmentSource
-            val es2Fs = GlesShaderCatalog.shaderPair(id, useEs3 = false).fragmentSource
             assertTrue("${id.name} ES3 must discard below uWaterClipZ", es3Fs.contains("if (vWorldPos.z < uWaterClipZ) discard;"))
-            assertFalse("${id.name} ES2 must not reference uWaterClipZ", es2Fs.contains("uWaterClipZ"))
+            if (id != GlesShaderProgramId.TERRAIN) {
+                val es2Fs = GlesShaderCatalog.shaderPair(id, useEs3 = false).fragmentSource
+                assertFalse("${id.name} ES2 must not reference uWaterClipZ", es2Fs.contains("uWaterClipZ"))
+            }
         }
 
         // FrameUniforms UBO packs waterClipZ into slot 39 (uLightDirPad.w).
@@ -629,5 +653,239 @@ class GlesWaterPlanarReflectionAndRefractionTest {
             waterClipZ = 19.97f,
         )
         assertEquals(19.97f, packedClip[39], 1e-5f)
+
+        // Resetting frame UBO after the reflection pass restores NO_WATER_CLIP_Z.
+        GlesUniformBuffers.packFrameArray(
+            out = packedClip,
+            viewProj = ident,
+            fogColor = v3,
+            waterHeight = 20f,
+            fogDensity = 0.01f,
+            fogHeightFalloff = 0.01f,
+            bloomStrength = 0.2f,
+            toneMapEnabled = 1f,
+            fogInscatter = v3,
+            waterFogColor = v3,
+            waterFogDensity = 1f,
+            waterFogKS = 1f,
+            camPos = v3,
+            lightCount = 0,
+            lightDir = v3,
+            lightColor = v3,
+            ambientColor = v3,
+            lightPosRange = lights,
+            lightColorInt = lights,
+            waterClipZ = GlesUniformBuffers.NO_WATER_CLIP_Z,
+        )
+        assertEquals(GlesUniformBuffers.NO_WATER_CLIP_Z, packedClip[39], 1e-3f)
+    }
+
+    @Test
+    fun drainGlErrorsAbortsOnContextLostAndPersistentErrorsPastCap() {
+        // Immediate GL_NO_ERROR succeeds in 1 call.
+        var cleanCalls = 0
+        assertTrue(
+            GlesWaterPlanarReflectionPass.drainGlErrors(
+                glNoError = 0,
+                getError = {
+                    cleanCalls++
+                    0
+                },
+            ),
+        )
+        assertEquals(1, cleanCalls)
+
+        // Transient errors below cap drain cleanly.
+        var transientCalls = 0
+        assertTrue(
+            GlesWaterPlanarReflectionPass.drainGlErrors(
+                glNoError = 0,
+                getError = {
+                    transientCalls++
+                    if (transientCalls <= 2) 0x0502 else 0
+                },
+            ),
+        )
+        assertEquals(3, transientCalls)
+
+        // GL_CONTEXT_LOST (0x0507) aborts immediately on the first call.
+        var lostCalls = 0
+        assertFalse(
+            GlesWaterPlanarReflectionPass.drainGlErrors(
+                glNoError = 0,
+                glContextLost = 0x0507,
+                getError = {
+                    lostCalls++
+                    0x0507
+                },
+            ),
+        )
+        assertEquals(1, lostCalls)
+        assertEquals(0x0507, GlesWaterPlanarReflectionPass.GL_CONTEXT_LOST)
+
+        // Persistent errors stop at MAX_GL_ERROR_DRAIN_ITERATIONS and return false.
+        var persistentCalls = 0
+        assertFalse(
+            GlesWaterPlanarReflectionPass.drainGlErrors(
+                glNoError = 0,
+                getError = {
+                    persistentCalls++
+                    0x0502
+                },
+            ),
+        )
+        assertEquals(MAX_GL_ERROR_DRAIN_ITERATIONS, persistentCalls)
+    }
+
+    @Test
+    fun mirroredCameraPosReflectsZAcrossWaterHeightWithoutModifyingSource() {
+        val camPos = floatArrayOf(128.5f, 96.25f, 27.5f)
+        val out = FloatArray(3)
+        GlesWaterPlanarReflectionPass.buildMirroredCameraPos(camPos, waterHeight = 20f, out = out)
+
+        assertArrayEquals(floatArrayOf(128.5f, 96.25f, 12.5f), out, 1e-5f)
+        assertArrayEquals(floatArrayOf(128.5f, 96.25f, 27.5f), camPos, 1e-5f)
+
+        // Reflecting twice recovers the original camera position.
+        val roundTrip = FloatArray(3)
+        GlesWaterPlanarReflectionPass.buildMirroredCameraPos(out, waterHeight = 20f, out = roundTrip)
+        assertArrayEquals(camPos, roundTrip, 1e-5f)
+    }
+
+    @Test
+    fun mirroredReflectionFrustumIncludesAboveHorizonOpaqueObjectsAndAvatarsWhileExcludingThemFromMainPass() {
+        val waterHeight = 20f
+        // Camera above water pitching downward toward the water surface at +Y.
+        val pose = CameraPose(
+            eye = Vec3(128f, 100f, 26f),
+            center = Vec3(128f, 114f, 19f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 55f,
+        )
+        val mainCuller = FrustumCuller.fromCamera(pose, aspect = 16f / 9f, near = 0.25f, far = 128f)
+        val reflCuller = FrustumCuller.fromMirroredCamera(pose, waterHeight = waterHeight, aspect = 16f / 9f, near = 0.25f, far = 128f)
+
+        // Tall tower and elevated avatar well above the downward-pitched main camera top plane,
+        // but directly visible in the upward-looking mirrored reflection frustum.
+        val towerPos = Vec3(128f, 128f, 34f)
+        val highAvatarPos = Vec3(132f, 126f, 32f)
+        // Ground-level prop visible in the main camera frustum.
+        val shorePropPos = Vec3(128f, 118f, 21f)
+
+        assertFalse("Tower above horizon must be outside main frustum", mainCuller.intersectsSphere(towerPos, 2f))
+        assertTrue("Tower above horizon must be inside mirrored reflection frustum", reflCuller.intersectsSphere(towerPos, 2f))
+        assertFalse("Elevated avatar must be outside main frustum", mainCuller.intersectsSphere(highAvatarPos, SharedSceneCuller.AVATAR_FRUSTUM_RADIUS))
+        assertTrue("Elevated avatar must be inside mirrored reflection frustum", reflCuller.intersectsSphere(highAvatarPos, SharedSceneCuller.AVATAR_FRUSTUM_RADIUS))
+        assertTrue("Shore prop must be inside main frustum", mainCuller.intersectsSphere(shorePropPos, 1.5f))
+
+        val store = SceneStore()
+        val tower = SimObject(
+            localId = 1001L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = towerPos,
+            rotation = Quat(0f, 0f, 0f, 1f),
+            scale = Vec3(3f, 3f, 4f),
+        )
+        val highAvatar = SimObject(
+            localId = 1002L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.AVATAR,
+            position = highAvatarPos,
+            rotation = Quat(0f, 0f, 0f, 1f),
+            scale = Vec3(0.5f, 0.5f, 1.8f),
+        )
+        val shoreProp = SimObject(
+            localId = 1003L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = shorePropPos,
+            rotation = Quat(0f, 0f, 0f, 1f),
+            scale = Vec3(2f, 2f, 2f),
+        )
+        store.putForTest(tower)
+        store.putForTest(highAvatar)
+        store.putForTest(shoreProp)
+
+        // Verify both SceneStore (spatial octree) and List overloads of SharedSceneCuller.collectCandidates.
+        for (result in listOf(
+            SharedSceneCuller.collectCandidates(
+                scene = store,
+                camX = pose.eye.x,
+                camY = pose.eye.y,
+                camZ = pose.eye.z,
+                drawDistanceMeters = 128f,
+                culler = mainCuller,
+                filter = RenderDebugFilter(),
+                selfLocalId = null,
+                isMouselook = false,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolled = { false },
+                reflectionCuller = reflCuller,
+            ),
+            SharedSceneCuller.collectCandidates(
+                all = listOf(tower, highAvatar, shoreProp),
+                scene = store,
+                camX = pose.eye.x,
+                camY = pose.eye.y,
+                camZ = pose.eye.z,
+                drawDistanceMeters = 128f,
+                culler = mainCuller,
+                filter = RenderDebugFilter(),
+                selfLocalId = null,
+                isMouselook = false,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolled = { false },
+                reflectionCuller = reflCuller,
+            ),
+        )) {
+            val byId = result.candidates.associateBy { it.obj.localId }
+            assertEquals(3, byId.size)
+            assertTrue("Tower must be marked reflectionOnly", byId.getValue(1001L).reflectionOnly)
+            assertTrue("High avatar must be marked reflectionOnly", byId.getValue(1002L).reflectionOnly)
+            assertFalse("Shore prop must remain in main pass", byId.getValue(1003L).reflectionOnly)
+        }
+
+        // Verify draw-list filtering keeps above-horizon reflectors out of main opaque pass
+        // while including them in the planar reflection opaque pass.
+        fun makeOpaqueItem(
+            localId: Long,
+            pos: Vec3,
+            radius: Float,
+        ): GlesDrawItem<Int> {
+            val m = floatArrayOf(
+                1f, 0f, 0f, 0f,
+                0f, 1f, 0f, 0f,
+                0f, 0f, 1f, 0f,
+                pos.x, pos.y, pos.z, 1f,
+            )
+            return GlesDrawItem(
+                localId = localId,
+                mesh = localId.toInt(),
+                modelMatrix = m,
+                textureGlId = 1,
+                colorR = 1f,
+                colorG = 1f,
+                colorB = 1f,
+                colorA = 1f,
+                worldBoundingRadius = radius,
+            )
+        }
+
+        val allOpaque = listOf(
+            makeOpaqueItem(1001L, towerPos, 2f),
+            makeOpaqueItem(1002L, highAvatarPos, 2.5f),
+            makeOpaqueItem(1003L, shorePropPos, 1.5f),
+        )
+        val reflectionOnlyIds = setOf(1001L, 1002L)
+        val mainOut = ArrayList<GlesDrawItem<Int>>()
+        val reflOut = ArrayList<GlesDrawItem<Int>>()
+
+        val mainOpaque = filterDrawItemsForMainPass(allOpaque, reflectionOnlyIds, mainOut)
+        assertEquals(listOf(1003L), mainOpaque.map { it.localId })
+
+        val reflOpaque = filterOpaqueDrawItemsForReflectionPass(allOpaque, reflCuller, reflectionOnlyIds, reflOut)
+        assertTrue("Tower must be drawn in planar reflection pass", reflOpaque.any { it.localId == 1001L })
+        assertTrue("Elevated avatar must be drawn in planar reflection pass", reflOpaque.any { it.localId == 1002L })
     }
 }
