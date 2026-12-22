@@ -13,9 +13,15 @@ class VirtualTouchJoystickContractTest {
         val candidates = listOf(File(relPath), File("app", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        if (file.name != "WorldScreen.kt") return file.readText()
-        return listOf(file, File(file.parentFile, "WorldMovementPadOverlay.kt"))
-            .joinToString("\n") { it.readText() }
+        val files = when (file.name) {
+            "WorldScreen.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldMovementPadOverlay.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
