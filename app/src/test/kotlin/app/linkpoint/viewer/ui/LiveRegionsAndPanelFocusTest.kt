@@ -349,7 +349,7 @@ class LiveRegionsAndPanelFocusTest {
                 "payment_confirm_error",
                 "linkpointFieldError(customAmountError)",
             ),
-            "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt" to listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt" to listOf(
                 "linkpointAssertiveAlert()",
                 "build_locked_notice",
             ),

@@ -726,7 +726,8 @@ class ReconnectingSimulatorGateTest {
         assertEquals(listOf(normalItem.id), candidates.map { it.id })
 
         val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") +
-            readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt")
+            readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt") +
+            readAppSource("app/linkpoint/viewer/ui/BuildStudioObjectTab.kt")
         assertTrue(
             "BuildStudioSheet must guard no-copy moves with !invItem.canOwnerCopy",
             buildStudio.contains("if (!invItem.canOwnerCopy)"),
