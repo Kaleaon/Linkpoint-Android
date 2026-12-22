@@ -132,7 +132,7 @@ fun ViewportHoverTooltipOverlay(
         when (cornerMode) {
             WorldHudCanvasCornerMode.CHAMFER -> {
                 val cutPx = minOf(6.dp.toPx(), minOf(pillW, pillH) * 0.25f)
-                framePath.setChamferedRect(left, top, pillW, pillH, cutPx)
+                framePath.setWorldHudChamferedRect(left, top, pillW, pillH, cutPx)
                 drawPath(path = framePath, color = fillColor)
                 drawPath(
                     path = framePath,

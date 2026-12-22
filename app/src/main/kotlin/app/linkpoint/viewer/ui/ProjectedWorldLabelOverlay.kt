@@ -248,7 +248,7 @@ fun ProjectedWorldLabelOverlay(
                 when (cornerMode) {
                     WorldHudCanvasCornerMode.CHAMFER -> {
                         val cutPx = minOf(chamferCutCapPx, minOf(bubbleW, bubbleH) * 0.25f)
-                        framePath.setChamferedRect(left, top, bubbleW, bubbleH, cutPx)
+                        framePath.setWorldHudChamferedRect(left, top, bubbleW, bubbleH, cutPx)
                         drawPath(path = framePath, color = fillColor)
                         drawPath(
                             path = framePath,
@@ -352,7 +352,7 @@ fun ProjectedWorldLabelOverlay(
                 when (cornerMode) {
                     WorldHudCanvasCornerMode.CHAMFER -> {
                         val cutPx = minOf(chamferCutCapPx, minOf(pillW, pillH) * 0.25f)
-                        framePath.setChamferedRect(left, top, pillW, pillH, cutPx)
+                        framePath.setWorldHudChamferedRect(left, top, pillW, pillH, cutPx)
                         drawPath(path = framePath, color = nameplateFill)
                         drawPath(
                             path = framePath,
@@ -430,7 +430,7 @@ fun ProjectedWorldLabelOverlay(
                 when (cornerMode) {
                     WorldHudCanvasCornerMode.CHAMFER -> {
                         val cutPx = minOf(chamferCutCapPx, minOf(pillW, pillH) * 0.25f)
-                        framePath.setChamferedRect(left, top, pillW, pillH, cutPx)
+                        framePath.setWorldHudChamferedRect(left, top, pillW, pillH, cutPx)
                         drawPath(path = framePath, color = hoverFill)
                         drawPath(
                             path = framePath,

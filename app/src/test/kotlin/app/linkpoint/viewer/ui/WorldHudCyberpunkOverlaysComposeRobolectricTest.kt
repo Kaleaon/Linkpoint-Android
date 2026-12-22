@@ -68,9 +68,9 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
     }
 
     @Test
-    fun setChamferedRectReusesPathAndClampsCutToBounds() {
+    fun setWorldHudChamferedRectReusesPathAndClampsCutToBounds() {
         val path = Path()
-        path.setChamferedRect(left = 10f, top = 20f, width = 100f, height = 40f, cutPx = 6f)
+        path.setWorldHudChamferedRect(left = 10f, top = 20f, width = 100f, height = 40f, cutPx = 6f)
         val bounds = path.getBounds()
         assertEquals(10f, bounds.left, 0.01f)
         assertEquals(20f, bounds.top, 0.01f)
@@ -78,7 +78,7 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
         assertEquals(60f, bounds.bottom, 0.01f)
 
         // Reuse the same Path instance with a different rect and oversized cut to verify reset() + clamping.
-        path.setChamferedRect(left = 4f, top = 8f, width = 20f, height = 12f, cutPx = 50f)
+        path.setWorldHudChamferedRect(left = 4f, top = 8f, width = 20f, height = 12f, cutPx = 50f)
         val reusedBounds = path.getBounds()
         assertEquals(4f, reusedBounds.left, 0.01f)
         assertEquals(8f, reusedBounds.top, 0.01f)

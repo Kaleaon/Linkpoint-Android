@@ -2457,14 +2457,8 @@ internal fun MinimapResidentCalloutPill(
             .fillMaxWidth()
             .testTag("minimap_resident_callout"),
         shape = look.tileShape,
-        color = resolveMinimapCalloutSurface(
-            look = look,
-            defaultSurface = cs.surfaceContainerHigh.copy(alpha = 0.90f),
-        ),
-        border = resolveMinimapCalloutBorder(
-            look = look,
-            fallbackOutline = cs.outlineVariant,
-        ),
+        color = resolveMinimapCalloutSurface(look, cs.surfaceContainerHigh.copy(alpha = 0.90f)),
+        border = resolveMinimapCalloutBorder(look, cs.outlineVariant),
     ) {
         Column(
             modifier = Modifier
