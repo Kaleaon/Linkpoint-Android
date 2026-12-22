@@ -798,7 +798,8 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "recent", label = "Recent", shortLabel = "RECENT", code = "02"),
                 SubViewEntry(id = "worn", label = "Worn", shortLabel = "WORN", code = "03"),
                 SubViewEntry(id = "inbox", label = "Inbox", shortLabel = "INBOX", code = "04"),
-                SubViewEntry(id = "library", label = "Library", shortLabel = "LIB", code = "05"),
+                SubViewEntry(id = "marketplace", label = "Marketplace", shortLabel = "MKT", code = "05"),
+                SubViewEntry(id = "library", label = "Library", shortLabel = "LIB", code = "06"),
             ),
             SCREEN_PROFILE to listOf(
                 SubViewEntry(id = "2nd_life", label = "2nd Life", shortLabel = "2ND LIFE", code = "01"),

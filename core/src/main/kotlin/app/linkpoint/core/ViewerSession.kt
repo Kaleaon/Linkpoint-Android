@@ -28,13 +28,21 @@ import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.AisLinkRequest
 import app.linkpoint.core.inventory.AisOperations
+import app.linkpoint.core.inventory.DirectDeliveryClient
+import app.linkpoint.core.inventory.DirectDeliveryHttpException
+import app.linkpoint.core.inventory.DirectDeliveryTransport
+import app.linkpoint.core.inventory.DirectDeliveryUnavailableException
 import app.linkpoint.core.inventory.HttpAisTransport
+import app.linkpoint.core.inventory.HttpDirectDeliveryTransport
 import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.InventoryLinkManagerCoordinator
 import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.LinkBulkOperationResult
 import app.linkpoint.core.inventory.LinkBulkProgress
+import app.linkpoint.core.inventory.MarketplaceListing
+import app.linkpoint.core.inventory.MarketplaceListingsState
+import app.linkpoint.core.inventory.MarketplaceMerchantStatus
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.ParsedNotecard
@@ -1352,6 +1360,11 @@ class ViewerSession(
     val rawMessages: SharedFlow<Received> = _raw
     internal val _inventory = MutableStateFlow(InventoryState())
     val inventory: StateFlow<InventoryState> = _inventory
+    internal val _marketplaceListings = MutableStateFlow(MarketplaceListingsState())
+
+    /** Reactive Second Life Marketplace Direct Delivery merchant status and listings snapshot. */
+    val marketplaceListings: StateFlow<MarketplaceListingsState> = _marketplaceListings
+    internal var directDeliveryTransportOverride: DirectDeliveryTransport? = null
     internal val inventoryLock = Any()
     internal val itemParentIndex = HashMap<UUID, UUID>()
     internal val folderChildrenIndex = HashMap<UUID, LinkedHashSet<UUID>>()
@@ -1648,8 +1661,162 @@ class ViewerSession(
         val type = folder?.typeDefault ?: return false
         return type == FT_CURRENT_OUTFIT ||
             type == FT_INBOX ||
+            type == FT_MARKETPLACE_LISTINGS ||
             type == FT_FAVORITES ||
             type == FT_LANDMARK
+    }
+
+    private fun requireDirectDeliveryClient(): DirectDeliveryClient {
+        val profile = gridCapabilityProfile.value
+        if (profile.platform == GridPlatform.LOCAL || profile.platform == GridPlatform.OPENSIM) {
+            throw DirectDeliveryUnavailableException(
+                statusCode = 403,
+                message = "DirectDelivery Marketplace is not supported on ${profile.platform.name} grids",
+            )
+        }
+        val capUrl = profile.capability(Caps.CAP_DIRECT_DELIVERY)
+            ?: throw DirectDeliveryUnavailableException(
+                statusCode = 404,
+                message = "DirectDelivery capability is not available on this region",
+            )
+        val transport = directDeliveryTransportOverride ?: HttpDirectDeliveryTransport(
+            http = http,
+            endpointPolicy = endpointPolicy,
+            maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+        )
+        return DirectDeliveryClient(
+            transport = transport,
+            capabilityUrl = capUrl,
+        )
+    }
+
+    /**
+     * Queries SLM `/merchant` and `/listings` via the `DirectDelivery` capability on Second Life grids.
+     * No-op on `GridPlatform.LOCAL` and `GridPlatform.OPENSIM` so non-Second Life grids never receive SLM calls.
+     */
+    suspend fun refreshMarketplaceListings(force: Boolean = false) {
+        val profile = gridCapabilityProfile.value
+        if (profile.platform == GridPlatform.LOCAL || profile.platform == GridPlatform.OPENSIM) {
+            _marketplaceListings.value = MarketplaceListingsState()
+            return
+        }
+        val current = _marketplaceListings.value
+        if (!force && current.isLoading) return
+        _marketplaceListings.value = current.copy(isLoading = true, error = null)
+        try {
+            val client = requireDirectDeliveryClient()
+            val merchantStatus = client.getMerchantStatus()
+            if (merchantStatus == MarketplaceMerchantStatus.NOT_MERCHANT) {
+                _marketplaceListings.value = MarketplaceListingsState(
+                    merchantStatus = MarketplaceMerchantStatus.NOT_MERCHANT,
+                    listings = emptyList(),
+                    isLoading = false,
+                    error = null,
+                    lastSyncedEpochMs = System.currentTimeMillis(),
+                )
+                return
+            }
+            val listings = client.getListings()
+            _marketplaceListings.value = MarketplaceListingsState(
+                merchantStatus = merchantStatus,
+                listings = listings,
+                isLoading = false,
+                error = null,
+                lastSyncedEpochMs = System.currentTimeMillis(),
+            )
+        } catch (e: CancellationException) {
+            _marketplaceListings.value = _marketplaceListings.value.copy(isLoading = false)
+            throw e
+        } catch (e: DirectDeliveryHttpException) {
+            _marketplaceListings.value = _marketplaceListings.value.copy(
+                isLoading = false,
+                error = e.message ?: "Marketplace request failed (HTTP ${e.statusCode})",
+            )
+        } catch (e: Exception) {
+            _marketplaceListings.value = _marketplaceListings.value.copy(
+                isLoading = false,
+                error = e.message ?: "Failed to load Marketplace listings",
+            )
+        }
+    }
+
+    /** Activates or unlists an existing Marketplace listing via `PUT /listing/{id}` and updates state. */
+    suspend fun setMarketplaceListingActive(
+        listingId: Int,
+        active: Boolean,
+        listingFolderId: UUID? = null,
+        versionFolderId: UUID? = null,
+    ): MarketplaceListing {
+        val client = requireDirectDeliveryClient()
+        val updated = client.updateListing(
+            listingId = listingId,
+            isListed = active,
+            listingFolderId = listingFolderId,
+            versionFolderId = versionFolderId,
+        )
+        upsertMarketplaceListing(updated)
+        return updated
+    }
+
+    /** Synchronizes a no-copy listing's stock count via `PUT /listing/{id}` and updates state. */
+    suspend fun syncMarketplaceListingStock(
+        listingId: Int,
+        stockCount: Int,
+        listingFolderId: UUID? = null,
+        versionFolderId: UUID? = null,
+    ): MarketplaceListing {
+        val client = requireDirectDeliveryClient()
+        val existing = _marketplaceListings.value.listings.firstOrNull { it.listingId == listingId }
+        val updated = client.updateListing(
+            listingId = listingId,
+            isListed = existing?.isListed,
+            listingFolderId = listingFolderId ?: existing?.listingUuid,
+            versionFolderId = versionFolderId ?: existing?.versionFolderUuid,
+            countOnHand = stockCount,
+        )
+        upsertMarketplaceListing(updated)
+        return updated
+    }
+
+    /** Associates an unassociated inventory folder with a numeric Marketplace listing ID via `PUT /associate_inventory/{id}`. */
+    suspend fun associateMarketplaceListing(
+        listingId: Int,
+        listingFolderId: UUID,
+        versionFolderId: UUID? = null,
+    ): MarketplaceListing {
+        val client = requireDirectDeliveryClient()
+        val updated = client.associateInventory(
+            listingId = listingId,
+            listingFolderId = listingFolderId,
+            versionFolderId = versionFolderId,
+        )
+        upsertMarketplaceListing(updated)
+        return updated
+    }
+
+    private fun upsertMarketplaceListing(updated: MarketplaceListing) {
+        val current = _marketplaceListings.value
+        val existingIndex = current.listings.indexOfFirst { it.listingId == updated.listingId }
+        val nextListings = if (existingIndex >= 0) {
+            current.listings.toMutableList().apply {
+                val prior = this[existingIndex]
+                this[existingIndex] = updated.copy(
+                    listingUuid = updated.listingUuid ?: prior.listingUuid,
+                    versionFolderUuid = updated.versionFolderUuid ?: prior.versionFolderUuid,
+                    editUrl = updated.editUrl ?: prior.editUrl,
+                    countOnHand = updated.countOnHand ?: prior.countOnHand,
+                    title = updated.title ?: prior.title,
+                )
+            }
+        } else {
+            current.listings + updated
+        }
+        _marketplaceListings.value = current.copy(
+            merchantStatus = MarketplaceMerchantStatus.MERCHANT,
+            listings = nextListings,
+            error = null,
+            lastSyncedEpochMs = System.currentTimeMillis(),
+        )
     }
 
     /**
@@ -35481,6 +35648,7 @@ class ViewerSession(
         cancelInFlightLandmarkFetches()
         cancelGestureFetchJobs()
         serverDmFetched.set(false)
+        _marketplaceListings.value = MarketplaceListingsState()
         cancelAndClearServerDmHistory()
         clearLandmarkAssetCache()
         _resolvedFavoriteLandmarks.value = ResolvedFavoritesSnapshot()
@@ -36691,6 +36859,10 @@ class ViewerSession(
         const val FT_FAVORITES = 23
         const val FT_CURRENT_OUTFIT = 46
         const val FT_INBOX = 50
+        const val FT_OUTBOX = 51
+        const val FT_MARKETPLACE_LISTINGS = 53
+        const val FT_MARKETPLACE_STOCK = 54
+        const val FT_MARKETPLACE_VERSION = 55
         const val AT_GESTURE = 21
         const val AT_LINK = 24
         const val AT_LINK_FOLDER = 25
