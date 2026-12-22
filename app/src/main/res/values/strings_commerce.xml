@@ -528,6 +528,11 @@
     <string name="upload_pbr_channel_occlusion">Occlusion</string>
     <string name="upload_pbr_channel_roughness">Roughness</string>
     <string name="upload_pbr_dialog_title">Scan PBR Material</string>
+    <string name="upload_pbr_error_incomplete_texture_set">Incomplete confirmed texture set</string>
+    <string name="upload_pbr_error_missing_material_quote">Missing server fee quote for material</string>
+    <string name="upload_pbr_error_missing_texture_payload">Missing encoded texture payload</string>
+    <string name="upload_pbr_error_missing_texture_quote">Missing server fee quote</string>
+    <string name="upload_pbr_error_transport_failed">Upload transport failed</string>
     <string name="upload_pbr_guardrail_blocked">Blocked by L$ spend guardrails for combined pack fee %1$s.</string>
     <string name="upload_pbr_invert_normal_y">Invert Normal Y</string>
     <string name="upload_pbr_map_confirmed">Uploaded</string>
@@ -543,6 +548,7 @@
     <string name="upload_pbr_roughness_bias">Roughness</string>
     <string name="upload_pbr_scan_button">Scan PBR Material</string>
     <string name="upload_pbr_seam_blend">Seam Blend</string>
+    <string name="upload_pbr_stage_material">Material</string>
     <string name="upload_pbr_synthesizing">Synthesizing PBR maps…</string>
     <string name="upload_pbr_use_material">Use PBR Material</string>
     <string name="upload_perm_copy">Copy</string>
