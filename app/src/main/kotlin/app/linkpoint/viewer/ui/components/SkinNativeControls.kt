@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +58,19 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
+
+internal fun resolveWinampLedSwitchLabelColor(
+    colorScheme: ColorScheme,
+    checked: Boolean,
+): Color = if (checked) {
+    ColorContrast.ensureMinContrast(
+        colorScheme.primary,
+        colorScheme.surfaceContainerHighest,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+} else {
+    colorScheme.onSurfaceVariant
+}
 
 /**
  * Skin-native visual indicator for [ThemedSwitchRow].
@@ -256,7 +270,7 @@ fun SkinSwitchIndicator(
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = if (checked) cs.primary else cs.onSurfaceVariant,
+                    color = resolveWinampLedSwitchLabelColor(cs, checked),
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
@@ -1099,13 +1113,18 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.WIN95_INSET -> {
+            val bevelThickness = if (resolved.retroControlBevel.enabled) {
+                resolved.retroControlBevel.thickness
+            } else {
+                2.dp
+            }
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(18.dp)
                     .clip(CircleShape)
                     .background(cs.surface)
-                    .border(1.5.dp, cs.outline, CircleShape)
+                    .circularSunkenBevel(thickness = bevelThickness)
                     .testTag("skin_radio_win95"),
                 contentAlignment = Alignment.Center,
             ) {
