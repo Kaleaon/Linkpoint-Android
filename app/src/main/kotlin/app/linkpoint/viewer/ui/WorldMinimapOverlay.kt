@@ -2387,7 +2387,7 @@ private fun DrawScope.drawPipAltitudeCaret(
 }
 
 @Composable
-private fun MinimapResidentCalloutPill(
+internal fun MinimapResidentCalloutPill(
     pip: MiniMapAvatarPip,
     distanceMeters: Int,
     selfPosZ: Float,
