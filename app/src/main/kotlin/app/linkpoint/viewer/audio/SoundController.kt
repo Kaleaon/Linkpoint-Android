@@ -8,14 +8,18 @@ import android.media.AudioTrack
 import android.util.Log
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.audio.AcousticEnvironmentResolver
+import app.linkpoint.core.audio.AcousticEnvironmentState
 import app.linkpoint.core.audio.ActiveSoundInfo
 import app.linkpoint.core.audio.BinauralHrtfMixer
+import app.linkpoint.core.audio.EnclosureEstimate
 import app.linkpoint.core.audio.Listener
 import app.linkpoint.core.audio.SoundBackend
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.audio.SoundHistoryEntry
 import app.linkpoint.core.audio.SoundScene
 import app.linkpoint.core.cache.PurgeResult
+import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.GriefGuardCoordinator
@@ -76,6 +80,7 @@ class SoundController(
     private val audioFocusCoordinator: AppAudioFocusCoordinator? = null,
     private val isAppInForeground: () -> Boolean = { true },
     private val isVoiceOrRingingActive: () -> Boolean = { false },
+    private val weatherSettings: () -> WeatherSettings = { WeatherSettings.DEFAULT },
 ) {
     private val backend = AndroidSoundBackend(
         context = context,
@@ -166,6 +171,8 @@ class SoundController(
 
     private val stereoPanTestJob = AtomicReference<Job?>(null)
     private val stereoPanTestFocusCleanup = AtomicReference<(() -> Unit)?>(null)
+    private var lastEnclosureScanMs: Long = 0L
+    private var cachedEnclosure: EnclosureEstimate = EnclosureEstimate.OPEN_AIR
 
     private val headTrackingListener: (Float, Float, Float, Float) -> Unit = { qx, qy, qz, qw ->
         headDeltaQx = qx
@@ -252,6 +259,7 @@ class SoundController(
                 onSettingsApplied = { cfg ->
                     syncRadarTelemetryFlag(cfg)
                     backend.setSpatialAudioEnabled(cfg.headTrackedSpatialAudio)
+                    backend.setEnvironmentAcousticsEnabled(cfg.environmentAcousticsEnabled)
                 },
             )
         }
@@ -291,6 +299,8 @@ class SoundController(
         // New region, new sounds: nothing from the old one should keep playing or fire late.
         scope.launch {
             session.region.map { it?.handle }.distinctUntilChanged().collect {
+                lastEnclosureScanMs = 0L
+                cachedEnclosure = EnclosureEstimate.OPEN_AIR
                 scene.stopAll()
                 _activeSources.value = emptyList()
                 radarTracker.clear()
@@ -341,7 +351,12 @@ class SoundController(
                         }
                         val speakerPos = avatarPos ?: me
                         val listener = resolveListener(speakerPos)
-                        scene.tick(listener, session.scene)
+                        val acousticEnvironment = resolveAcousticEnvironment(
+                            listenerPosition = listener.position,
+                            waterHeight = region.waterHeight ?: DEFAULT_WATER_HEIGHT,
+                            nowMs = System.currentTimeMillis(),
+                        )
+                        scene.tick(listener, session.scene, acousticEnvironment)
                         pushVoiceSpatial(region, speakerPos)
                         val activeSourcesSnapshot = scene.activeSources
                         _playing.value = scene.activeChannels
@@ -424,6 +439,30 @@ class SoundController(
         } else {
             Listener.atYaw(avatarPos, session.bodyYawRadians)
         }
+    }
+
+    private fun resolveAcousticEnvironment(
+        listenerPosition: Vec3,
+        waterHeight: Float,
+        nowMs: Long,
+    ): AcousticEnvironmentState {
+        if (!settings.value.environmentAcousticsEnabled) {
+            return AcousticEnvironmentState.DRY
+        }
+        if (nowMs - lastEnclosureScanMs >= ENCLOSURE_SCAN_INTERVAL_MS) {
+            lastEnclosureScanMs = nowMs
+            cachedEnclosure = AcousticEnvironmentResolver.estimateEnclosure(
+                listenerPosition = listenerPosition,
+                objects = session.scene.snapshot(),
+                waterHeight = waterHeight,
+            )
+        }
+        return AcousticEnvironmentResolver.resolve(
+            listenerPosition = listenerPosition,
+            waterHeight = waterHeight,
+            weatherSettings = weatherSettings(),
+            enclosureEstimate = cachedEnclosure,
+        )
     }
 
     /**
@@ -662,6 +701,8 @@ class SoundController(
     internal companion object {
         const val TAG = "SoundController"
         const val TICK_MS = 100L
+        const val ENCLOSURE_SCAN_INTERVAL_MS = 220L
+        const val DEFAULT_WATER_HEIGHT = 20f
         const val STEREO_TEST_SAMPLE_RATE = 44_100
 
         internal fun shouldWantWorldAudio(
