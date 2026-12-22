@@ -18,6 +18,7 @@ import app.linkpoint.viewer.LauncherShortcutActions
 import app.linkpoint.viewer.data.CachedOutfitMetadataCodec
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
@@ -303,8 +304,9 @@ private class AndroidAppSearchSessionBackend(
  *   so Android system search can surface Linkpoint items.
  * - Returns [AppSearchStorageKind.UNAVAILABLE] on API < 31 or when [PlatformStorage] is unavailable
  *   (never opens in-process `LocalStorage`).
- * - All writes, diffs, and purges execute on [ioDispatcher] serialized by a [Mutex] so login and
- *   UI rendering never block.
+ * - All writes, diffs, and purges execute on [ioDispatcher] using per-namespace write locks and
+ *   a short-lived state lock so independent namespaces and concurrent [search] calls make
+ *   progress without blocking login or UI rendering.
  * - Enforces tier-supplied landmark and friend caps alongside `MAX_INDEXED_OUTFITS = 128` for
  *   outfits, and never indexes private chat message bodies or account credentials.
  */
@@ -330,10 +332,71 @@ class AppSearchIndexManager internal constructor(
         initialMaxFriends = initialMaxFriends,
     )
 
-    private val mutex = Mutex()
+    private sealed interface DocumentFingerprint {
+        data class Landmark(
+            val namespace: String,
+            val id: String,
+            val name: String,
+            val regionName: String,
+            val x: Long,
+            val y: Long,
+            val z: Long,
+            val assetId: String,
+            val startLocationUri: String,
+            val favorite: Boolean,
+            val deepLinkUri: String,
+        ) : DocumentFingerprint
+
+        data class Friend(
+            val namespace: String,
+            val id: String,
+            val displayName: String,
+            val agentId: String,
+            val online: Boolean,
+            val deepLinkUri: String,
+        ) : DocumentFingerprint
+
+        data class Outfit(
+            val namespace: String,
+            val id: String,
+            val name: String,
+            val folderId: String,
+            val itemCount: Long,
+            val pinned: Boolean,
+            val deepLinkUri: String,
+            val tags: List<String>,
+        ) : DocumentFingerprint
+    }
+
+    private class ManagedSession(
+        val generation: Long,
+        val backend: AppSearchSessionBackend,
+    ) {
+        var inFlightOps: Int = 0
+        var closing: Boolean = false
+        var closeOnDrain: Boolean = false
+        var backendClosed: Boolean = false
+        val drained: CompletableDeferred<Unit> = CompletableDeferred()
+    }
+
+    private class PendingInit(
+        val generation: Long,
+        val done: CompletableDeferred<Unit> = CompletableDeferred(),
+    )
+
+    // Short-lived non-suspending lock guarding session state, scope registry, per-namespace
+    // lock table, and in-memory document snapshots. Never held across suspended Binder I/O.
+    private val stateLock = Any()
+    private val initMutex = Mutex()
+    private val namespaceLocks = HashMap<String, Mutex>()
+    private val namespaceSnapshots = HashMap<String, Map<String, DocumentFingerprint>>()
+    private val namespaceInvalidationVersions = HashMap<String, Long>()
+    private var globalInvalidationVersion: Long = 0L
+
     private val executor: Executor = ioDispatcher.asExecutor()
-    private var backend: AppSearchSessionBackend? = null
-    private var initialized: Boolean = false
+    private var activeSession: ManagedSession? = null
+    private var initializedGeneration: Long = -1L
+    private var activeInit: PendingInit? = null
     private val registeredScopes = LinkedHashSet<String>()
     private var scopeRegistryLoaded: Boolean = false
     private var legacyNamespaceScanCompleted: Boolean = false
@@ -375,8 +438,8 @@ class AppSearchIndexManager internal constructor(
     suspend fun initialize(): AppSearchStorageKind {
         val generation = closeGeneration.get()
         return withContext(ioDispatcher) {
-            mutex.withLock {
-                ensureBackendLocked(generation)?.storageKind ?: AppSearchStorageKind.UNAVAILABLE
+            withActiveSession(generation, AppSearchStorageKind.UNAVAILABLE) { active ->
+                active.storageKind
             }
         }
     }
@@ -386,15 +449,16 @@ class AppSearchIndexManager internal constructor(
         landmarks: List<LandmarkIndexEntry>,
         expectedGeneration: Long = closeGeneration.get(),
     ): Boolean = withContext(ioDispatcher) {
-        if (accountScope.isBlank()) return@withContext false
-        mutex.withLock {
-            val active = ensureBackendLocked(expectedGeneration) ?: return@withContext false
-            val namespace = AppSearchNamespaces.landmarkNamespace(accountScope)
-            val docs = buildLandmarkDocuments(namespace, landmarks, maxLandmarks)
-            if (syncNamespaceLocked(active, namespace, docs) { it.id }) {
-                recordIndexedScopeLocked(accountScope)
+        if (accountScope.isBlank() || expectedGeneration != closeGeneration.get()) return@withContext false
+        val namespace = AppSearchNamespaces.landmarkNamespace(accountScope)
+        withNamespaceLock(namespace) {
+            withActiveSession(expectedGeneration, false) { active ->
+                val docs = buildLandmarkDocuments(namespace, landmarks, maxLandmarks)
+                if (syncNamespace(active, expectedGeneration, namespace, docs, { it.id }, ::fingerprintLandmark)) {
+                    recordIndexedScope(accountScope)
+                }
+                true
             }
-            true
         }
     }
 
@@ -403,15 +467,16 @@ class AppSearchIndexManager internal constructor(
         friends: List<FriendIndexEntry>,
         expectedGeneration: Long = closeGeneration.get(),
     ): Boolean = withContext(ioDispatcher) {
-        if (accountScope.isBlank()) return@withContext false
-        mutex.withLock {
-            val active = ensureBackendLocked(expectedGeneration) ?: return@withContext false
-            val namespace = AppSearchNamespaces.friendNamespace(accountScope)
-            val docs = buildFriendDocuments(namespace, friends, maxFriends)
-            if (syncNamespaceLocked(active, namespace, docs) { it.id }) {
-                recordIndexedScopeLocked(accountScope)
+        if (accountScope.isBlank() || expectedGeneration != closeGeneration.get()) return@withContext false
+        val namespace = AppSearchNamespaces.friendNamespace(accountScope)
+        withNamespaceLock(namespace) {
+            withActiveSession(expectedGeneration, false) { active ->
+                val docs = buildFriendDocuments(namespace, friends, maxFriends)
+                if (syncNamespace(active, expectedGeneration, namespace, docs, { it.id }, ::fingerprintFriend)) {
+                    recordIndexedScope(accountScope)
+                }
+                true
             }
-            true
         }
     }
 
@@ -420,15 +485,16 @@ class AppSearchIndexManager internal constructor(
         outfits: List<OutfitIndexEntry>,
         expectedGeneration: Long = closeGeneration.get(),
     ): Boolean = withContext(ioDispatcher) {
-        if (accountScope.isBlank()) return@withContext false
-        mutex.withLock {
-            val active = ensureBackendLocked(expectedGeneration) ?: return@withContext false
-            val namespace = AppSearchNamespaces.outfitNamespace(accountScope)
-            val docs = buildOutfitDocuments(namespace, outfits)
-            if (syncNamespaceLocked(active, namespace, docs) { it.id }) {
-                recordIndexedScopeLocked(accountScope)
+        if (accountScope.isBlank() || expectedGeneration != closeGeneration.get()) return@withContext false
+        val namespace = AppSearchNamespaces.outfitNamespace(accountScope)
+        withNamespaceLock(namespace) {
+            withActiveSession(expectedGeneration, false) { active ->
+                val docs = buildOutfitDocuments(namespace, outfits)
+                if (syncNamespace(active, expectedGeneration, namespace, docs, { it.id }, ::fingerprintOutfit)) {
+                    recordIndexedScope(accountScope)
+                }
+                true
             }
-            true
         }
     }
 
@@ -437,16 +503,20 @@ class AppSearchIndexManager internal constructor(
         accountScope: String,
         expectedGeneration: Long = closeGeneration.get(),
     ): Boolean = withContext(ioDispatcher) {
-        if (accountScope.isBlank()) return@withContext false
-        mutex.withLock {
-            val active = ensureBackendLocked(expectedGeneration) ?: return@withContext false
-            val removed = runCatchingNonCancel {
-                active.removeByNamespaces(AppSearchNamespaces.allNamespacesForAccount(accountScope))
+        if (accountScope.isBlank() || expectedGeneration != closeGeneration.get()) return@withContext false
+        val namespaces = AppSearchNamespaces.allNamespacesForAccount(accountScope)
+        withNamespaceLocks(namespaces) {
+            withActiveSession(expectedGeneration, false) { active ->
+                invalidateNamespaces(namespaces)
+                val removed = runCatchingNonCancel {
+                    active.removeByNamespaces(namespaces)
+                }
+                invalidateNamespaces(namespaces)
+                if (removed) {
+                    removeIndexedScopes(setOf(AppSearchNamespaces.sanitizeScope(accountScope)))
+                }
+                removed
             }
-            if (removed) {
-                removeIndexedScopesLocked(setOf(AppSearchNamespaces.sanitizeScope(accountScope)))
-            }
-            removed
         }
     }
 
@@ -461,23 +531,25 @@ class AppSearchIndexManager internal constructor(
         expectedGeneration: Long = closeGeneration.get(),
     ): Boolean = withContext(ioDispatcher) {
         if (gridCacheKey.isBlank()) return@withContext false
-        mutex.withLock {
-            val active = ensureBackendLocked(expectedGeneration) ?: return@withContext false
-            ensureScopeRegistryLoadedLocked()
+        withActiveSession(expectedGeneration, false) { active ->
             val normalizedGrid = GridCacheKey.sanitize(gridCacheKey)
             val matchedScopes = LinkedHashSet<String>()
             val namespacesToRemove = LinkedHashSet<String>()
-
-            for (scope in registeredScopes) {
-                if (AppSearchNamespaces.matchesGridCacheKey(scope, normalizedGrid)) {
-                    val _ = matchedScopes.add(scope)
-                    val _ = namespacesToRemove.addAll(AppSearchNamespaces.allNamespacesForAccount(scope))
+            val needsLegacyScan: Boolean
+            synchronized(stateLock) {
+                ensureScopeRegistryLoadedLocked()
+                for (scope in registeredScopes) {
+                    if (AppSearchNamespaces.matchesGridCacheKey(scope, normalizedGrid)) {
+                        val _ = matchedScopes.add(scope)
+                        val _ = namespacesToRemove.addAll(AppSearchNamespaces.allNamespacesForAccount(scope))
+                    }
                 }
+                needsLegacyScan = !legacyNamespaceScanCompleted
             }
 
             var scannedLegacy = false
             val discoveredOtherScopes = LinkedHashSet<String>()
-            if (!legacyNamespaceScanCompleted) {
+            if (needsLegacyScan) {
                 val scannedDocs = try {
                     val docs = active.search("", emptyList(), LEGACY_NAMESPACE_SCAN_LIMIT)
                     scannedLegacy = true
@@ -503,25 +575,33 @@ class AppSearchIndexManager internal constructor(
             val removed = if (namespacesToRemove.isEmpty()) {
                 true
             } else {
-                runCatchingNonCancel {
-                    active.removeByNamespaces(namespacesToRemove.toList())
+                withNamespaceLocks(namespacesToRemove) {
+                    invalidateNamespaces(namespacesToRemove)
+                    val ok = runCatchingNonCancel {
+                        active.removeByNamespaces(namespacesToRemove.toList())
+                    }
+                    invalidateNamespaces(namespacesToRemove)
+                    ok
                 }
             }
 
             if (scannedLegacy || (removed && matchedScopes.isNotEmpty())) {
-                var registryDirty = false
-                if (discoveredOtherScopes.isNotEmpty() && registeredScopes.addAll(discoveredOtherScopes)) {
-                    registryDirty = true
-                }
-                if (removed && matchedScopes.isNotEmpty() && registeredScopes.removeAll(matchedScopes)) {
-                    registryDirty = true
-                }
-                if (scannedLegacy && !legacyNamespaceScanCompleted) {
-                    legacyNamespaceScanCompleted = true
-                    registryDirty = true
-                }
-                if (registryDirty) {
-                    persistScopeRegistryLocked()
+                synchronized(stateLock) {
+                    ensureScopeRegistryLoadedLocked()
+                    var registryDirty = false
+                    if (discoveredOtherScopes.isNotEmpty() && registeredScopes.addAll(discoveredOtherScopes)) {
+                        registryDirty = true
+                    }
+                    if (removed && matchedScopes.isNotEmpty() && registeredScopes.removeAll(matchedScopes)) {
+                        registryDirty = true
+                    }
+                    if (scannedLegacy && !legacyNamespaceScanCompleted) {
+                        legacyNamespaceScanCompleted = true
+                        registryDirty = true
+                    }
+                    if (registryDirty) {
+                        persistScopeRegistryLocked()
+                    }
                 }
             }
             removed
@@ -532,16 +612,19 @@ class AppSearchIndexManager internal constructor(
     suspend fun clearAll(
         expectedGeneration: Long = closeGeneration.get(),
     ): Boolean = withContext(ioDispatcher) {
-        mutex.withLock {
-            val active = ensureBackendLocked(expectedGeneration) ?: return@withContext false
+        withActiveSession(expectedGeneration, false) { active ->
+            invalidateAllNamespaces()
             val removed = runCatchingNonCancel {
                 active.removeAll()
             }
+            invalidateAllNamespaces()
             if (removed) {
-                ensureScopeRegistryLoadedLocked()
-                registeredScopes.clear()
-                legacyNamespaceScanCompleted = true
-                persistScopeRegistryLocked()
+                synchronized(stateLock) {
+                    ensureScopeRegistryLoadedLocked()
+                    registeredScopes.clear()
+                    legacyNamespaceScanCompleted = true
+                    persistScopeRegistryLocked()
+                }
             }
             removed
         }
@@ -555,8 +638,7 @@ class AppSearchIndexManager internal constructor(
     ): List<GenericDocument> {
         val generation = closeGeneration.get()
         return withContext(ioDispatcher) {
-            mutex.withLock {
-                val active = ensureBackendLocked(generation) ?: return@withContext emptyList()
+            withActiveSession(generation, emptyList()) { active ->
                 val namespaces = accountScope
                     ?.takeIf { it.isNotBlank() }
                     ?.let { AppSearchNamespaces.allNamespacesForAccount(it) }
@@ -572,42 +654,350 @@ class AppSearchIndexManager internal constructor(
         }
     }
 
-    suspend fun close() = withContext(ioDispatcher) {
-        mutex.withLock {
-            closeGeneration.incrementAndGet()
-            val current = backend
-            backend = null
-            initialized = false
-            activeStorageKind = AppSearchStorageKind.UNAVAILABLE
-            if (current != null) {
-                val _ = runCatching { current.close() }
+    suspend fun close() {
+        withContext(ioDispatcher) {
+            val sessionToClose: ManagedSession?
+            val drainDeferred: CompletableDeferred<Unit>?
+            val initToAwait: CompletableDeferred<Unit>?
+            synchronized(stateLock) {
+                val nextGeneration = closeGeneration.incrementAndGet()
+                sessionToClose = activeSession
+                activeSession = null
+                initializedGeneration = -1L
+                activeStorageKind = AppSearchStorageKind.UNAVAILABLE
+                invalidateAllNamespacesLocked()
+                initToAwait = activeInit?.takeIf { it.generation < nextGeneration }?.done
+                if (sessionToClose != null) {
+                    sessionToClose.closing = true
+                    drainDeferred = if (sessionToClose.inFlightOps > 0) sessionToClose.drained else null
+                } else {
+                    drainDeferred = null
+                }
+            }
+
+            if (sessionToClose != null) {
+                try {
+                    drainDeferred?.await()
+                } catch (ce: CancellationException) {
+                    val closeNow = synchronized(stateLock) {
+                        if (sessionToClose.inFlightOps == 0 && !sessionToClose.backendClosed) {
+                            sessionToClose.backendClosed = true
+                            true
+                        } else {
+                            sessionToClose.closeOnDrain = true
+                            false
+                        }
+                    }
+                    if (closeNow) {
+                        val _ = runCatching { sessionToClose.backend.close() }
+                    }
+                    throw ce
+                }
+                val closeNow = synchronized(stateLock) {
+                    if (!sessionToClose.backendClosed) {
+                        sessionToClose.backendClosed = true
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (closeNow) {
+                    val _ = runCatching { sessionToClose.backend.close() }
+                }
+            }
+            if (initToAwait != null) {
+                initToAwait.await()
             }
         }
     }
 
-    private suspend fun <T : Any> syncNamespaceLocked(
+    private suspend fun <T : Any> syncNamespace(
         active: AppSearchSessionBackend,
+        generation: Long,
         namespace: String,
         desiredDocs: List<T>,
         idOf: (T) -> String,
+        fingerprintOf: (T) -> DocumentFingerprint,
     ): Boolean {
-        val desiredIds = desiredDocs.mapTo(LinkedHashSet(desiredDocs.size), idOf)
-        val existingIds = try {
-            active.queryDocumentIds(namespace)
+        val desiredFingerprints = LinkedHashMap<String, DocumentFingerprint>(desiredDocs.size)
+        for (doc in desiredDocs) {
+            desiredFingerprints[idOf(doc)] = fingerprintOf(doc)
+        }
+
+        val startVersion: Long
+        val cachedSnapshot: Map<String, DocumentFingerprint>?
+        synchronized(stateLock) {
+            startVersion = currentSnapshotVersionLocked(namespace)
+            cachedSnapshot = namespaceSnapshots[namespace]
+        }
+
+        try {
+            if (cachedSnapshot == null) {
+                var querySucceeded = false
+                val existingIds = try {
+                    val ids = active.queryDocumentIds(namespace)
+                    querySucceeded = true
+                    ids
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    emptySet()
+                }
+                val staleIds = existingIds - desiredFingerprints.keys
+                val removeSucceeded = if (staleIds.isNotEmpty()) {
+                    runCatchingNonCancel { active.removeByIds(namespace, staleIds) }
+                } else {
+                    true
+                }
+                val putSucceeded = if (desiredDocs.isNotEmpty()) {
+                    runCatchingNonCancel { active.putDocuments(desiredDocs) }
+                } else {
+                    true
+                }
+                if (querySucceeded && removeSucceeded && putSucceeded) {
+                    synchronized(stateLock) {
+                        if (currentSnapshotVersionLocked(namespace) == startVersion &&
+                            generation == closeGeneration.get()
+                        ) {
+                            namespaceSnapshots[namespace] = desiredFingerprints
+                        }
+                    }
+                } else {
+                    invalidateNamespaces(listOf(namespace))
+                }
+                return desiredDocs.isNotEmpty() && putSucceeded
+            } else {
+                val staleIds = cachedSnapshot.keys - desiredFingerprints.keys
+                val changedDocs = ArrayList<T>()
+                for (doc in desiredDocs) {
+                    val id = idOf(doc)
+                    if (cachedSnapshot[id] != desiredFingerprints[id]) {
+                        val _ = changedDocs.add(doc)
+                    }
+                }
+                val removeSucceeded = if (staleIds.isNotEmpty()) {
+                    runCatchingNonCancel { active.removeByIds(namespace, staleIds) }
+                } else {
+                    true
+                }
+                val putSucceeded = if (changedDocs.isNotEmpty()) {
+                    runCatchingNonCancel { active.putDocuments(changedDocs) }
+                } else {
+                    true
+                }
+                if (removeSucceeded && putSucceeded) {
+                    synchronized(stateLock) {
+                        if (currentSnapshotVersionLocked(namespace) == startVersion &&
+                            generation == closeGeneration.get()
+                        ) {
+                            namespaceSnapshots[namespace] = desiredFingerprints
+                        }
+                    }
+                } else {
+                    invalidateNamespaces(listOf(namespace))
+                }
+                return desiredDocs.isNotEmpty() && putSucceeded
+            }
         } catch (ce: CancellationException) {
+            invalidateNamespaces(listOf(namespace))
             throw ce
-        } catch (_: Throwable) {
-            emptySet()
         }
-        val staleIds = existingIds - desiredIds
-        if (staleIds.isNotEmpty()) {
-            val _ = runCatchingNonCancel { active.removeByIds(namespace, staleIds) }
-        }
-        if (desiredDocs.isNotEmpty()) {
-            return runCatchingNonCancel { active.putDocuments(desiredDocs) }
-        }
-        return false
     }
+
+    private fun currentSnapshotVersionLocked(namespace: String): Long {
+        val nsVersion = namespaceInvalidationVersions[namespace] ?: 0L
+        return if (nsVersion > globalInvalidationVersion) nsVersion else globalInvalidationVersion
+    }
+
+    private fun invalidateNamespaces(namespaces: Collection<String>) {
+        if (namespaces.isEmpty()) return
+        synchronized(stateLock) {
+            for (namespace in namespaces) {
+                val _ = namespaceSnapshots.remove(namespace)
+                val next = currentSnapshotVersionLocked(namespace) + 1L
+                namespaceInvalidationVersions[namespace] = next
+            }
+        }
+    }
+
+    private fun invalidateAllNamespaces() {
+        synchronized(stateLock) {
+            invalidateAllNamespacesLocked()
+        }
+    }
+
+    private fun invalidateAllNamespacesLocked() {
+        globalInvalidationVersion++
+        namespaceSnapshots.clear()
+        namespaceInvalidationVersions.clear()
+    }
+
+    private suspend fun <R> withNamespaceLock(
+        namespace: String,
+        block: suspend () -> R,
+    ): R {
+        val lock = synchronized(stateLock) {
+            namespaceLocks.getOrPut(namespace) { Mutex() }
+        }
+        return lock.withLock { block() }
+    }
+
+    private suspend fun <R> withNamespaceLocks(
+        namespaces: Collection<String>,
+        block: suspend () -> R,
+    ): R {
+        val sorted = namespaces.distinct().sorted()
+        if (sorted.isEmpty()) return block()
+        val locks = synchronized(stateLock) {
+            sorted.map { ns -> namespaceLocks.getOrPut(ns) { Mutex() } }
+        }
+        return lockSequentially(locks, 0, block)
+    }
+
+    private suspend fun <R> lockSequentially(
+        locks: List<Mutex>,
+        index: Int,
+        block: suspend () -> R,
+    ): R {
+        if (index >= locks.size) return block()
+        return locks[index].withLock {
+            lockSequentially(locks, index + 1, block)
+        }
+    }
+
+    private suspend fun <R> withActiveSession(
+        expectedGeneration: Long,
+        defaultValue: R,
+        block: suspend (AppSearchSessionBackend) -> R,
+    ): R {
+        val session = acquireSession(expectedGeneration) ?: return defaultValue
+        return try {
+            block(session.backend)
+        } finally {
+            releaseSession(session)
+        }
+    }
+
+    private suspend fun acquireSession(generation: Long): ManagedSession? {
+        tryAcquireExistingSession(generation)?.let { return it }
+        return initMutex.withLock {
+            tryAcquireExistingSession(generation)?.let { return@withLock it }
+            val pending = synchronized(stateLock) {
+                if (generation != closeGeneration.get()) return@withLock null
+                if (initializedGeneration == generation) return@withLock null
+                PendingInit(generation).also { activeInit = it }
+            }
+            var created: AppSearchSessionBackend? = null
+            var discardCreated = false
+            try {
+                created = if (backendFactory != null) {
+                    try {
+                        backendFactory.invoke()
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Throwable) {
+                        null
+                    }
+                } else {
+                    createDefaultBackend()
+                }
+                val acquired = synchronized(stateLock) {
+                    if (generation != closeGeneration.get()) {
+                        discardCreated = created != null
+                        null
+                    } else {
+                        initializedGeneration = generation
+                        if (created != null) {
+                            val managed = ManagedSession(generation, created)
+                            managed.inFlightOps = 1
+                            activeSession = managed
+                            activeStorageKind = created.storageKind
+                            managed
+                        } else {
+                            activeSession = null
+                            activeStorageKind = AppSearchStorageKind.UNAVAILABLE
+                            null
+                        }
+                    }
+                }
+                if (discardCreated && created != null) {
+                    val _ = runCatching { created.close() }
+                }
+                acquired
+            } finally {
+                synchronized(stateLock) {
+                    if (activeInit === pending) {
+                        activeInit = null
+                    }
+                }
+                val _ = pending.done.complete(Unit)
+            }
+        }
+    }
+
+    private fun tryAcquireExistingSession(generation: Long): ManagedSession? = synchronized(stateLock) {
+        if (generation != closeGeneration.get()) return null
+        if (initializedGeneration != generation) return null
+        val session = activeSession ?: return null
+        if (session.closing) return null
+        session.inFlightOps++
+        session
+    }
+
+    private fun releaseSession(session: ManagedSession) {
+        var shouldCompleteDrained = false
+        var shouldCloseBackend = false
+        synchronized(stateLock) {
+            session.inFlightOps--
+            if (session.closing && session.inFlightOps == 0) {
+                shouldCompleteDrained = true
+                if (session.closeOnDrain && !session.backendClosed) {
+                    session.backendClosed = true
+                    shouldCloseBackend = true
+                }
+            }
+        }
+        if (shouldCloseBackend) {
+            val _ = runCatching { session.backend.close() }
+        }
+        if (shouldCompleteDrained) {
+            val _ = session.drained.complete(Unit)
+        }
+    }
+
+    private fun fingerprintLandmark(doc: LandmarkAppSearchDocument): DocumentFingerprint.Landmark = DocumentFingerprint.Landmark(
+        namespace = doc.namespace,
+        id = doc.id,
+        name = doc.name,
+        regionName = doc.regionName,
+        x = doc.x,
+        y = doc.y,
+        z = doc.z,
+        assetId = doc.assetId,
+        startLocationUri = doc.startLocationUri,
+        favorite = doc.isFavorite,
+        deepLinkUri = doc.deepLinkUri,
+    )
+
+    private fun fingerprintFriend(doc: FriendAppSearchDocument): DocumentFingerprint.Friend = DocumentFingerprint.Friend(
+        namespace = doc.namespace,
+        id = doc.id,
+        displayName = doc.displayName,
+        agentId = doc.agentId,
+        online = doc.isOnline,
+        deepLinkUri = doc.deepLinkUri,
+    )
+
+    private fun fingerprintOutfit(doc: OutfitAppSearchDocument): DocumentFingerprint.Outfit = DocumentFingerprint.Outfit(
+        namespace = doc.namespace,
+        id = doc.id,
+        name = doc.name,
+        folderId = doc.folderId,
+        itemCount = doc.itemCount,
+        pinned = doc.isPinned,
+        deepLinkUri = doc.deepLinkUri,
+        tags = doc.tags,
+    )
 
     private fun scopeRegistryPrefs(): SharedPreferences? = context?.getSharedPreferences(SCOPE_REGISTRY_PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -626,19 +1016,23 @@ class AppSearchIndexManager internal constructor(
         legacyNamespaceScanCompleted = sp.getBoolean(KEY_LEGACY_NAMESPACE_SCAN_COMPLETED, false)
     }
 
-    private fun recordIndexedScopeLocked(accountScope: String) {
-        ensureScopeRegistryLoadedLocked()
-        val sanitized = AppSearchNamespaces.sanitizeScope(accountScope)
-        if (registeredScopes.add(sanitized)) {
-            persistScopeRegistryLocked()
+    private fun recordIndexedScope(accountScope: String) {
+        synchronized(stateLock) {
+            ensureScopeRegistryLoadedLocked()
+            val sanitized = AppSearchNamespaces.sanitizeScope(accountScope)
+            if (registeredScopes.add(sanitized)) {
+                persistScopeRegistryLocked()
+            }
         }
     }
 
-    private fun removeIndexedScopesLocked(scopes: Set<String>) {
+    private fun removeIndexedScopes(scopes: Set<String>) {
         if (scopes.isEmpty()) return
-        ensureScopeRegistryLoadedLocked()
-        if (registeredScopes.removeAll(scopes)) {
-            persistScopeRegistryLocked()
+        synchronized(stateLock) {
+            ensureScopeRegistryLoadedLocked()
+            if (registeredScopes.removeAll(scopes)) {
+                persistScopeRegistryLocked()
+            }
         }
     }
 
@@ -649,27 +1043,6 @@ class AppSearchIndexManager internal constructor(
             putStringSet(KEY_INDEXED_ACCOUNT_SCOPES, snapshot)
             putBoolean(KEY_LEGACY_NAMESPACE_SCAN_COMPLETED, legacyNamespaceScanCompleted)
         }
-    }
-
-    private suspend fun ensureBackendLocked(generation: Long): AppSearchSessionBackend? {
-        if (generation != closeGeneration.get()) return null
-        if (initialized) return backend
-        initialized = true
-        val created = if (backendFactory != null) {
-            try {
-                backendFactory.invoke()
-            } catch (ce: CancellationException) {
-                initialized = false
-                throw ce
-            } catch (_: Throwable) {
-                null
-            }
-        } else {
-            createDefaultBackend()
-        }
-        backend = created
-        activeStorageKind = created?.storageKind ?: AppSearchStorageKind.UNAVAILABLE
-        return created
     }
 
     private suspend fun createDefaultBackend(): AppSearchSessionBackend? {
