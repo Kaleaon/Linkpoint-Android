@@ -131,6 +131,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
@@ -1341,6 +1342,35 @@ private fun ParcelAdminScreenState.GeneralTabContent(
                 },
             ),
         )
+    }
+
+    var showLandWatchdogDialog by remember { mutableStateOf(false) }
+    ThemedButton(
+        onClick = { showLandWatchdogDialog = true },
+        variant = ThemedButtonVariant.TONAL,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("parcel_general_land_watchdog_button"),
+    ) {
+        Text(stringResource(R.string.land_watchdog_open_panel_action))
+    }
+    if (showLandWatchdogDialog) {
+        ThemedDialog(
+            title = stringResource(R.string.land_watchdog_panel_title),
+            onDismissRequest = { showLandWatchdogDialog = false },
+            modifier = Modifier.testTag("parcel_land_watchdog_dialog"),
+            confirmButton = {
+                ThemedButton(
+                    onClick = { showLandWatchdogDialog = false },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.shell_login_cancel))
+                }
+            },
+        ) {
+            LandWatchdogPanel(host = host)
+        }
     }
     if (landResourcesController.showScriptInfo) {
         ParcelScriptInfoSection(

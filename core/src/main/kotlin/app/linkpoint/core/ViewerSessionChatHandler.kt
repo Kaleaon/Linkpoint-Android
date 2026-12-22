@@ -17,6 +17,8 @@ import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.RentalDetectionSource
+import app.linkpoint.core.model.RentalNoticeParser
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.ImDialog
 import app.linkpoint.core.net.Incoming
@@ -141,7 +143,16 @@ internal class ViewerSessionChatHandler(
                 }
 
                 ImDialog.MESSAGE_FROM_OBJECT -> {
-                    addChat(ChatEntry(nextId(), ChatKind.OBJECT_IM, m.fromAgentId, m.fromName, text, 1, null, false, clock()))
+                    val now = clock()
+                    addChat(ChatEntry(nextId(), ChatKind.OBJECT_IM, m.fromAgentId, m.fromName, text, 1, null, false, now))
+                    inspectRentalObjectMessage(
+                        session = session,
+                        senderId = m.fromAgentId,
+                        senderName = m.fromName,
+                        text = text,
+                        source = RentalDetectionSource.OBJECT_IM,
+                        nowMs = now,
+                    )
                 }
 
                 ImDialog.INVENTORY_OFFERED, ImDialog.TASK_INVENTORY_OFFERED -> {
@@ -308,12 +319,21 @@ internal class ViewerSessionChatHandler(
 
                 ImDialog.FROM_TASK_AS_ALERT -> {
                     if (text.isNotBlank()) {
+                        val now = clock()
                         onAlertMessage(
                             message = text,
                             modal = false,
                             senderName = m.fromName,
                             senderId = from.takeIf { it != Messages.NULL_UUID },
                             senderIsObject = true,
+                        )
+                        inspectRentalObjectMessage(
+                            session = session,
+                            senderId = from.takeIf { it != Messages.NULL_UUID },
+                            senderName = m.fromName,
+                            text = text,
+                            source = RentalDetectionSource.OBJECT_ALERT,
+                            nowMs = now,
                         )
                     }
                 }
@@ -1052,5 +1072,29 @@ internal class ViewerSessionChatHandler(
             }
             return GroupModerationResult(ok = true)
         }
+    }
+
+    private fun inspectRentalObjectMessage(
+        session: ViewerSession,
+        senderId: UUID?,
+        senderName: String,
+        text: String,
+        source: RentalDetectionSource,
+        nowMs: Long,
+    ) {
+        val regionName = session.region.value?.name.orEmpty()
+        val pos = session.agentPosition.value
+        val signal = RentalNoticeParser.parseObjectMessage(
+            senderId = senderId,
+            senderName = senderName,
+            text = text,
+            source = source,
+            currentRegionName = regionName,
+            nowMs = nowMs,
+            fallbackX = pos?.x?.toInt() ?: 128,
+            fallbackY = pos?.y?.toInt() ?: 128,
+            fallbackZ = pos?.z?.toInt() ?: 25,
+        ) ?: return
+        RentalNoticeSignalBus.dispatch(session, signal)
     }
 }

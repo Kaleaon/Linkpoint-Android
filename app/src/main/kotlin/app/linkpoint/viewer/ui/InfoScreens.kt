@@ -7565,8 +7565,20 @@ fun GroupsScreen(host: ViewerHost) {
     val noticesMap by host.session.groupNoticeSummaries.collectAsStateWithLifecycle()
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_GROUPS] ?: "groups"
+    val pendingGroupLandNav by host.pendingGroupLandNavigation.collectAsStateWithLifecycle()
     var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
+    var pendingInitialGroupTab by remember { mutableStateOf<GroupDetailTab?>(null) }
     var rolesGroupId by remember(activeGroupId) { mutableStateOf(activeGroupId) }
+    LaunchedEffect(pendingGroupLandNav, groups) {
+        val request = pendingGroupLandNav ?: return@LaunchedEffect
+        val target = groups.firstOrNull { it.id == request.second } ?: return@LaunchedEffect
+        if (activeSubView != "groups") {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "groups")
+        }
+        selectedGroup = target
+        pendingInitialGroupTab = GroupDetailTab.LAND_AND_MONEY
+        host.consumeGroupLandNavigation(request.first)
+    }
     var groupSearchQuery by rememberSaveable { mutableStateOf("") }
     var groupSortMode by rememberSaveable { mutableStateOf(GroupListSortMode.ALPHABETICAL) }
     var selectedGroupFilterId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -7702,7 +7714,11 @@ fun GroupsScreen(host: ViewerHost) {
             uiScope = uiScope,
             ctx = ctx,
             modals = modals,
-            onBack = { selectedGroup = null },
+            initialTab = pendingInitialGroupTab ?: GroupDetailTab.OVERVIEW,
+            onBack = {
+                pendingInitialGroupTab = null
+                selectedGroup = null
+            },
         )
     } else {
         GroupsListAndNoticesView(
@@ -8052,6 +8068,7 @@ private fun GroupDetailView(
     uiScope: CoroutineScope,
     ctx: android.content.Context,
     modals: GroupsModalState,
+    initialTab: GroupDetailTab = GroupDetailTab.OVERVIEW,
     onBack: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -8147,7 +8164,7 @@ private fun GroupDetailView(
     val totalRolesCount = maxOf(profile?.roleCount ?: 0, groupRoles.size)
     val totalMembersCount = maxOf(profile?.memberCount ?: 0, membersState.totalCount)
 
-    var activeTab by remember(current.id) { mutableStateOf(GroupDetailTab.OVERVIEW) }
+    var activeTab by remember(current.id, initialTab) { mutableStateOf(initialTab) }
     var memberSearch by remember(current.id) { mutableStateOf("") }
     var selectedRoleFilter by remember(current.id) { mutableStateOf<String?>(null) }
     var roleFilterExpanded by remember(current.id) { mutableStateOf(false) }

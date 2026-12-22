@@ -28,6 +28,7 @@ import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.OutboundChatTarget
 import app.linkpoint.core.QueuedChatMessage
 import app.linkpoint.core.QueuedChatStatus
+import app.linkpoint.core.RentalNoticeSignalBus
 import app.linkpoint.core.TransportRecoveryTrigger
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
@@ -282,6 +283,7 @@ import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.RentLeaseStore
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupDocument
@@ -301,6 +303,7 @@ import app.linkpoint.viewer.handoff.LocalHandoffSourceServer
 import app.linkpoint.viewer.handoff.PendingHandoffSession
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.land.LandWatchdogController
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
@@ -2297,10 +2300,30 @@ class ViewerHost(
         maxRecords = prefs.deviceTierDefaults.lindenLedgerMaxRecordsPerAccount,
         maxTotalBytes = prefs.deviceTierDefaults.lindenLedgerMaxBytes,
     ).also { lindenLedgerStoreRef = it }
+    val rentLeaseStore = RentLeaseStore(
+        rootDir = File(app.filesDir, RentLeaseStore.DIRECTORY_NAME),
+    )
+    val landWatchdog = LandWatchdogController(
+        context = app,
+        store = rentLeaseStore,
+        scope = scope,
+    )
     val lindenLedger = LindenLedgerController(
         store = lindenLedgerStore,
         prefs = prefs,
         scope = scope,
+        onConfirmedOutgoingObjectPayment = { accountKey, notice ->
+            val pos = session.agentPosition.value
+            val _ = landWatchdog.onConfirmedOutgoingObjectPayment(
+                accountKey = accountKey,
+                notice = notice,
+                currentRegionName = session.region.value?.name.orEmpty(),
+                localX = pos?.x?.toInt() ?: 128,
+                localY = pos?.y?.toInt() ?: 128,
+                localZ = pos?.z?.toInt() ?: 25,
+                gridHost = activeGridCacheKey.value,
+            )
+        },
     )
     val outfitLookbookStore = OutfitLookbookStore(
         rootDir = File(app.filesDir, "outfit_lookbook"),
@@ -4310,6 +4333,7 @@ class ViewerHost(
     val pendingBuildStudioEdit = MutableStateFlow<PendingBuildStudioEditRequest?>(null)
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
+    val pendingGroupLandNavigation = MutableStateFlow<Pair<Long, UUID>?>(null)
     val activeWorldToolName = MutableStateFlow("NONE")
     val pendingWorldToolNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingHud2dEditLayoutRequest = MutableStateFlow<Long?>(null)
@@ -4979,6 +5003,7 @@ class ViewerHost(
                         dismissedImThreads.bindAccount(accountKey)
                         chatNavigationState.bindAccount(accountKey)
                         lindenLedger.bindAccount(accountKey)
+                        landWatchdog.bindAccount(accountKey, gridScope = activeGridCacheKey.value)
                         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                         outfitTagsByFolder.value = outfitLookbookStore.loadOutfitTags(accountKey)
                         contactSetState.value = prefs.loadContactSets(accountKey)
@@ -5457,6 +5482,27 @@ class ViewerHost(
         }
         // Persist group chat transcripts into the same per-account app-private log store.
         lindenLedger.bindAccount(activeAccountKey())
+        landWatchdog.bindAccount(activeAccountKey(), gridScope = activeGridCacheKey.value)
+        RentalNoticeSignalBus.register(session) { signal ->
+            val _ = landWatchdog.onObjectRentalSignal(signal)
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.parcel,
+                session.region,
+                session.groups,
+                session.groupParcels,
+                session.groupMembers,
+            ) { parcel, region, groups, groupParcels, groupMembers ->
+                val _ = landWatchdog.evaluateSessionQuotas(
+                    parcel = parcel,
+                    regionName = region?.name.orEmpty(),
+                    groups = groups,
+                    groupParcels = groupParcels,
+                    groupMembers = groupMembers,
+                )
+            }.collect { }
+        }
         hydrateRecentPeopleForAccount(activeAccountKey())
         scope.launch {
             session.recentPeople.drop(1).collect { entries ->
@@ -7121,6 +7167,7 @@ class ViewerHost(
         }
         assetBlacklistStore.clearAll()
         lindenLedger.reset()
+        landWatchdog.reset()
     }
 
     private suspend fun switchActiveGridCacheLocked(
@@ -11221,6 +11268,21 @@ class ViewerHost(
         return stamp
     }
 
+    fun openGroupLandAndMoney(groupId: UUID) {
+        val stamp = requestAppNavigation(tab = "MORE", moreScreen = "GROUPS")
+        pendingGroupLandNavigation.value = stamp to groupId
+    }
+
+    fun consumeGroupLandNavigation(requestId: Long) {
+        if (pendingGroupLandNavigation.value?.first == requestId) {
+            pendingGroupLandNavigation.value = null
+        }
+    }
+
+    fun openParcelAdminFromWatchdog() {
+        val _ = requestAppNavigation(tab = "MORE", moreScreen = "PARCEL")
+    }
+
     fun reportAppTab(tabName: String) {
         val pending = pendingTabNavigation.value
         if (pending != null && !pending.second.equals(tabName, ignoreCase = true)) {
@@ -11991,6 +12053,7 @@ class ViewerHost(
                                     val _ = offlineOutboxStore.clearAccount(accountScope)
                                     chatLogStore.clear(accountScope, legacyChatKeysByScope[accountScope])
                                     lindenLedger.clearAccount(accountScope)
+                                    landWatchdog.clearAccount(accountScope)
                                     notecardDraftStore.clearAccount(accountScope)
                                 }
                                 refreshOutfitLookbookState()
@@ -12024,6 +12087,7 @@ class ViewerHost(
                                 refreshOutfitLookbookState()
                                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
                                 lindenLedger.clearGrid(removedCacheKey)
+                                landWatchdog.clearGrid(removedCacheKey)
                                 notecardDraftStore.clearGrid(removedCacheKey)
                                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                             }
@@ -14353,6 +14417,7 @@ class ViewerHost(
         val _ = snapshotJournalStore.clearAccount(removedScope)
         val _ = offlineOutboxStore.clearAccount(removedScope)
         lindenLedger.clearAccount(removedScope)
+        landWatchdog.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
         prefs.clearRecentPeople(removedScope)
