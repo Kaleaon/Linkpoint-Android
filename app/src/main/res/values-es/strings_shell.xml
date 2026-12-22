@@ -1002,6 +1002,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_app_playlist">LISTA DE REPRODUCCIÓN</string>
     <string name="shell_classic_start">Comienzo</string>
     <string name="shell_classic_start_menu">Menú de inicio</string>
+    <string name="shell_classic_winamp_status_online">Second Life · En línea</string>
     <string name="shell_crystal_loader_content_description">Cargando</string>
     <string name="shell_crystal_logo_content_description">Logotipo de cristal de Linkpoint</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
