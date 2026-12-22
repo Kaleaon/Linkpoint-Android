@@ -1725,19 +1725,23 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     result.stderr,
                 )
 
-    def test_fails_when_sync_branches_ruleset_omits_deletion_rule(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
-        data = json.loads(ruleset_path.read_text(encoding="utf-8"))
-        data["rules"] = []
-        ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    def test_fails_when_sync_branches_ruleset_omits_required_rule(self) -> None:
+        for required_rule in ("deletion", "non_fast_forward"):
+            with self.subTest(required_rule=required_rule):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
+                data = json.loads(ruleset_path.read_text(encoding="utf-8"))
+                data["rules"] = [
+                    rule for rule in data["rules"] if rule.get("type") != required_rule
+                ]
+                ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn(
-            'sync-branches-protection.json: missing required rule "deletion"',
-            result.stderr,
-        )
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f'sync-branches-protection.json: missing required rule "{required_rule}"',
+                    result.stderr,
+                )
 
     def test_fails_when_sync_branches_ruleset_has_non_empty_bypass_actors(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -1755,21 +1759,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
-    def test_fails_when_sync_branches_ruleset_includes_pull_request_or_non_fast_forward(self) -> None:
-        for forbidden_rule in ("pull_request", "non_fast_forward"):
-            with self.subTest(forbidden_rule=forbidden_rule):
-                fixture = self._create_repo_fixture(writable_dirs=(".github",))
-                ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
-                data = json.loads(ruleset_path.read_text(encoding="utf-8"))
-                data["rules"].append({"type": forbidden_rule})
-                ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    def test_fails_when_sync_branches_ruleset_includes_pull_request(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
+        data = json.loads(ruleset_path.read_text(encoding="utf-8"))
+        data["rules"].append({"type": "pull_request"})
+        ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
-                result = self._run_guardrails(fixture)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(
-                    f'sync-branches-protection.json: must exclude rule "{forbidden_rule}"',
-                    result.stderr,
-                )
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            'sync-branches-protection.json: must exclude rule "pull_request"',
+            result.stderr,
+        )
 
     def test_fails_when_prune_script_omits_sync_branch_from_base_protected(self) -> None:
         for branch_name in ("import-build", "tests-only"):

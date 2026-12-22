@@ -12,8 +12,8 @@
 #      review thread resolution and stale review dismissal),
 #      .github/rulesets/shared-branches-protection.json (non_fast_forward on shared
 #      branches without deletion or pull_request rules),
-#      .github/rulesets/sync-branches-protection.json (deletion protection on
-#      import-build and tests-only without pull_request or non_fast_forward rules,
+#      .github/rulesets/sync-branches-protection.json (deletion and non_fast_forward
+#      protection on import-build and tests-only without pull_request rules,
 #      matching BASE_PROTECTED_BRANCHES in tools/ci/prune_merged_branches.py),
 #      single-writer non-force sync workflow uniqueness (.github/workflows/sync-branches.yml
 #      with a non-empty concurrency group and cancel-in-progress: false),
@@ -1244,10 +1244,12 @@ else
 
   sync_rules = sync_ruleset["rules"] || []
   sync_rule_types = sync_rules.map { |r| r["type"] }
-  unless sync_rule_types.include?("deletion")
-    errors << "sync-branches-protection.json: missing required rule \"deletion\""
+  %w[deletion non_fast_forward].each do |req_type|
+    unless sync_rule_types.include?(req_type)
+      errors << "sync-branches-protection.json: missing required rule #{req_type.inspect}"
+    end
   end
-  %w[pull_request non_fast_forward].each do |forbidden_type|
+  %w[pull_request].each do |forbidden_type|
     if sync_rule_types.include?(forbidden_type)
       errors << "sync-branches-protection.json: must exclude rule #{forbidden_type.inspect}"
     end
