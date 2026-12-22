@@ -1089,11 +1089,15 @@ internal fun PspXmbShell(
 
         Row(modifier = Modifier.fillMaxSize()) {
             if (state.isWide) {
-                ScrollableShellRail(
+                DecoratedScrollableShellRail(
+                    color = cs.surfaceContainerLow,
                     baseWidth = resolvePackRailBaseWidth(packGeometry),
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .testTag("shell_psp_xmb_rail"),
+                    border = chromeBorder,
+                    tonalElevation = chromeElevation,
+                    shadowElevation = chromeElevation,
+                    applySurfaceTreatment = true,
+                    glassAlpha = 0.82f,
+                    modifier = Modifier.testTag("shell_psp_xmb_rail"),
                     contentPadding = PaddingValues(
                         vertical = (spacingUnit * 1.2f).coerceIn(10.dp, 16.dp),
                         horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
@@ -1137,7 +1141,7 @@ internal fun PspXmbShell(
                                     text = tabLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Medium,
-                                    color = cs.onBackground,
+                                    color = cs.onSurface,
                                     textAlign = TextAlign.Center,
                                     softWrap = true,
                                     maxLines = 2,
@@ -1156,17 +1160,24 @@ internal fun PspXmbShell(
                 topBar = {
                     ShellTopBarFrame(
                         host = state.host,
+                        applySurfaceTreatment = true,
+                        containerColor = cs.surfaceContainerLow,
+                        contentColor = cs.onSurface,
+                        border = chromeBorder,
+                        tonalElevation = chromeElevation,
+                        shadowElevation = chromeElevation,
+                        glassAlpha = 0.82f,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
                     ) {
                         ShellHeaderRow(
                             state = state,
                             titleStyle = MaterialTheme.typography.titleMedium,
                             titleFontWeight = FontWeight.Light,
-                            titleColor = cs.onBackground,
+                            titleColor = cs.onSurface,
                             subtitleColor = cs.primary,
                         )
                         Spacer(Modifier.height(4.dp))
-                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.onBackground.copy(alpha = 0.16f))
+                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.onSurface.copy(alpha = 0.16f))
                     }
                 },
                 bottomBar = {
@@ -1225,7 +1236,7 @@ internal fun PspXmbShell(
                                     text = localizedTabLabel(dest),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Light,
-                                    color = if (active) cs.onBackground else cs.onSurfaceVariant,
+                                    color = if (active) cs.onSurface else cs.onSurfaceVariant,
                                     maxLines = 1,
                                     softWrap = !isScrollable,
                                     overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
