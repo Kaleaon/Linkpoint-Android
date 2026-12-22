@@ -1210,7 +1210,13 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             steps[summary_idx].get("continue-on-error"),
             "${{ inputs.instrumentation_non_blocking }}",
         )
-        self.assertIn("--baseline tools/ci/pss_soak_baseline.json", str(steps[summary_idx].get("run") or ""))
+        self.assertEqual(
+            (steps[summary_idx].get("env") or {}).get("STEP_OUTCOME"),
+            "${{ steps.app-instrumentation-tests.outcome }}",
+        )
+        summary_run = str(steps[summary_idx].get("run") or "")
+        self.assertIn("--baseline tools/ci/pss_soak_baseline.json", summary_run)
+        self.assertIn('--step-outcome "$STEP_OUTCOME"', summary_run)
 
     def test_setup_ccache_composite_action_exports_portable_env_and_restores_cache(self) -> None:
         action_path = REPO_ROOT / ".github" / "actions" / "setup-ccache" / "action.yml"

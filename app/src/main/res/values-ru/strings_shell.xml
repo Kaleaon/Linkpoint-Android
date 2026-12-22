@@ -29,6 +29,14 @@
     <string name="custom_grid_nearby_heading">Гриды поблизости</string>
     <string name="custom_grid_nearby_item_cd">Выбрать ближайший грид %1$s по адресу %2$s</string>
     <string name="custom_grid_nearby_scanning">Поиск в сети Wi-Fi…</string>
+    <string name="desktop_floater_close_cd">Закрыть %1$s</string>
+    <string name="desktop_floater_minimise_cd">Свернуть %1$s</string>
+    <string name="desktop_floater_modal_close_cd">Закрыть диалог</string>
+    <string name="desktop_floater_resize_cd">Изменить размер %1$s</string>
+    <string name="desktop_floater_restore_cd">Восстановить %1$s</string>
+    <string name="desktop_floater_shade_cd">Свернуть в заголовок %1$s</string>
+    <string name="desktop_floater_titlebar_cd">Заголовок окна %1$s; перетащите или используйте стрелки для перемещения, Shift и стрелки для размера</string>
+    <string name="desktop_floater_unshade_cd">Развернуть из заголовка %1$s</string>
     <string name="dest_grid_console_all_count">ВСЕ: %1$d</string>
     <string name="dest_grid_console_clear">ОЧИСТИТЬ</string>
     <string name="dest_grid_console_clear_filter">СБРОСИТЬ ФИЛЬТР</string>
