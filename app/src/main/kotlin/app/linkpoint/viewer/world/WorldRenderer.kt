@@ -224,8 +224,12 @@ data class WorldStats(
     val gpuDurationP50Ms: Float? = null,
     /** Rolling 95th-percentile (p95) GPU duration in milliseconds (`null` when unmeasured). */
     val gpuDurationP95Ms: Float? = null,
+    /** Number of GPU duration samples in the active rolling telemetry window. */
+    val gpuDurationSampleCount: Int = 0,
     /** Explicit GPU duration measurement source (`null` when unmeasured). */
     val gpuDurationSource: String? = null,
+    /** Separated Compose/Activity HWUI `FrameMetrics` telemetry snapshot (`null` when unmeasured). */
+    val uiFrameTelemetry: UiFramePerformanceTelemetry? = null,
     /** Live simulator FPS (`null` when unmeasured). */
     val simFps: Float? = null,
     /** Live simulator time dilation in `[0f, 1f]` (`null` when unmeasured). */
@@ -2019,6 +2023,7 @@ class WorldRenderer(
     private var lastWeatherShelterCheckNs: Long = 0L
     private var cachedWeatherSheltered: Boolean = false
     private var appliedLightningBoost: Float = 0f
+    private var appliedSunIntensity: Float = SUN_INTENSITY
 
     /**
      * Killer Frost water prims (studio-plan water prims, Phase 5 track,
@@ -4739,20 +4744,14 @@ class WorldRenderer(
         return bytes
     }
 
-    private fun publishFrameTelemetryStats(
-        frameCount: Int,
-        avgFrameMs: Float,
-        nowNanos: Long,
-    ) {
+    private fun publishFrameTelemetryStats(frameCount: Int, avgFrameMs: Float, nowNanos: Long) {
         val snap = frameTelemetry.snapshot(nowNanos)
         val sim = session.simTelemetry.value
         val circuit = session.currentCircuit
         val liveRtt = sim.pingRttMs ?: circuit?.lastPingRttMs?.takeIf { it >= 0L }
         val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.packetLossRatio
         val j2k = app.linkpoint.core.image.J2kDecoder.telemetrySnapshot()
-        val thermalGov = framePacing.buildThermalGovernorTelemetry(
-            displayPowerMonitor.telemetry.value.powerState,
-        )
+        val thermalGov = framePacing.buildThermalGovernorTelemetry(displayPowerMonitor.telemetry.value.powerState)
         val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
             snap.trackedGpuMemoryMb
         } else {
@@ -4788,7 +4787,9 @@ class WorldRenderer(
             gpuDurationMeanMs = snap.gpuDurationMeanMs,
             gpuDurationP50Ms = snap.gpuDurationP50Ms,
             gpuDurationP95Ms = snap.gpuDurationP95Ms,
+            gpuDurationSampleCount = snap.gpuDurationSampleCount,
             gpuDurationSource = snap.gpuDurationSource,
+            uiFrameTelemetry = frameTelemetry.toUiDiagnosticsTelemetry(snapshot = snap),
             simFps = sim.simFps,
             timeDilation = sim.timeDilation,
             pingRttMs = liveRtt,
@@ -6063,11 +6064,14 @@ class WorldRenderer(
             val targetLightningBoost = if (showWeather) weatherFrame.lightningFlashIntensity * 2.4f else 0f
             if (abs(targetLightningBoost - appliedLightningBoost) > 0.01f) {
                 appliedLightningBoost = targetLightningBoost
-                val lm = engine.lightManager
-                val li = lm.getInstance(sunEntity)
-                if (li != 0) {
-                    lm.setIntensity(li, (SUN_INTENSITY * (1f + appliedLightningBoost)).coerceAtMost(240_000f))
-                }
+                appliedSunIntensity = applyDirectionalSunLight(
+                    engine.lightManager,
+                    sunEntity,
+                    latestEnvSample.sky,
+                    SUN_INTENSITY,
+                    appliedLightningBoost,
+                    appliedSunIntensity,
+                )
             }
         }
         syncGlow()
@@ -6275,76 +6279,27 @@ class WorldRenderer(
         } else {
             baseFilter
         }
-        val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
-        val drawDist = effectiveDrawDistanceMeters()
-        val maxObjects = effectiveMaxDrawnObjects()
-        val crowdBudget = SharedCrowdBudgetPolicy.resolve(
-            tierPolicy = RenderTierPolicy.forTier(deviceTier),
-            budget = currentBudget,
-        )
-        val sceneVersion = session.scene.structuralVersion
-        val blVer = blacklistVersion.get()
-        val minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(
-            deviceTier = deviceTier,
-            thermalTier = appliedThermalTier,
-            batterySaverEnabled = effectiveBatterySaver,
-        )
-        val vpHeight = cullingParams.viewportHeightPx
-        val currentFov = cullingParams.fovYDegrees
-        val exemptIds = selectedLocalIds
-        val meshDecodeVer = meshes.decodeCompletionVersion
-        val jellyStateVer = avatarRenderer.jellyDollStateVersion
-        if (bgPrepWorker.hasFreshOrInFlight(
-                sceneVersion = sceneVersion,
-                camPos = cullingParams.camPos,
-                drawDistanceMeters = drawDist,
-                isMouselook = isMouselook,
-                filter = filter,
-                selfLocalId = selfLocalId,
-                blacklistVersion = blVer,
-                camForward = cullingParams.camForward,
-                minScreenSizePx = minScreenSizePx,
-                viewportHeightPx = vpHeight,
-                fovYDegrees = currentFov,
-                exemptLocalIds = exemptIds,
-                meshDecodeVersion = meshDecodeVer,
-                jellyDollStateVersion = jellyStateVer,
-                cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
-                maxDrawnObjects = maxObjects,
-                minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
-            )
-        ) {
-            return
-        }
-        val jellySnapshot = HashSet<Long>()
-        for (av in session.scene.avatars()) {
-            if (avatarRenderer.isJellyDolled(av.localId)) jellySnapshot += av.localId
-        }
-        bgPrepWorker.schedule(
+        bgPrepWorker.scheduleIfStale(
+            cullingParams = cullingParams,
             scene = session.scene,
-            camPos = cullingParams.camPos,
-            drawDistanceMeters = drawDist,
+            drawDistanceMeters = effectiveDrawDistanceMeters(),
             culler = frustumCuller,
             filter = filter,
             selfLocalId = selfLocalId,
-            isMouselook = isMouselook,
+            isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
             waterHiddenLocalIds = emptySet(),
-            isJellyDolledSnapshot = jellySnapshot,
+            isAvatarJellyDolled = avatarRenderer::isJellyDolled,
             derenderedIds = assetBlacklist.objectAndAvatarIds,
             selfAvatarId = me,
-            blacklistVersion = blVer,
-            camForward = cullingParams.camForward,
-            minScreenSizePx = minScreenSizePx,
-            viewportHeightPx = vpHeight,
-            fovYDegrees = currentFov,
-            exemptLocalIds = exemptIds,
+            blacklistVersion = blacklistVersion.get(),
+            minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(deviceTier, appliedThermalTier, effectiveBatterySaver),
+            exemptLocalIds = selectedLocalIds,
             priorVisibleLocalIds = lastVisibleCandidateIds,
-            meshDecodeVersion = meshDecodeVer,
+            meshDecodeVersion = meshes.decodeCompletionVersion,
             isHeadRiggedMesh = meshes::peekIsHeadRigged,
-            jellyDollStateVersion = jellyStateVer,
-            cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
-            maxDrawnObjects = maxObjects,
-            minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
+            jellyDollStateVersion = avatarRenderer.jellyDollStateVersion,
+            crowdBudget = SharedCrowdBudgetPolicy.resolve(RenderTierPolicy.forTier(deviceTier), currentBudget),
+            maxDrawnObjects = effectiveMaxDrawnObjects(),
         )
     }
 
@@ -12634,15 +12589,14 @@ class WorldRenderer(
         // dynamic adaptive exposure directly on the Filament Camera so lighting
         // transitions never rebuild the 3D ColorGrading LUT.
         lighting.ambient = tintedAmbient
-        adaptiveExposureEv = if (adaptiveExposureEnabled) {
-            adaptiveExposure.update(
-                exposureLuminanceProxy(lighting.ambient, lighting.lightColor),
-                interiorDt,
-            )
-        } else {
-            adaptiveExposure.reset()
-            0f
-        }
+        adaptiveExposureEv = updateAdaptiveExposureForSky(
+            adaptiveExposure,
+            adaptiveExposureEnabled,
+            lighting,
+            interiorDt,
+            sample.sky,
+            cinematicLook,
+        )
         syncCameraExposure()
         materials.relight(lighting)
         materials.refog(lighting)
@@ -12670,14 +12624,16 @@ class WorldRenderer(
         // this sync — post-processing on iff glow, grading, TAA, or SSR is active.
         syncGlow()
         syncQualityPostOptions()
-        // The sun follows the same Lighting the environment just updated: Filament
-        // takes the direction the light travels, which is the negative of
-        // Lighting.lightDir ("direction towards the light").
-        val sunInst = lm.getInstance(sunEntity)
-        if (sunInst != 0) {
-            lm.setDirection(sunInst, -lighting.lightDir[0], -lighting.lightDir[1], -lighting.lightDir[2])
-            lm.setColor(sunInst, lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
-        }
+        // Sync directional sun light direction, color, and EEP v2 intensity.
+        appliedSunIntensity = applyDirectionalSunLight(
+            lm,
+            sunEntity,
+            sample.sky,
+            SUN_INTENSITY,
+            appliedLightningBoost,
+            appliedSunIntensity,
+            lighting,
+        )
         if (!reflections.installed) {
             reflections.activeSkybox?.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)
         }
@@ -12941,24 +12897,17 @@ class WorldRenderer(
         }
     }
 
-    /**
-     * Synchronize Filament `Camera.setExposure(aperture, shutterSpeed, sensitivity)` for dynamic
-     * adaptive exposure, keeping `aperture` fixed to the active DoF f-stop (or `1.0f` default) and
-     * skipping redundant JNI calls when within epsilon.
-     */
+    /** Synchronize Filament camera exposure via [applyCameraExposureForSky]. */
     private fun syncCameraExposure() {
-        val look = cinematicLook.sanitized()
-        val plan = FilamentRenderPolicy.resolveCameraExposure(
-            adaptiveExposureEnabled = adaptiveExposureEnabled,
-            adaptiveExposureEv = adaptiveExposureEv,
-            dofEnabled = appliedDofEnabled,
-            dofApertureFStop = look.dofApertureFStop,
+        appliedCameraExposurePlan = applyCameraExposureForSky(
+            camera,
+            appliedCameraExposurePlan,
+            adaptiveExposureEnabled,
+            adaptiveExposureEv,
+            appliedDofEnabled,
+            cinematicLook,
+            latestEnvSample.sky,
         )
-        if (!FilamentRenderPolicy.shouldUpdateCameraExposure(appliedCameraExposurePlan, plan)) {
-            return
-        }
-        camera.setExposure(plan.aperture, plan.shutterSpeed, plan.sensitivity)
-        appliedCameraExposurePlan = plan
     }
 
     /**
@@ -12987,7 +12936,7 @@ class WorldRenderer(
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val powerPolicy = currentPowerLoadPolicy()
         val capOptionalPostFx = !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
-        val grade = CinematicLook.resolve(cinematicLook)
+        val grade = CinematicLook.resolveForSky(cinematicLook, latestEnvSample.sky)
         val effectiveFocusDistance = if (grade.dofEnabled && !capOptionalPostFx) {
             val cameraTargetDistance = CinematicLook.computeAutoFocusDistanceMeters(
                 pose = lastCameraPose,
@@ -14560,7 +14509,7 @@ class WorldRenderer(
     ): SceneDiagnosticsSnapshot {
         val me = session.selfId
         val selfLocalId = ownLocalId ?: me?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar }?.localId }
-        val activeToneMapper = appliedCinematicGrade?.toneMapper ?: CinematicLook.resolve(cinematicLook).toneMapper
+        val activeToneMapper = appliedCinematicGrade?.toneMapper ?: CinematicLook.resolveForSky(cinematicLook, latestEnvSample.sky).toneMapper
         val postPlan = appliedPostProcessPlan ?: FilamentRenderPolicy.resolvePostProcess(
             glowOn = glowOn,
             auroraSettings = auroraSettings,
@@ -15199,10 +15148,7 @@ internal fun cullingLocalHalfExtentsFromBox(
     )
 }
 
-/**
- * Pure-Kotlin geometry key resolver backing [WorldRenderer.resolveStaticGeometryKey] and
- * [StaticInstancePool] batch grouping.
- */
+/** Resolves static geometry keys for [WorldRenderer.resolveStaticGeometryKey] and [StaticInstancePool]. */
 internal fun resolveStaticGeometryKey(
     o: SimObject,
     meshLod: String?,
@@ -15948,62 +15894,3 @@ internal fun runBoundedCloseAction(
     }
     return completed
 }
-
-internal fun resolveWorldVideoRecordingPolicy(
-    deviceTier: DeviceTier,
-    graphicsPresetLevel: Int,
-    budget: AdaptiveFrameGovernor.BudgetSnapshot,
-    powerState: DevicePowerState,
-    batterySaverEnabled: Boolean = false,
-    gpuOverloaded: Boolean = false,
-    availableStorageBytes: Long? = null,
-): VideoRecordingDecision {
-    val videoPowerPolicy = budget.toFilamentPowerLoadPolicy(
-        batterySaverEnabled = powerState.isEffectiveBatterySaver(batterySaverEnabled),
-        thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
-        gpuOverloaded = gpuOverloaded,
-    )
-    return VideoRecordingPolicy.evaluate(
-        deviceTier = deviceTier,
-        graphicsPresetLevel = graphicsPresetLevel,
-        powerPolicy = videoPowerPolicy,
-        thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
-        budgetTier = budget.tier.toVideoBudgetTier(),
-        availableStorageBytes = availableStorageBytes,
-    )
-}
-
-internal fun resolveWorldReplayBufferPolicy(
-    deviceTier: DeviceTier,
-    graphicsPresetLevel: Int,
-    budget: AdaptiveFrameGovernor.BudgetSnapshot,
-    powerState: DevicePowerState,
-    batterySaverEnabled: Boolean = false,
-    gpuOverloaded: Boolean = false,
-    availableStorageBytes: Long? = null,
-): app.linkpoint.core.scene.ReplayBufferDecision {
-    val videoPowerPolicy = budget.toFilamentPowerLoadPolicy(
-        batterySaverEnabled = powerState.isEffectiveBatterySaver(batterySaverEnabled),
-        thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
-        gpuOverloaded = gpuOverloaded,
-    )
-    return VideoRecordingPolicy.evaluateReplay(
-        deviceTier = deviceTier,
-        graphicsPresetLevel = graphicsPresetLevel,
-        powerPolicy = videoPowerPolicy,
-        thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
-        budgetTier = budget.tier.toVideoBudgetTier(),
-        availableStorageBytes = availableStorageBytes,
-    )
-}
-
-/**
- * Decodes [StudioBackdropMode]'s display-sRGB backdrop channels to linear RGB for Filament's
- * [Skybox.Builder.color], matching the ES 3.0 linear HDR path in `resolveGlesClearColor`.
- * Filament's `ColorGrading` stage always performs linear-to-sRGB encoding on the main 3D view.
- */
-internal fun resolveStudioBackdropLinearColor(mode: StudioBackdropMode): FloatArray = floatArrayOf(
-    DynamicSH.srgbToLinear(mode.clearR.coerceIn(0f, 1f).toDouble()).toFloat(),
-    DynamicSH.srgbToLinear(mode.clearG.coerceIn(0f, 1f).toDouble()).toFloat(),
-    DynamicSH.srgbToLinear(mode.clearB.coerceIn(0f, 1f).toDouble()).toFloat(),
-)
