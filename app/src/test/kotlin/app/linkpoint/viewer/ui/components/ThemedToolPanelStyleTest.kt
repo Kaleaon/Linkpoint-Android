@@ -168,7 +168,6 @@ class ThemedToolPanelStyleTest {
                     NavChrome.BOTTOM_TERMINAL,
                     NavChrome.PIP_BOY,
                     NavChrome.WINAMP_CLASSIC,
-                    NavChrome.BRUTALIST,
                     -> PanelSubtitlePlacement.BELOW_HEADER
 
                     else -> PanelSubtitlePlacement.IN_HEADER

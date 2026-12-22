@@ -5,8 +5,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -1045,6 +1048,142 @@ class ThemedModalChromeContractTest {
                 scheme.onSurfaceVariant,
                 scheme.surfaceContainer,
                 ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+    }
+
+    @Test
+    fun brutalistFlatChromeAndTerminalPipBoyOrnamentsAreExplicitlySeparated() {
+        val typography = Typography()
+
+        for (palette in Palettes.ALL) {
+            // Brutalist: flat raw box without Terminal ornaments
+            val brutalistCs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+            val brutalistExtra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST)
+            val brutalistLook = LookResolver.resolve(LayoutPacks.BRUTALIST, brutalistCs, brutalistExtra)
+            val brutalistPanel = panelChromeStyle(
+                pack = LayoutPacks.BRUTALIST,
+                accentColor = brutalistCs.primary,
+                colorScheme = brutalistCs,
+                typography = typography,
+                extra = brutalistExtra,
+                resolvedLook = brutalistLook,
+            )
+            val brutalistModal = modalChromeTokens(
+                pack = LayoutPacks.BRUTALIST,
+                accentColor = brutalistCs.primary,
+                colorScheme = brutalistCs,
+                typography = typography,
+                extra = brutalistExtra,
+                resolvedLook = brutalistLook,
+            )
+
+            assertEquals(ChromeProfile.BRUTALIST, brutalistLook.chromeProfile)
+            assertEquals(RectangleShape, brutalistPanel.shape)
+            assertEquals(ShadowPolicy.NONE, brutalistPanel.shadowPolicy)
+            assertFalse(brutalistPanel.elevatedChrome)
+            assertEquals(brutalistLook.panelBorder, brutalistPanel.border)
+            assertEquals(1.dp, brutalistPanel.border?.width)
+            assertEquals(1f, (brutalistPanel.border?.brush as? SolidColor)?.value?.alpha ?: 0f, 0.001f)
+            assertEquals(Color.Transparent, brutalistPanel.headerBackground)
+            assertEquals(0.0.sp, brutalistPanel.titleStyle.letterSpacing)
+            assertEquals("INVENTORY", brutalistPanel.formatTitle("Inventory"))
+            assertEquals("Region status", brutalistPanel.formatSubtitle("Region status"))
+            assertEquals(PanelSubtitlePlacement.IN_HEADER, brutalistPanel.subtitlePlacement)
+            assertEquals(brutalistCs.onSurfaceVariant, brutalistPanel.closeIconTint)
+
+            assertEquals(RectangleShape, brutalistModal.dialogShape)
+            assertEquals(1.dp, brutalistModal.borderWidth)
+            assertEquals(
+                ColorContrast.ensureMinContrast(
+                    brutalistCs.outlineVariant,
+                    brutalistModal.opaqueSurfaceRef,
+                    ColorContrast.WCAG_AA_CHROME,
+                ),
+                brutalistModal.borderColor,
+            )
+            assertEquals(
+                ColorContrast.ensureMinContrast(
+                    brutalistCs.outline,
+                    brutalistModal.opaqueSurfaceRef,
+                    ColorContrast.WCAG_AA_CHROME,
+                ),
+                brutalistModal.dragHandleColor,
+            )
+
+            // Terminal & Pip-Boy: retain brackets, slash subtitles, 1.1.sp tracking, 0.14f wash, and accent borders/handles
+            for (pack in listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+                val panel = panelChromeStyle(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = look,
+                )
+                val modal = modalChromeTokens(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = look,
+                )
+
+                assertEquals(ChromeProfile.TERMINAL_CRT, look.chromeProfile)
+                assertEquals(cs.primary.copy(alpha = 0.78f), (panel.border?.brush as? SolidColor)?.value)
+                assertEquals(cs.primary.copy(alpha = 0.14f), panel.headerBackground)
+                assertEquals(1.1.sp, panel.titleStyle.letterSpacing)
+                assertEquals("[ INVENTORY ]", panel.formatTitle("Inventory"))
+                assertEquals("// Region status", panel.formatSubtitle("Region status"))
+                assertEquals(PanelSubtitlePlacement.BELOW_HEADER, panel.subtitlePlacement)
+                assertEquals(look.headerForeground, panel.closeIconTint)
+                assertEquals(
+                    ColorContrast.ensureMinContrast(cs.primary, modal.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME),
+                    modal.borderColor,
+                )
+                assertEquals(
+                    ColorContrast.ensureMinContrast(cs.primary, modal.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME),
+                    modal.dragHandleColor,
+                )
+            }
+
+            // Compact Dock: STANDARD box profile without Terminal ornaments
+            val compactCs = buildLinkpointColorScheme(palette, LayoutPacks.COMPACT)
+            val compactExtra = buildLinkpointExtraColors(palette, LayoutPacks.COMPACT)
+            val compactLook = LookResolver.resolve(LayoutPacks.COMPACT, compactCs, compactExtra)
+            val compactPanel = panelChromeStyle(
+                pack = LayoutPacks.COMPACT,
+                accentColor = compactCs.primary,
+                colorScheme = compactCs,
+                typography = typography,
+                extra = compactExtra,
+                resolvedLook = compactLook,
+            )
+            val compactModal = modalChromeTokens(
+                pack = LayoutPacks.COMPACT,
+                accentColor = compactCs.primary,
+                colorScheme = compactCs,
+                typography = typography,
+                extra = compactExtra,
+                resolvedLook = compactLook,
+            )
+
+            assertEquals(ChromeProfile.STANDARD, compactLook.chromeProfile)
+            assertEquals(Color.Transparent, compactPanel.headerBackground)
+            assertEquals("Inventory", compactPanel.formatTitle("Inventory"))
+            assertEquals("Region status", compactPanel.formatSubtitle("Region status"))
+            assertEquals(PanelSubtitlePlacement.IN_HEADER, compactPanel.subtitlePlacement)
+            assertEquals(
+                ColorContrast.ensureMinContrast(compactCs.outlineVariant, compactModal.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME),
+                compactModal.borderColor,
+            )
+            assertEquals(
+                ColorContrast.ensureMinContrast(compactCs.outline, compactModal.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME),
+                compactModal.dragHandleColor,
             )
         }
     }

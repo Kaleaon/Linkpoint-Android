@@ -2193,6 +2193,94 @@ class LookTokenAndControlContractTest {
         }
     }
 
+    @Test
+    fun chromeProfileSeparatesBrutalistTerminalPipBoyAndCompactDock() {
+        assertEquals(ChromeProfile.BRUTALIST, LookResolver.chromeProfileFor(LayoutPacks.BRUTALIST))
+        assertEquals(ChromeProfile.TERMINAL_CRT, LookResolver.chromeProfileFor(LayoutPacks.TERMINAL))
+        assertEquals(ChromeProfile.TERMINAL_CRT, LookResolver.chromeProfileFor(LayoutPacks.PIP_BOY))
+        assertEquals(ChromeProfile.STANDARD, LookResolver.chromeProfileFor(LayoutPacks.COMPACT))
+
+        val firstPalette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(firstPalette, pack)
+            val extra = buildLinkpointExtraColors(firstPalette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+            val expectedProfile = when (pack.navChrome) {
+                NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> ChromeProfile.TERMINAL_CRT
+                NavChrome.BRUTALIST -> ChromeProfile.BRUTALIST
+                else -> ChromeProfile.STANDARD
+            }
+            assertEquals("${pack.key} chromeProfileFor", expectedProfile, LookResolver.chromeProfileFor(pack))
+            assertEquals("${pack.key} resolved.chromeProfile", expectedProfile, resolved.chromeProfile)
+        }
+
+        for (palette in Palettes.ALL) {
+            // Brutalist: unblended surfaceContainer header, WCAG-verified onSurface fg, opaque 1dp outlineVariant borders & divider
+            val brutalistCs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+            val brutalistExtra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST)
+            val brutalistLook = LookResolver.resolve(LayoutPacks.BRUTALIST, brutalistCs, brutalistExtra)
+            val (brutalistHeaderFg, brutalistHeaderBg) = LookResolver.headerColorsFor(
+                LayoutPacks.BRUTALIST,
+                brutalistCs.primary,
+                brutalistCs,
+                brutalistExtra,
+            )
+            val expectedBrutalistBorderColor = ColorContrast.ensureMinContrast(
+                brutalistCs.outlineVariant,
+                brutalistLook.cardContrastSurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            assertEquals(ChromeProfile.BRUTALIST, brutalistLook.chromeProfile)
+            assertEquals("${palette.key} Brutalist header bg must be unblended surfaceContainer", brutalistCs.surfaceContainer, brutalistHeaderBg)
+            assertEquals(brutalistHeaderBg, brutalistLook.headerBackground)
+            assertEquals(
+                ColorContrast.ensureMinContrast(brutalistCs.onSurface, brutalistCs.surfaceContainer, ColorContrast.WCAG_AA_TEXT),
+                brutalistHeaderFg,
+            )
+            assertEquals(brutalistHeaderFg, brutalistLook.headerForeground)
+            assertEquals(BorderStroke(1.dp, expectedBrutalistBorderColor), brutalistLook.cardBorder)
+            assertEquals(brutalistLook.cardBorder, brutalistLook.panelBorder)
+            assertEquals(1f, (brutalistLook.cardBorder?.brush as? SolidColor)?.value?.alpha ?: 0f, 0.001f)
+            assertEquals(expectedBrutalistBorderColor, brutalistLook.headerDividerColor)
+            assertEquals(0.dp, brutalistLook.cardElevation)
+            assertEquals(RectangleShape, brutalistLook.cardShape)
+            assertEquals(RectangleShape, brutalistLook.panelShape)
+
+            // Terminal & Pip-Boy: retain 0.14f accent header wash and primary accent borders/dividers
+            for (pack in listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val resolved = LookResolver.resolve(pack, cs, extra)
+                val expectedBg = ColorContrast.blend(cs.background, cs.primary, 0.14f)
+                val expectedFg = ColorContrast.ensureMinContrast(cs.primary, expectedBg, ColorContrast.WCAG_AA_TEXT)
+                val expectedPrimaryBorder = ColorContrast.ensureMinContrast(
+                    cs.primary,
+                    resolved.cardContrastSurface,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                assertEquals(ChromeProfile.TERMINAL_CRT, resolved.chromeProfile)
+                assertEquals("${palette.key} ${pack.key} headerBackground", expectedBg, resolved.headerBackground)
+                assertEquals("${palette.key} ${pack.key} headerForeground", expectedFg, resolved.headerForeground)
+                assertEquals(BorderStroke(pack.borderWidth.coerceAtLeast(1.dp), expectedPrimaryBorder), resolved.cardBorder)
+                assertEquals(expectedPrimaryBorder, resolved.headerDividerColor)
+            }
+
+            // Compact Dock: STANDARD box profile with outlineVariant borders & divider
+            val compactCs = buildLinkpointColorScheme(palette, LayoutPacks.COMPACT)
+            val compactExtra = buildLinkpointExtraColors(palette, LayoutPacks.COMPACT)
+            val compactLook = LookResolver.resolve(LayoutPacks.COMPACT, compactCs, compactExtra)
+            val expectedCompactBorder = ColorContrast.ensureMinContrast(
+                compactCs.outlineVariant,
+                compactLook.cardContrastSurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            assertEquals(ChromeProfile.STANDARD, compactLook.chromeProfile)
+            assertEquals(compactCs.surfaceContainer, compactLook.headerBackground)
+            assertEquals(BorderStroke(1.dp, expectedCompactBorder), compactLook.cardBorder)
+            assertEquals(expectedCompactBorder, compactLook.headerDividerColor)
+        }
+    }
+
     private fun assertMinContrast(
         label: String,
         fg: androidx.compose.ui.graphics.Color,

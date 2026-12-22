@@ -45,6 +45,7 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPack
@@ -113,7 +114,7 @@ internal fun modalChromeTokens(
     val isGloss = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS
     val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
     val baseSurfaceRef = when {
-        pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> colorScheme.background
+        resolved.chromeProfile == ChromeProfile.TERMINAL_CRT -> colorScheme.background
         pack.navChrome == NavChrome.LIQUID_GLASS || isGloss -> colorScheme.surfaceContainerHigh
         else -> resolved.panelSurface.copy(alpha = 1f)
     }
@@ -155,14 +156,12 @@ internal fun modalChromeTokens(
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
 
-    val rawBorderColor = when (pack.look.card) {
-        CardStyle.CHAMFER, CardStyle.CAP, CardStyle.CRT -> accentColor
+    val rawBorderColor = when {
+        resolved.chromeProfile == ChromeProfile.TERMINAL_CRT ||
+            pack.look.card == CardStyle.CHAMFER ||
+            pack.look.card == CardStyle.CAP -> accentColor
 
-        CardStyle.BOX -> if (pack.uppercaseHeaders) accentColor else colorScheme.outlineVariant
-
-        CardStyle.FLAT, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED,
-        CardStyle.RULE, CardStyle.QUIET, CardStyle.TONAL,
-        -> colorScheme.outlineVariant
+        else -> colorScheme.outlineVariant
     }
     val borderColor = ColorContrast.ensureMinContrast(
         fg = rawBorderColor,
@@ -182,14 +181,12 @@ internal fun modalChromeTokens(
         BorderStroke(borderWidth, borderColor)
     }
 
-    val rawDragHandleColor = when (pack.look.card) {
-        CardStyle.CAP, CardStyle.CHAMFER, CardStyle.CRT -> accentColor
+    val rawDragHandleColor = when {
+        resolved.chromeProfile == ChromeProfile.TERMINAL_CRT ||
+            pack.look.card == CardStyle.CAP ||
+            pack.look.card == CardStyle.CHAMFER -> accentColor
 
-        CardStyle.BOX -> if (pack.uppercaseHeaders) accentColor else colorScheme.outline
-
-        CardStyle.FLAT, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED,
-        CardStyle.RULE, CardStyle.QUIET, CardStyle.TONAL,
-        -> colorScheme.outline
+        else -> colorScheme.outline
     }
     val dragHandleColor = ColorContrast.ensureMinContrast(
         fg = rawDragHandleColor,
