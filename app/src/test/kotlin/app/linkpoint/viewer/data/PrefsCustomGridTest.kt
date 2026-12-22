@@ -339,6 +339,39 @@ class PrefsCustomGridTest {
     }
 
     @Test
+    fun layoutKeyDefaultsToM3ExpressiveOnFreshInstallAndPreservesPolishedOnUpgrade() {
+        // 1. Fresh install: returns m3_expressive without writing to empty SharedPreferences
+        val freshSp = InMemorySharedPreferences()
+        val freshPrefs = Prefs(freshSp)
+        assertEquals(Prefs.DEFAULT_LAYOUT_KEY, freshPrefs.layoutKey)
+        assertTrue(freshSp.data.isEmpty())
+
+        // Fresh install saves another preference, reads layoutKey, then restarts -> stays m3_expressive
+        freshPrefs.paletteKey = "material_design_dark"
+        assertEquals(Prefs.DEFAULT_LAYOUT_KEY, freshPrefs.layoutKey)
+        val freshReloaded = Prefs(freshSp)
+        assertEquals(Prefs.DEFAULT_LAYOUT_KEY, freshReloaded.layoutKey)
+
+        // 2. Existing install with prior preferences and no explicit layout key -> migrates to polished
+        val upgradeSp = InMemorySharedPreferences()
+        upgradeSp.data["palette"] = "ink"
+        val upgradePrefs = Prefs(upgradeSp)
+        assertEquals("polished", upgradePrefs.layoutKey)
+        assertEquals("polished", upgradeSp.data["layout"])
+
+        // User can later switch to m3_expressive explicitly
+        upgradePrefs.layoutKey = "m3_expressive"
+        assertEquals("m3_expressive", Prefs(upgradeSp).layoutKey)
+
+        // 3. Existing install with an explicit layout key -> preserves it untouched
+        val explicitSp = InMemorySharedPreferences()
+        explicitSp.data["palette"] = "ink"
+        explicitSp.data["layout"] = "cyberpunk"
+        val explicitPrefs = Prefs(explicitSp)
+        assertEquals("cyberpunk", explicitPrefs.layoutKey)
+    }
+
+    @Test
     fun secretStoreRemoveWithPrefixSkipsEditWhenEmptyAndRemovesMatches() {
         val sp = InMemorySharedPreferences()
         sp.data["mfa:agni:alice"] = "enc-mfa"
