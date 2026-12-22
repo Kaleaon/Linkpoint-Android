@@ -24,6 +24,8 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.DensityProfile
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -63,6 +65,8 @@ data class FormFactorMatrixConfig(
     val fontScale: Float = 1.0f,
     val useSplitHost: Boolean = false,
     val sidePaneVisible: Boolean = true,
+    val densityProfile: DensityProfile? = null,
+    val layoutPack: LayoutPack = LayoutPacks.DEFAULT,
 )
 
 /**
@@ -401,10 +405,21 @@ object CatalogScreenRegistry {
         host: ViewerHost,
         entry: CatalogScreenEntry,
         config: FormFactorMatrixConfig,
+        layoutPackOverride: LayoutPack? = null,
+        densityProfileOverride: DensityProfile? = null,
     ) {
         val baseDensity = LocalDensity.current
         val effectiveDensity = remember(baseDensity, config.fontScale) {
             Density(density = baseDensity.density, fontScale = config.fontScale)
+        }
+        val baseLayout = layoutPackOverride ?: config.layoutPack
+        val targetDensityProfile = densityProfileOverride ?: config.densityProfile
+        val effectiveLayout = remember(baseLayout, targetDensityProfile) {
+            if (targetDensityProfile != null && baseLayout.densityProfile != targetDensityProfile) {
+                baseLayout.copy(densityProfile = targetDensityProfile)
+            } else {
+                baseLayout
+            }
         }
         val viewportWidthPx = with(effectiveDensity) { config.viewportWidthDp.dp.roundToPx() }
         val viewportHeightPx = with(effectiveDensity) { config.viewportHeightDp.dp.roundToPx() }
@@ -423,7 +438,7 @@ object CatalogScreenRegistry {
             LocalWindowPosture provides posture,
             LocalReduceMotionPreference provides true,
         ) {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = effectiveLayout) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
