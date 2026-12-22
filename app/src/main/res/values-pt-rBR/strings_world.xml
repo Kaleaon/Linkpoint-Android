@@ -1119,6 +1119,80 @@
     <string name="world_build_redo_kind_cd">Refazer %1$s</string>
     <string name="world_build_refresh_contents_cd">Atualizar conteúdos</string>
     <string name="world_build_remove_item_cd">Remover item</string>
+    <string name="world_build_rez_studio_plan_blocker_capacity">Capacidade de prims insuficiente: o plano precisa de %1$d, o terreno tem %2$d restantes.</string>
+    <string name="world_build_rez_studio_plan_blocker_create_denied">Este terreno não permite criar objetos aqui.</string>
+    <string name="world_build_rez_studio_plan_blocker_disconnected">Reconecte-se a uma região antes de materializar um plano de estúdio.</string>
+    <string name="world_build_rez_studio_plan_blocker_empty">Este plano de estúdio não contém prims para materializar.</string>
+    <string name="world_build_rez_studio_plan_blocker_no_parcel">Aguardando detalhes do terreno ativo do simulador.</string>
+    <string name="world_build_rez_studio_plan_blocker_rlva">A criação de objetos está restrita pelo RLVa no momento.</string>
+    <string name="world_build_rez_studio_plan_cancel_button">Cancelar</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_summary">
+        <item quantity="one">Materialização cancelada. %1$d prim já foi materializado no mundo. Exclua os prims parciais antes de tentar novamente.</item>
+        <item quantity="many">Materialização cancelada. %1$d prims já foram materializados no mundo. Exclua os prims parciais antes de tentar novamente.</item>
+        <item quantity="other">Materialização cancelada. %1$d prims já foram materializados no mundo. Exclua os prims parciais antes de tentar novamente.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_capacity_label">Capacidade de prims: %1$d necessários / %2$d restantes</string>
+    <string name="world_build_rez_studio_plan_capacity_unknown">Capacidade de prims: %1$d necessários / — restantes</string>
+    <string name="world_build_rez_studio_plan_change_file">Alterar plano</string>
+    <string name="world_build_rez_studio_plan_close_button">Fechar</string>
+    <plurals name="world_build_rez_studio_plan_completed_linked">
+        <item quantity="one">%1$d prim materializado e vinculado.</item>
+        <item quantity="many">%1$d prims materializados e vinculados.</item>
+        <item quantity="other">%1$d prims materializados e vinculados.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_textures">
+        <item quantity="one">%1$d textura local enviada.</item>
+        <item quantity="many">%1$d texturas locais enviadas.</item>
+        <item quantity="other">%1$d texturas locais enviadas.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_unlinked">
+        <item quantity="one">%1$d prim materializado.</item>
+        <item quantity="many">%1$d prims materializados.</item>
+        <item quantity="other">%1$d prims materializados.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_empty_hint">Selecione um arquivo PrimForge Studio (.pfs) salvo para verificar as permissões do terreno e taxas de envio.</string>
+    <plurals name="world_build_rez_studio_plan_failed_summary">
+        <item quantity="one">Falha ao materializar (%2$s). %1$d prim já foi materializado no mundo.</item>
+        <item quantity="many">Falha ao materializar (%2$s). %1$d prims já foram materializados no mundo.</item>
+        <item quantity="other">Falha ao materializar (%2$s). %1$d prims já foram materializados no mundo.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_here">Materializar plano de estúdio aqui</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_summary">
+        <item quantity="one">Conexão perdida (%2$s). %1$d prim já foi materializado no mundo. Exclua os prims parciais antes de tentar novamente.</item>
+        <item quantity="many">Conexão perdida (%2$s). %1$d prims já foram materializados no mundo. Exclua os prims parciais antes de tentar novamente.</item>
+        <item quantity="other">Conexão perdida (%2$s). %1$d prims já foram materializados no mundo. Exclua os prims parciais antes de tentar novamente.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_load_error">Não foi possível ler o plano .pfs: %1$s</string>
+    <plurals name="world_build_rez_studio_plan_local_texture_count">
+        <item quantity="one">%1$d textura local referenciada</item>
+        <item quantity="many">%1$d texturas locais referenciadas</item>
+        <item quantity="other">%1$d texturas locais referenciadas</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parcel_label">Terreno: %1$s</string>
+    <string name="world_build_rez_studio_plan_permission_allowed">Criação de objetos: Permitida</string>
+    <string name="world_build_rez_studio_plan_permission_denied">Criação de objetos: Negada</string>
+    <string name="world_build_rez_studio_plan_phase_linking">Vinculando conjunto: %1$s</string>
+    <string name="world_build_rez_studio_plan_phase_rezzing">Materializando prim %1$d de %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading">Enviando textura %1$d de %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_pick_file">Escolher plano .pfs</string>
+    <plurals name="world_build_rez_studio_plan_prim_count">
+        <item quantity="one">%1$d prim</item>
+        <item quantity="many">%1$d prims</item>
+        <item quantity="other">%1$d prims</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_progress_step">Etapa %1$d de %2$d</string>
+    <string name="world_build_rez_studio_plan_quote_button">Cotar taxas de envio</string>
+    <string name="world_build_rez_studio_plan_quote_error">Não foi possível cotar as taxas de envio: %1$s</string>
+    <string name="world_build_rez_studio_plan_quote_total">Taxa estimada de envio: L$%1$d</string>
+    <string name="world_build_rez_studio_plan_quoting">Cotando taxas de envio de texturas…</string>
+    <string name="world_build_rez_studio_plan_rez_button">Materializar plano</string>
+    <string name="world_build_rez_studio_plan_section_plan">Plano selecionado</string>
+    <string name="world_build_rez_studio_plan_section_preflight">Verificação do terreno</string>
+    <string name="world_build_rez_studio_plan_section_textures">Texturas locais</string>
+    <string name="world_build_rez_studio_plan_subtitle">Transmita um plano .pfs local diretamente para este terreno</string>
+    <string name="world_build_rez_studio_plan_title">Materializar plano de estúdio aqui</string>
+    <string name="world_build_rez_studio_plan_upload_toggle">Enviar texturas locais referenciadas</string>
+    <string name="world_build_rez_studio_plan_upload_toggle_summary">Promove texturas locais a ativos da grade antes de materializar; caso contrário, UUIDs locais sintéticos são removidos.</string>
     <string name="world_build_section_multiselect_linking">Seleção múltipla e vínculo</string>
     <string name="world_build_section_prim_flags">Sinalizadores da primitiva</string>
     <string name="world_build_section_prim_type_preset">Predefinição de tipo de primitiva</string>

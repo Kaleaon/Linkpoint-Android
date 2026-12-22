@@ -147,6 +147,8 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
+import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -175,6 +177,7 @@ import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
+import app.linkpoint.viewer.ui.components.drawPipBoyRadarScope
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -3413,40 +3416,35 @@ private fun RadarPlotCanvas(
                 gy += gridStep
             }
 
-            // Cardinal crosshair axes centered on self
-            val crosshairColor = when (navChrome) {
-                NavChrome.PIP_BOY, NavChrome.STARGATE_COMMAND -> reticleStroke.copy(alpha = 0.55f)
-                else -> outline.copy(alpha = 0.40f)
+            // Cardinal crosshair axes centered on self (Pip-Boy delegates crosshairs + 16 ticks to shared helper)
+            if (navChrome != NavChrome.PIP_BOY) {
+                val crosshairColor = when (navChrome) {
+                    NavChrome.STARGATE_COMMAND -> reticleStroke.copy(alpha = 0.55f)
+                    else -> outline.copy(alpha = 0.40f)
+                }
+                drawLine(
+                    color = crosshairColor,
+                    start = Offset(scopeCenter.x, 0f),
+                    end = Offset(scopeCenter.x, size.height),
+                    strokeWidth = 1f,
+                )
+                drawLine(
+                    color = crosshairColor,
+                    start = Offset(0f, scopeCenter.y),
+                    end = Offset(size.width, scopeCenter.y),
+                    strokeWidth = 1f,
+                )
             }
-            drawLine(
-                color = crosshairColor,
-                start = Offset(scopeCenter.x, 0f),
-                end = Offset(scopeCenter.x, size.height),
-                strokeWidth = 1f,
-            )
-            drawLine(
-                color = crosshairColor,
-                start = Offset(0f, scopeCenter.y),
-                end = Offset(size.width, scopeCenter.y),
-                strokeWidth = 1f,
-            )
 
             // Design-pack tactical perimeter accents aligned to polar shoutRadius
             when (navChrome) {
                 NavChrome.PIP_BOY -> {
-                    for (i in 0 until 16) {
-                        val angleRad = (i * 22.5) * PI / 180.0
-                        val tickLen = if (i % 4 == 0) 9f else 4.5f
-                        val innerR = shoutRadius - tickLen
-                        val cosA = cos(angleRad).toFloat()
-                        val sinA = sin(angleRad).toFloat()
-                        drawLine(
-                            color = if (i % 4 == 0) primary else reticleStroke,
-                            start = Offset(scopeCenter.x + cosA * innerR, scopeCenter.y + sinA * innerR),
-                            end = Offset(scopeCenter.x + cosA * shoutRadius, scopeCenter.y + sinA * shoutRadius),
-                            strokeWidth = if (i % 4 == 0) 2f else 1.2f,
-                        )
-                    }
+                    drawPipBoyRadarScope(
+                        scopeCenter = scopeCenter,
+                        outerRadius = shoutRadius,
+                        primary = primary,
+                        reticleStroke = reticleStroke,
+                    )
                 }
 
                 NavChrome.STARGATE_COMMAND -> {
@@ -3514,7 +3512,7 @@ private fun RadarPlotCanvas(
 
             // Three concentric self-centered polar rings: SHOUT 100m, CHAT 20m, WHISPER 10m
             drawCircle(
-                color = shoutRingColor.copy(alpha = if (navChrome == NavChrome.PIP_BOY) 0.58f else 0.45f),
+                color = shoutRingColor.copy(alpha = if (navChrome == NavChrome.PIP_BOY) PIP_BOY_SHOUT_RING_ALPHA else 0.45f),
                 radius = shoutRadius,
                 center = scopeCenter,
                 style = Stroke(
@@ -3529,7 +3527,7 @@ private fun RadarPlotCanvas(
                 style = Stroke(width = if (navChrome == NavChrome.M3_EXPRESSIVE) 2f else 1.5f),
             )
             drawCircle(
-                color = whisperRingColor.copy(alpha = if (navChrome == NavChrome.PIP_BOY) 0.85f else 0.65f),
+                color = whisperRingColor.copy(alpha = if (navChrome == NavChrome.PIP_BOY) PIP_BOY_WHISPER_RING_ALPHA else 0.65f),
                 radius = whisperRadius,
                 center = scopeCenter,
                 style = Stroke(width = if (navChrome == NavChrome.M3_EXPRESSIVE) 2.2f else 1.6f),

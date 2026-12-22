@@ -1522,6 +1522,7 @@ class GlesWorldRenderer(
         softwareRendererCaps = caps
         val _ = gpuTimerRing.configure(extensionSupported = glContext.supportsDisjointTimerQuery)
         val es3Pipeline = glContext.isEs3 && caps.allowEs3ShaderPipeline
+        legacyBumpCache.configureAnisotropy(glContext.maxTextureAnisotropy)
         val texCache =
             GlesTextureCache(
                 fetcher = textureFetcher,
@@ -2498,6 +2499,7 @@ class GlesWorldRenderer(
             gpuOverloaded = framePacing.isGpuOverloaded,
         )
         val _ = tex.setAnisotropy(targetAnisotropy)
+        val _ = legacyBumpCache.setAnisotropy(targetAnisotropy)
     }
 
     private fun resolveEffectsBudget(): ResolvedEffectsBudget = SharedEffectsBudgetResolver.resolve(
@@ -6906,6 +6908,7 @@ class GlesWorldRenderer(
         if (request.flushTextures) {
             predictivePreloadCoordinator.clearWarmQueue()
             textures?.flushCachedTextures()
+            envPasses?.resetTerrainPbrCaches()
         }
         if (request.flushMedia) {
             textures?.clearMediaTextures()
