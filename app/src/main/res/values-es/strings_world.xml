@@ -370,7 +370,6 @@
     <string name="hud_visibility_show_all_button">Mostrar todo el HUD</string>
     <string name="hud_visibility_top_bar_summary">Controles de audio, voz, ajustes rápidos y herramientas</string>
     <string name="hud_visibility_top_bar_title">Barra superior esencial</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · Activo</string>
     <string name="offline_grid_cached_grids_title">Grids en caché</string>
     <string name="outfits_avatar_health_card_subtitle">Detén animaciones bloqueadas, revoca permisos de scripts o restablece un esqueleto deformado</string>
     <string name="outfits_avatar_health_open_button">Abrir</string>
@@ -669,6 +668,7 @@
     <string name="world_action_creator_fallback">Creador</string>
     <string name="world_action_derender_perm">Ocultar (Perm.)</string>
     <string name="world_action_derender_temp">Ocultar (Temp.)</string>
+    <string name="world_action_drop_desc">Soltar en el terreno del mundo</string>
     <string name="world_action_error_request_failed">Error en la solicitud</string>
     <string name="world_action_object_blocked">Objeto bloqueado</string>
     <string name="world_action_object_unblocked">Objeto desbloqueado</string>
@@ -790,7 +790,11 @@
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflicto de HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">En pausa en vista de ratón</string>
     <string name="world_ao_subtitle_no_override">Activo · %1$s (sin anulación asignada)</string>
-    <string name="world_ao_subtitle_off">Apagado · %1$s (%2$d anim.)</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="one">Apagado · %1$s (%2$d anim.)</item>
+        <item quantity="many">Apagado · %1$s (%2$d anim.)</item>
+        <item quantity="other">Apagado · %1$s (%2$d anim.)</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">En pausa al sentarse en muebles</string>
     <string name="world_ao_subtitle_yielded">Cedido a %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Cedido a muebles con script</string>
@@ -930,8 +934,16 @@
     <string name="world_area_search_inspector_subtitle_empty">Selecciona un objeto de Cercanos para inspeccionarlo</string>
     <string name="world_area_search_land_impact_short">IT %1$d</string>
     <string name="world_area_search_lights">Luces</string>
-    <string name="world_area_search_matches_in_region">%1$d resultados en la región</string>
-    <string name="world_area_search_matches_within">%1$d resultados en %2$d m</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="one">%1$d resultado en la región</item>
+        <item quantity="many">%1$d resultados en la región</item>
+        <item quantity="other">%1$d resultados en la región</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="one">%1$d resultado en %2$d m</item>
+        <item quantity="many">%1$d resultados en %2$d m</item>
+        <item quantity="other">%1$d resultados en %2$d m</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">No hay objetos o residentes cercanos.</string>
     <string name="world_area_search_object_inspector_title">Inspector de objetos</string>
     <string name="world_area_search_objects">Objetos</string>
@@ -1354,6 +1366,7 @@
     <string name="world_build_studio_fullbright">Brillo total</string>
     <string name="world_build_studio_glow">Resplandor</string>
     <string name="world_build_studio_grid_decimal_precision_label">Precisión decimal</string>
+    <string name="world_build_studio_grid_frame_cd">Marco de coordenadas</string>
     <string name="world_build_studio_grid_frame_local">Objeto</string>
     <string name="world_build_studio_grid_frame_reference">Referencia</string>
     <string name="world_build_studio_grid_frame_title">Cuadrícula y marco</string>
@@ -1935,6 +1948,8 @@
     <string name="world_fire_button_state_firing">Disparando</string>
     <string name="world_fire_button_state_ready">Listo</string>
     <string name="world_fly_parcel_restricted_cd">Volar (la parcela restringe el vuelo)</string>
+    <string name="world_focus_mode_hint_hud">Modo HUD · Menú para moverse</string>
+    <string name="world_focus_mode_hint_move">Modo movimiento · Menú/Atrás para HUD</string>
     <string name="world_gesture_editor_action_create">Crear</string>
     <string name="world_gesture_editor_action_preview">Vista previa</string>
     <string name="world_gesture_editor_action_reload">Recargar</string>
@@ -2159,12 +2174,16 @@
     <string name="world_highlight_transparent_title">Resaltar transparentes</string>
     <string name="world_hud_action_adjust">Ajuste</string>
     <string name="world_hud_action_detach">Desmontaje</string>
+    <string name="world_hud_action_drop">Soltar</string>
     <string name="world_hud_action_front">Al frente</string>
     <string name="world_hud_action_front_cd">Traer %1$s al frente</string>
     <string name="world_hud_action_reattach">Volver a adjuntar</string>
     <string name="world_hud_attached_section">Adjuntados</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Desacoplados</string>
+    <string name="world_hud_drop_confirm_action">Soltar HUD</string>
+    <string name="world_hud_drop_confirm_body">¿Soltar \"%1$s\" en el suelo? Puedes recogerlo o volver a anexarlo en el mundo si la parcela permite construir.</string>
+    <string name="world_hud_drop_confirm_title">¿Soltar HUD en el terreno?</string>
     <string name="world_hud_empty_attached">No hay HUDs adjuntados actualmente</string>
     <string name="world_hud_exit_stereo_chip">Salir de estéreo</string>
     <string name="world_hud_front_badge">Al frente</string>
@@ -2198,8 +2217,13 @@
     <string name="world_hud_shown_badge">Visible</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d adj</string>
     <string name="world_hud_stats_jelly_dolls_suffix"> (%1$d simplificados)</string>
-    <string name="world_hud_stats_particles">%1$d partículas</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="one">%1$d partícula</item>
+        <item quantity="many">%1$d partículas</item>
+        <item quantity="other">%1$d partículas</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · sombras</string>
+    <string name="world_hud_status_drop_requested">Se solicitó soltar %1$s.</string>
     <string name="world_hud_toggle_cd">Alternar visibilidad de %1$s</string>
     <string name="world_inspector_action_derender">Ocultar</string>
     <string name="world_inspector_action_reset_scripts">Reiniciar scripts</string>
@@ -2452,6 +2476,7 @@
         <item quantity="other">Minimap · Norte arriba · %1$d residentes cercanos</item>
     </plurals>
     <string name="world_map_mini_title">Minimapa · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Navegación activa</string>
     <string name="world_map_no_regions_found">No hay regiones en línea que se encuentran \"%1$s\".</string>
     <string name="world_map_offline_water">Sin conexión / Agua</string>
     <string name="world_map_offline_water_unavailable">Sin conexión / Agua (%1$d, %2$d) — teletransporte no disponible</string>
@@ -2493,6 +2518,7 @@
         <item quantity="many">%1$d residentes</item>
         <item quantity="other">%1$d residentes</item>
     </plurals>
+    <string name="world_map_reticle_cd">Retícula de selección del mapa</string>
     <string name="world_map_same_region_altitude_hint">Altitud actual (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">Escanea un código QR de SLurl para rellenar un destino en el mapa.</string>
     <string name="world_map_scanned_slurl">SLurl escaneada: %1$s</string>

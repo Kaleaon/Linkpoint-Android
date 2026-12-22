@@ -599,7 +599,7 @@ fun MoreScreen(
         val profileShape = look.cardShape
         val tileShape = look.tileShape
         val sectionShape = look.cardShape
-        val isFrosted = look.surfaceTreatment == SurfaceTreatment.FROSTED
+        val isFrosted = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
         val hubChrome = resolveMoreHubChromeConfig(
             layout = layout,
             look = look,
@@ -632,11 +632,15 @@ fun MoreScreen(
                 val profileDecor =
                     when (look.previewCardChrome) {
                         PreviewCardChrome.LIQUID_GLASS -> {
-                            Modifier.themedLiquidGlass(
-                                cornerRadius = 26.dp,
-                                alpha = 0.80f,
-                                refractionStrength = 0.9f,
-                            )
+                            if (glassEnabled) {
+                                Modifier.themedLiquidGlass(
+                                    cornerRadius = 26.dp,
+                                    alpha = 0.80f,
+                                    refractionStrength = 0.9f,
+                                )
+                            } else {
+                                Modifier
+                            }
                         }
 
                         PreviewCardChrome.BEVEL_3D -> {
@@ -1455,7 +1459,7 @@ internal fun resolveMoreHubChromeConfig(
     glassEnabled: Boolean,
 ): MoreHubChromeConfig {
     val navChrome = layout.navChrome
-    val isFrosted = look.surfaceTreatment == SurfaceTreatment.FROSTED
+    val isFrosted = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
     val aeroGlossActive = navChrome == NavChrome.FRUTIGER_AERO && glassEnabled
     val sectionCardBorder =
         if (
@@ -1468,15 +1472,15 @@ internal fun resolveMoreHubChromeConfig(
             look.cardBorder
         }
     return MoreHubChromeConfig(
-        profileSurfaceColor = if (isFrosted || aeroGlossActive) {
-            Color.Transparent
-        } else {
-            look.cardSurface
+        profileSurfaceColor = when {
+            isFrosted || aeroGlossActive -> Color.Transparent
+            look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.cardSurface.copy(alpha = 1f)
+            else -> look.cardSurface
         },
-        tileSurfaceColor = if (isFrosted || aeroGlossActive) {
-            Color.Transparent
-        } else {
-            look.tileSurface
+        tileSurfaceColor = when {
+            isFrosted || aeroGlossActive -> Color.Transparent
+            look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.tileSurface.copy(alpha = 1f)
+            else -> look.tileSurface
         },
         profileAndTileBorder = if (aeroGlossActive) null else sectionCardBorder,
         sectionCardBorder = sectionCardBorder,

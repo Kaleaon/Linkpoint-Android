@@ -49,15 +49,15 @@ internal fun resolveWorldChatBarSurfaceConfig(
             color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
         )
     }
-    val isFrostedGlassBar = navChrome == NavChrome.LIQUID_GLASS || navChrome == NavChrome.ORBITAL_HUD
+    val isFrostedGlassBarActive = (navChrome == NavChrome.LIQUID_GLASS || navChrome == NavChrome.ORBITAL_HUD) && glassEnabled
     val shape = if (navChrome == NavChrome.FRUTIGER_AERO) look.panelShape else look.inputShape
-    val containerColor = if (isFrostedGlassBar) {
+    val containerColor = if (isFrostedGlassBarActive) {
         Color.Transparent
     } else {
         look.panelSurface.copy(alpha = 0.90f)
     }
     val border = when {
-        isFrostedGlassBar -> null
+        isFrostedGlassBarActive || (navChrome == NavChrome.BOTTOM_DOCK && glassEnabled) -> null
         navChrome == NavChrome.FRUTIGER_AERO && glassEnabled && !inputFocused -> null
         else -> defaultBorder
     }
