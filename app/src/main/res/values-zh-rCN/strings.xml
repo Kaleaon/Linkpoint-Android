@@ -7910,6 +7910,12 @@
     <string name="social_voice_chat_bar_mode_muted">已静音</string>
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT 就绪</string>
     <string name="social_voice_chat_bar_mode_speaking">正在说话</string>
+    <string name="social_voice_hardware_ptt_headset_hook">耳机按键</string>
+    <string name="social_voice_hardware_ptt_hint">启用按键通话时在空间语音中生效。另一个音量键保持正常的系统音量控制。</string>
+    <string name="social_voice_hardware_ptt_off">关闭</string>
+    <string name="social_voice_hardware_ptt_title">硬件 PTT 按键</string>
+    <string name="social_voice_hardware_ptt_volume_down">音量减</string>
+    <string name="social_voice_hardware_ptt_volume_up">音量加</string>
     <string name="social_voice_head_tracking_active">空间音频耳机已启用</string>
     <string name="social_voice_head_tracking_disabled">已在声音设置中禁用</string>
     <string name="social_voice_head_tracking_no_sensor">请连接支持头部追踪的耳机</string>
@@ -11404,6 +11410,8 @@
     <string name="world_sound_ears_avatar_summary">3D 声像跟随化身位置与朝向</string>
     <string name="world_sound_ears_camera_summary">3D 声像跟随镜头位置与视线方向</string>
     <string name="world_sound_enter_an_http_or_https">输入 http:// 或 https:// stream URL。</string>
+    <string name="world_sound_environment_acoustics">环境声学</string>
+    <string name="world_sound_environment_acoustics_summary">为3D世界音频应用水下低通、室内混响和暴风雨空气衰减效果</string>
     <string name="world_sound_explorer_blacklist_perm">加入黑名单（永久）</string>
     <string name="world_sound_explorer_blacklist_temp">加入黑名单（本次会话）</string>
     <string name="world_sound_explorer_blacklisted">已拉黑</string>

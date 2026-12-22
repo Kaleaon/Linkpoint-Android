@@ -8368,6 +8368,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_voice_chat_bar_mode_muted">Silenciado</string>
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT pronto</string>
     <string name="social_voice_chat_bar_mode_speaking">Falando</string>
+    <string name="social_voice_hardware_ptt_headset_hook">Botão do fone</string>
+    <string name="social_voice_hardware_ptt_hint">Ativo durante a voz espacial quando Pressionar para falar está ativado. O outro botão de volume mantém o volume normal do sistema.</string>
+    <string name="social_voice_hardware_ptt_off">Desativado</string>
+    <string name="social_voice_hardware_ptt_title">Botão físico de PTT</string>
+    <string name="social_voice_hardware_ptt_volume_down">Diminuir volume</string>
+    <string name="social_voice_hardware_ptt_volume_up">Aumentar volume</string>
     <string name="social_voice_head_tracking_active">Ativo em fones espaciais</string>
     <string name="social_voice_head_tracking_disabled">Desativado nas configurações de som</string>
     <string name="social_voice_head_tracking_no_sensor">Conecte fones com rastreamento</string>
@@ -12110,6 +12116,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_sound_ears_avatar_summary">A panorâmica 3D acompanha a posição e direção do seu avatar</string>
     <string name="world_sound_ears_camera_summary">A panorâmica 3D acompanha a posição e direção da sua câmera</string>
     <string name="world_sound_enter_an_http_or_https">Digite um URL de fluxo de http:// ou https://.</string>
+    <string name="world_sound_environment_acoustics">Acústica ambiental</string>
+    <string name="world_sound_environment_acoustics_summary">Aplica abafamento subaquático, reverberação interna e atenuação de tempestade ao áudio 3D do mundo</string>
     <string name="world_sound_explorer_blacklist_perm">Bloquear (permanente)</string>
     <string name="world_sound_explorer_blacklist_temp">Bloquear (sessão)</string>
     <string name="world_sound_explorer_blacklisted">Bloqueado</string>

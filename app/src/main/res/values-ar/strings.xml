@@ -9055,6 +9055,12 @@
     <string name="social_voice_chat_bar_mode_muted">مكتوم</string>
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT جاهز</string>
     <string name="social_voice_chat_bar_mode_speaking">يتحدث</string>
+    <string name="social_voice_hardware_ptt_headset_hook">زر سماعة الرأس</string>
+    <string name="social_voice_hardware_ptt_hint">نشط أثناء الصوت المكاني عند تفعيل الضغط للتحدث. يحتفظ زر الصوت الآخر بمستوى صوت النظام العادي.</string>
+    <string name="social_voice_hardware_ptt_off">إيقاف</string>
+    <string name="social_voice_hardware_ptt_title">زر PTT الفعلي</string>
+    <string name="social_voice_hardware_ptt_volume_down">خفض الصوت</string>
+    <string name="social_voice_hardware_ptt_volume_up">رفع الصوت</string>
     <string name="social_voice_head_tracking_active">نشط على سماعات الصوت المكاني</string>
     <string name="social_voice_head_tracking_disabled">معطل في إعدادات الصوت</string>
     <string name="social_voice_head_tracking_no_sensor">صل سماعات تدعم تتبع الرأس</string>
@@ -13169,6 +13175,8 @@
     <string name="world_sound_ears_avatar_summary">يتبع التوزيع الصوتي ثلاثي الأبعاد موقع واتجاه الأفاتار</string>
     <string name="world_sound_ears_camera_summary">يتبع التوزيع الصوتي ثلاثي الأبعاد موقع واتجاه الكاميرا</string>
     <string name="world_sound_enter_an_http_or_https">أدخل رابط بث http:// أو https://.</string>
+    <string name="world_sound_environment_acoustics">صوتيات البيئة</string>
+    <string name="world_sound_environment_acoustics_summary">تطبيق كتم الصوت تحت الماء وصدى الغرف الداخلية وتخميد العواصف على صوت العالم ثلاثي الأبعاد</string>
     <string name="world_sound_explorer_blacklist_perm">حظر دائم</string>
     <string name="world_sound_explorer_blacklist_temp">حظر لهذه الجلسة</string>
     <string name="world_sound_explorer_blacklisted">محظور</string>

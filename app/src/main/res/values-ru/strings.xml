@@ -8597,6 +8597,12 @@
     <string name="social_voice_chat_bar_mode_muted">Без звука</string>
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT готов</string>
     <string name="social_voice_chat_bar_mode_speaking">Передача</string>
+    <string name="social_voice_hardware_ptt_headset_hook">Кнопка гарнитуры</string>
+    <string name="social_voice_hardware_ptt_hint">Активно при пространственной голосовой связи, когда включена рация (PTT). Другая кнопка громкости сохраняет обычную громкость системы.</string>
+    <string name="social_voice_hardware_ptt_off">Выкл.</string>
+    <string name="social_voice_hardware_ptt_title">Аппаратная кнопка PTT</string>
+    <string name="social_voice_hardware_ptt_volume_down">Уменьшить громкость</string>
+    <string name="social_voice_hardware_ptt_volume_up">Увеличить громкость</string>
     <string name="social_voice_head_tracking_active">Активно для пространственных наушников</string>
     <string name="social_voice_head_tracking_disabled">Отключено в настройках звука</string>
     <string name="social_voice_head_tracking_no_sensor">Подключите наушники с отслеживанием</string>
@@ -12463,6 +12469,8 @@
     <string name="world_sound_ears_avatar_summary">3D-панорамирование следует за положением и поворотом аватара</string>
     <string name="world_sound_ears_camera_summary">3D-панорамирование следует за положением и направлением камеры</string>
     <string name="world_sound_enter_an_http_or_https">Введите URL потока http:// или https://.</string>
+    <string name="world_sound_environment_acoustics">Акустика окружения</string>
+    <string name="world_sound_environment_acoustics_summary">Применяет подводное приглушение, реверберацию помещений и затухание в шторм к 3D-звуку мира</string>
     <string name="world_sound_explorer_blacklist_perm">В чёрный список (навсегда)</string>
     <string name="world_sound_explorer_blacklist_temp">В чёрный список (на сеанс)</string>
     <string name="world_sound_explorer_blacklisted">В чёрном списке</string>

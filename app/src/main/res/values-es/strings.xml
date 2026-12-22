@@ -8368,6 +8368,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_voice_chat_bar_mode_muted">Silenciado</string>
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT listo</string>
     <string name="social_voice_chat_bar_mode_speaking">Hablando</string>
+    <string name="social_voice_hardware_ptt_headset_hook">Botón de auriculares</string>
+    <string name="social_voice_hardware_ptt_hint">Activo durante la voz espacial cuando Pulsar para hablar está activado. El otro botón de volumen conserva el volumen normal del sistema.</string>
+    <string name="social_voice_hardware_ptt_off">Desactivado</string>
+    <string name="social_voice_hardware_ptt_title">Botón físico de PTT</string>
+    <string name="social_voice_hardware_ptt_volume_down">Bajar volumen</string>
+    <string name="social_voice_hardware_ptt_volume_up">Subir volumen</string>
     <string name="social_voice_head_tracking_active">Activo en auriculares espaciales</string>
     <string name="social_voice_head_tracking_disabled">Desactivado en ajustes de sonido</string>
     <string name="social_voice_head_tracking_no_sensor">Conecta auriculares con seguimiento</string>
@@ -12110,6 +12116,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_sound_ears_avatar_summary">La panoramización 3D sigue la posición y orientación de tu avatar</string>
     <string name="world_sound_ears_camera_summary">La panoramización 3D sigue la posición y dirección de tu cámara</string>
     <string name="world_sound_enter_an_http_or_https">Ingrese una dirección URL http:// o https:// stream.</string>
+    <string name="world_sound_environment_acoustics">Acústica ambiental</string>
+    <string name="world_sound_environment_acoustics_summary">Aplica atenuación submarina, reverberación interior y amortiguación de tormenta al audio 3D del mundo</string>
     <string name="world_sound_explorer_blacklist_perm">Bloquear (permanente)</string>
     <string name="world_sound_explorer_blacklist_temp">Bloquear (sesión)</string>
     <string name="world_sound_explorer_blacklisted">Bloqueado</string>

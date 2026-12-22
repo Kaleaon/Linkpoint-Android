@@ -35,6 +35,12 @@ interface SoundBackend {
      */
     fun setListenerPose(listener: Listener) = Unit
 
+    /**
+     * Optional environmental acoustics snapshot (underwater submersion, indoor enclosure, room size,
+     * and weather precipitation intensity). Default is a no-op for stereo-only backends.
+     */
+    fun setAcousticEnvironment(environment: AcousticEnvironmentState) = Unit
+
     /** Optional: receives per-channel 3D world and listener-relative coordinates plus attenuated gain. */
     fun setChannelSpatial(channel: Int, spatial: ChannelSpatialState) = Unit
 
@@ -216,6 +222,7 @@ class SoundScene(
 
     private sealed class BackendOp {
         data class ListenerPose(val listener: Listener) : BackendOp()
+        data class AcousticEnvironment(val environment: AcousticEnvironmentState) : BackendOp()
         data class Stop(val channel: Int) : BackendOp()
         data class Volume(val channel: Int, val left: Float, val right: Float) : BackendOp()
         data class Play(
@@ -510,8 +517,12 @@ class SoundScene(
         }
     }
 
-    /** Re-evaluate everything for the current [listener] and [scene]. */
-    fun tick(listener: Listener, scene: SceneStore) {
+    /** Re-evaluate everything for the current [listener], [scene], and [environment]. */
+    fun tick(
+        listener: Listener,
+        scene: SceneStore,
+        environment: AcousticEnvironmentState = AcousticEnvironmentState.DRY,
+    ) {
         val ops = ArrayList<BackendOp>()
         synchronized(backendLock) {
             synchronized(lock) {
@@ -781,6 +792,7 @@ class SoundScene(
                     val chosen = wanted.sortedByDescending { it.params.loudness }.take(maxChannels)
                     if (!telemetryOnly) {
                         ops += BackendOp.ListenerPose(listener)
+                        ops += BackendOp.AcousticEnvironment(environment)
                         val chosenKeys = chosen.map { it.key }.toSet()
                         for (c in channels.values.toList()) {
                             if (c.key !in chosenKeys) {
@@ -966,6 +978,7 @@ class SoundScene(
         for (op in ops) {
             when (op) {
                 is BackendOp.ListenerPose -> backend.setListenerPose(op.listener)
+                is BackendOp.AcousticEnvironment -> backend.setAcousticEnvironment(op.environment)
                 is BackendOp.Stop -> backend.stop(op.channel)
                 is BackendOp.Volume -> backend.setVolume(op.channel, op.left, op.right)
                 is BackendOp.Play -> backend.play(op.channel, op.soundId, op.loop, op.left, op.right, op.nonSpatial)

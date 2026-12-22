@@ -7910,6 +7910,12 @@
     <string name="social_voice_chat_bar_mode_muted">ミュート中</string>
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT待機中</string>
     <string name="social_voice_chat_bar_mode_speaking">通話中</string>
+    <string name="social_voice_hardware_ptt_headset_hook">ヘッドセットボタン</string>
+    <string name="social_voice_hardware_ptt_hint">プッシュツートーク有効時の空間音声で使用されます。もう一方の音量ボタンは通常のシステム音量を維持します。</string>
+    <string name="social_voice_hardware_ptt_off">オフ</string>
+    <string name="social_voice_hardware_ptt_title">ハードウェアPTTボタン</string>
+    <string name="social_voice_hardware_ptt_volume_down">音量を下げる</string>
+    <string name="social_voice_hardware_ptt_volume_up">音量を上げる</string>
     <string name="social_voice_head_tracking_active">空間オーディオ対応イヤホンで有効</string>
     <string name="social_voice_head_tracking_disabled">サウンド設定で無効になっています</string>
     <string name="social_voice_head_tracking_no_sensor">ヘッドトラッキング対応イヤホンを接続</string>
@@ -11404,6 +11410,8 @@
     <string name="world_sound_ears_avatar_summary">3Dパンをアバターの位置と向きに連動させます</string>
     <string name="world_sound_ears_camera_summary">3Dパンをカメラの位置と視線方向に連動させます</string>
     <string name="world_sound_enter_an_http_or_https">http:// または https:// ストリーム URL を入力します。</string>
+    <string name="world_sound_environment_acoustics">環境音響</string>
+    <string name="world_sound_environment_acoustics_summary">3Dワールド音声に水中こもり音、室内リバーブ、嵐の空気減衰を適用します</string>
     <string name="world_sound_explorer_blacklist_perm">ブラックリスト（永久）</string>
     <string name="world_sound_explorer_blacklist_temp">ブラックリスト（セッション）</string>
     <string name="world_sound_explorer_blacklisted">ブロック済み</string>

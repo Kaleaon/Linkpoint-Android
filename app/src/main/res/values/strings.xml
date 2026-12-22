@@ -8192,6 +8192,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_voice_chat_bar_mode_muted">Muted</string>
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT Ready</string>
     <string name="social_voice_chat_bar_mode_speaking">Speaking</string>
+    <string name="social_voice_hardware_ptt_headset_hook">Headset Button</string>
+    <string name="social_voice_hardware_ptt_hint">Active during spatial voice when Push-to-Talk is enabled. The other volume button keeps normal system volume.</string>
+    <string name="social_voice_hardware_ptt_off">Off</string>
+    <string name="social_voice_hardware_ptt_title">Hardware PTT Button</string>
+    <string name="social_voice_hardware_ptt_volume_down">Volume Down</string>
+    <string name="social_voice_hardware_ptt_volume_up">Volume Up</string>
     <string name="social_voice_head_tracking_active">Active on spatial earbuds</string>
     <string name="social_voice_head_tracking_disabled">Disabled in Sound settings</string>
     <string name="social_voice_head_tracking_no_sensor">Connect head-tracking earbuds</string>
@@ -11823,6 +11829,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_sound_ears_avatar_summary">3D panning follows your avatar body position &amp; facing</string>
     <string name="world_sound_ears_camera_summary">3D panning follows your camera position &amp; look direction</string>
     <string name="world_sound_enter_an_http_or_https">Enter an http:// or https:// stream URL.</string>
+    <string name="world_sound_environment_acoustics">Environment acoustics</string>
+    <string name="world_sound_environment_acoustics_summary">Apply underwater muffling, indoor room reverb, and storm air damping to 3D world audio</string>
     <string name="world_sound_explorer_blacklist_perm">Blacklist (Permanent)</string>
     <string name="world_sound_explorer_blacklist_temp">Blacklist (Session)</string>
     <string name="world_sound_explorer_blacklisted">Blacklisted</string>
