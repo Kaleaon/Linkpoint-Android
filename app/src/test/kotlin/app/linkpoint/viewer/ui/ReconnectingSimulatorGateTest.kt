@@ -199,7 +199,8 @@ class ReconnectingSimulatorGateTest {
     @Test
     fun buildStudioSheetGatesSimulatorControlsAndShowsReconnectingBanner() {
         val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") +
-            readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt")
+            readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt") +
+            readAppSource("app/linkpoint/viewer/ui/BuildStudioPbrSection.kt")
 
         assertTrue(
             "BuildStudioSheet must collect session.state",
