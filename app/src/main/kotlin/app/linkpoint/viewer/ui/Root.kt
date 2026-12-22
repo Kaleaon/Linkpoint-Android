@@ -3900,7 +3900,7 @@ private fun LcarsSplitFrameShell(
                             subtitleText = state.subtitle.uppercase(),
                             titleStyle = MaterialTheme.typography.titleSmall,
                             titleColor = cs.primary,
-                            titleFontWeight = FontWeight.Black,
+                            titleFontWeight = FontWeight.Bold,
                             titleLetterSpacing = 1.2.sp,
                             subtitleColor = cs.secondary,
                         )
@@ -3928,7 +3928,7 @@ private fun LcarsSplitFrameShell(
                             subtitleText = state.subtitle.uppercase(),
                             titleStyle = MaterialTheme.typography.titleSmall,
                             titleColor = cs.primary,
-                            titleFontWeight = FontWeight.Black,
+                            titleFontWeight = FontWeight.Bold,
                             titleLetterSpacing = 1.2.sp,
                             subtitleColor = cs.secondary,
                         )
@@ -4027,7 +4027,7 @@ private fun LcarsSplitFrameShell(
                                 Text(
                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Black,
+                                    fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.8.sp,
                                     color = fg,
                                     maxLines = 2,
@@ -4089,7 +4089,7 @@ private fun LcarsSplitFrameShell(
                                                 Text(
                                                     text = entry.shortLabel.uppercase(),
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Black,
+                                                    fontWeight = FontWeight.SemiBold,
                                                     color = segFg,
                                                     maxLines = 2,
                                                     softWrap = true,
@@ -4125,7 +4125,7 @@ private fun LcarsSplitFrameShell(
                             Text(
                                 text = stringResource(R.string.shell_root_47_ok),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Black,
+                                fontWeight = FontWeight.SemiBold,
                                 color = cs.onTertiary,
                             )
                         }
