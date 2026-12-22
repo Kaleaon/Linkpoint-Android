@@ -4058,10 +4058,14 @@ class ViewerHost(
     /** Backward-compatible boolean flow; prefer [mouselookSelfVisibility]. */
     val hideSelfInMouselook = MutableStateFlow(prefs.hideSelfInMouselook)
 
-    /** Shared predictive frustum texture preloader synced by WorldRenderer and observed in Settings. */
-    val predictivePreloader = PredictiveTexturePreloader().apply {
-        enabled = prefs.predictiveTexturePreloading
-    }
+    /** Effective predictive preloading policy gated on tier, battery saver, thermal, and cellular data saver. */
+    val effectivePredictivePreloading: StateFlow<Boolean> = ReactivePreloadingPolicy.effectivePredictivePreloadingFlow(this)
+
+    /** Reactive per-pass avatar prefetch cap derived from live [deviceTierState]. */
+    val avatarPrefetchMaxAvatars: StateFlow<Int> = ReactivePreloadingPolicy.avatarPrefetchMaxAvatarsFlow(scope, deviceTierState)
+
+    /** Shared predictive frustum texture preloader synced by [effectivePredictivePreloading] and observed in Settings. */
+    val predictivePreloader = PredictiveTexturePreloader().apply { enabled = effectivePredictivePreloading.value }
 
     /** Session-scoped texture, geometry, and pre-packed vertex/index pool preserved across backend swaps. */
     val sharedRenderPool = SharedRenderResourcePool().also { pool ->
@@ -4699,10 +4703,11 @@ class ViewerHost(
         session.configureLovense(lovenseConfig.value)
         session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
         session.setRlvaTrustedOwners(rlvaTrustedOwners.value)
+        ReactivePreloadingPolicy.bindPredictivePreloader(scope, effectivePredictivePreloading, predictivePreloader)
         val avatarPrefetchEnabled = combine(
             session.powerProfile,
             _worldTabActive,
-            predictiveTexturePreloading,
+            effectivePredictivePreloading,
         ) { profile, worldActive, predictivePreload ->
             profile.avatarPrefetchEnabled && worldActive && predictivePreload
         }.stateIn(
@@ -4710,13 +4715,8 @@ class ViewerHost(
             SharingStarted.Eagerly,
             session.powerProfile.value.avatarPrefetchEnabled &&
                 _worldTabActive.value &&
-                predictiveTexturePreloading.value,
+                effectivePredictivePreloading.value,
         )
-        val avatarPrefetchMaxAvatars = if (deviceTier == DeviceTier.CONSTRAINED) {
-            BackgroundAssetCacheEngine.CONSTRAINED_PREFETCH_MAX_AVATARS
-        } else {
-            BackgroundAssetCacheEngine.DEFAULT_PREFETCH_MAX_AVATARS
-        }
         backgroundCache.start()
         backgroundCache.startAvatarPrefetcher(
             sceneProvider = { if (session.state.value == ConnectionState.CONNECTED) session.scene else null },
@@ -9932,10 +9932,6 @@ class ViewerHost(
             preset = cellularDataSaverPreset.value,
         )
         applyRuntimeMaxTextureDimension(targetDimension)
-        predictivePreloader.enabled = CellularDataSaverPolicy.effectivePredictivePreloading(
-            savedEnabled = prefs.predictiveTexturePreloading,
-            saverActive = saverActive,
-        )
     }
 
     fun setMaxTextureDimension(dimension: Int) {
