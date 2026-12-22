@@ -28,7 +28,16 @@ class SessionTeardownAndWorldLifecycleTest {
         )
         val file = candidates.firstOrNull { it.isFile }
             ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "WorldScreen.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldScreenStateHost.kt"),
+                File(file.parentFile, "WorldToolAndSessionEffects.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
@@ -216,12 +225,23 @@ class SessionTeardownAndWorldLifecycleTest {
             "sharedMediaTarget = null",
             "quickTouchBanner = null",
             "hudPanExpanded = false",
-            "showSnapshotPreview = false",
-            "snapshotPreviewBitmap = null",
+            "clearSnapshotPreview()",
             "captureStatus = null",
             "movementPadRevealed = false",
         )) {
             assertTrue("Disconnect/logout effect must reset `$reset`", disconnectEffectBody.contains(reset))
+        }
+
+        val clearSnapshotBody = sliceBetween(
+            worldSrc,
+            "fun clearSnapshotPreview() {",
+            "var hideHudBeforeSnapshotCapture",
+        )
+        for (snapshotReset in listOf(
+            "showSnapshotPreview = false",
+            "snapshotPreviewBitmap = null",
+        )) {
+            assertTrue("clearSnapshotPreview() must reset `$snapshotReset`", clearSnapshotBody.contains(snapshotReset))
         }
     }
 
@@ -230,7 +250,10 @@ class SessionTeardownAndWorldLifecycleTest {
         val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
 
         val captureEffectStart = worldSrc.indexOf("AccessibleAutoDismissEffect(\n        key = captureStatus,")
-        val rlvaEffectStart = worldSrc.indexOf("LaunchedEffect(rlvaEnabled, rlvaRestrictions)", captureEffectStart)
+        val rlvaEffectStart = worldSrc.indexOf(
+            "LaunchedEffect(renderer, rlvaEnabled, rlvaRestrictions, camMode, showHudsInMouselook)",
+            captureEffectStart,
+        )
         val captureEffectBody = worldSrc.substring(captureEffectStart, rlvaEffectStart)
 
         assertTrue(
