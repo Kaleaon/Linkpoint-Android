@@ -166,10 +166,33 @@ class AreaSearchCoroutineOffloadBenchmarkTest {
             assertEquals("Area search must never run on main thread", 0, mainThreadSearchCalls.get())
             assertEquals("Initial background search must return all 5,000 objects", 5_000, latestResults.size)
 
-            // Warm up JIT for Compose snapshot/flow dispatch on both movement and name-burst paths.
-            val warmupNames = HashMap<UUID, String>()
+            // 1. Warm up and measure sub-meter (0.01 m) no-op movement frames independently.
             for (step in 0 until 200) {
                 agentPositionFlow.value = Vec3(128.00f + (step % 25) * 0.01f, 128.00f, 30.00f)
+                Snapshot.sendApplyNotifications()
+                advanceTimeBy(16L)
+            }
+            flushCompose()
+            val searchesBeforeMovement = searchCalls.get()
+
+            val movementSamples = 50
+            val movementFrameTimesNanos = LongArray(movementSamples)
+            for (step in 0 until movementSamples) {
+                val start = System.nanoTime()
+                agentPositionFlow.value = Vec3(128.00f + (step + 1) * 0.01f, 128.00f, 30.00f)
+                Snapshot.sendApplyNotifications()
+                advanceTimeBy(16L)
+                movementFrameTimesNanos[step] = System.nanoTime() - start
+            }
+            assertEquals(
+                "Sub-meter movement must not trigger extra area searches",
+                searchesBeforeMovement,
+                searchCalls.get(),
+            )
+
+            // 2. Warm up and measure rapid name-burst recompositions independently.
+            val warmupNames = HashMap<UUID, String>()
+            for (step in 0 until 150) {
                 warmupNames[UUID(99L, step.toLong())] = "Warmup $step"
                 knownNames = HashMap(warmupNames)
                 Snapshot.sendApplyNotifications()
@@ -180,44 +203,56 @@ class AreaSearchCoroutineOffloadBenchmarkTest {
             flushCompose()
             assertTrue("Warmup background area search must complete", warmupSearchCompleted.await(5, TimeUnit.SECONDS))
             flushCompose()
-            val searchesBeforeBurst = searchCalls.get()
+            val searchesBeforeNameBurst = searchCalls.get()
 
-            // Measure main-thread recomposition time across 50 sub-meter (0.01 m) moves + 20 rapid name-burst updates.
-            val frameTimesNanos = LongArray(70)
-            for (step in 0 until 50) {
-                val start = System.nanoTime()
-                agentPositionFlow.value = Vec3(128.00f + (step + 1) * 0.01f, 128.00f, 30.00f)
-                Snapshot.sendApplyNotifications()
-                advanceTimeBy(16L)
-                frameTimesNanos[step] = System.nanoTime() - start
-            }
+            val nameBurstSamples = 40
+            val nameBurstFrameTimesNanos = LongArray(nameBurstSamples)
             val names = HashMap<UUID, String>()
-            for (step in 0 until 20) {
+            for (step in 0 until nameBurstSamples) {
                 val start = System.nanoTime()
                 names[UUID(42L, (step + 1).toLong())] = "Resolved Lamp ${step + 1}"
                 knownNames = HashMap(names)
                 Snapshot.sendApplyNotifications()
                 advanceTimeBy(16L)
-                frameTimesNanos[50 + step] = System.nanoTime() - start
+                nameBurstFrameTimesNanos[step] = System.nanoTime() - start
             }
-            frameTimesNanos.sort()
-            val medianMs = frameTimesNanos[frameTimesNanos.size / 2] / 1_000_000.0
+
+            movementFrameTimesNanos.sort()
+            nameBurstFrameTimesNanos.sort()
+            val movementMedianMs = movementFrameTimesNanos[movementFrameTimesNanos.size / 2] / 1_000_000.0
+            val nameBurstMedianMs = nameBurstFrameTimesNanos[nameBurstFrameTimesNanos.size / 2] / 1_000_000.0
             val mainThreadAreaSearchMs = mainThreadSearchNanos.get() / 1_000_000.0
+
             BenchmarkReporter.recordNanos(
                 suite = "AreaSearchCoroutineOffloadBenchmarkTest",
-                metric = "main_thread_frame_latency",
-                samplesNanos = frameTimesNanos,
+                metric = "sub_meter_movement_frame_latency",
+                samplesNanos = movementFrameTimesNanos,
                 unit = "ms",
             )
+            BenchmarkReporter.recordNanos(
+                suite = "AreaSearchCoroutineOffloadBenchmarkTest",
+                metric = "name_burst_recomposition_latency",
+                samplesNanos = nameBurstFrameTimesNanos,
+                unit = "ms",
+            )
+
             assertEquals("Area search must never run on main thread", 0, mainThreadSearchCalls.get())
             assertTrue(
                 "Expected main-thread area search work < 0.1 ms, was %.4f ms".format(mainThreadAreaSearchMs),
                 mainThreadAreaSearchMs < 0.1,
             )
-            assertEquals("Sub-meter movement and debounced name burst must not trigger extra searches mid-burst", searchesBeforeBurst, searchCalls.get())
+            assertEquals(
+                "Debounced name burst must not trigger extra searches mid-burst",
+                searchesBeforeNameBurst,
+                searchCalls.get(),
+            )
             assertTrue(
-                "Expected median main-thread frame time < 0.5 ms during 0.01 m movement & name bursts, was %.4f ms".format(medianMs),
-                medianMs < 0.5,
+                "Expected median sub-meter movement frame time < 0.5 ms, was %.4f ms".format(movementMedianMs),
+                movementMedianMs < 0.5,
+            )
+            assertTrue(
+                "Expected median name-burst recomposition time < 5.0 ms, was %.4f ms".format(nameBurstMedianMs),
+                nameBurstMedianMs < 5.0,
             )
         } finally {
             composition.dispose()

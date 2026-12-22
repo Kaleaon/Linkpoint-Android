@@ -16,7 +16,8 @@
       "ratio": 0.05,
       "percent": 0.5
     },
-    "minSamples": 15
+    "minSamples": 15,
+    "maxP95ToMedianRatio": 4.0
   },
   "commit": {
     "sha": "d3ba3f165de8c285d478855f0c44e4a6cd09665f",
@@ -42,14 +43,23 @@
       "median": 29.112456,
       "p95": 98.778341
     },
-    "AreaSearchCoroutineOffloadBenchmarkTest::main_thread_frame_latency": {
+    "AreaSearchCoroutineOffloadBenchmarkTest::name_burst_recomposition_latency": {
       "suite": "AreaSearchCoroutineOffloadBenchmarkTest",
-      "metric": "main_thread_frame_latency",
+      "metric": "name_burst_recomposition_latency",
       "unit": "ms",
       "direction": "lower_is_better",
-      "sampleCount": 70,
-      "median": 0.029423,
-      "p95": 0.695929
+      "sampleCount": 40,
+      "median": 0.657585,
+      "p95": 1.081232
+    },
+    "AreaSearchCoroutineOffloadBenchmarkTest::sub_meter_movement_frame_latency": {
+      "suite": "AreaSearchCoroutineOffloadBenchmarkTest",
+      "metric": "sub_meter_movement_frame_latency",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 50,
+      "median": 0.092506,
+      "p95": 0.233259
     },
     "AvatarBodyMeshSkinningBenchmarkTest::skin_system_avatar_10_frames": {
       "suite": "AvatarBodyMeshSkinningBenchmarkTest",
@@ -111,8 +121,8 @@
       "unit": "percent",
       "direction": "lower_is_better",
       "sampleCount": 15,
-      "median": 1.843113,
-      "p95": 9.352839
+      "median": 1.366447,
+      "p95": 1.523257
     },
     "BinauralHrtfMixerBenchmarkTest::render_block_latency": {
       "suite": "BinauralHrtfMixerBenchmarkTest",
@@ -120,8 +130,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 2580,
-      "median": 0.085652,
-      "p95": 0.321671
+      "median": 0.075028,
+      "p95": 0.101259
     },
     "EventQueueBenchmarkTest::event_queue_poll_50_batches": {
       "suite": "EventQueueBenchmarkTest",
@@ -138,8 +148,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 40,
-      "median": 0.749724,
-      "p95": 2.506255
+      "median": 0.849359,
+      "p95": 1.321442
     },
     "FrustumCullerBenchmarkTest::intersects_aabb_4000_bounds": {
       "suite": "FrustumCullerBenchmarkTest",
@@ -147,8 +157,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 40,
-      "median": 0.162081,
-      "p95": 0.465893
+      "median": 0.095917,
+      "p95": 0.265826
     },
     "FrustumCullerBenchmarkTest::intersects_sphere_4000_bounds": {
       "suite": "FrustumCullerBenchmarkTest",
@@ -156,8 +166,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 40,
-      "median": 0.08347,
-      "p95": 0.177744
+      "median": 0.075328,
+      "p95": 0.089251
     },
     "GltfMaterialBenchmarkTest::parse_gltf_material_50ops": {
       "suite": "GltfMaterialBenchmarkTest",
@@ -201,8 +211,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 31,
-      "median": 0.00928,
-      "p95": 0.046345
+      "median": 0.006182,
+      "p95": 0.009707
     },
     "InventoryBoundedUiProjectionBenchmarkTest::filter_add_to_task_50k": {
       "suite": "InventoryBoundedUiProjectionBenchmarkTest",
@@ -210,8 +220,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 15,
-      "median": 77.949871,
-      "p95": 81.53492
+      "median": 78.049776,
+      "p95": 88.288471
     },
     "InventoryBoundedUiProjectionBenchmarkTest::filter_picker_entries_50k": {
       "suite": "InventoryBoundedUiProjectionBenchmarkTest",
@@ -219,8 +229,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 15,
-      "median": 17.774147,
-      "p95": 42.33923
+      "median": 17.046678,
+      "p95": 24.810372
     },
     "InventoryBoundedUiProjectionBenchmarkTest::select_top_attachable_50k": {
       "suite": "InventoryBoundedUiProjectionBenchmarkTest",
@@ -228,8 +238,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 15,
-      "median": 82.994452,
-      "p95": 87.727303
+      "median": 81.362517,
+      "p95": 85.503117
     },
     "InventorySearchBenchmarkTest::all_tab_filter_50k": {
       "suite": "InventorySearchBenchmarkTest",
@@ -327,8 +337,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 15,
-      "median": 133.780214,
-      "p95": 183.79626
+      "median": 137.136295,
+      "p95": 180.380759
     },
     "LegacyBakingBenchmarkTest::cold_bake_speedup_vs_sequential": {
       "suite": "LegacyBakingBenchmarkTest",
@@ -336,8 +346,8 @@
       "unit": "ratio",
       "direction": "higher_is_better",
       "sampleCount": 15,
-      "median": 2.290758,
-      "p95": 2.790077
+      "median": 2.458868,
+      "p95": 2.825197
     },
     "LegacyBakingBenchmarkTest::warm_rebake_6_layers_latency": {
       "suite": "LegacyBakingBenchmarkTest",
@@ -345,8 +355,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 15,
-      "median": 128.461521,
-      "p95": 160.937928
+      "median": 138.630574,
+      "p95": 173.485948
     },
     "LightSyncBenchmarkTest::active_optimized_100frames": {
       "suite": "LightSyncBenchmarkTest",
@@ -474,23 +484,41 @@
       "median": 2.199637,
       "p95": 2.818956
     },
-    "RetainedGlesDrawCacheTieringBenchmarkTest::tiered_resort_1000_objs": {
+    "RetainedGlesDrawCacheTieringBenchmarkTest::full_resort_1000_objs": {
       "suite": "RetainedGlesDrawCacheTieringBenchmarkTest",
-      "metric": "tiered_resort_1000_objs",
+      "metric": "full_resort_1000_objs",
       "unit": "ms",
       "direction": "lower_is_better",
-      "sampleCount": 15,
-      "median": 0.051723,
-      "p95": 0.497495
+      "sampleCount": 30,
+      "median": 0.267091,
+      "p95": 0.388838
     },
-    "RetainedGlesDrawCacheTieringBenchmarkTest::tiered_resort_2500_objs": {
+    "RetainedGlesDrawCacheTieringBenchmarkTest::full_resort_2500_objs": {
       "suite": "RetainedGlesDrawCacheTieringBenchmarkTest",
-      "metric": "tiered_resort_2500_objs",
+      "metric": "full_resort_2500_objs",
       "unit": "ms",
       "direction": "lower_is_better",
-      "sampleCount": 15,
-      "median": 0.119433,
-      "p95": 1.127177
+      "sampleCount": 30,
+      "median": 0.653068,
+      "p95": 0.715989
+    },
+    "RetainedGlesDrawCacheTieringBenchmarkTest::transparent_resort_1000_objs": {
+      "suite": "RetainedGlesDrawCacheTieringBenchmarkTest",
+      "metric": "transparent_resort_1000_objs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 0.003222,
+      "p95": 0.008927
+    },
+    "RetainedGlesDrawCacheTieringBenchmarkTest::transparent_resort_2500_objs": {
+      "suite": "RetainedGlesDrawCacheTieringBenchmarkTest",
+      "metric": "transparent_resort_2500_objs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 0.007716,
+      "p95": 0.011551
     },
     "ServerDmHistoryMergeBenchmarkTest::incremental_merge_20x100_alloc": {
       "suite": "ServerDmHistoryMergeBenchmarkTest",
@@ -528,23 +556,32 @@
       "median": 0.091116,
       "p95": 0.318334
     },
+    "StaticInstanceDeferredFlushBenchmarkTest::deferred_flush_4x64_multi_batch": {
+      "suite": "StaticInstanceDeferredFlushBenchmarkTest",
+      "metric": "deferred_flush_4x64_multi_batch",
+      "unit": "us/frame",
+      "direction": "lower_is_better",
+      "sampleCount": 25,
+      "median": 11.19603,
+      "p95": 14.101181
+    },
     "StaticInstanceDeferredFlushBenchmarkTest::deferred_flush_64_members": {
       "suite": "StaticInstanceDeferredFlushBenchmarkTest",
       "metric": "deferred_flush_64_members",
       "unit": "us/frame",
       "direction": "lower_is_better",
-      "sampleCount": 15,
-      "median": 3.326,
-      "p95": 4.721985
+      "sampleCount": 25,
+      "median": 2.53353,
+      "p95": 3.664107
     },
     "StaticInstanceDeferredFlushBenchmarkTest::eager_flush_64_members": {
       "suite": "StaticInstanceDeferredFlushBenchmarkTest",
       "metric": "eager_flush_64_members",
       "unit": "us/frame",
       "direction": "lower_is_better",
-      "sampleCount": 15,
-      "median": 44.94928,
-      "p95": 49.00039
+      "sampleCount": 25,
+      "median": 45.63385,
+      "p95": 48.27018
     },
     "TerrainDecoderBenchmarkTest::decode_terrain_64_patches": {
       "suite": "TerrainDecoderBenchmarkTest",
