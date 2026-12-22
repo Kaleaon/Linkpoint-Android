@@ -67,6 +67,7 @@ import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.LegacySurfaceMaterial
 import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.LocalReflectionProbeAmbiance
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
@@ -84,6 +85,7 @@ import app.linkpoint.core.scene.PrimMesh
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ReflectionProbeEvaluator
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
@@ -258,6 +260,10 @@ class GlesWorldRenderer(
     private var hudMediaFrameCreatedThisFrame: Boolean = false
     private var postBloomPass: GlesPostBloomPass? = null
     private var waterReflectionPass: GlesWaterPlanarReflectionPass? = null
+    private var skyIblManager: GlesSkyIblManager? = null
+    private val localProbeAmbiance = LocalReflectionProbeAmbiance()
+    private var enclosingLocalProbeObj: SimObject? = null
+    private var lastAppliedDynamicSkyIbl: Boolean = true
     private val reflViewMat = FloatArray(16)
     private val reflViewProjMat = FloatArray(16)
     private val reflSkyViewMat = FloatArray(16)
@@ -1536,6 +1542,11 @@ class GlesWorldRenderer(
         }
         if (es3Pipeline) {
             uniformBuffers.init()
+            val ibl = skyIblManager ?: GlesSkyIblManager().also { skyIblManager = it }
+            ibl.initGpuResources()
+            val dynamicIblEnabled = dynamicSkyIbl
+            lastAppliedDynamicSkyIbl = dynamicIblEnabled
+            ibl.syncEnvironment(latestEnvSample, lighting.ambient, dynamicEnabled = dynamicIblEnabled)
         }
         val env =
             GlesEnvironmentPasses(
@@ -1674,6 +1685,7 @@ class GlesWorldRenderer(
         postBloomPass = null
         waterReflectionPass?.resetAfterContextLoss()
         waterReflectionPass = null
+        skyIblManager?.resetAfterContextLoss()
         envPasses = null
         textures = null
         legacyBumpCache.resetAfterContextLoss()
@@ -2067,6 +2079,8 @@ class GlesWorldRenderer(
             lastRegionHandle = regionHandle
             if (previousRegion != 0L) {
                 freezeFrameEnabled = false
+                localProbeAmbiance.reset()
+                enclosingLocalProbeObj = null
                 evictInactiveCachesOnRegionChange()
             }
         }
@@ -2184,11 +2198,30 @@ class GlesWorldRenderer(
 
         val region = session.region.value
         val waterHeight = region?.waterHeight ?: 20f
+        val enclosingProbe = ReflectionProbeEvaluator.findEnclosingProbe(
+            session.scene,
+            camPos[0],
+            camPos[1],
+            camPos[2],
+            includeMirrors = false,
+            previousProbeLocalId = enclosingLocalProbeObj?.localId,
+            hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
+        )
+        enclosingLocalProbeObj = enclosingProbe
+        localProbeAmbiance.update(enclosingProbe, dt)
+
+        val dynamicIblEnabled = dynamicSkyIbl
+        val dynamicIblToggled = dynamicIblEnabled != lastAppliedDynamicSkyIbl
         if (nowNanos - lastEnvSyncNanos > 500_000_000L) {
             lastEnvSyncNanos = nowNanos
             latestEnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
             envPasses?.updateEnvironment(latestEnvSample, waterHeight, camPos, lighting)
             lighting.lightColor.copyInto(baseSunLightColor, destinationOffset = 0, startIndex = 0, endIndex = 3)
+            lastAppliedDynamicSkyIbl = dynamicIblEnabled
+            skyIblManager?.syncEnvironment(latestEnvSample, lighting.ambient, dynamicEnabled = dynamicIblEnabled)
+        } else if (dynamicIblToggled) {
+            lastAppliedDynamicSkyIbl = dynamicIblEnabled
+            skyIblManager?.syncEnvironment(latestEnvSample, lighting.ambient, dynamicEnabled = dynamicIblEnabled)
         }
         if (!frozen) {
             evaluateWeatherForFrame(pose.eye, waterHeight, nowNanos, elapsedSeconds)
@@ -4758,6 +4791,10 @@ class GlesWorldRenderer(
                     gpuOverloaded = framePacing.isGpuOverloaded,
                 )
 
+        if (es3Pipeline) {
+            skyIblManager?.pollAndUpload()
+        }
+
         // 0. Optional half-resolution ES 3.0 planar water reflection pass (before main opaque rendering)
         val canRunPlanarReflection =
             GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(
@@ -4852,6 +4889,8 @@ class GlesWorldRenderer(
                         lightColorInt = lightColorIntBuf,
                         projectors = activeProjectors,
                         projectorBuffers = projectorUniformBuffers,
+                        skyIbl = if (es3Pipeline) skyIblManager else null,
+                        iblAmbiance = localProbeAmbiance.currentAmbiance,
                     )
                 }
                 GLES20.glDisable(GLES20.GL_BLEND)
@@ -4952,6 +4991,8 @@ class GlesWorldRenderer(
                 lightColorInt = lightColorIntBuf,
                 projectors = activeProjectors,
                 projectorBuffers = projectorUniformBuffers,
+                skyIbl = if (es3Pipeline) skyIblManager else null,
+                iblAmbiance = localProbeAmbiance.currentAmbiance,
             )
         }
 
@@ -6341,6 +6382,26 @@ class GlesWorldRenderer(
                             }
                         },
                     )
+                    val ibl = skyIblManager
+                    if (ibl != null) {
+                        ibl.bindToProgram(
+                            program = prog,
+                            envMapUnit = GlesSkyIblManager.LIT_ENV_MAP_TEXTURE_UNIT,
+                            brdfLutUnit = GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT,
+                            ambiance = localProbeAmbiance.currentAmbiance,
+                            activateTextureUnit = { unit ->
+                                if (drawShadowState.shouldActivateTextureUnit(unit)) {
+                                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+                                }
+                            },
+                        )
+                    } else {
+                        val maxMipLoc = prog.uniform("uIblMaxMip")
+                        if (maxMipLoc >= 0) GLES20.glUniform1f(maxMipLoc, 0f)
+                        if (drawShadowState.shouldActivateTextureUnit(0)) {
+                            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                        }
+                    }
                 }
                 if (!prog.usesFrameUbo || !uboReady) {
                     val vpLoc = prog.uniform("uViewProj")
@@ -7256,6 +7317,8 @@ class GlesWorldRenderer(
             postBloomPass = null
             waterReflectionPass?.destroy()
             waterReflectionPass = null
+            skyIblManager?.destroy(contextValid = true)
+            skyIblManager = null
             textures?.collectActiveTextureIds = null
             textures?.onBeforeDestroyTexture = null
             legacyBumpCache.onBeforeDestroyTexture = null
@@ -7269,7 +7332,11 @@ class GlesWorldRenderer(
             shaders = null
         } else {
             gpuTimerRing.releaseQueries(contextValid = false)
+            skyIblManager?.destroy(contextValid = false)
+            skyIblManager = null
         }
+        localProbeAmbiance.reset()
+        enclosingLocalProbeObj = null
         particleStepCoordinator.clear()
         avatarTracker.clear()
         ownerTransformCache.clear()

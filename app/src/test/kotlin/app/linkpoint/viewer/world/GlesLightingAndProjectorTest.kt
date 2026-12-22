@@ -116,18 +116,35 @@ class GlesLightingAndProjectorTest {
 
     @Test
     fun es3PbrEnvSpecUsesReflectionVectorProceduralIbl() {
-        for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
+        for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH, GlesShaderProgramId.TERRAIN)) {
             val es3Fs = GlesShaderCatalog.shaderPair(id, useEs3 = true).fragmentSource
             assertTrue("${id.name} ES3 PBR must compute reflection vector", es3Fs.contains("vec3 reflDir = reflect(-viewDir, n);"))
-            assertTrue("${id.name} ES3 PBR must blend sky horizon and zenith", es3Fs.contains("vec3 sharpEnv = mix(skyHorizon, skyZenith, skyT);"))
-            assertTrue("${id.name} ES3 PBR must include ground bounce", es3Fs.contains("groundBounce"))
-            assertTrue("${id.name} ES3 PBR must include roughness-attenuated sun sheen", es3Fs.contains("vec3 sunSheen = uLightColor *"))
-            assertTrue("${id.name} ES3 PBR must blur reflection env with roughness", es3Fs.contains("vec3 envColor = mix(sharpEnv, roughEnv, roughness * roughness) + sunSheen;"))
+            assertTrue(
+                "${id.name} ES3 PBR must sample prefiltered IBL cubemap with roughness mip",
+                es3Fs.contains("textureLod(uIblEnvMap, reflDir, roughness * uIblMaxMip)"),
+            )
+            assertTrue(
+                "${id.name} ES3 PBR must sample split-sum BRDF LUT",
+                es3Fs.contains("texture(uBrdfLut, vec2(clamp(ndv, 0.0, 1.0), clamp(roughness, 0.0, 1.0))).rg"),
+            )
+            assertTrue(
+                "${id.name} ES3 PBR must evaluate L2 spherical harmonics diffuse irradiance",
+                es3Fs.contains("evalIblDiffuseSh(n)"),
+            )
+            assertTrue(
+                "${id.name} ES3 PBR must scale sky IBL by uIblIntensity * uIblAmbiance",
+                es3Fs.contains("float iblWeight = uIblIntensity * uIblAmbiance;"),
+            )
             assertFalse(
                 "${id.name} ES3 PBR must not use flat constant envSpec",
                 es3Fs.contains("vec3 envSpec = Fenv * mix(uAmbientColor, fogLin, 0.45) * (1.0 - roughness * 0.7) * ao;"),
             )
-            assertTrue("${id.name} ES3 PBR must evaluate spot projectors", es3Fs.contains("evalSpotProjectorsPbr("))
+            if (id != GlesShaderProgramId.TERRAIN) {
+                assertTrue("${id.name} ES3 PBR must evaluate spot projectors", es3Fs.contains("evalSpotProjectorsPbr("))
+            }
+            val es2Fs = GlesShaderCatalog.shaderPair(id, useEs3 = false).fragmentSource
+            assertFalse("${id.name} ES2 fallback must not declare samplerCube uIblEnvMap", es2Fs.contains("uIblEnvMap"))
+            assertFalse("${id.name} ES2 fallback must not declare uBrdfLut", es2Fs.contains("uBrdfLut"))
         }
     }
 

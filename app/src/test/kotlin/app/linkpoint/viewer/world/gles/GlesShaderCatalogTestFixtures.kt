@@ -346,6 +346,12 @@ internal object GlesShaderCatalogTestFixtures {
                 "uProjCount",
                 "uProjMap0",
                 "uProjMap1",
+                "uIblEnvMap",
+                "uBrdfLut",
+                "uIblSh",
+                "uIblMaxMip",
+                "uIblIntensity",
+                "uIblAmbiance",
                 "uWaterClipZ",
             )
         }
@@ -379,6 +385,12 @@ internal object GlesShaderCatalogTestFixtures {
                 "uProjCount",
                 "uProjMap0",
                 "uProjMap1",
+                "uIblEnvMap",
+                "uBrdfLut",
+                "uIblSh",
+                "uIblMaxMip",
+                "uIblIntensity",
+                "uIblAmbiance",
                 "uWaterClipZ",
             )
         }

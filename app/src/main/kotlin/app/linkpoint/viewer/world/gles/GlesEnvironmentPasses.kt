@@ -998,6 +998,8 @@ internal class GlesEnvironmentPasses(
         lightColorInt: FloatArray? = null,
         projectors: List<GlesActiveProjector> = emptyList(),
         projectorBuffers: GlesProjectorUniformBuffers? = null,
+        skyIbl: GlesSkyIblManager? = null,
+        iblAmbiance: Float = 1f,
     ) {
         if (!isTerrainReady || program == null) return
         GLES20.glDisable(GLES20.GL_CULL_FACE)
@@ -1174,6 +1176,18 @@ internal class GlesEnvironmentPasses(
             } else {
                 val projCountLoc = program.uniform("uProjCount")
                 if (projCountLoc >= 0) GLES20.glUniform1i(projCountLoc, 0)
+            }
+            if (skyIbl != null) {
+                skyIbl.bindToProgram(
+                    program = program,
+                    envMapUnit = GlesSkyIblManager.TERRAIN_ENV_MAP_TEXTURE_UNIT,
+                    brdfLutUnit = GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT,
+                    ambiance = iblAmbiance,
+                )
+            } else {
+                val maxMipLoc = program.uniform("uIblMaxMip")
+                if (maxMipLoc >= 0) GLES20.glUniform1f(maxMipLoc, 0f)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             }
         } else {
             for (i in 0..3) {
