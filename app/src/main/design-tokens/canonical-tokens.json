@@ -414,7 +414,7 @@
       "displayFontToken": "NUNITO_SANS",
       "bodyFontToken": "NUNITO_SANS",
       "spacingUnitDp": 14,
-      "headerLetterSpacing": 0.2,
+      "headerLetterSpacing": 0.96,
       "look": {
         "head": "STACK",
         "card": "GLOSS",

@@ -1006,7 +1006,7 @@ class ThemeAndLayoutTest {
             ExpectedLayout(LayoutPacks.SKEUOMORPH, 10, 12, 18, NavIndicatorRadius(8.dp), 12, 1.0, 0.1f, 8, true, null, CornerProfile.ROUNDED, DensityProfile.STANDARD, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.LCARS, 999, 22, 28, NavIndicatorRadius(0.dp, 999.dp, 999.dp, 0.dp), 10, 0.0, 1.5f, 6, true, null, CornerProfile.PILLED, DensityProfile.COMPACT, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.METRO, 0, 0, 0, NavIndicatorRadius(0.dp), 14, 0.0, -0.25f, 2, false, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
-            ExpectedLayout(LayoutPacks.FRUTIGER_AERO, 12, 16, 18, NavIndicatorRadius(12.dp), 14, 1.0, 0.2f, 11, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.FRUTIGER_AERO, 12, 16, 18, NavIndicatorRadius(12.dp), 14, 1.0, 0.96f, 11, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.RULE_RAIL, 0, 0, 0, NavIndicatorRadius(0.dp), 11, 1.0, 1.4f, 0, false, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.PRESS, 2, 3, 6, NavIndicatorRadius(2.dp), 14, 1.0, 0.4f, 0, false, 520, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.LIQUID_GLASS, 14, 18, 22, NavIndicatorRadius(14.dp), 14, 1.0, 0.15f, 12, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.EXPRESSIVE),
@@ -1208,7 +1208,7 @@ class ThemeAndLayoutTest {
             assertEquals("${pack.key} densityProfile", pack.densityProfile, tokens.densityProfile)
             assertEquals(
                 "${pack.key} densityTokens match resolver",
-                LookResolver.densityTokensFor(pack.densityProfile),
+                LookResolver.densityTokensFor(pack),
                 tokens,
             )
             assertTrue(

@@ -16,11 +16,13 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.FRUTIGER_AERO_GLOSS_DEFAULT_CORNER_RADIUS
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveChamferedSliderInactiveStrokeColor
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
 import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
@@ -108,10 +110,14 @@ class LookTokenAndControlContractTest {
         return result
     }
 
-    private fun loadCanonicalShadowPolicies(): Map<String, ShadowPolicy> {
+    private fun loadCanonicalTokensRoot(): JsonObject {
         val file = File(resolveAppDir(), "src/main/design-tokens/canonical-tokens.json")
         assertTrue("Expected checked-in canonical-tokens.json at ${file.path}", file.isFile)
-        val root = Json.parseToJsonElement(Files.readString(file.toPath(), Charsets.UTF_8)).jsonObject
+        return Json.parseToJsonElement(Files.readString(file.toPath(), Charsets.UTF_8)).jsonObject
+    }
+
+    private fun loadCanonicalShadowPolicies(): Map<String, ShadowPolicy> {
+        val root = loadCanonicalTokensRoot()
         val schemaVersion = root.getValue("schemaVersion").jsonPrimitive.content.toIntOrNull()
         assertEquals(
             "canonical-tokens.json must use schemaVersion 5",
@@ -131,9 +137,7 @@ class LookTokenAndControlContractTest {
 
     @Test
     fun canonicalTokensBundleConformsToSchemaV5Contract() {
-        val file = File(resolveAppDir(), "src/main/design-tokens/canonical-tokens.json")
-        assertTrue("Expected checked-in canonical-tokens.json at ${file.path}", file.isFile)
-        val root = Json.parseToJsonElement(Files.readString(file.toPath(), Charsets.UTF_8)).jsonObject
+        val root = loadCanonicalTokensRoot()
         val schemaVersion = root.getValue("schemaVersion").jsonPrimitive.content.toIntOrNull()
         assertEquals(
             "canonical-tokens.json must use schemaVersion 5 (re-export from linkpoint-design/scripts/export-android-tokens.mjs)",
@@ -2107,6 +2111,91 @@ class LookTokenAndControlContractTest {
             assertEquals(scheme.onSecondaryContainer, activeStyle.contentColor)
             assertEquals(scheme.primary, activeStyle.borderColor)
         }
+    }
+
+    @Test
+    fun frutigerAeroTokensShapesFeaturedPairingAndShaderContractMatchSpec() {
+        val aero = LayoutPacks.FRUTIGER_AERO
+
+        // 1. Density tokens honor pack spacingUnit (14dp) and look.gap (11dp) while preserving non-Aero packs
+        val aeroDensity = LookResolver.densityTokensFor(aero)
+        assertEquals(14.dp, aeroDensity.cardPadding)
+        assertEquals(14.dp, aeroDensity.screenPadding)
+        assertEquals(11.dp, aeroDensity.listSpacing)
+        assertTrue("FRUTIGER_AERO minTouchTarget must remain >= 48.dp", aeroDensity.minTouchTarget >= 48.dp)
+        assertEquals(11.dp, LookResolver.listSpacingFor(aero))
+
+        for (otherComfortable in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.M3_EXPRESSIVE, LayoutPacks.SWISS, LayoutPacks.POLISHED)) {
+            val tokens = LookResolver.densityTokensFor(otherComfortable)
+            assertEquals("${otherComfortable.key} cardPadding must remain COMFORTABLE default", 16.dp, tokens.cardPadding)
+            assertEquals("${otherComfortable.key} screenPadding must remain COMFORTABLE default", 16.dp, tokens.screenPadding)
+            assertEquals("${otherComfortable.key} listSpacing must remain COMFORTABLE default", 14.dp, tokens.listSpacing)
+        }
+
+        // 2. Button shape and segmented control shape use layout.cornerSmall (12dp)
+        val expectedButtonShape = RoundedCornerShape(12.dp)
+        assertEquals(expectedButtonShape, LookResolver.buttonShapeFor(aero))
+
+        val aeroPalette = Palettes.byKey("aero")
+        assertTrue("Canonical featured 'aero' palette must be light-first", aeroPalette.light)
+        val scheme = buildLinkpointColorScheme(aeroPalette, aero)
+        val extra = buildLinkpointExtraColors(aeroPalette, aero)
+        val resolved = LookResolver.resolve(aero, scheme, extra)
+        assertEquals(expectedButtonShape, resolved.buttonShape)
+        assertEquals(expectedButtonShape, resolved.segShape)
+        assertEquals(aeroDensity, resolved.densityTokens)
+
+        // 3. Header letter spacing equals 0.96f and matches canonical-tokens.json
+        assertEquals(0.96f, aero.headerLetterSpacing, 0.0001f)
+        val canonicalRoot = loadCanonicalTokensRoot()
+        val canonicalAero = canonicalRoot
+            .getValue("layouts")
+            .jsonArray
+            .map { it.jsonObject }
+            .first { it.getValue("androidKey").jsonPrimitive.content == aero.key }
+        assertEquals(
+            0.96f,
+            canonicalAero.getValue("headerLetterSpacing").jsonPrimitive.content.toFloat(),
+            0.0001f,
+        )
+
+        // 4. Featured combo pairs FRUTIGER_AERO with light 'aero' while 'aero_aurora' remains selectable
+        val featuredAero = LayoutPacks.FEATURED_COMBOS.first { it.layoutKey == aero.key }
+        assertEquals("aero", featuredAero.paletteKey)
+        assertTrue(
+            "aero_aurora must remain registered as a selectable dark palette",
+            Palettes.ALL.any { it.key == "aero_aurora" && !it.light },
+        )
+
+        // 5. Shader default radius and color role bindings match skin-contracts.v1.json
+        val contractsRoot = loadSkinContractsRoot()
+        val glossShader = contractsRoot
+            .getValue("shaders")
+            .jsonObject
+            .getValue("FRUTIGER_AERO_GLOSS_AGSL")
+            .jsonObject
+        assertEquals(12, glossShader.getValue("defaultCornerRadiusDp").jsonPrimitive.content.toInt())
+        assertEquals(12.dp, FRUTIGER_AERO_GLOSS_DEFAULT_CORNER_RADIUS)
+
+        val uniformsByName = glossShader
+            .getValue("uniforms")
+            .jsonArray
+            .associate { elem ->
+                val obj = elem.jsonObject
+                obj.getValue("name").jsonPrimitive.content to obj
+            }
+        assertEquals(
+            "secondary",
+            uniformsByName.getValue("uAccent").getValue("colorRole").jsonPrimitive.content,
+        )
+        assertEquals(
+            "onSurface",
+            uniformsByName.getValue("uHighlight").getValue("colorRole").jsonPrimitive.content,
+        )
+
+        val shaderColors = resolveFrutigerAeroGlossColors(scheme)
+        assertEquals(scheme.secondary, shaderColors.accent)
+        assertEquals(scheme.onSurface, shaderColors.highlight)
     }
 
     @Test

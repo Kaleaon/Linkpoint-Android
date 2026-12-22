@@ -70,6 +70,9 @@ import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
+import app.linkpoint.core.image.LocalTextureEntry
+import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.inventory.BrokenLinkScope
@@ -283,6 +286,7 @@ import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.RentLeaseStore
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupDocument
@@ -307,6 +311,7 @@ import app.linkpoint.viewer.handoff.LocalHandoffSourceServer
 import app.linkpoint.viewer.handoff.PendingHandoffSession
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.land.LandWatchdogController
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
@@ -1301,9 +1306,7 @@ class ViewerHost(
                 id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
                 purgePriority = 5,
                 bytesUsedProvider = { bugReporter.totalReportsDirBytes() },
-                reclaimer = { bytesToFree ->
-                    bugReporter.reclaimBytes(bytesToFree)
-                },
+                reclaimer = bugReporter::reclaimBytes,
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
@@ -1366,6 +1369,7 @@ class ViewerHost(
                 perGridBytesProvider = { trackJournalStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
+            LocalGridRuntime.studioProjectStorageContributor(app.filesDir) { prefs.deviceTierDefaults },
         ),
         onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
         initialExternalLocation = effectiveInitialExternal,
@@ -1566,6 +1570,15 @@ class ViewerHost(
         return pruned.activeRuleFor(groupId, nowMs)
     }
 
+    /** Standalone, project-scoped disk-backed Local Texture store persisted across sessions. */
+    val studioLocalAssetStore: StudioLocalAssetStore = ViewerHostLocalTextureController.createStudioLocalAssetStore(
+        filesDir = app.filesDir,
+        deviceTier = deviceTier,
+        localTextureCacheBytes = memoryBudgetProfile.localTextureCacheBytes,
+    )
+
+    private val localTextureController = ViewerHostLocalTextureController(this)
+
     val session = ViewerSession(
         capabilityHttp, scope,
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
@@ -1600,6 +1613,7 @@ class ViewerHost(
             sendLocalTypingIndicators = prefs.sendLocalTypingIndicators,
             sendImTypingIndicators = prefs.sendImTypingIndicators,
         ),
+        studioLocalAssets = studioLocalAssetStore,
     )
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
@@ -1732,7 +1746,7 @@ class ViewerHost(
         ),
         generateCpuMipChain = false,
         maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
-        localTextureResolver = session.localTextures::resolveTextureData,
+        localTextureResolver = ::resolveLocalTextureData,
     )
     val sculpts = SculptFetcher.forStreamingTier(
         tier = assetStreamingTier,
@@ -2413,10 +2427,30 @@ class ViewerHost(
         maxRecords = prefs.deviceTierDefaults.lindenLedgerMaxRecordsPerAccount,
         maxTotalBytes = prefs.deviceTierDefaults.lindenLedgerMaxBytes,
     ).also { lindenLedgerStoreRef = it }
+    val rentLeaseStore = RentLeaseStore(
+        rootDir = File(app.filesDir, RentLeaseStore.DIRECTORY_NAME),
+    )
+    val landWatchdog = LandWatchdogController(
+        context = app,
+        store = rentLeaseStore,
+        scope = scope,
+    )
     val lindenLedger = LindenLedgerController(
         store = lindenLedgerStore,
         prefs = prefs,
         scope = scope,
+        onConfirmedOutgoingObjectPayment = { accountKey, notice ->
+            val pos = session.agentPosition.value
+            val _ = landWatchdog.onConfirmedOutgoingObjectPayment(
+                accountKey = accountKey,
+                notice = notice,
+                currentRegionName = session.region.value?.name.orEmpty(),
+                localX = pos?.x?.toInt() ?: 128,
+                localY = pos?.y?.toInt() ?: 128,
+                localZ = pos?.z?.toInt() ?: 25,
+                gridHost = activeGridCacheKey.value,
+            )
+        },
     )
     val outfitLookbookStore = OutfitLookbookStore(
         rootDir = File(app.filesDir, "outfit_lookbook"),
@@ -2596,6 +2630,9 @@ class ViewerHost(
 
     init {
         syncLookAtPrivacyToSession()
+        val _ = scope.launch(Dispatchers.IO) {
+            studioLocalAssetStore.loadFromDisk()
+        }
     }
 
     /** 3D and minimap parcel property lines overlay toggle (default off). */
@@ -4040,6 +4077,7 @@ class ViewerHost(
         )
         materials.updateCacheLimits(memoryBudgetProfile.materialCacheBytes)
         sculpts.updateCacheLimits(memoryBudgetProfile.sculptCacheBytes)
+        localTextureController.syncStudioLocalAssetStoreBudget(deviceTier)
     }
 
     /** Registry of active 3D render engines; initialized before `init` so async GPU reclassification can dispatch cache invalidation safely. */
@@ -4409,9 +4447,7 @@ class ViewerHost(
     val buildTransformClipboard = MutableStateFlow(BuildTransformClipboard())
     val buildGridSettings = MutableStateFlow(prefs.loadBuildGridSettings())
 
-    fun updateBuildGridSettings(
-        transform: (app.linkpoint.core.scene.BuildGridSettings) -> app.linkpoint.core.scene.BuildGridSettings,
-    ) {
+    fun updateBuildGridSettings(transform: (app.linkpoint.core.scene.BuildGridSettings) -> app.linkpoint.core.scene.BuildGridSettings) {
         val next = transform(buildGridSettings.value).sanitized()
         if (next == buildGridSettings.value) return
         prefs.saveBuildGridSettings(next)
@@ -4429,6 +4465,7 @@ class ViewerHost(
     val pendingBuildStudioEdit = MutableStateFlow<PendingBuildStudioEditRequest?>(null)
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
+    val pendingGroupLandNavigation = MutableStateFlow<Pair<Long, UUID>?>(null)
     val pendingMorePush = MutableStateFlow<Long?>(null)
     val activeWorldToolName = MutableStateFlow("NONE")
     val pendingWorldToolNavigation = MutableStateFlow<Pair<Long, String>?>(null)
@@ -5125,6 +5162,7 @@ class ViewerHost(
                         dismissedImThreads.bindAccount(accountKey)
                         chatNavigationState.bindAccount(accountKey)
                         lindenLedger.bindAccount(accountKey)
+                        landWatchdog.bindAccount(accountKey, gridScope = activeGridCacheKey.value)
                         parcelAudio.bindAccountScope(accountKey)
                         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                         outfitTagsByFolder.value = outfitLookbookStore.loadOutfitTags(accountKey)
@@ -5408,7 +5446,7 @@ class ViewerHost(
                             }
                         }
                         if (regionChanged) {
-                            clearAllLocalTextures()
+                            clearSessionLocalTextureBindings()
                         }
                         if (regionHandle != null && regionHandle != 0L) {
                             lastRegionHandle = regionHandle
@@ -5605,6 +5643,8 @@ class ViewerHost(
         }
         // Persist group chat transcripts into the same per-account app-private log store.
         lindenLedger.bindAccount(activeAccountKey())
+        landWatchdog.bindAccount(activeAccountKey(), gridScope = activeGridCacheKey.value)
+        landWatchdog.attachToSession(session)
         hydrateRecentPeopleForAccount(activeAccountKey())
         scope.launch {
             session.recentPeople.drop(1).collect { entries ->
@@ -7264,6 +7304,7 @@ class ViewerHost(
         }
         assetBlacklistStore.clearAll()
         lindenLedger.reset()
+        landWatchdog.reset()
         parcelAudio.clearAccountScope()
     }
 
@@ -8150,7 +8191,7 @@ class ViewerHost(
         buildTransformClipboard.value = BuildTransformClipboard()
         inventoryClipboard.value = emptyList()
         appearanceDraft.reset(selfId = null, appearance = null)
-        clearAllLocalTextures()
+        clearSessionLocalTextureBindings()
     }
 
     private fun clearSessionNotifications() {
@@ -8667,7 +8708,7 @@ class ViewerHost(
         pendingCrossGridReminderTeleport.value = null
     }
 
-    private fun cleanupStagedPendingUpload(upload: PendingInboundUpload?) {
+    internal fun cleanupStagedPendingUpload(upload: PendingInboundUpload?) {
         when (upload) {
             is PendingInboundUpload.StagedImage -> {
                 val _ = runCatching { java.io.File(upload.filePath).delete() }
@@ -8720,97 +8761,29 @@ class ViewerHost(
         }
     }
 
-    /**
-     * Route an active session Local Texture into Upload Studio (`AssetUploadScreen`) pre-filled
-     * for two-step L$ fee quoting and confirmed grid upload.
-     */
-    fun promoteLocalTextureToUpload(localTextureId: UUID): Boolean {
-        val entry = session.localTextures.get(localTextureId) ?: return false
-        cleanupStagedPendingUpload(pendingInboundUpload.value)
-        pendingInboundUpload.value = PendingInboundUpload.LocalTexturePromotion(
-            localTextureId = entry.id,
-            displayName = entry.displayName,
-        )
-        requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
-        return true
-    }
+    fun resolveLocalTextureData(localTextureId: UUID): TextureData? = localTextureController.resolveLocalTextureData(localTextureId)
 
-    /**
-     * Complete promotion of [localTextureId] after Upload Studio receives a confirmed [serverAssetId],
-     * replacing all bound prim face overrides with [serverAssetId] and evicting the synthetic GPU texture.
-     */
-    fun completeLocalTexturePromotion(
-        localTextureId: UUID,
-        serverAssetId: UUID,
-    ): Int {
-        val updatedCount = session.promoteLocalTextureToServerAsset(localTextureId, serverAssetId)
-        evictLocalTextureIds(listOf(localTextureId))
-        return updatedCount
-    }
+    fun resolveLocalTextureEntry(localTextureId: UUID): LocalTextureEntry? = localTextureController.resolveLocalTextureEntry(localTextureId)
 
-    /**
-     * Route an active session Local PBR Material pack into Upload Studio (`AssetUploadScreen`)
-     * pre-filled for upfront multi-asset quoting and confirmed grid upload.
-     */
-    fun promoteLocalPbrMaterialToUpload(localMaterialId: UUID): Boolean {
-        val entry = session.localTextures.getPbrMaterial(localMaterialId) ?: return false
-        cleanupStagedPendingUpload(pendingInboundUpload.value)
-        pendingInboundUpload.value = PendingInboundUpload.LocalPbrMaterialPromotion(
-            localMaterialId = entry.id,
-            displayName = entry.displayName,
-        )
-        requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
-        return true
-    }
+    fun readLocalTexturePngBytes(localTextureId: UUID): ByteArray? = localTextureController.readLocalTexturePngBytes(localTextureId)
 
-    /**
-     * Complete promotion of a Local PBR Material pack after Upload Studio receives a confirmed
-     * [serverMaterialAssetId], evicting the synthetic component GPU textures and returning the
-     * previously bound prim faces.
-     */
-    fun completeLocalPbrMaterialPromotion(
-        localMaterialId: UUID,
-        serverMaterialAssetId: UUID,
-    ): List<app.linkpoint.core.image.LocalPbrFacePromotion> {
-        val (removedTexIds, promotions) = session.promoteLocalPbrMaterialToServerAsset(
-            localMaterialId = localMaterialId,
-            serverMaterialAssetId = serverMaterialAssetId,
-        )
-        evictLocalTextureIds(removedTexIds)
-        return promotions
-    }
+    fun promoteLocalTextureToUpload(localTextureId: UUID): Boolean = localTextureController.promoteLocalTextureToUpload(localTextureId)
 
-    /** Remove a session Local PBR Material, restore affected prim faces locally, and evict its GPU textures. */
-    fun removeLocalPbrMaterial(localMaterialId: UUID) {
-        val removedTexIds = session.removeLocalPbrMaterial(localMaterialId)
-        evictLocalTextureIds(removedTexIds)
-    }
+    fun completeLocalTexturePromotion(localTextureId: UUID, serverAssetId: UUID): Int = localTextureController.completeLocalTexturePromotion(localTextureId, serverAssetId)
 
-    /** Remove a session Local Texture, restore affected prim faces locally, and evict its GPU allocation. */
-    fun removeLocalTexture(localTextureId: UUID) {
-        session.removeLocalTexture(localTextureId)
-        evictLocalTextureIds(listOf(localTextureId))
-    }
+    fun promoteLocalPbrMaterialToUpload(localMaterialId: UUID): Boolean = localTextureController.promoteLocalPbrMaterialToUpload(localMaterialId)
 
-    /** Evict specific synthetic Local Texture UUIDs from both the shared pool and active GPU renderer. */
-    fun evictLocalTextureIds(ids: Collection<UUID>) {
-        if (ids.isEmpty()) return
-        for (id in ids) {
-            textures.evictLocalPrepared(id)
-            val _ = sharedRenderPool.removeTexture(id)
-        }
-        val _ = activeRenderEngineRegistry.dispatchEvictTextures(ids)
-    }
+    fun completeLocalPbrMaterialPromotion(localMaterialId: UUID, serverMaterialAssetId: UUID): List<app.linkpoint.core.image.LocalPbrFacePromotion> = localTextureController.completeLocalPbrMaterialPromotion(localMaterialId, serverMaterialAssetId)
 
-    /** Clear all session-scoped Local Textures and evict their GPU allocations cleanly. */
-    fun clearAllLocalTextures() {
-        val cleared = session.clearLocalTextures()
-        textures.evictAllLocalPrepared()
-        for (id in cleared) {
-            val _ = sharedRenderPool.removeTexture(id)
-        }
-        val _ = activeRenderEngineRegistry.dispatchEvictLocalTextures()
-    }
+    fun removeLocalPbrMaterial(localMaterialId: UUID) = localTextureController.removeLocalPbrMaterial(localMaterialId)
+
+    fun removeLocalTexture(localTextureId: UUID) = localTextureController.removeLocalTexture(localTextureId)
+
+    fun evictLocalTextureIds(ids: Collection<UUID>) = localTextureController.evictLocalTextureIds(ids)
+
+    fun clearSessionLocalTextureBindings() = localTextureController.clearSessionLocalTextureBindings()
+
+    fun clearAllLocalTextures() = localTextureController.clearAllLocalTextures()
 
     /**
      * Queues non-SLURL inbound `ACTION_SEND` plain text for the in-app destination sheet
@@ -11800,6 +11773,7 @@ class ViewerHost(
             lastSyncedAppSearchFriends = null
         }
         session.applyDeviceTier(newTier)
+        localTextureController.syncStudioLocalAssetStoreBudget(newTier)
         (assetHttp as? OkHttpViewerHttp)?.updateConcurrencyLimits(
             maxRequestsPerHost = if (newTier == DeviceTier.CONSTRAINED) {
                 ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
@@ -12249,6 +12223,7 @@ class ViewerHost(
                                     val _ = offlineOutboxStore.clearAccount(accountScope)
                                     chatLogStore.clear(accountScope, legacyChatKeysByScope[accountScope])
                                     lindenLedger.clearAccount(accountScope)
+                                    landWatchdog.clearAccount(accountScope)
                                     notecardDraftStore.clearAccount(accountScope)
                                 }
                                 refreshOutfitLookbookState()
@@ -12290,6 +12265,7 @@ class ViewerHost(
                                 refreshOutfitLookbookState()
                                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
                                 lindenLedger.clearGrid(removedCacheKey)
+                                landWatchdog.clearGrid(removedCacheKey)
                                 notecardDraftStore.clearGrid(removedCacheKey)
                                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                             }
@@ -14587,6 +14563,7 @@ class ViewerHost(
         parcelAudio.clearInMemoryTrackJournalIfAccountMatches(removedScope)
         val _ = offlineOutboxStore.clearAccount(removedScope)
         lindenLedger.clearAccount(removedScope)
+        landWatchdog.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
         prefs.clearRecentPeople(removedScope)
