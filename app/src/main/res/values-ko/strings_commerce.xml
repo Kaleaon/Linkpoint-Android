@@ -65,6 +65,7 @@
     <string name="commerce_grid_search_badge_auction">경매</string>
     <string name="commerce_grid_search_badge_for_sale">판매 중</string>
     <string name="commerce_grid_search_badge_member">회원</string>
+    <string name="commerce_grid_search_badge_offered">요청됨</string>
     <string name="commerce_grid_search_cancel">취소</string>
     <string name="commerce_grid_search_category_any">전체</string>
     <string name="commerce_grid_search_category_chip">카테고리: %1$s</string>

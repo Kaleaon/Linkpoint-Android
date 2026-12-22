@@ -12,6 +12,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,6 +54,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
@@ -1005,6 +1007,45 @@ internal fun previewCardAppliesBackdropInsideSurfaceClip(
     previewCardChrome: PreviewCardChrome,
 ): Boolean = previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE
 
+internal fun previewCardBorder(
+    previewLook: ResolvedLook,
+    colorScheme: androidx.compose.material3.ColorScheme,
+    activeLayout: LayoutPack,
+    glassEnabled: Boolean = true,
+): BorderStroke? = when (previewLook.previewCardChrome) {
+    PreviewCardChrome.LIQUID_GLASS -> if (glassEnabled) null else previewLook.cardBorder
+
+    PreviewCardChrome.BEVEL_3D,
+    PreviewCardChrome.ART_DECO_STEPPED,
+    PreviewCardChrome.SWISS_HAIRLINE,
+    -> null
+
+    PreviewCardChrome.BRUTALIST_FRAME -> previewLook.borderStroke()
+
+    PreviewCardChrome.SKEUOMORPH_TACTILE,
+    PreviewCardChrome.METRO_FLAT,
+    PreviewCardChrome.STANDARD,
+    -> previewLook.cardBorder
+
+    PreviewCardChrome.CYBERPUNK_CHAMFER -> previewLook.borderStroke(colorScheme.primary, width = 1.5.dp)
+
+    PreviewCardChrome.LCARS_CAP -> previewLook.borderStroke(previewLook.cardAccentBarColor, width = 2.dp)
+
+    PreviewCardChrome.CRT_TERMINAL ->
+        previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.85f), width = previewLook.controlBorderWidth)
+
+    PreviewCardChrome.MAC_AQUA_PINSTRIPE -> previewLook.borderStroke(previewLook.controlBorder, width = 1.dp)
+
+    PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
+        previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.65f), width = activeLayout.borderWidth.coerceAtLeast(1.dp))
+}
+
+internal fun previewCardTopRuleWidth(previewLook: ResolvedLook): Dp = if (previewLook.previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE) {
+    previewLook.cardTopRuleWidth.coerceAtLeast(1.dp)
+} else {
+    0.dp
+}
+
 internal fun previewCardUsesEditorialInkRules(
     previewCardChrome: PreviewCardChrome,
     navChrome: NavChrome,
@@ -1103,37 +1144,13 @@ private fun LiveDesignPreviewCard(
         cardSurface = previewLook.cardSurface,
         glassEnabled = effectiveGlassEnabled,
     )
-    val cardBorder = when (previewLook.previewCardChrome) {
-        PreviewCardChrome.LIQUID_GLASS -> if (effectiveGlassEnabled) null else previewLook.cardBorder
-
-        PreviewCardChrome.BEVEL_3D,
-        PreviewCardChrome.ART_DECO_STEPPED,
-        -> null
-
-        PreviewCardChrome.SWISS_HAIRLINE -> if (useEditorialInkRules) {
-            null
-        } else {
-            previewLook.borderStroke(previewLook.headerDividerColor, width = 1.dp)
-        }
-
-        PreviewCardChrome.BRUTALIST_FRAME -> previewLook.borderStroke()
-
-        PreviewCardChrome.SKEUOMORPH_TACTILE,
-        PreviewCardChrome.METRO_FLAT,
-        PreviewCardChrome.STANDARD,
-        -> previewLook.cardBorder
-
-        PreviewCardChrome.CYBERPUNK_CHAMFER -> previewLook.borderStroke(cs.primary, width = 1.5.dp)
-
-        PreviewCardChrome.LCARS_CAP -> previewLook.borderStroke(previewLook.cardAccentBarColor, width = 2.dp)
-
-        PreviewCardChrome.CRT_TERMINAL -> previewLook.borderStroke(cs.primary.copy(alpha = 0.85f), width = 1.5.dp)
-
-        PreviewCardChrome.MAC_AQUA_PINSTRIPE -> previewLook.borderStroke(previewLook.controlBorder, width = 1.dp)
-
-        PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
-            previewLook.borderStroke(cs.primary.copy(alpha = 0.65f), width = activeLayout.borderWidth.coerceAtLeast(1.dp))
-    }
+    val cardBorder = previewCardBorder(
+        previewLook = previewLook,
+        colorScheme = cs,
+        activeLayout = activeLayout,
+        glassEnabled = effectiveGlassEnabled,
+    )
+    val topRuleWidth = previewCardTopRuleWidth(previewLook)
     val cardElevation = if (previewLook.previewCardChrome == PreviewCardChrome.SKEUOMORPH_TACTILE) {
         previewLook.cardElevation
     } else {
@@ -1164,6 +1181,16 @@ private fun LiveDesignPreviewCard(
                     Box(modifier = Modifier.fillMaxWidth().then(clippedBackdropModifier)) {
                         if (chrome == NavChrome.PSP_XMB) {
                             XmbSilkWaveBackdrop(modifier = Modifier.matchParentSize())
+                        }
+                        if (topRuleWidth > 0.dp && !useEditorialInkRules) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(topRuleWidth)
+                                    .background(previewLook.headerDividerColor)
+                                    .align(Alignment.TopCenter)
+                                    .testTag("appearance_live_preview_top_rule"),
+                            )
                         }
                         val previewPad = activeLayout.spacingUnit.coerceIn(10.dp, 16.dp)
                         Column(
@@ -1204,9 +1231,10 @@ private fun LiveDesignPreviewCard(
                                             if (chrome == NavChrome.MAC_AQUA) {
                                                 MacAquaTrafficLights()
                                             }
+                                            val useBracketedTitle = isPipBoy || chrome == NavChrome.BOTTOM_TERMINAL
                                             Text(
                                                 text = SettingsThemeStyle.formatTitle(
-                                                    if (isPipBoy) "[ $activeLayoutName · $activePaletteName ]" else "$activeLayoutName · $activePaletteName",
+                                                    if (useBracketedTitle) "[ $activeLayoutName · $activePaletteName ]" else "$activeLayoutName · $activePaletteName",
                                                     activeLayout,
                                                 ),
                                                 style = MaterialTheme.typography.labelLarge,
@@ -1989,7 +2017,7 @@ internal fun wireframeOuterCornerRadius(chrome: NavChrome): CornerRadius = when 
     NavChrome.BOTTOM_DOCK -> CornerRadius(6f, 6f)
     NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
     NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH, NavChrome.MAC_AQUA -> CornerRadius(9f, 9f)
-    NavChrome.LCARS_SPLIT_FRAME -> CornerRadius(8f, 8f)
+    NavChrome.LCARS_SPLIT_FRAME, NavChrome.FRUTIGER_AERO -> CornerRadius(8f, 8f)
     NavChrome.COMPACT_DOCK, NavChrome.STARGATE_COMMAND -> CornerRadius(3f, 3f)
     NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK -> CornerRadius(0f, 0f)
     else -> CornerRadius(2f, 2f)
@@ -2080,9 +2108,61 @@ internal fun LayoutWireframePreview(
             }
 
             NavChrome.BOTTOM_TERMINAL -> {
-                drawRect(color = muted, topLeft = Offset(2f, 2f), size = Size(w - 4f, 5f))
-                drawRect(color = surface, topLeft = Offset(2f, 9f), size = Size(w - 4f, h - 18f))
-                drawRect(color = accent, topLeft = Offset(2f, h - 7f), size = Size(w - 4f, 5f))
+                val strokePx = 1.dp.toPx()
+                val stroke = Stroke(width = strokePx)
+                val frameStrokeColor = ColorContrast.ensureMinContrast(
+                    accent,
+                    frameBg,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                val gridLineColor = ColorContrast.ensureMinContrast(
+                    muted,
+                    frameBg,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                val headerTop = 2f
+                val headerHeight = 6f
+                val bodyTop = headerTop + headerHeight + 2f
+                val footerHeight = 6f
+                val footerTop = h - footerHeight - 2f
+                val bodyHeight = (footerTop - bodyTop - 2f).coerceAtLeast(4f)
+
+                drawRect(
+                    color = frameStrokeColor,
+                    topLeft = Offset(2f, headerTop),
+                    size = Size(w - 4f, headerHeight),
+                    style = stroke,
+                )
+                drawRect(
+                    color = frameStrokeColor,
+                    topLeft = Offset(2f, bodyTop),
+                    size = Size(w - 4f, bodyHeight),
+                    style = stroke,
+                )
+                drawLine(
+                    color = gridLineColor,
+                    start = Offset(w * 0.42f, bodyTop),
+                    end = Offset(w * 0.42f, bodyTop + bodyHeight),
+                    strokeWidth = strokePx,
+                )
+                drawLine(
+                    color = gridLineColor,
+                    start = Offset(2f, bodyTop + bodyHeight * 0.5f),
+                    end = Offset(w - 2f, bodyTop + bodyHeight * 0.5f),
+                    strokeWidth = strokePx,
+                )
+                drawRect(
+                    color = frameStrokeColor,
+                    topLeft = Offset(2f, footerTop),
+                    size = Size(w - 4f, footerHeight),
+                    style = stroke,
+                )
+                drawLine(
+                    color = frameStrokeColor,
+                    start = Offset(5f, footerTop + footerHeight * 0.5f),
+                    end = Offset(w * 0.32f, footerTop + footerHeight * 0.5f),
+                    strokeWidth = strokePx,
+                )
             }
 
             NavChrome.LCARS_SPLIT_FRAME -> {

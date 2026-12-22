@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_eep_lighting_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um Kamerazugriff zum Abtasten realer Beleuchtung für deinen EEP-Himmel zu erlauben.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">Kamerazugriff für EEP-Lichtabgleich</string>
     <string name="camera_permission_recovery_live_face_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff für das Live-Streaming von Gesichtsausdrücken auf deinen Avatar zuzulassen.</string>
     <string name="camera_permission_recovery_live_face_title">Kamerazugriff für Live-Gesichtssteuerung</string>
     <string name="camera_permission_recovery_passthrough_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff für Kamera-Passthrough in den Fotowerkzeugen zuzulassen.</string>
@@ -457,6 +459,16 @@
     <string name="social_alt_switch_biometric_failed">Biometrische Entsperrung fehlgeschlagen: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Bestätige deine Identität, um dich als %1$s anzumelden</string>
     <string name="social_alt_switch_biometric_title">Gespeichertes Konto entsperren</string>
+    <string name="social_batch_teleport_adhoc_title">Ausgewählte Freunde</string>
+    <plurals name="social_batch_teleport_offline_only_body">
+        <item quantity="one">%1$d ausgewählter Freund ist offline. Aktiviere den Schalter unten, um stattdessen eine SLURL-IM zu senden.</item>
+        <item quantity="other">%1$d ausgewählte Freunde sind offline. Aktiviere den Schalter unten, um stattdessen SLURL-IMs zu senden.</item>
+    </plurals>
+    <plurals name="social_batch_teleport_offline_skipped_toggle">
+        <item quantity="one">%1$d Offline-Freund übersprungen — stattdessen SLURL-IM senden</item>
+        <item quantity="other">%1$d Offline-Freunde übersprungen — stattdessen SLURL-IM senden</item>
+    </plurals>
+    <string name="social_batch_teleport_offline_slurl_hint">Enthält die SLURL deiner aktuellen Region (gedrosselt innerhalb des Limits von 20 Empfängern).</string>
     <string name="social_blocked_list_empty">Niemand und nichts ist blockiert.</string>
     <string name="social_blocked_list_filter_empty">Keine blockierten Einträge entsprechen dem aktuellen Filter.</string>
     <string name="social_calendar_error_minutes_required">Gib eine Dauer in Minuten ein.</string>
@@ -499,7 +511,6 @@
     <string name="social_chat_announce_you_sender">Du</string>
     <string name="social_chat_auto_replace_banner_summary">Erweitert „%1$s“ → „%2$s“</string>
     <string name="social_chat_auto_replace_undo">Rückgängig</string>
-    <string name="social_chat_auto_translate_cd">Eingehende Nachrichten automatisch übersetzen</string>
     <string name="social_chat_auto_translate_chip">Auto-Übersetzung</string>
     <string name="social_chat_auto_translate_pair">Auto-Übersetzung: %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">Auto-Übersetzung -&gt; %1$s</string>
@@ -614,6 +625,8 @@
     <string name="social_conference_selected_hint">2 oder mehr Bewohner auswählen</string>
     <string name="social_conference_start">Konferenz starten</string>
     <string name="social_conference_start_count">Konferenz starten (%1$d)</string>
+    <string name="social_conference_teleport">Teleportieren</string>
+    <string name="social_conference_teleport_count">Teleportieren (%1$d)</string>
     <string name="social_confirm_remove_account_action">Konto entfernen</string>
     <string name="social_confirm_remove_account_message">Entfernt \"%1$s\" (%2$s) und jedes Keystore-verschlüsselte Passwort, das auf diesem Gerät gespeichert ist.</string>
     <string name="social_confirm_remove_account_title">Speicherkonto entfernen?</string>
@@ -1287,6 +1300,24 @@
     <string name="social_radar_summary_nearest_here_roles">Regionsradar: %1$s, nächstes %2$s an aktueller Position, %3$s</string>
     <string name="social_radar_summary_nearest_roles">Regionsradar: %1$s, nächstes %2$s, %3$s</string>
     <string name="social_radar_summary_with_roles">Regionsradar: %1$s, %2$s</string>
+    <string name="social_rally_action_conference">Konferenz</string>
+    <string name="social_rally_action_details">Einzelheiten</string>
+    <string name="social_rally_action_dismiss">Schließen</string>
+    <string name="social_rally_action_resend">Erneut senden</string>
+    <string name="social_rally_card_title">Teleport-Sammlung</string>
+    <plurals name="social_rally_offline_sent_badge">
+        <item quantity="one">%1$d Offline-SLURL gesendet</item>
+        <item quantity="other">%1$d Offline-SLURLs gesendet</item>
+    </plurals>
+    <string name="social_rally_progress_summary">%1$d / %2$d angekommen</string>
+    <string name="social_rally_sheet_message_label">Einladung: %1$s</string>
+    <string name="social_rally_sheet_region_label">Zielregion: %1$s</string>
+    <string name="social_rally_status_accepted">Angenommen</string>
+    <string name="social_rally_status_arrived">Angekommen</string>
+    <string name="social_rally_status_declined">Abgelehnt</string>
+    <string name="social_rally_status_invited">Eingeladen</string>
+    <string name="social_rally_status_offline_slurl_sent">Offline-SLURL gesendet</string>
+    <string name="social_rally_status_queued">In Warteschlange</string>
     <string name="social_recent_clear">Leeren</string>
     <string name="social_recent_clear_confirm_action">Kürzlich leeren</string>
     <string name="social_recent_clear_confirm_message">Dadurch werden alle kürzlich getroffenen Einwohner für dieses Konto auf diesem Gerät entfernt.</string>
