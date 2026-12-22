@@ -544,8 +544,17 @@ private fun Main(
     var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
     var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
     var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
-    // Declutter slice 4 (#2444): side pane opt-in, collapsed by default.
-    var sidePaneVisible by rememberSaveable { mutableStateOf(false) }
+    var sidePaneVisible by rememberSaveable { mutableStateOf(true) }
+    val splitSelectionState = remember { NonWorldSplitSelectionState() }
+    val activeAccountScope = host.activeAccountKey()
+    LaunchedEffect(activeAccountScope, state) {
+        if (state == ConnectionState.DISCONNECTED) {
+            splitSelectionState.clearAll()
+        }
+    }
+    LaunchedEffect(activeAccountScope) {
+        splitSelectionState.clearAll()
+    }
 
     SyncPersistedZenMode(host = host, zenMode = zenMode, onZenModeSync = { zenMode = it })
     val region by session.region.collectAsStateWithLifecycle()
@@ -951,6 +960,7 @@ private fun Main(
                                         onSelectPaneMode = { persistentSidePaneMode = it },
                                         sidePaneVisible = sidePaneVisible,
                                         onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                                        selectionState = splitSelectionState,
                                         primaryContent = destinationBody,
                                     )
                                 } else {

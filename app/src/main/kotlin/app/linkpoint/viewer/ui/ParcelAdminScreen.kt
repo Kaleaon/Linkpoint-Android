@@ -676,6 +676,16 @@ fun ParcelAdminScreen(host: ViewerHost) {
             }
         }
 
+        val splitSelection = LocalNonWorldSplitSelection.current
+        LaunchedEffect(splitSelection, splitSelection?.isSplitDetailPaneActive, activeSubView, selectedOwnerIds) {
+            if (splitSelection?.isSplitDetailPaneActive == true) {
+                splitSelection.selectParcelContext(
+                    tabKey = activeSubView,
+                    objectOwnerId = selectedOwnerIds.firstOrNull(),
+                )
+            }
+        }
+
         LaunchedEffect(p?.ownerId, allowedList, bannedList) {
             val ids =
                 buildList {

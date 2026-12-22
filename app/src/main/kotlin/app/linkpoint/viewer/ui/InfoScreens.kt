@@ -764,15 +764,37 @@ fun InventoryScreen(
             }
         }
 
-        fun handlePrimaryItemTap(item: InventoryItem) = handleInventoryPrimaryItemTap(
-            host = host,
-            inv = inv,
-            uiState = uiState,
-            item = item,
-            clearSearchAndFilters = ::clearSearchAndFilters,
-            onPathChange = { path = it },
-            onLibraryPathChange = { libraryPath = it },
-        )
+        val splitSelection = LocalNonWorldSplitSelection.current
+        fun handlePrimaryItemTap(item: InventoryItem) {
+            if (splitSelection?.isSplitDetailPaneActive == true) {
+                val decision = InventoryActionLogic.primaryTapDecision(inv, item)
+                if (decision == InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER) {
+                    val targetFolderId = inv.resolveLinkedFolderId(item)
+                    if (targetFolderId != null) {
+                        clearSearchAndFilters()
+                        if (inv.isLibraryFolder(targetFolderId)) {
+                            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "library")
+                            libraryPath = inv.navigationPathTo(targetFolderId)
+                        } else {
+                            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+                            path = inv.navigationPathTo(targetFolderId)
+                        }
+                        return
+                    }
+                }
+                splitSelection.selectInventoryItem(item)
+                return
+            }
+            handleInventoryPrimaryItemTap(
+                host = host,
+                inv = inv,
+                uiState = uiState,
+                item = item,
+                clearSearchAndFilters = ::clearSearchAndFilters,
+                onPathChange = { path = it },
+                onLibraryPathChange = { libraryPath = it },
+            )
+        }
 
         DisposableEffect(host.worldInput) {
             onDispose {

@@ -1344,6 +1344,7 @@ private fun OutfitsAndWornTab(
     var failedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
 
     val ctx = LocalContext.current
+    val splitSelection = LocalNonWorldSplitSelection.current
     val cofId = host.session.currentOutfitFolderId()
     val myOutfitsId = host.session.myOutfitsFolderId()
     val activeBaseOutfitId = remember(inv, cofId) { host.session.activeBaseOutfitFolderId() }
@@ -1828,6 +1829,9 @@ private fun OutfitsAndWornTab(
                         onTakeOffOrDetachItem = onTakeOffOrDetachSavedOutfitItem,
                         onRemoveItemFromOutfit = onRemoveSavedOutfitItem,
                         onToggleExpand = {
+                            if (splitSelection?.isSplitDetailPaneActive == true) {
+                                splitSelection.selectOutfitFolder(folder.id)
+                            }
                             if (folder.id in expandedOutfitIds) {
                                 expandedOutfitIds = expandedOutfitIds - folder.id
                                 failedOutfitIds = failedOutfitIds - folder.id

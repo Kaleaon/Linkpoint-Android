@@ -20,8 +20,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -33,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -133,33 +136,42 @@ internal fun NonWorldSplitHost(
     onCyclePaneMode: () -> Unit,
     onSelectPaneMode: (PersistentSidePaneMode) -> Unit,
     modifier: Modifier = Modifier,
-    // Declutter slice 4 (#2444): the 44% side pane is opt-in. Root defaults it
-    // collapsed so Chat (and every non-world destination) opens content-dominant;
-    // the 48.dp rail below is the only permanent affordance. Direct callers keep
-    // the historical visible default.
     sidePaneVisible: Boolean = true,
     onToggleSidePaneVisible: () -> Unit = {},
+    selectionState: NonWorldSplitSelectionState = remember { NonWorldSplitSelectionState() },
     primaryContent: @Composable () -> Unit,
 ) {
+    val isSplitDetailActive = splitMode != SplitCockpitMode.NONE && sidePaneVisible
+    SideEffect {
+        selectionState.isSplitDetailPaneActive = isSplitDetailActive
+    }
     val density = LocalDensity.current
+    val wrappedPrimaryContent: @Composable () -> Unit = {
+        CompositionLocalProvider(LocalNonWorldSplitSelection provides selectionState) {
+            primaryContent()
+        }
+    }
     val secondaryContent: @Composable (Modifier) -> Unit = { paneModifier ->
-        Box(
-            modifier = paneModifier.testTag("non_world_split_secondary_pane"),
-        ) {
-            if (destination.isDetailSplitDestination()) {
-                NonWorldDetailSidePane(
-                    host = host,
-                    destination = destination,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                PersistentRadarMapPane(
-                    host = host,
-                    paneMode = paneMode,
-                    onCyclePaneMode = onCyclePaneMode,
-                    onSelectPaneMode = onSelectPaneMode,
-                    modifier = Modifier.fillMaxSize(),
-                )
+        CompositionLocalProvider(LocalNonWorldSplitSelection provides selectionState) {
+            Box(
+                modifier = paneModifier.testTag("non_world_split_secondary_pane"),
+            ) {
+                if (destination.isDetailSplitDestination()) {
+                    NonWorldDetailSidePane(
+                        host = host,
+                        destination = destination,
+                        selectionState = selectionState,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    PersistentRadarMapPane(
+                        host = host,
+                        paneMode = paneMode,
+                        onCyclePaneMode = onCyclePaneMode,
+                        onSelectPaneMode = onSelectPaneMode,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
     }
@@ -204,7 +216,7 @@ internal fun NonWorldSplitHost(
                     .fillMaxHeight()
                     .testTag("non_world_split_primary_pane"),
             ) {
-                primaryContent()
+                wrappedPrimaryContent()
             }
             ThemedVerticalDivider()
             sidePaneToggleRail()
@@ -247,7 +259,7 @@ internal fun NonWorldSplitHost(
                 Box(
                     modifier = topModifier.testTag("non_world_split_primary_pane"),
                 ) {
-                    primaryContent()
+                    wrappedPrimaryContent()
                 }
                 Box(
                     modifier = Modifier
@@ -303,7 +315,7 @@ internal fun NonWorldSplitHost(
                 Box(
                     modifier = leadingModifier.testTag("non_world_split_primary_pane"),
                 ) {
-                    primaryContent()
+                    wrappedPrimaryContent()
                 }
                 Box(
                     modifier = Modifier
@@ -336,7 +348,7 @@ internal fun NonWorldSplitHost(
                         .fillMaxHeight()
                         .testTag("non_world_split_primary_pane"),
                 ) {
-                    primaryContent()
+                    wrappedPrimaryContent()
                 }
                 ThemedVerticalDivider()
                 secondaryContent(
@@ -358,13 +370,14 @@ internal fun NonWorldDetailSidePane(
     host: ViewerHost,
     destination: NavDestination,
     modifier: Modifier = Modifier,
+    selectionState: NonWorldSplitSelectionState = remember { NonWorldSplitSelectionState() },
 ) {
     val cs = MaterialTheme.colorScheme
-    val region by host.session.region.collectAsState()
-    val nearby by host.session.nearby.collectAsState()
-    val balance by host.session.balance.collectAsState()
-    val parcel by host.session.parcel.collectAsState()
-    val mutes by host.session.muteList.collectAsState()
+    val region by host.session.region.collectAsStateWithLifecycle()
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val balance by host.session.balance.collectAsStateWithLifecycle()
+    val parcel by host.session.parcel.collectAsStateWithLifecycle()
+    val mutes by host.session.muteList.collectAsStateWithLifecycle()
 
     val (panelTitle, panelSubtitle, summaryLine) = when (destination) {
         NavDestination.CHAT -> Triple(
@@ -452,10 +465,68 @@ internal fun NonWorldDetailSidePane(
                     modifier = Modifier.testTag("non_world_detail_summary"),
                 )
                 ThemedHorizontalDivider()
-                if (destination == NavDestination.RADAR) {
-                    MapScreen(host = host)
-                } else {
-                    RadarScreen(host = host)
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    when (destination) {
+                        NavDestination.CHAT -> ChatDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        NavDestination.INVENTORY -> InventoryDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        NavDestination.RADAR -> Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("detail_inspector_radar"),
+                        ) {
+                            MapScreen(host = host)
+                        }
+
+                        NavDestination.MAP -> Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("detail_inspector_map"),
+                        ) {
+                            RadarScreen(host = host)
+                        }
+
+                        NavDestination.OUTFITS -> OutfitsDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        NavDestination.OBJECTS -> ObjectsDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        NavDestination.PARCEL -> ParcelDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        NavDestination.TRANSACTIONS -> TransactionsDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        NavDestination.MUTE_LIST -> MuteListDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        else -> RadarScreen(host = host)
+                    }
                 }
             }
         }
