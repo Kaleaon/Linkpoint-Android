@@ -65,7 +65,17 @@
                     float projNdotH = max(dot(worldNormal, projH), 0.0);
                     float projHdotV = clamp(dot(projH, projV), 0.0, 1.0);
                     float projRoughness = clamp(material.roughness, 0.04, 1.0);
-                    vec3 projF0 = mix(vec3(0.04), material.baseColor.rgb, material.metallic);
+                    float projDielectricBaseF0 = 0.16 * material.reflectance * material.reflectance;
+#ifndef TERRAIN_SKIP_LOCAL_BOX_PROBE
+                    vec3 projDielectricF0 = min(vec3(projDielectricBaseF0) * material.specularColorFactor, vec3(1.0)) * material.specularFactor;
+#else
+                    vec3 projDielectricF0 = vec3(projDielectricBaseF0);
+#endif
+#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
+                    vec3 projF0 = mix(projDielectricF0, c.rgb, material.metallic);
+#else
+                    vec3 projF0 = mix(projDielectricF0, material.baseColor.rgb, material.metallic);
+#endif
                     vec3 projF = projF0 + (vec3(1.0) - projF0) * pow(1.0 - projHdotV, 5.0);
                     float projA = projRoughness * projRoughness;
                     float projA2 = max(projA * projA, 0.0001);
@@ -153,8 +163,13 @@
                 float probeLod = probeRoughness * max(materialParams.uLocalProbeParams.x, 0.0);
                 vec3 probeBoxRadiance = textureLod(materialParams_uLocalProbeMap, probeBoxDir, probeLod).rgb;
                 float probeNdotV = max(dot(worldNormal, probeV), 0.001);
-                float probeDielectricF0 = 0.16 * material.reflectance * material.reflectance;
-                vec3 probeF0 = mix(vec3(probeDielectricF0), material.baseColor.rgb, material.metallic);
+                float probeDielectricBaseF0 = 0.16 * material.reflectance * material.reflectance;
+                vec3 probeDielectricF0 = min(vec3(probeDielectricBaseF0) * material.specularColorFactor, vec3(1.0)) * material.specularFactor;
+#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
+                vec3 probeF0 = mix(probeDielectricF0, c.rgb, material.metallic);
+#else
+                vec3 probeF0 = mix(probeDielectricF0, material.baseColor.rgb, material.metallic);
+#endif
                 // Analytic split-sum DFG BRDF approximation (Lazarov / Karis) keyed by
                 // perceptual roughness and NdotV — preserves energy conservation on rough
                 // and metallic surfaces without adding a LUT sampler.

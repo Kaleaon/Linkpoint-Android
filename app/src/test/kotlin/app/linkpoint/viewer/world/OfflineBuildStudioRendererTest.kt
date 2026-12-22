@@ -734,6 +734,7 @@ class OfflineBuildStudioRendererTest {
         assertEquals(102, rig.fillLightEntity)
         assertEquals(103, rig.rimLightEntity)
         assertNull(rig.indirectLight)
+        assertNull(rig.reflectionsCubemap)
         assertNull(rig.skybox)
 
         rig.abandonCpuOnly()
@@ -742,6 +743,7 @@ class OfflineBuildStudioRendererTest {
         assertEquals(0, rig.fillLightEntity)
         assertEquals(0, rig.rimLightEntity)
         assertNull(rig.indirectLight)
+        assertNull(rig.reflectionsCubemap)
         assertNull(rig.skybox)
 
         // Calling abandonCpuOnly() repeatedly remains a safe no-op.
