@@ -4,12 +4,10 @@ import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -55,12 +53,12 @@ class NotificationPresentationCoordinatorTest {
     )
 
     @Test
-    fun nonModalAlertShowsToastPlaysSoundAndAutoDismissesWithoutMarkingRead() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun nonModalAlertShowsToastPlaysSoundAndAutoDismissesWithoutMarkingRead() = runTest {
         val soundedRecords = mutableListOf<NotificationRecord>()
         val markedRead = mutableListOf<String>()
         val coordinator = NotificationPresentationCoordinator(
-            scope = scope,
+            scope = backgroundScope,
             isDoNotDisturb = { false },
             onPlayAlertSound = { soundedRecords.add(it) },
             onMarkNotificationRead = { markedRead.add(it) },
@@ -74,22 +72,20 @@ class NotificationPresentationCoordinatorTest {
         assertEquals(listOf(alert), soundedRecords)
         assertTrue(markedRead.isEmpty())
 
-        // Wait for auto-dismiss timer to fire.
-        delay(160L)
+        // Advance virtual time for auto-dismiss timer to fire.
+        advanceTimeBy(80L)
+        runCurrent()
         assertTrue(coordinator.activeAlertToasts.value.isEmpty())
         assertTrue("Auto-dismiss must leave notification unread in drawer", markedRead.isEmpty())
-
-        scope.cancel()
     }
 
     @Test
-    fun manualToastDismissCancelsTimerAndMarksReadIncludingCoalescedDuplicates() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun manualToastDismissCancelsTimerAndMarksReadIncludingCoalescedDuplicates() = runTest {
         var now = 10_000L
         var soundCount = 0
         val markedRead = mutableListOf<String>()
         val coordinator = NotificationPresentationCoordinator(
-            scope = scope,
+            scope = backgroundScope,
             isDoNotDisturb = { false },
             onPlayAlertSound = { _ -> soundCount++ },
             onMarkNotificationRead = { markedRead.add(it) },
@@ -121,15 +117,13 @@ class NotificationPresentationCoordinatorTest {
         assertEquals(2, soundCount)
 
         coordinator.reset()
-        scope.cancel()
     }
 
     @Test
-    fun visibleToastsAreCappedAtTwoAndEvictOldest() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun visibleToastsAreCappedAtTwoAndEvictOldest() = runTest {
         var soundCount = 0
         val coordinator = NotificationPresentationCoordinator(
-            scope = scope,
+            scope = backgroundScope,
             isDoNotDisturb = { false },
             onPlayAlertSound = { _ -> soundCount++ },
             onMarkNotificationRead = {},
@@ -144,16 +138,14 @@ class NotificationPresentationCoordinatorTest {
         assertEquals(3, soundCount)
 
         coordinator.reset()
-        scope.cancel()
     }
 
     @Test
-    fun modalAlertsAndWebLinksQueueSequentiallyWithoutOverlapping() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun modalAlertsAndWebLinksQueueSequentiallyWithoutOverlapping() = runTest {
         val soundedRecords = mutableListOf<NotificationRecord>()
         val markedRead = mutableListOf<String>()
         val coordinator = NotificationPresentationCoordinator(
-            scope = scope,
+            scope = backgroundScope,
             isDoNotDisturb = { false },
             onPlayAlertSound = { soundedRecords.add(it) },
             onMarkNotificationRead = { markedRead.add(it) },
@@ -197,17 +189,14 @@ class NotificationPresentationCoordinatorTest {
         assertEquals(listOf("m1", "m2", "l2"), markedRead)
         assertNull(coordinator.pendingWebLinkModal.value)
         assertNull(coordinator.activeModalAlert.value)
-
-        scope.cancel()
     }
 
     @Test
-    fun doNotDisturbSuppressesToastsWebLinkPopupsAndChimesButStillSurfacesModalAlerts() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun doNotDisturbSuppressesToastsWebLinkPopupsAndChimesButStillSurfacesModalAlerts() = runTest {
         var dnd = true
         var soundCount = 0
         val coordinator = NotificationPresentationCoordinator(
-            scope = scope,
+            scope = backgroundScope,
             isDoNotDisturb = { dnd },
             onPlayAlertSound = { _ -> soundCount++ },
             onMarkNotificationRead = {},
@@ -233,18 +222,16 @@ class NotificationPresentationCoordinatorTest {
         assertNull(coordinator.pendingWebLinkModal.value)
 
         dnd = false
-        scope.cancel()
     }
 
     @Test
-    fun groupNoticeRoutesToToastRespectsDndCoalescingAndOptionalMarkRead() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun groupNoticeRoutesToToastRespectsDndCoalescingAndOptionalMarkRead() = runTest {
         var dnd = false
         var now = 5_000L
         val soundedRecords = mutableListOf<NotificationRecord>()
         val markedRead = mutableListOf<String>()
         val coordinator = NotificationPresentationCoordinator(
-            scope = scope,
+            scope = backgroundScope,
             isDoNotDisturb = { dnd },
             onPlayAlertSound = { soundedRecords.add(it) },
             onMarkNotificationRead = { markedRead.add(it) },
@@ -288,19 +275,17 @@ class NotificationPresentationCoordinatorTest {
         coordinator.onLiveNotification(noticeUnderDnd)
         assertTrue(coordinator.activeAlertToasts.value.isEmpty())
         assertEquals(1, soundedRecords.size)
-
-        scope.cancel()
     }
 
     @Test
-    fun friendPresenceRoutesToToastRespectsDndCapCoalescingAndAutoDismiss() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun friendPresenceRoutesToToastRespectsDndCapCoalescingAndAutoDismiss() = runTest {
         var dnd = false
         var now = 20_000L
         val soundedRecords = mutableListOf<NotificationRecord>()
         val markedRead = mutableListOf<String>()
         val coordinator = NotificationPresentationCoordinator(
-            scope = scope,
+            scope = backgroundScope,
             isDoNotDisturb = { dnd },
             onPlayAlertSound = { soundedRecords.add(it) },
             onMarkNotificationRead = { markedRead.add(it) },
@@ -371,8 +356,9 @@ class NotificationPresentationCoordinatorTest {
         coordinator.onLiveNotification(ariaOnline)
         assertEquals(listOf("fp_devon_off", "fp_aria_on"), coordinator.activeAlertToasts.value.map { it.id })
 
-        // Wait for auto-dismiss timer to clear remaining presence toasts.
-        delay(160L)
+        // Advance virtual time for auto-dismiss timer to clear remaining presence toasts.
+        advanceTimeBy(80L)
+        runCurrent()
         assertTrue(coordinator.activeAlertToasts.value.isEmpty())
         assertTrue(markedRead.isEmpty())
 
@@ -401,16 +387,14 @@ class NotificationPresentationCoordinatorTest {
         assertEquals(listOf(mayaOfflineAfterWindow), coordinator.activeAlertToasts.value)
 
         coordinator.reset()
-        scope.cancel()
     }
 
     @Test
-    fun identicalWordingFromDifferentGroupsDoesNotCoalesceOrShareMarkRead() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun identicalWordingFromDifferentGroupsDoesNotCoalesceOrShareMarkRead() = runTest {
         var now = 40_000L
         val markedRead = mutableListOf<String>()
         val coordinator = NotificationPresentationCoordinator(
-            scope = scope,
+            scope = backgroundScope,
             isDoNotDisturb = { false },
             onPlayAlertSound = {},
             onMarkNotificationRead = { markedRead.add(it) },
@@ -441,16 +425,14 @@ class NotificationPresentationCoordinatorTest {
         coordinator.dismissAlertToast("gn_a")
         assertEquals(listOf("gn_a"), markedRead)
         assertEquals(listOf("gn_b"), coordinator.activeAlertToasts.value.map { it.id })
-        scope.cancel()
     }
 
     @Test
-    fun duplicateAfterDismissWithinCoalesceWindowIsPresentedAgain() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun duplicateAfterDismissWithinCoalesceWindowIsPresentedAgain() = runTest {
         var now = 50_000L
         val soundedRecords = mutableListOf<NotificationRecord>()
         val coordinator = NotificationPresentationCoordinator(
-            scope = scope,
+            scope = backgroundScope,
             isDoNotDisturb = { false },
             onPlayAlertSound = { soundedRecords.add(it) },
             onMarkNotificationRead = {},
@@ -468,6 +450,5 @@ class NotificationPresentationCoordinatorTest {
         coordinator.onLiveNotification(alertRecord(id = "a2", body = "Restart in 5 minutes"))
         assertEquals(listOf("a2"), coordinator.activeAlertToasts.value.map { it.id })
         assertEquals(2, soundedRecords.size)
-        scope.cancel()
     }
 }
