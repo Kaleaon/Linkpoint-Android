@@ -414,8 +414,12 @@
     <string name="transactions_30d_outflow">30日支出</string>
     <string name="transactions_7d_inflow">7日收入</string>
     <string name="transactions_7d_outflow">7日支出</string>
+    <string name="transactions_action_profile">个人资料</string>
+    <string name="transactions_action_view_profile">查看资料</string>
+    <string name="transactions_action_view_receipt">查看收据</string>
     <string name="transactions_all_inflow">总收入</string>
     <string name="transactions_all_outflow">总支出</string>
+    <string name="transactions_approx_usd_format">约 $%1$s USD（估算）</string>
     <string name="transactions_budget_over_pill">超出限额 +%1$s</string>
     <string name="transactions_clear_history">清除记录</string>
     <string name="transactions_clear_history_confirm">清除</string>
@@ -425,6 +429,10 @@
     <string name="transactions_daily_budget_over">已达每日上限（超出 L$ %1$d）</string>
     <string name="transactions_daily_budget_progress">今日 L$ %1$d / L$ %2$d</string>
     <string name="transactions_daily_budget_title">每日 L$ 预算</string>
+    <string name="transactions_direction_failed_cd">转账失败</string>
+    <string name="transactions_direction_incoming_cd">收入入账</string>
+    <string name="transactions_direction_outgoing_cd">支出付款</string>
+    <string name="transactions_direction_system_cd">系统通知</string>
     <string name="transactions_export_csv">导出 CSV</string>
     <string name="transactions_export_csv_failed">CSV 导出失败：%1$s</string>
     <string name="transactions_export_csv_open_error">无法打开 CSV 目标位置</string>
@@ -446,6 +454,7 @@
     <string name="transactions_guardrails_saved">已保存消费护栏设置。</string>
     <string name="transactions_guardrails_single_limit_label">单笔付款警告阈值（L$，0 = 关闭）</string>
     <string name="transactions_guardrails_title">L$ 消费护栏</string>
+    <string name="transactions_hero_approx_usd_format">约 $%1$s USD（估算，~%2$s L$/USD）</string>
     <string name="transactions_insights_title">分析与支出限制</string>
     <string name="transactions_net_flow">净流量</string>
     <string name="transactions_today_inflow">今日收入</string>

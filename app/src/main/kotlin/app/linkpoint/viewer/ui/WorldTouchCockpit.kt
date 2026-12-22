@@ -188,7 +188,7 @@ internal const val TRACKPAD_KEY_ORBIT_STEP_PX = 24f
 fun WorldTouchCockpit(
     presentationState: ExternalPresentationState,
     cameraRig: CameraRig,
-    bodyYawRadians: Float,
+    bodyYawRadiansProvider: () -> Float,
     onToggleShowWornHuds: (Boolean) -> Unit,
     onExitTheaterMode: () -> Unit,
     chatContent: @Composable () -> Unit,
@@ -267,7 +267,7 @@ fun WorldTouchCockpit(
                 when (activeTab) {
                     TouchCockpitTab.TRACKPAD -> CameraTrackpadPane(
                         cameraRig = cameraRig,
-                        bodyYawRadians = bodyYawRadians,
+                        bodyYawRadiansProvider = bodyYawRadiansProvider,
                         showWornHuds = presentationState.showWornHudsOnExternalDisplay,
                         worldKeyboardFocusActive = worldKeyboardFocusActive,
                         driveState = driveState,
@@ -331,7 +331,7 @@ fun WorldTouchCockpit(
     WorldTouchCockpit(
         presentationState = presentationState,
         cameraRig = cameraRig,
-        bodyYawRadians = host.session.bodyYawRadians,
+        bodyYawRadiansProvider = { host.session.bodyYawRadians },
         onToggleShowWornHuds = host::setExternalDisplayShowWornHuds,
         onExitTheaterMode = { host.setTheaterModeEnabled(false) },
         chatContent = { ChatScreen(host) },
@@ -361,7 +361,8 @@ private fun TouchCockpitSeatedStandBanner(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(look.panelSurface)
+            .background(look.viewportOverlaySurface)
+            .then(look.viewportOverlayBorder?.let { Modifier.border(it) } ?: Modifier)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -419,7 +420,7 @@ private fun TouchCockpitHeader(
         stargateTacticalColors(
             colorScheme = cs,
             accentColor = cs.primary,
-            surfaceBackground = look.panelSurface,
+            surfaceBackground = look.viewportOverlaySurface,
         )
     } else {
         null
@@ -435,7 +436,8 @@ private fun TouchCockpitHeader(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(look.panelSurface)
+            .background(look.viewportOverlaySurface)
+            .then(look.viewportOverlayBorder?.let { Modifier.border(it) } ?: Modifier)
             .then(
                 if (stargateColors != null) {
                     Modifier.stargateTacticalFrame(
@@ -453,7 +455,7 @@ private fun TouchCockpitHeader(
             StargateChevronTelemetryAccent(
                 activeIndex = activeTab.ordinal % 7,
                 accentColor = cs.primary,
-                surfaceBackground = look.panelSurface,
+                surfaceBackground = look.viewportOverlaySurface,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(5.dp)
@@ -619,7 +621,7 @@ private fun TouchCockpitTabStrip(
 @Composable
 private fun CameraTrackpadPane(
     cameraRig: CameraRig,
-    bodyYawRadians: Float,
+    bodyYawRadiansProvider: () -> Float,
     showWornHuds: Boolean,
     worldKeyboardFocusActive: Boolean,
     driveState: TouchCockpitDriveState,
@@ -645,7 +647,7 @@ private fun CameraTrackpadPane(
     val orbitDown = { cameraRig.handleTouchDrag(deltaXPx = 0f, deltaYPx = TRACKPAD_KEY_ORBIT_STEP_PX) }
     val zoomIn = { cameraRig.zoom(-TRACKPAD_ZOOM_STEP_METERS) }
     val zoomOut = { cameraRig.zoom(TRACKPAD_ZOOM_STEP_METERS) }
-    val resetCamera = { cameraRig.resetToDefault(bodyYawRadians) }
+    val resetCamera = { cameraRig.resetToDefault(bodyYawRadiansProvider()) }
 
     DisposableEffect(driveCallbacks) {
         onDispose {
@@ -899,7 +901,7 @@ private fun CameraTrackpadPane(
                 Text(zoomOutLabel, maxLines = 1)
             }
             ThemedButton(
-                onClick = { cameraRig.snapToPreset(CameraSnapPreset.BEHIND, bodyYawRadians) },
+                onClick = { cameraRig.snapToPreset(CameraSnapPreset.BEHIND, bodyYawRadiansProvider()) },
                 variant = ThemedButtonVariant.OUTLINED,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -909,7 +911,7 @@ private fun CameraTrackpadPane(
                 Text(stringResource(R.string.world_touch_cockpit_preset_behind), maxLines = 1)
             }
             ThemedButton(
-                onClick = { cameraRig.snapToPreset(CameraSnapPreset.FRONT, bodyYawRadians) },
+                onClick = { cameraRig.snapToPreset(CameraSnapPreset.FRONT, bodyYawRadiansProvider()) },
                 variant = ThemedButtonVariant.OUTLINED,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -919,7 +921,7 @@ private fun CameraTrackpadPane(
                 Text(stringResource(R.string.world_touch_cockpit_preset_front), maxLines = 1)
             }
             ThemedButton(
-                onClick = { cameraRig.snapToPreset(CameraSnapPreset.OVERHEAD, bodyYawRadians) },
+                onClick = { cameraRig.snapToPreset(CameraSnapPreset.OVERHEAD, bodyYawRadiansProvider()) },
                 variant = ThemedButtonVariant.OUTLINED,
                 shape = look.chipShape,
                 modifier = Modifier
