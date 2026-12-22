@@ -71,6 +71,12 @@ class UiAudioPolicyCoordinator internal constructor(
         userInitiated: Boolean = false,
     ): Boolean = canPlayBase(volume, respectSoundEffectsSetting = !userInitiated)
 
+    /**
+     * Evaluates Android OS audio policy for active foreground UI chimes without gating on the
+     * system touch-sound preference (`Settings.System.SOUND_EFFECTS_ENABLED`).
+     */
+    fun allowsActiveUiChime(): Boolean = policyGate.allowsUiChime(respectSoundEffectsSetting = false)
+
     private fun canPlayBase(
         volume: Float,
         respectSoundEffectsSetting: Boolean,
