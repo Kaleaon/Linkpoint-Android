@@ -68,7 +68,6 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Animation
@@ -109,7 +108,6 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.ScreenRotation
@@ -164,11 +162,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
@@ -195,11 +191,9 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -273,12 +267,10 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.resolveActiveDisplayRotation
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
@@ -303,7 +295,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
-import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -311,7 +302,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
@@ -5906,148 +5896,6 @@ private val customSnapshotSizeSaver = listSaver<CustomSnapshotSize, Any>(
 )
 
 @Composable
-internal fun PhototoolsCompositionOverlay(
-    visible: Boolean,
-    guideMode: CompositionGuideMode,
-    showAspectFrameMask: Boolean,
-    resolution: SnapshotResolution,
-    customSnapshotSize: CustomSnapshotSize,
-    deviceTier: app.linkpoint.core.DeviceTier,
-    modifier: Modifier = Modifier,
-) {
-    if (!visible || (guideMode == CompositionGuideMode.OFF && !showAspectFrameMask)) return
-    val cs = MaterialTheme.colorScheme
-    val scrimColor = cs.surface.copy(alpha = 0.60f)
-    val haloColor = cs.scrim.copy(alpha = 0.58f)
-    val lineColor = cs.onSurface.copy(alpha = 0.78f)
-    val borderColor = cs.onSurface
-    Canvas(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("world_phototools_composition_overlay"),
-    ) {
-        val canvasW = size.width.roundToInt()
-        val canvasH = size.height.roundToInt()
-        if (canvasW <= 0 || canvasH <= 0) return@Canvas
-
-        val (targetW, targetH) = SnapshotCapture.computeTargetDimensions(
-            srcWidth = canvasW,
-            srcHeight = canvasH,
-            resolution = resolution,
-            deviceTier = deviceTier,
-            customSize = customSnapshotSize,
-        )
-        val crop = SnapshotCapture.computeCenterCropRect(
-            srcWidth = canvasW,
-            srcHeight = canvasH,
-            targetWidth = targetW,
-            targetHeight = targetH,
-        )
-        val frameLeft = crop.left.toFloat()
-        val frameTop = crop.top.toFloat()
-        val frameW = crop.width.toFloat()
-        val frameH = crop.height.toFloat()
-        val frameRight = frameLeft + frameW
-        val frameBottom = frameTop + frameH
-
-        if (showAspectFrameMask) {
-            if (frameTop > 0f) {
-                drawRect(
-                    color = scrimColor,
-                    topLeft = Offset.Zero,
-                    size = Size(size.width, frameTop),
-                )
-            }
-            if (frameBottom < size.height) {
-                drawRect(
-                    color = scrimColor,
-                    topLeft = Offset(0f, frameBottom),
-                    size = Size(size.width, size.height - frameBottom),
-                )
-            }
-            if (frameLeft > 0f) {
-                drawRect(
-                    color = scrimColor,
-                    topLeft = Offset(0f, frameTop),
-                    size = Size(frameLeft, frameH),
-                )
-            }
-            if (frameRight < size.width) {
-                drawRect(
-                    color = scrimColor,
-                    topLeft = Offset(frameRight, frameTop),
-                    size = Size(size.width - frameRight, frameH),
-                )
-            }
-            drawRect(
-                color = haloColor,
-                topLeft = Offset(frameLeft, frameTop),
-                size = Size(frameW, frameH),
-                style = Stroke(width = 3.dp.toPx()),
-            )
-            drawRect(
-                color = borderColor,
-                topLeft = Offset(frameLeft, frameTop),
-                size = Size(frameW, frameH),
-                style = Stroke(width = 1.5.dp.toPx()),
-            )
-        }
-
-        val haloWidth = 2.5.dp.toPx()
-        val lineWidth = 1.dp.toPx()
-
-        fun drawDualLine(start: Offset, end: Offset) {
-            drawLine(color = haloColor, start = start, end = end, strokeWidth = haloWidth)
-            drawLine(color = lineColor, start = start, end = end, strokeWidth = lineWidth)
-        }
-
-        when (guideMode) {
-            CompositionGuideMode.OFF -> Unit
-
-            CompositionGuideMode.RULE_OF_THIRDS -> {
-                val fractions = floatArrayOf(1f / 3f, 2f / 3f)
-                for (f in fractions) {
-                    val x = frameLeft + frameW * f
-                    drawDualLine(Offset(x, frameTop), Offset(x, frameBottom))
-                    val y = frameTop + frameH * f
-                    drawDualLine(Offset(frameLeft, y), Offset(frameRight, y))
-                }
-            }
-
-            CompositionGuideMode.GOLDEN_RATIO -> {
-                val fractions = floatArrayOf(0.381966f, 0.618034f)
-                for (f in fractions) {
-                    val x = frameLeft + frameW * f
-                    drawDualLine(Offset(x, frameTop), Offset(x, frameBottom))
-                    val y = frameTop + frameH * f
-                    drawDualLine(Offset(frameLeft, y), Offset(frameRight, y))
-                }
-            }
-
-            CompositionGuideMode.CENTER_CROSSHAIR -> {
-                val cx = frameLeft + frameW * 0.5f
-                val cy = frameTop + frameH * 0.5f
-                drawDualLine(Offset(cx, frameTop), Offset(cx, frameBottom))
-                drawDualLine(Offset(frameLeft, cy), Offset(frameRight, cy))
-                val radius = 10.dp.toPx()
-                drawCircle(
-                    color = haloColor,
-                    radius = radius,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = haloWidth),
-                )
-                drawCircle(
-                    color = lineColor,
-                    radius = radius,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = lineWidth),
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun BoxScope.WorldCenterReticle(
     capturing360: Boolean,
     isMouselook: Boolean,
@@ -6737,203 +6585,6 @@ private const val KEY_TAP_TURN_RAD = 0.08f
 private const val DPAD_HOLD_THRESHOLD_MS = 220L
 private const val HUD_SCALE_STEP = 0.15f
 private const val HUD_PAN_STEP = 0.12f
-private const val MAX_FOCUS_PILL_NAME_CHARS = 24
-
-@Composable
-internal fun DecoupledCameraResetPill(
-    camMode: CameraMode,
-    focusTarget: CameraFocusTarget?,
-    onReset: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (!camMode.isDecoupled) return
-    val rawName = focusTarget?.displayName?.trim()?.takeIf { it.isNotEmpty() }
-    val targetName = rawName?.let { name ->
-        if (name.length > MAX_FOCUS_PILL_NAME_CHARS) {
-            name.take(MAX_FOCUS_PILL_NAME_CHARS - 1).trimEnd() + "…"
-        } else {
-            name
-        }
-    }
-    val label = when {
-        camMode == CameraMode.FREE_PAN -> stringResource(R.string.world_cam_reset_pill_pan)
-        targetName != null -> stringResource(R.string.world_cam_reset_pill_following, LocaleFormatters.isolateBidi(targetName))
-        else -> stringResource(R.string.world_cam_reset_pill_orbit)
-    }
-    val stateDesc = when {
-        camMode == CameraMode.FREE_PAN -> stringResource(R.string.world_cam_state_pan)
-        targetName != null -> stringResource(R.string.world_cam_state_following, LocaleFormatters.isolateBidi(targetName))
-        else -> stringResource(R.string.world_cam_state_orbit)
-    }
-    val contentDesc = stringResource(R.string.world_cam_reset_pill_cd, label)
-    ThemedHudChip(
-        label = label,
-        icon = Icons.Filled.Refresh,
-        active = true,
-        accent = MaterialTheme.colorScheme.primary,
-        contentDescription = contentDesc,
-        stateDescription = stateDesc,
-        playInteractionSound = false,
-        onClick = onReset,
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("world_cam_reset_pill"),
-    )
-}
-
-@Composable
-internal fun WorldFrozenBanner(
-    onResume: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val resumeColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
-        shape = look.badgeShape,
-        containerColor = cs.hudOverlaySurface(),
-        contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = 0.7f),
-        modifier = modifier
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .testTag("world_frozen_banner"),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.AcUnit,
-                contentDescription = null,
-                tint = cs.secondary,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = stringResource(R.string.world_frozen_banner_label),
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurface,
-                maxLines = 1,
-            )
-            val resumeCd = stringResource(R.string.world_frozen_banner_resume_cd)
-            ThemedClickableSurface(
-                onClick = onResume,
-                shape = look.buttonShape,
-                color = resumeColors.container,
-                contentColor = resumeColors.content,
-                borderColor = cs.secondary.copy(alpha = 0.50f),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .semantics { contentDescription = resumeCd }
-                    .testTag("world_frozen_resume_button"),
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 14.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.world_frozen_banner_resume),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = resumeColors.content,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun WorldCaptureStatusBanner(
-    status: String,
-    captureInProgress: Boolean,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
-        shape = MaterialTheme.shapes.small,
-        containerColor = cs.secondaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-        contentColor = cs.onSecondaryContainer,
-        modifier = modifier
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .testTag("world_capture_status"),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = status,
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .padding(
-                        start = 10.dp,
-                        end = if (captureInProgress) 10.dp else 2.dp,
-                        top = 6.dp,
-                        bottom = 6.dp,
-                    ),
-            )
-            if (!captureInProgress) {
-                ThemedIconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_capture_status_dismiss_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.capture_status_dismiss_cd),
-                        tint = cs.onSecondaryContainer,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun WorldQuickTouchBanner(
-    message: String,
-    onOpenMenu: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
-        shape = MaterialTheme.shapes.small,
-        containerColor = cs.surface.copy(alpha = 0.92f),
-        contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = 0.75f),
-        modifier = modifier.testTag("world_quick_touch_banner"),
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .linkpointPoliteStatus(),
-            )
-            ThemedButton(
-                onClick = onOpenMenu,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("world_quick_touch_open_sheet"),
-                variant = ThemedButtonVariant.TEXT,
-            ) {
-                Text(stringResource(R.string.world_world_menu))
-            }
-        }
-    }
-}
-
 @Composable
 internal fun WorldVideoRecordingSideEffects(
     videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>,
