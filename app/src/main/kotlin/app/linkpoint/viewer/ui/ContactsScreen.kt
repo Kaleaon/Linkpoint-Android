@@ -342,27 +342,32 @@ internal fun ContactsScreen(host: ViewerHost) {
                                 },
                                 modifier = Modifier.audioClickable(role = Role.Button) { editing = c },
                             )
-                            Row(
-                                Modifier.padding(start = 16.dp, bottom = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ThemedFlowActionRow(
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                                horizontalSpacing = 8.dp,
+                                verticalSpacing = 6.dp,
                             ) {
                                 for (l in c.links.filter { it.url != null }) {
-                                    ThemedChip(onClick = {
-                                        // Only validated http(s) links are ever stored, so this cannot open anything else.
-                                        val intent = Intent(
-                                            Intent.ACTION_VIEW,
-                                            checkNotNull(l.url).toUri(),
-                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        try {
-                                            ctx.startActivity(intent)
-                                        } catch (_: ActivityNotFoundException) {
-                                            val msg = ctx.getString(R.string.contacts_open_link_failed)
-                                            scope.launch { val _ = snack.showSnackbar(msg) }
-                                        } catch (_: SecurityException) {
-                                            val msg = ctx.getString(R.string.contacts_open_link_failed)
-                                            scope.launch { val _ = snack.showSnackbar(msg) }
-                                        }
-                                    }, label = { Text(l.label) })
+                                    ThemedChip(
+                                        onClick = {
+                                            // Only validated http(s) links are ever stored, so this cannot open anything else.
+                                            val intent = Intent(
+                                                Intent.ACTION_VIEW,
+                                                checkNotNull(l.url).toUri(),
+                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            try {
+                                                ctx.startActivity(intent)
+                                            } catch (_: ActivityNotFoundException) {
+                                                val msg = ctx.getString(R.string.contacts_open_link_failed)
+                                                scope.launch { val _ = snack.showSnackbar(msg) }
+                                            } catch (_: SecurityException) {
+                                                val msg = ctx.getString(R.string.contacts_open_link_failed)
+                                                scope.launch { val _ = snack.showSnackbar(msg) }
+                                            }
+                                        },
+                                        label = { Text(l.label) },
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    )
                                 }
                             }
                         }

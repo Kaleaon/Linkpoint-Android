@@ -117,6 +117,7 @@ import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
+import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -133,6 +134,7 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
@@ -1388,20 +1390,6 @@ internal fun worldChatUnreadBadgeLabel(
     showFeed: Boolean,
 ): String? = if (showFeed) null else formatShellBadgeCount(localUnreadCount)
 
-/**
- * Pure visibility gate for the auto-fading nearby chat overlay strip.
- * Hides immediately when the mini-feed is open, a command error banner is visible, or no toasts remain.
- */
-internal fun shouldShowNearbyChatOverlay(
-    showFeed: Boolean,
-    commandError: String?,
-    activeToasts: List<NearbyChatToastItem>,
-): Boolean = !showFeed && commandError == null && activeToasts.isNotEmpty()
-
-internal fun resolveNearbyChatOverlayEnterTransition(reducedMotion: Boolean): EnterTransition = if (reducedMotion) EnterTransition.None else fadeIn() + expandVertically(expandFrom = Alignment.Bottom)
-
-internal fun resolveNearbyChatOverlayExitTransition(reducedMotion: Boolean): ExitTransition = if (reducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom)
-
 @Composable
 private fun rememberWorldChatDictationController(host: ViewerHost): ChatVoiceDictationController {
     val context = LocalContext.current
@@ -1429,45 +1417,6 @@ private fun rememberWorldChatDictationController(host: ViewerHost): ChatVoiceDic
         }
     }
     return controller
-}
-
-internal data class WorldChatBarSurfaceConfig(
-    val shape: Shape,
-    val containerColor: Color,
-    val border: BorderStroke?,
-)
-
-internal fun resolveWorldChatBarSurfaceConfig(
-    navChrome: NavChrome,
-    look: ResolvedLook,
-    inputFocused: Boolean,
-    glassEnabled: Boolean,
-): WorldChatBarSurfaceConfig {
-    val defaultBorder = if (
-        navChrome == NavChrome.WINAMP_CLASSIC || navChrome == NavChrome.WIN95_CLASSIC
-    ) {
-        look.borderStroke(Color.Transparent, width = 0.5.dp)
-    } else {
-        look.borderStroke(
-            color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
-        )
-    }
-    val shape = if (navChrome == NavChrome.FRUTIGER_AERO) look.panelShape else look.inputShape
-    val containerColor = if (navChrome == NavChrome.LIQUID_GLASS) {
-        Color.Transparent
-    } else {
-        look.panelSurface.copy(alpha = 0.90f)
-    }
-    val border = when {
-        navChrome == NavChrome.LIQUID_GLASS -> null
-        navChrome == NavChrome.FRUTIGER_AERO && glassEnabled && !inputFocused -> null
-        else -> defaultBorder
-    }
-    return WorldChatBarSurfaceConfig(
-        shape = shape,
-        containerColor = containerColor,
-        border = border,
-    )
 }
 
 /**
@@ -1976,6 +1925,11 @@ fun WorldChatBar(
                     .fillMaxWidth()
                     .bevel3DFrame(raised = true, thickness = 1.5.dp)
 
+            NavChrome.PIP_BOY ->
+                Modifier
+                    .fillMaxWidth()
+                    .pipBoyCornerBrackets(color = cs.primary)
+
             else -> Modifier.fillMaxWidth()
         }
 
@@ -2191,6 +2145,10 @@ fun WorldChatBar(
                             )
                         }
                     }
+                    if (pack.navChrome == NavChrome.PIP_BOY) {
+                        PipBoyTerminalPromptPrefix(testTagValue = "world_chat_pipboy_prompt")
+                    }
+                    val inputFontFamily = if (pack.navChrome == NavChrome.PIP_BOY) look.monoFontFamily else null
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -2200,7 +2158,7 @@ fun WorldChatBar(
                         if (text.isEmpty()) {
                             Text(
                                 text = stringResource(range.placeholderRes),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = inputFontFamily),
                                 color = lp.mutedOnSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -2215,7 +2173,10 @@ fun WorldChatBar(
                                 composerAssist.onFieldValueChange(it)
                             },
                             singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = cs.onSurface,
+                                fontFamily = inputFontFamily,
+                            ),
                             cursorBrush = SolidColor(cs.primary),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(
@@ -2590,6 +2551,9 @@ private fun NearbyChatOverlayStrip(
                 NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
                     Modifier.bevel3DFrame(raised = true, thickness = 1.dp)
 
+                NavChrome.PIP_BOY ->
+                    Modifier.pipBoyCornerBrackets(color = cs.primary, armLength = 6.dp, strokeWidth = 1.5.dp)
+
                 else -> Modifier
             }
 
@@ -2796,54 +2760,4 @@ private fun WorldChatMiniFeed(
             }
         }
     }
-}
-
-@Composable
-private fun WorldChatBarBanners(
-    commandError: String?,
-    autoReplace: ChatAutoReplaceController,
-    composerAssist: ChatComposerAssistController,
-    replyTranslateEnabled: Boolean,
-    effectiveReplyLanguage: String,
-    outgoingPreview: OutgoingTranslationPreviewState,
-    onPickLanguage: () -> Unit,
-    onCloseReplyTranslate: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    commandError?.let { err ->
-        ThemedSurface(
-            role = ThemedSurfaceRole.BADGE,
-            shape = MaterialTheme.shapes.small,
-            containerColor = cs.errorContainer,
-            contentColor = cs.onErrorContainer,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("world_chat_error")
-                .linkpointAssertiveAlert(),
-        ) {
-            Text(
-                text = err,
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-        }
-    }
-
-    ChatAutoReplaceUndoBanner(
-        edit = autoReplace.pendingUndo,
-        onUndo = autoReplace.onUndo,
-    )
-
-    if (replyTranslateEnabled) {
-        OutgoingTranslationPreviewStrip(
-            replyLanguageCode = effectiveReplyLanguage,
-            previewState = outgoingPreview,
-            onPickLanguage = onPickLanguage,
-            onClose = onCloseReplyTranslate,
-        )
-    }
-
-    ChatComposerAssistStrip(
-        controller = composerAssist,
-    )
 }
