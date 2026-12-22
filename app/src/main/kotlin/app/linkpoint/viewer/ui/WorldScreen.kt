@@ -1,12 +1,8 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import android.util.Log
-import android.view.MotionEvent
-import android.view.View
-import android.view.ViewGroup
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,11 +13,9 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -50,24 +44,17 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draganddrop.DragAndDropEvent
-import androidx.compose.ui.draganddrop.DragAndDropTarget
-import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -78,11 +65,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -96,13 +80,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.net.AgentControl
@@ -113,34 +93,28 @@ import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.ClickAction
-import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.StudioBackdropMode
-import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
-import app.linkpoint.viewer.resolveActiveDisplayRotation
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
-import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
@@ -154,9 +128,6 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
-import app.linkpoint.viewer.ui.components.rememberHapticPerformer
-import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
-import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import app.linkpoint.viewer.ui.lens.VisualLensHost
@@ -165,10 +136,7 @@ import app.linkpoint.viewer.ui.poser.rememberWorldLiveFacePuppeteerBinding
 import app.linkpoint.viewer.world.CameraPassthroughPolicy
 import app.linkpoint.viewer.world.CameraPassthroughState
 import app.linkpoint.viewer.world.CameraPassthroughUnavailableReason
-import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.FilamentBackendApi
-import app.linkpoint.viewer.world.FilamentGraphicsApi
-import app.linkpoint.viewer.world.GyroCameraController
 import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeGraphicsLoader
@@ -180,24 +148,16 @@ import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.SnapshotCapture
-import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotMetadata
-import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.StagedMaterialPreloader
-import app.linkpoint.viewer.world.VideoAudioMode
-import app.linkpoint.viewer.world.VideoResolution
 import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
-import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.captureCubemapFaces
-import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
-import app.linkpoint.viewer.xr.OpenXrSessionManager
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -702,189 +662,10 @@ internal fun WorldScreenHudTestHost(
     }
 }
 
-@Composable
-private fun WorldScreenActiveContent(
-    host: ViewerHost,
-    selection: Pair<WorldRenderEngine, RenderBackendStatus>,
-    engineHolder: Array<WorldRenderEngine?>,
-    composedRendererHolder: Array<WorldRenderEngine?>,
-    ctx: Context,
-    focusManager: FocusManager,
-    hostWindowView: View,
-    scope: CoroutineScope,
-    isActiveFlow: MutableStateFlow<Boolean>,
-    audioSettings: AudioSettings,
-    renderEngineBackend: RenderEngineBackend,
-    filamentGraphicsApi: FilamentGraphicsApi,
-    renderBackendStatus: RenderBackendStatus,
-    isActive: Boolean,
-    zenMode: Boolean,
-    onToggleZen: () -> Unit,
-    onFocusChat: () -> Unit,
-    onOpenGraphicsSettings: () -> Unit,
-    onOpenHudLayoutSettings: () -> Unit,
-    onOpenMoreDestination: (String) -> Unit,
-    onOpenWorldMap: () -> Unit,
-    isSplitCockpitDocked: Boolean,
-    onOpenDockedPane: ((SplitCockpitPane) -> Unit)?,
-    onFirstViewportFrameReady: () -> Unit,
-    desktopCameraHudVisible: Boolean,
-    onToggleDesktopCameraHud: (() -> Unit)?,
-    onDismissDesktopCameraHud: (() -> Unit)?,
-) {
-    val renderer = selection.first
-    val initialDeviceTier by host.deviceTierState.collectAsStateWithLifecycle()
-    val owner = LocalLifecycleOwner.current
-    val windowInfo = LocalWindowInfo.current
-    val density = LocalDensity.current
-    val inputModeManager = LocalInputModeManager.current
-    val worldSnackbarHost = LocalSnackbarHostState.current
-    val performHaptic = rememberHapticPerformer()
-    val performUiAudio = rememberUiAudioPerformer()
-    val worldBackPreviewState = rememberPredictiveBackPreviewState()
-    val worldReducedMotion = rememberReducedMotionEnabled()
-    val dragAndStylusState = remember { WorldDragAndStylusState() }
-    val decoupledYawState = remember(host.session) { DecoupledYawAccumulator(host.session.bodyYawRadians) }
-    val xrManager = remember(ctx, hostWindowView) {
-        OpenXrSessionManager(
-            context = ctx,
-            displayRotationProvider = { resolveActiveDisplayRotation(ctx, hostWindowView) },
-        )
-    }
-    val gyroViewfinder = remember(ctx, hostWindowView) {
-        HandheldGyroViewfinderController(
-            context = ctx,
-            displayRotationProvider = { resolveActiveDisplayRotation(ctx, hostWindowView) },
-        )
-    }
-    val gyroController = remember(ctx, hostWindowView) {
-        GyroCameraController(
-            context = ctx,
-            displayRotationProvider = { resolveActiveDisplayRotation(ctx, hostWindowView) },
-        )
-    }
-    val selectedSnapshotFormatState = rememberSaveable { mutableStateOf(SnapshotFormat.JPEG) }
-    val selectedSnapshotResolutionState = rememberSaveable { mutableStateOf(SnapshotResolution.NATIVE) }
-    val compositionGuideModeState = rememberSaveable { mutableStateOf(CompositionGuideMode.OFF) }
-    val showAspectFrameMaskState = rememberSaveable { mutableStateOf(false) }
-    val customSnapshotSizeState = rememberSaveable(stateSaver = customSnapshotSizeSaver) {
-        mutableStateOf(CustomSnapshotSize())
-    }
-    val phototoolsCaptureModeState = rememberSaveable { mutableStateOf(PhototoolsCaptureMode.PHOTO) }
-    val selectedVideoResolutionState = rememberSaveable {
-        mutableStateOf(VideoResolution.defaultForTier(initialDeviceTier))
-    }
-    val selectedVideoAudioModeState = rememberSaveable { mutableStateOf(VideoAudioMode.WORLD_AUDIO) }
-    val selectedReplayWindowSecondsState = rememberSaveable {
-        mutableIntStateOf(VideoRecordingPolicy.DEFAULT_REPLAY_WINDOW_SECONDS)
-    }
-    val dockedDetentState = rememberSaveable { mutableStateOf(DockedViewportDetent.EXPANDED) }
-    val lastNonPeekDetentState = rememberSaveable { mutableStateOf(DockedViewportDetent.EXPANDED) }
-
-    val state = remember(renderer, host) {
-        WorldScreenState(
-            host = host,
-            renderer = renderer,
-            selection = selection,
-            engineHolder = engineHolder,
-            composedRendererHolder = composedRendererHolder,
-            ctx = ctx,
-            focusManager = focusManager,
-            hostWindowView = hostWindowView,
-            scope = scope,
-            isActiveFlow = isActiveFlow,
-            xrManager = xrManager,
-            gyroViewfinder = gyroViewfinder,
-            gyroController = gyroController,
-            decoupledYawState = decoupledYawState,
-            dragAndStylusState = dragAndStylusState,
-            worldBackPreviewState = worldBackPreviewState,
-            selectedSnapshotFormatState = selectedSnapshotFormatState,
-            selectedSnapshotResolutionState = selectedSnapshotResolutionState,
-            compositionGuideModeState = compositionGuideModeState,
-            showAspectFrameMaskState = showAspectFrameMaskState,
-            customSnapshotSizeState = customSnapshotSizeState,
-            phototoolsCaptureModeState = phototoolsCaptureModeState,
-            selectedVideoResolutionState = selectedVideoResolutionState,
-            selectedVideoAudioModeState = selectedVideoAudioModeState,
-            selectedReplayWindowSecondsState = selectedReplayWindowSecondsState,
-            dockedDetentState = dockedDetentState,
-            lastNonPeekDetentState = lastNonPeekDetentState,
-            initialIsActive = isActive,
-            initialLifecycleResumed = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
-        )
-    }
-
-    state.isActive = isActive
-    state.zenMode = zenMode
-    state.onToggleZen = onToggleZen
-    state.onFocusChat = onFocusChat
-    state.onOpenGraphicsSettings = onOpenGraphicsSettings
-    state.onOpenHudLayoutSettings = onOpenHudLayoutSettings
-    state.onOpenMoreDestination = onOpenMoreDestination
-    state.onOpenWorldMap = onOpenWorldMap
-    state.isSplitCockpitDocked = isSplitCockpitDocked
-    state.onOpenDockedPane = onOpenDockedPane
-    state.onFirstViewportFrameReady = onFirstViewportFrameReady
-    state.desktopCameraHudVisible = desktopCameraHudVisible
-    state.onToggleDesktopCameraHud = onToggleDesktopCameraHud ?: {
-        state.desktopCameraHudVisible = !state.desktopCameraHudVisible
-    }
-    state.onDismissDesktopCameraHud = onDismissDesktopCameraHud ?: {
-        state.desktopCameraHudVisible = false
-    }
-    state.audioSettings = audioSettings
-    state.renderEngineBackend = renderEngineBackend
-    state.filamentGraphicsApi = filamentGraphicsApi
-    state.renderBackendStatus = renderBackendStatus
-    state.density = density
-    state.inputModeManager = inputModeManager
-    state.owner = owner
-    state.windowInfo = windowInfo
-    state.worldSnackbarHost = worldSnackbarHost
-    state.performHaptic = performHaptic
-    state.performUiAudio = performUiAudio
-    state.worldReducedMotion = worldReducedMotion
-    val imeBottomPx = WindowInsets.ime.getBottom(density)
-    state.imeVisible = imeBottomPx > 0
-    state.imeBottomInsetDp = with(density) { imeBottomPx.toDp() }
-
-    var hudSharedMediaHost by remember { mutableStateOf<ViewGroup?>(null) }
-
-    with(state) {
-        SyncRendererSettingsAndFlows()
-        SyncSessionAndControlFlows()
-        WorldToolAndSessionEffects()
-        WorldRendererPickEffects()
-        WorldEngineLifecycleEffects()
-        HudSharedMediaProducerEffect(hostContainer = hudSharedMediaHost)
-        WorldInputHandlerEffects()
-        WorldViewportAndOverlayHost(
-            onHudSharedMediaHostChanged = { hudSharedMediaHost = it },
-            onHudSharedMediaHostReleased = { released ->
-                if (hudSharedMediaHost === released) {
-                    hudSharedMediaHost = null
-                }
-            },
-        )
-    }
-}
-
 internal fun resolveWorldToolsGridColumns(
     availableWidthDp: Dp,
     fontScale: Float,
 ): Int = if (availableWidthDp < 360.dp || fontScale >= 1.15f) 2 else 3
-
-private val customSnapshotSizeSaver = listSaver<CustomSnapshotSize, Any>(
-    save = { listOf(it.width, it.height, it.lockAspectRatio) },
-    restore = { saved ->
-        CustomSnapshotSize(
-            width = (saved.getOrNull(0) as? Int) ?: SnapshotCapture.DEFAULT_CUSTOM_WIDTH_PX,
-            height = (saved.getOrNull(1) as? Int) ?: SnapshotCapture.DEFAULT_CUSTOM_HEIGHT_PX,
-            lockAspectRatio = (saved.getOrNull(2) as? Boolean) ?: true,
-        )
-    },
-)
 
 internal data class RemappedHardwareAxes(
     val strafeAxis: Float,
@@ -1570,352 +1351,6 @@ internal const val STEP_NUDGE_MS = 350L
 internal const val STEP_TURN_RAD = 0.28f
 internal const val KEY_TAP_PULSE_MS = 160L
 internal const val KEY_TAP_TURN_RAD = 0.08f
-
-internal data class SharedMediaTarget(
-    val hit: PickHit,
-    val faceIndex: Int,
-    val isHud: Boolean = false,
-)
-
-internal class WorldDragAndStylusState {
-    var stylusHoverState by mutableStateOf<StylusHoverState?>(null)
-    var activeWorldDropPreview by mutableStateOf<WorldDropAction?>(null)
-    var viewportOriginInRoot: Offset = Offset.Zero
-    private var stylusHoverPickJob: Job? = null
-    private var worldDropPickJob: Job? = null
-
-    fun clearStylusHover() {
-        stylusHoverPickJob?.cancel()
-        stylusHoverPickJob = null
-        stylusHoverState = null
-    }
-
-    fun clearAllJobs() {
-        stylusHoverPickJob?.cancel()
-        stylusHoverPickJob = null
-        worldDropPickJob?.cancel()
-        worldDropPickJob = null
-    }
-
-    fun onStylusHover(
-        action: Int,
-        x: Float,
-        y: Float,
-        enabled: Boolean,
-        renderer: WorldRenderEngine,
-        host: ViewerHost,
-        scope: CoroutineScope,
-    ) {
-        if (action == MotionEvent.ACTION_HOVER_EXIT || !enabled) {
-            val _ = renderer.onGizmoStylusHover(MotionEvent.ACTION_HOVER_EXIT, x, y)
-            clearStylusHover()
-            return
-        }
-        val gizmoHit = renderer.onGizmoStylusHover(action, x, y)
-        if (gizmoHit != null) {
-            stylusHoverPickJob?.cancel()
-            stylusHoverPickJob = null
-            val handleLabel = when (gizmoHit) {
-                is GizmoHandleId.Axis -> gizmoHit.axis.name
-                is GizmoHandleId.JointPin -> gizmoHit.displayName
-            }
-            stylusHoverState = StylusHoverState(
-                xPx = x,
-                yPx = y,
-                targetLabel = handleLabel,
-                isHudTarget = true,
-            )
-            return
-        }
-        val prev = stylusHoverState
-        stylusHoverState = StylusHoverState(
-            xPx = x,
-            yPx = y,
-            targetLabel = prev?.targetLabel,
-            isHudTarget = prev?.isHudTarget == true,
-        )
-        stylusHoverPickJob?.cancel()
-        stylusHoverPickJob = scope.launch {
-            val resolved = withContext(Dispatchers.Default) {
-                val hudLabel = renderer.pickHudLabelAtScreen(x, y)
-                if (hudLabel != null) {
-                    hudLabel to true
-                } else {
-                    val hit = renderer.pickAtScreen(x, y)
-                    if (hit != null) {
-                        if (!hit.isAvatar) {
-                            val targetId = hit.fullId ?: hit.obj.fullId
-                            if (host.session.objectPropertiesFor(hit.obj.localId, targetId) == null) {
-                                host.session.requestObjectProperties(hit.obj.localId, targetId)
-                            }
-                        }
-                        resolveWorldPickTargetName(host, hit) to false
-                    } else {
-                        null
-                    }
-                }
-            }
-            if (stylusHoverState != null) {
-                stylusHoverState = StylusHoverState(
-                    xPx = x,
-                    yPx = y,
-                    targetLabel = resolved?.first,
-                    isHudTarget = resolved?.second == true,
-                )
-            }
-        }
-    }
-
-    fun createDropTarget(
-        context: Context,
-        renderer: WorldRenderEngine,
-        host: ViewerHost,
-        scope: CoroutineScope,
-        onFeedback: (message: String, isError: Boolean) -> Unit,
-    ): DragAndDropTarget = object : DragAndDropTarget {
-        private fun updatePreview(event: DragAndDropEvent) {
-            val payload = InventoryDragPayload.fromDragEvent(event) ?: return
-            val androidEvent = event.toAndroidDragEvent()
-            val (localX, localY) = CockpitDropRouter.toViewportLocalCoordinates(
-                rootX = androidEvent.x,
-                rootY = androidEvent.y,
-                viewportOriginX = viewportOriginInRoot.x,
-                viewportOriginY = viewportOriginInRoot.y,
-            )
-            val inv = host.session.inventory.value
-            val item = inv.findItem(payload.itemId)
-            val effType = item?.let { inv.effectiveAssetType(it) } ?: payload.assetType
-            val needsRayPick = effType == InventoryActionLogic.ASSET_TEXTURE ||
-                effType == InventoryActionLogic.ASSET_OBJECT ||
-                effType == InventoryActionLogic.ASSET_MESH
-            if (!needsRayPick) {
-                worldDropPickJob?.cancel()
-                activeWorldDropPreview = evaluateWorldDrop(host, payload, hit = null)
-                return
-            }
-            worldDropPickJob?.cancel()
-            worldDropPickJob = scope.launch {
-                val hit = withContext(Dispatchers.Default) {
-                    renderer.pickAtScreen(localX, localY)
-                }
-                if (effType == InventoryActionLogic.ASSET_TEXTURE && hit != null && !hit.isAvatar) {
-                    val targetId = hit.fullId ?: hit.obj.fullId
-                    if (host.session.objectPropertiesFor(hit.obj.localId, targetId) == null) {
-                        host.session.requestObjectProperties(hit.obj.localId, targetId)
-                    }
-                }
-                activeWorldDropPreview = evaluateWorldDrop(host, payload, hit)
-            }
-        }
-
-        override fun onEntered(event: DragAndDropEvent) {
-            updatePreview(event)
-        }
-
-        override fun onMoved(event: DragAndDropEvent) {
-            updatePreview(event)
-        }
-
-        override fun onExited(event: DragAndDropEvent) {
-            worldDropPickJob?.cancel()
-            worldDropPickJob = null
-            activeWorldDropPreview = null
-        }
-
-        override fun onEnded(event: DragAndDropEvent) {
-            worldDropPickJob?.cancel()
-            worldDropPickJob = null
-            activeWorldDropPreview = null
-        }
-
-        override fun onDrop(event: DragAndDropEvent): Boolean {
-            worldDropPickJob?.cancel()
-            worldDropPickJob = null
-            activeWorldDropPreview = null
-            val payload = InventoryDragPayload.fromDragEvent(event) ?: return false
-            val androidEvent = event.toAndroidDragEvent()
-            val (dropX, dropY) = CockpitDropRouter.toViewportLocalCoordinates(
-                rootX = androidEvent.x,
-                rootY = androidEvent.y,
-                viewportOriginX = viewportOriginInRoot.x,
-                viewportOriginY = viewportOriginInRoot.y,
-            )
-            scope.launch {
-                val (hit, terrainPoint) = withContext(Dispatchers.Default) {
-                    val eye = renderer.currentEyePosition()
-                    val picked = renderer.pickAtScreen(dropX, dropY)
-                    val terrain = renderer.pickTerrainAtScreen(dropX, dropY)
-                    CockpitDropRouter.resolveOccludedWorldDropTarget(
-                        picked = picked,
-                        terrainPoint = terrain,
-                        eyePosition = eye,
-                    )
-                }
-                val inv = host.session.inventory.value
-                val droppedItem = inv.findItem(payload.itemId)
-                val isTextureDrop = droppedItem != null &&
-                    inv.effectiveAssetType(droppedItem) == InventoryActionLogic.ASSET_TEXTURE
-                val isConnected = host.session.state.value == ConnectionState.CONNECTED
-                var loadedInspectInfo: ObjectPropertiesInfo? = null
-                if (hit != null && !hit.isAvatar) {
-                    val nilUuid = UUID(0L, 0L)
-                    val resolvedTargetId = hit.fullId?.takeIf { it != nilUuid }
-                        ?: hit.obj.fullId?.takeIf { it != nilUuid }
-                        ?: host.session.scene.get(hit.obj.localId)?.fullId?.takeIf { it != nilUuid }
-                    val cachedProps = host.session.objectPropertiesFor(hit.obj.localId, resolvedTargetId)
-                    if (cachedProps != null) {
-                        loadedInspectInfo = cachedProps
-                    } else if (isTextureDrop && isConnected && resolvedTargetId != null) {
-                        val awaited = CockpitDropRouter.awaitObjectPropertiesForDrop(
-                            targetId = resolvedTargetId,
-                            objectProperties = host.session.objectProperties,
-                            requestProperties = {
-                                host.session.requestObjectProperties(
-                                    localId = hit.obj.localId,
-                                    fullId = resolvedTargetId,
-                                    force = true,
-                                )
-                            },
-                        )
-                        if (awaited == null) {
-                            if (host.session.state.value == ConnectionState.CONNECTED) {
-                                onFeedback(CockpitDropRouter.OBJECT_PROPERTIES_TIMEOUT_REASON, true)
-                                return@launch
-                            }
-                        } else {
-                            loadedInspectInfo = awaited
-                        }
-                    } else if (isConnected) {
-                        host.session.requestObjectProperties(hit.obj.localId, resolvedTargetId)
-                    }
-                }
-                when (
-                    val action = evaluateWorldDrop(
-                        host = host,
-                        payload = payload,
-                        hit = hit,
-                        terrainPoint = terrainPoint,
-                        hitInspectInfoOverride = loadedInspectInfo,
-                    )
-                ) {
-                    is WorldDropAction.RezObject -> {
-                        val result = host.session.rezInventoryItemResult(
-                            item = action.item,
-                            targetPosition = action.targetPosition,
-                            rayStart = renderer.currentEyePosition(),
-                            rayTargetId = action.rayTargetId,
-                            rayEndIsIntersection = action.targetPosition != null,
-                        )
-                        val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
-                            ok.detail?.takeIf { it.isNotBlank() } ?: context.getString(R.string.world_drop_rezzed_in_world, action.item.name)
-                        }
-                        onFeedback(msg, !result.isSuccess)
-                    }
-
-                    is WorldDropAction.WearItem -> {
-                        val result = host.session.wearItemResult(action.item, replace = false)
-                        val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
-                            ok.detail?.takeIf { it.isNotBlank() } ?: context.getString(R.string.world_drop_wearing_item, action.item.name)
-                        }
-                        onFeedback(msg, !result.isSuccess)
-                    }
-
-                    is WorldDropAction.ApplyTexture -> {
-                        val liveObj = host.session.scene.get(action.targetLocalId)
-                        if (liveObj == null) {
-                            onFeedback(context.getString(R.string.world_drop_target_out_of_range), true)
-                        } else {
-                            val te = liveObj.textures ?: TextureEntry(
-                                FaceAppearance(
-                                    textureId = FaceAppearance.BLANK_ID,
-                                    color = floatArrayOf(1f, 1f, 1f, 1f),
-                                    repeatU = 1f,
-                                    repeatV = 1f,
-                                    glow = 0f,
-                                ),
-                                emptyMap(),
-                            )
-                            val baseFace = if (action.faceIndex >= 0) {
-                                te.face(action.faceIndex)
-                            } else {
-                                te.default
-                            }
-                            val updatedFace = baseFace.copy(textureId = action.textureAssetId)
-                            val updatedTe = if (action.faceIndex >= 0) {
-                                te.withFace(action.faceIndex, updatedFace)
-                            } else {
-                                te.copyWithDefault(updatedFace, clearExplicit = true)
-                            }
-                            host.session.updateObjectTextureEntry(liveObj.localId, updatedTe)
-                            onFeedback(action.label.asString(context), false)
-                        }
-                    }
-
-                    is WorldDropAction.Rejected -> {
-                        onFeedback(action.reason.asString(context), true)
-                    }
-                }
-            }
-            return true
-        }
-    }
-}
-
-private fun resolveWorldPickTargetName(
-    host: ViewerHost,
-    hit: PickHit,
-    unnamedObjectLabel: String = "Unnamed object",
-    nearbyResidentLabel: String = "Nearby resident",
-): String {
-    val targetId = hit.fullId ?: hit.obj.fullId
-    if (hit.isAvatar) {
-        return targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-            ?: hit.obj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
-            ?: nearbyResidentLabel
-    }
-    val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
-    return props?.name?.takeIf { it.isNotBlank() }
-        ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-        ?: hit.obj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
-        ?: unnamedObjectLabel
-}
-
-private fun evaluateWorldDrop(
-    host: ViewerHost,
-    payload: InventoryDragPayload,
-    hit: PickHit?,
-    terrainPoint: Vec3? = null,
-    hitInspectInfoOverride: ObjectPropertiesInfo? = null,
-): WorldDropAction {
-    val rlvaOn = host.rlvaEnabled.value
-    val rlvaEngine = host.session.rlva
-    val targetId = hit?.fullId ?: hit?.obj?.fullId
-    val inspectInfo = hitInspectInfoOverride ?: if (hit != null && !hit.isAvatar) {
-        host.session.objectPropertiesFor(hit.obj.localId, targetId)
-    } else {
-        null
-    }
-    val targetName = hit?.let {
-        hitInspectInfoOverride?.name?.takeIf { name -> name.isNotBlank() }
-            ?: resolveWorldPickTargetName(host, it)
-    }
-    return CockpitDropRouter.resolveWorldDropAction(
-        payload = payload,
-        inv = host.session.inventory.value,
-        isConnected = host.session.state.value == ConnectionState.CONNECTED,
-        hit = hit,
-        hitTargetName = targetName,
-        hitInspectInfo = inspectInfo,
-        selfId = host.session.selfId,
-        activeGroupId = host.session.activeGroupId.value,
-        rlvaEnabled = rlvaOn,
-        rlvaAllowsRez = rlvaEngine.canRez(),
-        rlvaAllowsEdit = !rlvaEngine.isRestricted("edit"),
-        rlvaAllowsAddOutfit = rlvaEngine.canAddOutfit(),
-        rlvaAllowsAddAttach = rlvaEngine.canAddAttach(),
-        terrainPoint = terrainPoint,
-    )
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 internal suspend fun captureViewportSnapshotBitmap(
