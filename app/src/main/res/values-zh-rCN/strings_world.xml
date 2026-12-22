@@ -1466,6 +1466,34 @@
     <string name="world_build_studio_script_status_unknown_cd">脚本状态未知</string>
     <string name="world_build_studio_script_stop">停止脚本</string>
     <string name="world_build_studio_script_stopped_status">已停止 %1$s</string>
+    <string name="world_build_studio_scripts_recompile_all">重新编译</string>
+    <string name="world_build_studio_scripts_recompile_cancel">取消</string>
+    <plurals name="world_build_studio_scripts_recompile_cancelled_summary">
+        <item quantity="other">已取消 · 已编译 %1$d/%2$d 个脚本</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_close_cd">关闭重新编译面板</string>
+    <string name="world_build_studio_scripts_recompile_done">完成</string>
+    <string name="world_build_studio_scripts_recompile_percent">%1$d%%</string>
+    <plurals name="world_build_studio_scripts_recompile_progress">
+        <item quantity="other">正在编译第 %1$d/%2$d 个脚本…</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_progress_cd">脚本重新编译进度</string>
+    <string name="world_build_studio_scripts_recompile_start">开始重新编译</string>
+    <string name="world_build_studio_scripts_recompile_status_compiled">已编译 (%1$s)</string>
+    <string name="world_build_studio_scripts_recompile_status_compiling">正在编译…</string>
+    <string name="world_build_studio_scripts_recompile_status_failed">失败</string>
+    <string name="world_build_studio_scripts_recompile_status_failed_fallback">编译失败</string>
+    <string name="world_build_studio_scripts_recompile_status_queued">排队中</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_language">已跳过 · 目标语言不匹配</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">已跳过 · 无修改权限</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_permissions">已跳过 · 权限不足</string>
+    <plurals name="world_build_studio_scripts_recompile_subtitle">
+        <item quantity="other">%1$s · %2$d 个脚本</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_summary">已编译 %1$d · 已跳过 %2$d · 失败 %3$d</string>
+    <string name="world_build_studio_scripts_recompile_target_label">目标运行时</string>
+    <string name="world_build_studio_scripts_recompile_target_lsl2">旧版 LSL (LSO)</string>
+    <string name="world_build_studio_scripts_recompile_title">重新编译脚本</string>
     <string name="world_build_studio_scripts_reset_all">全部重置</string>
     <plurals name="world_build_studio_scripts_reset_all_confirm_message">
         <item quantity="other">确定要重置 %2$s 中的 %1$d 个脚本吗？</item>
@@ -1708,8 +1736,19 @@
     <string name="world_eep_error_parcel_denied">地块 EEP 更新被拒绝。</string>
     <string name="world_eep_error_region_estate_manager">区域 EEP 更新需要地产管理员权限。</string>
     <string name="world_eep_error_save_settings">无法保存设置资产。</string>
+    <string name="world_eep_match_analyzing">正在分析…</string>
+    <string name="world_eep_match_camera_capture">采样光照</string>
+    <string name="world_eep_match_camera_dialog_title">从相机匹配天空</string>
+    <string name="world_eep_match_camera_hint">对准天空与地平线，点击“采样光照”即可匹配全部 17 项 EEP 天空参数。</string>
+    <string name="world_eep_match_camera_permission_denied">采样光照需要相机权限。</string>
+    <string name="world_eep_match_error_unreadable">无法解码图像以进行光照匹配。</string>
+    <string name="world_eep_match_finetune_eep_studio">在 EEP 工作室中微调</string>
+    <string name="world_eep_match_from_camera">从相机匹配</string>
+    <string name="world_eep_match_from_photo">从照片匹配</string>
+    <string name="world_eep_match_status_applied">已应用匹配的 EEP 天空光照。</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">大气、云层与 IBL</string>
     <string name="world_eep_section_day_cycle_scrubber">昼夜循环模式与进度条</string>
+    <string name="world_eep_section_match_lighting">从照片或相机匹配光照</string>
     <string name="world_eep_section_save_settings_asset">将环境设置资产保存至库存</string>
     <string name="world_eep_section_sun_moon_geometry">太阳与月亮几何</string>
     <string name="world_eep_section_sunlight_horizon">阳光与地平线颜色</string>

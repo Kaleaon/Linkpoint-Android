@@ -1033,6 +1033,7 @@ def compare_against_baseline(
     tier: str | None = None,
     suites: list[str] | set[str] | None = None,
     require_gpu_backed: bool = False,
+    fail_on_new: bool = False,
 ) -> dict[str, Any]:
     """Compare measured benchmark records against a baseline with two-tier median and p95 thresholds."""
     defaults = baseline.get("defaults", {}) if isinstance(baseline, dict) else {}
@@ -1174,8 +1175,19 @@ def compare_against_baseline(
         assert rec is not None
         if base is None:
             new_status = STATUS_NEW
+            if fail_on_new:
+                new_status = STATUS_FAIL
+                failures.append({
+                    "key": key,
+                    "kind": "unbaselined",
+                    "message": (
+                        f"Unbaselined benchmark metric {key} "
+                        f"(median={rec['median']:.4f} {rec['unit']}, p95={rec['p95']:.4f} {rec['unit']}) "
+                        f"is missing from the baseline file; add a calibrated baseline entry before merging."
+                    ),
+                })
             if rec["sampleCount"] < default_min_samples:
-                new_status = STATUS_WARN
+                new_status = _merge_status(new_status, STATUS_WARN)
                 warnings.append({
                     "key": key,
                     "kind": "insufficient_samples",
@@ -2046,6 +2058,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Fail if any frame-timing benchmark falls back to CPU-only timing instead of SurfaceFlinger FrameTimeline.",
     )
     ap.add_argument(
+        "--fail-on-new",
+        action="store_true",
+        help="Treat reported benchmark metrics absent from the baseline file as hard failures instead of non-failing STATUS_NEW.",
+    )
+    ap.add_argument(
         "--no-fail-on-regression",
         action="store_true",
         help="Do not exit non-zero on hard regressions (useful during baseline refresh runs).",
@@ -2115,6 +2132,7 @@ def main(argv: list[str] | None = None) -> int:
         tier=args.tier,
         suites=args.suites,
         require_gpu_backed=args.require_gpu_backed,
+        fail_on_new=args.fail_on_new,
     )
 
     normalized_step_outcome = (args.step_outcome or "").strip().lower()
