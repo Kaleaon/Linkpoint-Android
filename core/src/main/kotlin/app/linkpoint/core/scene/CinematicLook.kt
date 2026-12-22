@@ -198,10 +198,51 @@ object CinematicLook {
     const val MIN_BLOOM_ANAMORPHISM: Float = 0.25f
     const val MAX_BLOOM_ANAMORPHISM: Float = 4.0f
     const val DEFAULT_BLOOM_ANAMORPHISM: Float = 1.0f
+    const val EEP_TONEMAPPER_AMOUNT_THRESHOLD: Double = 0.5
 
-    fun resolve(settings: CinematicLookSettings): ResolvedCinematicGrade {
+    /**
+     * Returns `true` when the user has activated a non-neutral Phototools exposure control
+     * (manual exposure slider or non-neutral look filter preset) that must override EEP v2 defaults.
+     */
+    fun hasPhototoolsExposureOverride(settings: CinematicLookSettings): Boolean {
+        val safe = settings.sanitized()
+        return safe.lookFilter != PhotoLookFilter.NEUTRAL || abs(safe.exposureEv) > 0.02f
+    }
+
+    /**
+     * Map discrete SLVP EEP v2 `hdr_tonemapper` + `hdr_tonemapper_amount` to a Filament
+     * [ToneMapperCurve]. Preserves [ToneMapperCurve.NEUTRAL] for v1 skies (`skyVersion < 2`)
+     * or when `hdrTonemapperAmount` is below [EEP_TONEMAPPER_AMOUNT_THRESHOLD].
+     */
+    fun resolveEepToneMapper(
+        skyVersion: Int,
+        hdrTonemapper: Int,
+        hdrTonemapperAmount: Double,
+    ): ToneMapperCurve {
+        if (skyVersion < 2) return ToneMapperCurve.NEUTRAL
+        if (!hdrTonemapperAmount.isFinite() || hdrTonemapperAmount < EEP_TONEMAPPER_AMOUNT_THRESHOLD) {
+            return ToneMapperCurve.NEUTRAL
+        }
+        return when (hdrTonemapper) {
+            1 -> ToneMapperCurve.ACES
+            2 -> ToneMapperCurve.PBR_NEUTRAL
+            3 -> ToneMapperCurve.AGX
+            4 -> ToneMapperCurve.FILMIC
+            else -> ToneMapperCurve.NEUTRAL
+        }
+    }
+
+    fun resolve(
+        settings: CinematicLookSettings,
+        eepToneMapper: ToneMapperCurve = ToneMapperCurve.NEUTRAL,
+    ): ResolvedCinematicGrade {
         val safe = settings.sanitized()
         val flt = safe.lookFilter
+        val effectiveToneMapper = if (safe.toneMapper != ToneMapperCurve.NEUTRAL) {
+            safe.toneMapper
+        } else {
+            eepToneMapper
+        }
         val exposure = (safe.exposureEv + flt.exposureOffsetEv).coerceIn(-2.5f, 2.5f)
         val contrast = (safe.contrast * flt.contrastMult).coerceIn(0.4f, 2.0f)
         val saturation = (safe.saturation * flt.saturationMult).coerceIn(0f, 2.0f)
@@ -234,7 +275,7 @@ object CinematicLook {
 
         return ResolvedCinematicGrade(
             active = needsPost,
-            toneMapper = safe.toneMapper,
+            toneMapper = effectiveToneMapper,
             exposureEv = exposure,
             contrast = contrast,
             saturation = saturation,
