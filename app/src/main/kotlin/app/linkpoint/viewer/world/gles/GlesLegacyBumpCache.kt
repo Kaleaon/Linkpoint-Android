@@ -28,6 +28,11 @@ internal class GlesLegacyBumpCache(
 
     private val procedural = HashMap<Int, Entry>()
 
+    /** Total GPU texture bytes currently resident for procedural legacy bump normal maps. */
+    @Volatile
+    var estimatedGpuBytes: Long = 0L
+        private set
+
     /**
      * Invoked immediately before a cached procedural GL texture handle is deleted on [destroy] so
      * callers holding cached GL texture IDs can clear stale normal-map bindings before deletion.
@@ -49,6 +54,7 @@ internal class GlesLegacyBumpCache(
             val data = LegacySurfaceMaterial.generateProceduralBumpNormalMap(masked) ?: return null
             val uploaded = uploadNormalTexture(data) ?: return null
             procedural[masked] = uploaded
+            estimatedGpuBytes += data.width.toLong().coerceAtLeast(0L) * data.height.toLong().coerceAtLeast(0L) * 4L
             return uploaded
         }
         val usage = LegacySurfaceMaterial.luminanceBumpUsage(masked)
@@ -86,6 +92,7 @@ internal class GlesLegacyBumpCache(
             ids[idx++] = entry.glId
         }
         procedural.clear()
+        estimatedGpuBytes = 0L
         for (oldGlId in ids) {
             if (oldGlId != 0) {
                 onBeforeDestroyTexture?.invoke(oldGlId)
@@ -97,6 +104,7 @@ internal class GlesLegacyBumpCache(
     /** Clears procedural map without GL calls after an EGL context loss. */
     fun resetAfterContextLoss() {
         procedural.clear()
+        estimatedGpuBytes = 0L
     }
 
     companion object {

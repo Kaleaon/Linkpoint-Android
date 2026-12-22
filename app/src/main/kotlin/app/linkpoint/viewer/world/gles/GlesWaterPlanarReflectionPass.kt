@@ -33,6 +33,7 @@ internal class GlesWaterPlanarReflectionPass(
     private var fbo = 0
     private var colorTex = 0
     private var depthRb = 0
+    private var depthBytesPerPixel = 0
     private var targetWidth = 0
     private var targetHeight = 0
     private var allocatedHdrRequested = false
@@ -55,6 +56,17 @@ internal class GlesWaterPlanarReflectionPass(
 
     /** True when the allocated color texture is an HDR floating-point target. */
     val isHdrColorTargetActive: Boolean get() = activeColorTarget.isHdrFloat
+
+    /** Exact GPU bytes currently allocated for the planar reflection color and depth targets. */
+    val allocatedTargetBytes: Long
+        get() = computeAllocatedTargetBytes(
+            width = targetWidth,
+            height = targetHeight,
+            hasColorTexture = colorTex != 0,
+            colorBytesPerPixel = activeColorTarget.bytesPerPixel,
+            hasDepthRenderbuffer = depthRb != 0,
+            depthBytesPerPixel = depthBytesPerPixel,
+        )
 
     /** Clear per-frame readiness before deciding whether to execute this pass. */
     fun markSkippedThisFrame() {
@@ -139,6 +151,7 @@ internal class GlesWaterPlanarReflectionPass(
             GLES20.glDeleteRenderbuffers(1, intArrayOf(depthRb), 0)
             depthRb = 0
         }
+        depthBytesPerPixel = 0
         targetWidth = 0
         targetHeight = 0
         allocatedHdrRequested = false
@@ -154,6 +167,7 @@ internal class GlesWaterPlanarReflectionPass(
         fbo = 0
         colorTex = 0
         depthRb = 0
+        depthBytesPerPixel = 0
         targetWidth = 0
         targetHeight = 0
         allocatedHdrRequested = false
@@ -217,7 +231,7 @@ internal class GlesWaterPlanarReflectionPass(
             glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
             return false
         }
-        val depthOk =
+        val chosenDepthFormat =
             GlesOffscreenFormatPolicy.selectDepthRenderbufferFormat(isEs3 = true) { depthFormat ->
                 while (GLES20.glGetError() != GLES20.GL_NO_ERROR) {
                     // Drain prior GL error state before probing depth renderbuffer precision.
@@ -234,12 +248,13 @@ internal class GlesWaterPlanarReflectionPass(
                 )
                 GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE
             }
-        if (depthOk == null) {
+        if (chosenDepthFormat == null) {
             glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
             return false
         }
 
         activeColorTarget = chosenSpec
+        depthBytesPerPixel = GlesOffscreenFormatPolicy.depthBytesPerPixel(chosenDepthFormat)
         allocatedHdrRequested = wantHdrColorTarget
         targetWidth = width
         targetHeight = height
@@ -297,6 +312,26 @@ internal class GlesWaterPlanarReflectionPass(
 
         /** Upper cap on reflection FBO dimension (pixels) to bound memory bandwidth on 4K displays. */
         const val MAX_TARGET_DIM: Int = 1024
+
+        fun computeAllocatedTargetBytes(
+            width: Int,
+            height: Int,
+            hasColorTexture: Boolean,
+            colorBytesPerPixel: Int,
+            hasDepthRenderbuffer: Boolean,
+            depthBytesPerPixel: Int,
+        ): Long {
+            if (width <= 0 || height <= 0) return 0L
+            val pixels = width.toLong() * height.toLong()
+            var total = 0L
+            if (hasColorTexture && colorBytesPerPixel > 0) {
+                total += pixels * colorBytesPerPixel.toLong()
+            }
+            if (hasDepthRenderbuffer && depthBytesPerPixel > 0) {
+                total += pixels * depthBytesPerPixel.toLong()
+            }
+            return total
+        }
 
         /**
          * Pure-Kotlin gate deciding whether the half-resolution ES 3.0 planar water reflection
