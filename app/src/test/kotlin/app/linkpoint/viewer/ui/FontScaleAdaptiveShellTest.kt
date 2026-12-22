@@ -354,4 +354,139 @@ class FontScaleAdaptiveShellTest {
             assertTrue("$sig must enable softWrap = true on rail labels", body.contains("softWrap = true"))
         }
     }
+
+    @Test
+    fun computeFitRailMetrics_unconstrainedHeightPreservesBaseDimensions() {
+        val metrics = computeFitRailMetrics(
+            availableHeight = 900.dp,
+            itemCount = 12,
+            baseItemHeight = 52.dp,
+            baseHeaderHeight = 40.dp,
+            baseGap = 6.dp,
+        )
+        assertEquals(0, metrics.compressionPass)
+        assertFalse(metrics.requiresScroll)
+        assertEquals(52.dp, metrics.itemHeight)
+        assertEquals(40.dp, metrics.headerHeight)
+        assertEquals(6.dp, metrics.itemSpacing)
+        assertTrue(metrics.totalHeight <= 900.dp)
+    }
+
+    @Test
+    fun computeFitRailMetrics_pass1CompressesItemsProportionallyAtStandardTabletHeight() {
+        // 12 * 56dp + 40dp header + 12 * 6dp gaps = 784dp > 690dp.
+        // Pass 1 scales items proportionally down to >= 48dp to fit 690dp without shrinking gaps or header.
+        val metrics = computeFitRailMetrics(
+            availableHeight = 690.dp,
+            itemCount = 12,
+            baseItemHeight = 56.dp,
+            baseHeaderHeight = 40.dp,
+            baseGap = 6.dp,
+            primaryItemMinHeight = 48.dp,
+        )
+        assertEquals(1, metrics.compressionPass)
+        assertFalse(metrics.requiresScroll)
+        assertTrue("Expected itemHeight in [48dp, 56dp), got ${metrics.itemHeight}", metrics.itemHeight >= 48.dp && metrics.itemHeight < 56.dp)
+        assertEquals(6.dp, metrics.itemSpacing)
+        assertEquals(40.dp, metrics.headerHeight)
+        assertTrue(metrics.totalHeight <= 690.5.dp)
+    }
+
+    @Test
+    fun computeFitRailMetrics_pass2ReducesGapBeforeTouchingHeader() {
+        // 12 * 48dp = 576dp; header = 40dp; 12 * 6dp gaps = 72dp -> Pass 1 floor total = 688dp > 650dp.
+        // Pass 2 reduces gap toward 2dp (688 - 48 = 640dp <= 650dp) without touching header.
+        val metrics = computeFitRailMetrics(
+            availableHeight = 650.dp,
+            itemCount = 12,
+            baseItemHeight = 56.dp,
+            baseHeaderHeight = 40.dp,
+            baseGap = 6.dp,
+            primaryItemMinHeight = 48.dp,
+        )
+        assertEquals(2, metrics.compressionPass)
+        assertFalse(metrics.requiresScroll)
+        assertEquals(48.dp, metrics.itemHeight)
+        assertTrue("Expected gap in [2dp, 6dp), got ${metrics.itemSpacing}", metrics.itemSpacing >= 2.dp && metrics.itemSpacing < 6.dp)
+        assertEquals(40.dp, metrics.headerHeight)
+        assertTrue(metrics.totalHeight <= 650.5.dp)
+    }
+
+    @Test
+    fun computeFitRailMetrics_pass3ReducesHeaderDownTo28dp() {
+        // Pass 1+2 floor total: 12 * 48dp (576dp) + 12 * 2dp (24dp) + 48dp header = 648dp > 632dp.
+        // Pass 3 reduces header from 48dp down to 32dp (>= 28dp) to fit 632dp.
+        val metrics = computeFitRailMetrics(
+            availableHeight = 632.dp,
+            itemCount = 12,
+            baseItemHeight = 52.dp,
+            baseHeaderHeight = 48.dp,
+            baseGap = 6.dp,
+            primaryItemMinHeight = 48.dp,
+        )
+        assertEquals(3, metrics.compressionPass)
+        assertFalse(metrics.requiresScroll)
+        assertEquals(48.dp, metrics.itemHeight)
+        assertEquals(2.dp, metrics.itemSpacing)
+        assertTrue("Expected headerHeight in [28dp, 48dp), got ${metrics.headerHeight}", metrics.headerHeight >= 28.dp && metrics.headerHeight < 48.dp)
+        assertTrue(metrics.totalHeight <= 632.5.dp)
+    }
+
+    @Test
+    fun computeFitRailMetrics_pass4CompressesTightLandscapeAndExpandedLcarsSubViews() {
+        // Tight 560dp height with standard 48dp floor triggers Pass 4 and requiresScroll = true
+        val standardTight = computeFitRailMetrics(
+            availableHeight = 560.dp,
+            itemCount = 12,
+            baseItemHeight = 52.dp,
+            baseHeaderHeight = 36.dp,
+            baseGap = 6.dp,
+            primaryItemMinHeight = 48.dp,
+            secondaryItemMinHeight = 48.dp,
+        )
+        assertEquals(4, standardTight.compressionPass)
+        assertTrue("Standard 48dp floor must enable scroll at 560dp", standardTight.requiresScroll)
+        assertEquals(48.dp, standardTight.itemHeight)
+        assertEquals(2.dp, standardTight.itemSpacing)
+        assertEquals(28.dp, standardTight.headerHeight)
+
+        // Expanded LCARS sub-views (12 primary + 4 sub-views) at 690dp compresses smoothly to fit
+        val lcarsExpanded = computeFitRailMetrics(
+            availableHeight = 690.dp,
+            itemCount = 12,
+            subItemCount = 4,
+            baseItemHeight = 52.dp,
+            baseSubItemHeight = 48.dp,
+            baseGap = 4.dp,
+            primaryItemMinHeight = 40.dp,
+            primarySubItemMinHeight = 36.dp,
+            secondaryItemMinHeight = 30.dp,
+            secondarySubItemMinHeight = 30.dp,
+            extraFixedHeight = 22.dp,
+        )
+        assertFalse("Expanded LCARS sub-views should fit at 690dp", lcarsExpanded.requiresScroll)
+        assertTrue(lcarsExpanded.itemHeight >= 30.dp)
+        assertTrue(lcarsExpanded.subItemHeight >= 30.dp)
+        assertTrue(lcarsExpanded.totalHeight <= 690.5.dp)
+
+        // Extreme constrained height (420dp with 12 primary + 4 sub-views) hits secondary 30dp floor and falls back to scroll
+        val lcarsOverflow = computeFitRailMetrics(
+            availableHeight = 420.dp,
+            itemCount = 12,
+            subItemCount = 4,
+            baseItemHeight = 52.dp,
+            baseSubItemHeight = 48.dp,
+            baseGap = 4.dp,
+            primaryItemMinHeight = 40.dp,
+            primarySubItemMinHeight = 36.dp,
+            secondaryItemMinHeight = 30.dp,
+            secondarySubItemMinHeight = 30.dp,
+            extraFixedHeight = 22.dp,
+        )
+        assertEquals(4, lcarsOverflow.compressionPass)
+        assertTrue("Extreme constrained height must set requiresScroll = true", lcarsOverflow.requiresScroll)
+        assertEquals(30.dp, lcarsOverflow.itemHeight)
+        assertEquals(30.dp, lcarsOverflow.subItemHeight)
+        assertEquals(2.dp, lcarsOverflow.itemSpacing)
+    }
 }

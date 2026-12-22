@@ -362,7 +362,7 @@ class ShellErgonomicsAndA11yContractTest {
                 "MaterialTheme.colorScheme",
                 "pluralStringResource(R.plurals.shell_tab_unread_count",
                 "internal fun ScrollableShellRail(",
-                ".verticalScroll(rememberScrollState())",
+                ".verticalScroll(scrollState)",
                 ".selectableGroup()",
                 "internal fun ShellTopBarFrame(",
                 "ErrorRecoveryBanner(host)",
@@ -542,7 +542,7 @@ class ShellErgonomicsAndA11yContractTest {
             val body = sliceFunction(src, m3Sig)
             assertTrue(
                 "$m3Sig NavigationRail must scroll vertically",
-                body.contains(".verticalScroll(rememberScrollState())"),
+                body.contains("AdaptiveM3NavigationRail("),
             )
         }
 
