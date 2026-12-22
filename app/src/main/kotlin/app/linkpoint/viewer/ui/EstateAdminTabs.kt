@@ -40,6 +40,7 @@ import app.linkpoint.core.model.RegionFlags
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -50,6 +51,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
@@ -83,7 +85,16 @@ enum class EstateAccessListKind(
 private enum class EstateResidentPickerMode {
     TELEPORT_HOME,
     KICK_FROM_ESTATE,
+    OBJECT_RETURN,
 }
+
+private data class PendingObjectReturn(
+    val targetId: UUID,
+    val label: String,
+    val scriptedOnly: Boolean,
+    val othersLandOnly: Boolean,
+    val allEstateRegions: Boolean,
+)
 
 private data class EstateRegionDraftDefaults(
     val regionFlagsKey: Long?,
@@ -156,6 +167,12 @@ fun EstateAdminTabs(
     var confirmTpAllHome by remember { mutableStateOf(false) }
     var residentPickerMode by remember { mutableStateOf<EstateResidentPickerMode?>(null) }
     var pendingDebugApply by remember { mutableStateOf<Triple<Boolean, Boolean, Boolean>?>(null) }
+    var returnTargetInput by remember { mutableStateOf("") }
+    var selectedReturnTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
+    var returnScriptedOnly by remember { mutableStateOf(false) }
+    var returnOthersLandOnly by remember { mutableStateOf(false) }
+    var returnAllEstateRegions by remember { mutableStateOf(false) }
+    var pendingObjectReturn by remember { mutableStateOf<PendingObjectReturn?>(null) }
 
     // Trigger non-blocking name/group-name resolution whenever estate lists update.
     LaunchedEffect(estateAccess, isConnected) {
@@ -573,61 +590,35 @@ fun EstateAdminTabs(
                 }
             }
 
-            EstateAdminTab.DEBUG -> {
-                Surface(
-                    color = cs.surfaceContainerLow,
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(14.dp),
-                    ) {
-                        EstateSwitchRow(
-                            label = stringResource(R.string.settings_estate_admin_debug_disable_scripts),
-                            checked = disableScripts,
-                            enabled = canEdit,
-                            testTag = "estate_debug_disable_scripts",
-                            onCheckedChange = { disableScripts = it },
-                        )
-                        EstateSwitchRow(
-                            label = stringResource(R.string.settings_estate_admin_debug_disable_collisions),
-                            checked = disableCollisions,
-                            enabled = canEdit,
-                            testTag = "estate_debug_disable_collisions",
-                            onCheckedChange = { disableCollisions = it },
-                        )
-                        EstateSwitchRow(
-                            label = stringResource(R.string.settings_estate_admin_debug_disable_physics),
-                            checked = disablePhysics,
-                            enabled = canEdit,
-                            testTag = "estate_debug_disable_physics",
-                            onCheckedChange = { disablePhysics = it },
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        ThemedButton(
-                            onClick = {
-                                if (disableScripts || disablePhysics) {
-                                    pendingDebugApply = Triple(disableScripts, disableCollisions, disablePhysics)
-                                } else if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                                        host.session.setRegionDebug(disableScripts, disableCollisions, disablePhysics)
-                                    }
-                                ) {
-                                    onStatus(context.getString(R.string.world_estate_status_applied_debug_switches))
-                                }
-                            },
-                            enabled = canEdit,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("estate_debug_apply_btn"),
-                        ) {
-                            Text(stringResource(R.string.settings_estate_admin_debug_apply))
-                        }
-                    }
-                }
-            }
+            EstateAdminTab.DEBUG -> EstateDebugTabContent(
+                host = host,
+                canEdit = canEdit,
+                disconnectedMsg = disconnectedMsg,
+                onStatus = onStatus,
+                disableScripts = disableScripts,
+                disableCollisions = disableCollisions,
+                disablePhysics = disablePhysics,
+                onDisableScriptsChange = { disableScripts = it },
+                onDisableCollisionsChange = { disableCollisions = it },
+                onDisablePhysicsChange = { disablePhysics = it },
+                onRequestDebugConfirm = { pendingDebugApply = it },
+                returnTargetInput = returnTargetInput,
+                selectedReturnTarget = selectedReturnTarget,
+                nearbyAvatars = nearbyAvatars,
+                knownNames = knownNames,
+                returnScriptedOnly = returnScriptedOnly,
+                returnOthersLandOnly = returnOthersLandOnly,
+                returnAllEstateRegions = returnAllEstateRegions,
+                onReturnTargetInputChange = {
+                    returnTargetInput = it
+                    selectedReturnTarget = null
+                },
+                onChooseResident = { residentPickerMode = EstateResidentPickerMode.OBJECT_RETURN },
+                onReturnScriptedOnlyChange = { returnScriptedOnly = it },
+                onReturnOthersLandOnlyChange = { returnOthersLandOnly = it },
+                onReturnAllEstateRegionsChange = { returnAllEstateRegions = it },
+                onRequestObjectReturnConfirm = { pendingObjectReturn = it },
+            )
 
             EstateAdminTab.ESTATE -> {
                 Surface(
@@ -739,57 +730,35 @@ fun EstateAdminTabs(
         }
     }
 
-    // Resident picker dialog for Teleport Home Resident / Kick from Estate
+    // Resident picker dialog for Teleport Home Resident / Kick from Estate / Object Return
     residentPickerMode?.let { mode ->
-        val candidates = nearbyAvatars.filter { it.id != host.session.selfId }
-        ThemedDialog(
-            title = stringResource(R.string.settings_estate_admin_pick_resident_title),
-            onDismissRequest = { residentPickerMode = null },
-            confirmButton = {
-                ThemedButton(onClick = { residentPickerMode = null }, variant = ThemedButtonVariant.TEXT) {
-                    Text(stringResource(R.string.settings_cache_settings_cancel))
-                }
-            },
-        ) {
-            if (candidates.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.settings_estate_admin_no_nearby_residents),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (avatar in candidates) {
-                        val label = avatar.name ?: knownNames[avatar.id] ?: avatar.id.toString()
-                        ThemedButton(
-                            onClick = {
-                                residentPickerMode = null
-                                when (mode) {
-                                    EstateResidentPickerMode.TELEPORT_HOME -> {
-                                        if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                                                host.session.teleportHomeUser(avatar.id)
-                                            }
-                                        ) {
-                                            onStatus(context.getString(R.string.world_estate_status_sent_home, label))
-                                        }
-                                    }
-
-                                    EstateResidentPickerMode.KICK_FROM_ESTATE -> {
-                                        pendingKickTarget = avatar.id to label
-                                    }
-                                }
-                            },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp),
+        EstateResidentPickerDialog(
+            candidates = nearbyAvatars.filter { it.id != host.session.selfId },
+            knownNames = knownNames,
+            onDismiss = { residentPickerMode = null },
+            onSelect = { avatar, label ->
+                residentPickerMode = null
+                when (mode) {
+                    EstateResidentPickerMode.TELEPORT_HOME -> {
+                        if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                                host.session.teleportHomeUser(avatar.id)
+                            }
                         ) {
-                            Text(label)
+                            onStatus(context.getString(R.string.world_estate_status_sent_home, label))
                         }
                     }
+
+                    EstateResidentPickerMode.KICK_FROM_ESTATE -> {
+                        pendingKickTarget = avatar.id to label
+                    }
+
+                    EstateResidentPickerMode.OBJECT_RETURN -> {
+                        selectedReturnTarget = avatar.id to label
+                        returnTargetInput = label
+                    }
                 }
-            }
-        }
+            },
+        )
     }
 
     pendingBanTarget?.let { (targetId, label) ->
@@ -872,6 +841,364 @@ fun EstateAdminTabs(
             },
         )
     }
+
+    pendingObjectReturn?.let { request ->
+        EstateObjectReturnConfirmDialog(
+            request = request,
+            onDismiss = { pendingObjectReturn = null },
+            onConfirm = {
+                pendingObjectReturn = null
+                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                        host.session.returnEstateObjects(
+                            targetId = request.targetId,
+                            scriptedOnly = request.scriptedOnly,
+                            othersLandOnly = request.othersLandOnly,
+                            allEstateRegions = request.allEstateRegions,
+                        )
+                    }
+                ) {
+                    val statusRes = if (request.allEstateRegions) {
+                        R.string.settings_estate_admin_debug_return_status_estate
+                    } else {
+                        R.string.settings_estate_admin_debug_return_status_region
+                    }
+                    onStatus(context.getString(statusRes, request.label))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun EstateResidentPickerDialog(
+    candidates: List<app.linkpoint.core.model.NearbyAvatar>,
+    knownNames: Map<UUID, String>,
+    onDismiss: () -> Unit,
+    onSelect: (app.linkpoint.core.model.NearbyAvatar, String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedDialog(
+        title = stringResource(R.string.settings_estate_admin_pick_resident_title),
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) {
+                Text(stringResource(R.string.settings_cache_settings_cancel))
+            }
+        },
+    ) {
+        if (candidates.isEmpty()) {
+            Text(
+                text = stringResource(R.string.settings_estate_admin_no_nearby_residents),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (avatar in candidates) {
+                    val label = avatar.name ?: knownNames[avatar.id] ?: avatar.id.toString()
+                    ThemedButton(
+                        onClick = { onSelect(avatar, label) },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("estate_pick_resident_${avatar.id}"),
+                    ) {
+                        Text(label)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EstateDebugTabContent(
+    host: ViewerHost,
+    canEdit: Boolean,
+    disconnectedMsg: String,
+    onStatus: (String) -> Unit,
+    disableScripts: Boolean,
+    disableCollisions: Boolean,
+    disablePhysics: Boolean,
+    onDisableScriptsChange: (Boolean) -> Unit,
+    onDisableCollisionsChange: (Boolean) -> Unit,
+    onDisablePhysicsChange: (Boolean) -> Unit,
+    onRequestDebugConfirm: (Triple<Boolean, Boolean, Boolean>) -> Unit,
+    returnTargetInput: String,
+    selectedReturnTarget: Pair<UUID, String>?,
+    nearbyAvatars: List<app.linkpoint.core.model.NearbyAvatar>,
+    knownNames: Map<UUID, String>,
+    returnScriptedOnly: Boolean,
+    returnOthersLandOnly: Boolean,
+    returnAllEstateRegions: Boolean,
+    onReturnTargetInputChange: (String) -> Unit,
+    onChooseResident: () -> Unit,
+    onReturnScriptedOnlyChange: (Boolean) -> Unit,
+    onReturnOthersLandOnlyChange: (Boolean) -> Unit,
+    onReturnAllEstateRegionsChange: (Boolean) -> Unit,
+    onRequestObjectReturnConfirm: (PendingObjectReturn) -> Unit,
+) {
+    val context = LocalContext.current
+    val resolvedReturnTarget = remember(
+        returnTargetInput,
+        selectedReturnTarget,
+        nearbyAvatars,
+        knownNames,
+    ) {
+        resolveResidentTarget(
+            raw = returnTargetInput,
+            selected = selectedReturnTarget,
+            nearbyAvatars = nearbyAvatars,
+            knownNames = knownNames,
+            lookupKnownName = host.session::knownName,
+        )
+    }
+    EstateDebugSwitchesCard(
+        disableScripts = disableScripts,
+        disableCollisions = disableCollisions,
+        disablePhysics = disablePhysics,
+        canEdit = canEdit,
+        onDisableScriptsChange = onDisableScriptsChange,
+        onDisableCollisionsChange = onDisableCollisionsChange,
+        onDisablePhysicsChange = onDisablePhysicsChange,
+        onApply = {
+            if (disableScripts || disablePhysics) {
+                onRequestDebugConfirm(Triple(disableScripts, disableCollisions, disablePhysics))
+            } else if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                    host.session.setRegionDebug(disableScripts, disableCollisions, disablePhysics)
+                }
+            ) {
+                onStatus(context.getString(R.string.world_estate_status_applied_debug_switches))
+            }
+        },
+    )
+    EstateObjectReturnCard(
+        targetInput = returnTargetInput,
+        scriptedOnly = returnScriptedOnly,
+        othersLandOnly = returnOthersLandOnly,
+        allEstateRegions = returnAllEstateRegions,
+        canEdit = canEdit,
+        hasResolvedTarget = resolvedReturnTarget != null,
+        worldInput = host.worldInput,
+        onTargetInputChange = onReturnTargetInputChange,
+        onChooseResident = onChooseResident,
+        onScriptedOnlyChange = onReturnScriptedOnlyChange,
+        onOthersLandOnlyChange = onReturnOthersLandOnlyChange,
+        onAllEstateRegionsChange = onReturnAllEstateRegionsChange,
+        onReturnClick = {
+            val target = resolvedReturnTarget ?: return@EstateObjectReturnCard
+            onRequestObjectReturnConfirm(
+                PendingObjectReturn(
+                    targetId = target.first,
+                    label = target.second,
+                    scriptedOnly = returnScriptedOnly,
+                    othersLandOnly = returnOthersLandOnly,
+                    allEstateRegions = returnAllEstateRegions,
+                ),
+            )
+        },
+    )
+}
+
+@Composable
+private fun EstateDebugSwitchesCard(
+    disableScripts: Boolean,
+    disableCollisions: Boolean,
+    disablePhysics: Boolean,
+    canEdit: Boolean,
+    onDisableScriptsChange: (Boolean) -> Unit,
+    onDisableCollisionsChange: (Boolean) -> Unit,
+    onDisablePhysicsChange: (Boolean) -> Unit,
+    onApply: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        color = cs.surfaceContainerLow,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(14.dp),
+        ) {
+            EstateSwitchRow(
+                label = stringResource(R.string.settings_estate_admin_debug_disable_scripts),
+                checked = disableScripts,
+                enabled = canEdit,
+                testTag = "estate_debug_disable_scripts",
+                onCheckedChange = onDisableScriptsChange,
+            )
+            EstateSwitchRow(
+                label = stringResource(R.string.settings_estate_admin_debug_disable_collisions),
+                checked = disableCollisions,
+                enabled = canEdit,
+                testTag = "estate_debug_disable_collisions",
+                onCheckedChange = onDisableCollisionsChange,
+            )
+            EstateSwitchRow(
+                label = stringResource(R.string.settings_estate_admin_debug_disable_physics),
+                checked = disablePhysics,
+                enabled = canEdit,
+                testTag = "estate_debug_disable_physics",
+                onCheckedChange = onDisablePhysicsChange,
+            )
+            Spacer(Modifier.height(4.dp))
+            ThemedButton(
+                onClick = onApply,
+                enabled = canEdit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("estate_debug_apply_btn"),
+            ) {
+                Text(stringResource(R.string.settings_estate_admin_debug_apply))
+            }
+        }
+    }
+}
+
+@Composable
+private fun EstateObjectReturnCard(
+    targetInput: String,
+    scriptedOnly: Boolean,
+    othersLandOnly: Boolean,
+    allEstateRegions: Boolean,
+    canEdit: Boolean,
+    hasResolvedTarget: Boolean,
+    worldInput: WorldInputController,
+    onTargetInputChange: (String) -> Unit,
+    onChooseResident: () -> Unit,
+    onScriptedOnlyChange: (Boolean) -> Unit,
+    onOthersLandOnlyChange: (Boolean) -> Unit,
+    onAllEstateRegionsChange: (Boolean) -> Unit,
+    onReturnClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSurface(
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("estate_debug_object_return_card"),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(14.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_estate_admin_debug_return_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = cs.onSurface,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                ThemedTextField(
+                    value = targetInput,
+                    onValueChange = onTargetInputChange,
+                    label = { Text(stringResource(R.string.settings_estate_admin_debug_return_target_label)) },
+                    singleLine = true,
+                    enabled = canEdit,
+                    modifier = Modifier
+                        .weight(1f)
+                        .worldTextInputFocus(worldInput)
+                        .testTag("estate_debug_return_target_input"),
+                )
+                ThemedButton(
+                    onClick = onChooseResident,
+                    enabled = canEdit,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("estate_debug_return_choose_btn"),
+                ) {
+                    Text(stringResource(R.string.settings_estate_admin_debug_return_choose))
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                EstateSwitchRow(
+                    label = stringResource(R.string.settings_estate_admin_debug_return_scripts_only),
+                    checked = scriptedOnly,
+                    enabled = canEdit,
+                    testTag = "estate_debug_return_scripts_only",
+                    onCheckedChange = onScriptedOnlyChange,
+                )
+                EstateSwitchRow(
+                    label = stringResource(R.string.settings_estate_admin_debug_return_others_land),
+                    checked = othersLandOnly,
+                    enabled = canEdit,
+                    testTag = "estate_debug_return_others_land",
+                    onCheckedChange = onOthersLandOnlyChange,
+                )
+                EstateSwitchRow(
+                    label = stringResource(R.string.settings_estate_admin_debug_return_all_estate),
+                    checked = allEstateRegions,
+                    enabled = canEdit,
+                    testTag = "estate_debug_return_all_estate",
+                    onCheckedChange = onAllEstateRegionsChange,
+                )
+            }
+            ThemedButton(
+                onClick = onReturnClick,
+                enabled = canEdit && hasResolvedTarget,
+                variant = ThemedButtonVariant.OUTLINED,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("estate_debug_return_btn"),
+            ) {
+                Text(stringResource(R.string.settings_estate_admin_debug_return_btn))
+            }
+        }
+    }
+}
+
+@Composable
+private fun EstateObjectReturnConfirmDialog(
+    request: PendingObjectReturn,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val messageRes = if (request.allEstateRegions) {
+        R.string.settings_estate_admin_confirm_return_estate_message
+    } else {
+        R.string.settings_estate_admin_confirm_return_region_message
+    }
+    ConfirmDestructiveDialog(
+        title = stringResource(R.string.settings_estate_admin_confirm_return_title),
+        message = stringResource(messageRes, request.label),
+        confirmLabel = stringResource(R.string.settings_estate_admin_confirm_return_action),
+        confirmTestTag = "estate_debug_return_confirm_btn",
+        dismissTestTag = "estate_debug_return_dismiss_btn",
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
+    )
+}
+
+private fun resolveResidentTarget(
+    raw: String,
+    selected: Pair<UUID, String>?,
+    nearbyAvatars: List<app.linkpoint.core.model.NearbyAvatar>,
+    knownNames: Map<UUID, String>,
+    lookupKnownName: (UUID) -> String?,
+): Pair<UUID, String>? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    if (selected != null && selected.second == trimmed) return selected
+    parseUuidOrNull(trimmed)?.let { id ->
+        val label = knownNames[id] ?: lookupKnownName(id) ?: id.toString()
+        return id to label
+    }
+    val lower = trimmed.lowercase(Locale.getDefault())
+    return nearbyAvatars.firstOrNull { it.name?.lowercase(Locale.getDefault()) == lower }
+        ?.let { it.id to (it.name ?: it.id.toString()) }
+        ?: knownNames.entries.firstOrNull { it.value.lowercase(Locale.getDefault()) == lower }
+            ?.let { it.key to it.value }
 }
 
 @Composable

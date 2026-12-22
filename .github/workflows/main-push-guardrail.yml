@@ -32,7 +32,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: main-push-guardrail-${{ github.ref }}-${{ github.sha }}
+  group: main-push-guardrail-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -97,6 +97,7 @@ jobs:
             fi
           else
             ./tools/ci/check_main_merge_commit.sh \
+              --checkpoint-workflow main-push-guardrail.yml \
               --before "${GITHUB_EVENT_BEFORE:-}" \
               "${TARGET_COMMIT:-HEAD}"
           fi

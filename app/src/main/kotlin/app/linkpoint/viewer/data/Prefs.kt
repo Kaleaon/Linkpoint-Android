@@ -20,8 +20,6 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.parcel.BanLineMode
-import app.linkpoint.core.scene.BuildCoordinateFrame
-import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
@@ -420,6 +418,15 @@ class Prefs(
     var autoSendDictatedChat: Boolean
         get() = sp.getBoolean("auto_send_dictated_chat", false)
         set(v) = sp.edit { putBoolean("auto_send_dictated_chat", v) }
+    var playTypingAnimation: Boolean
+        get() = sp.getBoolean(KEY_PLAY_TYPING_ANIMATION, true)
+        set(v) = sp.edit { putBoolean(KEY_PLAY_TYPING_ANIMATION, v) }
+    var sendLocalTypingIndicators: Boolean
+        get() = sp.getBoolean(KEY_SEND_LOCAL_TYPING_INDICATORS, true)
+        set(v) = sp.edit { putBoolean(KEY_SEND_LOCAL_TYPING_INDICATORS, v) }
+    var sendImTypingIndicators: Boolean
+        get() = sp.getBoolean(KEY_SEND_IM_TYPING_INDICATORS, true)
+        set(v) = sp.edit { putBoolean(KEY_SEND_IM_TYPING_INDICATORS, v) }
     var chatBarCommandLineEnabled: Boolean
         get() = sp.getBoolean("chat_bar_command_line_enabled", true)
         set(v) = sp.edit { putBoolean("chat_bar_command_line_enabled", v) }
@@ -774,6 +781,9 @@ class Prefs(
         const val KEY_CELLULAR_DATA_SAVER_PRESET = "cellular_data_saver_preset"
         const val KEY_CELLULAR_DATA_BUDGET_MB = "cellular_data_budget_mb"
         const val KEY_VOICE_HANDHELD_SPEAKER_DEFAULT = "voice_handheld_speaker_default"
+        const val KEY_PLAY_TYPING_ANIMATION = "play_typing_animation"
+        const val KEY_SEND_LOCAL_TYPING_INDICATORS = "send_local_typing_indicators"
+        const val KEY_SEND_IM_TYPING_INDICATORS = "send_im_typing_indicators"
         const val KEY_CHAT_ALLOW_MU_POSE = "chat_allow_mu_pose"
         const val KEY_CHAT_AUTO_CLOSE_OOC = "chat_auto_close_ooc"
         const val KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES = "chat_auto_split_long_messages"
@@ -3949,31 +3959,6 @@ class Prefs(
             is TypedPrefValue.IntVal -> putInt(key, typed.value)
             is TypedPrefValue.LongVal -> putLong(key, typed.value)
             is TypedPrefValue.FloatVal -> putFloat(key, typed.value)
-        }
-    }
-
-    fun loadBuildGridSettings(): BuildGridSettings = BuildGridSettings(
-        frame = BuildCoordinateFrame.fromKey(sp.getString(KEY_BUILD_GRID_FRAME, BuildCoordinateFrame.WORLD.name)),
-        snapEnabled = sp.getBoolean(KEY_BUILD_GRID_SNAP_ENABLED, false),
-        gridUnitMeters = sp.getFloat(KEY_BUILD_GRID_UNIT_METERS, BuildGridSettings.DEFAULT_GRID_UNIT_METERS),
-        snapToSubUnits = sp.getBoolean(KEY_BUILD_GRID_SNAP_SUB_UNITS, false),
-        rotationStepDegrees = sp.getFloat(KEY_BUILD_GRID_ROTATION_STEP_DEG, BuildGridSettings.DEFAULT_ROTATION_STEP_DEGREES),
-        decimalPrecision = sp.getInt(KEY_BUILD_GRID_DECIMAL_PRECISION, BuildGridSettings.DEFAULT_DECIMAL_PRECISION),
-        stretchBothSides = sp.getBoolean(KEY_BUILD_STRETCH_BOTH_SIDES, true),
-        stretchTextures = sp.getBoolean(KEY_BUILD_STRETCH_TEXTURES, false),
-    ).sanitized()
-
-    fun saveBuildGridSettings(settings: BuildGridSettings) {
-        val clean = settings.sanitized()
-        sp.edit {
-            putString(KEY_BUILD_GRID_FRAME, clean.frame.name)
-            putBoolean(KEY_BUILD_GRID_SNAP_ENABLED, clean.snapEnabled)
-            putFloat(KEY_BUILD_GRID_UNIT_METERS, clean.gridUnitMeters)
-            putBoolean(KEY_BUILD_GRID_SNAP_SUB_UNITS, clean.snapToSubUnits)
-            putFloat(KEY_BUILD_GRID_ROTATION_STEP_DEG, clean.rotationStepDegrees)
-            putInt(KEY_BUILD_GRID_DECIMAL_PRECISION, clean.decimalPrecision)
-            putBoolean(KEY_BUILD_STRETCH_BOTH_SIDES, clean.stretchBothSides)
-            putBoolean(KEY_BUILD_STRETCH_TEXTURES, clean.stretchTextures)
         }
     }
 
