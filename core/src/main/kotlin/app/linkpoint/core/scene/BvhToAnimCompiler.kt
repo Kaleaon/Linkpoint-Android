@@ -17,7 +17,7 @@ data class BvhCompileOptions(
     val emoteName: String = "",
 )
 
-/** Compiled [KeyframeAnim] paired with the parsed BVH motion frame count. */
+/** Compiled [KeyframeAnim] paired with the emitted BVH motion frame count. */
 data class BvhCompileResult(
     val anim: KeyframeAnim,
     val frameCount: Int,
@@ -140,7 +140,7 @@ object BvhToAnimCompiler {
         options: BvhCompileOptions = BvhCompileOptions(),
     ): KeyframeAnim = compileWithMetadata(bvhBytes, options).anim
 
-    /** Parses a `.bvh` text payload into a [BvhCompileResult] containing both [KeyframeAnim] and parsed frame count. */
+    /** Parses a `.bvh` text payload into a [BvhCompileResult] containing both [KeyframeAnim] and emitted frame count. */
     fun compileWithMetadata(
         bvhBytes: ByteArray,
         options: BvhCompileOptions = BvhCompileOptions(),
@@ -269,11 +269,14 @@ object BvhToAnimCompiler {
         }
         require(frames.isNotEmpty()) { "BVH MOTION section contains no frame data." }
 
-        val effectiveFrames = frames.size
-        val duration = if (effectiveFrames == 1) {
+        // Second Life's LLBVHLoader treats Frame 0 in multi-frame BVH files as a neutral
+        // reference pose (used for hip deltas and joint pruning) and strips it from playback.
+        val startFrame = if (frames.size > 1) 1 else 0
+        val emittedFrames = frames.size - startFrame
+        val duration = if (emittedFrames == 1) {
             frameTime.coerceAtLeast(1f / 30f)
         } else {
-            (effectiveFrames - 1) * frameTime
+            (emittedFrames - 1) * frameTime
         }
         require(duration <= MAX_SL_DURATION_SECONDS) {
             "BVH duration %.1fs exceeds Second Life's 60-second animation limit.".format(duration)
@@ -287,13 +290,14 @@ object BvhToAnimCompiler {
             val hasRot = joint.channels.any { it == Channel.XROT || it == Channel.YROT || it == Channel.ZROT }
             val hasPos = joint.channels.any { it == Channel.XPOS || it == Channel.YPOS || it == Channel.ZPOS }
 
-            val rotKeys = if (hasRot) ArrayList<KeyframeAnim.RotKey>(effectiveFrames) else emptyList()
-            val posKeys = if (hasPos) ArrayList<KeyframeAnim.PosKey>(effectiveFrames) else emptyList()
+            val rotKeys = if (hasRot) ArrayList<KeyframeAnim.RotKey>(emittedFrames) else emptyList()
+            val posKeys = if (hasPos) ArrayList<KeyframeAnim.PosKey>(emittedFrames) else emptyList()
 
             val basePos = if (hasPos) extractBvhPosition(frames[0], joint) else Vec3.ZERO
+            val baseRot = if (hasRot && startFrame > 0) extractSlRotation(frames[0], joint) else Quat.IDENTITY
 
-            for (f in 0 until effectiveFrames) {
-                val time = if (effectiveFrames == 1) 0f else (f * frameTime).coerceIn(0f, duration)
+            for (f in startFrame until frames.size) {
+                val time = if (emittedFrames == 1) 0f else ((f - startFrame) * frameTime).coerceIn(0f, duration)
                 val row = frames[f]
                 if (hasRot && rotKeys is ArrayList) {
                     val q = extractSlRotation(row, joint)
@@ -323,12 +327,7 @@ object BvhToAnimCompiler {
             }
 
             // Omit rotation tracks that stay within tolerance of frame 0 (or identity for single-frame poses).
-            val hasActiveRot = hasRot && rotKeys.isNotEmpty() && if (effectiveFrames == 1) {
-                !quatsClose(rotKeys[0].rotation, Quat.IDENTITY)
-            } else {
-                val baseRot = rotKeys[0].rotation
-                rotKeys.any { !quatsClose(it.rotation, baseRot) }
-            }
+            val hasActiveRot = hasRot && rotKeys.any { !quatsClose(it.rotation, baseRot) }
             val finalRotKeys = if (hasActiveRot) rotKeys else emptyList()
 
             // Omit all-zero position tracks on every joint, including the root joint.
@@ -374,7 +373,7 @@ object BvhToAnimCompiler {
             handPose = options.handPose,
             joints = tracks,
         )
-        return BvhCompileResult(anim = anim, frameCount = effectiveFrames)
+        return BvhCompileResult(anim = anim, frameCount = emittedFrames)
     }
 
     private fun quatsClose(a: Quat, b: Quat): Boolean {

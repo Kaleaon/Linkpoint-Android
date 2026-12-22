@@ -1,0 +1,59 @@
+name: Set up ccache
+description: >-
+  Installs ccache via tools/ci/install_ccache.sh, prepares ~/.cache/ccache,
+  exports path-portable ccache environment variables (CCACHE_DIR,
+  CCACHE_MAXSIZE, CCACHE_COMPRESS, CCACHE_NOHASHDIR, CCACHE_BASEDIR,
+  CCACHE_PATH) to GITHUB_ENV, and restores a versioned ccache-v2 cache.
+
+inputs:
+  key:
+    description: 'Primary ccache-v2 cache key to restore'
+    required: true
+  restore_keys:
+    description: 'Newline-delimited fallback ccache-v2 restore keys'
+    required: false
+    default: ''
+  base_dir:
+    description: 'Directory exported as CCACHE_BASEDIR for path-portable caching (defaults to GITHUB_WORKSPACE)'
+    required: false
+    default: ''
+
+outputs:
+  cache-hit:
+    description: 'Whether an exact ccache cache key hit occurred during restore'
+    value: ${{ steps.restore-ccache.outputs.cache-hit }}
+  ccache-path:
+    description: 'Absolute path to the installed ccache executable'
+    value: ${{ steps.install-ccache.outputs.ccache-path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install ccache and export portable environment
+      id: install-ccache
+      shell: bash
+      env:
+        INPUT_BASE_DIR: ${{ inputs.base_dir }}
+      run: |
+        set -euo pipefail
+        ./tools/ci/install_ccache.sh
+        CCACHE_BIN="$(command -v ccache)"
+        CCACHE_BASE="${INPUT_BASE_DIR:-${GITHUB_WORKSPACE}}"
+        mkdir -p "${HOME}/.cache/ccache"
+        {
+          echo "CCACHE_DIR=${HOME}/.cache/ccache"
+          echo "CCACHE_MAXSIZE=2G"
+          echo "CCACHE_COMPRESS=1"
+          echo "CCACHE_NOHASHDIR=1"
+          echo "CCACHE_BASEDIR=${CCACHE_BASE}"
+          echo "CCACHE_PATH=${CCACHE_BIN}"
+        } >> "$GITHUB_ENV"
+        echo "ccache-path=${CCACHE_BIN}" >> "$GITHUB_OUTPUT"
+
+    - name: Restore ccache
+      id: restore-ccache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ccache
+        key: ${{ inputs.key }}
+        restore-keys: ${{ inputs.restore_keys }}

@@ -70,9 +70,21 @@ internal fun <F> resolveOffscreenTargetCreation(
 }
 
 /**
+ * Computes the full mipmap chain level count for a 2D offscreen target of size [width] x [height],
+ * returning `1` for non-positive dimensions.
+ */
+internal fun computeOffscreenMipLevels(width: Int, height: Int): Int {
+    if (width <= 0 || height <= 0) return 1
+    val maxDim = maxOf(width, height)
+    if (maxDim <= 1) return 1
+    return 32 - Integer.numberOfLeadingZeros(maxDim)
+}
+
+/**
  * Shared 2D offscreen Filament [RenderTarget] lifecycle helper for passes that render a 3D scene
  * into a sampleable `SAMPLER_2D` color attachment (`R11F_G11F_B10F` with `RGBA8` fallback) paired
- * with a `DEPTH24` depth attachment (optionally sampleable when [sampleableDepth] is `true`).
+ * with a `DEPTH24` depth attachment (optionally sampleable when [sampleableDepth] is `true`, and
+ * optionally mipmapped with `GEN_MIPMAPPABLE` when [mipmapped] is `true`).
  *
  * Callers own the [View] and MUST unbind [texture] (and [depthTexture] when sampleable) from all
  * live material instances before calling [setRequestedSize] or [destroyTarget].
@@ -82,6 +94,7 @@ internal class OffscreenRenderTarget2D(
     private val view: View,
     private val textureDestroyer: FilamentTextureDestroyer? = null,
     private val sampleableDepth: Boolean = false,
+    private val mipmapped: Boolean = false,
 ) {
     private var colorTexture: Texture? = null
     private var depthAttachment: Texture? = null
@@ -91,8 +104,10 @@ internal class OffscreenRenderTarget2D(
     private var requestedHeight = 0
     private var targetWidth = 0
     private var targetHeight = 0
+    private var targetMipLevels = 0
     private var resolvedColorFormat: Texture.InternalFormat? = null
     private var resolvedSampleableDepth: Boolean = sampleableDepth
+    private var resolvedMipmapped: Boolean = mipmapped
 
     /** Sampleable offscreen color texture, or `null` when no target is currently allocated. */
     val texture: Texture? get() = colorTexture
@@ -105,6 +120,15 @@ internal class OffscreenRenderTarget2D(
 
     /** True once [setRequestedSize] has recorded a valid positive dimension. */
     val hasViewportSize: Boolean get() = requestedWidth > 0 && requestedHeight > 0
+
+    /** Number of allocated mip levels on [texture] (`0` when unallocated, `1` when single-level). */
+    val mipLevels: Int get() = targetMipLevels
+
+    /** Maximum valid `textureLod` mip index for [texture] (`0f` when single-level or unallocated). */
+    val maxLod: Float get() = (targetMipLevels - 1).coerceAtLeast(0).toFloat()
+
+    /** True when [texture] was allocated with a multi-level `GEN_MIPMAPPABLE` mip chain. */
+    val isMipmapped: Boolean get() = targetMipLevels > 1
 
     private fun selectColorFormat(): Texture.InternalFormat {
         resolvedColorFormat?.let { return it }
@@ -134,8 +158,9 @@ internal class OffscreenRenderTarget2D(
 
     /**
      * Lazily allocate the offscreen color, depth, and render-target handles for the recorded
-     * dimensions. Falls back cleanly from HDR `R11F_G11F_B10F` to [Texture.InternalFormat.RGBA8]
-     * and from sampleable `DEPTH24` to non-sampleable `DEPTH24` if the GPU rejects either feature.
+     * dimensions. Falls back cleanly from HDR `R11F_G11F_B10F` to [Texture.InternalFormat.RGBA8],
+     * from sampleable `DEPTH24` to non-sampleable `DEPTH24`, and from mipmapped `GEN_MIPMAPPABLE`
+     * to single-level mip 0 if the GPU rejects any optional feature.
      */
     fun ensureTarget(): Boolean {
         val w = requestedWidth
@@ -144,13 +169,25 @@ internal class OffscreenRenderTarget2D(
         if (renderTarget != null && w == targetWidth && h == targetHeight) return true
         destroyTarget()
         val initialFormat = selectColorFormat()
-        val outcome = resolveOffscreenTargetCreation(
+        var requestMipmaps = resolvedMipmapped
+        var outcome = resolveOffscreenTargetCreation(
             initialFormat = initialFormat,
             fallbackFormat = Texture.InternalFormat.RGBA8,
             sampleableDepthRequested = sampleableDepth,
             initialSampleableDepth = resolvedSampleableDepth,
-            tryCreate = { format, sampleDepth -> tryCreateTarget(w, h, format, sampleDepth) },
+            tryCreate = { format, sampleDepth -> tryCreateTarget(w, h, format, sampleDepth, requestMipmaps) },
         )
+        if (!outcome.created && requestMipmaps) {
+            requestMipmaps = false
+            resolvedMipmapped = false
+            outcome = resolveOffscreenTargetCreation(
+                initialFormat = initialFormat,
+                fallbackFormat = Texture.InternalFormat.RGBA8,
+                sampleableDepthRequested = sampleableDepth,
+                initialSampleableDepth = resolvedSampleableDepth,
+                tryCreate = { format, sampleDepth -> tryCreateTarget(w, h, format, sampleDepth, false) },
+            )
+        }
         if (outcome.created) {
             if (outcome.colorFormat == Texture.InternalFormat.RGBA8) {
                 resolvedColorFormat = Texture.InternalFormat.RGBA8
@@ -161,6 +198,7 @@ internal class OffscreenRenderTarget2D(
         } else {
             targetWidth = 0
             targetHeight = 0
+            targetMipLevels = 0
         }
         return outcome.created
     }
@@ -170,18 +208,25 @@ internal class OffscreenRenderTarget2D(
         h: Int,
         colorFormat: Texture.InternalFormat,
         requestSampleableDepth: Boolean,
+        requestMipmaps: Boolean,
     ): Boolean {
         var color: Texture? = null
         var depth: Texture? = null
         var target: RenderTarget? = null
         return try {
+            val levels = if (requestMipmaps) computeOffscreenMipLevels(w, h) else 1
+            val colorUsage = if (levels > 1) {
+                Texture.Usage.COLOR_ATTACHMENT or Texture.Usage.SAMPLEABLE or Texture.Usage.GEN_MIPMAPPABLE
+            } else {
+                Texture.Usage.COLOR_ATTACHMENT or Texture.Usage.SAMPLEABLE
+            }
             val builtColor = Texture.Builder()
                 .width(w)
                 .height(h)
-                .levels(1)
+                .levels(levels)
                 .sampler(Texture.Sampler.SAMPLER_2D)
                 .format(colorFormat)
-                .usage(Texture.Usage.COLOR_ATTACHMENT or Texture.Usage.SAMPLEABLE)
+                .usage(colorUsage)
                 .build(engine)
             color = builtColor
             val depthUsage = if (requestSampleableDepth) {
@@ -209,6 +254,7 @@ internal class OffscreenRenderTarget2D(
             depthAttachment = builtDepth
             depthAttachmentSampleable = requestSampleableDepth
             renderTarget = builtTarget
+            targetMipLevels = levels
             true
         } catch (_: Exception) {
             target?.let {
@@ -249,5 +295,6 @@ internal class OffscreenRenderTarget2D(
         depthAttachmentSampleable = false
         targetWidth = 0
         targetHeight = 0
+        targetMipLevels = 0
     }
 }
