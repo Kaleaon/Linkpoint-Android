@@ -411,7 +411,7 @@ private class ParcelAdminScreenState(
                 } else {
                     ctx.getString(
                         R.string.settings_parcel_admin_parcel_switched_notice,
-                        liveParcel.name.ifBlank { "Parcel #${liveParcel.localId}" },
+                        liveParcel.name.ifBlank { ctx.getString(R.string.settings_parcel_admin_parcel_fallback_with_id, liveParcel.localId) },
                     )
                 },
             )
@@ -523,7 +523,7 @@ private class ParcelAdminScreenState(
                 } else {
                     ctx.getString(
                         R.string.settings_parcel_admin_parcel_switched_notice,
-                        liveParcel.name.ifBlank { "Parcel #${liveParcel.localId}" },
+                        liveParcel.name.ifBlank { ctx.getString(R.string.settings_parcel_admin_parcel_fallback_with_id, liveParcel.localId) },
                     )
                 },
             )
@@ -1347,7 +1347,10 @@ private fun ParcelAdminScreenState.GeneralTabContent(
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = cs.error,
                     ),
-                    border = LocalLinkpointLook.current.borderStroke(cs.error),
+                    border = LocalLinkpointLook.current.borderStroke(
+                        color = cs.error,
+                        width = LocalLinkpointLook.current.controlBorderWidth.coerceAtLeast(1.dp),
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -1387,6 +1390,8 @@ private fun ParcelAdminScreenState.GeneralTabContent(
             ),
         )
     }
+
+    ParcelGeneralLandWatchdogAction(host = host)
     if (landResourcesController.showScriptInfo) {
         ParcelScriptInfoSection(
             state = landResourcesController.state,

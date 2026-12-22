@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -113,6 +115,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -192,7 +195,18 @@ internal data class ReceiptLabels(
     val timestamp: String = "Timestamp: %1\$s",
     val balanceAfter: String = "Balance After: %1\$s",
     val details: String = "Details: %1\$s",
-)
+    val statusSent: String = "Sent",
+    val statusConfirmed: String = "Confirmed",
+    val statusReceived: String = "Received",
+    val statusFailed: String = "Failed",
+) {
+    fun statusLabel(status: PaymentStatus): String = when (status) {
+        PaymentStatus.SENT -> statusSent
+        PaymentStatus.CONFIRMED -> statusConfirmed
+        PaymentStatus.RECEIVED -> statusReceived
+        PaymentStatus.FAILED -> statusFailed
+    }
+}
 
 @Composable
 internal fun rememberReceiptLabels(): ReceiptLabels = ReceiptLabels(
@@ -203,6 +217,10 @@ internal fun rememberReceiptLabels(): ReceiptLabels = ReceiptLabels(
     timestamp = stringResource(R.string.transactions_receipt_timestamp),
     balanceAfter = stringResource(R.string.transactions_receipt_balance_after),
     details = stringResource(R.string.transactions_receipt_details),
+    statusSent = stringResource(R.string.commerce_payment_status_sent),
+    statusConfirmed = stringResource(R.string.commerce_payment_status_confirmed),
+    statusReceived = stringResource(R.string.commerce_payment_status_received),
+    statusFailed = stringResource(R.string.commerce_payment_status_failed),
 )
 
 internal object TransactionsLogic {
@@ -410,7 +428,7 @@ internal object TransactionsLogic {
             appendLine(labels.transactionId.format(notice.id))
             appendLine(labels.counterparty.format(notice.targetName.ifBlank { "—" }))
             appendLine(labels.amount.format(signedAmount))
-            appendLine(labels.status.format(notice.status.name))
+            appendLine(labels.status.format(labels.statusLabel(notice.status)))
             appendLine(labels.timestamp.format(timeText))
             notice.balanceAfter?.let {
                 appendLine(labels.balanceAfter.format(LocaleFormatters.formatLinden(it, locale = locale)))
@@ -936,13 +954,15 @@ private fun TransactionsHeroCard(
                 }
             }
 
-            // Equal-weight single rows (not a wrapping flow row): at compact
-            // widths the three actions and five window chips each wrapped to
-            // a second 48.dp row, growing the hero by ~108.dp and pushing
-            // the Insights toggle below the fold on a 360x600 viewport.
+            // Horizontally scrollable single rows (not a wrapping flow row): at
+            // compact widths wrapping the three actions and five window chips
+            // grows the hero by ~108.dp and pushes the Insights toggle below
+            // the fold on a 360x600 viewport, while equal-weight rows truncate
+            // labels across densities and wide locales.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .testTag("transactions_primary_actions"),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -951,7 +971,6 @@ private fun TransactionsHeroCard(
                     onClick = onSendLinden,
                     contentPadding = compactButtonPadding,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("transactions_send_linden_button"),
                 ) {
@@ -964,6 +983,7 @@ private fun TransactionsHeroCard(
                     Text(
                         text = stringResource(R.string.transactions_send_linden),
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -971,7 +991,6 @@ private fun TransactionsHeroCard(
                     onClick = onBuyLinden,
                     contentPadding = compactButtonPadding,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("transactions_buy_linden_button"),
                     variant = ThemedButtonVariant.OUTLINED,
@@ -985,6 +1004,7 @@ private fun TransactionsHeroCard(
                     Text(
                         text = stringResource(R.string.transactions_buy_linden),
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -994,7 +1014,6 @@ private fun TransactionsHeroCard(
                     contentPadding = compactButtonPadding,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("transactions_export_csv_button"),
                 ) {
@@ -1007,6 +1026,7 @@ private fun TransactionsHeroCard(
                     Text(
                         text = stringResource(R.string.transactions_export_csv),
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -1035,6 +1055,7 @@ private fun TransactionsHeroCard(
                                 text = stringResource(labelRes),
                                 maxLines = 1,
                                 softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                         modifier = Modifier
@@ -1214,6 +1235,7 @@ fun OfflineGridScreen(
     var stagedAssets by remember { mutableStateOf<List<StagedOfflineAsset>>(emptyList()) }
     var pendingClearBucket by remember { mutableStateOf<CacheBucket?>(null) }
     var confirmClearCurrentGrid by remember { mutableStateOf(false) }
+    var confirmClearAllGrids by remember { mutableStateOf(false) }
     var pendingClearGrid by remember { mutableStateOf<GridCacheSummary?>(null) }
 
     val importOarLauncher = rememberLauncherForActivityResult(
@@ -1488,7 +1510,7 @@ fun OfflineGridScreen(
                     item(key = "offline_grid_cache_sizing") {
                         OfflineGridCacheSizingCard(
                             host = host,
-                            usedBytes = cacheOverview?.totalBytesUsed ?: 0L,
+                            usedBytes = cacheOverview?.allGridsBytesUsed ?: 0L,
                         )
                     }
                     item(key = "offline_grid_cache") {
@@ -1556,68 +1578,47 @@ fun OfflineGridScreen(
                                     )
                                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                 }
-                                ThemedButton(
+                                SharedCachePurgeActionRow(
                                     enabled = host != null && !isCacheBusy,
-                                    onClick = { confirmClearCurrentGrid = true },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_grid_clear_all_caches_button"),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) {
-                                    Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.offline_grid_cache_clear_all))
-                                }
+                                    onClearCurrentGrid = { confirmClearCurrentGrid = true },
+                                    onClearAllGrids = { confirmClearAllGrids = true },
+                                    clearCurrentGridTestTag = "offline_grid_clear_current_grid_button",
+                                    clearAllGridsTestTag = "offline_grid_clear_all_grids_button",
+                                )
                             }
                             val gridEntries = cacheOverview?.gridEntries.orEmpty()
                             if (gridEntries.isNotEmpty()) {
                                 ThemedHorizontalDivider()
-                                Text(
-                                    text = stringResource(R.string.offline_grid_cached_grids_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
+                                ThemedSectionTitle(
+                                    title = stringResource(R.string.offline_grid_cached_grids_title),
+                                    fillMaxWidth = true,
                                 )
-                                gridEntries.forEach { entry ->
+                                val totalReclaimableGridBytes = gridEntries.sumOf { it.reclaimableBytes.coerceAtLeast(0L) }
+                                gridEntries.forEachIndexed { idx, entry ->
                                     val gridLabel = remember(entry.gridKey, customGrids, host) {
                                         host?.resolveGridDisplayLabel(entry.gridKey) ?: entry.gridKey
                                     }
-                                    val formattedSize = AssetCacheManager.formatBytes(entry.bytesUsed)
-                                    SafeListItem(
-                                        headlineContent = {
-                                            Text(
-                                                text = gridLabel,
-                                                fontWeight = FontWeight.Medium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        },
-                                        supportingContent = {
-                                            Text(
-                                                text = if (entry.isActive) {
-                                                    stringResource(
-                                                        R.string.offline_grid_cached_grids_active_summary,
-                                                        formattedSize,
-                                                    )
-                                                } else {
-                                                    formattedSize
-                                                },
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (entry.isActive) cs.primary else cs.onSurfaceVariant,
-                                            )
-                                        },
-                                        trailingContent = {
-                                            ThemedButton(
-                                                enabled = host != null && !isCacheBusy,
-                                                onClick = { pendingClearGrid = entry },
-                                                modifier = Modifier
-                                                    .defaultMinSize(minHeight = 48.dp)
-                                                    .testTag("offline_grid_clear_grid_${entry.gridKey}"),
-                                                variant = ThemedButtonVariant.OUTLINED,
-                                            ) {
-                                                Text(stringResource(R.string.offline_grid_cache_clear_bucket))
-                                            }
-                                        },
+                                    val shareRatio = computeCachedGridShareRatio(
+                                        reclaimableBytes = entry.reclaimableBytes,
+                                        totalReclaimableBytes = totalReclaimableGridBytes,
+                                    )
+                                    val barColor = when {
+                                        entry.isActive -> cs.primary
+                                        idx % 2 == 1 -> cs.secondary
+                                        else -> cs.tertiary
+                                    }
+                                    SharedCachedGridRow(
+                                        entry = entry,
+                                        gridLabel = gridLabel,
+                                        shareRatio = shareRatio,
+                                        barColor = barColor,
+                                        clearEnabled = host != null && !isCacheBusy,
+                                        onRequestClearGrid = { pendingClearGrid = entry },
+                                        rowTestTag = "offline_grid_cached_grid_row_${entry.gridKey}",
+                                        activeBadgeTestTag = "offline_grid_cached_grid_active_badge_${entry.gridKey}",
+                                        sizeTestTag = "offline_grid_cached_grid_size_${entry.gridKey}",
+                                        preservedTestTag = "offline_grid_cached_grid_preserved_${entry.gridKey}",
+                                        clearButtonTestTag = "offline_grid_clear_grid_${entry.gridKey}",
                                     )
                                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                 }
@@ -1682,21 +1683,29 @@ fun OfflineGridScreen(
     }
 
     if (confirmClearCurrentGrid) {
-        ConfirmDestructiveDialog(
-            title = stringResource(R.string.settings_cache_settings_clear_current_grid_title, activeGridLabel),
-            message = stringResource(
-                R.string.settings_cache_settings_clear_current_grid_body,
-                activeGridLabel,
-                AssetCacheManager.formatBytes(cacheOverview?.activeGridReclaimableBytes ?: 0L),
-            ),
-            confirmLabel = stringResource(R.string.settings_cache_settings_clear_grid_confirm),
+        SharedClearCurrentGridDialog(
+            activeGridLabel = activeGridLabel,
+            reclaimableBytes = cacheOverview?.activeGridReclaimableBytes ?: 0L,
             onConfirm = {
                 confirmClearCurrentGrid = false
                 host?.clearAllCaches()
             },
             onDismiss = { confirmClearCurrentGrid = false },
-            confirmTestTag = "offline_grid_clear_all_confirm",
-            dismissTestTag = "offline_grid_clear_all_dismiss",
+            confirmTestTag = "offline_grid_clear_current_grid_confirm",
+            dismissTestTag = "offline_grid_clear_current_grid_dismiss",
+        )
+    }
+
+    if (confirmClearAllGrids) {
+        SharedClearAllGridsDialog(
+            totalReclaimableBytes = cacheOverview?.clearAllReclaimableBytes ?: 0L,
+            onConfirm = {
+                confirmClearAllGrids = false
+                host?.clearAllGridCaches()
+            },
+            onDismiss = { confirmClearAllGrids = false },
+            confirmTestTag = "offline_grid_clear_all_grids_confirm",
+            dismissTestTag = "offline_grid_clear_all_grids_dismiss",
         )
     }
 
@@ -1877,10 +1886,9 @@ private fun OfflineGridAccountPanel(
                 Column(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Text(
-                        text = "${stringResource(R.string.offline_grid_reset_password_btn)}: ${target.fullName}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
+                    ThemedSectionTitle(
+                        title = "${stringResource(R.string.offline_grid_reset_password_btn)}: ${target.fullName}",
+                        fillMaxWidth = true,
                     )
                     ThemedTextField(
                         value = resetPasswordInput,
@@ -1961,23 +1969,9 @@ private fun OfflineGridClearGridDialog(
     val targetLabel = remember(target.gridKey, customGrids, host) {
         host?.resolveGridDisplayLabel(target.gridKey) ?: target.gridKey
     }
-    val formattedSize = AssetCacheManager.formatBytes(target.reclaimableBytes)
-    ConfirmDestructiveDialog(
-        title = stringResource(R.string.settings_cache_settings_clear_current_grid_title, targetLabel),
-        message = if (target.isActive) {
-            stringResource(
-                R.string.settings_cache_settings_clear_current_grid_body,
-                targetLabel,
-                formattedSize,
-            )
-        } else {
-            stringResource(
-                R.string.settings_cache_cached_grids_clear_inactive_body,
-                targetLabel,
-                formattedSize,
-            )
-        },
-        confirmLabel = stringResource(R.string.settings_cache_settings_clear_grid_confirm),
+    SharedClearGridDialog(
+        target = target,
+        targetLabel = targetLabel,
         onConfirm = onConfirm,
         onDismiss = onDismiss,
         confirmTestTag = "offline_grid_clear_grid_confirm",
@@ -2106,6 +2100,13 @@ internal object GridConsoleLogic {
         activeLevels.isEmpty() -> GridConsoleEmptyState.ALL_SEVERITIES_OFF
         query.isNotBlank() && activeLevels.size == GridConsoleSeverity.entries.size -> GridConsoleEmptyState.QUERY_NO_MATCH
         else -> GridConsoleEmptyState.FILTER_NO_MATCH
+    }
+
+    @StringRes
+    fun severityLabelRes(severity: GridConsoleSeverity): Int = when (severity) {
+        GridConsoleSeverity.INFO -> R.string.dest_grid_console_severity_info
+        GridConsoleSeverity.WARN -> R.string.dest_grid_console_severity_warn
+        GridConsoleSeverity.ERROR -> R.string.dest_grid_console_severity_error
     }
 
     fun formatLogsForExport(logs: List<TelemetryEntry>): String = logs.joinToString("\n") { log ->
@@ -2550,8 +2551,9 @@ fun GridConsoleScreen(
                                 GridConsoleSeverity.WARN -> lp.warn
                                 GridConsoleSeverity.INFO -> lp.ok
                             }
+                            val severityLabel = stringResource(GridConsoleLogic.severityLabelRes(severity))
                             Text(
-                                text = "[${severity.name}] [${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}",
+                                text = "[$severityLabel] [${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     color = rowColor,
                                     fontFamily = LocalLinkpointLook.current.monoFontFamily,

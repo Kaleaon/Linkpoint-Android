@@ -117,6 +117,8 @@ import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
+import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -133,11 +135,14 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.macAquaGel
+import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import app.linkpoint.viewer.ui.components.retroInputWell
+import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
@@ -1913,15 +1918,31 @@ fun WorldChatBar(
         )
 
         val chatBarModifier = when (pack.navChrome) {
-            NavChrome.LIQUID_GLASS ->
-                Modifier
-                    .fillMaxWidth()
-                    .themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
+            NavChrome.LIQUID_GLASS -> if (glassEnabled) {
+                Modifier.fillMaxWidth().themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
+            } else {
+                Modifier.fillMaxWidth()
+            }
 
             NavChrome.WINAMP_CLASSIC ->
                 Modifier
                     .fillMaxWidth()
                     .bevel3DFrame(raised = true, thickness = 1.5.dp)
+
+            NavChrome.STARGATE_COMMAND ->
+                Modifier
+                    .fillMaxWidth()
+                    .stargateTacticalFrameForSurface(cs.primary, chatBarSurfaceConfig.containerColor, cs)
+
+            NavChrome.MAC_AQUA ->
+                Modifier
+                    .fillMaxWidth()
+                    .macAquaGel(tint = cs.surfaceContainerHigh, cornerRadius = pack.cornerSmall.coerceAtLeast(10.dp))
+
+            NavChrome.PIP_BOY ->
+                Modifier
+                    .fillMaxWidth()
+                    .pipBoyCornerBrackets(color = cs.primary)
 
             else -> Modifier.fillMaxWidth()
         }
@@ -1950,6 +1971,9 @@ fun WorldChatBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                if (pack.navChrome == NavChrome.STARGATE_COMMAND) {
+                    StargateChevronTelemetryAccent(accentColor = cs.primary, containerColor = containerColor, compact = true, modifier = Modifier.padding(start = 4.dp))
+                }
                 // Toggle recent local chat mini-feed overlay with unread local badge
                 val unreadLocalCount = chatUnread.localCount
                 val unreadBadgeLabel = worldChatUnreadBadgeLabel(
@@ -2138,6 +2162,10 @@ fun WorldChatBar(
                             )
                         }
                     }
+                    if (pack.navChrome == NavChrome.PIP_BOY) {
+                        PipBoyTerminalPromptPrefix(testTagValue = "world_chat_pipboy_prompt")
+                    }
+                    val inputFontFamily = if (pack.navChrome == NavChrome.PIP_BOY) look.monoFontFamily else null
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -2147,7 +2175,7 @@ fun WorldChatBar(
                         if (text.isEmpty()) {
                             Text(
                                 text = stringResource(range.placeholderRes),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = inputFontFamily),
                                 color = lp.mutedOnSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -2162,7 +2190,10 @@ fun WorldChatBar(
                                 composerAssist.onFieldValueChange(it)
                             },
                             singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = cs.onSurface,
+                                fontFamily = inputFontFamily,
+                            ),
                             cursorBrush = SolidColor(cs.primary),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(
@@ -2537,6 +2568,9 @@ private fun NearbyChatOverlayStrip(
                 NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
                     Modifier.bevel3DFrame(raised = true, thickness = 1.dp)
 
+                NavChrome.PIP_BOY ->
+                    Modifier.pipBoyCornerBrackets(color = cs.primary, armLength = 6.dp, strokeWidth = 1.5.dp)
+
                 else -> Modifier
             }
 
@@ -2743,54 +2777,4 @@ private fun WorldChatMiniFeed(
             }
         }
     }
-}
-
-@Composable
-private fun WorldChatBarBanners(
-    commandError: String?,
-    autoReplace: ChatAutoReplaceController,
-    composerAssist: ChatComposerAssistController,
-    replyTranslateEnabled: Boolean,
-    effectiveReplyLanguage: String,
-    outgoingPreview: OutgoingTranslationPreviewState,
-    onPickLanguage: () -> Unit,
-    onCloseReplyTranslate: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    commandError?.let { err ->
-        ThemedSurface(
-            role = ThemedSurfaceRole.BADGE,
-            shape = MaterialTheme.shapes.small,
-            containerColor = cs.errorContainer,
-            contentColor = cs.onErrorContainer,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("world_chat_error")
-                .linkpointAssertiveAlert(),
-        ) {
-            Text(
-                text = err,
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-        }
-    }
-
-    ChatAutoReplaceUndoBanner(
-        edit = autoReplace.pendingUndo,
-        onUndo = autoReplace.onUndo,
-    )
-
-    if (replyTranslateEnabled) {
-        OutgoingTranslationPreviewStrip(
-            replyLanguageCode = effectiveReplyLanguage,
-            previewState = outgoingPreview,
-            onPickLanguage = onPickLanguage,
-            onClose = onCloseReplyTranslate,
-        )
-    }
-
-    ChatComposerAssistStrip(
-        controller = composerAssist,
-    )
 }

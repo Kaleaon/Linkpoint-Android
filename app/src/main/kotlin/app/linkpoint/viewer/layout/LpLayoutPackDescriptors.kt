@@ -268,16 +268,17 @@ object LpLayoutPackDescriptors {
 
     /**
      * Explicit overrides preserving exact O1/O5 bridge baselines and fixed
-     * standards contracts (`lcars` rail 76 / gap 4, `terminal` minMetadataDp 12).
+     * standards contracts (`lcars` rail 76 / gap 4, `terminal` minMetadataDp 12,
+     * `compact` ultra-slim rail 72).
      */
     val PACK_OVERRIDES: Map<String, LpGeometryOverride> = mapOf(
         "polished" to LpGeometryOverride(
             dockRailWidthDp = 320,
-            dockBarHeightDp = 56,
+            dockBarHeightDp = 58,
             chatBarHeightDp = 120,
-            toolbarHeightDp = 56,
-            minimapSizeDp = 192,
-            panelGapDp = 8,
+            toolbarHeightDp = 58,
+            minimapSizeDp = 200,
+            panelGapDp = 12,
         ),
         "terminal" to LpGeometryOverride(
             dockRailWidthDp = 300,
@@ -319,6 +320,15 @@ object LpLayoutPackDescriptors {
             toolbarHeightDp = 56,
             minimapSizeDp = 192,
             panelGapDp = 0,
+        ),
+        "orbital" to LpGeometryOverride(
+            dockRailWidthDp = 68,
+            dockBarHeightDp = 48,
+            toolbarHeightDp = 48,
+            panelGapDp = 6,
+        ),
+        "compact" to LpGeometryOverride(
+            dockRailWidthDp = 72,
         ),
         "frutiger_aero" to LpGeometryOverride(
             dockRailWidthDp = 288,

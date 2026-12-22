@@ -66,11 +66,11 @@ class LayoutPackGeometryContractTest {
             LpPackGeometry(
                 packKey = "polished",
                 dockRailWidthDp = 320,
-                dockBarHeightDp = 56,
+                dockBarHeightDp = 58,
                 chatBarHeightDp = 120,
-                toolbarHeightDp = 56,
-                minimapSizeDp = 192,
-                panelGapDp = 8,
+                toolbarHeightDp = 58,
+                minimapSizeDp = 200,
+                panelGapDp = 12,
                 floatingDefaultWidthDp = 480,
                 floatingDefaultHeightDp = 360,
                 sideDockMinWidthDp = 240,
@@ -170,6 +170,30 @@ class LayoutPackGeometryContractTest {
             ),
             LpLayoutModel.geometryFor("press"),
         )
+    }
+
+    @Test
+    fun orbitalPackPreservesCompactFloatingChromeGeometry() {
+        val orbital = LpLayoutModel.geometryFor("orbital")
+        assertEquals("orbital", orbital.packKey)
+        assertEquals(68, orbital.dockRailWidthDp)
+        assertEquals(48, orbital.toolbarHeightDp)
+        assertEquals(48, orbital.dockBarHeightDp)
+        assertEquals(6, orbital.panelGapDp)
+    }
+
+    @Test
+    fun compactPackDeclaresUltraSlim72DpRailOverrideNarrowerThanLcars() {
+        val compact = LpLayoutModel.geometryFor("compact")
+        val lcars = LpLayoutModel.geometryFor("lcars")
+        assertEquals(72, compact.dockRailWidthDp)
+        assertTrue(
+            "Compact rail width (${compact.dockRailWidthDp}dp) must be strictly narrower than LCARS (${lcars.dockRailWidthDp}dp)",
+            compact.dockRailWidthDp < lcars.dockRailWidthDp,
+        )
+        assertEquals(240, LpLayoutModel.sideDockWidth(compact))
+        assertEquals(48, compact.dockBarHeightDp)
+        assertEquals(48, compact.toolbarHeightDp)
     }
 
     @Test
@@ -283,6 +307,47 @@ class LayoutPackGeometryContractTest {
         for ((packKey, expected) in expectedStates) {
             val loaded = LpLayoutPackSwitcher.loadForPack(stored, packKey, wideViewport)
             assertEquals("Isolated round-trip failed for $packKey", expected, loaded)
+        }
+    }
+
+    @Test
+    fun typographyForHonorsMinMetadataDpContractAcrossAll21Packs() {
+        for (pack in LayoutPacks.ALL) {
+            val geometry = LpLayoutModel.geometryFor(pack.key)
+            val typography = LayoutPacks.typographyFor(pack, largeTypeEnabled = false)
+            val allStyles = listOf(
+                typography.displayLarge,
+                typography.displayMedium,
+                typography.displaySmall,
+                typography.headlineLarge,
+                typography.headlineMedium,
+                typography.headlineSmall,
+                typography.titleLarge,
+                typography.titleMedium,
+                typography.titleSmall,
+                typography.bodyLarge,
+                typography.bodyMedium,
+                typography.bodySmall,
+                typography.labelLarge,
+                typography.labelMedium,
+                typography.labelSmall,
+            )
+            if (geometry.minMetadataDp > 0) {
+                val floor = geometry.minMetadataDp.toFloat()
+                for (style in allStyles) {
+                    assertTrue(
+                        "${pack.key} style fontSize ${style.fontSize} must be >= ${floor}sp",
+                        style.fontSize.value >= floor,
+                    )
+                }
+            } else {
+                assertEquals(
+                    "${pack.key} with minMetadataDp=0 must retain 11.sp labelSmall",
+                    11f,
+                    typography.labelSmall.fontSize.value,
+                    0.0001f,
+                )
+            }
         }
     }
 }

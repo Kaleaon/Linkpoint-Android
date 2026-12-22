@@ -523,6 +523,7 @@ sealed interface SessionNoticeReason {
     data class RlvaDetachSharedFolderRestricted(val folderPath: String) : SessionNoticeReason
     data object RlvaRezRestricted : SessionNoticeReason
     data object RlvaShareRestricted : SessionNoticeReason
+    data object TemporaryAttachmentCannotBeDropped : SessionNoticeReason
     data object TeleportTimedOut : SessionNoticeReason
     data class TeleportFailed(val detail: String? = null) : SessionNoticeReason
     data object CircuitRequestUnanswered : SessionNoticeReason
@@ -555,6 +556,12 @@ sealed interface SessionNoticeReason {
     data class LibraryFolderCannotEmpty(val folderName: String) : SessionNoticeReason
     data class SystemFolderProtected(val folderName: String) : SessionNoticeReason
     data class SystemFolderCannotEmpty(val folderName: String) : SessionNoticeReason
+    data class UserFolderProtected(val folderName: String) : SessionNoticeReason
+    data class AncestorContainsProtectedFolder(
+        val folderName: String,
+        val protectedChildName: String,
+    ) : SessionNoticeReason
+    data class UserFolderCannotEmpty(val folderName: String) : SessionNoticeReason
     data object CurrentOutfitFoldersProtected : SessionNoticeReason
     data class CannotCreateInLibrary(val kind: InventoryCreationKind) : SessionNoticeReason
     data object CannotCreateInCurrentOutfit : SessionNoticeReason
@@ -584,6 +591,7 @@ sealed interface SessionNoticeReason {
     data class ItemAlreadyBeingRezzed(val itemName: String) : SessionNoticeReason
     data object OutfitOperationInProgress : SessionNoticeReason
     data class BrokenOutfitLinksSkipped(val count: Int) : SessionNoticeReason
+    data class LibraryOutfitItemsSkipped(val count: Int) : SessionNoticeReason
     data class LinkedItemLoadFailed(val itemName: String, val detail: String? = null) : SessionNoticeReason
     data object WearablesSyncingFromServer : SessionNoticeReason
     data class MaxWornWearablesExceeded(val maxWearables: Int) : SessionNoticeReason
@@ -655,8 +663,13 @@ data class InventoryFolder(
     val descendents: Int = -1,
     val thumbnailId: UUID? = null,
 ) {
-    /** System root and default-typed folders (`typeDefault != -1`) except user outfits (`FT_OUTFIT = 47`) cannot be renamed, moved, or deleted. */
-    val isProtectedDefault: Boolean get() = typeDefault != -1 && typeDefault != 47
+    /**
+     * System root and default-typed folders (`typeDefault != -1`) except user outfits (`FT_OUTFIT = 47`)
+     * and mutable Marketplace listing child folders (`FT_MARKETPLACE_STOCK = 54`, `FT_MARKETPLACE_VERSION = 55`)
+     * cannot be renamed, moved, or deleted. The root `FT_MARKETPLACE_LISTINGS` (53) folder remains protected.
+     */
+    val isProtectedDefault: Boolean
+        get() = typeDefault != -1 && typeDefault != 47 && typeDefault != 54 && typeDefault != 55
 }
 
 /** Standard Second Life inventory permission bitmasks (`llpermissionsflags.h`). */
@@ -1215,6 +1228,7 @@ sealed interface SaveOutfitResult {
         val unconfirmedItemCount: Int = 0,
         val cofUpdated: Boolean = true,
         val skippedBrokenLinkCount: Int = 0,
+        val skippedLibraryItemCount: Int = 0,
     ) : SaveOutfitResult
 
     data class PartialFailure(
@@ -1484,6 +1498,8 @@ data class InventoryState(
     val loaded: Set<UUID> = emptySet(),
     val libraryRootId: UUID? = null,
     val libraryOwnerId: UUID? = null,
+    /** Client-local per-account custom folder UUIDs protected by the resident from rename, move, delete, or share. */
+    val userProtectedFolderIds: Set<UUID> = emptySet(),
 ) {
     private val itemByIdLazy: Lazy<Map<UUID, InventoryItem>> = lazy(LazyThreadSafetyMode.PUBLICATION) {
         if (items.isEmpty()) return@lazy emptyMap()
@@ -2198,6 +2214,9 @@ data class InventoryState(
     /** Returns the Received Items / Marketplace inbox folder (`FT_INBOX = 50`), if present. */
     fun receivedItemsFolderId(): UUID? = personalSystemFolderId(50)
 
+    /** Returns the Marketplace Listings merchant root folder (`FT_MARKETPLACE_LISTINGS = 53`), if present. */
+    fun marketplaceListingsFolderId(): UUID? = personalSystemFolderId(53)
+
     /** Returns the Current Outfit folder (`FT_CURRENT_OUTFIT = 46`), if present. */
     fun currentOutfitFolderId(): UUID? = personalSystemFolderId(46)
 
@@ -2241,10 +2260,51 @@ data class InventoryState(
     fun totalLoadedItemCount(): Int = loadedItemCount
 
     /** True when [folderId] is the root folder, a Library folder, or carries a protected system `typeDefault != -1` (excluding `FT_OUTFIT = 47`). */
-    fun isProtectedFolder(folderId: UUID): Boolean {
+    fun isSystemProtectedFolder(folderId: UUID): Boolean {
         if (folderId == rootId || isLibraryFolder(folderId)) return true
         val folder = folders[folderId] ?: return false
         return folder.isProtectedDefault
+    }
+
+    /** True when [folderId] is a personal custom folder explicitly protected by the resident. */
+    fun isUserProtectedFolder(folderId: UUID): Boolean = folderId in userProtectedFolderIds && !isSystemProtectedFolder(folderId)
+
+    /** True when [folderId] is protected either by system rules or by the resident's protected folders list. */
+    fun isProtectedFolder(folderId: UUID): Boolean = isSystemProtectedFolder(folderId) || isUserProtectedFolder(folderId)
+
+    /**
+     * Returns the first user-protected descendant folder strictly inside [folderId]'s subtree,
+     * or `null` when no descendant is user-protected.
+     */
+    fun firstProtectedDescendant(folderId: UUID): InventoryFolder? {
+        if (userProtectedFolderIds.isEmpty()) return null
+        val subtree = subtreeFolderIds(folderId)
+        for (id in subtree) {
+            if (id == folderId) continue
+            if (isUserProtectedFolder(id)) {
+                folders[id]?.let { return it }
+            }
+        }
+        return null
+    }
+
+    /** True when any subfolder strictly inside [folderId]'s subtree is user-protected. */
+    fun hasProtectedDescendant(folderId: UUID): Boolean = firstProtectedDescendant(folderId) != null
+
+    /**
+     * True when [folderId] is an eligible personal custom folder that can be protected by the resident.
+     * System folders, Library folders, Trash, Lost and Found, folders in Trash, and Current Outfit are excluded.
+     */
+    fun canToggleUserProtection(folderId: UUID): Boolean {
+        val folder = folders[folderId] ?: return false
+        if (isSystemProtectedFolder(folderId)) return false
+        if (isCurrentOutfitFolder(folderId)) return false
+        val trashId = trashFolderId()
+        val lostAndFoundId = lostAndFoundFolderId()
+        if (folder.id == trashId || folder.id == lostAndFoundId) return false
+        if (folder.typeDefault == 14 || folder.typeDefault == 16) return false
+        if (isFolderInTrash(folderId)) return false
+        return true
     }
 
     /**
@@ -3703,11 +3763,21 @@ data class ScriptDialog(
     val textBoxIndex: Int get() = buttons.indexOf(TEXT_BOX_MARKER)
     val isTextBox: Boolean get() = textBoxIndex >= 0
 
+    /**
+     * Effective button labels in wire order: falls back to a single [DEFAULT_OK_BUTTON] at wire
+     * index 0 when a non-textbox `llDialog` has an empty [buttons] list.
+     */
+    val effectiveButtons: List<String> get() =
+        if (buttons.isEmpty()) listOf(DEFAULT_OK_BUTTON) else buttons
+
     /** Labels offered as buttons; the text-box marker is a prompt for typed text, not a choice. */
     val visibleButtons: List<String> get() =
-        if (isTextBox) buttons.filterIndexed { i, _ -> i != textBoxIndex } else buttons
+        if (isTextBox) buttons.filterIndexed { i, _ -> i != textBoxIndex } else effectiveButtons
 
     companion object {
+        /** Fallback button label for an `llDialog` that arrives with an empty button list. */
+        const val DEFAULT_OK_BUTTON = "OK"
+
         /** The button label a script uses (llTextBox) to ask for typed text instead of a choice. */
         const val TEXT_BOX_MARKER = "!!llTextBox!!"
 

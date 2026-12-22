@@ -53,6 +53,9 @@
         <item quantity="one">RESUME (+%1$d new)</item>
         <item quantity="other">RESUME (+%1$d new)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">ERROR</string>
+    <string name="dest_grid_console_severity_info">INFO</string>
+    <string name="dest_grid_console_severity_warn">WARN</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Live telemetry log (%1$d entry)</item>
         <item quantity="other">Live telemetry log (%1$d entries)</item>
@@ -323,6 +326,20 @@
     <string name="notif_channel_event_reminders_name">Event Reminders</string>
     <string name="notif_channel_mcp_approvals_desc">High-priority prompts to approve, deny, or extend pending MCP agent tool requests while Linkpoint is in the background or Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">MCP Approvals</string>
+    <string name="offline_build_shape_box">Box</string>
+    <string name="offline_build_shape_cylinder">Cylinder</string>
+    <string name="offline_build_shape_prism">Prism</string>
+    <string name="offline_build_shape_sphere">Sphere</string>
+    <string name="offline_build_shape_torus">Torus</string>
+    <string name="offline_build_studio_alpha">Alpha</string>
+    <string name="offline_build_studio_create_prim">Create Prim</string>
+    <string name="offline_build_studio_delete">Delete</string>
+    <string name="offline_build_studio_empty_scene">No prims in local scene yet. Tap Create Prim to start prototyping.</string>
+    <string name="offline_build_studio_position_section">Position (m)</string>
+    <string name="offline_build_studio_prim_count">%1$d prims · %2$d selected</string>
+    <string name="offline_build_studio_select_all">Select All</string>
+    <string name="offline_build_studio_subtitle">Local prim workspace · No account or network required</string>
+    <string name="offline_build_studio_title">Offline Build Studio</string>
     <string name="offline_dressing_room_backend_fallback_banner">3D preview is unavailable on this graphics backend; showing the 2D lookbook thumbnail instead.</string>
     <string name="offline_dressing_room_close_cd">Close dressing room</string>
     <string name="offline_dressing_room_light_neutral_daylight">Daylight</string>
@@ -437,6 +454,7 @@
         <item quantity="one">Offline mode · %1$d item queued for next login</item>
         <item quantity="other">Offline mode · %1$d items queued for next login</item>
     </plurals>
+    <string name="offline_hub_tab_build_studio">Build Studio</string>
     <string name="offline_hub_tab_chat_logs">Chat Logs</string>
     <string name="offline_hub_tab_journal">Travel Journal</string>
     <string name="offline_hub_tab_landmarks">Landmarks</string>
@@ -546,6 +564,9 @@
     <string name="parcel_audio_bar_badge_live">LIVE</string>
     <string name="parcel_audio_bar_badge_paused">PAUSED</string>
     <string name="parcel_audio_bar_badge_stopped">STOPPED</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">Toggle beat-reactive music haptics</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">Beat haptics off</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">Beat haptics on</string>
     <string name="parcel_audio_bar_collapse_cd">Collapse parcel music controls</string>
     <string name="parcel_audio_bar_collapsed_state">Collapsed</string>
     <string name="parcel_audio_bar_error_fallback">Stream error. Tap Retry to reconnect.</string>
@@ -700,6 +721,8 @@
     <string name="service_live_update_chip_voice_connecting">Voice…</string>
     <string name="service_live_update_chip_voice_listen_only">Listen</string>
     <string name="service_live_update_chip_voice_muted">Muted</string>
+    <string name="service_live_update_rally_content">Rally · %1$s · %2$d/%3$d arrived</string>
+    <string name="service_live_update_rally_content_short">Rally · %1$d/%2$d arrived</string>
     <string name="service_region_restart_content">Region restarting</string>
     <string name="service_status_audio_muted">World audio muted</string>
     <string name="service_status_connected">Connected</string>
@@ -990,12 +1013,18 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_chrome_audio_off">Audio Off</string>
     <string name="shell_chrome_audio_on">Audio On</string>
     <string name="shell_chrome_close_named_cd">Close %1$s</string>
-    <string name="shell_classic_app_file_view_world_help">File  View  World  Help</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
     <string name="shell_classic_app_playlist">PLAYLIST</string>
+    <string name="shell_classic_menu_balance">Balance</string>
+    <string name="shell_classic_menu_file">File</string>
+    <string name="shell_classic_menu_help">Help</string>
+    <string name="shell_classic_menu_more_hub">More hub</string>
+    <string name="shell_classic_menu_view">View</string>
+    <string name="shell_classic_menu_world">World</string>
     <string name="shell_classic_start">Start</string>
     <string name="shell_classic_start_menu">Start menu</string>
+    <string name="shell_classic_winamp_status_online">Second Life · Online</string>
     <string name="shell_crystal_loader_content_description">Loading</string>
     <string name="shell_crystal_logo_content_description">Linkpoint crystal logo</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
@@ -1205,6 +1234,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_mode_grid">Grid Login</string>
     <string name="shell_login_mode_offline">Offline</string>
     <string name="shell_login_need_help_logging_in">Need help logging in?</string>
+    <string name="shell_login_offline_build_studio">Offline Build Studio</string>
     <string name="shell_login_orbital_cockpit_link">ORBITAL COCKPIT LINK</string>
     <string name="shell_login_overlay_controls">Controls &amp; Keybindings</string>
     <string name="shell_login_overlay_developer_settings">Developer Settings</string>
@@ -1387,7 +1417,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Web Link</string>
     <string name="shell_pipboy_telemetry_crt" translatable="false">CRT</string>
-    <string name="shell_pipboy_telemetry_mod" translatable="false">MOD</string>
+    <string name="shell_pipboy_telemetry_pos" translatable="false">POS</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_redo_action">Redo</string>
@@ -1491,6 +1521,48 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_stargate_sector_operations">Operations</string>
     <string name="shell_state_off">OFF</string>
     <string name="shell_state_on">ON</string>
+    <string name="shell_subview_build_align_short">ALN</string>
+    <string name="shell_subview_build_contents_short">CNT</string>
+    <string name="shell_subview_build_create_short">NEW</string>
+    <string name="shell_subview_build_features_short">FTR</string>
+    <string name="shell_subview_build_perms_short">PRM</string>
+    <string name="shell_subview_build_shape_short">SHP</string>
+    <string name="shell_subview_build_texture_short">TEX</string>
+    <string name="shell_subview_cache">Cache</string>
+    <string name="shell_subview_chat_local_short">LOC</string>
+    <string name="shell_subview_diagnostics_aditi" translatable="false">Aditi</string>
+    <string name="shell_subview_diagnostics_agni" translatable="false">Agni</string>
+    <string name="shell_subview_grid_console_errors">Errors</string>
+    <string name="shell_subview_groups_short">GRP</string>
+    <string name="shell_subview_inventory_library_short">LIB</string>
+    <string name="shell_subview_inventory_marketplace_short">MKT</string>
+    <string name="shell_subview_land_short">LAND</string>
+    <string name="shell_subview_map_mini">Mini</string>
+    <string name="shell_subview_mute_residents_short">RES</string>
+    <string name="shell_subview_mute_sounds_short">SND</string>
+    <string name="shell_subview_notices_system">System</string>
+    <string name="shell_subview_objects_short">OBJ</string>
+    <string name="shell_subview_offline_grid_assets">Assets</string>
+    <string name="shell_subview_offline_grid_oar" translatable="false">OAR</string>
+    <string name="shell_subview_offline_grid_status">Status</string>
+    <string name="shell_subview_outfits_appearance_short">APP</string>
+    <string name="shell_subview_parcel_access_short">ACC</string>
+    <string name="shell_subview_parcel_estate_short">EST</string>
+    <string name="shell_subview_parcel_experiences_short">EXP</string>
+    <string name="shell_subview_parcel_general_short">GEN</string>
+    <string name="shell_subview_parcel_permissions_short">PERM</string>
+    <string name="shell_subview_people_all_friends">All Friends</string>
+    <string name="shell_subview_people_offline_short">OFF</string>
+    <string name="shell_subview_people_online_short">ONL</string>
+    <string name="shell_subview_search_classifieds_short">ADS</string>
+    <string name="shell_subview_search_events_short">EVT</string>
+    <string name="shell_subview_search_people_short">PPL</string>
+    <string name="shell_subview_search_places_short">PLC</string>
+    <string name="shell_subview_settings_prefs">Prefs</string>
+    <string name="shell_subview_transactions_payments">Payments</string>
+    <string name="shell_subview_transactions_receipts">Receipts</string>
+    <string name="shell_subview_world_camera_short">CAM</string>
+    <string name="shell_subview_world_graphics_short">GFX</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d unread</item>
         <item quantity="other">%1$d unread</item>
@@ -1517,10 +1589,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_checking">Checking for updates…</string>
     <string name="shell_update_dismiss">Dismiss</string>
     <string name="shell_update_download_detail_checksum">Download failed its SHA-256 checksum check</string>
-    <string name="shell_update_download_detail_exceeded">Download exceeded maximum allowed size of %1$d bytes</string>
-    <string name="shell_update_download_detail_exceeds">Download exceeds maximum allowed size of %1$d bytes</string>
+    <string name="shell_update_download_detail_exceeded" tools:ignore="PluralsCandidate">Download exceeded maximum allowed size of %1$d bytes</string>
+    <string name="shell_update_download_detail_exceeds" tools:ignore="PluralsCandidate">Download exceeds maximum allowed size of %1$d bytes</string>
     <string name="shell_update_download_detail_http">Download failed (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">Download incomplete: got %1$d of %2$d bytes</string>
+    <string name="shell_update_download_detail_incomplete" tools:ignore="PluralsCandidate">Download incomplete: got %1$d of %2$d bytes</string>
     <string name="shell_update_downloading_indeterminate">Downloading Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% of Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Downloading update</string>

@@ -22,6 +22,11 @@ import re
 import sys
 from typing import Any
 
+_CI_DIR = os.path.dirname(os.path.abspath(__file__))
+if _CI_DIR not in sys.path:
+    sys.path.insert(0, _CI_DIR)
+from strict_json import load_json_strict
+
 _HEX_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 GIT_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
@@ -31,7 +36,9 @@ DEFAULT_P95_SOFT_THRESHOLD_PCT = 50.0
 DEFAULT_P95_HARD_THRESHOLD_PCT = 150.0
 DEFAULT_MIN_DELTA_ABS = 0.05
 DEFAULT_MIN_DELTA_REL_CAP = 0.15
-DEFAULT_MIN_SAMPLES = 5
+MAX_UNCAPPED_NOISE_FLOOR_REL_CAP = 3.0
+DEFAULT_MIN_SAMPLES = 15
+DEFAULT_MAX_P95_TO_MEDIAN_RATIO = 4.0
 DEFAULT_MIN_DELTA_ABS_BY_UNIT: dict[str, float] = {
     "ms": 0.05,
     "us/pass": 2.0,
@@ -129,8 +136,11 @@ def resolve_noise_floor(
     else:
         unit_map = min_delta_abs_by_unit if min_delta_abs_by_unit is not None else DEFAULT_MIN_DELTA_ABS_BY_UNIT
         base_floor = max(0.0, float(unit_map.get(unit, default_min_abs)))
-    if not allow_uncapped and base_value != 0.0 and min_delta_rel_cap > 0.0:
-        return min(base_floor, abs(base_value) * min_delta_rel_cap)
+    if base_value != 0.0:
+        if not allow_uncapped and min_delta_rel_cap > 0.0:
+            return min(base_floor, abs(base_value) * min_delta_rel_cap)
+        if allow_uncapped and MAX_UNCAPPED_NOISE_FLOOR_REL_CAP > 0.0:
+            return min(base_floor, abs(base_value) * MAX_UNCAPPED_NOISE_FLOOR_REL_CAP)
     return base_floor
 
 
@@ -319,6 +329,13 @@ MACROBENCHMARK_TIMING_METRICS = (
 MACROBENCHMARK_SAMPLED_METRICS = (
     "frameDurationCpuMs",
     "frameOverrunMs",
+    "rendererFrameDurationMs",
+    "rendererRenderDurationMs",
+    "rendererGpuSubmitSwapDurationMs",
+)
+REQUIRED_VIEWPORT_RENDERER_TRACE_METRICS = (
+    "rendererFrameDurationMs",
+    "rendererGpuSubmitSwapDurationMs",
 )
 MACROBENCHMARK_PERCENTILES = ("P50", "P95", "P99")
 
@@ -697,6 +714,7 @@ def validate_baseline_document(
                 f"Baseline file {source!r} defaults.minDeltaAbsByUnit[{unit_key!r}]",
                 non_negative=True,
             )
+    default_min_samples: int | None = None
     unit_floors = _merge_unit_floors(defaults.get("minDeltaAbsByUnit"))
     if "minSamples" in defaults:
         default_min_samples = defaults["minSamples"]
@@ -704,6 +722,18 @@ def validate_baseline_document(
             raise ValueError(
                 f"Baseline file {source!r} defaults.minSamples has invalid value {default_min_samples!r} "
                 "(expected positive integer)"
+            )
+    default_max_spread: float | None = None
+    if "maxP95ToMedianRatio" in defaults:
+        default_max_spread = _require_finite_number(
+            defaults["maxP95ToMedianRatio"],
+            f"Baseline file {source!r} defaults.maxP95ToMedianRatio",
+            non_negative=True,
+        )
+        if default_max_spread <= 1.0:
+            raise ValueError(
+                f"Baseline file {source!r} defaults.maxP95ToMedianRatio ({default_max_spread}) "
+                "must be > 1.0"
             )
 
     benchmarks = data.get("benchmarks")
@@ -748,7 +778,7 @@ def validate_baseline_document(
             )
 
         entry_median = _require_finite_number(entry.get("median"), f"Baseline entry {key!r} median")
-        _require_finite_number(entry.get("p95"), f"Baseline entry {key!r} p95")
+        entry_p95 = _require_finite_number(entry.get("p95"), f"Baseline entry {key!r} p95")
 
         entry_soft = default_soft
         if "softThresholdPct" in entry:
@@ -829,6 +859,7 @@ def validate_baseline_document(
                 f"Baseline entry {key!r} p95SoftThresholdPct ({entry_p95_soft}) "
                 f"must be <= p95HardThresholdPct ({entry_p95_hard})"
             )
+        effective_min_samples = default_min_samples
         if "minSamples" in entry:
             entry_min_samples = entry["minSamples"]
             if not isinstance(entry_min_samples, int) or isinstance(entry_min_samples, bool) or entry_min_samples < 1:
@@ -836,8 +867,183 @@ def validate_baseline_document(
                     f"Baseline entry {key!r} has invalid minSamples {entry_min_samples!r} "
                     "(expected positive integer)"
                 )
+            effective_min_samples = entry_min_samples
+        if effective_min_samples is not None and sample_count < effective_min_samples:
+            raise ValueError(
+                f"Baseline entry {key!r} has sampleCount ({sample_count}) "
+                f"< effective minSamples ({effective_min_samples})"
+            )
+
+        allow_bimodal_spread = False
+        if "allowBimodalSpread" in entry:
+            raw_allow_bimodal = entry["allowBimodalSpread"]
+            if not isinstance(raw_allow_bimodal, bool):
+                raise ValueError(
+                    f"Baseline entry {key!r} allowBimodalSpread must be a boolean "
+                    f"(got {raw_allow_bimodal!r})"
+                )
+            allow_bimodal_spread = raw_allow_bimodal
+
+        effective_max_spread = default_max_spread
+        if "maxP95ToMedianRatio" in entry:
+            entry_max_spread = _require_finite_number(
+                entry["maxP95ToMedianRatio"],
+                f"Baseline entry {key!r} maxP95ToMedianRatio",
+                non_negative=True,
+            )
+            if entry_max_spread <= 1.0:
+                raise ValueError(
+                    f"Baseline entry {key!r} maxP95ToMedianRatio ({entry_max_spread}) must be > 1.0"
+                )
+            effective_max_spread = entry_max_spread
+
+        if (
+            effective_max_spread is not None
+            and not allow_bimodal_spread
+            and entry_median > 0.0
+            and entry_p95 > 0.0
+        ):
+            spread_ratio = entry_p95 / entry_median
+            if spread_ratio > effective_max_spread:
+                raise ValueError(
+                    f"Baseline entry {key!r} has bimodal/noisy p95-to-median spread ratio "
+                    f"({spread_ratio:.2f}x = {entry_p95:.6g} / {entry_median:.6g}) "
+                    f"> maxP95ToMedianRatio ({effective_max_spread:.2f}x); "
+                    f"split mixed paths, improve warmup/sampling, or set 'allowBimodalSpread': true."
+                )
 
     return data
+
+
+_WORKFLOW_INPUT_DEFAULT_RE = re.compile(r"^\s+default:\s*['\"]?([^'\"\s#]+)['\"]?\s*(?:#.*)?$")
+_WORKFLOW_ENV_FALLBACK_RE = re.compile(
+    r"^\s+([A-Z0-9_]+):\s*\$\{\{\s*inputs\.([a-z0-9_]+)\s*\|\|\s*['\"]([^'\"]+)['\"]\s*\}\}\s*(?:#.*)?$"
+)
+
+
+def parse_refresh_workflow_defaults(workflow_path: str) -> tuple[dict[str, str], dict[str, str]]:
+    """Extract workflow_dispatch input defaults and refresh-baseline env fallbacks using stdlib only."""
+    if not os.path.isfile(workflow_path):
+        raise FileNotFoundError(f"Refresh workflow file not found: {workflow_path}")
+    with open(workflow_path, encoding="utf-8") as fh:
+        lines = fh.readlines()
+
+    input_defaults: dict[str, str] = {}
+    env_fallbacks: dict[str, str] = {}
+
+    in_workflow_dispatch = False
+    in_inputs = False
+    current_input: str | None = None
+
+    in_jobs = False
+    in_refresh_baseline = False
+
+    for raw_line in lines:
+        line = raw_line.rstrip("\r\n")
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+
+        if indent == 0:
+            in_workflow_dispatch = False
+            in_inputs = False
+            current_input = None
+            in_jobs = stripped == "jobs:"
+            in_refresh_baseline = False
+            continue
+
+        if not in_jobs:
+            if indent == 2:
+                in_workflow_dispatch = stripped == "workflow_dispatch:"
+                in_inputs = False
+                current_input = None
+            elif in_workflow_dispatch and indent == 4:
+                in_inputs = stripped == "inputs:"
+                current_input = None
+            elif in_inputs and indent == 6 and stripped.endswith(":"):
+                current_input = stripped[:-1].strip()
+            elif in_inputs and current_input and indent == 8:
+                match = _WORKFLOW_INPUT_DEFAULT_RE.match(line)
+                if match:
+                    input_defaults[current_input] = match.group(1)
+        else:
+            if indent == 2 and stripped.endswith(":"):
+                in_refresh_baseline = stripped[:-1].strip() == "refresh-baseline"
+            elif in_refresh_baseline:
+                match = _WORKFLOW_ENV_FALLBACK_RE.match(line)
+                if match:
+                    env_name, _input_name, fallback_val = match.groups()
+                    env_fallbacks[env_name] = fallback_val
+
+    return input_defaults, env_fallbacks
+
+
+def validate_baseline_workflow_alignment(
+    baseline_doc: dict[str, Any],
+    workflow_path: str,
+    *,
+    baseline_source: str = "<baseline>",
+) -> None:
+    """Verify baseline defaults match benchmark-baseline-refresh.yml input defaults and env fallbacks."""
+    defaults = baseline_doc.get("defaults")
+    if not isinstance(defaults, dict):
+        raise ValueError(f"Baseline file {baseline_source!r} must contain a 'defaults' JSON object")
+
+    input_defaults, env_fallbacks = parse_refresh_workflow_defaults(workflow_path)
+    expected_mappings: tuple[tuple[str, str, str, type], ...] = (
+        ("softThresholdPct", "soft_threshold_pct", "SOFT_THRESHOLD_PCT", float),
+        ("hardThresholdPct", "hard_threshold_pct", "HARD_THRESHOLD_PCT", float),
+        ("p95HardThresholdPct", "p95_hard_threshold_pct", "P95_HARD_THRESHOLD_PCT", float),
+        ("minSamples", "min_samples", "MIN_SAMPLES", int),
+    )
+
+    mismatches: list[str] = []
+    for baseline_key, input_key, env_key, caster in expected_mappings:
+        if baseline_key not in defaults:
+            mismatches.append(f"{baseline_source} defaults.{baseline_key} is missing")
+            continue
+        baseline_val = caster(defaults[baseline_key])
+
+        raw_input_val = input_defaults.get(input_key)
+        if raw_input_val is None:
+            mismatches.append(f"{workflow_path} workflow_dispatch.inputs.{input_key}.default is missing")
+        else:
+            try:
+                parsed_input_val = caster(raw_input_val)
+            except ValueError:
+                mismatches.append(
+                    f"{workflow_path} workflow_dispatch.inputs.{input_key}.default={raw_input_val!r} is not a valid {caster.__name__}"
+                )
+            else:
+                if parsed_input_val != baseline_val:
+                    mismatches.append(
+                        f"defaults.{baseline_key}={baseline_val} != "
+                        f"workflow_dispatch.inputs.{input_key}.default={parsed_input_val}"
+                    )
+
+        raw_env_val = env_fallbacks.get(env_key)
+        if raw_env_val is None:
+            mismatches.append(f"{workflow_path} jobs.refresh-baseline env.{env_key} fallback is missing")
+        else:
+            try:
+                parsed_env_val = caster(raw_env_val)
+            except ValueError:
+                mismatches.append(
+                    f"{workflow_path} jobs.refresh-baseline env.{env_key} fallback={raw_env_val!r} is not a valid {caster.__name__}"
+                )
+            else:
+                if parsed_env_val != baseline_val:
+                    mismatches.append(
+                        f"defaults.{baseline_key}={baseline_val} != "
+                        f"jobs.refresh-baseline env.{env_key} fallback={parsed_env_val}"
+                    )
+
+    if mismatches:
+        raise ValueError(
+            f"Baseline defaults in {baseline_source!r} drifted from {workflow_path!r}: "
+            + "; ".join(mismatches)
+        )
 
 
 def load_baseline(baseline_path: str | None, *, require_commit: bool = False) -> dict[str, Any] | None:
@@ -845,8 +1051,7 @@ def load_baseline(baseline_path: str | None, *, require_commit: bool = False) ->
         return None
     if not os.path.isfile(baseline_path):
         raise FileNotFoundError(f"Baseline file not found: {baseline_path}")
-    with open(baseline_path, encoding="utf-8") as fh:
-        data = json.load(fh)
+    data = load_json_strict(baseline_path)
     return validate_baseline_document(data, source=baseline_path, require_commit=require_commit)
 
 
@@ -875,9 +1080,12 @@ def compare_against_baseline(
     min_delta_abs: float | None = None,
     min_delta_rel_cap: float | None = None,
     min_samples: int | None = None,
+    max_p95_to_median_ratio: float | None = None,
     in_ci: bool | None = None,
     tier: str | None = None,
     suites: list[str] | set[str] | None = None,
+    require_gpu_backed: bool = False,
+    fail_on_new: bool = False,
 ) -> dict[str, Any]:
     """Compare measured benchmark records against a baseline with two-tier median and p95 thresholds."""
     defaults = baseline.get("defaults", {}) if isinstance(baseline, dict) else {}
@@ -915,6 +1123,15 @@ def compare_against_baseline(
         int(min_samples)
         if min_samples is not None
         else int(defaults.get("minSamples", DEFAULT_MIN_SAMPLES))
+    )
+    default_max_spread = (
+        float(max_p95_to_median_ratio)
+        if max_p95_to_median_ratio is not None
+        else (
+            float(defaults["maxP95ToMedianRatio"])
+            if defaults.get("maxP95ToMedianRatio") is not None
+            else None
+        )
     )
     unit_floors = _merge_unit_floors(defaults.get("minDeltaAbsByUnit"))
     if min_delta_abs is not None:
@@ -1019,14 +1236,42 @@ def compare_against_baseline(
         assert rec is not None
         if base is None:
             new_status = STATUS_NEW
+            if fail_on_new:
+                new_status = STATUS_FAIL
+                failures.append({
+                    "key": key,
+                    "kind": "unbaselined",
+                    "message": (
+                        f"Unbaselined benchmark metric {key} "
+                        f"(median={rec['median']:.4f} {rec['unit']}, p95={rec['p95']:.4f} {rec['unit']}) "
+                        f"is missing from the baseline file; add a calibrated baseline entry before merging."
+                    ),
+                })
             if rec["sampleCount"] < default_min_samples:
-                new_status = STATUS_WARN
+                new_status = _merge_status(new_status, STATUS_WARN)
                 warnings.append({
                     "key": key,
                     "kind": "insufficient_samples",
                     "message": (
                         f"Insufficient sample count in {key}: sampleCount={rec['sampleCount']} "
                         f"< minSamples={default_min_samples} (median and p95 are unreliable)."
+                    ),
+                })
+            if (
+                default_max_spread is not None
+                and rec["median"] > 0.0
+                and rec["p95"] > 0.0
+                and (rec["p95"] / rec["median"]) > default_max_spread
+            ):
+                spread_ratio = rec["p95"] / rec["median"]
+                new_status = _merge_status(new_status, STATUS_WARN)
+                warnings.append({
+                    "key": key,
+                    "kind": "bimodal_spread",
+                    "message": (
+                        f"Bimodal/noisy spread in {key}: p95/median={spread_ratio:.2f}x "
+                        f"(p95={rec['p95']:.4f}, median={rec['median']:.4f} {rec['unit']}) "
+                        f"> maxP95ToMedianRatio={default_max_spread:.2f}x."
                     ),
                 })
             rows.append({
@@ -1164,6 +1409,31 @@ def compare_against_baseline(
                 ),
             })
 
+        metric_allow_bimodal = bool(base.get("allowBimodalSpread", False))
+        metric_max_spread = (
+            float(base["maxP95ToMedianRatio"])
+            if base.get("maxP95ToMedianRatio") is not None
+            else default_max_spread
+        )
+        if (
+            metric_max_spread is not None
+            and not metric_allow_bimodal
+            and actual_median > 0.0
+            and actual_p95 > 0.0
+            and (actual_p95 / actual_median) > metric_max_spread
+        ):
+            spread_ratio = actual_p95 / actual_median
+            status = _merge_status(status, STATUS_WARN)
+            warnings.append({
+                "key": key,
+                "kind": "bimodal_spread",
+                "message": (
+                    f"Bimodal/noisy spread in {key}: p95/median={spread_ratio:.2f}x "
+                    f"(p95={actual_p95:.4f}, median={actual_median:.4f} {rec['unit']}) "
+                    f"> maxP95ToMedianRatio={metric_max_spread:.2f}x."
+                ),
+            })
+
         row: dict[str, Any] = {
             "key": key,
             "suite": rec["suite"],
@@ -1192,6 +1462,59 @@ def compare_against_baseline(
             row["timingSource"] = rec["timingSource"]
         rows.append(row)
 
+    frame_timing_cases: dict[tuple[str, str], dict[str, Any]] = {}
+    for rec in filtered_records.values():
+        suite = str(rec.get("suite") or "")
+        if suite != "FrameTimingBenchmark" and "timingSource" not in rec and "timingMode" not in rec:
+            continue
+        metric_name = str(rec.get("metric") or "")
+        parts = metric_name.split(".")
+        case_name = parts[0] if parts else metric_name
+        sampled_metric = parts[1] if len(parts) >= 2 else ""
+        case_state = frame_timing_cases.setdefault(
+            (suite, case_name),
+            {"cpu_fallback": False, "gpu_backed": False, "metrics": set()},
+        )
+        if sampled_metric:
+            case_state["metrics"].add(sampled_metric)
+        if (
+            rec.get("timingSource") == "cpu_only_fallback"
+            or rec.get("timingMode") == "CPU-only emulator fallback (Choreographer+RenderThread)"
+        ):
+            case_state["cpu_fallback"] = True
+        if (
+            rec.get("timingSource") == "surfaceflinger_frametimeline"
+            or rec.get("timingMode") == "SurfaceFlinger FrameTimeline (GPU-backed)"
+        ):
+            case_state["gpu_backed"] = True
+
+    for (suite, case_name) in sorted(frame_timing_cases.keys()):
+        case_state = frame_timing_cases[(suite, case_name)]
+        case_key = f"{suite}::{case_name}"
+        if require_gpu_backed and (case_state["cpu_fallback"] or not case_state["gpu_backed"]):
+            failures.append({
+                "key": case_key,
+                "kind": "cpu_only_fallback_rejected",
+                "message": (
+                    f"Frame timing case {case_key} did not report GPU-backed SurfaceFlinger "
+                    f"FrameTimeline metrics (--require-gpu-backed is active)."
+                ),
+            })
+        elif case_state["cpu_fallback"] and case_name.startswith("viewport"):
+            missing_trace_metrics = [
+                m for m in REQUIRED_VIEWPORT_RENDERER_TRACE_METRICS
+                if m not in case_state["metrics"]
+            ]
+            if missing_trace_metrics:
+                failures.append({
+                    "key": case_key,
+                    "kind": "missing_renderer_trace_metrics",
+                    "message": (
+                        f"Viewport benchmark {case_key} ran in cpu_only_fallback mode without "
+                        f"required renderer-thread trace metric(s): {', '.join(missing_trace_metrics)}."
+                    ),
+                })
+
     return {
         "rows": rows,
         "warnings": warnings,
@@ -1205,6 +1528,11 @@ def compare_against_baseline(
             "minDeltaRelCap": default_min_rel_cap,
             "minDeltaAbsByUnit": unit_floors,
             "minSamples": default_min_samples,
+            **(
+                {"maxP95ToMedianRatio": default_max_spread}
+                if default_max_spread is not None
+                else {}
+            ),
         },
     }
 
@@ -1418,6 +1746,7 @@ def build_baseline_document(
     min_delta_abs: float | None = None,
     min_delta_rel_cap: float | None = None,
     min_samples: int | None = None,
+    max_p95_to_median_ratio: float | None = None,
 ) -> dict[str, Any]:
     existing_defaults = existing_baseline.get("defaults", {}) if isinstance(existing_baseline, dict) else {}
     existing_benchmarks = existing_baseline.get("benchmarks", {}) if isinstance(existing_baseline, dict) else {}
@@ -1460,6 +1789,17 @@ def build_baseline_document(
             else existing_defaults.get("minSamples", DEFAULT_MIN_SAMPLES)
         ),
     }
+    resolved_max_spread = (
+        float(max_p95_to_median_ratio)
+        if max_p95_to_median_ratio is not None
+        else (
+            float(existing_defaults["maxP95ToMedianRatio"])
+            if existing_defaults.get("maxP95ToMedianRatio") is not None
+            else None
+        )
+    )
+    if resolved_max_spread is not None:
+        defaults["maxP95ToMedianRatio"] = resolved_max_spread
 
     commit_meta = {"sha": "local", "ref": "local", "timestampUtc": ""}
     for key in sorted(records.keys()):
@@ -1492,6 +1832,8 @@ def build_baseline_document(
                 "p95SoftThresholdPct",
                 "p95HardThresholdPct",
                 "minSamples",
+                "maxP95ToMedianRatio",
+                "allowBimodalSpread",
                 "tier",
                 "allowUncappedNoiseFloor",
             ):
@@ -1600,10 +1942,15 @@ def render_markdown(
         overall = "PASSED"
 
     lines.append(f"**Status:** `{overall}`")
+    spread_clause = (
+        f", max p95/median spread `{defaults['maxP95ToMedianRatio']:.2f}x`"
+        if defaults.get("maxP95ToMedianRatio") is not None
+        else ""
+    )
     lines.append(
         f"**Thresholds:** median soft `+{defaults['softThresholdPct']:.0f}%` / hard `+{defaults['hardThresholdPct']:.0f}%`, "
         f"p95 soft `+{defaults['p95SoftThresholdPct']:.0f}%` / hard `+{defaults['p95HardThresholdPct']:.0f}%`, "
-        f"min samples `{defaults['minSamples']}`, "
+        f"min samples `{defaults['minSamples']}`{spread_clause}, "
         f"noise floor `unit-aware (cap {defaults['minDeltaRelCap'] * 100:.0f}% of baseline)`"
     )
     if baseline_path:
@@ -1748,6 +2095,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Validate a versioned benchmark baseline JSON file without benchmark report inputs and exit.",
     )
     ap.add_argument(
+        "--check-refresh-workflow",
+        default="",
+        help="When used with --validate-baseline, verify baseline defaults match the given benchmark-baseline-refresh workflow.",
+    )
+    ap.add_argument(
         "--suite",
         dest="suites",
         action="append",
@@ -1797,6 +2149,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Override minimum required sampleCount per benchmark metric.",
     )
     ap.add_argument(
+        "--max-p95-to-median-ratio",
+        type=float,
+        default=None,
+        help="Override maximum allowed p95-to-median spread ratio per benchmark metric.",
+    )
+    ap.add_argument(
         "--write-baseline",
         default="",
         help="Write a refreshed baseline JSON document from the discovered reports to this path.",
@@ -1828,6 +2186,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Optional baseline tier filter ('pr' skips missing 'full'-only baseline entries; default requires all).",
     )
     ap.add_argument(
+        "--require-gpu-backed",
+        action="store_true",
+        help="Fail if any frame-timing benchmark falls back to CPU-only timing instead of SurfaceFlinger FrameTimeline.",
+    )
+    ap.add_argument(
+        "--fail-on-new",
+        action="store_true",
+        help="Treat reported benchmark metrics absent from the baseline file as hard failures instead of non-failing STATUS_NEW.",
+    )
+    ap.add_argument(
         "--no-fail-on-regression",
         action="store_true",
         help="Do not exit non-zero on hard regressions (useful during baseline refresh runs).",
@@ -1852,14 +2220,25 @@ def main(argv: list[str] | None = None) -> int:
     if args.validate_baseline:
         try:
             baseline_doc = load_baseline(args.validate_baseline, require_commit=True)
+            assert baseline_doc is not None
+            if args.check_refresh_workflow:
+                validate_baseline_workflow_alignment(
+                    baseline_doc,
+                    args.check_refresh_workflow,
+                    baseline_source=args.validate_baseline,
+                )
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             print(f"Baseline validation failed for {args.validate_baseline}: {exc}", file=sys.stderr)
             return 1
-        assert baseline_doc is not None
+        extra = (
+            f", aligned with {args.check_refresh_workflow}"
+            if args.check_refresh_workflow
+            else ""
+        )
         print(
             f"[report_benchmarks] OK: validated {args.validate_baseline} "
             f"({len(baseline_doc['benchmarks'])} benchmark case(s), "
-            f"schemaVersion={baseline_doc['schemaVersion']})."
+            f"schemaVersion={baseline_doc['schemaVersion']}{extra})."
         )
         return 0
 
@@ -1883,8 +2262,11 @@ def main(argv: list[str] | None = None) -> int:
         min_delta_abs=args.min_delta_abs,
         min_delta_rel_cap=args.min_delta_rel_cap,
         min_samples=args.min_samples,
+        max_p95_to_median_ratio=args.max_p95_to_median_ratio,
         tier=args.tier,
         suites=args.suites,
+        require_gpu_backed=args.require_gpu_backed,
+        fail_on_new=args.fail_on_new,
     )
 
     normalized_step_outcome = (args.step_outcome or "").strip().lower()
@@ -1927,6 +2309,7 @@ def main(argv: list[str] | None = None) -> int:
             min_delta_abs=args.min_delta_abs,
             min_delta_rel_cap=args.min_delta_rel_cap,
             min_samples=args.min_samples,
+            max_p95_to_median_ratio=args.max_p95_to_median_ratio,
         )
         out_parent = os.path.dirname(os.path.abspath(args.write_baseline))
         if out_parent:
@@ -1961,8 +2344,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if file_count == 0 or parse_errors:
         return 1
-    if comparison["failures"] and not args.no_fail_on_regression:
-        return 1
+    if comparison["failures"]:
+        has_non_regression_timing_failure = any(
+            item.get("kind") == "cpu_only_fallback_rejected"
+            for item in comparison["failures"]
+        )
+        if has_non_regression_timing_failure or not args.no_fail_on_regression:
+            return 1
     return 0
 
 

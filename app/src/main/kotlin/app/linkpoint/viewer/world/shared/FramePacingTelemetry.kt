@@ -96,6 +96,7 @@ class FramePacingTelemetry(
     private val loopDurationsNs = LongArray(capacity)
     private val loopCpuDurationsNs = LongArray(capacity)
     private val loopGpuDurationsNs = LongArray(capacity)
+    private val loopGpuMeasured = BooleanArray(capacity)
     private val loopGpuWaitNs = LongArray(capacity)
     private val loopJankFlags = BooleanArray(capacity)
     private var loopHead: Int = 0
@@ -191,7 +192,8 @@ class FramePacingTelemetry(
     ) {
         val safeDuration = frameDurationNanos.coerceAtLeast(0L)
         val safeCpu = cpuWorkNanos.coerceAtLeast(0L)
-        val safeGpu = gpuWaitNanos.coerceAtLeast(0L)
+        val hasMeasuredGpu = gpuWaitNanos > 0L
+        val safeGpu = if (hasMeasuredGpu) gpuWaitNanos else 0L
         val safeSync = syncNanos.coerceAtLeast(0L)
         val safeSkin = avatarSkinNanos.coerceAtLeast(0L)
         val safeUi = uiNanos.coerceAtLeast(0L)
@@ -201,13 +203,14 @@ class FramePacingTelemetry(
                 loopDurationsNs[loopHead] = safeDuration
                 loopCpuDurationsNs[loopHead] = safeCpu
                 loopGpuDurationsNs[loopHead] = safeGpu
+                loopGpuMeasured[loopHead] = hasMeasuredGpu
                 loopJankFlags[loopHead] = deadlineMissed
                 loopHead = (loopHead + 1) % capacity
                 if (loopCount < capacity) {
                     loopCount++
                 }
             }
-            if (gpuWaitNanos >= 0L) {
+            if (hasMeasuredGpu) {
                 loopGpuWaitNs[loopGpuHead] = gpuWaitNanos
                 loopGpuHead = (loopGpuHead + 1) % capacity
                 if (loopGpuCount < capacity) {
@@ -260,6 +263,7 @@ class FramePacingTelemetry(
             loopDurationsNs[loopHead] = duration
             loopCpuDurationsNs[loopHead] = safeWork
             loopGpuDurationsNs[loopHead] = 0L
+            loopGpuMeasured[loopHead] = false
             loopJankFlags[loopHead] = true
             loopHead = (loopHead + 1) % capacity
             if (loopCount < capacity) {
@@ -315,7 +319,21 @@ class FramePacingTelemetry(
     fun snapshot(nowNanos: Long = System.nanoTime()): Snapshot = synchronized(lock) {
         val count = loopCount
         val cpuFrameMs = meanMs(loopCpuDurationsNs, count)
-        val gpuFrameMs = meanMs(loopGpuDurationsNs, count)
+        var measuredLoopGpuSumNs = 0L
+        var measuredLoopGpuCount = 0
+        for (i in 0 until count) {
+            if (loopGpuMeasured[i]) {
+                measuredLoopGpuSumNs += loopGpuDurationsNs[i]
+                measuredLoopGpuCount++
+            }
+        }
+        val gpuFrameMs = if (measuredLoopGpuCount > 0) {
+            (measuredLoopGpuSumNs.toDouble() / (measuredLoopGpuCount.toDouble() * NANOS_PER_MS))
+                .toFloat()
+                .coerceAtLeast(0f)
+        } else {
+            0f
+        }
 
         val p50Ms: Float
         val p95Ms: Float

@@ -83,7 +83,7 @@ class InventoryBoundedUiProjectionBenchmarkTest {
         }
         assertEquals(expectedTop100, actualTop100)
 
-        val timingsNs = LongArray(7)
+        val timingsNs = LongArray(15)
         for (run in timingsNs.indices) {
             val startNs = System.nanoTime()
             val result = InventoryActionLogic.selectTopAttachableItems(items, limit = 100)
@@ -99,11 +99,11 @@ class InventoryBoundedUiProjectionBenchmarkTest {
             unit = "ms",
         )
         // LocaleCollation (Collator.SECONDARY) is used for locale-aware sorting across 50k items
-        // (~95 ms baseline on ubuntu-latest); tighter regression gating is enforced via
+        // (~83 ms baseline on ubuntu-latest); tighter regression gating is enforced via
         // BenchmarkReporter + tools/ci/benchmark_baseline.json.
         assertTrue(
-            "Expected selectTopAttachableItems at 50k items to run within LocaleCollation budget (< 250.0 ms), measured median ${"%.2f".format(medianMs)} ms",
-            medianMs < 250.0,
+            "Expected selectTopAttachableItems at 50k items to run within LocaleCollation budget (< 160.0 ms), measured median ${"%.2f".format(medianMs)} ms",
+            medianMs < 160.0,
         )
     }
 
@@ -122,7 +122,7 @@ class InventoryBoundedUiProjectionBenchmarkTest {
         }
         assertEquals(expectedTop80, actualTop80)
 
-        val timingsNs = LongArray(7)
+        val timingsNs = LongArray(15)
         for (run in timingsNs.indices) {
             val startNs = System.nanoTime()
             val result = filterAddToTaskInventoryCandidates(state, "")
@@ -138,11 +138,11 @@ class InventoryBoundedUiProjectionBenchmarkTest {
             unit = "ms",
         )
         // LocaleCollation (Collator.SECONDARY) is used for locale-aware sorting across 50k items
-        // (~102 ms baseline on ubuntu-latest); tighter regression gating is enforced via
+        // (~78 ms baseline on ubuntu-latest); tighter regression gating is enforced via
         // BenchmarkReporter + tools/ci/benchmark_baseline.json.
         assertTrue(
-            "Expected filterAddToTaskInventoryCandidates at 50k items to run within LocaleCollation budget (< 250.0 ms), measured median ${"%.2f".format(medianMs)} ms",
-            medianMs < 250.0,
+            "Expected filterAddToTaskInventoryCandidates at 50k items to run within LocaleCollation budget (< 160.0 ms), measured median ${"%.2f".format(medianMs)} ms",
+            medianMs < 160.0,
         )
     }
 
@@ -151,7 +151,7 @@ class InventoryBoundedUiProjectionBenchmarkTest {
         val (firstFolderId, state) = buildSyntheticInventory50k(InventoryActionLogic.ASSET_TEXTURE)
 
         // Warm up and benchmark global picker search at 50k items
-        repeat(5) {
+        repeat(8) {
             val _ = BuildStudioTextureLogic.filterPickerEntries(
                 state = state,
                 currentFolderId = firstFolderId,
@@ -159,7 +159,7 @@ class InventoryBoundedUiProjectionBenchmarkTest {
                 query = "marble",
             )
         }
-        val pickerTimingsNs = LongArray(7)
+        val pickerTimingsNs = LongArray(15)
         for (run in pickerTimingsNs.indices) {
             val startNs = System.nanoTime()
             val res = BuildStudioTextureLogic.filterPickerEntries(
@@ -189,7 +189,8 @@ class InventoryBoundedUiProjectionBenchmarkTest {
         assertEquals(50_000, nameMap.size)
         val probeIds = Array(100) { idx -> UUID(20L, 49_900L + idx) }
 
-        repeat(20) {
+        val lookupPassesPerSample = 50
+        repeat(50) {
             for (id in probeIds) {
                 val _ = BuildStudioTextureLogic.resolveAssetDisplayName(nameMap, id)
             }
@@ -198,11 +199,13 @@ class InventoryBoundedUiProjectionBenchmarkTest {
         for (run in mapLookupTimingsNs.indices) {
             val startNs = System.nanoTime()
             var hits = 0
-            for (id in probeIds) {
-                if (BuildStudioTextureLogic.resolveAssetDisplayName(nameMap, id) != null) hits++
+            repeat(lookupPassesPerSample) {
+                for (id in probeIds) {
+                    if (BuildStudioTextureLogic.resolveAssetDisplayName(nameMap, id) != null) hits++
+                }
             }
-            mapLookupTimingsNs[run] = System.nanoTime() - startNs
-            assertEquals(probeIds.size, hits)
+            mapLookupTimingsNs[run] = (System.nanoTime() - startNs) / lookupPassesPerSample
+            assertEquals(probeIds.size * lookupPassesPerSample, hits)
         }
         mapLookupTimingsNs.sort()
         val mapLookupMedianMs = mapLookupTimingsNs[mapLookupTimingsNs.size / 2] / 1_000_000.0
@@ -213,8 +216,8 @@ class InventoryBoundedUiProjectionBenchmarkTest {
             unit = "ms",
         )
         assertTrue(
-            "Expected 100 O(1) assetId map lookups at 50k items to run in < 1.0 ms, measured median ${"%.4f".format(mapLookupMedianMs)} ms",
-            mapLookupMedianMs < 1.0,
+            "Expected 100 O(1) assetId map lookups at 50k items to run in < 0.25 ms, measured median ${"%.4f".format(mapLookupMedianMs)} ms",
+            mapLookupMedianMs < 0.25,
         )
     }
 }

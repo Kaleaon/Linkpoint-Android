@@ -81,6 +81,7 @@ data class McpResourceDefinition(
     val uri: String,
     val name: String,
     val description: String,
+    val governingToolName: String,
     val mimeType: String = "application/json",
 )
 
@@ -651,19 +652,21 @@ object McpCatalog {
     val TOOLS_BY_NAME: Map<String, McpToolDefinition> = TOOLS.associateBy { it.name }
 
     val RESOURCES: List<McpResourceDefinition> = listOf(
-        McpResourceDefinition("linkpoint://session/status", "Session Status", "Connection, region, coordinates, autopilot, and RLVa overview."),
-        McpResourceDefinition("linkpoint://region/current", "Current Region & Parcel", "Region name, handle, water height, and parcel details."),
-        McpResourceDefinition("linkpoint://scene/nearby-avatars", "Nearby Avatars", "Coarse radar list of avatars in the region."),
-        McpResourceDefinition("linkpoint://scene/nearby-objects", "Nearby Scene Objects", "Closest 25 loaded root objects around the avatar."),
-        McpResourceDefinition("linkpoint://chat/recent", "Recent Chat", "Latest 25 local/IM chat messages."),
-        McpResourceDefinition("linkpoint://rlva/restrictions", "Active RLVa Restrictions", "Current RLVa 3.4+ locks and issuing objects."),
-        McpResourceDefinition("linkpoint://weather/current", "Weather & Cinematic Studio", "Active precipitation preset, look filter, backdrop, DoF, and poser state."),
-        McpResourceDefinition("linkpoint://app/state", "Full App & Navigation State", "Active UI screen/tab/tool, render backend, accounts, and MCP access configuration."),
-        McpResourceDefinition("linkpoint://app/diagnostics", "Diagnostics & Shader Status", "Shader compiler status, breadcrumbs, error recovery logs, bug reports, and cache quotas."),
-        McpResourceDefinition("linkpoint://app/ui-tree", "UI Accessibility Tree", "Live UI hierarchy with bounds, clickable flags, and clipping/overlap/touch-target diagnostics; password text masked."),
-        McpResourceDefinition("linkpoint://app/mcp-status", "MCP Status & Policy", "MCP access scope, relay state, per-tool permissions, Full Control and kill-switch state."),
-        McpResourceDefinition("linkpoint://app/render-stats", "Live Render Stats", "Live FPS, frame time, drawn/culled counts, avatars, attachments, GPU skinning, and VRAM."),
+        McpResourceDefinition("linkpoint://session/status", "Session Status", "Connection, region, coordinates, autopilot, and RLVa overview.", governingToolName = "get_avatar_status"),
+        McpResourceDefinition("linkpoint://region/current", "Current Region & Parcel", "Region name, handle, water height, and parcel details.", governingToolName = "get_avatar_status"),
+        McpResourceDefinition("linkpoint://scene/nearby-avatars", "Nearby Avatars", "Coarse radar list of avatars in the region.", governingToolName = "get_nearby_avatars"),
+        McpResourceDefinition("linkpoint://scene/nearby-objects", "Nearby Scene Objects", "Closest 25 loaded root objects around the avatar.", governingToolName = "search_scene_objects"),
+        McpResourceDefinition("linkpoint://chat/recent", "Recent Chat", "Latest 25 local/IM chat messages.", governingToolName = "get_recent_chat"),
+        McpResourceDefinition("linkpoint://rlva/restrictions", "Active RLVa Restrictions", "Current RLVa 3.4+ locks and issuing objects.", governingToolName = "get_avatar_status"),
+        McpResourceDefinition("linkpoint://weather/current", "Weather & Cinematic Studio", "Active precipitation preset, look filter, backdrop, DoF, and poser state.", governingToolName = "get_camera_and_weather"),
+        McpResourceDefinition("linkpoint://app/state", "Full App & Navigation State", "Active UI screen/tab/tool, render backend, accounts, and MCP access configuration.", governingToolName = "get_app_state"),
+        McpResourceDefinition("linkpoint://app/diagnostics", "Diagnostics & Shader Status", "Shader compiler status, breadcrumbs, error recovery logs, bug reports, and cache quotas.", governingToolName = "get_app_diagnostics"),
+        McpResourceDefinition("linkpoint://app/ui-tree", "UI Accessibility Tree", "Live UI hierarchy with bounds, clickable flags, and clipping/overlap/touch-target diagnostics; password text masked.", governingToolName = "get_ui_tree"),
+        McpResourceDefinition("linkpoint://app/mcp-status", "MCP Status & Policy", "MCP access scope, relay state, per-tool permissions, Full Control and kill-switch state.", governingToolName = "get_mcp_status"),
+        McpResourceDefinition("linkpoint://app/render-stats", "Live Render Stats", "Live FPS, frame time, drawn/culled counts, avatars, attachments, GPU skinning, and VRAM.", governingToolName = "get_app_state"),
     )
+
+    val RESOURCES_BY_URI: Map<String, McpResourceDefinition> = RESOURCES.associateBy { it.uri }
 
     val PROMPTS: List<McpPromptDefinition> = listOf(
         McpPromptDefinition(

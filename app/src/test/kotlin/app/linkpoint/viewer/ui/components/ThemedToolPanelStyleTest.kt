@@ -1,9 +1,12 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -14,6 +17,9 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.resolveDecoratedChromeSurfaceStyle
+import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
+import app.linkpoint.viewer.ui.resolveWinampLoginHeaderColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -130,7 +136,9 @@ class ThemedToolPanelStyleTest {
                 assertEquals("${palette.key}×${layout.key} spine", expectedSpine, style.spine)
 
                 val expectedDivider = when (layout.navChrome) {
-                    NavChrome.BOTTOM_EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
+                    NavChrome.BOTTOM_EDITORIAL,
+                    NavChrome.LEFT_RAIL,
+                    -> PanelDividerStyle.DOUBLE_EDITORIAL
 
                     NavChrome.LCARS_SPLIT_FRAME,
                     NavChrome.TOP_PIVOT,
@@ -148,12 +156,13 @@ class ThemedToolPanelStyleTest {
                     NavChrome.MAC_AQUA -> PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS
                     NavChrome.M3_EXPRESSIVE -> PanelLeadingBadge.M3_PILL
                     NavChrome.PSP_XMB -> PanelLeadingBadge.PSP_DOT
+                    NavChrome.CYBERPUNK -> PanelLeadingBadge.CYBERPUNK_BRACKET
                     else -> PanelLeadingBadge.NONE
                 }
                 assertEquals("${palette.key}×${layout.key} leadingBadge", expectedLeadingBadge, style.leadingBadge)
 
                 val expectedTopStrip = when (layout.navChrome) {
-                    NavChrome.TOP_PIVOT -> 4.dp
+                    NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID -> 4.dp
                     NavChrome.PIP_BOY -> 2.dp
                     else -> 0.dp
                 }
@@ -301,6 +310,41 @@ class ThemedToolPanelStyleTest {
                 SurfaceTreatment.FROSTED -> {
                     assertTrue("${pack.key} must use shader backdrop without override", chromeSurfaceUsesShaderBackdrop(pack))
                     assertEquals("${pack.key} panel containerColor must be Color.Transparent", Color.Transparent, style.containerColor)
+                    assertNull("${pack.key} FROSTED panel must suppress outer Surface border so frosted rim owns border", style.border)
+                    val glassOffStyle = panelChromeStyle(
+                        pack = pack,
+                        accentColor = cs.primary,
+                        colorScheme = cs,
+                        typography = typo,
+                        extra = extra,
+                        resolvedLook = resolved,
+                        glassEnabled = false,
+                    )
+                    assertNotNull("${pack.key} FROSTED panelChromeStyle with glassEnabled=false must retain 1.dp fallback border", glassOffStyle.border)
+                    assertEquals("${pack.key} FROSTED panelChromeStyle fallback border width must be 1.dp", 1.dp, glassOffStyle.border?.width)
+                    assertNull(
+                        "${pack.key} FROSTED must suppress Surface border when frosted rim stroke is active",
+                        resolveChromeSurfaceBorder(pack, glassOffStyle.border, hasContainerColorOverride = false, glassEnabled = true),
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED must restore Surface border when glassEnabled is false",
+                        glassOffStyle.border,
+                        resolveChromeSurfaceBorder(pack, glassOffStyle.border, hasContainerColorOverride = false, glassEnabled = false),
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED must restore Surface border when containerColorOverride is set",
+                        glassOffStyle.border,
+                        resolveChromeSurfaceBorder(pack, glassOffStyle.border, hasContainerColorOverride = true, glassEnabled = true),
+                    )
+                    assertFalse(
+                        "${pack.key} FROSTED must disable shader backdrop when glassEnabled is false",
+                        chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false),
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED must fall back to opaque panelSurface when glassEnabled is false",
+                        resolved.panelSurface.copy(alpha = 1f),
+                        resolveChromeSurfaceContainerColor(pack, resolved.panelSurface, glassEnabled = false),
+                    )
                     assertFalse(
                         "${pack.key} FROSTED must disable shader backdrop when containerColorOverride is set",
                         chromeSurfaceUsesShaderBackdrop(pack, hasContainerColorOverride = true),
@@ -309,6 +353,38 @@ class ThemedToolPanelStyleTest {
                         "${pack.key} FROSTED with override must keep opaque override color",
                         overrideColor,
                         resolveChromeSurfaceContainerColor(pack, overrideColor, hasContainerColorOverride = true),
+                    )
+                    val fallbackBorder = resolved.panelBorder ?: BorderStroke(1.dp, cs.outlineVariant)
+                    val defaultHudBorder = resolveHudSurfaceBorderPolicy(
+                        pack = pack,
+                        styleBorder = style.border,
+                        fallbackBorder = fallbackBorder,
+                    )
+                    assertNull("${pack.key} frosted HUD surface must not draw outer Surface border", defaultHudBorder.surfaceBorder)
+                    assertNull("${pack.key} frosted HUD surface default rim delegates to WCAG clamped rim", defaultHudBorder.rimBorderColor)
+                    assertEquals(1.dp, defaultHudBorder.rimBorderWidth)
+
+                    val accentOverride = BorderStroke(1.5.dp, cs.error)
+                    val accentHudBorder = resolveHudSurfaceBorderPolicy(
+                        pack = pack,
+                        styleBorder = style.border,
+                        fallbackBorder = fallbackBorder,
+                        borderOverride = accentOverride,
+                    )
+                    assertNull("${pack.key} frosted HUD surface with borderOverride must suppress outer Surface border", accentHudBorder.surfaceBorder)
+                    assertEquals("${pack.key} frosted HUD surface must route borderOverride color into rim", cs.error, accentHudBorder.rimBorderColor)
+                    assertEquals("${pack.key} frosted HUD surface must route borderOverride width into rim", 1.5.dp, accentHudBorder.rimBorderWidth)
+
+                    val opaqueOverrideHudBorder = resolveHudSurfaceBorderPolicy(
+                        pack = pack,
+                        styleBorder = style.border,
+                        fallbackBorder = fallbackBorder,
+                        hasContainerColorOverride = true,
+                    )
+                    assertEquals(
+                        "${pack.key} frosted HUD surface with containerColorOverride must restore fallback Surface border",
+                        fallbackBorder,
+                        opaqueOverrideHudBorder.surfaceBorder,
                     )
                 }
 
@@ -354,6 +430,36 @@ class ThemedToolPanelStyleTest {
             }
         }
 
+        // Inactive LIQUID_GLASS HUD chip routes border (including disabled dimming) to frosted rim and skips Modifier.border
+        val glassCs = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
+        val enabledChipBorder = BorderStroke(1.dp, glassCs.outlineVariant)
+        val inactiveGlassChipPolicy = resolveHudChipBorderPolicy(
+            navChrome = NavChrome.LIQUID_GLASS,
+            isActive = false,
+            effectiveBorder = enabledChipBorder,
+        )
+        assertNull("Inactive LIQUID_GLASS chip must skip Modifier.border", inactiveGlassChipPolicy.modifierBorder)
+        assertEquals(glassCs.outlineVariant, inactiveGlassChipPolicy.rimBorderColor)
+        assertEquals(1.dp, inactiveGlassChipPolicy.rimBorderWidth)
+
+        val disabledChipColor = glassCs.outlineVariant.copy(alpha = glassCs.outlineVariant.alpha * 0.38f)
+        val disabledGlassChipPolicy = resolveHudChipBorderPolicy(
+            navChrome = NavChrome.LIQUID_GLASS,
+            isActive = false,
+            effectiveBorder = BorderStroke(1.25.dp, disabledChipColor),
+        )
+        assertNull("Disabled inactive LIQUID_GLASS chip must skip Modifier.border", disabledGlassChipPolicy.modifierBorder)
+        assertEquals(disabledChipColor, disabledGlassChipPolicy.rimBorderColor)
+        assertEquals(1.25.dp, disabledGlassChipPolicy.rimBorderWidth)
+
+        val activeGlassChipPolicy = resolveHudChipBorderPolicy(
+            navChrome = NavChrome.LIQUID_GLASS,
+            isActive = true,
+            effectiveBorder = BorderStroke(2.dp, glassCs.primary),
+        )
+        assertNotNull("Active LIQUID_GLASS chip keeps Modifier.border", activeGlassChipPolicy.modifierBorder)
+        assertNull("Active LIQUID_GLASS chip does not use frosted rim border", activeGlassChipPolicy.rimBorderColor)
+
         // Transparent shader-backed panels zero shadowElevation
         assertEquals(
             0.dp,
@@ -398,8 +504,8 @@ class ThemedToolPanelStyleTest {
             ),
         )
 
-        // Active FRUTIGER_AERO chip still paints active background and dims when disabled
-        assertFalse(hudChipUsesShaderBackdrop(NavChrome.FRUTIGER_AERO, isActive = true))
+        // Active FRUTIGER_AERO chip also delegates fill to frutigerAeroGloss (tinted wet glass)
+        assertTrue(hudChipUsesShaderBackdrop(NavChrome.FRUTIGER_AERO, isActive = true))
         val activeEnabledBg = hudChipBackgroundColor(
             navChrome = NavChrome.FRUTIGER_AERO,
             isActive = true,
@@ -416,8 +522,8 @@ class ThemedToolPanelStyleTest {
             resolvedLook = aeroLook,
             colorScheme = aeroCs,
         )
-        assertEquals(aeroCs.primary, activeEnabledBg)
-        assertEquals(aeroCs.primary.alpha * 0.38f, activeDisabledBg.alpha, 0.001f)
+        assertEquals(Color.Transparent, activeEnabledBg)
+        assertEquals(Color.Transparent, activeDisabledBg)
 
         // LIQUID_GLASS inactive and MAC_AQUA active also delegate to shaders
         assertTrue(hudChipUsesShaderBackdrop(NavChrome.LIQUID_GLASS, isActive = false))
@@ -474,6 +580,285 @@ class ThemedToolPanelStyleTest {
     }
 
     @Test
+    fun artDecoRuleRailUsesDoubleEditorialDividerAndPackDrivenTracking() {
+        val pack = LayoutPacks.RULE_RAIL
+        val palette = Palettes.ALL.first()
+        val cs = buildLinkpointColorScheme(palette, pack)
+        val extra = buildLinkpointExtraColors(palette, pack)
+        val typo = LayoutPacks.typographyFor(pack)
+
+        val style = panelChromeStyle(
+            pack = pack,
+            accentColor = cs.primary,
+            colorScheme = cs,
+            typography = typo,
+            extra = extra,
+        )
+
+        assertEquals(PanelDividerStyle.DOUBLE_EDITORIAL, style.divider)
+        assertEquals(pack.headerLetterSpacing.sp, style.titleStyle.letterSpacing)
+        assertEquals(ThemedDividerStyle.DOUBLE_EDITORIAL, sectionTitleDividerStyle(NavChrome.LEFT_RAIL))
+        assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.BOTTOM_EDITORIAL))
+        assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.WIN95_CLASSIC))
+        assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.SWISS_GRID))
+        assertNull(sectionTitleDividerStyle(NavChrome.BOTTOM_DOCK))
+    }
+
+    @Test
+    fun terminalPanelUsesPromptSubtitlePackLetterSpacingAndFlatBoxElevation() {
+        val inkPalette = Palettes.byKey("ink")
+        val typo = Typography()
+
+        val terminalPack = LayoutPacks.TERMINAL
+        val terminalCs = buildLinkpointColorScheme(inkPalette, terminalPack)
+        val terminalExtra = buildLinkpointExtraColors(inkPalette, terminalPack)
+        val terminalLook = LookResolver.resolve(terminalPack, terminalCs, terminalExtra)
+        val terminalStyle = panelChromeStyle(
+            pack = terminalPack,
+            accentColor = terminalCs.primary,
+            colorScheme = terminalCs,
+            typography = typo,
+            extra = terminalExtra,
+            resolvedLook = terminalLook,
+        )
+
+        assertEquals(1.2.sp, terminalStyle.titleStyle.letterSpacing)
+        assertEquals("> telemetry", terminalStyle.formatSubtitle("telemetry"))
+        assertEquals(0.dp, terminalLook.cardElevation)
+        assertEquals(
+            ChromeElevation(tonal = 0.dp, shadow = 0.dp),
+            chromeElevationFor(
+                shadowPolicy = terminalStyle.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                cardStyle = terminalPack.look.card,
+                resolvedCardElevation = terminalLook.cardElevation,
+            ),
+        )
+
+        // Pip-Boy (CardStyle.CRT) uses its own 1.3.sp tracking, keeps // subtitles, and retains elevated shadow
+        val pipBoyPack = LayoutPacks.PIP_BOY
+        val pipBoyCs = buildLinkpointColorScheme(inkPalette, pipBoyPack)
+        val pipBoyExtra = buildLinkpointExtraColors(inkPalette, pipBoyPack)
+        val pipBoyLook = LookResolver.resolve(pipBoyPack, pipBoyCs, pipBoyExtra)
+        val pipBoyStyle = panelChromeStyle(
+            pack = pipBoyPack,
+            accentColor = pipBoyCs.primary,
+            colorScheme = pipBoyCs,
+            typography = typo,
+            extra = pipBoyExtra,
+            resolvedLook = pipBoyLook,
+        )
+        assertEquals(1.3.sp, pipBoyStyle.titleStyle.letterSpacing)
+        assertEquals("// telemetry", pipBoyStyle.formatSubtitle("telemetry"))
+        assertEquals(
+            ChromeElevation(tonal = 6.dp, shadow = 8.dp),
+            chromeElevationFor(
+                shadowPolicy = pipBoyStyle.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                cardStyle = pipBoyPack.look.card,
+                resolvedCardElevation = pipBoyLook.cardElevation,
+            ),
+        )
+
+        // COMPACT_DOCK (CardStyle.BOX) keeps clear 1.dp border + opaque container separation
+        val compactPack = LayoutPacks.COMPACT
+        val compactCs = buildLinkpointColorScheme(inkPalette, compactPack)
+        val compactExtra = buildLinkpointExtraColors(inkPalette, compactPack)
+        val compactLook = LookResolver.resolve(compactPack, compactCs, compactExtra)
+        val compactStyle = panelChromeStyle(
+            pack = compactPack,
+            accentColor = compactCs.primary,
+            colorScheme = compactCs,
+            typography = typo,
+            extra = compactExtra,
+            resolvedLook = compactLook,
+        )
+        assertEquals(CardStyle.BOX, compactPack.look.card)
+        assertTrue("COMPACT_DOCK must keep >= 1.dp border for viewport separation", (compactStyle.border?.width ?: 0.dp) >= 1.dp)
+        assertTrue("COMPACT_DOCK must keep high-opacity container surface for viewport separation", compactStyle.containerColor.alpha >= 0.9f)
+
+        // Non-wireframe packs preserve their shadows
+        for (pack in listOf(LayoutPacks.SKEUOMORPH, LayoutPacks.M3_EXPRESSIVE, LayoutPacks.WIN95)) {
+            val cs = buildLinkpointColorScheme(inkPalette, pack)
+            val extra = buildLinkpointExtraColors(inkPalette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val elevation = chromeElevationFor(
+                shadowPolicy = pack.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                cardStyle = pack.look.card,
+                resolvedCardElevation = look.cardElevation,
+            )
+            assertTrue("${pack.key} must preserve non-zero shadow elevation", elevation.shadow > 0.dp)
+        }
+    }
+
+    @Test
+    fun panelChromeStyleAppliesSwissGridSemiBoldTrackingWithoutAffectingOtherStackPacks() {
+        val palette = Palettes.ALL.first()
+        val typo = Typography()
+
+        val swissCs = buildLinkpointColorScheme(palette, LayoutPacks.SWISS)
+        val swissExtra = buildLinkpointExtraColors(palette, LayoutPacks.SWISS)
+        val swissStyle = panelChromeStyle(
+            pack = LayoutPacks.SWISS,
+            accentColor = swissCs.primary,
+            colorScheme = swissCs,
+            typography = typo,
+            extra = swissExtra,
+        )
+        assertEquals(FontWeight.SemiBold, swissStyle.titleStyle.fontWeight)
+        assertEquals(0.2.sp, swissStyle.titleStyle.letterSpacing)
+        assertEquals(typo.titleMedium.fontSize, swissStyle.titleStyle.fontSize)
+        assertEquals("Inventory", swissStyle.formatTitle("Inventory"))
+
+        // Non-Swiss HeadStyle.STACK packs retain their existing titleStyle behavior.
+        val polishedCs = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
+        val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED)
+        val polishedStyle = panelChromeStyle(
+            pack = LayoutPacks.POLISHED,
+            accentColor = polishedCs.primary,
+            colorScheme = polishedCs,
+            typography = typo,
+            extra = polishedExtra,
+        )
+        assertEquals(typo.titleMedium, polishedStyle.titleStyle)
+
+        val compactCs = buildLinkpointColorScheme(palette, LayoutPacks.COMPACT)
+        val compactExtra = buildLinkpointExtraColors(palette, LayoutPacks.COMPACT)
+        val compactStyle = panelChromeStyle(
+            pack = LayoutPacks.COMPACT,
+            accentColor = compactCs.primary,
+            colorScheme = compactCs,
+            typography = typo,
+            extra = compactExtra,
+        )
+        assertEquals(typo.titleSmall.copy(fontWeight = FontWeight.SemiBold), compactStyle.titleStyle)
+    }
+
+    @Test
+    fun cyberpunkPanelBadgeAndInactiveHudChipMeetWcagContrastAcrossAll64Palettes() {
+        val typo = Typography()
+        val pack = LayoutPacks.CYBERPUNK
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val style = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals(
+                "${palette.key}×cyberpunk must use CYBERPUNK_BRACKET leading badge",
+                PanelLeadingBadge.CYBERPUNK_BRACKET,
+                style.leadingBadge,
+            )
+            val (inactiveFg, inactiveBg) = hudChipColors(
+                active = false,
+                accent = cs.primary,
+                navChrome = NavChrome.CYBERPUNK,
+                colorScheme = cs,
+                extra = extra,
+            )
+            assertEquals(
+                "${palette.key}×cyberpunk inactive chip bg must be surfaceContainerLow",
+                cs.surfaceContainerLow,
+                inactiveBg,
+            )
+            val ratio = ColorContrast.contrastRatio(inactiveFg, inactiveBg)
+            assertTrue(
+                "${palette.key}×cyberpunk inactive HUD chip contrast ${"%.2f".format(ratio)}:1 < 4.5:1",
+                ratio >= ColorContrast.WCAG_AA_TEXT - 0.01,
+            )
+        }
+    }
+
+    @Test
+    fun winampUiSitesMaintainWcagContrastAcrossAll64PalettesAndRawSchemes() {
+        assertEquals(64, Palettes.ALL.size)
+        val typo = Typography()
+        val pack = LayoutPacks.WINAMP
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val builtCs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            // Also exercise raw un-clamped accent tokens to cover custom themes and Compose previews.
+            val rawCs = builtCs.copy(
+                primary = Color(palette.c.getValue("pri")),
+                secondary = Color(palette.c.getValue("sec")),
+            )
+            val schemes = listOf(
+                "${palette.key}(built)" to builtCs,
+                "${palette.key}(raw)" to rawCs,
+            )
+
+            for ((label, cs) in schemes) {
+                val style = panelChromeStyle(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typo,
+                    extra = extra,
+                )
+                val collapsedRatio = ColorContrast.contrastRatio(style.subtitleColor, cs.surfaceContainerHighest)
+                if (collapsedRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$label panel subtitle (collapsed on surfaceContainerHighest): ${"%.2f".format(collapsedRatio)}:1 < 4.5:1"
+                }
+                val expandedRatio = ColorContrast.contrastRatio(style.subtitleColor, style.containerColor)
+                if (expandedRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$label panel subtitle (expanded on containerColor): ${"%.2f".format(expandedRatio)}:1 < 4.5:1"
+                }
+
+                val headerColors = resolveWinampLoginHeaderColors(cs)
+                val deckTitleRatio = ColorContrast.contrastRatio(headerColors.deckTitleColor, cs.surfaceContainerHighest)
+                if (deckTitleRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$label login deck title on surfaceContainerHighest: ${"%.2f".format(deckTitleRatio)}:1 < 4.5:1"
+                }
+                val bitrateRatio = ColorContrast.contrastRatio(headerColors.bitrateColor, cs.surfaceContainerHighest)
+                if (bitrateRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$label login bitrate on surfaceContainerHighest: ${"%.2f".format(bitrateRatio)}:1 < 4.5:1"
+                }
+
+                val checkedSwitchColor = resolveWinampLedSwitchLabelColor(cs, checked = true)
+                val switchRatio = ColorContrast.contrastRatio(checkedSwitchColor, cs.surfaceContainerHighest)
+                if (switchRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$label WINAMP_LED checked label on surfaceContainerHighest: ${"%.2f".format(switchRatio)}:1 < 4.5:1"
+                }
+            }
+
+            // Passing raw tokens must be preserved unchanged.
+            val rawStyle = panelChromeStyle(
+                pack = pack,
+                accentColor = rawCs.primary,
+                colorScheme = rawCs,
+                typography = typo,
+                extra = extra,
+            )
+            val rawSec = rawCs.secondary.copy(alpha = 1f)
+            if (
+                ColorContrast.contrastRatio(rawSec, rawCs.surfaceContainerHighest) >= ColorContrast.WCAG_AA_TEXT &&
+                ColorContrast.contrastRatio(rawSec, rawStyle.containerColor) >= ColorContrast.WCAG_AA_TEXT
+            ) {
+                assertEquals(
+                    "${palette.key} already-passing raw secondary must be preserved for Winamp panel subtitle",
+                    rawSec,
+                    rawStyle.subtitleColor,
+                )
+            }
+        }
+
+        assertTrue(
+            "Winamp UI contrast violations:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun disabledGlassDisablesFrostedShaderBackdropAndPromotesOpaqueContainerColor() {
         val palette = Palettes.ALL.first()
         val typo = Typography()
@@ -499,6 +884,14 @@ class ThemedToolPanelStyleTest {
                 typography = typo,
                 extra = extra,
                 resolvedLook = resolved,
+                glassEnabled = false,
+            )
+            val decoratedGlassOff = resolveDecoratedChromeSurfaceStyle(
+                pack = pack,
+                color = overrideColor,
+                tonalElevation = 4.dp,
+                shadowElevation = 6.dp,
+                applySurfaceTreatment = true,
                 glassEnabled = false,
             )
             val treatment = LookResolver.surfaceTreatmentFor(pack)
@@ -537,6 +930,10 @@ class ThemedToolPanelStyleTest {
                             glassEnabled = false,
                         ),
                     )
+                    assertFalse(decoratedGlassOff.usesShaderBackdrop)
+                    assertEquals(overrideColor.copy(alpha = 1f), decoratedGlassOff.containerColor)
+                    assertEquals(4.dp, decoratedGlassOff.tonalElevation)
+                    assertEquals(6.dp, decoratedGlassOff.shadowElevation)
                 }
 
                 SurfaceTreatment.GLOSS -> {
@@ -550,6 +947,11 @@ class ThemedToolPanelStyleTest {
                         chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false),
                     )
                     assertEquals(Color.Transparent, disabledStyle.containerColor)
+                    assertEquals(Color.Transparent, disabledModal.surfaceColor)
+                    assertTrue(decoratedGlassOff.usesShaderBackdrop)
+                    assertEquals(Color.Transparent, decoratedGlassOff.containerColor)
+                    assertEquals(0.dp, decoratedGlassOff.tonalElevation)
+                    assertEquals(0.dp, decoratedGlassOff.shadowElevation)
                 }
 
                 SurfaceTreatment.AQUA_PORCELAIN -> {
@@ -559,6 +961,11 @@ class ThemedToolPanelStyleTest {
                     )
                     assertFalse(chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false))
                     assertEquals(resolved.panelSurface, disabledStyle.containerColor)
+                    assertEquals(disabledModal.opaqueSurfaceRef, disabledModal.surfaceColor)
+                    assertFalse(decoratedGlassOff.usesShaderBackdrop)
+                    assertEquals(overrideColor, decoratedGlassOff.containerColor)
+                    assertEquals(4.dp, decoratedGlassOff.tonalElevation)
+                    assertEquals(6.dp, decoratedGlassOff.shadowElevation)
                 }
 
                 SurfaceTreatment.BEVEL -> {
@@ -568,6 +975,11 @@ class ThemedToolPanelStyleTest {
                     )
                     assertFalse(chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false))
                     assertEquals(resolved.panelSurface, disabledStyle.containerColor)
+                    assertEquals(disabledModal.opaqueSurfaceRef, disabledModal.surfaceColor)
+                    assertFalse(decoratedGlassOff.usesShaderBackdrop)
+                    assertEquals(overrideColor, decoratedGlassOff.containerColor)
+                    assertEquals(4.dp, decoratedGlassOff.tonalElevation)
+                    assertEquals(6.dp, decoratedGlassOff.shadowElevation)
                 }
 
                 SurfaceTreatment.STANDARD -> {
@@ -577,6 +989,11 @@ class ThemedToolPanelStyleTest {
                     )
                     assertFalse(chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false))
                     assertEquals(resolved.viewportOverlaySurface, disabledStyle.containerColor)
+                    assertEquals(disabledModal.opaqueSurfaceRef, disabledModal.surfaceColor)
+                    assertFalse(decoratedGlassOff.usesShaderBackdrop)
+                    assertEquals(overrideColor, decoratedGlassOff.containerColor)
+                    assertEquals(4.dp, decoratedGlassOff.tonalElevation)
+                    assertEquals(6.dp, decoratedGlassOff.shadowElevation)
                 }
             }
         }
@@ -632,5 +1049,60 @@ class ThemedToolPanelStyleTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun orbitalHudContrastReferencesAndCanopySubtitleMeetWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val typo = Typography()
+        val orbitalPack = LayoutPacks.ORBITAL
+        val seenKeys = mutableSetOf<String>()
+
+        for (palette in Palettes.ALL) {
+            seenKeys += palette.key
+            val cs = buildLinkpointColorScheme(palette, orbitalPack)
+            val extra = buildLinkpointExtraColors(palette, orbitalPack)
+
+            val (hudFg, hudRefBg) = hudSurfaceColors(
+                pack = orbitalPack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals(
+                "${palette.key} ORBITAL_HUD hudSurfaceColors must use surfaceContainerHigh",
+                cs.surfaceContainerHigh,
+                hudRefBg,
+            )
+            val hudRatio = ColorContrast.contrastRatio(hudFg, hudRefBg)
+            assertTrue(
+                "${palette.key} ORBITAL_HUD hudSurfaceColors contrast ${"%.2f".format(hudRatio)}:1 < 4.5:1",
+                hudRatio >= ColorContrast.WCAG_AA_TEXT - 0.01,
+            )
+
+            val modalTokens = modalChromeTokens(
+                pack = orbitalPack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals(
+                "${palette.key} ORBITAL_HUD modalChromeTokens must use surfaceContainerHigh",
+                cs.surfaceContainerHigh,
+                modalTokens.opaqueSurfaceRef,
+            )
+
+            val subtitleColor = resolveOrbitalCanopySubtitleColor(cs)
+            val subtitleRatio = ColorContrast.contrastRatio(subtitleColor, cs.surfaceContainerHigh)
+            assertTrue(
+                "${palette.key} Orbital canopy subtitle contrast ${"%.2f".format(subtitleRatio)}:1 < 4.5:1",
+                subtitleRatio >= ColorContrast.WCAG_AA_TEXT - 0.01,
+            )
+        }
+
+        assertTrue("Expected metro_magenta in canonical palettes", "metro_magenta" in seenKeys)
+        assertTrue("Expected bauhaus in canonical palettes", "bauhaus" in seenKeys)
     }
 }
