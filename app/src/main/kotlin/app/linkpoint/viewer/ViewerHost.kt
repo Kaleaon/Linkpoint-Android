@@ -70,6 +70,9 @@ import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
+import app.linkpoint.core.image.LocalTextureEntry
+import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.inventory.BrokenLinkScope
@@ -1568,6 +1571,15 @@ class ViewerHost(
         return pruned.activeRuleFor(groupId, nowMs)
     }
 
+    /** Standalone, project-scoped disk-backed Local Texture store persisted across sessions. */
+    val studioLocalAssetStore: StudioLocalAssetStore = ViewerHostLocalTextureController.createStudioLocalAssetStore(
+        filesDir = app.filesDir,
+        deviceTier = deviceTier,
+        localTextureCacheBytes = memoryBudgetProfile.localTextureCacheBytes,
+    )
+
+    private val localTextureController = ViewerHostLocalTextureController(this)
+
     val session = ViewerSession(
         capabilityHttp, scope,
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
@@ -1602,6 +1614,7 @@ class ViewerHost(
             sendLocalTypingIndicators = prefs.sendLocalTypingIndicators,
             sendImTypingIndicators = prefs.sendImTypingIndicators,
         ),
+        studioLocalAssets = studioLocalAssetStore,
     )
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
@@ -1734,7 +1747,7 @@ class ViewerHost(
         ),
         generateCpuMipChain = false,
         maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
-        localTextureResolver = session.localTextures::resolveTextureData,
+        localTextureResolver = ::resolveLocalTextureData,
     )
     val sculpts = SculptFetcher.forStreamingTier(
         tier = assetStreamingTier,
@@ -2618,6 +2631,9 @@ class ViewerHost(
 
     init {
         syncLookAtPrivacyToSession()
+        val _ = scope.launch(Dispatchers.IO) {
+            studioLocalAssetStore.loadFromDisk()
+        }
     }
 
     /** 3D and minimap parcel property lines overlay toggle (default off). */
@@ -4062,6 +4078,7 @@ class ViewerHost(
         )
         materials.updateCacheLimits(memoryBudgetProfile.materialCacheBytes)
         sculpts.updateCacheLimits(memoryBudgetProfile.sculptCacheBytes)
+        localTextureController.syncStudioLocalAssetStoreBudget(deviceTier)
     }
 
     /** Registry of active 3D render engines; initialized before `init` so async GPU reclassification can dispatch cache invalidation safely. */
@@ -5432,7 +5449,7 @@ class ViewerHost(
                             }
                         }
                         if (regionChanged) {
-                            clearAllLocalTextures()
+                            clearSessionLocalTextureBindings()
                         }
                         if (regionHandle != null && regionHandle != 0L) {
                             lastRegionHandle = regionHandle
@@ -8177,7 +8194,7 @@ class ViewerHost(
         buildTransformClipboard.value = BuildTransformClipboard()
         inventoryClipboard.value = emptyList()
         appearanceDraft.reset(selfId = null, appearance = null)
-        clearAllLocalTextures()
+        clearSessionLocalTextureBindings()
     }
 
     private fun clearSessionNotifications() {
@@ -8694,7 +8711,7 @@ class ViewerHost(
         pendingCrossGridReminderTeleport.value = null
     }
 
-    private fun cleanupStagedPendingUpload(upload: PendingInboundUpload?) {
+    internal fun cleanupStagedPendingUpload(upload: PendingInboundUpload?) {
         when (upload) {
             is PendingInboundUpload.StagedImage -> {
                 val _ = runCatching { java.io.File(upload.filePath).delete() }
@@ -8747,97 +8764,29 @@ class ViewerHost(
         }
     }
 
-    /**
-     * Route an active session Local Texture into Upload Studio (`AssetUploadScreen`) pre-filled
-     * for two-step L$ fee quoting and confirmed grid upload.
-     */
-    fun promoteLocalTextureToUpload(localTextureId: UUID): Boolean {
-        val entry = session.localTextures.get(localTextureId) ?: return false
-        cleanupStagedPendingUpload(pendingInboundUpload.value)
-        pendingInboundUpload.value = PendingInboundUpload.LocalTexturePromotion(
-            localTextureId = entry.id,
-            displayName = entry.displayName,
-        )
-        requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
-        return true
-    }
+    fun resolveLocalTextureData(localTextureId: UUID): TextureData? = localTextureController.resolveLocalTextureData(localTextureId)
 
-    /**
-     * Complete promotion of [localTextureId] after Upload Studio receives a confirmed [serverAssetId],
-     * replacing all bound prim face overrides with [serverAssetId] and evicting the synthetic GPU texture.
-     */
-    fun completeLocalTexturePromotion(
-        localTextureId: UUID,
-        serverAssetId: UUID,
-    ): Int {
-        val updatedCount = session.promoteLocalTextureToServerAsset(localTextureId, serverAssetId)
-        evictLocalTextureIds(listOf(localTextureId))
-        return updatedCount
-    }
+    fun resolveLocalTextureEntry(localTextureId: UUID): LocalTextureEntry? = localTextureController.resolveLocalTextureEntry(localTextureId)
 
-    /**
-     * Route an active session Local PBR Material pack into Upload Studio (`AssetUploadScreen`)
-     * pre-filled for upfront multi-asset quoting and confirmed grid upload.
-     */
-    fun promoteLocalPbrMaterialToUpload(localMaterialId: UUID): Boolean {
-        val entry = session.localTextures.getPbrMaterial(localMaterialId) ?: return false
-        cleanupStagedPendingUpload(pendingInboundUpload.value)
-        pendingInboundUpload.value = PendingInboundUpload.LocalPbrMaterialPromotion(
-            localMaterialId = entry.id,
-            displayName = entry.displayName,
-        )
-        requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
-        return true
-    }
+    fun readLocalTexturePngBytes(localTextureId: UUID): ByteArray? = localTextureController.readLocalTexturePngBytes(localTextureId)
 
-    /**
-     * Complete promotion of a Local PBR Material pack after Upload Studio receives a confirmed
-     * [serverMaterialAssetId], evicting the synthetic component GPU textures and returning the
-     * previously bound prim faces.
-     */
-    fun completeLocalPbrMaterialPromotion(
-        localMaterialId: UUID,
-        serverMaterialAssetId: UUID,
-    ): List<app.linkpoint.core.image.LocalPbrFacePromotion> {
-        val (removedTexIds, promotions) = session.promoteLocalPbrMaterialToServerAsset(
-            localMaterialId = localMaterialId,
-            serverMaterialAssetId = serverMaterialAssetId,
-        )
-        evictLocalTextureIds(removedTexIds)
-        return promotions
-    }
+    fun promoteLocalTextureToUpload(localTextureId: UUID): Boolean = localTextureController.promoteLocalTextureToUpload(localTextureId)
 
-    /** Remove a session Local PBR Material, restore affected prim faces locally, and evict its GPU textures. */
-    fun removeLocalPbrMaterial(localMaterialId: UUID) {
-        val removedTexIds = session.removeLocalPbrMaterial(localMaterialId)
-        evictLocalTextureIds(removedTexIds)
-    }
+    fun completeLocalTexturePromotion(localTextureId: UUID, serverAssetId: UUID): Int = localTextureController.completeLocalTexturePromotion(localTextureId, serverAssetId)
 
-    /** Remove a session Local Texture, restore affected prim faces locally, and evict its GPU allocation. */
-    fun removeLocalTexture(localTextureId: UUID) {
-        session.removeLocalTexture(localTextureId)
-        evictLocalTextureIds(listOf(localTextureId))
-    }
+    fun promoteLocalPbrMaterialToUpload(localMaterialId: UUID): Boolean = localTextureController.promoteLocalPbrMaterialToUpload(localMaterialId)
 
-    /** Evict specific synthetic Local Texture UUIDs from both the shared pool and active GPU renderer. */
-    fun evictLocalTextureIds(ids: Collection<UUID>) {
-        if (ids.isEmpty()) return
-        for (id in ids) {
-            textures.evictLocalPrepared(id)
-            val _ = sharedRenderPool.removeTexture(id)
-        }
-        val _ = activeRenderEngineRegistry.dispatchEvictTextures(ids)
-    }
+    fun completeLocalPbrMaterialPromotion(localMaterialId: UUID, serverMaterialAssetId: UUID): List<app.linkpoint.core.image.LocalPbrFacePromotion> = localTextureController.completeLocalPbrMaterialPromotion(localMaterialId, serverMaterialAssetId)
 
-    /** Clear all session-scoped Local Textures and evict their GPU allocations cleanly. */
-    fun clearAllLocalTextures() {
-        val cleared = session.clearLocalTextures()
-        textures.evictAllLocalPrepared()
-        for (id in cleared) {
-            val _ = sharedRenderPool.removeTexture(id)
-        }
-        val _ = activeRenderEngineRegistry.dispatchEvictLocalTextures()
-    }
+    fun removeLocalPbrMaterial(localMaterialId: UUID) = localTextureController.removeLocalPbrMaterial(localMaterialId)
+
+    fun removeLocalTexture(localTextureId: UUID) = localTextureController.removeLocalTexture(localTextureId)
+
+    fun evictLocalTextureIds(ids: Collection<UUID>) = localTextureController.evictLocalTextureIds(ids)
+
+    fun clearSessionLocalTextureBindings() = localTextureController.clearSessionLocalTextureBindings()
+
+    fun clearAllLocalTextures() = localTextureController.clearAllLocalTextures()
 
     /**
      * Queues non-SLURL inbound `ACTION_SEND` plain text for the in-app destination sheet
@@ -11827,6 +11776,7 @@ class ViewerHost(
             lastSyncedAppSearchFriends = null
         }
         session.applyDeviceTier(newTier)
+        localTextureController.syncStudioLocalAssetStoreBudget(newTier)
         (assetHttp as? OkHttpViewerHttp)?.updateConcurrencyLimits(
             maxRequestsPerHost = if (newTier == DeviceTier.CONSTRAINED) {
                 ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
