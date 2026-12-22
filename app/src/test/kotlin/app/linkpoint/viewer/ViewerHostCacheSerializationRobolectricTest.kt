@@ -709,9 +709,11 @@ class ViewerHostCacheSerializationRobolectricTest {
                 host.backgroundCacheTelemetry.value.lastSweepMs > 0L,
             )
 
-            // Case B: runBackgroundCacheMaintenanceNow() acquires gridCacheMutex first and pauses
-            // during its sweep while switchActiveGridCache(AGNI) arrives concurrently.
-            host.streamingCache.clearStreamingCache()
+            // Case B: runBackgroundCacheMaintenanceNow() pauses during its directory scan while
+            // switchActiveGridCache(AGNI) arrives concurrently. Because maintenance runs off
+            // gridCacheMutex with an epoch guard, switchActiveGridCache must complete immediately
+            // without waiting for the paused sweep, and the resumed sweep must not overwrite
+            // cacheOverview with stale OSGRID stats.
             val originalScanner = host.streamingCache.directorySizeScanner
             val hookEntered = CountDownLatch(1)
             val hookRelease = CountDownLatch(1)
@@ -723,9 +725,10 @@ class ViewerHostCacheSerializationRobolectricTest {
                 originalScanner(dir)
             }
             try {
+                host.streamingCache.clearStreamingCache()
                 host.runBackgroundCacheMaintenanceNow()
                 assertTrue(
-                    "runBackgroundCacheMaintenanceNow must enter directorySizeScanner while holding gridCacheMutex",
+                    "runBackgroundCacheMaintenanceNow must enter directorySizeScanner",
                     hookEntered.await(10, TimeUnit.SECONDS),
                 )
 
@@ -734,17 +737,17 @@ class ViewerHostCacheSerializationRobolectricTest {
                     host.switchActiveGridCache(Grid.AGNI)
                     switchBackDone.complete(Unit)
                 }
-                assertFalse(
-                    "switchActiveGridCache must wait on gridCacheMutex while maintenance holds it",
-                    switchBackDone.isCompleted,
-                )
+                // switchActiveGridCache must complete WITHOUT waiting for hookRelease!
+                runBlocking { withTimeout(5_000L) { switchBackDone.await() } }
+                assertEquals(GridCacheKey.fromGrid(Grid.AGNI), host.caches.activeGridKey())
+                assertEquals(GridCacheKey.fromGrid(Grid.AGNI), host.cacheOverview.value.activeGridKey)
 
                 hookRelease.countDown()
-                runBlocking { withTimeout(10_000L) { switchBackDone.await() } }
                 awaitCacheOperationNotRunning(host)
                 awaitIdleBlocking(host)
 
                 assertEquals(GridCacheKey.fromGrid(Grid.AGNI), host.caches.activeGridKey())
+                assertEquals(GridCacheKey.fromGrid(Grid.AGNI), host.cacheOverview.value.activeGridKey)
                 assertEquals(
                     host.caches.rootDirectory().absolutePath,
                     host.streamingCache.currentRootDir().absolutePath,
@@ -1821,6 +1824,194 @@ class ViewerHostCacheSerializationRobolectricTest {
             host.prefs.clearCachedOutfitMetadata(aditiScope)
             host.prefs.clearPinnedOutfitIds(agniScope)
             host.prefs.clearPinnedOutfitIds(aditiScope)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun switchActiveGridCacheAndSettingsPolicyUpdatesDoNotWaitOnPausedBackgroundSweep() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        val originalAutoPurge = host.prefs.cacheAutoPurgeEnabled
+        val originalMinFreeMb = host.prefs.cacheMinFreeDiskMb
+        val originalPolicy = host.caches.diskSpacePolicy()
+
+        try {
+            val osgridPayload = "osgrid-survives-paused-sweep".toByteArray()
+            seedGridData(host, Grid.OSGRID, "tex_osgrid_paused", osgridPayload)
+            seedGridData(host, Grid.AGNI, "tex_agni_paused", "agni-paused".toByteArray())
+
+            // Backdate OSGRID's cached file so collectInactiveEvictionUnits has stale work to scan.
+            val osgridDir = host.caches.gridDirectory(GridCacheKey.fromGrid(Grid.OSGRID))
+            val staleTime = System.currentTimeMillis() - 30L * 24L * 60L * 60L * 1000L
+            osgridDir.walkTopDown().filter { it.isFile }.forEach { file ->
+                val _ = file.setLastModified(staleTime)
+            }
+
+            host.caches.setDiskSpacePolicy(
+                originalPolicy.copy(
+                    autoPurgeEnabled = true,
+                    maxAssetAgeMs = 60_000L,
+                ),
+            )
+
+            val sweepEntered = CountDownLatch(1)
+            val sweepRelease = CountDownLatch(1)
+            val collectHookField = AssetCacheManager::class.java
+                .getDeclaredField("beforeCollectInactiveUnitsHook")
+                .apply { isAccessible = true }
+            val pauseHook: () -> Unit = {
+                if (sweepEntered.count > 0L) {
+                    sweepEntered.countDown()
+                    val _ = sweepRelease.await(10, TimeUnit.SECONDS)
+                }
+            }
+            collectHookField.set(host.caches, pauseHook)
+
+            // Trigger a background sweep and wait for it to pause inside collectInactiveEvictionUnits.
+            host.backgroundCache.requestSweep(force = true)
+            assertTrue(
+                "Background sweep must pause inside collectInactiveEvictionUnits",
+                sweepEntered.await(10, TimeUnit.SECONDS),
+            )
+
+            // 1. Settings policy updates must acquire & release gridCacheMutex without waiting for the paused sweep.
+            host.setCacheAutoPurgeEnabled(true)
+            host.setCacheMinFreeDiskMb(192)
+            awaitIdleBlocking(host)
+            assertTrue(host.caches.diskSpacePolicy().autoPurgeEnabled)
+            assertEquals(192L * AssetCacheManager.BYTES_PER_MIB, host.caches.diskSpacePolicy().minFreeDiskBytes)
+
+            // 2. switchActiveGridCache(OSGRID) must complete immediately without waiting for sweepRelease.
+            val switchStartNs = System.nanoTime()
+            switchOnIoBlocking(host, Grid.OSGRID)
+            val switchElapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - switchStartNs)
+            assertTrue(
+                "switchActiveGridCache must not stall on paused background sweep (took ${switchElapsedMs}ms)",
+                switchElapsedMs < 5_000L,
+            )
+            assertEquals(GridCacheKey.fromGrid(Grid.OSGRID), host.caches.activeGridKey())
+            assertEquals(GridCacheKey.fromGrid(Grid.OSGRID), host.cacheOverview.value.activeGridKey)
+            assertArrayEquals(
+                "Newly active OSGRID texture must remain intact",
+                osgridPayload,
+                host.caches.textures.get("tex_osgrid_paused"),
+            )
+
+            // Release the paused sweep and verify it aborts cleanly with zero active-grid deletions
+            // and zero stale cacheOverview overwrites.
+            sweepRelease.countDown()
+            awaitIdleBlocking(host)
+            assertEquals(GridCacheKey.fromGrid(Grid.OSGRID), host.caches.activeGridKey())
+            assertEquals(GridCacheKey.fromGrid(Grid.OSGRID), host.cacheOverview.value.activeGridKey)
+            assertArrayEquals(
+                "Resumed stale sweep must not delete newly active OSGRID texture",
+                osgridPayload,
+                host.caches.textures.get("tex_osgrid_paused"),
+            )
+        } finally {
+            val _ = runCatching {
+                AssetCacheManager::class.java
+                    .getDeclaredField("beforeCollectInactiveUnitsHook")
+                    .apply { isAccessible = true }
+                    .set(host.caches, null)
+            }
+            host.caches.setDiskSpacePolicy(originalPolicy)
+            host.setCacheAutoPurgeEnabled(originalAutoPurge)
+            host.setCacheMinFreeDiskMb(originalMinFreeMb)
+            awaitIdleBlocking(host)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun concurrentSwitchLimitClearAndSweepsPreserveActiveGridAndFinalOverview() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        val originalLimitMb = host.prefs.cacheTotalLimitMb
+        val originalAutoPurge = host.prefs.cacheAutoPurgeEnabled
+        val originalPolicy = host.caches.diskSpacePolicy()
+
+        try {
+            val aditiPayload = "aditi-final-active-payload".toByteArray()
+            seedGridData(host, Grid.OSGRID, "tex_stress_osgrid", "osgrid-stress".toByteArray())
+            seedGridData(host, Grid.AGNI, "tex_stress_agni", "agni-stress".toByteArray())
+            seedGridData(host, Grid.ADITI, "tex_stress_aditi", aditiPayload)
+
+            host.caches.setDiskSpacePolicy(
+                originalPolicy.copy(
+                    autoPurgeEnabled = true,
+                    maxAssetAgeMs = 14L * 24L * 60L * 60L * 1000L,
+                ),
+            )
+
+            val errors = AtomicReference<Throwable?>(null)
+            val sweepDone = CompletableDeferred<Unit>()
+            val _ = CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    repeat(6) {
+                        val _ = host.backgroundCache.runMaintenanceNow(forceSweep = true)
+                    }
+                } catch (t: Throwable) {
+                    val _ = errors.compareAndSet(null, t)
+                } finally {
+                    sweepDone.complete(Unit)
+                }
+            }
+
+            val switchDone = CompletableDeferred<Unit>()
+            val _ = CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    host.switchActiveGridCache(Grid.AGNI)
+                    host.setCacheTotalLimitMb(512)
+                    host.clearGridCache(Grid.OSGRID.key)
+                    host.switchActiveGridCache(Grid.ADITI)
+                    host.setCacheTotalLimitMb(768)
+                } catch (t: Throwable) {
+                    val _ = errors.compareAndSet(null, t)
+                } finally {
+                    switchDone.complete(Unit)
+                }
+            }
+
+            runBlocking {
+                withTimeout(15_000L) {
+                    sweepDone.await()
+                    switchDone.await()
+                }
+            }
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+
+            assertNull("Concurrent sweeps and cache mutations must not throw", errors.get())
+            val finalKey = GridCacheKey.fromGrid(Grid.ADITI)
+            assertEquals(finalKey, host.caches.activeGridKey())
+            assertEquals(finalKey, host.activeGridCacheKey.value)
+            assertEquals(
+                "Final cacheOverview must match final active grid ADITI",
+                finalKey,
+                host.cacheOverview.value.activeGridKey,
+            )
+            assertArrayEquals(
+                "Final active grid ADITI texture must remain intact after concurrent sweeps",
+                aditiPayload,
+                host.caches.textures.get("tex_stress_aditi"),
+            )
+        } finally {
+            host.caches.setDiskSpacePolicy(originalPolicy)
+            host.setCacheTotalLimitMb(originalLimitMb)
+            host.setCacheAutoPurgeEnabled(originalAutoPurge)
+            awaitIdleBlocking(host)
             host.webViewStorage.backend = originalBackend
         }
     }

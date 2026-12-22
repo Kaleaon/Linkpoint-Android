@@ -204,9 +204,9 @@ class ThemedModalChromeContractTest {
                 )
 
                 val isBeveled = pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
-                if (isBeveled || treatment == SurfaceTreatment.FROSTED) {
+                if (isBeveled || treatment == SurfaceTreatment.FROSTED || pack.look.card == CardStyle.TONAL) {
                     assertNull(
-                        "$tag ($treatment) modal must suppress outer Surface border so frosted rim or 3D bevel owns border",
+                        "$tag ($treatment) modal must suppress outer Surface border for bevel, frosted rim, or borderless tonal hierarchy",
                         tokens.border,
                     )
                 } else {
@@ -1010,10 +1010,8 @@ class ThemedModalChromeContractTest {
             assertTrue("$tag cardShape must be RoundedCornerShape", resolved.cardShape is RoundedCornerShape)
             assertTrue("$tag panelShape must be RoundedCornerShape", resolved.panelShape is RoundedCornerShape)
 
-            // Subtle translucent tonal panel border (not an opaque boxed 1dp outline)
-            val panelBorder = resolved.panelBorder
-            assertNotNull("$tag tonal panelBorder should provide subtle separation", panelBorder)
-            assertEquals("$tag panelBorder width should be 1.dp", 1.dp, panelBorder!!.width)
+            // Borderless tonal panels rely on container hierarchy instead of hairline borders
+            assertNull("$tag CardStyle.TONAL panelBorder must be null", resolved.panelBorder)
             assertEquals(
                 "$tag panelSurface must use tonal surfaceContainerHigh at 0.96 alpha",
                 scheme.surfaceContainerHigh.copy(alpha = 0.96f),
@@ -1033,7 +1031,7 @@ class ThemedModalChromeContractTest {
             assertTrue("$tag dialogShape must be RoundedCornerShape", modalTokens.dialogShape is RoundedCornerShape)
             assertEquals("$tag modal opaqueSurfaceRef must match tonal surfaceContainerHigh", scheme.surfaceContainerHigh, modalTokens.opaqueSurfaceRef)
             assertEquals("$tag modal surfaceColor must match opaqueSurfaceRef", modalTokens.opaqueSurfaceRef, modalTokens.surfaceColor)
-            assertNotNull("$tag modal border must be resolved for WCAG AA chrome contrast", modalTokens.border)
+            assertNull("$tag CardStyle.TONAL modal border must be null", modalTokens.border)
             assertMinContrast("$tag modal borderColor vs surface", modalTokens.borderColor, modalTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
             assertMinContrast("$tag modal dragHandleColor vs surface", modalTokens.dragHandleColor, modalTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
 
