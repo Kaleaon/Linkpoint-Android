@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Icon
@@ -59,6 +60,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.scene.AttachmentComplexity
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.refreshSelfAvatarTextures
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -284,6 +286,16 @@ fun AvatarHealthSheet(
                 subtitle = stringResource(R.string.world_avatar_health_refresh_attachments_subtitle),
                 onClick = { setRecoveryStatus(host.refreshAttachmentsForRecovery().formatLocalized(context)) },
                 modifier = Modifier.testTag("avatar_health_refresh_attachments"),
+            )
+            ThemedHorizontalDivider()
+            AvatarHealthRefreshTexturesRow(
+                host = host,
+                isConnected = isConnected,
+                offlineHint = offlineHint,
+                onStatus = { message, isError ->
+                    statusMessage = message
+                    statusIsError = isError
+                },
             )
             ThemedHorizontalDivider()
             AvatarHealthActionRow(
@@ -685,6 +697,35 @@ private fun AvatarHealthDiagnosticCell(
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier.padding(horizontal = 4.dp),
+    )
+}
+
+@Composable
+private fun AvatarHealthRefreshTexturesRow(
+    host: ViewerHost,
+    isConnected: Boolean,
+    offlineHint: String,
+    onStatus: (message: String, isError: Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    AvatarHealthActionRow(
+        icon = Icons.Filled.Refresh,
+        title = stringResource(R.string.world_avatar_health_refresh_textures_title),
+        subtitle = stringResource(R.string.world_avatar_health_refresh_textures_subtitle),
+        onClick = {
+            if (!isConnected) {
+                onStatus(offlineHint, true)
+            } else {
+                val count = host.refreshSelfAvatarTextures()
+                val msg = if (count > 0) {
+                    context.resources.getQuantityString(R.plurals.world_action_status_textures_refreshed, count, count)
+                } else {
+                    context.getString(R.string.world_action_status_no_textures_to_refresh)
+                }
+                onStatus(msg, false)
+            }
+        },
+        modifier = Modifier.testTag("avatar_health_refresh_textures"),
     )
 }
 
