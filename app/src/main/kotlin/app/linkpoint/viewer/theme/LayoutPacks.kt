@@ -209,6 +209,38 @@ enum class ShadowPolicy(val label: String, @param:StringRes val labelRes: Int) {
 }
 
 /**
+ * Desktop floating Camera HUD geometry and shadow tokens matching
+ * `adaptation.desktopAdaptation.cameraHud` in `linkpoint-design/docs/layout-schema.v3.json`.
+ */
+@Immutable
+data class DesktopCameraHudTokens(
+    val panelRadius: Dp,
+    val buttonRadius: Dp,
+    val shadow: ShadowPolicy,
+) {
+    companion object {
+        /**
+         * Derives pack-consistent default [DesktopCameraHudTokens] from a layout pack's
+         * corner geometry and shadow policy.
+         */
+        fun defaultFor(
+            cornerSmall: Dp,
+            cornerMedium: Dp,
+            cornerProfile: CornerProfile,
+            shadowPolicy: ShadowPolicy,
+        ): DesktopCameraHudTokens {
+            val isSharp = cornerProfile == CornerProfile.SHARP ||
+                (cornerSmall == 0.dp && cornerMedium == 0.dp)
+            return DesktopCameraHudTokens(
+                panelRadius = if (isSharp) 0.dp else cornerMedium.coerceIn(4.dp, 16.dp),
+                buttonRadius = if (isSharp) 0.dp else cornerSmall.coerceIn(2.dp, 12.dp),
+                shadow = shadowPolicy,
+            )
+        }
+    }
+}
+
+/**
  * Immutable structural geometry & typography contract for a layout pack.
  * Every layout pack pairs orthogonally with every Ktheme palette.
  */
@@ -234,6 +266,12 @@ data class LayoutPack(
     val motionProfile: MotionProfile = MotionProfile.STANDARD,
     val shadowPolicy: ShadowPolicy = ShadowPolicy.ELEVATED,
     val look: LayoutLook,
+    val cameraHud: DesktopCameraHudTokens = DesktopCameraHudTokens.defaultFor(
+        cornerSmall = cornerSmall,
+        cornerMedium = cornerMedium,
+        cornerProfile = cornerProfile,
+        shadowPolicy = shadowPolicy,
+    ),
 ) {
     /** True when this layout pack defines a sharp corner profile (e.g. Metro, Windows 95, Winamp). */
     val isSharpCorners: Boolean
@@ -299,6 +337,20 @@ data class LayoutPack(
         look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
         isSharpCorners -> RoundedCornerShape(0.dp)
         else -> RoundedCornerShape(999.dp)
+    }
+
+    /** Floating desktop camera HUD outer panel shape driven by [cameraHud] tokens. */
+    fun cameraHudPanelShape(): CornerBasedShape = when {
+        look.card == CardStyle.CHAMFER -> CutCornerShape(cameraHud.panelRadius.coerceAtLeast(4.dp))
+        cameraHud.panelRadius <= 0.dp -> RoundedCornerShape(0.dp)
+        else -> RoundedCornerShape(cameraHud.panelRadius)
+    }
+
+    /** Floating desktop camera HUD control button shape driven by [cameraHud] tokens. */
+    fun cameraHudButtonShape(): CornerBasedShape = when {
+        look.card == CardStyle.CHAMFER -> CutCornerShape(cameraHud.buttonRadius.coerceAtLeast(2.dp))
+        cameraHud.buttonRadius <= 0.dp -> RoundedCornerShape(0.dp)
+        else -> RoundedCornerShape(cameraHud.buttonRadius)
     }
 }
 

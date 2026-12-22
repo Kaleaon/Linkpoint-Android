@@ -23,6 +23,7 @@ internal val HUD_MIN_TOP_END_WIDTH: Dp = 56.dp
 internal val HUD_MIN_TOP_BANNER_HEIGHT: Dp = 48.dp
 internal val HUD_COMPACT_PHONE_MAX_WIDTH: Dp = 600.dp
 internal val HUD_TABLET_MIN_WIDTH: Dp = 800.dp
+internal val HUD_DESKTOP_MIN_WIDTH: Dp = 840.dp
 internal val HUD_SHORT_VIEWPORT_MAX_HEIGHT: Dp = 480.dp
 internal val HUD_NARROW_ACTION_STACK_MAX_WIDTH: Dp = 430.dp
 internal val HUD_COMPACT_MINIMAP_MAX_WIDTH: Dp = 420.dp
@@ -148,6 +149,16 @@ internal fun isTabletHudViewport(
     viewportWidthDp: Dp,
     viewportHeightDp: Dp,
 ): Boolean = viewportWidthDp >= HUD_TABLET_MIN_WIDTH && viewportHeightDp >= HUD_SHORT_VIEWPORT_MAX_HEIGHT
+
+/**
+ * Returns true when the viewport qualifies for desktop HUD chrome (`>= 840.dp` wide and
+ * `>= 480.dp` tall), enabling the non-modal floating [DesktopCameraHud] and desktop taskbar
+ * toggle while keeping compact phone/tablet camera sheets unchanged below the desktop breakpoint.
+ */
+internal fun isDesktopHudViewport(
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+): Boolean = viewportWidthDp >= HUD_DESKTOP_MIN_WIDTH && viewportHeightDp >= HUD_SHORT_VIEWPORT_MAX_HEIGHT
 
 /**
  * Returns true when a short landscape viewport (`0 < viewportHeightDp < HUD_SHORT_VIEWPORT_MAX_HEIGHT`)

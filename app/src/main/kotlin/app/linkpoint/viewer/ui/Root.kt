@@ -97,6 +97,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -707,6 +708,8 @@ private fun Main(
     val backgroundWorldTeardownActive by host.backgroundWorldTeardownActive.collectAsStateWithLifecycle()
     val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsStateWithLifecycle()
     var worldVisited by rememberSaveable { mutableStateOf(destination == NavDestination.WORLD) }
+    var desktopCameraHudVisible by rememberSaveable { mutableStateOf(true) }
+    val floaterKeyboardController = remember { FloaterKeyboardController() }
     var lastHandledReleaseSignal by remember { mutableLongStateOf(releaseParkedWorldSignal) }
     LaunchedEffect(destination) {
         val isWorld = destination == NavDestination.WORLD
@@ -769,6 +772,9 @@ private fun Main(
                         splitPaneTab = pane
                     },
                     onFirstViewportFrameReady = onFirstViewportFrameReady,
+                    desktopCameraHudVisible = desktopCameraHudVisible,
+                    onToggleDesktopCameraHud = { desktopCameraHudVisible = !desktopCameraHudVisible },
+                    onDismissDesktopCameraHud = { desktopCameraHudVisible = false },
                 )
             }
         }
@@ -846,7 +852,22 @@ private fun Main(
                                 persistentSidePaneMode = persistentSidePaneMode.next()
                                 true
                             } else {
-                                false
+                                val heightDp = with(currentDensity) {
+                                    currentWindowInfo.containerSize.height.toDp().value
+                                }
+                                floaterKeyboardController.updateWorkspaceBounds(
+                                    DesktopWorkspaceBounds(
+                                        widthDp = widthDp,
+                                        heightDp = heightDp,
+                                    ),
+                                )
+                                floaterKeyboardController.handleKeyEvent(
+                                    key = keyEvent.key,
+                                    type = keyEvent.type,
+                                    isShiftPressed = keyEvent.isShiftPressed,
+                                    textInputFocused = host.worldInput.textInputFocused,
+                                    hasOpenModal = hasOpenModal,
+                                )
                             }
                         },
                 ) {
@@ -1022,7 +1043,10 @@ private fun Main(
         }
     }
 
-    CompositionLocalProvider(LocalSnackbarHostState provides snack) {
+    CompositionLocalProvider(
+        LocalSnackbarHostState provides snack,
+        LocalFloaterKeyboardController provides floaterKeyboardController,
+    ) {
         PredictiveBackHandler(enabled = zenMode && destination == NavDestination.WORLD) { progressFlow ->
             try {
                 progressFlow.collect { event ->
@@ -1123,6 +1147,15 @@ private fun Main(
                             look = LocalLinkpointLook.current,
                             packGeometry = packGeometry,
                             telemetry = shellTelemetry,
+                            desktopCameraHudVisible = desktopCameraHudVisible,
+                            onToggleDesktopCameraHud = if (
+                                destination == NavDestination.WORLD &&
+                                isDesktopHudViewport(maxWidth, shellHeight)
+                            ) {
+                                { desktopCameraHudVisible = !desktopCameraHudVisible }
+                            } else {
+                                null
+                            },
                         )
                     val shellBody: @Composable () -> Unit = {
                         val imeVisible = rememberImeVisible()
