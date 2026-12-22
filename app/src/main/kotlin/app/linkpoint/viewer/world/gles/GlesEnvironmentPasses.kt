@@ -1056,6 +1056,8 @@ internal class GlesEnvironmentPasses(
         projectors: List<GlesActiveProjector> = emptyList(),
         projectorBuffers: GlesProjectorUniformBuffers? = null,
         counters: GlesFrameCounters? = null,
+        skyIbl: GlesSkyIblManager? = null,
+        iblAmbiance: Float = 1f,
         waterClipZ: Float = GlesUniformBuffers.NO_WATER_CLIP_Z,
     ) {
         if (!isTerrainReady || program == null) return
@@ -1226,6 +1228,7 @@ internal class GlesEnvironmentPasses(
                 val projCountLoc = program.uniform("uProjCount")
                 if (projCountLoc >= 0) GLES20.glUniform1i(projCountLoc, 0)
             }
+            GlesSkyIblManager.bindTerrainIbl(skyIbl, program, iblAmbiance)
         } else {
             for (i in 0..3) {
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE1 + i)

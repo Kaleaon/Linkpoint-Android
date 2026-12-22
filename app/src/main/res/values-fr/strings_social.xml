@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_eep_lighting_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin d\'échantillonner l\'éclairage réel pour votre ciel EEP.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">Accès caméra pour correspondance EEP</string>
     <string name="camera_permission_recovery_live_face_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de diffuser vos expressions faciales en direct sur votre avatar.</string>
     <string name="camera_permission_recovery_live_face_title">Accès à la caméra pour l\'animation faciale en direct</string>
     <string name="camera_permission_recovery_passthrough_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin d\'utiliser le retour caméra en direct dans les outils photo.</string>
@@ -539,7 +541,6 @@
     <string name="social_chat_announce_you_sender">Vous</string>
     <string name="social_chat_auto_replace_banner_summary">Développé « %1$s » → « %2$s »</string>
     <string name="social_chat_auto_replace_undo">Annuler</string>
-    <string name="social_chat_auto_translate_cd">Traduire automatiquement les messages entrants</string>
     <string name="social_chat_auto_translate_chip">Traduction auto</string>
     <string name="social_chat_auto_translate_pair">Traduction auto : %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">Traduction auto -&gt; %1$s</string>

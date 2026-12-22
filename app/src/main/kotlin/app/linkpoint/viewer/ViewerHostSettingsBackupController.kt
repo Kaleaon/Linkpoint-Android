@@ -16,6 +16,8 @@ import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.loadCinematicLook
 import app.linkpoint.viewer.data.loadSavedLookPresets
+import app.linkpoint.viewer.data.musicBeatHapticsEnabled
+import app.linkpoint.viewer.data.musicBeatHapticsIntensity
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.CustomThemeCodec
@@ -186,6 +188,8 @@ internal class ViewerHostSettingsBackupController(
         host.gamepadRumbleEnabled.value = prefs.gamepadRumbleEnabled
         host.worldHapticsIntensity.value = prefs.worldHapticsIntensity
         host.worldHapticsQuietMode.value = prefs.worldHapticsQuietMode
+        host.musicBeatHapticsEnabled.value = prefs.musicBeatHapticsEnabled
+        host.musicBeatHapticsIntensity.value = prefs.musicBeatHapticsIntensity
         if (!prefs.hapticFeedbackEnabled || !prefs.worldHapticsEnabled || prefs.worldHapticsQuietMode || prefs.worldHapticsIntensity <= 0f) {
             host.worldHaptics.cancelAll()
         }
