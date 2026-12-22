@@ -58,6 +58,9 @@
         <item quantity="many">REANUDAR (+%1$d nuevos)</item>
         <item quantity="other">REANUDAR (+%1$d nuevos)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">ERROR</string>
+    <string name="dest_grid_console_severity_info">INFO</string>
+    <string name="dest_grid_console_severity_warn">AVISO</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Registro de telemetría en vivo (entrada %1$d)</item>
         <item quantity="many">Registro de telemetría en vivo (inscripciones %1$d)</item>

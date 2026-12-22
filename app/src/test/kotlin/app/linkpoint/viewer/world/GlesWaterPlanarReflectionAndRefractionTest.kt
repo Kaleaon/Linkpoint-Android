@@ -32,6 +32,8 @@ import app.linkpoint.viewer.world.gles.MAX_GL_ERROR_DRAIN_ITERATIONS
 import app.linkpoint.viewer.world.gles.filterDrawItemsForMainPass
 import app.linkpoint.viewer.world.gles.filterOpaqueDrawItemsForReflectionPass
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
+import app.linkpoint.viewer.world.gles.shouldUseGlesWaterRefraction
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -209,6 +211,114 @@ class GlesWaterPlanarReflectionAndRefractionTest {
         assertFalse("Isolated object view must disable planar reflection", eligible(isolatedLocalId = 42L))
         assertFalse("Underwater camera must disable planar reflection", eligible(cameraZ = 18f, waterHeight = 20f))
         assertFalse("Camera on water plane must disable planar reflection", eligible(cameraZ = 20.02f, waterHeight = 20f))
+    }
+
+    @Test
+    fun waterRefractionGatingRespectsTierGovernorBatterySaverGpuOverloadPipEs2AndFbo() {
+        fun eligible(
+            isEs3: Boolean = true,
+            fboBroken: Boolean = false,
+            allowOffscreenPostProcessing: Boolean = true,
+            batterySaver: Boolean = false,
+            deviceTier: DeviceTier = DeviceTier.STANDARD,
+            allowOptionalPostFx: Boolean = true,
+            allowWaterRefractionBudget: Boolean = true,
+            gpuOverloaded: Boolean = false,
+            pip: Boolean = false,
+            showWater: Boolean = true,
+            isolatedLocalId: Long? = null,
+        ): Boolean {
+            val allowOptionalPost = allowOffscreenPostProcessing &&
+                isGlesOptionalPostAllowed(
+                    batterySaverEnabled = batterySaver,
+                    deviceTier = deviceTier,
+                    allowOptionalPostFx = allowOptionalPostFx,
+                    gpuOverloaded = gpuOverloaded,
+                ) && !pip
+            return shouldUseGlesWaterRefraction(
+                isEs3 = isEs3,
+                fboBroken = fboBroken,
+                allowOptionalPost = allowOptionalPost,
+                deviceTier = deviceTier,
+                allowWaterRefractionBudget = allowWaterRefractionBudget,
+                showWater = showWater,
+                isolatedLocalId = isolatedLocalId,
+            )
+        }
+
+        assertTrue("Standard ES 3.0 in FULL budget must enable water refraction", eligible(deviceTier = DeviceTier.STANDARD))
+        assertTrue("High-end ES 3.0 in FULL budget must enable water refraction", eligible(deviceTier = DeviceTier.HIGH_END))
+
+        assertFalse("Constrained tier must disable water refraction", eligible(deviceTier = DeviceTier.CONSTRAINED))
+        assertFalse(
+            "Constrained tier must disable water refraction even if allowOptionalPost is forced true",
+            shouldUseGlesWaterRefraction(
+                isEs3 = true,
+                fboBroken = false,
+                allowOptionalPost = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                allowWaterRefractionBudget = true,
+                showWater = true,
+                isolatedLocalId = null,
+            ),
+        )
+        assertFalse("Battery Saver must disable water refraction", eligible(batterySaver = true))
+        assertFalse("GPU overload must disable water refraction", eligible(gpuOverloaded = true))
+        assertFalse("PiP mode must disable water refraction", eligible(pip = true))
+        assertFalse("Software renderer cap must disable water refraction", eligible(allowOffscreenPostProcessing = false))
+        assertFalse("ES 2.0 must disable water refraction", eligible(isEs3 = false))
+        assertFalse("Broken FBO must disable water refraction", eligible(fboBroken = true))
+        assertFalse("Hidden water must disable water refraction", eligible(showWater = false))
+        assertFalse("Isolated object view must disable water refraction", eligible(isolatedLocalId = 42L))
+
+        // Verify integration with AdaptiveFrameGovernor FULL, BALANCED, and CONSERVE snapshots.
+        val governor = AdaptiveFrameGovernor(
+            stepDownThresholdFrames = 2,
+            stepUpThresholdFrames = 3,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val fullBudget = governor.currentSnapshot
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.FULL, fullBudget.tier)
+        assertTrue(
+            "Governor FULL budget must allow water refraction on STANDARD",
+            eligible(
+                deviceTier = DeviceTier.STANDARD,
+                allowOptionalPostFx = fullBudget.allowOptionalPostFx,
+                allowWaterRefractionBudget = fullBudget.allowWaterRefraction,
+            ),
+        )
+
+        val balancedBudget = governor.recordFrameTimeNanos(
+            frameDurationNanos = 10_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.ELEVATED,
+        )
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.BALANCED, balancedBudget.tier)
+        assertFalse(
+            "Governor BALANCED budget must disable water refraction",
+            eligible(
+                deviceTier = DeviceTier.STANDARD,
+                allowOptionalPostFx = balancedBudget.allowOptionalPostFx,
+                allowWaterRefractionBudget = balancedBudget.allowWaterRefraction,
+            ),
+        )
+
+        val conserveBudget = governor.recordFrameTimeNanos(
+            frameDurationNanos = 10_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.THROTTLING,
+        )
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.CONSERVE, conserveBudget.tier)
+        assertFalse(
+            "Governor CONSERVE budget must disable water refraction",
+            eligible(
+                deviceTier = DeviceTier.STANDARD,
+                allowOptionalPostFx = conserveBudget.allowOptionalPostFx,
+                allowWaterRefractionBudget = conserveBudget.allowWaterRefraction,
+            ),
+        )
     }
 
     @Test
