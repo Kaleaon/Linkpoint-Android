@@ -28,6 +28,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedDropdownSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
+import app.linkpoint.viewer.ui.components.sheetLeadingEdgeShapeFor
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardContainerColor
@@ -1821,7 +1822,7 @@ class LookTokenAndControlContractTest {
     @Test
     fun sliderTrackStyleMapsStargateArtDecoAndPressToPackNativeStyles() {
         assertEquals(SliderTrackStyle.CHAMFERED, LookResolver.sliderTrackStyleFor(LayoutPacks.STARGATE))
-        assertEquals(SliderTrackStyle.SHARP, LookResolver.sliderTrackStyleFor(LayoutPacks.RULE_RAIL))
+        assertEquals(SliderTrackStyle.HAIRLINE, LookResolver.sliderTrackStyleFor(LayoutPacks.RULE_RAIL))
         assertEquals(SliderTrackStyle.HAIRLINE, LookResolver.sliderTrackStyleFor(LayoutPacks.PRESS))
 
         val palette = Palettes.ALL.first()
@@ -1832,6 +1833,44 @@ class LookTokenAndControlContractTest {
             assertEquals(LookResolver.sliderTrackStyleFor(pack), resolved.sliderTrackStyle)
             assertEquals(resolved.sliderTrackStyle, resolved.controlProfile.sliderTrackStyle)
         }
+    }
+
+    @Test
+    fun artDecoLeftRailResolvesSharpZeroDpControlTracksAvatarsSheetsAndHairlineSliders() {
+        val artDeco = LayoutPacks.RULE_RAIL
+        val palette = Palettes.ALL.first()
+        val resolved = LookResolver.resolve(
+            artDeco,
+            buildLinkpointColorScheme(palette, artDeco),
+            buildLinkpointExtraColors(palette, artDeco),
+        )
+
+        assertTrue("Art Deco must report isSharpCorners", artDeco.isSharpCorners)
+        assertEquals(RectangleShape, LookResolver.controlTrackShapeFor(artDeco))
+        assertEquals(RectangleShape, resolved.controlTrackShape)
+        assertEquals(RectangleShape, LookResolver.avatarClipShapeFor(artDeco))
+        assertEquals(RectangleShape, resolved.avatarClipShape)
+        assertEquals(SliderTrackStyle.HAIRLINE, LookResolver.sliderTrackStyleFor(artDeco))
+        assertEquals(SliderTrackStyle.HAIRLINE, resolved.sliderTrackStyle)
+        assertEquals(SliderTrackStyle.HAIRLINE, resolved.controlProfile.sliderTrackStyle)
+        assertEquals(RectangleShape, sheetTopShapeFor(artDeco))
+        assertEquals(RectangleShape, sheetLeadingEdgeShapeFor(artDeco))
+
+        // Swiss Grid (CardStyle.RULE, sharp 0.dp corners) also resolves sheets to RectangleShape
+        assertEquals(RectangleShape, sheetTopShapeFor(LayoutPacks.SWISS))
+        assertEquals(RectangleShape, sheetLeadingEdgeShapeFor(LayoutPacks.SWISS))
+
+        // Rounded packs remain unaffected
+        assertTrue(LookResolver.controlTrackShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
+        assertEquals(CircleShape, LookResolver.avatarClipShapeFor(LayoutPacks.PRESS))
+        assertTrue(sheetTopShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
+        assertTrue(sheetLeadingEdgeShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
+
+        assertTrue(LookResolver.controlTrackShapeFor(LayoutPacks.POLISHED) is RoundedCornerShape)
+        assertEquals(CircleShape, LookResolver.avatarClipShapeFor(LayoutPacks.POLISHED))
+        assertEquals(SliderTrackStyle.ROUNDED, LookResolver.sliderTrackStyleFor(LayoutPacks.POLISHED))
+        assertTrue(sheetTopShapeFor(LayoutPacks.POLISHED) is RoundedCornerShape)
+        assertTrue(sheetLeadingEdgeShapeFor(LayoutPacks.POLISHED) is RoundedCornerShape)
     }
 
     @Test

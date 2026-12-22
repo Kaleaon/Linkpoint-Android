@@ -258,10 +258,7 @@ class GlesWorldRenderer(
     private var hudMediaFrameCreatedThisFrame: Boolean = false
     private var postBloomPass: GlesPostBloomPass? = null
     private var waterReflectionPass: GlesWaterPlanarReflectionPass? = null
-    private val reflViewMat = FloatArray(16)
-    private val reflViewProjMat = FloatArray(16)
-    private val reflSkyViewMat = FloatArray(16)
-    private val reflSkyViewProjMat = FloatArray(16)
+    private val reflectionCulling = GlesPlanarReflectionCullingState()
     private val avatarTracker = SharedAvatarPoseCoordinator(animFetcher)
     private val avatarRevealCoordinator = SharedAvatarRevealCoordinator()
     private val pendingRiggedAttachmentOwners = HashSet<Long>()
@@ -1674,6 +1671,7 @@ class GlesWorldRenderer(
         postBloomPass = null
         waterReflectionPass?.resetAfterContextLoss()
         waterReflectionPass = null
+        reflectionCulling.reset()
         envPasses = null
         textures = null
         legacyBumpCache.resetAfterContextLoss()
@@ -2173,6 +2171,10 @@ class GlesWorldRenderer(
 
         val region = session.region.value
         val waterHeight = region?.waterHeight ?: 20f
+        val syncFilter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfAv?.localId)
+        val allowPostSync = softwareRendererCaps.allowOffscreenPostProcessing && isGlesOptionalPostAllowed(effectiveBatterySaver, deviceTier, currentBudget.allowOptionalPostFx, framePacing.isGpuOverloaded)
+        val reflEligible = GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(useEs3Pipeline, postBloomPass?.isFboBroken == true || waterReflectionPass?.isBroken == true, allowPostSync, pictureInPictureMode, stereoPreviewEnabled, activeCubemapPose != null, syncFilter.showWater, syncFilter.isolatedLocalId, camPos[2], waterHeight)
+        reflectionCulling.updateFrustum(reflEligible, pose, fovDegrees, aspect.coerceAtLeast(0.1f), CAMERA_NEAR, effectiveDrawDistanceMeters(), waterHeight)
         if (nowNanos - lastEnvSyncNanos > 500_000_000L) {
             lastEnvSyncNanos = nowNanos
             latestEnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
@@ -2585,6 +2587,8 @@ class GlesWorldRenderer(
             jellyDollStateVersion = avatarTracker.jellyDollStateVersion,
             crowdBudget = SharedCrowdBudgetPolicy.resolve(RenderTierPolicy.forTier(deviceTier), currentBudget),
             maxDrawnObjects = effectiveMaxDrawnObjects(),
+            reflectionCuller = reflectionCulling.reflectionFrustumCuller,
+            waterHeight = session.region.value?.waterHeight ?: lighting.waterHeight,
         )
     }
 
@@ -2637,6 +2641,8 @@ class GlesWorldRenderer(
             budget = budget,
         )
         val jellyStateVer = avatarTracker.jellyDollStateVersion
+        val reflCuller = reflectionCulling.reflectionFrustumCuller
+        val reflWaterHeight = session.region.value?.waterHeight ?: lighting.waterHeight
         val culling =
             (
                 if (cullingParams.bypassBackgroundPrepCache) {
@@ -2660,6 +2666,8 @@ class GlesWorldRenderer(
                         cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
                         maxDrawnObjects = maxObjects,
                         minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
+                        reflectionEnabled = reflCuller != null,
+                        waterHeight = reflWaterHeight,
                     )
                 }
                 ) ?: SharedSceneCuller.collectCandidates(
@@ -2683,6 +2691,7 @@ class GlesWorldRenderer(
                 priorVisibleLocalIds = lastVisibleCandidateIds,
                 isHeadRiggedMesh = meshes::peekIsHeadRigged,
                 cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
+                reflectionCuller = reflCuller,
             )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
@@ -2695,6 +2704,7 @@ class GlesWorldRenderer(
             maxDrawnObjects = maxObjects,
             minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
         )
+        reflectionCulling.recordReflectionOnlyCandidates(budgetedCandidates)
         val avatarsCount = culling.avatarsCount
         val attachmentsCount = culling.attachmentsCount
         val culled = culling.culledCount
@@ -4097,13 +4107,15 @@ class GlesWorldRenderer(
             }
         }
         frameSyncPhaseNs += (System.nanoTime() - drawListStartNs).coerceAtLeast(0L)
-        var drawCallsThisFrame = buckets.opaque.size + buckets.transparent.size
+        val mainOpaqueItems = reflectionCulling.filterMainOpaque(buckets.opaque)
+        val mainTransparentItems = reflectionCulling.filterMainTransparent(buckets.transparent)
+        var drawCallsThisFrame = mainOpaqueItems.size + mainTransparentItems.size
         var trisThisFrame = 0
-        for (i in 0 until buckets.opaque.size) {
-            trisThisFrame += buckets.opaque[i].mesh.indexCount / 3
+        for (i in 0 until mainOpaqueItems.size) {
+            trisThisFrame += mainOpaqueItems[i].mesh.indexCount / 3
         }
-        for (i in 0 until buckets.transparent.size) {
-            trisThisFrame += buckets.transparent[i].mesh.indexCount / 3
+        for (i in 0 until mainTransparentItems.size) {
+            trisThisFrame += mainTransparentItems[i].mesh.indexCount / 3
         }
         lastFrameDrawCalls = drawCallsThisFrame
         lastFrameTriangleCount = trisThisFrame
@@ -4134,7 +4146,7 @@ class GlesWorldRenderer(
             nowNanos = animNowNanos,
             uniformBuffers = uniformBuffers,
             uboReady = es3Pipeline && uniformBuffers.isReady,
-            opaqueItems = buckets.opaque,
+            opaqueItems = mainOpaqueItems,
             lighting = lighting,
             focusPos = lastCameraPose.center,
             viewportWidth = viewportWidth,
@@ -4566,30 +4578,15 @@ class GlesWorldRenderer(
             } else if (!canRunPlanarReflection) {
                 reflPass.markSkippedThisFrame()
             } else if (reflPass.beginPass(vw, vh, wantHdrColorTarget = linearSceneOutput)) {
-                GlesWaterPlanarReflectionPass.buildMirroredViewProj(
-                    viewMat = viewMat,
-                    projMat = projMat,
-                    waterHeight = lighting.waterHeight,
-                    outMirroredView = reflViewMat,
-                    outMirroredViewProj = reflViewProjMat,
-                )
-                viewMat.copyInto(skyViewMat, destinationOffset = 0, startIndex = 0, endIndex = 16)
-                skyViewMat[12] = 0f
-                skyViewMat[13] = 0f
-                skyViewMat[14] = 0f
-                GlesWaterPlanarReflectionPass.buildMirroredSkyViewProj(
-                    skyViewMat = skyViewMat,
-                    projMat = projMat,
-                    outMirroredSkyView = reflSkyViewMat,
-                    outMirroredSkyViewProj = reflSkyViewProjMat,
-                )
+                val reflCamPos = reflectionCulling.reflCamPos
+                val reflectionClipZ = reflectionCulling.prepareReflectionPassMatrices(viewMat, projMat, skyViewMat, viewCamPos, lighting.waterHeight)
                 GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
                 GLES20.glEnable(GLES20.GL_DEPTH_TEST)
                 GLES20.glDepthFunc(GLES20.GL_LESS)
                 GLES20.glDepthMask(true)
                 if (es3Pipeline && uniformBuffers.isReady) {
                     uniformBuffers.uploadFrame(
-                        viewProj = reflViewProjMat,
+                        viewProj = reflectionCulling.reflViewProjMat,
                         fogColor = aurora.skyFogHorizonColor,
                         waterHeight = lighting.waterHeight,
                         fogDensity = aurora.skyFogDensity,
@@ -4600,21 +4597,21 @@ class GlesWorldRenderer(
                         waterFogColor = lighting.fogColor,
                         waterFogDensity = lighting.fogDensity,
                         waterFogKS = lighting.fogKS,
-                        camPos = viewCamPos,
+                        camPos = reflCamPos,
                         lightCount = activeLights.size,
                         lightDir = lighting.lightDir,
                         lightColor = lighting.lightColor,
                         ambientColor = lighting.ambient,
                         lightPosRange = lightPosRangeBuf,
                         lightColorInt = lightColorIntBuf,
-                        waterClipZ = lighting.waterHeight - GlesWaterPlanarReflectionPass.WATER_CLIP_BIAS_METERS,
+                        waterClipZ = reflectionClipZ,
                     )
                 }
                 GLES20.glFrontFace(GLES20.GL_CW)
                 if (effectiveFilter.showSky && !studioOverride) {
                     env.drawSky(
                         lib[GlesShaderProgramId.SKY],
-                        reflSkyViewProjMat,
+                        reflectionCulling.reflSkyViewProjMat,
                         shaderTimeSeconds,
                         aurora,
                         directToneMap = directToneMap,
@@ -4624,12 +4621,12 @@ class GlesWorldRenderer(
                 if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {
                     env.drawTerrain(
                         lib[GlesShaderProgramId.TERRAIN],
-                        reflViewProjMat,
+                        reflectionCulling.reflViewProjMat,
                         lighting,
-                        viewCamPos,
+                        reflCamPos,
                         aurora,
                         linearOutput = linearSceneOutput,
-                        frustumCuller = null,
+                        frustumCuller = reflectionCulling.reflectionFrustumCuller,
                         maxDrawDistance = effectiveDrawDistanceMeters(),
                         uboReady = es3Pipeline && uniformBuffers.isReady,
                         lightCount = activeLights.size,
@@ -4637,23 +4634,14 @@ class GlesWorldRenderer(
                         lightColorInt = lightColorIntBuf,
                         projectors = activeProjectors,
                         projectorBuffers = projectorUniformBuffers,
+                        waterClipZ = reflectionClipZ,
                     )
                 }
                 GLES20.glDisable(GLES20.GL_BLEND)
                 GLES20.glDepthMask(true)
                 GLES20.glEnable(GLES20.GL_CULL_FACE)
                 GLES20.glCullFace(GLES20.GL_BACK)
-                drawBucket(
-                    buckets.opaque,
-                    lib,
-                    tex,
-                    env,
-                    aurora,
-                    directToneMap,
-                    isTransparentPass = false,
-                    cameraPos = viewCamPos,
-                    viewProj = reflViewProjMat,
-                )
+                drawBucket(reflectionCulling.filterReflectionOpaque(buckets.opaque), lib, tex, env, aurora, directToneMap, isTransparentPass = false, cameraPos = reflCamPos, viewProj = reflectionCulling.reflViewProjMat)
                 // Restore GL_CCW winding, clip uniform, viewport, and active scene FBO immediately.
                 GLES20.glFrontFace(GLES20.GL_CCW)
                 reflPass.endPass(
@@ -4745,7 +4733,7 @@ class GlesWorldRenderer(
         GLES20.glDepthMask(true)
         GLES20.glEnable(GLES20.GL_CULL_FACE)
         GLES20.glCullFace(GLES20.GL_BACK)
-        drawBucket(buckets.opaque, lib, tex, env, aurora, directToneMap, isTransparentPass = false, cameraPos = viewCamPos)
+        drawBucket(reflectionCulling.filterMainOpaque(buckets.opaque), lib, tex, env, aurora, directToneMap, isTransparentPass = false, cameraPos = viewCamPos)
 
         // 4. Water surface & marked water prims
         if (effectiveFilter.showWater && effectiveFilter.isolatedLocalId == null) {
@@ -4802,13 +4790,14 @@ class GlesWorldRenderer(
         }
 
         // 5. Transparent faces (back-to-front)
-        if (buckets.transparent.isNotEmpty()) {
+        val mainTransparentItems = reflectionCulling.filterMainTransparent(buckets.transparent)
+        if (mainTransparentItems.isNotEmpty()) {
             GLES20.glEnable(GLES20.GL_BLEND)
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
             GLES20.glDepthMask(false)
             GLES20.glDisable(GLES20.GL_CULL_FACE)
             drawBucket(
-                buckets.transparent,
+                mainTransparentItems,
                 lib,
                 tex,
                 env,
@@ -7886,463 +7875,6 @@ internal fun computeGlesObjectSignature(
     h = h * 31 + (if (gpuSkinningEnabled) 1 else 0)
     h = h * 31 + maxBonesSupported
     return h
-}
-
-/**
- * Pure-Kotlin draw-loop shadow-state tracker allocated once on [GlesWorldRenderer] to skip
- * redundant `GLES20.glUniform*` and `GLES20.glActiveTexture` JNI calls when consecutive draw
- * items share unchanged state.
- *
- * All fields are primitives or fixed-size primitive arrays (zero per-draw allocations).
- * Negative uniform locations (`loc < 0`, e.g. absent PBR uniforms on ES 2.0 fallback) skip both
- * state mutation and uploads. IEEE-754 `Float.NaN != Float.NaN` naturally forces re-upload.
- */
-internal class GlesDrawShadowState {
-    var activeTextureUnit: Int = -1
-        private set
-
-    private var lastUboBoneMatrices: FloatArray? = null
-    private var lastUboBoneCount: Int = -1
-    private var entryCullEnabled: Boolean = true
-    private var currentCullEnabled: Boolean = true
-
-    val isCullFaceEnabled: Boolean get() = currentCullEnabled
-
-    private var lastBoneMatrices: FloatArray? = null
-    private var lastBoneCount: Int = -1
-
-    private var pbrParamsValid = false
-    private var lastMetallic = 0f
-    private var lastRoughness = 0f
-    private var lastIsPbrFlag = 0f
-
-    private var lastPbrMapFlagsMask = -1
-    private var lastPbrMapFlipYMask = -1
-
-    private var normalScaleValid = false
-    private var lastNormalScale = 1f
-
-    private var occlusionStrengthValid = false
-    private var lastOcclusionStrength = 0f
-
-    private val khrXformValid = BooleanArray(KHR_SLOT_COUNT)
-    private val khrOffsetU = FloatArray(KHR_SLOT_COUNT)
-    private val khrOffsetV = FloatArray(KHR_SLOT_COUNT)
-    private val khrScaleU = FloatArray(KHR_SLOT_COUNT)
-    private val khrScaleV = FloatArray(KHR_SLOT_COUNT)
-
-    private val khrRotValid = BooleanArray(KHR_SLOT_COUNT)
-    private val khrRotation = FloatArray(KHR_SLOT_COUNT)
-
-    private var emissiveValid = false
-    private var lastEmissiveR = 0f
-    private var lastEmissiveG = 0f
-    private var lastEmissiveB = 0f
-
-    private var lastEmissiveMask = -1
-    private var lastLegacyNormalUv = -1
-    private var lastLegacySpecularMode = -1
-
-    private var specColorValid = false
-    private var lastSpecColorR = 0f
-    private var lastSpecColorG = 0f
-    private var lastSpecColorB = 0f
-
-    private var specExpValid = false
-    private var lastSpecExp = 0f
-
-    private var envIntensityValid = false
-    private var lastEnvIntensity = 0f
-
-    private var lastModelMatrix: FloatArray? = null
-
-    private var colorValid = false
-    private var lastColorR = 0f
-    private var lastColorG = 0f
-    private var lastColorB = 0f
-    private var lastColorA = 0f
-
-    private var uvTransformValid = false
-    private var lastRepeatU = 0f
-    private var lastRepeatV = 0f
-    private var lastOffsetU = 0f
-    private var lastOffsetV = 0f
-
-    private var uvRotValid = false
-    private var lastCosRot = 0f
-    private var lastSinRot = 0f
-
-    private var lastTexFlipY = -1
-    private var lastColorTexLinearMask = -1
-
-    private var alphaCutoffValid = false
-    private var lastAlphaCutoff = 0f
-
-    private var glowValid = false
-    private var lastGlow = 0f
-
-    private var lastFullbright = -1
-
-    /**
-     * Reset all per-program uniform shadow state, pass-level UBO bone tracking, cull-face state,
-     * and mark the active texture unit unknown for a new bucket pass.
-     */
-    fun beginPass(initialCullEnabled: Boolean = true) {
-        reset()
-        activeTextureUnit = -1
-        lastUboBoneMatrices = null
-        lastUboBoneCount = -1
-        entryCullEnabled = initialCullEnabled
-        currentCullEnabled = initialCullEnabled
-    }
-
-    /** Reset all per-program uniform shadow state (called on every `prog !== activeProg` switch or new pass). */
-    fun reset() {
-        lastBoneMatrices = null
-        lastBoneCount = -1
-        pbrParamsValid = false
-        lastPbrMapFlagsMask = -1
-        lastPbrMapFlipYMask = -1
-        normalScaleValid = false
-        occlusionStrengthValid = false
-        khrXformValid.fill(false)
-        khrRotValid.fill(false)
-        emissiveValid = false
-        lastEmissiveMask = -1
-        lastLegacyNormalUv = -1
-        lastLegacySpecularMode = -1
-        specColorValid = false
-        specExpValid = false
-        envIntensityValid = false
-        lastModelMatrix = null
-        colorValid = false
-        uvTransformValid = false
-        uvRotValid = false
-        lastTexFlipY = -1
-        lastColorTexLinearMask = -1
-        alphaCutoffValid = false
-        glowValid = false
-        lastFullbright = -1
-    }
-
-    fun shouldActivateTextureUnit(unit: Int): Boolean {
-        if (activeTextureUnit == unit) return false
-        activeTextureUnit = unit
-        return true
-    }
-
-    /**
-     * Returns true if a non-zero texture unit (1..4) is currently active so `drawBucket()` can
-     * restore `GL_TEXTURE0` before returning to downstream passes (water, particles, HUD).
-     */
-    fun shouldRestoreTextureUnit0(): Boolean {
-        if (activeTextureUnit <= 0) return false
-        activeTextureUnit = 0
-        return true
-    }
-
-    fun shouldChangeCullFace(wantCull: Boolean): Boolean {
-        if (wantCull == currentCullEnabled) return false
-        currentCullEnabled = wantCull
-        return true
-    }
-
-    /**
-     * Returns true if `GL_CULL_FACE` currently differs from the pass-entry state so `drawBucket()`
-     * can restore it before returning to downstream passes.
-     */
-    fun shouldRestoreCullFace(): Boolean {
-        if (currentCullEnabled == entryCullEnabled) return false
-        currentCullEnabled = entryCullEnabled
-        return true
-    }
-
-    /**
-     * Pass-level UBO bone upload tracker: returns true when either the bone array reference or
-     * uploaded bone [count] differs from the last UBO upload in this pass. Persists across
-     * per-program [reset] calls because the bone UBO binding is shared across programs.
-     */
-    fun shouldUploadBoneUbo(boneMatrices: FloatArray, count: Int): Boolean {
-        if (count <= 0) return false
-        if (lastUboBoneMatrices === boneMatrices && lastUboBoneCount == count) return false
-        lastUboBoneMatrices = boneMatrices
-        lastUboBoneCount = count
-        return true
-    }
-
-    fun shouldUploadBones(loc: Int, boneMatrices: FloatArray, count: Int): Boolean {
-        if (loc < 0) return false
-        if (lastBoneMatrices === boneMatrices && lastBoneCount == count) return false
-        lastBoneMatrices = boneMatrices
-        lastBoneCount = count
-        return true
-    }
-
-    fun shouldUploadPbrParams(loc: Int, metallic: Float, roughness: Float, isPbrFlag: Float): Boolean {
-        if (loc < 0) return false
-        if (pbrParamsValid &&
-            lastMetallic == metallic &&
-            lastRoughness == roughness &&
-            lastIsPbrFlag == isPbrFlag
-        ) {
-            return false
-        }
-        pbrParamsValid = true
-        lastMetallic = metallic
-        lastRoughness = roughness
-        lastIsPbrFlag = isPbrFlag
-        return true
-    }
-
-    fun shouldUploadPbrMapFlags(
-        loc: Int,
-        hasNormalMap: Boolean,
-        hasMrMap: Boolean,
-        hasEmissiveMap: Boolean,
-    ): Boolean {
-        if (loc < 0) return false
-        val mask =
-            (if (hasNormalMap) 1 else 0) or
-                (if (hasMrMap) 2 else 0) or
-                (if (hasEmissiveMap) 4 else 0)
-        if (mask == lastPbrMapFlagsMask) return false
-        lastPbrMapFlagsMask = mask
-        return true
-    }
-
-    fun shouldUploadPbrMapFlipY(
-        loc: Int,
-        normalFlip: Boolean,
-        mrFlip: Boolean,
-        emissiveFlip: Boolean,
-    ): Boolean {
-        if (loc < 0) return false
-        val mask =
-            (if (normalFlip) 1 else 0) or
-                (if (mrFlip) 2 else 0) or
-                (if (emissiveFlip) 4 else 0)
-        if (mask == lastPbrMapFlipYMask) return false
-        lastPbrMapFlipYMask = mask
-        return true
-    }
-
-    fun shouldUploadNormalScale(loc: Int, normalScale: Float): Boolean {
-        if (loc < 0) return false
-        if (normalScaleValid && lastNormalScale == normalScale) return false
-        normalScaleValid = true
-        lastNormalScale = normalScale
-        return true
-    }
-
-    fun shouldUploadOcclusionStrength(loc: Int, occlusionStrength: Float): Boolean {
-        if (loc < 0) return false
-        if (occlusionStrengthValid && lastOcclusionStrength == occlusionStrength) return false
-        occlusionStrengthValid = true
-        lastOcclusionStrength = occlusionStrength
-        return true
-    }
-
-    fun shouldUploadKhrXform(
-        slot: Int,
-        loc: Int,
-        offsetU: Float,
-        offsetV: Float,
-        scaleU: Float,
-        scaleV: Float,
-    ): Boolean {
-        if (loc < 0) return false
-        if (khrXformValid[slot] &&
-            khrOffsetU[slot] == offsetU &&
-            khrOffsetV[slot] == offsetV &&
-            khrScaleU[slot] == scaleU &&
-            khrScaleV[slot] == scaleV
-        ) {
-            return false
-        }
-        khrXformValid[slot] = true
-        khrOffsetU[slot] = offsetU
-        khrOffsetV[slot] = offsetV
-        khrScaleU[slot] = scaleU
-        khrScaleV[slot] = scaleV
-        return true
-    }
-
-    fun shouldUploadKhrRot(slot: Int, loc: Int, rotation: Float): Boolean {
-        if (loc < 0) return false
-        if (khrRotValid[slot] && khrRotation[slot] == rotation) return false
-        khrRotValid[slot] = true
-        khrRotation[slot] = rotation
-        return true
-    }
-
-    fun shouldUploadEmissiveFactor(loc: Int, r: Float, g: Float, b: Float): Boolean {
-        if (loc < 0) return false
-        if (emissiveValid && lastEmissiveR == r && lastEmissiveG == g && lastEmissiveB == b) {
-            return false
-        }
-        emissiveValid = true
-        lastEmissiveR = r
-        lastEmissiveG = g
-        lastEmissiveB = b
-        return true
-    }
-
-    fun shouldUploadEmissiveMask(loc: Int, emissiveMask: Boolean): Boolean {
-        if (loc < 0) return false
-        val v = if (emissiveMask) 1 else 0
-        if (v == lastEmissiveMask) return false
-        lastEmissiveMask = v
-        return true
-    }
-
-    fun shouldUploadLegacyNormalUv(loc: Int, legacyNormalUv: Boolean): Boolean {
-        if (loc < 0) return false
-        val v = if (legacyNormalUv) 1 else 0
-        if (v == lastLegacyNormalUv) return false
-        lastLegacyNormalUv = v
-        return true
-    }
-
-    fun shouldUploadLegacySpecularMode(loc: Int, legacySpecularMode: Boolean): Boolean {
-        if (loc < 0) return false
-        val v = if (legacySpecularMode) 1 else 0
-        if (v == lastLegacySpecularMode) return false
-        lastLegacySpecularMode = v
-        return true
-    }
-
-    fun shouldUploadSpecColor(loc: Int, r: Float, g: Float, b: Float): Boolean {
-        if (loc < 0) return false
-        if (specColorValid && lastSpecColorR == r && lastSpecColorG == g && lastSpecColorB == b) {
-            return false
-        }
-        specColorValid = true
-        lastSpecColorR = r
-        lastSpecColorG = g
-        lastSpecColorB = b
-        return true
-    }
-
-    fun shouldUploadSpecExp(loc: Int, specExp: Float): Boolean {
-        if (loc < 0) return false
-        if (specExpValid && lastSpecExp == specExp) return false
-        specExpValid = true
-        lastSpecExp = specExp
-        return true
-    }
-
-    fun shouldUploadEnvIntensity(loc: Int, envIntensity: Float): Boolean {
-        if (loc < 0) return false
-        if (envIntensityValid && lastEnvIntensity == envIntensity) return false
-        envIntensityValid = true
-        lastEnvIntensity = envIntensity
-        return true
-    }
-
-    fun shouldUploadModel(loc: Int, modelMatrix: FloatArray): Boolean {
-        if (loc < 0) return false
-        if (lastModelMatrix === modelMatrix) return false
-        lastModelMatrix = modelMatrix
-        return true
-    }
-
-    fun shouldUploadColor(loc: Int, r: Float, g: Float, b: Float, a: Float): Boolean {
-        if (loc < 0) return false
-        if (colorValid && lastColorR == r && lastColorG == g && lastColorB == b && lastColorA == a) {
-            return false
-        }
-        colorValid = true
-        lastColorR = r
-        lastColorG = g
-        lastColorB = b
-        lastColorA = a
-        return true
-    }
-
-    fun shouldUploadUvTransform(
-        loc: Int,
-        repeatU: Float,
-        repeatV: Float,
-        offsetU: Float,
-        offsetV: Float,
-    ): Boolean {
-        if (loc < 0) return false
-        if (uvTransformValid &&
-            lastRepeatU == repeatU &&
-            lastRepeatV == repeatV &&
-            lastOffsetU == offsetU &&
-            lastOffsetV == offsetV
-        ) {
-            return false
-        }
-        uvTransformValid = true
-        lastRepeatU = repeatU
-        lastRepeatV = repeatV
-        lastOffsetU = offsetU
-        lastOffsetV = offsetV
-        return true
-    }
-
-    fun shouldUploadUvRot(loc: Int, cosRot: Float, sinRot: Float): Boolean {
-        if (loc < 0) return false
-        if (uvRotValid && lastCosRot == cosRot && lastSinRot == sinRot) return false
-        uvRotValid = true
-        lastCosRot = cosRot
-        lastSinRot = sinRot
-        return true
-    }
-
-    fun shouldUploadTexFlipY(loc: Int, flipY: Boolean): Boolean {
-        if (loc < 0) return false
-        val v = if (flipY) 1 else 0
-        if (v == lastTexFlipY) return false
-        lastTexFlipY = v
-        return true
-    }
-
-    fun shouldUploadColorTexLinear(
-        loc: Int,
-        baseLinear: Boolean,
-        emissiveLinear: Boolean,
-    ): Boolean {
-        if (loc < 0) return false
-        val mask = (if (baseLinear) 1 else 0) or (if (emissiveLinear) 2 else 0)
-        if (mask == lastColorTexLinearMask) return false
-        lastColorTexLinearMask = mask
-        return true
-    }
-
-    fun shouldUploadAlphaCutoff(loc: Int, alphaCutoff: Float): Boolean {
-        if (loc < 0) return false
-        if (alphaCutoffValid && lastAlphaCutoff == alphaCutoff) return false
-        alphaCutoffValid = true
-        lastAlphaCutoff = alphaCutoff
-        return true
-    }
-
-    fun shouldUploadGlow(loc: Int, glow: Float): Boolean {
-        if (loc < 0) return false
-        if (glowValid && lastGlow == glow) return false
-        glowValid = true
-        lastGlow = glow
-        return true
-    }
-
-    fun shouldUploadFullbright(loc: Int, fullbright: Boolean): Boolean {
-        if (loc < 0) return false
-        val v = if (fullbright) 1 else 0
-        if (v == lastFullbright) return false
-        lastFullbright = v
-        return true
-    }
-
-    companion object {
-        const val KHR_SLOT_BASE = 0
-        const val KHR_SLOT_NORMAL = 1
-        const val KHR_SLOT_MR = 2
-        const val KHR_SLOT_EMISSIVE = 3
-        const val KHR_SLOT_COUNT = 4
-    }
 }
 
 /**

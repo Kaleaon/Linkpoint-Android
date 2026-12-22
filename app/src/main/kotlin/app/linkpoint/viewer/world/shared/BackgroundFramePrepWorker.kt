@@ -50,6 +50,8 @@ class BackgroundFramePrepWorker(
         val cullWorldAnimeshByScreenSize: Boolean = false,
         val maxDrawnObjects: Int = 0,
         val minWorldGeometryShare: Float = 0f,
+        val reflectionEnabled: Boolean = false,
+        val waterHeight: Float = Float.NaN,
     ) {
         fun matches(
             sceneVersion: Long,
@@ -71,6 +73,8 @@ class BackgroundFramePrepWorker(
             cullWorldAnimeshByScreenSize: Boolean = false,
             maxDrawnObjects: Int = 0,
             minWorldGeometryShare: Float = 0f,
+            reflectionEnabled: Boolean = false,
+            waterHeight: Float = Float.NaN,
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
             cachedCamPos = this.camPos,
@@ -89,6 +93,8 @@ class BackgroundFramePrepWorker(
             cachedCullWorldAnimeshByScreenSize = this.cullWorldAnimeshByScreenSize,
             cachedMaxDrawnObjects = this.maxDrawnObjects,
             cachedMinWorldGeometryShare = this.minWorldGeometryShare,
+            cachedReflectionEnabled = this.reflectionEnabled,
+            cachedWaterHeight = this.waterHeight,
             sceneVersion = sceneVersion,
             camPos = camPos,
             drawDistanceMeters = drawDistanceMeters,
@@ -108,6 +114,8 @@ class BackgroundFramePrepWorker(
             cullWorldAnimeshByScreenSize = cullWorldAnimeshByScreenSize,
             maxDrawnObjects = maxDrawnObjects,
             minWorldGeometryShare = minWorldGeometryShare,
+            reflectionEnabled = reflectionEnabled,
+            waterHeight = waterHeight,
         )
     }
 
@@ -129,6 +137,8 @@ class BackgroundFramePrepWorker(
         val cullWorldAnimeshByScreenSize: Boolean,
         val maxDrawnObjects: Int,
         val minWorldGeometryShare: Float,
+        val reflectionEnabled: Boolean = false,
+        val waterHeight: Float = Float.NaN,
     ) {
         fun matches(
             sceneVersion: Long,
@@ -148,6 +158,8 @@ class BackgroundFramePrepWorker(
             cullWorldAnimeshByScreenSize: Boolean,
             maxDrawnObjects: Int,
             minWorldGeometryShare: Float,
+            reflectionEnabled: Boolean = false,
+            waterHeight: Float = Float.NaN,
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
             cachedCamPos = this.camPos,
@@ -166,6 +178,8 @@ class BackgroundFramePrepWorker(
             cachedCullWorldAnimeshByScreenSize = this.cullWorldAnimeshByScreenSize,
             cachedMaxDrawnObjects = this.maxDrawnObjects,
             cachedMinWorldGeometryShare = this.minWorldGeometryShare,
+            cachedReflectionEnabled = this.reflectionEnabled,
+            cachedWaterHeight = this.waterHeight,
             sceneVersion = sceneVersion,
             camPos = camPos,
             drawDistanceMeters = drawDistanceMeters,
@@ -185,6 +199,8 @@ class BackgroundFramePrepWorker(
             cullWorldAnimeshByScreenSize = cullWorldAnimeshByScreenSize,
             maxDrawnObjects = maxDrawnObjects,
             minWorldGeometryShare = minWorldGeometryShare,
+            reflectionEnabled = reflectionEnabled,
+            waterHeight = waterHeight,
         )
     }
 
@@ -198,6 +214,7 @@ class BackgroundFramePrepWorker(
         val selfAvatarId: UUID?,
         val priorVisibleLocalIds: Set<Long>,
         val isHeadRiggedMesh: (UUID) -> Boolean,
+        val reflectionCuller: FrustumCuller? = null,
     )
 
     /** One queued predictive preload texture ID paired with its merged [PredictiveTextureUsageHint]. */
@@ -267,6 +284,8 @@ class BackgroundFramePrepWorker(
         cullWorldAnimeshByScreenSize: Boolean = false,
         maxDrawnObjects: Int = 0,
         minWorldGeometryShare: Float = 0f,
+        reflectionEnabled: Boolean = false,
+        waterHeight: Float = Float.NaN,
     ): Boolean {
         if (closed) return false
         val targetKey: CullingKey? =
@@ -292,6 +311,8 @@ class BackgroundFramePrepWorker(
                 cullWorldAnimeshByScreenSize = cullWorldAnimeshByScreenSize,
                 maxDrawnObjects = maxDrawnObjects,
                 minWorldGeometryShare = minWorldGeometryShare,
+                reflectionEnabled = reflectionEnabled,
+                waterHeight = waterHeight,
             )
         }
         val snap = latest ?: return false
@@ -313,6 +334,8 @@ class BackgroundFramePrepWorker(
             cullWorldAnimeshByScreenSize = cullWorldAnimeshByScreenSize,
             maxDrawnObjects = maxDrawnObjects,
             minWorldGeometryShare = minWorldGeometryShare,
+            reflectionEnabled = reflectionEnabled,
+            waterHeight = waterHeight,
         )
     }
 
@@ -341,6 +364,8 @@ class BackgroundFramePrepWorker(
         jellyDollStateVersion: Long = 0L,
         crowdBudget: CrowdBudgetResolution,
         maxDrawnObjects: Int = 0,
+        reflectionCuller: FrustumCuller? = null,
+        waterHeight: Float = Float.NaN,
     ) {
         if (closed || cullingParams.bypassBackgroundPrepCache) return
         if (hasFreshOrInFlight(
@@ -361,6 +386,8 @@ class BackgroundFramePrepWorker(
                 cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
                 maxDrawnObjects = maxDrawnObjects,
                 minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
+                reflectionEnabled = reflectionCuller != null,
+                waterHeight = waterHeight,
             )
         ) {
             return
@@ -394,6 +421,8 @@ class BackgroundFramePrepWorker(
             cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
             maxDrawnObjects = maxDrawnObjects,
             minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
+            reflectionCuller = reflectionCuller,
+            waterHeight = waterHeight,
         )
     }
 
@@ -427,6 +456,8 @@ class BackgroundFramePrepWorker(
         cullWorldAnimeshByScreenSize: Boolean = false,
         maxDrawnObjects: Int = 0,
         minWorldGeometryShare: Float = 0f,
+        reflectionCuller: FrustumCuller? = null,
+        waterHeight: Float = Float.NaN,
     ) {
         if (closed) return
         val versionAtSchedule = scene.structuralVersion
@@ -435,6 +466,7 @@ class BackgroundFramePrepWorker(
         val derenderedCopy = if (derenderedIds.isEmpty()) emptySet() else HashSet(derenderedIds)
         val exemptCopy = if (exemptLocalIds.isEmpty()) emptySet() else HashSet(exemptLocalIds)
         val priorVisibleCopy = if (priorVisibleLocalIds.isEmpty()) emptySet() else HashSet(priorVisibleLocalIds)
+        val reflectionEnabled = reflectionCuller != null
         val request =
             PendingCullRequest(
                 key =
@@ -456,6 +488,8 @@ class BackgroundFramePrepWorker(
                     cullWorldAnimeshByScreenSize = cullWorldAnimeshByScreenSize,
                     maxDrawnObjects = maxDrawnObjects,
                     minWorldGeometryShare = minWorldGeometryShare,
+                    reflectionEnabled = reflectionEnabled,
+                    waterHeight = waterHeight,
                 ),
                 scene = scene,
                 culler = culler,
@@ -465,6 +499,7 @@ class BackgroundFramePrepWorker(
                 selfAvatarId = selfAvatarId,
                 priorVisibleLocalIds = priorVisibleCopy,
                 isHeadRiggedMesh = isHeadRiggedMesh,
+                reflectionCuller = reflectionCuller,
             )
         val taskToSubmit: Pair<PendingCullRequest, Long>? =
             synchronized(cullLock) {
@@ -526,6 +561,7 @@ class BackgroundFramePrepWorker(
                     priorVisibleLocalIds = request.priorVisibleLocalIds,
                     isHeadRiggedMesh = request.isHeadRiggedMesh,
                     cullWorldAnimeshByScreenSize = key.cullWorldAnimeshByScreenSize,
+                    reflectionCuller = request.reflectionCuller,
                 )
             val prepared =
                 PreparedScene(
@@ -547,6 +583,8 @@ class BackgroundFramePrepWorker(
                     cullWorldAnimeshByScreenSize = key.cullWorldAnimeshByScreenSize,
                     maxDrawnObjects = key.maxDrawnObjects,
                     minWorldGeometryShare = key.minWorldGeometryShare,
+                    reflectionEnabled = key.reflectionEnabled,
+                    waterHeight = key.waterHeight,
                 )
             synchronized(cullLock) {
                 if (!closed && generation == cullGeneration) {
@@ -592,6 +630,8 @@ class BackgroundFramePrepWorker(
         cullWorldAnimeshByScreenSize: Boolean = false,
         maxDrawnObjects: Int = 0,
         minWorldGeometryShare: Float = 0f,
+        reflectionEnabled: Boolean = false,
+        waterHeight: Float = Float.NaN,
     ): SceneCullingResult? {
         val snap = latest ?: return null
         if (!snap.matches(
@@ -612,6 +652,8 @@ class BackgroundFramePrepWorker(
                 cullWorldAnimeshByScreenSize = cullWorldAnimeshByScreenSize,
                 maxDrawnObjects = maxDrawnObjects,
                 minWorldGeometryShare = minWorldGeometryShare,
+                reflectionEnabled = reflectionEnabled,
+                waterHeight = waterHeight,
             )
         ) {
             return null
@@ -818,6 +860,9 @@ class BackgroundFramePrepWorker(
         /** Maximum tolerated drift in reserved world-geometry quota share before cache invalidation. */
         const val MIN_WORLD_GEOMETRY_SHARE_TOLERANCE: Float = 1e-4f
 
+        /** Maximum tolerated water-height change (in meters) before reflection culling cache invalidation. */
+        const val WATER_HEIGHT_TOLERANCE_METERS: Float = 0.05f
+
         val DEFAULT_CAM_FORWARD: Vec3 = Vec3(0f, 1f, 0f)
 
         private fun matchesCullingKey(
@@ -838,6 +883,8 @@ class BackgroundFramePrepWorker(
             cachedCullWorldAnimeshByScreenSize: Boolean,
             cachedMaxDrawnObjects: Int,
             cachedMinWorldGeometryShare: Float,
+            cachedReflectionEnabled: Boolean,
+            cachedWaterHeight: Float,
             sceneVersion: Long,
             camPos: Vec3,
             drawDistanceMeters: Float,
@@ -857,6 +904,8 @@ class BackgroundFramePrepWorker(
             cullWorldAnimeshByScreenSize: Boolean,
             maxDrawnObjects: Int,
             minWorldGeometryShare: Float,
+            reflectionEnabled: Boolean,
+            waterHeight: Float,
         ): Boolean {
             if (cachedSceneVersion != sceneVersion) return false
             if (cachedBlacklistVersion != blacklistVersion) return false
@@ -864,6 +913,8 @@ class BackgroundFramePrepWorker(
             if (cachedJellyDollStateVersion != jellyDollStateVersion) return false
             if (cachedCullWorldAnimeshByScreenSize != cullWorldAnimeshByScreenSize) return false
             if (cachedMaxDrawnObjects != maxDrawnObjects) return false
+            if (cachedReflectionEnabled != reflectionEnabled) return false
+            if (reflectionEnabled && !(abs(cachedWaterHeight - waterHeight) <= WATER_HEIGHT_TOLERANCE_METERS)) return false
             if (!(abs(cachedMinWorldGeometryShare - minWorldGeometryShare) <= MIN_WORLD_GEOMETRY_SHARE_TOLERANCE)) return false
             if (cachedDrawDistanceMeters != drawDistanceMeters) return false
             if (cachedIsMouselook != isMouselook) return false
