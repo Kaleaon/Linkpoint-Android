@@ -9,6 +9,7 @@ internal object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtur
         "uNormalMap",
         "uMetallicRoughnessMap",
         "uEmissiveMap",
+        "uOcclusionMap",
         "uPbrParams",
         "uPbrMapFlags",
         "uPbrMapFlipY",
@@ -22,6 +23,8 @@ internal object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtur
         "uKhrMrRot",
         "uKhrEmissiveXform",
         "uKhrEmissiveRot",
+        "uKhrOcclusionXform",
+        "uKhrOcclusionRot",
         "uLegacyNormalUv",
         "uLegacySpecularMode",
         "uSpecColor",
@@ -36,9 +39,7 @@ internal object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtur
         "uIblEnvMap",
         "uBrdfLut",
         "uIblSh",
-        "uIblMaxMip",
-        "uIblIntensity",
-        "uIblAmbiance",
+        "uIblParams",
         "uWaterClipZ",
     )
 

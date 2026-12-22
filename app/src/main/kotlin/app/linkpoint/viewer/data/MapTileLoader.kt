@@ -21,7 +21,7 @@ data class DecodedMapTile(
 /**
  * Grid-aware world map and minimap tile loader backed by the session's [Http] client
  * (`OkHttpViewerHttp`), a bounded in-memory LRU cache, and an optional persistent [DiskByteCache]
- * managed by [StreamingCacheController].
+ * managed by `AssetCacheManager`.
  *
  * Reuses the active session's [Http] transport directly (zero extra OkHttp clients) so map tile
  * requests automatically inherit the active `EndpointPolicy` (`PUBLIC_ONLY` with split-DNS HTTPS

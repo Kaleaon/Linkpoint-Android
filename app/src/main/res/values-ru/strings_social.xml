@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_eep_lighting_body">Доступ к камере отключён. Откройте настройки Android и разрешите доступ к камере, чтобы сэмплировать реальное освещение для неба EEP.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">Доступ к камере для подбора света EEP</string>
     <string name="camera_permission_recovery_live_face_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы передавать мимику аватару в реальном времени.</string>
     <string name="camera_permission_recovery_live_face_title">Доступ к камере для живой мимики</string>
     <string name="camera_permission_recovery_passthrough_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы использовать сквозной режим камеры в фотоинструментах.</string>
@@ -503,6 +505,20 @@
     <string name="social_alt_switch_biometric_failed">Ошибка биометрической разблокировки: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Подтвердите личность, чтобы войти как %1$s</string>
     <string name="social_alt_switch_biometric_title">Разблокировать сохранённый аккаунт</string>
+    <string name="social_batch_teleport_adhoc_title">Выбранные друзья</string>
+    <plurals name="social_batch_teleport_offline_only_body">
+        <item quantity="one">%1$d выбранный друг не в сети. Включите переключатель ниже, чтобы отправить ЛС со SLURL.</item>
+        <item quantity="few">%1$d выбранных друга не в сети. Включите переключатель ниже, чтобы отправить ЛС со SLURL.</item>
+        <item quantity="many">%1$d выбранных друзей не в сети. Включите переключатель ниже, чтобы отправить ЛС со SLURL.</item>
+        <item quantity="other">%1$d выбранных друзей не в сети. Включите переключатель ниже, чтобы отправить ЛС со SLURL.</item>
+    </plurals>
+    <plurals name="social_batch_teleport_offline_skipped_toggle">
+        <item quantity="one">Пропущен %1$d друг не в сети — отправить ЛС со SLURL</item>
+        <item quantity="few">Пропущены %1$d друга не в сети — отправить ЛС со SLURL</item>
+        <item quantity="many">Пропущено %1$d друзей не в сети — отправить ЛС со SLURL</item>
+        <item quantity="other">Пропущено %1$d друзей не в сети — отправить ЛС со SLURL</item>
+    </plurals>
+    <string name="social_batch_teleport_offline_slurl_hint">Включает SLURL вашего текущего региона (с ограничением частоты в пределах 20 получателей).</string>
     <string name="social_blocked_list_empty">Никто и ничто не заблокировано.</string>
     <string name="social_blocked_list_filter_empty">Нет заблокированных записей, соответствующих текущему фильтру.</string>
     <string name="social_calendar_error_minutes_required">Введите длительность в минутах.</string>
@@ -555,7 +571,6 @@
     <string name="social_chat_announce_you_sender">Вы</string>
     <string name="social_chat_auto_replace_banner_summary">Заменено «%1$s» → «%2$s»</string>
     <string name="social_chat_auto_replace_undo">Отменить</string>
-    <string name="social_chat_auto_translate_cd">Автоматически переводить входящие сообщения</string>
     <string name="social_chat_auto_translate_chip">Автоперевод</string>
     <string name="social_chat_auto_translate_pair">Автоперевод: %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">Автоперевод -&gt; %1$s</string>
@@ -674,6 +689,8 @@
     <string name="social_conference_selected_hint">Выберите 2 или более жителей</string>
     <string name="social_conference_start">Начать конференцию</string>
     <string name="social_conference_start_count">Начать конференцию (%1$d)</string>
+    <string name="social_conference_teleport">Телепортировать</string>
+    <string name="social_conference_teleport_count">Телепортировать (%1$d)</string>
     <string name="social_confirm_remove_account_action">Удалить аккаунт</string>
     <string name="social_confirm_remove_account_message">Удаляет \"%1$s\" (%2$s) и любой зашифрованный в Keystore пароль на этом устройстве.</string>
     <string name="social_confirm_remove_account_title">Удалить сохранённый аккаунт?</string>
@@ -1399,6 +1416,26 @@
     <string name="social_radar_summary_nearest_here_roles">Радар региона: %1$s, ближайший %2$s в текущей позиции, %3$s</string>
     <string name="social_radar_summary_nearest_roles">Радар региона: %1$s, ближайший %2$s, %3$s</string>
     <string name="social_radar_summary_with_roles">Радар региона: %1$s, %2$s</string>
+    <string name="social_rally_action_conference">Конференция</string>
+    <string name="social_rally_action_details">Подробнее</string>
+    <string name="social_rally_action_dismiss">Скрыть</string>
+    <string name="social_rally_action_resend">Отправить снова</string>
+    <string name="social_rally_card_title">Сбор телепортации</string>
+    <plurals name="social_rally_offline_sent_badge">
+        <item quantity="one">Отправлен %1$d офлайн SLURL</item>
+        <item quantity="few">Отправлено %1$d офлайн SLURL</item>
+        <item quantity="many">Отправлено %1$d офлайн SLURL</item>
+        <item quantity="other">Отправлено %1$d офлайн SLURL</item>
+    </plurals>
+    <string name="social_rally_progress_summary">Прибыли %1$d / %2$d</string>
+    <string name="social_rally_sheet_message_label">Приглашение: %1$s</string>
+    <string name="social_rally_sheet_region_label">Регион сбора: %1$s</string>
+    <string name="social_rally_status_accepted">Принято</string>
+    <string name="social_rally_status_arrived">Прибыл</string>
+    <string name="social_rally_status_declined">Отклонено</string>
+    <string name="social_rally_status_invited">Приглашён</string>
+    <string name="social_rally_status_offline_slurl_sent">Офлайн SLURL отправлен</string>
+    <string name="social_rally_status_queued">В очереди</string>
     <string name="social_recent_clear">Очистить</string>
     <string name="social_recent_clear_confirm_action">Очистить недавние</string>
     <string name="social_recent_clear_confirm_message">Это удалит всех недавно встреченных жителей для этой учетной записи на этом устройстве.</string>

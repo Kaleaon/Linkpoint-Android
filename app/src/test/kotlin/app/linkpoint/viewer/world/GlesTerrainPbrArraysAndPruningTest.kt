@@ -195,7 +195,7 @@ class GlesTerrainPbrArraysAndPruningTest {
 
         val samplers = samplerDeclarations(fs)
         assertTrue(
-            "ES 3.0 terrain must bind <= 11 sampler units (6 terrain/shadow + 2 projectors + 1 projector shadow + 2 sky IBL), got $samplers",
+            "ES 3.0 terrain must bind <= 11 sampler units (6 terrain/shadow + 2 projectors + 1 projector shadow + 2 IBL, within ES 3.0 min 16), got $samplers",
             samplers.size <= 11,
         )
         assertEquals(

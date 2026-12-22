@@ -124,9 +124,7 @@ internal object GlesEnvironmentShaderTestFixtures : GlesShaderUniformFixtureGrou
             "uIblEnvMap",
             "uBrdfLut",
             "uIblSh",
-            "uIblMaxMip",
-            "uIblIntensity",
-            "uIblAmbiance",
+            "uIblParams",
             "uWaterClipZ",
         )
 
