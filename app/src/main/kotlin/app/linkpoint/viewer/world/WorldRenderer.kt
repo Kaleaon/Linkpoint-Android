@@ -15199,9 +15199,7 @@ internal fun cullingLocalHalfExtentsFromBox(
     )
 }
 
- * Pure-Kotlin geometry key resolver backing [WorldRenderer.resolveStaticGeometryKey] and
- * [StaticInstancePool] batch grouping.
- */
+/** Pure-Kotlin geometry key resolver backing [WorldRenderer.resolveStaticGeometryKey] and [StaticInstancePool] batch grouping. */
 internal fun resolveStaticGeometryKey(
     o: SimObject,
     meshLod: String?,
