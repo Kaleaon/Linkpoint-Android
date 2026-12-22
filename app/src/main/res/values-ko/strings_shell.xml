@@ -523,6 +523,9 @@
     <string name="parcel_audio_bar_badge_live">라이브</string>
     <string name="parcel_audio_bar_badge_paused">일시 중지</string>
     <string name="parcel_audio_bar_badge_stopped">중지됨</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">비트 반응형 음악 햅틱 전환</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">비트 햅틱 꺼짐</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">비트 햅틱 켜짐</string>
     <string name="parcel_audio_bar_collapse_cd">구획 음악 컨트롤 접기</string>
     <string name="parcel_audio_bar_collapsed_state">접힘</string>
     <string name="parcel_audio_bar_error_fallback">스트림 오류. 다시 시도를 눌러 재연결하세요.</string>

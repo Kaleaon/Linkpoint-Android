@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
@@ -4556,7 +4555,6 @@ private fun rememberTranscriptSearchMatchesForMessages(
     return matches
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TranscriptList(
     messages: List<TranscriptMessage>,

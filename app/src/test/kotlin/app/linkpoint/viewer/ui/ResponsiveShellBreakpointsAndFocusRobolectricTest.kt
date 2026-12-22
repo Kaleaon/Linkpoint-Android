@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CutCornerShape
@@ -33,6 +35,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -50,6 +53,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -688,6 +692,129 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
+    fun orbitalHudShell_floatsCompactChromeOverFullBleedWorldAndKeepsNonWorldScaffoldInsets() {
+        runTest {
+            testHost().errorRecoveryManager.setOnlineStatus(true)
+        }
+        val orbitalLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.ORBITAL_HUD }
+        var isWide by mutableStateOf(true)
+        var selected by mutableStateOf(NavDestination.WORLD)
+        var glassEnabled by mutableStateOf(true)
+        var viewportWidth by mutableStateOf(844.dp)
+        var viewportHeight by mutableStateOf(390.dp)
+        var observedInsets by mutableStateOf(PaddingValues(0.dp))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.ORBITAL_HUD,
+                            state = makeState(
+                                isWide = isWide,
+                                selected = selected,
+                                onSelect = { selected = it },
+                            ),
+                        ) {
+                            observedInsets = LocalShellOverlayInsets.current
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .testTag("orbital_body_surface"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1. Wide landscape 844x390dp on WORLD: full-bleed viewport + <= 16% chrome area + floating insets.
+        for (effectsEnabled in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+                isWide = true
+                selected = NavDestination.WORLD
+                viewportWidth = 844.dp
+                viewportHeight = 390.dp
+            }
+            composeRule.waitForIdle()
+
+            val bodyBounds = composeRule.onNodeWithTag("orbital_body_surface").getUnclippedBoundsInRoot()
+            assertTrue("WORLD body width ${bodyBounds.width} should fill 844dp", bodyBounds.width >= 843.5.dp)
+            assertTrue("WORLD body height ${bodyBounds.height} should fill 390dp", bodyBounds.height >= 389.5.dp)
+
+            val railBounds = composeRule.onNodeWithTag("shell_orbital_rail").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Orbital wide rail width ${railBounds.width} should match 68dp contract",
+                railBounds.width >= 67.5.dp && railBounds.width <= 68.5.dp,
+            )
+
+            val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Orbital wide canopy width ${canopyBounds.width} must be <= 360dp",
+                canopyBounds.width <= ORBITAL_WIDE_CANOPY_MAX_WIDTH + 0.5.dp,
+            )
+            assertTrue(
+                "Orbital wide canopy height ${canopyBounds.height} must be <= 48.5dp",
+                canopyBounds.height <= 48.5.dp,
+            )
+
+            val railArea = railBounds.width.value * railBounds.height.value
+            val canopyArea = canopyBounds.width.value * canopyBounds.height.value
+            val chromeRatio = (railArea + canopyArea) / (844f * 390f)
+            assertTrue(
+                "Orbital 844x390 landscape chrome footprint (${chromeRatio * 100f}%) must be <= 16% (glass=$effectsEnabled)",
+                chromeRatio <= 0.16f,
+            )
+
+            val startInset = observedInsets.calculateStartPadding(LayoutDirection.Ltr)
+            val topInset = observedInsets.calculateTopPadding()
+            val bottomInset = observedInsets.calculateBottomPadding()
+            assertTrue("Expected wide start inset >= 68dp, got $startInset", startInset >= 67.5.dp)
+            assertTrue("Expected wide top inset >= 48dp, got $topInset", topInset >= 48.dp)
+            assertEquals("Expected zero bottom inset on wide landscape", 0.dp, bottomInset)
+
+            val chatTabBounds = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue("Wide rail tab height ${chatTabBounds.height} must be >= 48dp", chatTabBounds.height >= 47.5.dp)
+        }
+
+        // 2. Compact portrait 390x720dp (fits inside test h768dp window) on WORLD: full-bleed viewport + floating canopy & dock + top/bottom insets.
+        composeRule.runOnUiThread {
+            glassEnabled = true
+            isWide = false
+            selected = NavDestination.WORLD
+            viewportWidth = 390.dp
+            viewportHeight = 720.dp
+        }
+        composeRule.waitForIdle()
+
+        val portraitBodyBounds = composeRule.onNodeWithTag("orbital_body_surface").getUnclippedBoundsInRoot()
+        assertTrue("Portrait WORLD body width ${portraitBodyBounds.width} should fill 390dp", portraitBodyBounds.width >= 389.5.dp)
+        assertTrue("Portrait WORLD body height ${portraitBodyBounds.height} should fill 720dp", portraitBodyBounds.height >= 719.5.dp)
+        val _ = composeRule.onNodeWithTag("shell_orbital_canopy").assertExists()
+        val _ = composeRule.onNodeWithTag("shell_orbital_dock").assertExists()
+        composeRule.onNodeWithTag("shell_orbital_rail").assertDoesNotExist()
+        assertEquals(0.dp, observedInsets.calculateStartPadding(LayoutDirection.Ltr))
+        assertTrue("Expected portrait top inset >= 48dp", observedInsets.calculateTopPadding() >= 48.dp)
+        assertTrue("Expected portrait bottom inset >= 48dp", observedInsets.calculateBottomPadding() >= 48.dp)
+
+        // 3. Non-world screen (CHAT): keeps ShellScaffoldFrame insets and zero floating overlay insets.
+        composeRule.runOnUiThread {
+            selected = NavDestination.CHAT
+        }
+        composeRule.waitForIdle()
+
+        val chatBodyBounds = composeRule.onNodeWithTag("orbital_body_surface").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Non-world CHAT body height ${chatBodyBounds.height} must be inset inside ShellScaffoldFrame",
+            chatBodyBounds.height < 720.dp - 96.dp,
+        )
+        assertEquals(0.dp, observedInsets.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(0.dp, observedInsets.calculateTopPadding())
+        assertEquals(0.dp, observedInsets.calculateBottomPadding())
+    }
+
+    @Test
     fun pipBoyConsoleShell_docksTelemetryInLeftRailOnShortWideScreensAndPreservesBottomBarOnPortraitAndTablet() {
         kotlinx.coroutines.runBlocking {
             testHost().errorRecoveryManager.setOnlineStatus(true)
@@ -981,6 +1108,69 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             assertEquals(48f, previewBounds.width.value, 0.5f)
             assertEquals(32f, previewBounds.height.value, 0.5f)
         }
+    }
+
+    @Test
+    fun pressEditorialShell_rendersCompactBottomBarAt360dpAndWideRailAt840dp() {
+        var isWide by mutableStateOf(false)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val viewportWidth = if (isWide) 840.dp else 360.dp
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("press")) {
+                Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_EDITORIAL,
+                        state = makeState(
+                            isWide = isWide,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Press body")
+                    }
+                }
+            }
+        }
+
+        // Compact (360dp): renders shell_press_bar without shell_press_rail, 48dp touch targets, and tab selection.
+        val _ = composeRule.onNodeWithTag("shell_press_bar").assertExists()
+        composeRule.onNodeWithTag("shell_press_rail").assertDoesNotExist()
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+            val bounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Press compact tab ${dest.testTagKey} width ${bounds.width} must be >= 48.dp",
+                bounds.width >= 47.5.dp,
+            )
+            assertTrue(
+                "Press compact tab ${dest.testTagKey} height ${bounds.height} must be >= 48.dp",
+                bounds.height >= 47.5.dp,
+            )
+        }
+
+        val _ = composeRule
+            .onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals("Press compact tab activation should select MAP", NavDestination.MAP, selected)
+
+        // Wide (840dp): renders shell_press_rail without shell_press_bar and exposes all 12 destinations.
+        composeRule.runOnUiThread {
+            isWide = true
+            selected = NavDestination.CHAT
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_press_rail").assertExists()
+        composeRule.onNodeWithTag("shell_press_bar").assertDoesNotExist()
+        for (dest in NavDestination.ALL_ITEMS) {
+            val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+        }
+
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Press wide rail tab activation should select WORLD", NavDestination.WORLD, selected)
     }
 
     @Test
