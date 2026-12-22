@@ -844,23 +844,21 @@ class ViewerSession(
 
     @Volatile private var lastEventQueueError: String = ""
     private val eventQueuePollCount = AtomicLong(0)
-    private val eventQueueTelemetry = app.linkpoint.core.net.EventQueueTelemetryAccumulator()
-
-    private fun recordEventQueuePollElapsed(elapsedMs: Long) = eventQueueTelemetry.recordPollElapsed(elapsedMs)
-
-    private fun recordEventQueueIdleTimeout() = eventQueueTelemetry.recordIdleTimeout()
+    internal val eventQueueTelemetry = EventQueueTelemetryTracker()
 
     /**
      * Compute an immutable [NetworkTelemetry] snapshot combining the active UDP [Circuit]
      * counters (bandwidth, lifetime + sliding-window loss, resends, ping RTT) with EventQueue
      * poll latency counters. Returns `null` only when neither a circuit nor any poll sample exists.
      */
-    fun networkTelemetrySnapshot(): NetworkTelemetry? = eventQueueTelemetry.snapshotInto { circuit?.telemetrySnapshot() }
+    fun networkTelemetrySnapshot(): NetworkTelemetry? = eventQueueTelemetry.overlayOnto(circuit?.telemetrySnapshot())
 
     /** Latest measured EventQueueGet poll latency in milliseconds, or `null` when unmeasured. */
-    val eventQueueLatencyMs: Long? get() = eventQueueTelemetry.latestLatencyMs
+    val eventQueueLatencyMs: Long? get() = eventQueueTelemetry.lastLatencyMs
 
-    internal fun recordEventQueueLatencyForTest(latencyMs: Long) = eventQueueTelemetry.recordLatencyForTest(latencyMs)
+    internal fun recordEventQueueLatencyForTest(latencyMs: Long) {
+        eventQueueTelemetry.setLatencyForTest(latencyMs)
+    }
 
     @Volatile private var currentCircuitCode: Int = 0
 
@@ -6908,11 +6906,16 @@ class ViewerSession(
                                     "message=$messageName error=${err.message ?: err::class.simpleName}",
                                 )
                             },
-                            onPollElapsed = { elapsedMs, _ ->
-                                recordEventQueuePollElapsed(elapsedMs)
+                            onPollElapsed = { elapsedMs, status ->
+                                if (status in 200..299) {
+                                    eventQueueTelemetry.recordPollElapsed(elapsedMs)
+                                }
                             },
                             onIdleTimeout = { _, _ ->
-                                recordEventQueueIdleTimeout()
+                                eventQueueTelemetry.recordIdleTimeout()
+                            },
+                            onErrorPoll = { _, _ ->
+                                eventQueueTelemetry.recordErrorPoll()
                             },
                         )
                     } finally {
@@ -35563,7 +35566,7 @@ class ViewerSession(
         lastEventQueueStatus = 0
         lastEventQueueError = ""
         eventQueuePollCount.set(0L)
-        eventQueueTelemetry.resetPolls()
+        eventQueueTelemetry.reset()
         teleportAskedAt = 0L
         teleportRetriesLeft = 0
         awaitingRetryStart = false
