@@ -118,6 +118,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -3271,60 +3272,61 @@ private fun CurrentlyWornWearableRow(
         containerColor = cs.surfaceContainerLow,
         borderColor = cs.outlineVariant.copy(alpha = 0.4f),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        AdaptiveContentActionRow(
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            content = {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = slotSubtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            actions = {
+                ThemedEntityIconButton(
+                    icon = Icons.Filled.Edit,
+                    actionLabel = editActionLabel,
+                    entityName = label,
+                    tint = cs.primary,
+                    iconSize = 18.dp,
+                    onClick = onEdit,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("worn_edit_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
                 )
-                Text(
-                    text = slotSubtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                ThemedEntityIconButton(
+                    icon = Icons.Filled.MyLocation,
+                    actionLabel = findOriginalActionLabel,
+                    entityName = label,
+                    iconSize = 18.dp,
+                    onClick = onFindOriginal,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("worn_find_original_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
                 )
-            }
-            ThemedEntityIconButton(
-                icon = Icons.Filled.Edit,
-                actionLabel = editActionLabel,
-                entityName = label,
-                tint = cs.primary,
-                iconSize = 18.dp,
-                onClick = onEdit,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("worn_edit_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
-            )
-            ThemedEntityIconButton(
-                icon = Icons.Filled.MyLocation,
-                actionLabel = findOriginalActionLabel,
-                entityName = label,
-                iconSize = 18.dp,
-                onClick = onFindOriginal,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("worn_find_original_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.social_info_take_off),
-                icon = Icons.Filled.RemoveCircleOutline,
-                enabled = !isRequiredBodyPart && isConnected && !isOutfitMutationBusy,
-                accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", label),
-                onClick = onTakeOff,
-                modifier =
-                Modifier
-                    .defaultMinSize(
-                        minHeight = 48.dp,
-                    ).testTag("worn_takeoff_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
-            )
-        }
+                ThemedHudChip(
+                    label = stringResource(R.string.social_info_take_off),
+                    icon = Icons.Filled.RemoveCircleOutline,
+                    enabled = !isRequiredBodyPart && isConnected && !isOutfitMutationBusy,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", label),
+                    onClick = onTakeOff,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("worn_takeoff_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
+                )
+            },
+        )
     }
 }
 
