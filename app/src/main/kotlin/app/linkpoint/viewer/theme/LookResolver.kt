@@ -186,6 +186,7 @@ enum class PreviewCardChrome {
     MAC_AQUA_PINSTRIPE,
     CRT_TERMINAL,
     METRO_FLAT,
+    PSP_XMB_FROSTED,
 }
 
 /**
@@ -368,7 +369,8 @@ data class ResolvedLook(
     val cardAccentBarColor: Color,
     val cardTopRuleWidth: Dp,
     val cardBottomRuleWidth: Dp,
-    val cardElevation: Dp,
+    val cardTonalElevation: Dp,
+    val cardShadowElevation: Dp,
     val shadowPolicy: ShadowPolicy,
     val elevatedChrome: Boolean,
     val surfaceTreatment: SurfaceTreatment,
@@ -450,6 +452,7 @@ data class ResolvedLook(
     val controlBorderWidth: Dp,
     val uppercaseLabels: Boolean,
     val headerLetterSpacing: Float,
+    val segmentedDividerAlpha: Float = 0.45f,
     val monoFontFamily: FontFamily,
     val measure: Dp?,
     // Palette-level visual effects resolved from PaletteDef.effects (palette-schema.v2.json)
@@ -461,6 +464,12 @@ data class ResolvedLook(
     val paletteOverlayBlendMode: String? = null,
     val lcars: LcarsChromeTokens = LcarsChromeTokens(),
 ) {
+    /**
+     * Alias for [cardShadowElevation] for shell/chrome callers that read drop-shadow elevation.
+     */
+    val cardElevation: Dp
+        get() = cardShadowElevation
+
     /**
      * Constructs a semantic [BorderStroke] using this look's [controlBorderWidth] (or an optional
      * [width] override) and [color], avoiding raw `BorderStroke(1.dp, ...)` literals at call sites.
@@ -712,15 +721,15 @@ object LookResolver {
     }
 
     /**
-     * Convenience overload deriving [ResolvedDensityTokens] from [LayoutPack.densityProfile],
-     * preserving the Swiss Grid 8dp / 16dp / 24dp modular rhythm when [LayoutPack.navChrome]
-     * is [NavChrome.SWISS_GRID] and Frutiger Aero's layout gap/spacing overrides when
-     * [LayoutPack.navChrome] is [NavChrome.FRUTIGER_AERO].
+     * Resolves [ResolvedDensityTokens] from [layout], preserving the Swiss Grid 8dp / 16dp / 24dp
+     * modular rhythm when [LayoutPack.navChrome] is [NavChrome.SWISS_GRID], honoring
+     * [NavChrome.FRUTIGER_AERO] spacing overrides, and clamping positive [LayoutLook.gap] to
+     * `4.dp..6.dp` for [DensityProfile.COMPACT] packs (such as Brutalist `4.dp`).
      */
     fun densityTokensFor(layout: LayoutPack): ResolvedDensityTokens {
         val base = densityTokensFor(layout.densityProfile)
-        return when (layout.navChrome) {
-            NavChrome.SWISS_GRID -> base.copy(
+        return when {
+            layout.navChrome == NavChrome.SWISS_GRID -> base.copy(
                 rowVerticalPadding = 16.dp,
                 listSpacing = 16.dp,
                 screenPadding = 16.dp,
@@ -728,15 +737,24 @@ object LookResolver {
                 sectionSpacing = 24.dp,
             )
 
-            NavChrome.FRUTIGER_AERO -> base.copy(
+            layout.navChrome == NavChrome.FRUTIGER_AERO -> base.copy(
                 listSpacing = layout.look.gap,
                 screenPadding = layout.spacingUnit,
                 cardPadding = layout.spacingUnit,
             )
 
+            layout.densityProfile == DensityProfile.COMPACT && layout.look.gap > 0.dp ->
+                base.copy(listSpacing = layout.look.gap.coerceIn(4.dp, 6.dp))
+
             else -> base
         }
     }
+
+    /**
+     * Resolves the bottom divider opacity for [SegStyle.TEXT] segmented sub-view bars:
+     * opaque (`1.0f`) for flat [NavChrome.BRUTALIST] chrome, `0.45f` otherwise.
+     */
+    fun segmentedDividerAlphaFor(layout: LayoutPack): Float = if (layout.navChrome == NavChrome.BRUTALIST) 1.0f else 0.45f
 
     /**
      * Resolves the navigation indicator shape from [LayoutPack.look] and
@@ -1088,7 +1106,6 @@ object LookResolver {
         NavChrome.TOP_PIVOT,
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
-        NavChrome.PSP_XMB,
         -> SliderTrackStyle.SHARP
 
         NavChrome.SKEUOMORPH -> SliderTrackStyle.TACTILE_GROOVE
@@ -1103,6 +1120,7 @@ object LookResolver {
         NavChrome.FRUTIGER_AERO,
         NavChrome.MAC_AQUA,
         NavChrome.LIQUID_GLASS,
+        NavChrome.PSP_XMB,
         NavChrome.M3_EXPRESSIVE,
         -> SliderTrackStyle.ROUNDED
     }
@@ -1356,10 +1374,11 @@ object LookResolver {
 
         NavChrome.TOP_PIVOT -> PreviewCardChrome.METRO_FLAT
 
+        NavChrome.PSP_XMB -> PreviewCardChrome.PSP_XMB_FROSTED
+
         NavChrome.ORBITAL_HUD,
         NavChrome.COMPACT_DOCK,
         NavChrome.M3_EXPRESSIVE,
-        NavChrome.PSP_XMB,
         -> PreviewCardChrome.STANDARD
     }
 
@@ -1583,7 +1602,7 @@ object LookResolver {
         val cardBottomRuleWidth = if (look.card == CardStyle.QUIET) 1.dp else 0.dp
         val shadowPolicy = layout.shadowPolicy
         val elevatedChrome = shadowPolicy == ShadowPolicy.ELEVATED
-        val cardElevation = if (shadowPolicy == ShadowPolicy.NONE) {
+        val cardShadowElevation = if (shadowPolicy == ShadowPolicy.NONE) {
             0.dp
         } else {
             when (look.card) {
@@ -1593,6 +1612,13 @@ object LookResolver {
                 CardStyle.CHAMFER -> if (shadowPolicy == ShadowPolicy.ELEVATED) 2.dp else 0.dp
                 else -> 0.dp
             }
+        }
+        // Tonal containers already encode depth through surfaceContainer roles;
+        // applying tonalElevation on top double-tints surfaceContainerHigh.
+        val cardTonalElevation = if (look.card == CardStyle.TONAL) {
+            0.dp
+        } else {
+            cardShadowElevation
         }
         val (headerFg, headerBg) = headerColorsFor(layout, colorScheme.primary, colorScheme, extra)
         val headerDividerColor = ColorContrast.ensureMinContrast(
@@ -1888,7 +1914,8 @@ object LookResolver {
             cardAccentBarColor = cardAccentBarColor,
             cardTopRuleWidth = cardTopRuleWidth,
             cardBottomRuleWidth = cardBottomRuleWidth,
-            cardElevation = cardElevation,
+            cardTonalElevation = cardTonalElevation,
+            cardShadowElevation = cardShadowElevation,
             shadowPolicy = shadowPolicy,
             elevatedChrome = elevatedChrome,
             surfaceTreatment = surfaceTreatment,
@@ -1959,6 +1986,7 @@ object LookResolver {
             controlBorderWidth = layout.borderWidth.coerceAtLeast(1.dp),
             uppercaseLabels = layout.uppercaseHeaders,
             headerLetterSpacing = layout.headerLetterSpacing,
+            segmentedDividerAlpha = segmentedDividerAlphaFor(layout),
             monoFontFamily = layout.monoFontFamily,
             measure = look.measure,
             paletteBlurEnabled = paletteBlurEnabled,

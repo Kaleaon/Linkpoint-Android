@@ -874,6 +874,7 @@ private fun BlockedSoundCard(
                         ),
                     variant = if (isPreviewing) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
                     playInteractionSound = false,
+                    selected = isPreviewing,
                 ) {
                     Icon(
                         imageVector = if (isPreviewing) Icons.Filled.Stop else Icons.Filled.PlayArrow,

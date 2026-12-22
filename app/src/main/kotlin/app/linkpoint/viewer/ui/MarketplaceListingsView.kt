@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -367,12 +365,11 @@ private fun MarketplaceSearchAndFilterHeader(
         }
     }
 
-    Row(
+    FocusableHorizontalStrip(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 4.dp)
             .testTag("marketplace_filter_row"),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -396,6 +393,7 @@ private fun MarketplaceSearchAndFilterHeader(
                 },
                 shape = look.badgeShape,
                 modifier = Modifier
+                    .stripFocusableItem()
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("marketplace_filter_${filter.name.lowercase()}"),
             )
@@ -425,6 +423,7 @@ private fun MarketplaceSearchAndFilterHeader(
             },
             shape = look.badgeShape,
             modifier = Modifier
+                .stripFocusableItem()
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("marketplace_sort_stock"),
         )
