@@ -134,6 +134,7 @@ class AppLocaleControllerRobolectricTest {
             setLocales(LocaleList.forLanguageTags("fr"))
         }
         app.onConfigurationChanged(frConfig)
+        kotlinx.coroutines.runBlocking { app.awaitPendingLocaleRefreshForTesting() }
 
         assertEquals("fr", prefs.appLanguageTag)
         assertEquals("fr", app.host.appLanguageTag.value)
@@ -147,6 +148,7 @@ class AppLocaleControllerRobolectricTest {
             setLocales(LocaleList.forLanguageTags("en"))
         }
         app.onConfigurationChanged(enConfig)
+        kotlinx.coroutines.runBlocking { app.awaitPendingLocaleRefreshForTesting() }
 
         // Post an active update-ready notification in English before switching language
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
@@ -178,6 +180,7 @@ class AppLocaleControllerRobolectricTest {
             setLocales(LocaleList.forLanguageTags("ja"))
         }
         app.onConfigurationChanged(jaConfig)
+        kotlinx.coroutines.runBlocking { app.awaitPendingLocaleRefreshForTesting() }
 
         assertEquals(1, observedRefreshLocales.size)
         assertTrue(
@@ -262,6 +265,7 @@ class AppLocaleControllerRobolectricTest {
             setLocales(LocaleList.forLanguageTags("en"))
         }
         app.onConfigurationChanged(enConfig)
+        kotlinx.coroutines.runBlocking { app.awaitPendingLocaleRefreshForTesting() }
 
         val observedRefreshLocales = mutableListOf<String>()
         LocaleRefreshCoordinator.refreshObserverForTest = { ctx ->
@@ -287,6 +291,7 @@ class AppLocaleControllerRobolectricTest {
             setLocales(LocaleList.forLanguageTags("en"))
         }
         app.onConfigurationChanged(enConfig)
+        kotlinx.coroutines.runBlocking { app.awaitPendingLocaleRefreshForTesting() }
         observedRefreshes.clear()
 
         // 1. Import backup containing Japanese language
@@ -311,6 +316,7 @@ class AppLocaleControllerRobolectricTest {
             setLocales(LocaleList.forLanguageTags("ja"))
         }
         app.onConfigurationChanged(jaConfig)
+        kotlinx.coroutines.runBlocking { app.awaitPendingLocaleRefreshForTesting() }
         assertEquals(1, observedRefreshes.size)
         assertTrue(observedRefreshes.last().startsWith("ja"))
 
@@ -319,6 +325,7 @@ class AppLocaleControllerRobolectricTest {
         assertEquals("", app.host.appLanguageTag.value)
         assertTrue(localeManager.applicationLocales.isEmpty)
         app.onConfigurationChanged(enConfig)
+        kotlinx.coroutines.runBlocking { app.awaitPendingLocaleRefreshForTesting() }
         assertTrue(observedRefreshes.size >= 2)
 
         // 3. Undo reset -> restores Japanese ("ja")
@@ -326,6 +333,7 @@ class AppLocaleControllerRobolectricTest {
         assertEquals("ja", app.host.appLanguageTag.value)
         assertEquals("ja", localeManager.applicationLocales.toLanguageTags())
         app.onConfigurationChanged(jaConfig)
+        kotlinx.coroutines.runBlocking { app.awaitPendingLocaleRefreshForTesting() }
         assertTrue(observedRefreshes.size >= 3)
         assertTrue(observedRefreshes.last().startsWith("ja"))
 
