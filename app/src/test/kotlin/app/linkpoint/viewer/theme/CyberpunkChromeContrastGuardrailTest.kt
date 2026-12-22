@@ -1,0 +1,191 @@
+package app.linkpoint.viewer.theme
+
+import androidx.compose.material3.Typography
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveCyberpunkSwitchColors
+import app.linkpoint.viewer.ui.resolveCyberpunkShellChromeColors
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Exhaustive 64-palette pure-JVM WCAG 2.1 AA non-text (3.0:1) contrast guardrail for
+ * Cyberpunk HUD chrome and shared [CardStyle.CHAMFER] tool panels:
+ * 1. Checked and unchecked `SwitchControlStyle.CYBERPUNK_HUD` switch thumb/track/border tokens
+ * 2. `CyberpunkShell` active tab border against `primaryContainer`
+ * 3. `CyberpunkShell` inactive tab border against `surfaceContainer`
+ * 4. `CyberpunkShell` rail, top bar, and bottom bar dividers against their adjacent surfaces
+ * 5. `CardStyle.CHAMFER` tool panel borders (both `LayoutPacks.CYBERPUNK` and `LayoutPacks.STARGATE`)
+ */
+class CyberpunkChromeContrastGuardrailTest {
+
+    @Test
+    fun allCyberpunkChromePairsMeetWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.CYBERPUNK
+        val typography = Typography()
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            val resolved = LookResolver.resolve(layout, cs, extra)
+            val shellChrome = resolveCyberpunkShellChromeColors(cs)
+            val tag = palette.key
+
+            // 1. Cyberpunk switch: checked & unchecked thumb vs track, plus unchecked border vs card surface
+            val checkedSwitch = resolveCyberpunkSwitchColors(resolved, checked = true)
+            assertEquals("$tag: checked switch track must use resolved.controlTrackOn", resolved.controlTrackOn, checkedSwitch.track)
+            assertEquals("$tag: checked switch thumb must use resolved.controlThumbOn", resolved.controlThumbOn, checkedSwitch.thumb)
+            checkContrast(failures, "$tag switch checked thumb/track", checkedSwitch.thumb, checkedSwitch.track)
+
+            val uncheckedSwitch = resolveCyberpunkSwitchColors(resolved, checked = false)
+            assertEquals("$tag: unchecked switch track must use resolved.controlTrackOff", resolved.controlTrackOff, uncheckedSwitch.track)
+            assertEquals("$tag: unchecked switch thumb must use resolved.controlThumbOff", resolved.controlThumbOff, uncheckedSwitch.thumb)
+            assertEquals("$tag: unchecked switch border must use resolved.controlBorder", resolved.controlBorder, uncheckedSwitch.border)
+            checkContrast(failures, "$tag switch unchecked thumb/track", uncheckedSwitch.thumb, uncheckedSwitch.track)
+            checkContrast(failures, "$tag switch unchecked border/cardSurface", uncheckedSwitch.border, resolved.cardSurface)
+
+            // 2. CyberpunkShell active tab border vs primaryContainer
+            checkContrast(failures, "$tag active tab border", shellChrome.activeTabBorder, cs.primaryContainer)
+
+            // 3. CyberpunkShell inactive tab border vs surfaceContainer
+            checkContrast(failures, "$tag inactive tab border", shellChrome.inactiveTabBorder, cs.surfaceContainer)
+
+            // 4. CyberpunkShell rail and bar dividers vs adjacent surfaces
+            checkContrast(failures, "$tag rail divider", shellChrome.railDivider, cs.surfaceContainerLowest)
+            checkContrast(failures, "$tag top bar divider", shellChrome.topBarDivider, cs.surfaceContainerLow)
+            checkContrast(failures, "$tag bottom bar divider", shellChrome.bottomBarDivider, cs.surfaceContainerLowest)
+
+            // 5. Chamfered tool panel border (default primary accent and custom secondary accent)
+            val defaultPanel = panelChromeStyle(
+                pack = layout,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = resolved,
+            )
+            val defaultBorder = requireNotNull(defaultPanel.border) { "$tag chamfer panel border must not be null" }
+            assertEquals("$tag chamfer panel border width must remain 1.25.dp", 1.25.dp, defaultBorder.width)
+            val defaultBorderColor = (defaultBorder.brush as SolidColor).value
+            checkContrast(failures, "$tag chamfer panel border (primary)", defaultBorderColor, defaultPanel.containerColor)
+
+            val customPanel = panelChromeStyle(
+                pack = layout,
+                accentColor = cs.secondary,
+                colorScheme = cs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = resolved,
+            )
+            val customBorder = requireNotNull(customPanel.border) { "$tag custom chamfer panel border must not be null" }
+            assertEquals("$tag custom chamfer panel border width must remain 1.25.dp", 1.25.dp, customBorder.width)
+            val customBorderColor = (customBorder.brush as SolidColor).value
+            checkContrast(failures, "$tag chamfer panel border (secondary)", customBorderColor, customPanel.containerColor)
+        }
+
+        assertTrue(
+            "Cyberpunk HUD chrome failed WCAG 2.1 AA non-text contrast (3.0:1) across 64 palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun stargateCommandChamferPanelsMeetWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.STARGATE
+        val typography = Typography()
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            val resolved = LookResolver.resolve(layout, cs, extra)
+            val panel = panelChromeStyle(
+                pack = layout,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = resolved,
+            )
+            val border = requireNotNull(panel.border) { "${palette.key} stargate chamfer border must not be null" }
+            assertEquals("${palette.key} stargate chamfer border width must remain 1.25.dp", 1.25.dp, border.width)
+            val borderColor = (border.brush as SolidColor).value
+            checkContrast(failures, "${palette.key} stargate chamfer panel border", borderColor, panel.containerColor)
+        }
+
+        assertTrue(
+            "Stargate Command chamfered panels failed WCAG 2.1 AA non-text contrast (3.0:1):\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun previouslyFailingRegressionPalettesNowExceedChromeFloor() {
+        val layout = LayoutPacks.CYBERPUNK
+        val typography = Typography()
+        val regressionPalettes = listOf("retro_os", "noir", "cyberv", "vaporwave", "cyber_ice", "aero")
+
+        for (paletteKey in regressionPalettes) {
+            val palette = Palettes.byKey(paletteKey)
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            val resolved = LookResolver.resolve(layout, cs, extra)
+            val checkedSwitch = resolveCyberpunkSwitchColors(resolved, checked = true)
+            val shellChrome = resolveCyberpunkShellChromeColors(cs)
+            val panel = panelChromeStyle(
+                pack = layout,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = resolved,
+            )
+            val panelBorderColor = (panel.border!!.brush as SolidColor).value
+
+            assertTrue(
+                "$paletteKey checked switch thumb contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(checkedSwitch.thumb, checkedSwitch.track) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey active tab border contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(shellChrome.activeTabBorder, cs.primaryContainer) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey inactive tab border contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(shellChrome.inactiveTabBorder, cs.surfaceContainer) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey rail divider contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(shellChrome.railDivider, cs.surfaceContainerLowest) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey chamfer panel border contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(panelBorderColor, panel.containerColor.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+    }
+
+    private fun checkContrast(
+        failures: MutableList<String>,
+        label: String,
+        fg: Color,
+        bg: Color,
+    ) {
+        if (fg.alpha < 1f) {
+            failures += "$label: foreground color must be opaque (alpha=${fg.alpha})"
+            return
+        }
+        val ratio = ColorContrast.contrastRatio(fg, bg.copy(alpha = 1f))
+        if (ratio < ColorContrast.WCAG_AA_CHROME) {
+            failures += "$label: ${"%.2f".format(ratio)}:1 < ${"%.1f".format(ColorContrast.WCAG_AA_CHROME)}:1"
+        }
+    }
+}

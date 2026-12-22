@@ -2067,6 +2067,41 @@ private fun DrawScope.drawChamferedRect(
     drawPath(path = path, color = strokeColor, style = Stroke(width = strokeWidth))
 }
 
+internal data class CompactDockWireframeRects(
+    val railTopLeft: Offset,
+    val railSize: Size,
+    val dividerX: Float,
+    val topBarTopLeft: Offset,
+    val topBarSize: Size,
+    val contentTopLeft: Offset,
+    val contentSize: Size,
+)
+
+/** Computes slim left-rail + compact top/content wireframe geometry for [NavChrome.COMPACT_DOCK]. */
+internal fun computeCompactDockWireframeRects(
+    widthPx: Float,
+    heightPx: Float,
+): CompactDockWireframeRects {
+    val pad = 2f
+    val railWidth = minOf(7f, (widthPx - pad * 2f).coerceAtLeast(0f))
+    val railHeight = (heightPx - pad * 2f).coerceAtLeast(0f)
+    val dividerX = pad + railWidth + 1.5f
+    val contentLeft = dividerX + 1.5f
+    val contentWidth = (widthPx - contentLeft - pad).coerceAtLeast(0f)
+    val topBarHeight = minOf(3f, railHeight)
+    val contentTop = pad + topBarHeight + 1.5f
+    val contentHeight = (heightPx - contentTop - pad).coerceAtLeast(0f)
+    return CompactDockWireframeRects(
+        railTopLeft = Offset(pad, pad),
+        railSize = Size(railWidth, railHeight),
+        dividerX = dividerX,
+        topBarTopLeft = Offset(contentLeft, pad),
+        topBarSize = Size(contentWidth, topBarHeight),
+        contentTopLeft = Offset(contentLeft, contentTop),
+        contentSize = Size(contentWidth, contentHeight),
+    )
+}
+
 /** Miniature schematic showing where navigation & chrome live for each layout pack. */
 @Composable
 internal fun LayoutWireframePreview(
@@ -2101,9 +2136,33 @@ internal fun LayoutWireframePreview(
             }
 
             NavChrome.COMPACT_DOCK -> {
-                drawRect(color = muted, topLeft = Offset(2f, 2f), size = Size(w - 4f, 3f))
-                drawRect(color = surface, topLeft = Offset(2f, 6f), size = Size(w - 4f, h - 12f))
-                drawRoundRect(color = accent, topLeft = Offset(4f, h - 5f), size = Size(w - 8f, 3f), cornerRadius = CornerRadius(2f, 2f))
+                // Ultra-slim left rail + hairline divider + compact top header + maximized viewport
+                val layout = computeCompactDockWireframeRects(w, h)
+                drawRoundRect(
+                    color = accent,
+                    topLeft = layout.railTopLeft,
+                    size = layout.railSize,
+                    cornerRadius = CornerRadius(2f, 2f),
+                )
+                if (layout.contentSize.width > 0f) {
+                    drawLine(
+                        color = muted,
+                        start = Offset(layout.dividerX, 2f),
+                        end = Offset(layout.dividerX, (h - 2f).coerceAtLeast(2f)),
+                        strokeWidth = 1f,
+                    )
+                    drawRect(
+                        color = muted,
+                        topLeft = layout.topBarTopLeft,
+                        size = layout.topBarSize,
+                    )
+                    drawRoundRect(
+                        color = surface,
+                        topLeft = layout.contentTopLeft,
+                        size = layout.contentSize,
+                        cornerRadius = CornerRadius(2f, 2f),
+                    )
+                }
             }
 
             NavChrome.BOTTOM_TERMINAL -> {
