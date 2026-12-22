@@ -30,7 +30,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Code
@@ -52,7 +51,6 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -6257,6 +6255,24 @@ private fun BuildStudioLegacyTextureCard(
 }
 
 @Composable
+private fun BuildStudioPbrCapabilityBanner(message: String) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.errorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().testTag("build_pbr_cap_unavailable"),
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onErrorContainer,
+            modifier = Modifier.padding(10.dp).linkpointPoliteStatus(),
+        )
+    }
+}
+
+@Composable
 private fun BuildStudioPbrSection(
     host: ViewerHost,
     liveObject: SimObject,
@@ -6386,26 +6402,6 @@ private fun BuildStudioPbrSection(
 
     val pbrContext = LocalContext.current
     val controlsEnabled = isConnected && BuildStudioTextureLogic.canCommitPbrEdit(editorState, hasModifyCap, pbrCommitInFlight)
-    val localPbrMaterials by session.localTextures.activePbrMaterials.collectAsStateWithLifecycle()
-    val localPbrBindings by session.localTextures.activePbrBindings.collectAsStateWithLifecycle()
-    var showPbrScannerDialog by remember { mutableStateOf(false) }
-    val pbrCameraPermissionRequester = rememberCameraPermissionRequester(
-        host = host,
-        reason = CameraPermissionReason.TEXTURE_CAPTURE,
-    )
-    val activeLocalPbrBinding =
-        remember(localPbrBindings, liveObject.localId, faceIdx, inspectionFaceIdx) {
-            localPbrBindings.firstOrNull { binding ->
-                binding.localId == liveObject.localId &&
-                    (binding.faceIndex == faceIdx || binding.faceIndex == inspectionFaceIdx)
-            }
-        }
-    val activeLocalPbrEntry =
-        remember(localPbrMaterials, activeLocalPbrBinding) {
-            activeLocalPbrBinding?.let { binding ->
-                localPbrMaterials.firstOrNull { it.id == binding.localMaterialId }
-            }
-        }
 
     fun applyBaseMaterial(parsed: UUID) {
         if (!session.isConnected()) {
@@ -6516,198 +6512,18 @@ private fun BuildStudioPbrSection(
         }
     }
 
-    if (!hasModifyCap) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.TILE,
-            containerColor = cs.errorContainer,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().testTag("build_pbr_cap_unavailable"),
-        ) {
-            Text(
-                text = capabilityUnavailableMsg,
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onErrorContainer,
-                modifier = Modifier.padding(10.dp).linkpointPoliteStatus(),
-            )
-        }
-    }
+    if (!hasModifyCap) BuildStudioPbrCapabilityBanner(capabilityUnavailableMsg)
 
     // On-Device PBR Scanner & Local Preview Card (zero L$, client-only)
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
-        modifier = Modifier.fillMaxWidth().testTag("build_pbr_local_scanner_card"),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Text(
-                text = stringResource(R.string.world_build_studio_pbr_local_section_title),
-                style = MaterialTheme.typography.titleSmall,
-                color = cs.onSurface,
-            )
-            if (activeLocalPbrEntry != null) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.secondaryContainer,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth().testTag("build_pbr_local_banner"),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.world_build_studio_pbr_local_badge),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSecondaryContainer,
-                        )
-                        Text(
-                            text = activeLocalPbrEntry.displayName,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSecondaryContainer,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-            ThemedFlowActionRow(
-                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                verticalSpacing = 6.dp,
-            ) {
-                ThemedButton(
-                    onClick = {
-                        if (!hasCameraHardware(pbrContext)) {
-                            onStatus(pbrContext.getString(R.string.upload_camera_unavailable), true)
-                        } else {
-                            pbrCameraPermissionRequester.request(
-                                onGranted = { showPbrScannerDialog = true },
-                                onDenied = {
-                                    onStatus(pbrContext.getString(R.string.upload_camera_permission_denied), true)
-                                },
-                            )
-                        }
-                    },
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_scan_btn"),
-                ) {
-                    Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.world_build_studio_pbr_local_scan_btn))
-                }
-                val previewCandidate = activeLocalPbrEntry ?: localPbrMaterials.lastOrNull()
-                if (previewCandidate != null) {
-                    ThemedButton(
-                        onClick = {
-                            val applied = session.applyLocalPbrMaterialOverride(
-                                localId = liveObject.localId,
-                                faceIdx = faceIdx,
-                                localMaterialId = previewCandidate.id,
-                            )
-                            if (applied) {
-                                onSceneVersionRefresh()
-                                onStatus(
-                                    pbrContext.getString(
-                                        R.string.world_build_studio_pbr_local_applied_status,
-                                        previewCandidate.displayName,
-                                    ),
-                                    false,
-                                )
-                            } else {
-                                onStatus(pbrContext.getString(R.string.world_build_studio_pbr_local_apply_failed), true)
-                            }
-                        },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_local_preview_btn"),
-                    ) {
-                        Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.world_build_studio_pbr_local_preview_btn))
-                    }
-                    if (activeLocalPbrEntry != null) {
-                        ThemedButton(
-                            onClick = {
-                                session.clearLocalPbrMaterialOverride(liveObject.localId, faceIdx)
-                                onSceneVersionRefresh()
-                                onStatus(
-                                    pbrContext.getString(R.string.world_build_studio_pbr_local_reverted_status),
-                                    false,
-                                )
-                            },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_local_revert"),
-                        ) {
-                            Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.world_build_studio_pbr_local_revert_btn))
-                        }
-                    }
-                    ThemedButton(
-                        onClick = {
-                            host.promoteLocalPbrMaterialToUpload(previewCandidate.id)
-                            onClose()
-                        },
-                        variant = ThemedButtonVariant.PRIMARY,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_local_upload_pack"),
-                    ) {
-                        Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.world_build_studio_pbr_local_upload_pack_btn))
-                    }
-                }
-            }
-        }
-    }
-
-    if (showPbrScannerDialog) {
-        CameraTextureCaptureDialog(
-            mode = CameraCaptureMode.PBR_MATERIAL,
-            maxDimension = session.localTextures.maxDimension,
-            onDismiss = { showPbrScannerDialog = false },
-            onCaptured = { bmp, _ ->
-                if (!bmp.isRecycled) bmp.recycle()
-                showPbrScannerDialog = false
-            },
-            onPbrCaptured = { maps, capturedName ->
-                showPbrScannerDialog = false
-                scope.launch {
-                    val label = capturedName.substringBeforeLast('.').ifBlank {
-                        "pbr_scan_${System.currentTimeMillis() / 1000L}"
-                    }
-                    val (entry, evictedIds) = withContext(Dispatchers.Default) {
-                        session.localTextures.registerPbrMaterial(
-                            displayName = label,
-                            maps = maps,
-                        )
-                    }
-                    if (evictedIds.isNotEmpty()) {
-                        host.evictLocalTextureIds(evictedIds)
-                    }
-                    val applied = session.applyLocalPbrMaterialOverride(
-                        localId = liveObject.localId,
-                        faceIdx = faceIdx,
-                        localMaterialId = entry.id,
-                    )
-                    if (applied) {
-                        onSceneVersionRefresh()
-                        onStatus(
-                            pbrContext.getString(
-                                R.string.world_build_studio_pbr_local_applied_status,
-                                entry.displayName,
-                            ),
-                            false,
-                        )
-                    } else {
-                        onStatus(pbrContext.getString(R.string.world_build_studio_pbr_local_apply_failed), true)
-                    }
-                }
-            },
-        )
-    }
+    BuildStudioPbrScannerCard(
+        host = host,
+        liveObject = liveObject,
+        faceIdx = faceIdx,
+        inspectionFaceIdx = inspectionFaceIdx,
+        onStatus = onStatus,
+        onSceneVersionRefresh = onSceneVersionRefresh,
+        onClose = onClose,
+    )
 
     // Base Material Card
     ThemedSurface(

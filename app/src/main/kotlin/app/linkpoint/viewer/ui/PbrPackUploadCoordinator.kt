@@ -1,8 +1,36 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
+import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.PbrSynthesisParams
 import app.linkpoint.core.image.SynthesizedPbrMaps
@@ -11,10 +39,17 @@ import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.data.SpendGuardrailEvaluation
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.util.UUID
 
@@ -498,5 +533,352 @@ object PbrPackUploadCoordinator {
             finalMaterial = finalMaterial,
             appliedFaceCount = appliedFaces,
         )
+    }
+
+    /** Encodes a registered local PBR material entry into a staged [PbrPackUploadSession]. */
+    internal fun stageLocalPbrMaterial(
+        host: ViewerHost,
+        localMaterialId: UUID,
+    ): PbrPackUploadSession? {
+        val pbrEntry = host.session.localTextures.getPbrMaterial(localMaterialId) ?: return null
+        val baseTex = host.session.localTextures.get(pbrEntry.baseColorTextureId) ?: return null
+        val normalTex = host.session.localTextures.get(pbrEntry.normalTextureId) ?: return null
+        val ormTex = host.session.localTextures.get(pbrEntry.ormTextureId) ?: return null
+        val opts = J2kEncodeOptions(
+            maxDimension = LocalTextureRegistry.MAX_DIMENSION,
+            resizeToPowerOfTwo = true,
+        )
+
+        fun encodeLocalTex(tex: LocalTextureEntry): ByteArray {
+            val raw = tex.textureData.levels.first()
+            val topDown = if (tex.textureData.isTopDown) {
+                raw
+            } else {
+                PbrPackUploadSession.flipRgbaBottomUpToTopDown(raw, tex.textureData.width, tex.textureData.height)
+            }
+            return J2kEncoder.encode(
+                width = tex.textureData.width,
+                height = tex.textureData.height,
+                components = 4,
+                pixels = topDown,
+                options = opts,
+            ).bytes
+        }
+
+        val targets = host.session.localTextures.activePbrBindings.value
+            .filter { it.localMaterialId == pbrEntry.id }
+            .mapNotNull { binding ->
+                host.session.scene.get(binding.localId)?.fullId?.let { fullId ->
+                    PbrPackFaceTarget(objectId = fullId, side = binding.faceIndex)
+                }
+            }
+        return PbrPackUploadSession(
+            packName = pbrEntry.displayName.take(52),
+            localMaterialId = pbrEntry.id,
+            params = pbrEntry.params,
+            encodedMapsJ2c = mapOf(
+                PbrPackMapSlot.BASE_COLOR to encodeLocalTex(baseTex),
+                PbrPackMapSlot.NORMAL to encodeLocalTex(normalTex),
+                PbrPackMapSlot.ORM to encodeLocalTex(ormTex),
+            ),
+            faceTargets = targets,
+            applyToPreviewedFacesAfterUpload = targets.isNotEmpty(),
+        )
+    }
+
+    internal suspend fun quotePackForUi(
+        host: ViewerHost,
+        session: PbrPackUploadSession,
+        packName: String,
+        description: String,
+        targetFolderId: UUID?,
+        nextOwnerMask: Int,
+        ctx: Context,
+    ): Triple<PbrPackUploadSession, AssetUploadQuote, String> {
+        val quotedPack = quoteRemainingAssets(
+            session = session,
+            transport = ViewerSessionPbrPackUploadTransport(host.session),
+            packName = packName,
+            description = description,
+            targetFolderId = targetFolderId,
+            nextOwnerMask = nextOwnerMask,
+        )
+        val materialQuote = requireNotNull(quotedPack.quotedMaterial)
+        val combinedQuote = materialQuote.copy(
+            name = quotedPack.packName,
+            uploadPrice = quotedPack.totalRemainingFeeLinden,
+        )
+        val notice = ctx.getString(
+            R.string.upload_pbr_pack_quoted_notice,
+            quotedPack.remainingUploadCount,
+            AssetUploadLogic.formatLindenOrPlaceholder(quotedPack.totalRemainingFeeLinden),
+            quotedPack.packName,
+        )
+        return Triple(quotedPack, combinedQuote, notice)
+    }
+
+    internal data class PbrPackUploadUiOutcome(
+        val nextSession: PbrPackUploadSession?,
+        val receipt: UploadedAssetReceipt? = null,
+        val statusNotice: String? = null,
+        val uploadError: String? = null,
+    )
+
+    internal suspend fun executePackUploadForUi(
+        host: ViewerHost,
+        packSession: PbrPackUploadSession,
+        ledger: List<PaymentNotice>,
+        guardrailConfig: LindenSpendGuardrailConfig,
+        description: String,
+        targetFolderId: UUID?,
+        targetFolderName: String,
+        nextOwnerMask: Int,
+        ctx: Context,
+    ): PbrPackUploadUiOutcome = when (
+        val outcome = executeUpload(
+            session = packSession,
+            transport = ViewerSessionPbrPackUploadTransport(host.session),
+            ledger = ledger,
+            guardrailConfig = guardrailConfig,
+            description = description,
+            targetFolderId = targetFolderId,
+            nextOwnerMask = nextOwnerMask,
+        )
+    ) {
+        is PbrPackUploadResult.Success -> {
+            outcome.session.localMaterialId?.let { localMatId ->
+                val _ = host.completeLocalPbrMaterialPromotion(
+                    localMaterialId = localMatId,
+                    serverMaterialAssetId = outcome.materialResult.assetId,
+                )
+            }
+            val folderLabel = host.session.inventory.value.folders[outcome.materialResult.folderId]?.name ?: targetFolderName
+            val notice = if (outcome.appliedFaceCount > 0) {
+                ctx.getString(R.string.upload_pbr_pack_uploaded_applied_notice, outcome.session.packName, outcome.appliedFaceCount)
+            } else {
+                ctx.getString(R.string.upload_pbr_pack_uploaded_notice, outcome.session.packName, folderLabel)
+            }
+            PbrPackUploadUiOutcome(
+                nextSession = null,
+                receipt = UploadedAssetReceipt(
+                    kind = UploadAssetKind.MATERIAL,
+                    name = outcome.session.packName,
+                    assetId = outcome.materialResult.assetId,
+                    convertedFromCollada = false,
+                ),
+                statusNotice = notice,
+            )
+        }
+
+        is PbrPackUploadResult.BlockedByGuardrails -> PbrPackUploadUiOutcome(
+            nextSession = outcome.session,
+            uploadError = ctx.getString(
+                R.string.upload_pbr_guardrail_blocked,
+                AssetUploadLogic.formatLindenOrPlaceholder(outcome.session.totalRemainingFeeLinden),
+            ),
+        )
+
+        is PbrPackUploadResult.Failed -> PbrPackUploadUiOutcome(
+            nextSession = outcome.session,
+            uploadError = ctx.getString(
+                R.string.upload_pbr_pack_partial_retry,
+                outcome.failedStage,
+                outcome.error.message ?: ctx.getString(R.string.commerce_upload_error_write_failed),
+            ),
+        )
+    }
+
+    internal fun launchConfirmedPackUpload(
+        scope: CoroutineScope,
+        host: ViewerHost,
+        packSession: PbrPackUploadSession,
+        combinedQuote: AssetUploadQuote,
+        ledger: List<PaymentNotice>,
+        guardrailConfig: LindenSpendGuardrailConfig,
+        description: String,
+        targetFolderId: UUID?,
+        targetFolderName: String,
+        nextOwnerMask: Int,
+        ctx: Context,
+        onStart: () -> Unit,
+        onComplete: (PbrPackUploadUiOutcome) -> Unit,
+        onFinally: () -> Unit,
+    ) {
+        onStart()
+        host.reportAssetUploadQuoteState(UploadQuoteState.Uploading(combinedQuote))
+        scope.launch {
+            try {
+                onComplete(
+                    executePackUploadForUi(
+                        host = host,
+                        packSession = packSession,
+                        ledger = ledger,
+                        guardrailConfig = guardrailConfig,
+                        description = description,
+                        targetFolderId = targetFolderId,
+                        targetFolderName = targetFolderName,
+                        nextOwnerMask = nextOwnerMask,
+                        ctx = ctx,
+                    ),
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } finally {
+                onFinally()
+                host.reportAssetUploadQuoteState(UploadQuoteState.Idle)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PbrScannerDialogHost(
+    visible: Boolean,
+    maxDimension: Int,
+    onDismiss: () -> Unit,
+    onPbrCaptured: (SynthesizedPbrMaps, String) -> Unit,
+) {
+    if (!visible) return
+    CameraTextureCaptureDialog(
+        mode = CameraCaptureMode.PBR_MATERIAL,
+        maxDimension = maxDimension,
+        onDismiss = onDismiss,
+        onCaptured = { bmp, _ ->
+            if (!bmp.isRecycled) bmp.recycle()
+            onDismiss()
+        },
+        onPbrCaptured = { maps, capturedName ->
+            onDismiss()
+            val label = capturedName.substringBeforeLast('.').ifBlank {
+                "pbr_scan_${System.currentTimeMillis() / 1000L}"
+            }
+            onPbrCaptured(maps, label)
+        },
+    )
+}
+
+@Composable
+internal fun PbrMaterialFilePickerRow(
+    fileName: String,
+    kindLabel: String,
+    onScanPbrMaterial: () -> Unit,
+    onPickDocument: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ThemedButton(
+            onClick = onScanPbrMaterial,
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("upload_scan_pbr_btn"),
+        ) {
+            Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.upload_pbr_scan_button))
+        }
+        ThemedButton(
+            onClick = onPickDocument,
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("upload_pick_file_btn"),
+            variant = ThemedButtonVariant.OUTLINED,
+        ) {
+            Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = if (fileName.isBlank()) {
+                    stringResource(R.string.upload_choose_file, kindLabel)
+                } else {
+                    stringResource(R.string.upload_selected_file, fileName)
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PbrPackUploadSummaryCard(
+    pack: PbrPackUploadSession,
+    onToggleApplyAfterUpload: (Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.65f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("upload_pbr_pack_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.upload_pbr_pack_card_title),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+            )
+            for (slot in PbrPackMapSlot.entries) {
+                val confirmedId = pack.confirmedTextureIds[slot]
+                val bytesSize = pack.encodedMapsJ2c[slot]?.size ?: 0
+                val mapLabel = when (slot) {
+                    PbrPackMapSlot.BASE_COLOR -> stringResource(R.string.upload_pbr_channel_base_color)
+                    PbrPackMapSlot.NORMAL -> stringResource(R.string.upload_pbr_channel_normal)
+                    PbrPackMapSlot.ORM -> stringResource(R.string.upload_pbr_channel_occlusion)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "$mapLabel · ${AssetUploadLogic.formatByteSize(bytesSize)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurface,
+                    )
+                    Text(
+                        text = if (confirmedId != null) {
+                            stringResource(R.string.upload_pbr_map_confirmed)
+                        } else {
+                            stringResource(R.string.upload_pbr_map_pending)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (confirmedId != null) lp.ok else cs.onSurfaceVariant,
+                    )
+                }
+            }
+            if (pack.faceTargets.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.upload_pbr_apply_after_upload),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = pack.applyToPreviewedFacesAfterUpload,
+                        onCheckedChange = onToggleApplyAfterUpload,
+                        modifier = Modifier.testTag("upload_pbr_apply_after_switch"),
+                    )
+                }
+            }
+        }
     }
 }
