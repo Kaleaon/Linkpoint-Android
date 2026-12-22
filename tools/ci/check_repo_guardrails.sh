@@ -1859,6 +1859,7 @@ required_ci_tasks = %w[
   :app:testNativeTexcomp
   :app:testNativeJ2k
   :app:testNativeVorbis
+  :app:verifyRoborazziDebug
   :app:compileDebugAndroidTestKotlin
 ]
 required_ci_tasks.each do |task|
@@ -1908,6 +1909,9 @@ end
 agents_md_text = File.read(File.join(repo_root, "AGENTS.md"), encoding: "UTF-8")
 unless agents_md_text.include?("app-lint-debug") && agents_md_text.include?(":app:lintDebug") && agents_md_text.include?("--continue")
   errors << "AGENTS.md: must document that app-tests passes --continue and app-lint-debug runs :app:lintDebug independently of unit test failures"
+end
+unless agents_md_text.include?(":app:recordRoborazziDebug")
+  errors << "AGENTS.md: must document :app:recordRoborazziDebug for regenerating approved Roborazzi snapshot baselines"
 end
 
 required_full_ci_tasks = required_ci_tasks + required_wear_local_tasks + %w[
