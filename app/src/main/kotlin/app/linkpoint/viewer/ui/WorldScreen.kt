@@ -446,6 +446,9 @@ fun WorldScreen(
     isSplitCockpitDocked: Boolean = false,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
     onFirstViewportFrameReady: () -> Unit = {},
+    desktopCameraHudVisible: Boolean = true,
+    onToggleDesktopCameraHud: (() -> Unit)? = null,
+    onDismissDesktopCameraHud: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current.applicationContext
     val focusManager = LocalFocusManager.current
@@ -675,6 +678,9 @@ fun WorldScreen(
         isSplitCockpitDocked = isSplitCockpitDocked,
         onOpenDockedPane = onOpenDockedPane,
         onFirstViewportFrameReady = onFirstViewportFrameReady,
+        desktopCameraHudVisible = desktopCameraHudVisible,
+        onToggleDesktopCameraHud = onToggleDesktopCameraHud,
+        onDismissDesktopCameraHud = onDismissDesktopCameraHud,
     )
 }
 
@@ -699,6 +705,9 @@ internal fun WorldScreenHudTestHost(
     isSplitCockpitDocked: Boolean = false,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
     onFirstViewportFrameReady: () -> Unit = {},
+    desktopCameraHudVisible: Boolean? = null,
+    onToggleDesktopCameraHud: (() -> Unit)? = null,
+    onDismissDesktopCameraHud: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current.applicationContext
     val focusManager = LocalFocusManager.current
@@ -711,6 +720,14 @@ internal fun WorldScreenHudTestHost(
     val engineHolder = remember(selection.first) { arrayOf<WorldRenderEngine?>(selection.first) }
     val composedRendererHolder = remember(selection.first) { arrayOf<WorldRenderEngine?>(selection.first) }
     val isActiveFlow = remember { MutableStateFlow(isActive) }
+    var localDesktopCameraHudVisible by rememberSaveable { mutableStateOf(desktopCameraHudVisible ?: true) }
+    val effectiveDesktopCameraHudVisible = desktopCameraHudVisible ?: localDesktopCameraHudVisible
+    val effectiveToggleDesktopCameraHud = onToggleDesktopCameraHud ?: {
+        localDesktopCameraHudVisible = !localDesktopCameraHudVisible
+    }
+    val effectiveDismissDesktopCameraHud = onDismissDesktopCameraHud ?: {
+        localDesktopCameraHudVisible = false
+    }
     SideEffect {
         isActiveFlow.value = isActive
     }
@@ -744,6 +761,9 @@ internal fun WorldScreenHudTestHost(
             isSplitCockpitDocked = isSplitCockpitDocked,
             onOpenDockedPane = onOpenDockedPane,
             onFirstViewportFrameReady = onFirstViewportFrameReady,
+            desktopCameraHudVisible = effectiveDesktopCameraHudVisible,
+            onToggleDesktopCameraHud = effectiveToggleDesktopCameraHud,
+            onDismissDesktopCameraHud = effectiveDismissDesktopCameraHud,
         )
     }
 }
@@ -774,6 +794,9 @@ private fun WorldScreenActiveContent(
     isSplitCockpitDocked: Boolean,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)?,
     onFirstViewportFrameReady: () -> Unit,
+    desktopCameraHudVisible: Boolean,
+    onToggleDesktopCameraHud: (() -> Unit)?,
+    onDismissDesktopCameraHud: (() -> Unit)?,
 ) {
     val renderer = selection.first
     val initialDeviceTier by host.deviceTierState.collectAsStateWithLifecycle()
@@ -869,6 +892,13 @@ private fun WorldScreenActiveContent(
     state.isSplitCockpitDocked = isSplitCockpitDocked
     state.onOpenDockedPane = onOpenDockedPane
     state.onFirstViewportFrameReady = onFirstViewportFrameReady
+    state.desktopCameraHudVisible = desktopCameraHudVisible
+    state.onToggleDesktopCameraHud = onToggleDesktopCameraHud ?: {
+        state.desktopCameraHudVisible = !state.desktopCameraHudVisible
+    }
+    state.onDismissDesktopCameraHud = onDismissDesktopCameraHud ?: {
+        state.desktopCameraHudVisible = false
+    }
     state.audioSettings = audioSettings
     state.renderEngineBackend = renderEngineBackend
     state.filamentGraphicsApi = filamentGraphicsApi
@@ -2850,6 +2880,43 @@ private fun WorldScreenState.WorldViewportAndOverlayHost(
                 WorldHudBottomControlsOverlay(boxScope = this, metrics = metrics)
                 WorldDockedOverlayBand(boxScope = this, metrics = metrics)
                 WorldModalToolSheetHost(boxScope = this, metrics = metrics)
+                val isDesktopViewport = isDesktopHudViewport(
+                    viewportWidthDp = maxWidth,
+                    viewportHeightDp = maxHeight,
+                )
+                if (isDesktopViewport && !zenMode) {
+                    val endOffset = 12.dp + extraHudPadH + trailingDrawerClearance
+                    val taskbarBottomOffset = 6.dp + extraHudPadBottom
+                    if (desktopCameraHudVisible) {
+                        DesktopCameraHud(
+                            camMode = camMode,
+                            onAction = { action ->
+                                applyDesktopCameraHudAction(
+                                    cameraRig = renderer.cameraRig,
+                                    action = action,
+                                    avatarYawRadians = host.session.bodyYawRadians,
+                                )
+                            },
+                            onClose = { onDismissDesktopCameraHud() },
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(
+                                    end = endOffset,
+                                    bottom = taskbarBottomOffset + DESKTOP_TASKBAR_HEIGHT + 8.dp,
+                                ),
+                        )
+                    }
+                    DesktopCameraHudTaskbarToggle(
+                        visible = desktopCameraHudVisible,
+                        onToggle = { onToggleDesktopCameraHud() },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(
+                                end = endOffset,
+                                bottom = taskbarBottomOffset,
+                            ),
+                    )
+                }
             }
             WorldRadialAndCaptureOverlays(boxScope = this)
         }

@@ -911,6 +911,8 @@ internal data class ShellChromeState(
     val look: ResolvedLook = LookResolver.default(),
     val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
     val telemetry: ShellTelemetrySummary? = null,
+    val desktopCameraHudVisible: Boolean = true,
+    val onToggleDesktopCameraHud: (() -> Unit)? = null,
 ) {
     fun badgeCount(destination: NavDestination): Int = (destinationBadges[destination] ?: 0).coerceAtLeast(0)
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
