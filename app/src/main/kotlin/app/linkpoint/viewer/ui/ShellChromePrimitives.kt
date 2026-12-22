@@ -105,6 +105,8 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.SimTelemetry
+import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -736,6 +738,7 @@ internal data class ShellTelemetrySummary(
     val fps: Int? = null,
     val simStatus: String? = null,
     val regionName: String? = null,
+    val regionMaturity: String? = null,
     val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
 )
 
@@ -842,9 +845,22 @@ internal fun rememberShellTelemetrySummary(
                 }
                 .distinctUntilChanged(),
             session.region
-                .map { region -> if (hideLocation) null else region?.name?.takeIf(String::isNotBlank) }
+                .map { region ->
+                    if (hideLocation) {
+                        null to null
+                    } else {
+                        val name = region?.name?.takeIf(String::isNotBlank)
+                        val maturity = when (MapTiles.ratingKind(region?.access)) {
+                            RegionRatingKind.GENERAL -> "G"
+                            RegionRatingKind.MODERATE -> "M"
+                            RegionRatingKind.ADULT -> "A"
+                            else -> null
+                        }
+                        name to maturity
+                    }
+                }
                 .distinctUntilChanged(),
-        ) { fps, connectionState, _, regionName ->
+        ) { fps, connectionState, _, regionPair ->
             val simStatus = resolveShellSimStatus(
                 connectionState = connectionState,
                 simTelemetry = session.simTelemetry.value,
@@ -852,17 +868,30 @@ internal fun rememberShellTelemetrySummary(
             ShellTelemetrySummary(
                 fps = fps,
                 simStatus = simStatus,
-                regionName = regionName,
+                regionName = regionPair.first,
+                regionMaturity = regionPair.second,
                 connectionState = connectionState,
             )
         }.distinctUntilChanged()
     }
     val initialSnapshot = remember(host, session, hideLocation) {
         val currentState = session.state.value
+        val currentRegion = session.region.value
+        val initialMaturity = if (hideLocation) {
+            null
+        } else {
+            when (MapTiles.ratingKind(currentRegion?.access)) {
+                RegionRatingKind.GENERAL -> "G"
+                RegionRatingKind.MODERATE -> "M"
+                RegionRatingKind.ADULT -> "A"
+                else -> null
+            }
+        }
         ShellTelemetrySummary(
             fps = host.latestWorldStats.value.fps.takeIf { it > 0 },
             simStatus = resolveShellSimStatus(currentState, session.simTelemetry.value),
-            regionName = if (hideLocation) null else session.region.value?.name?.takeIf(String::isNotBlank),
+            regionName = if (hideLocation) null else currentRegion?.name?.takeIf(String::isNotBlank),
+            regionMaturity = initialMaturity,
             connectionState = currentState,
         )
     }
@@ -893,7 +922,9 @@ internal data class ShellChromeState(
     val look: ResolvedLook = LookResolver.default(),
     val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
     val telemetry: ShellTelemetrySummary? = null,
+    val desktopChrome: DesktopChromeState = DesktopChromeState(),
 ) {
+    val isDesktopMode: Boolean get() = isWide && desktopChrome.enabled
     fun badgeCount(destination: NavDestination): Int = (destinationBadges[destination] ?: 0).coerceAtLeast(0)
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
 }
@@ -1440,78 +1471,6 @@ internal fun ShellTabSurface(
     ) {
         CompositionLocalProvider(LocalContentColor provides contentColor) {
             content()
-        }
-    }
-}
-
-/**
- * Global outer-shell Lovense consent banner is suppressed on [NavDestination.WORLD] where
- * [WorldHudBannerQueue] renders a single coordinated top-center banner, while remaining
- * active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
- */
-internal fun shouldShowRootLovenseConsentBanner(
-    isZen: Boolean,
-    destination: NavDestination,
-): Boolean = !isZen && destination != NavDestination.WORLD
-
-/**
- * Global outer-shell Auto-Pilot chip is suppressed on [NavDestination.WORLD] (handled by
- * [WorldHudBannerQueue]), as well as RADAR and FRIENDS where inline navigation strips exist,
- * while remaining active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
- */
-internal fun shouldShowRootAutoPilotChip(
-    isZen: Boolean,
-    destination: NavDestination,
-): Boolean = !isZen &&
-    destination != NavDestination.WORLD &&
-    destination != NavDestination.RADAR &&
-    destination != NavDestination.FRIENDS
-
-/**
- * Global outer-shell [PlacesDrawer] modal overlay is suppressed on [NavDestination.WORLD] where
- * [WorldScreen] hosts [PlacesDrawer] non-modally inside `world_docked_tool_host`, while remaining
- * active as a modal fallback on non-World destinations (MAP, MORE, etc.).
- */
-internal fun shouldShowRootPlacesDrawerOverlay(
-    placesDrawerOpen: Boolean,
-    destination: NavDestination,
-): Boolean = placesDrawerOpen && destination != NavDestination.WORLD
-
-/**
- * Determines whether `worldViewport` should remain composed in `Root`.
- * Unmounts the 3D viewport once the background grace timer expires while [appInForeground] is false
- * and [keepWorldInBackground] is false, so `WorldScreen`'s `DisposableEffect(renderer)` invokes
- * `renderer.destroy()` for both Filament and OpenGL ES backends.
- */
-internal fun shouldMountWorldViewport(
-    isWorldDestination: Boolean,
-    worldVisited: Boolean,
-    keepWorldInBackground: Boolean,
-    appInForeground: Boolean,
-    backgroundWorldTeardownActive: Boolean,
-): Boolean {
-    if (!appInForeground && !keepWorldInBackground && backgroundWorldTeardownActive) {
-        return false
-    }
-    return isWorldDestination || (keepWorldInBackground && worldVisited)
-}
-
-/**
- * Consumes leftover [PointerEventType.Scroll] events on [PointerEventPass.Main] after child
- * scrollables have had a chance to scroll, preventing mouse-wheel gestures over docked panel
- * headers, drag handles, padding, or overscrolled list edges from leaking to `WorldSurfaceView`.
- */
-internal fun Modifier.consumeUnconsumedScrollEvents(): Modifier = pointerInput(Unit) {
-    awaitPointerEventScope {
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Main)
-            if (event.type == PointerEventType.Scroll) {
-                event.changes.forEach { change ->
-                    if (!change.isConsumed) {
-                        change.consume()
-                    }
-                }
-            }
         }
     }
 }

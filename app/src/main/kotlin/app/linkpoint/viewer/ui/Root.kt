@@ -96,7 +96,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -207,7 +209,9 @@ import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 import app.linkpoint.viewer.update.UpdateGate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.LocalTime
 
 @Composable
 fun LinkpointApp(
@@ -791,6 +795,69 @@ private fun Main(
         splitPaneTab = resolved.splitPaneTab
     }
 
+    var focusedDesktopFloaterId by rememberSaveable { mutableStateOf<String?>(null) }
+    var desktopCamHudActive by rememberSaveable { mutableStateOf(false) }
+
+    val toggleDesktopFloater: (String) -> Unit = { floaterId ->
+        val updated = host.layoutPackController.updateState { current ->
+            val panel = current.panels[floaterId]
+            when {
+                panel == null || !panel.open -> LpLayoutModel.openPanel(current, floaterId)
+                panel.minimised -> LpLayoutModel.openPanel(current, floaterId)
+                else -> LpLayoutModel.closePanel(current, floaterId)
+            }
+        }
+        val nextPanel = updated.panels[floaterId]
+        focusedDesktopFloaterId = if (nextPanel != null && nextPanel.open && !nextPanel.minimised) {
+            floaterId
+        } else if (focusedDesktopFloaterId == floaterId) {
+            null
+        } else {
+            focusedDesktopFloaterId
+        }
+        if (nextPanel != null && nextPanel.open && !nextPanel.minimised) {
+            navigateForDesktopFloater(
+                floaterId = floaterId,
+                host = host,
+                onSelectDestination = handleSelectDestination,
+            )
+        }
+    }
+
+    val clickDesktopFloaterPill: (String) -> Unit = { floaterId ->
+        val updated = host.layoutPackController.updateState { current ->
+            val panel = current.panels[floaterId]
+            when {
+                panel == null || !panel.open -> LpLayoutModel.openPanel(current, floaterId)
+                panel.minimised -> LpLayoutModel.openPanel(current, floaterId)
+                focusedDesktopFloaterId == floaterId -> LpLayoutModel.minimisePanel(current, floaterId)
+                else -> current
+            }
+        }
+        val nextPanel = updated.panels[floaterId]
+        if (nextPanel != null && nextPanel.open && !nextPanel.minimised) {
+            focusedDesktopFloaterId = floaterId
+            navigateForDesktopFloater(
+                floaterId = floaterId,
+                host = host,
+                onSelectDestination = handleSelectDestination,
+            )
+        } else if (focusedDesktopFloaterId == floaterId) {
+            focusedDesktopFloaterId = null
+        }
+    }
+
+    val dispatchDesktopMenuAction: (DesktopMenuAction) -> Unit = { action ->
+        executeDesktopMenuAction(
+            action = action,
+            host = host,
+            session = session,
+            onOpenAppearance = { showAppearanceSheet = true },
+            onSelectDestination = handleSelectDestination,
+            onToggleFloater = toggleDesktopFloater,
+        )
+    }
+
     // movableContentOf preserves each screen's internal state — and keeps WorldScreen's
     // Filament WorldRenderer alive — across ANY layout pack swap or orientation change!
     val activeContent =
@@ -846,7 +913,21 @@ private fun Main(
                                 persistentSidePaneMode = persistentSidePaneMode.next()
                                 true
                             } else {
-                                false
+                                val desktopShortcut = resolveDesktopShortcutAction(
+                                    key = keyEvent.key,
+                                    type = keyEvent.type,
+                                    isCtrlPressed = keyEvent.isCtrlPressed,
+                                    isShiftPressed = keyEvent.isShiftPressed,
+                                    isAltPressed = keyEvent.isAltPressed,
+                                    textInputFocused = host.worldInput.textInputFocused,
+                                    hasOpenModal = hasOpenModal,
+                                )
+                                if (desktopShortcut != null) {
+                                    dispatchDesktopMenuAction(desktopShortcut)
+                                    true
+                                } else {
+                                    false
+                                }
                             }
                         },
                 ) {
@@ -1100,8 +1181,83 @@ private fun Main(
                             host = host,
                             session = session,
                             hideLocation = hideLocation,
-                            enabled = activeLayout.navChrome == NavChrome.CYBERPUNK && isWide,
+                            enabled = isWide,
                         )
+                    val isFlyingNow by session.isFlying.collectAsStateWithLifecycle()
+                    val isSeatedNow by session.isSeated.collectAsStateWithLifecycle()
+                    val isGroundSittingNow by session.isGroundSitting.collectAsStateWithLifecycle()
+                    val aoProfileNow by host.aoProfile.collectAsStateWithLifecycle()
+                    var desktopClockText by remember {
+                        mutableStateOf(LocalTime.now().format(DESKTOP_CLOCK_FORMATTER))
+                    }
+                    LaunchedEffect(isWide) {
+                        if (!isWide) return@LaunchedEffect
+                        while (true) {
+                            desktopClockText = LocalTime.now().format(DESKTOP_CLOCK_FORMATTER)
+                            delay(30_000L)
+                        }
+                    }
+                    val desktopFloaters = remember(layoutState, focusedDesktopFloaterId) {
+                        buildDesktopFloatersFromLayout(
+                            layoutState = layoutState,
+                            focusedFloaterId = focusedDesktopFloaterId,
+                        )
+                    }
+                    val desktopDockButtons = remember(
+                        isFlyingNow,
+                        isSeatedNow,
+                        isGroundSittingNow,
+                        aoProfileNow.enabled,
+                        destination,
+                    ) {
+                        val activeIds = buildSet {
+                            if (isFlyingNow) add(DesktopDockButtonId.FLY)
+                            if (isSeatedNow || isGroundSittingNow) add(DesktopDockButtonId.SIT)
+                            if (aoProfileNow.enabled) add(DesktopDockButtonId.AO)
+                            if (destination == NavDestination.INVENTORY) add(DesktopDockButtonId.INV)
+                        }
+                        defaultDesktopDockButtons(activeIds = activeIds)
+                    }
+                    val desktopChrome = DesktopChromeState(
+                        enabled = isWide,
+                        floaters = desktopFloaters,
+                        dockButtons = desktopDockButtons,
+                        camHudActive = desktopCamHudActive,
+                        clockText = desktopClockText,
+                        onToggleFloater = toggleDesktopFloater,
+                        onFloaterPillClick = clickDesktopFloaterPill,
+                        onMenuAction = dispatchDesktopMenuAction,
+                        onSendNearbyChat = { message ->
+                            if (isConnected) {
+                                val _ = runConnectedSessionAction(session) {
+                                    session.sendChat(message)
+                                }
+                            }
+                        },
+                        onToggleCamHud = {
+                            desktopCamHudActive = !desktopCamHudActive
+                            if (desktopCamHudActive) {
+                                val _ = host.requestAppNavigation(tab = "WORLD")
+                            }
+                        },
+                        onDockButtonClick = { buttonId ->
+                            val action = when (buttonId) {
+                                DesktopDockButtonId.FLY -> DesktopMenuAction.ToggleFly
+                                DesktopDockButtonId.SIT -> DesktopMenuAction.ToggleSit
+                                DesktopDockButtonId.SNAP -> DesktopMenuAction.TakeSnapshot
+                                DesktopDockButtonId.MINI -> DesktopMenuAction.ToggleMiniMap
+                                DesktopDockButtonId.INV -> DesktopMenuAction.ToggleFloater("inventory")
+                                DesktopDockButtonId.HOME -> DesktopMenuAction.TeleportHome
+                                DesktopDockButtonId.AO -> DesktopMenuAction.OpenAo
+                                DesktopDockButtonId.SUN -> DesktopMenuAction.OpenEnvironment
+                                DesktopDockButtonId.BUILD -> DesktopMenuAction.ToggleBuildTools
+                                DesktopDockButtonId.MAP -> DesktopMenuAction.ToggleWorldMap
+                                DesktopDockButtonId.RADAR -> DesktopMenuAction.ToggleFloater("radar")
+                                DesktopDockButtonId.VOICE -> DesktopMenuAction.OpenPreferences
+                            }
+                            dispatchDesktopMenuAction(action)
+                        },
+                    )
                     val chromeState =
                         ShellChromeState(
                             title = formattedTitle,
@@ -1123,6 +1279,7 @@ private fun Main(
                             look = LocalLinkpointLook.current,
                             packGeometry = packGeometry,
                             telemetry = shellTelemetry,
+                            desktopChrome = desktopChrome,
                         )
                     val shellBody: @Composable () -> Unit = {
                         val imeVisible = rememberImeVisible()
@@ -3188,6 +3345,7 @@ internal fun ShellScaffoldFrame(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.background,
     hideBottomBarOnWide: Boolean = true,
+    hideBottomBarOnIme: Boolean = true,
     topBar: @Composable () -> Unit = {},
     bottomBar: (@Composable () -> Unit)? = null,
     bodyWrapper: @Composable (PaddingValues, @Composable () -> Unit) -> Unit = { pad, body ->
@@ -3210,7 +3368,7 @@ internal fun ShellScaffoldFrame(
         },
         topBar = topBar,
         bottomBar = {
-            if (bottomBar != null && (!hideBottomBarOnWide || !state.isWide) && !imeVisible) {
+            if (bottomBar != null && (!hideBottomBarOnWide || !state.isWide) && (!hideBottomBarOnIme || !imeVisible)) {
                 bottomBar()
             }
         },
@@ -3270,6 +3428,10 @@ internal fun LinkpointNavChromeShell(
     state: ShellChromeState,
     content: @Composable () -> Unit,
 ) {
+    if (state.isDesktopMode && navChrome != NavChrome.WIN95_CLASSIC) {
+        DesktopWorkspaceShell(state = state, content = content)
+        return
+    }
     when (navChrome) {
         NavChrome.LCARS_SPLIT_FRAME -> {
             LcarsSplitFrameShell(
