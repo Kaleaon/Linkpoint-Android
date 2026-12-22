@@ -96,7 +96,7 @@ internal fun segmentedSubViewLetterSpacing(
         SegStyle.FILL -> if (uppercaseLabels) 0.8.sp else 0.sp
 
         SegStyle.TEXT -> when {
-            uppercaseLabels -> 0.8.sp
+            uppercaseLabels && headerLetterSpacing > 0f -> 0.8.sp
             headerLetterSpacing != 0f -> headerLetterSpacing.sp
             else -> 0.sp
         }
@@ -186,7 +186,7 @@ fun ThemedSegmentedSubViewBar(
                 Modifier.drawBehind {
                     val strokePx = 1.dp.toPx()
                     drawRect(
-                        color = dividerColor.copy(alpha = 0.45f),
+                        color = dividerColor.copy(alpha = look.segmentedDividerAlpha),
                         topLeft = Offset(0f, size.height - strokePx),
                         size = Size(size.width, strokePx),
                     )

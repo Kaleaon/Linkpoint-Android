@@ -358,7 +358,7 @@ internal fun BrutalistShell(
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 52.dp)
+                            .defaultMinSize(minHeight = dockBarHeight)
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
@@ -401,7 +401,7 @@ internal fun BrutalistShell(
                 ) {
                     ShellHeaderRow(
                         state = state,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = spacingUnit, vertical = spacingUnit),
                         titleText = state.title.uppercase(),
                         subtitleText = state.subtitle.uppercase(),
                         titleStyle = MaterialTheme.typography.titleMedium,
@@ -415,9 +415,9 @@ internal fun BrutalistShell(
                 ShellBottomBarContainer(
                     minHeight = dockBarHeight,
                     color = cs.surface,
-                    border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outline),
                     modifier = Modifier.testTag("shell_brutalist_bar"),
                 ) {
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.outline)
                     AdaptiveCompactNavBar(
                         contentPadding = PaddingValues(horizontal = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)),
                         horizontalArrangement = Arrangement.Start,
@@ -432,10 +432,9 @@ internal fun BrutalistShell(
                                 shape = navShape,
                                 color = if (active) cs.primary else cs.surface,
                                 contentColor = if (active) cs.onPrimary else cs.onSurface,
-                                border = BorderStroke(chromeRuleWidth, cs.outline),
                                 onClick = { state.onSelectDestination(dest) },
                                 modifier = itemModifier
-                                    .defaultMinSize(minHeight = 52.dp)
+                                    .defaultMinSize(minHeight = dockBarHeight)
                                     .semantics { selected = active }
                                     .testTag("nav_tab_${dest.testTagKey}"),
                             ) {

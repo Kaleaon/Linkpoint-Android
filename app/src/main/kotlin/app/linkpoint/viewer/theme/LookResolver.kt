@@ -430,6 +430,7 @@ data class ResolvedLook(
     val controlBorderWidth: Dp,
     val uppercaseLabels: Boolean,
     val headerLetterSpacing: Float,
+    val segmentedDividerAlpha: Float = 0.45f,
     val monoFontFamily: FontFamily,
     val measure: Dp?,
     // Palette-level visual effects resolved from PaletteDef.effects (palette-schema.v2.json)
@@ -657,19 +658,32 @@ object LookResolver {
         )
     }
 
-    /** Convenience overload deriving [ResolvedDensityTokens] from [LayoutPack.densityProfile]. */
+    /**
+     * Resolves [ResolvedDensityTokens] from [layout], honoring [NavChrome.FRUTIGER_AERO]
+     * spacing overrides and a positive [LayoutLook.gap] clamped to `4.dp..6.dp` for
+     * [DensityProfile.COMPACT] packs (such as Brutalist `4.dp`).
+     */
     fun densityTokensFor(layout: LayoutPack): ResolvedDensityTokens {
         val base = densityTokensFor(layout.densityProfile)
-        return if (layout.navChrome == NavChrome.FRUTIGER_AERO) {
-            base.copy(
+        return when {
+            layout.navChrome == NavChrome.FRUTIGER_AERO -> base.copy(
                 listSpacing = layout.look.gap,
                 screenPadding = layout.spacingUnit,
                 cardPadding = layout.spacingUnit,
             )
-        } else {
-            base
+
+            layout.densityProfile == DensityProfile.COMPACT && layout.look.gap > 0.dp ->
+                base.copy(listSpacing = layout.look.gap.coerceIn(4.dp, 6.dp))
+
+            else -> base
         }
     }
+
+    /**
+     * Resolves the bottom divider opacity for [SegStyle.TEXT] segmented sub-view bars:
+     * opaque (`1.0f`) for flat [NavChrome.BRUTALIST] chrome, `0.45f` otherwise.
+     */
+    fun segmentedDividerAlphaFor(layout: LayoutPack): Float = if (layout.navChrome == NavChrome.BRUTALIST) 1.0f else 0.45f
 
     /**
      * Resolves the navigation indicator shape from [LayoutPack.look] and
@@ -1739,6 +1753,7 @@ object LookResolver {
             controlBorderWidth = layout.borderWidth.coerceAtLeast(1.dp),
             uppercaseLabels = layout.uppercaseHeaders,
             headerLetterSpacing = layout.headerLetterSpacing,
+            segmentedDividerAlpha = segmentedDividerAlphaFor(layout),
             monoFontFamily = layout.monoFontFamily,
             measure = look.measure,
             paletteBlurEnabled = paletteBlurEnabled,
