@@ -1429,6 +1429,7 @@
     <string name="world_build_studio_fullbright">Полная яркость</string>
     <string name="world_build_studio_glow">Свечение</string>
     <string name="world_build_studio_grid_decimal_precision_label">Знаков после запятой</string>
+    <string name="world_build_studio_grid_frame_cd">Система координат</string>
     <string name="world_build_studio_grid_frame_local">Локальная</string>
     <string name="world_build_studio_grid_frame_reference">Опорная</string>
     <string name="world_build_studio_grid_frame_title">Сетка и система</string>

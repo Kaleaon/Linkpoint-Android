@@ -1243,6 +1243,7 @@
     <string name="world_build_studio_fullbright">明るさ最大</string>
     <string name="world_build_studio_glow">グロー</string>
     <string name="world_build_studio_grid_decimal_precision_label">小数点以下の桁数</string>
+    <string name="world_build_studio_grid_frame_cd">座標系</string>
     <string name="world_build_studio_grid_frame_local">ローカル</string>
     <string name="world_build_studio_grid_frame_reference">参照</string>
     <string name="world_build_studio_grid_frame_title">グリッドと座標系</string>

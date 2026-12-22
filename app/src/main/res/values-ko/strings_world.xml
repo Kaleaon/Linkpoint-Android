@@ -1243,6 +1243,7 @@
     <string name="world_build_studio_fullbright">최대 밝기</string>
     <string name="world_build_studio_glow">발광</string>
     <string name="world_build_studio_grid_decimal_precision_label">소수 자릿수</string>
+    <string name="world_build_studio_grid_frame_cd">좌표계</string>
     <string name="world_build_studio_grid_frame_local">로컬</string>
     <string name="world_build_studio_grid_frame_reference">참조</string>
     <string name="world_build_studio_grid_frame_title">그리드 및 좌표계</string>
