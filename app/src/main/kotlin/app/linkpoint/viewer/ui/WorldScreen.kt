@@ -6271,22 +6271,19 @@ private fun BoxScope.MouselookRecaptureHint(
 ) {
     if (!visible) return
     val cs = MaterialTheme.colorScheme
-    Box(
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = look.badgeShape,
+        containerColor = look.viewportOverlaySurface,
+        contentColor = cs.onSurface,
+        border = look.viewportOverlayBorder,
+        useDefaultBorder = false,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         modifier = Modifier
             .align(Alignment.Center)
             .padding(top = 64.dp)
-            .background(
-                color = cs.surfaceContainerHigh.copy(alpha = 0.88f),
-                shape = CircleShape,
-            )
-            .border(
-                width = 1.dp,
-                color = cs.outlineVariant.copy(alpha = 0.65f),
-                shape = CircleShape,
-            )
-            .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("world_mouselook_recapture_hint"),
-        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = stringResource(R.string.world_mouselook_click_to_recapture),
