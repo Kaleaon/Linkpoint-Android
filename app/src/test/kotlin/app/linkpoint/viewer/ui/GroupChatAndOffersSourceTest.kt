@@ -39,14 +39,13 @@ class GroupChatAndOffersSourceTest {
     @Test
     fun offersBannerAndGroupsScreenExposeEnrollmentFeeAttachmentsAndIcsExport() {
         val systemDialogHostSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt").readText()
-        val infoSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
+        val infoSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText() + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GroupNoticeCard.kt").readText()
         assertTrue(systemDialogHostSource.contains("pending_offers_banner"))
         assertTrue(systemDialogHostSource.contains("group_invite_fee_badge"))
         assertTrue(systemDialogHostSource.contains("R.string.system_dialog_group_enrollment_fee_paid"))
         assertTrue(systemDialogHostSource.contains("offer_accept_button"))
         assertTrue(systemDialogHostSource.contains("offer_decline_button"))
-        assertTrue(infoSource.contains("notice_accept_attachment_"))
-        assertTrue(infoSource.contains("notice_decline_attachment_"))
+        assertTrue(Regex("^(?=[\\s\\S]*notice_accept_attachment_)(?=[\\s\\S]*notice_decline_attachment_)").containsMatchIn(infoSource))
         assertTrue(infoSource.contains("notice_export_ics_"))
         assertTrue(infoSource.contains("Ics.fromGroupNotice("))
         assertFalse(infoSource.contains("CircularProgressIndicator"))
