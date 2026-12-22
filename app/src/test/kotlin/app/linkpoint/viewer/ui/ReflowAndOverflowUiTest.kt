@@ -254,8 +254,6 @@ class ReflowAndOverflowUiTest {
         val allowlist: Map<String, Int> = linkedMapOf(
             // 1: Pre-existing horizontally scrolled chip strip in AreaSearchPanel
             "AreaSearchPanel.kt" to 1,
-            // 1: Pre-existing chip strip in PhototoolsDrawer
-            "PhototoolsDrawer.kt" to 1,
         )
 
         val root = uiRootDir()
