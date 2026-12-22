@@ -69,7 +69,25 @@ class FilamentSharedCoreTest {
         val candidates = listOf(File(relPath), File("app", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "WorldScreen.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldScreenStateHost.kt"),
+                File(file.parentFile, "WorldOverlaySheetHost.kt"),
+                File(file.parentFile, "WorldModeBanners.kt"),
+            )
+
+            "GlesWorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
+                File(file.parentFile, "GlesSceneDiagnostics.kt"),
+                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
+                File(file.parentFile, "GlesSpotProjector.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
@@ -800,7 +818,7 @@ class FilamentSharedCoreTest {
             "GlesWorldRenderer must forward avatarPoseState to avatarTracker.selfPoserOverrides",
             glesRenderer.contains("avatarTracker.selfPoserOverrides = AvatarPoser.toQuaternionMap(value)"),
         )
-        val stepDynamicBody = glesRenderer.substringAfter("private fun stepDynamicGeometry(").substringBefore("private fun syncLights(")
+        val stepDynamicBody = glesRenderer.substringAfter("fun stepDynamicGeometry(")
         assertTrue("GlesWorldRenderer.stepDynamicGeometry must unify rigged reskinning helper", stepDynamicBody.contains("fun reskinRiggedIfNeeded("))
         assertTrue("GlesWorldRenderer.stepDynamicGeometry must skip JellyDolled rigged attachments", stepDynamicBody.contains("if (st.jellyDolled) return"))
     }

@@ -270,6 +270,9 @@
     <string name="core_notice_library_item_move_trash">无法将库项目移至回收站。</string>
     <string name="core_notice_library_item_rename">无法重命名库中的项目。</string>
     <string name="core_notice_library_item_share">无法直接分享库中的项目。</string>
+    <plurals name="core_notice_library_outfit_items_skipped">
+        <item quantity="other">已跳过 %1$d 个无法在服装中链接的库项目。</item>
+    </plurals>
     <string name="core_notice_linked_item_load_failed">无法加载链接项目 %1$s。</string>
     <string name="core_notice_max_worn_wearables">已达到最大穿戴物品数量限制（%1$d）。</string>
     <string name="core_notice_no_copy_permission">无法复制 %1$s，因为该项目禁止复制。</string>
@@ -824,6 +827,7 @@
     <string name="inventory_empty_filtered">没有匹配当前搜索或过滤器的项目 。</string>
     <string name="inventory_empty_inbox">尚未收到任何物品。</string>
     <string name="inventory_empty_library">此网格未提供库。</string>
+    <string name="inventory_empty_marketplace">未找到 Marketplace 商品列表。</string>
     <string name="inventory_empty_recent">最近的项目还没有索引 。</string>
     <string name="inventory_empty_worn">未找到已磨损的可穿戴物或附件 。</string>
     <string name="inventory_filter_animations">动画</string>
@@ -849,6 +853,45 @@
     <string name="inventory_layout_switch_to_grid">切换到网格视图</string>
     <string name="inventory_layout_switch_to_list">切换到列表视图</string>
     <string name="inventory_load_failed">无法装入此文件夹</string>
+    <string name="inventory_marketplace_action_activate">上架</string>
+    <string name="inventory_marketplace_action_associate">关联商品 ID</string>
+    <string name="inventory_marketplace_action_sync_stock">同步库存</string>
+    <string name="inventory_marketplace_action_unlist">下架</string>
+    <string name="inventory_marketplace_action_web">网页</string>
+    <string name="inventory_marketplace_activate_confirm_body">要在 Second Life Marketplace 上架 \"%1$s\" (ID #%2$d) 吗？买家将可以立即购买此商品。</string>
+    <string name="inventory_marketplace_activate_confirm_title">上架商品？</string>
+    <string name="inventory_marketplace_activated_notice">已在 Marketplace 上架 \"%1$s\"。</string>
+    <string name="inventory_marketplace_associate_confirm">关联</string>
+    <string name="inventory_marketplace_associate_dialog_body">输入要与 \"%1$s\" 关联的数字 Second Life Marketplace 商品 ID。</string>
+    <string name="inventory_marketplace_associate_dialog_title">关联商品 ID</string>
+    <string name="inventory_marketplace_associate_id_label">Marketplace 商品 ID</string>
+    <string name="inventory_marketplace_associate_invalid_id">请输入大于 0 的有效数字商品 ID。</string>
+    <string name="inventory_marketplace_associated_notice">已将 \"%1$s\" 关联至商品 #%2$d。</string>
+    <string name="inventory_marketplace_filter_active">已上架</string>
+    <string name="inventory_marketplace_filter_all">全部</string>
+    <string name="inventory_marketplace_filter_inactive">已下架</string>
+    <string name="inventory_marketplace_filter_unassociated">未关联</string>
+    <string name="inventory_marketplace_id_stock_subtitle">ID #%1$d · 库存 %2$d</string>
+    <string name="inventory_marketplace_id_unlimited_subtitle">ID #%1$d · 无限库存</string>
+    <string name="inventory_marketplace_loading">正在加载 Marketplace 商品…</string>
+    <string name="inventory_marketplace_no_matches">没有匹配此筛选条件或搜索的 Marketplace 商品。</string>
+    <string name="inventory_marketplace_not_merchant_action">注册 Marketplace</string>
+    <string name="inventory_marketplace_not_merchant_body">此账号尚未注册为 Second Life Marketplace 商家。请在 Marketplace 网站注册店铺以在此管理 Direct Delivery 商品。</string>
+    <string name="inventory_marketplace_not_merchant_title">非 Marketplace 商家</string>
+    <string name="inventory_marketplace_search_placeholder">搜索 Marketplace 商品</string>
+    <string name="inventory_marketplace_sort_stock">库存</string>
+    <string name="inventory_marketplace_sort_stock_asc">库存 ↑</string>
+    <string name="inventory_marketplace_sort_stock_desc">库存 ↓</string>
+    <string name="inventory_marketplace_status_active">已上架</string>
+    <string name="inventory_marketplace_status_inactive">已下架</string>
+    <string name="inventory_marketplace_status_unassociated">未关联</string>
+    <string name="inventory_marketplace_stock_synced_notice">已同步 \"%1$s\" 的库存（库存 %2$d）。</string>
+    <plurals name="inventory_marketplace_unassociated_subtitle">
+        <item quantity="other">无商品 ID · %1$d 个版本文件夹</item>
+    </plurals>
+    <string name="inventory_marketplace_unlist_confirm_body">要从 Second Life Marketplace 下架 \"%1$s\" (ID #%2$d) 吗？重新上架前该商品将不会显示为可售。</string>
+    <string name="inventory_marketplace_unlist_confirm_title">从 Marketplace 下架？</string>
+    <string name="inventory_marketplace_unlisted_notice">已从 Marketplace 下架 \"%1$s\"。</string>
     <string name="inventory_multi_select_clear">清除</string>
     <plurals name="inventory_multi_select_count">
         <item quantity="other">选定 %1$d</item>
@@ -856,6 +899,8 @@
     <string name="inventory_multi_select_done">退出选择模式</string>
     <string name="inventory_multi_select_select_all">全部选择</string>
     <string name="inventory_multi_select_toggle">选择项目</string>
+    <string name="inventory_open_folder_action">打开文件夹</string>
+    <string name="inventory_open_item_action">打开项目</string>
     <string name="inventory_picker_root_my_inventory">我的物品栏</string>
     <string name="inventory_properties_acquired">获得</string>
     <string name="inventory_properties_asset_uuid">资产 UUID</string>
@@ -894,6 +939,7 @@
     <string name="inventory_quick_recents_expand_cd">展开最近项目</string>
     <string name="inventory_search_placeholder">搜索全部目录…</string>
     <string name="inventory_section_library">库</string>
+    <string name="inventory_section_marketplace">Marketplace 商品</string>
     <string name="inventory_section_received_items">收到项目</string>
     <string name="inventory_section_recent">最近购置</string>
     <string name="inventory_section_worn">目前 已读</string>
@@ -964,6 +1010,7 @@
     <string name="inventory_tab_all">全部( A)</string>
     <string name="inventory_tab_inbox">收件箱</string>
     <string name="inventory_tab_library">库</string>
+    <string name="inventory_tab_marketplace">Marketplace</string>
     <string name="inventory_tab_recent">近期</string>
     <string name="inventory_tab_worn">烦恼</string>
     <string name="inventory_takeoff_failed">无法卸下 %1$s，请重试。</string>
@@ -1320,6 +1367,7 @@
     <string name="outfits_tag_facet_style">风格</string>
     <string name="outfits_tag_filter_all">所有标签</string>
     <string name="outfits_update_in_place_fallback_success">已更新当前服装</string>
+    <string name="outfits_updating_folder_status">正在更新 %1$s…</string>
     <string name="pay_price_load_failed">该区域没有报告该对象的支付选项。</string>
     <string name="payment_notices_empty">目前尚没有L$的付款通知。</string>
     <string name="phototools_action_2d_photo">二维相片</string>
@@ -1338,6 +1386,7 @@
     <string name="phototools_backend_filament_full">Filament —— 完全均等</string>
     <string name="phototools_backend_gles2_direct">%1$s 直接模式</string>
     <string name="phototools_backend_gles_full">%1$s —— 完全均等</string>
+    <string name="phototools_backend_thermal_limit">%1$s · 温度限制</string>
     <string name="phototools_camera_rail_clear">清空</string>
     <string name="phototools_camera_rail_delete">删除相机轨道</string>
     <string name="phototools_camera_rail_duration">轨道时长</string>
@@ -1367,6 +1416,7 @@
     <string name="phototools_mode_video">录像模式</string>
     <string name="phototools_offscreen_disabled_battery_saver">彩色分级和bokeh在启用电池保护器时被暂停。 Studio背景、avatar隔离和动态天气仍然活跃 。</string>
     <string name="phototools_offscreen_disabled_es2">彩色分级和bokeh需要OpenGL ES 3.0+. 工作室背景,相声隔离,动态天气仍然活跃.</string>
+    <string name="phototools_offscreen_disabled_thermal">温控保护生效期间，色彩分级与散景效果已暂停。影棚背景、虚拟形象隔离与动态天气仍保持启用。</string>
     <string name="phototools_status_capturing_2d">抓取 2D 快照…</string>
     <string name="phototools_status_saved_2d">保存到图片/链接点的 %1$s</string>
     <string name="phototools_status_snapshot_failed">抓图失败</string>

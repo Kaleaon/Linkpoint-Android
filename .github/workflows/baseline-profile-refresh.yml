@@ -52,6 +52,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
+          cache-read-only: true
           gradle-home-cache-excludes: caches/build-cache-1
 
       - name: Restore shared Gradle build cache (baseline-profile)
@@ -59,11 +60,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-macrobenchmark-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-app-macrobenchmark-
-            gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-
-            gradle-build-cache-v2-${{ runner.os }}-app-test-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Restore Gradle configuration cache (baseline-profile)
@@ -73,28 +72,17 @@ jobs:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
 
-      - name: Set up ccache
-        run: |
-          set -euo pipefail
-          ./tools/ci/install_ccache.sh
-          mkdir -p "${HOME}/.cache/ccache"
-          {
-            echo "CCACHE_DIR=${HOME}/.cache/ccache"
-            echo "CCACHE_MAXSIZE=2G"
-            echo "CCACHE_COMPRESS=1"
-          } >> "$GITHUB_ENV"
-
-      - name: Restore ccache (baseline-profile)
+      - name: Set up and restore ccache (baseline-profile)
         id: restore-ccache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/setup-ccache
         with:
-          path: ~/.cache/ccache
-          key: ccache-v1-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore-keys: |
-            ccache-v1-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
-            ccache-v1-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
+          key: ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          restore_keys: |
+            ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
+            ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
 
       - name: Run BaselineProfileGenerator on Pixel 6 API 34 ATD
+        id: baseline-profile-generate
         timeout-minutes: 80
         run: >-
           ./gradlew
@@ -109,6 +97,10 @@ jobs:
           --build-cache
           --no-daemon
           --stacktrace
+
+      - name: Print ccache statistics
+        if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
+        run: ccache -s
 
       - name: Collect trace-captured baseline-prof.txt candidate
         run: |
@@ -147,3 +139,17 @@ jobs:
             build/reports/baseline-profile/startup-prof.txt
             macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd/**/*.xml
           if-no-files-found: ignore
+
+      - name: Save Gradle configuration cache (baseline-profile)
+        if: success() && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
+
+      - name: Save ccache (baseline-profile)
+        if: success() && steps.baseline-profile-generate.outcome == 'success' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}

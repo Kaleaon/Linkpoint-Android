@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.text.TextStyle
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -22,6 +23,9 @@ import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.model.MeanCollisionType
 import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.model.PaymentNotice
+import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.model.WearableCategory
@@ -53,12 +57,18 @@ import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.EditableThemeToken
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.MotionProfile
 import app.linkpoint.viewer.theme.PaletteFamily
+import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.ThemeContrastPair
 import app.linkpoint.viewer.theme.ThemeContrastWarning
 import app.linkpoint.viewer.theme.ThemeValidationError
+import app.linkpoint.viewer.theme.localizedLabelResOrNull
+import app.linkpoint.viewer.theme.localizedNameResOrNull
+import app.linkpoint.viewer.theme.localizedNoteResOrNull
+import app.linkpoint.viewer.theme.localizedSubtitleResOrNull
 import app.linkpoint.viewer.ui.components.UiAudioProfile
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FilamentBackendApi
@@ -83,6 +93,9 @@ import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
 import java.nio.file.Files
+import java.time.ZoneOffset
+import java.util.Locale
+import java.util.UUID
 import javax.xml.parsers.DocumentBuilderFactory
 import app.linkpoint.viewer.labelRes as presenceLabelRes
 import app.linkpoint.viewer.shortLabelRes as presenceShortLabelRes
@@ -2372,7 +2385,7 @@ class UiLocalizationCoverageTest {
             "viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
             "viewer/ui/SharedMediaSheet.kt" to setOf("locale_root"),
             "viewer/ui/WorldChatBar.kt" to setOf("locale_root"),
-            "viewer/ui/WorldScreen.kt" to setOf("locale_root"),
+            "viewer/ui/WorldScreenStateHost.kt" to setOf("locale_root"),
         )
 
         val scanFiles = buildList {
@@ -3438,5 +3451,390 @@ class UiLocalizationCoverageTest {
             "R.string.social_profile_action_im" in profileExtrasSrc,
         )
         assertFalse("ProfileExtrasDialog must not hardcode Text(\"IM\")", "Text(\"IM\")" in profileExtrasSrc)
+    }
+
+    @Test
+    fun frutigerAeroTranslationsAvoidMistranslationsAndMapCatalogMetadataToStringResources() {
+        val resDir = resolveAppFile("src/main/res")
+        val factory = DocumentBuilderFactory.newInstance()
+
+        fun parseStringMap(xmlFile: File): Map<String, String> {
+            assertTrue("Missing XML catalog ${xmlFile.path}", xmlFile.isFile)
+            val doc = factory.newDocumentBuilder().parse(xmlFile)
+            val result = linkedMapOf<String, String>()
+            val children = doc.documentElement.childNodes
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? Element ?: continue
+                if (node.tagName == "string") {
+                    result[node.getAttribute("name")] = node.textContent ?: ""
+                }
+            }
+            return result
+        }
+
+        // 1. Guard against the three mistranslated Frutiger Aero XML strings.
+        val esShell = parseStringMap(File(resDir, "values-es/strings_shell.xml"))
+        val esGridAccess = esShell["shell_login_aero_glass_grid_access"]
+        assertNotNull("Missing shell_login_aero_glass_grid_access in values-es/strings_shell.xml", esGridAccess)
+        assertFalse(
+            "Spanish shell_login_aero_glass_grid_access must not mistranslate Grid as plancha: $esGridAccess",
+            "plancha" in esGridAccess!!.lowercase(),
+        )
+        assertEquals("Aero Glass · Acceso al grid", esGridAccess)
+
+        val zhSettings = parseStringMap(File(resDir, "values-zh-rCN/strings_settings.xml"))
+        val zhDaylightTagline = zhSettings["settings_settings_theme_style_tagline_daylight"]
+        assertNotNull("Missing settings_settings_theme_style_tagline_daylight in values-zh-rCN/strings_settings.xml", zhDaylightTagline)
+        assertFalse(
+            "Simplified Chinese daylight tagline must not translate aero as 航空: $zhDaylightTagline",
+            "航空" in zhDaylightTagline!!,
+        )
+        assertTrue(
+            "Simplified Chinese daylight tagline should retain Aero as a style name: $zhDaylightTagline",
+            "Aero" in zhDaylightTagline,
+        )
+
+        val arSettings = parseStringMap(File(resDir, "values-ar/strings_settings.xml"))
+        val arDaylightTagline = arSettings["settings_settings_theme_style_tagline_daylight"]
+        assertNotNull("Missing settings_settings_theme_style_tagline_daylight in values-ar/strings_settings.xml", arDaylightTagline)
+        assertFalse(
+            "Arabic daylight tagline must not translate aero as هوائية: $arDaylightTagline",
+            "هوائية" in arDaylightTagline!!,
+        )
+        assertTrue(
+            "Arabic daylight tagline should retain Aero as a style name: $arDaylightTagline",
+            "Aero" in arDaylightTagline,
+        )
+
+        // 2. Verify @StringRes lookup helpers for Frutiger Aero catalog entries and null fallback for others.
+        assertEquals(
+            R.string.settings_theme_pack_frutiger_aero_name,
+            LayoutPacks.FRUTIGER_AERO.localizedNameResOrNull(),
+        )
+        assertEquals(
+            R.string.settings_theme_pack_frutiger_aero_subtitle,
+            LayoutPacks.FRUTIGER_AERO.localizedSubtitleResOrNull(),
+        )
+        assertNull(LayoutPacks.DEFAULT.localizedNameResOrNull())
+        assertNull(LayoutPacks.DEFAULT.localizedSubtitleResOrNull())
+
+        val aeroPalette = Palettes.byKey("aero")
+        val aeroAuroraPalette = Palettes.byKey("aero_aurora")
+        assertEquals(R.string.settings_theme_palette_aero_name, aeroPalette.localizedNameResOrNull())
+        assertEquals(R.string.settings_theme_palette_aero_note, aeroPalette.localizedNoteResOrNull())
+        assertEquals(R.string.settings_theme_palette_aero_aurora_name, aeroAuroraPalette.localizedNameResOrNull())
+        assertEquals(R.string.settings_theme_palette_aero_aurora_note, aeroAuroraPalette.localizedNoteResOrNull())
+        assertNull(Palettes.byKey("obsidian").localizedNameResOrNull())
+        assertNull(Palettes.byKey("obsidian").localizedNoteResOrNull())
+
+        val aeroCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull { it.id == "frutiger_aero_glass" }
+        assertNotNull("Expected frutiger_aero_glass in LayoutPacks.FEATURED_COMBOS", aeroCombo)
+        assertEquals(
+            R.string.settings_theme_combo_frutiger_aero_glass_label,
+            aeroCombo!!.localizedLabelResOrNull(),
+        )
+        val pipBoyCombo = LayoutPacks.FEATURED_COMBOS.first { it.id == "pipboy_3000" }
+        assertNull(pipBoyCombo.localizedLabelResOrNull())
+
+        // 3. Verify resolveLayoutPackTileTypography supports localized displayName override while keeping default.
+        val defaultTile = resolveLayoutPackTileTypography(
+            pack = LayoutPacks.FRUTIGER_AERO,
+            baseTitleStyle = TextStyle.Default,
+            baseSubtitleStyle = TextStyle.Default,
+        )
+        assertEquals("Frutiger Aero", defaultTile.formattedTitle)
+        val localizedTile = resolveLayoutPackTileTypography(
+            pack = LayoutPacks.FRUTIGER_AERO,
+            baseTitleStyle = TextStyle.Default,
+            baseSubtitleStyle = TextStyle.Default,
+            displayName = "Frutiger Aero (Localized)",
+        )
+        assertEquals("Frutiger Aero (Localized)", localizedTile.formattedTitle)
+
+        // 4. Verify all 7 Frutiger Aero catalog keys exist and are non-blank in default + all 10 shipped locales.
+        val localeDirs = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val requiredAeroKeys = setOf(
+            "settings_theme_combo_frutiger_aero_glass_label",
+            "settings_theme_pack_frutiger_aero_name",
+            "settings_theme_pack_frutiger_aero_subtitle",
+            "settings_theme_palette_aero_aurora_name",
+            "settings_theme_palette_aero_aurora_note",
+            "settings_theme_palette_aero_name",
+            "settings_theme_palette_aero_note",
+        )
+        val missingOrBlank = mutableListOf<String>()
+        for (dirName in localeDirs) {
+            val catalog = parseStringMap(File(File(resDir, dirName), "strings_settings.xml"))
+            for (key in requiredAeroKeys) {
+                val value = catalog[key]
+                if (value.isNullOrBlank()) {
+                    missingOrBlank += "$dirName/strings_settings.xml missing or blank <string name=\"$key\">"
+                }
+            }
+        }
+        assertEquals("Missing or blank Frutiger Aero catalog keys", emptyList<String>(), missingOrBlank)
+    }
+
+    @Test
+    fun stargateShellStringsStayCompactAndWellFormedAcrossTier1Locales() {
+        val resDir = resolveAppFile("src/main/res")
+        val localeDirs = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val chevronTemplateRegex = Regex("""^[^\s;()]+ %1\${'$'}s ?[·・] ?%2\${'$'}s$""")
+        val factory = DocumentBuilderFactory.newInstance()
+        val chevronByLocale = mutableMapOf<String, String>()
+        val sgcByLocale = mutableMapOf<String, String>()
+
+        for (dirName in localeDirs) {
+            val xmlFile = File(File(resDir, dirName), "strings_shell.xml")
+            assertTrue("Missing catalog ${xmlFile.path}", xmlFile.isFile)
+            val doc = factory.newDocumentBuilder().parse(xmlFile)
+            val children = doc.documentElement.childNodes
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? Element ?: continue
+                if (node.tagName != "string") continue
+                when (node.getAttribute("name")) {
+                    "shell_design_pack_chevron" -> chevronByLocale[dirName] = node.textContent ?: ""
+                    "shell_design_pack_sgc" -> sgcByLocale[dirName] = node.textContent ?: ""
+                }
+            }
+        }
+
+        for (dirName in localeDirs) {
+            val chevron = chevronByLocale[dirName]
+            assertTrue("Missing shell_design_pack_chevron in $dirName/strings_shell.xml", !chevron.isNullOrBlank())
+            val chevronText = chevron!!
+            assertTrue(
+                "Missing positional placeholders %1\$s and %2\$s in $dirName/strings_shell.xml shell_design_pack_chevron: \"$chevronText\"",
+                "%1\$s" in chevronText && "%2\$s" in chevronText,
+            )
+            assertFalse(
+                "Leaked locale tag or parenthetical marker in $dirName/strings_shell.xml shell_design_pack_chevron: \"$chevronText\"",
+                '(' in chevronText || ')' in chevronText || "中文" in chevronText || "简体" in chevronText,
+            )
+            assertFalse(
+                "Unexpected semicolon separator in $dirName/strings_shell.xml shell_design_pack_chevron: \"$chevronText\"",
+                ';' in chevronText,
+            )
+            assertTrue(
+                "Malformed chevron template in $dirName/strings_shell.xml shell_design_pack_chevron: \"$chevronText\"",
+                chevronTemplateRegex.matches(chevronText),
+            )
+
+            val sgc = sgcByLocale[dirName]
+            assertTrue("Missing shell_design_pack_sgc in $dirName/strings_shell.xml", !sgc.isNullOrBlank())
+            val sgcText = sgc!!
+            assertTrue(
+                "Expected compact SGC rail badge (<= 4 chars) in $dirName/strings_shell.xml, got \"$sgcText\"",
+                sgcText.length <= 4,
+            )
+            assertEquals(
+                "Expected compact SGC badge in $dirName/strings_shell.xml",
+                "SGC",
+                sgcText,
+            )
+        }
+
+        val jaChevron = chevronByLocale.getValue("values-ja")
+        assertFalse("Japanese chevron must not contain シボロン typo: \"$jaChevron\"", "シボロン" in jaChevron)
+        assertEquals("シェブロン %1\$s・%2\$s", jaChevron)
+        assertEquals("CHEVRON %1\$s · %2\$s", chevronByLocale.getValue("values-zh-rCN"))
+        assertEquals("CHEVRON %1\$s · %2\$s", chevronByLocale.getValue("values-ar"))
+        assertTier1CatalogParity(resDir, listOf("strings_shell.xml"))
+    }
+
+    @Test
+    fun commerceAndConsoleEnumLabelsAndParcelFallbacksAreLocalizedAcrossAll11Locales() {
+        val resDir = resolveAppFile("src/main/res")
+        val localeDirs = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val requiredByCatalog = mapOf(
+            "strings_shell.xml" to setOf(
+                "dest_grid_console_severity_info",
+                "dest_grid_console_severity_warn",
+                "dest_grid_console_severity_error",
+            ),
+            "strings_settings.xml" to setOf(
+                "settings_estate_tools_parcel_fallback",
+                "settings_parcel_admin_parcel_fallback_with_id",
+            ),
+            "strings_commerce.xml" to setOf(
+                "commerce_payment_status_sent",
+                "commerce_payment_status_confirmed",
+                "commerce_payment_status_received",
+                "commerce_payment_status_failed",
+            ),
+        )
+        val factory = DocumentBuilderFactory.newInstance()
+        val missingOrInvalid = mutableListOf<String>()
+        for (dirName in localeDirs) {
+            for ((catalogFile, requiredKeys) in requiredByCatalog) {
+                val xmlFile = File(File(resDir, dirName), catalogFile)
+                assertTrue("Missing catalog ${xmlFile.path}", xmlFile.isFile)
+                val doc = factory.newDocumentBuilder().parse(xmlFile)
+                val valuesByKey = mutableMapOf<String, String>()
+                val children = doc.documentElement.childNodes
+                for (i in 0 until children.length) {
+                    val node = children.item(i) as? Element ?: continue
+                    if (node.tagName == "string") {
+                        valuesByKey[node.getAttribute("name")] = (node.textContent ?: "").trim()
+                    }
+                }
+                for (key in requiredKeys) {
+                    val value = valuesByKey[key]
+                    if (value.isNullOrBlank()) {
+                        missingOrInvalid += "$dirName/$catalogFile missing or blank <string name=\"$key\">"
+                    } else if (key == "settings_parcel_admin_parcel_fallback_with_id" && "%1\$d" !in value) {
+                        missingOrInvalid += "$dirName/$catalogFile:$key missing %1\$d placeholder: \"$value\""
+                    }
+                }
+            }
+        }
+        assertEquals(
+            "Missing or malformed severity/parcel/payment localization keys across 11 locales",
+            emptyList<String>(),
+            missingOrInvalid,
+        )
+        assertTier1CatalogParity(resDir, listOf("strings_shell.xml", "strings_settings.xml", "strings_commerce.xml"))
+
+        // Verify GridConsoleSeverity maps exhaustively to localized @StringRes resources.
+        val severityResByEnum = GridConsoleSeverity.entries.associateWith { GridConsoleLogic.severityLabelRes(it) }
+        assertEquals(R.string.dest_grid_console_severity_info, severityResByEnum[GridConsoleSeverity.INFO])
+        assertEquals(R.string.dest_grid_console_severity_warn, severityResByEnum[GridConsoleSeverity.WARN])
+        assertEquals(R.string.dest_grid_console_severity_error, severityResByEnum[GridConsoleSeverity.ERROR])
+
+        // Verify TransactionsLogic.formatReceiptText() uses injected ReceiptLabels status text
+        // and preserves valid English defaults when called without an Android Context.
+        val customLabels = ReceiptLabels(
+            status = "Status: %1\$s",
+            statusSent = "Gesendet",
+            statusConfirmed = "Bestätigt",
+            statusReceived = "Empfangen",
+            statusFailed = "Fehlgeschlagen",
+        )
+        val expectedCustom = mapOf(
+            PaymentStatus.SENT to "Gesendet",
+            PaymentStatus.CONFIRMED to "Bestätigt",
+            PaymentStatus.RECEIVED to "Empfangen",
+            PaymentStatus.FAILED to "Fehlgeschlagen",
+        )
+        val expectedDefault = mapOf(
+            PaymentStatus.SENT to "Sent",
+            PaymentStatus.CONFIRMED to "Confirmed",
+            PaymentStatus.RECEIVED to "Received",
+            PaymentStatus.FAILED to "Failed",
+        )
+        for (status in PaymentStatus.entries) {
+            val notice = PaymentNotice(
+                id = 100L + status.ordinal,
+                direction = PaymentDirection.OUTGOING,
+                targetId = UUID.fromString("11111111-2222-3333-4444-555555555555"),
+                targetName = "Alice Resident",
+                isResident = true,
+                amount = 50,
+                status = status,
+                timestampMs = 1_750_000_000_000L,
+                description = "Test payment",
+                balanceAfter = 950,
+            )
+            val localizedReceipt = TransactionsLogic.formatReceiptText(
+                notice = notice,
+                zoneId = ZoneOffset.UTC,
+                locale = Locale.GERMANY,
+                labels = customLabels,
+            )
+            assertTrue(
+                "Expected localized status '${expectedCustom.getValue(status)}' in receipt:\n$localizedReceipt",
+                "Status: ${expectedCustom.getValue(status)}" in localizedReceipt,
+            )
+            assertFalse(
+                "Receipt must not leak raw enum name '${status.name}':\n$localizedReceipt",
+                "Status: ${status.name}" in localizedReceipt,
+            )
+
+            val defaultReceipt = TransactionsLogic.formatReceiptText(
+                notice = notice,
+                zoneId = ZoneOffset.UTC,
+                locale = Locale.US,
+            )
+            assertTrue(
+                "Expected default English status '${expectedDefault.getValue(status)}' in receipt:\n$defaultReceipt",
+                "Status: ${expectedDefault.getValue(status)}" in defaultReceipt,
+            )
+        }
+
+        // Guard against raw enum .name leaks and hardcoded English "Parcel" .ifBlank fallbacks.
+        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        val destinationScreensSrc = readUtf8(File(uiDir, "DestinationScreens.kt"))
+        assertFalse(
+            "DestinationScreens.kt must not interpolate raw notice.status.name in receipts",
+            "notice.status.name" in destinationScreensSrc,
+        )
+        assertFalse(
+            "DestinationScreens.kt must not render raw [severity.name] in Grid Console rows",
+            "[\${severity.name}]" in destinationScreensSrc,
+        )
+        assertTrue(
+            "DestinationScreens.kt should format receipt status via labels.statusLabel(notice.status)",
+            "labels.statusLabel(notice.status)" in destinationScreensSrc,
+        )
+        assertTrue(
+            "DestinationScreens.kt should resolve Grid Console row severity via GridConsoleLogic.severityLabelRes",
+            "GridConsoleLogic.severityLabelRes(severity)" in destinationScreensSrc,
+        )
+
+        val buyLandSrc = readUtf8(File(uiDir, "BuyLandModal.kt"))
+        assertFalse(
+            "BuyLandModal.kt must not hardcode English \"Parcel\" fallback",
+            ".ifBlank { \"Parcel\" }" in buyLandSrc,
+        )
+        assertTrue(
+            "BuyLandModal.kt should use R.string.settings_estate_tools_parcel_fallback",
+            "R.string.settings_estate_tools_parcel_fallback" in buyLandSrc,
+        )
+
+        val parcelAdminSrc = readUtf8(File(uiDir, "ParcelAdminScreen.kt"))
+        assertFalse(
+            "ParcelAdminScreen.kt must not hardcode English \"Parcel #id\" fallback",
+            "\"Parcel #\${liveParcel.localId}\"" in parcelAdminSrc,
+        )
+        assertTrue(
+            "ParcelAdminScreen.kt should use R.string.settings_parcel_admin_parcel_fallback_with_id",
+            "R.string.settings_parcel_admin_parcel_fallback_with_id" in parcelAdminSrc,
+        )
     }
 }

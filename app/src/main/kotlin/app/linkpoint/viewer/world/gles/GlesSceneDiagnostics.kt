@@ -1,16 +1,23 @@
 package app.linkpoint.viewer.world.gles
 
+import androidx.tracing.Trace
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.MemoryTrimTier
+import app.linkpoint.viewer.world.DevicePowerState
 import app.linkpoint.viewer.world.VirtualWorldNode
+import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
+import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
@@ -62,13 +69,257 @@ internal class GlesDrawnObject(
     val appliedNormalIds = arrayOfNulls<UUID>(faces.size)
     val appliedMrIds = arrayOfNulls<UUID>(faces.size)
     val appliedEmissiveIds = arrayOfNulls<UUID>(faces.size)
+    val appliedOcclusionIds = arrayOfNulls<UUID>(faces.size)
     val appliedPbrAlphaMode = arrayOfNulls<String>(faces.size)
     var hasTransparentFace: Boolean = false
+
+    val ownedGeometryBytes: Long =
+        if (!ownsFaces) {
+            0L
+        } else {
+            var total = 0L
+            for (i in faces.indices) {
+                total += faces[i].estimatedGpuBytes()
+            }
+            total
+        }
 
     fun destroy() {
         if (ownsFaces) {
             for (f in faces) f.destroy()
         }
+    }
+}
+
+/**
+ * Reusable, zero-allocation per-frame draw-call and triangle accumulator owned by
+ * [GlesWorldRenderer] and passed into active render passes.
+ */
+internal class GlesFrameCounters {
+    var drawCalls: Int = 0
+        private set
+    var triangleCount: Int = 0
+        private set
+
+    fun reset() {
+        drawCalls = 0
+        triangleCount = 0
+    }
+
+    fun recordTriangles(triangles: Int) {
+        drawCalls++
+        if (triangles > 0) {
+            triangleCount += triangles
+        }
+    }
+
+    fun recordIndexedTriangles(indexCount: Int) {
+        drawCalls++
+        val tris = indexCount / 3
+        if (tris > 0) {
+            triangleCount += tris
+        }
+    }
+
+    fun recordQuad() {
+        drawCalls++
+        triangleCount += 2
+    }
+}
+
+/**
+ * Reusable, zero-allocation holder for the most recent frame's live OpenGL ES post-processing
+ * execution state, written on the GL thread at the end of `renderFrame` and read by
+ * `captureSceneDiagnostics`.
+ */
+internal class GlesPostPassTelemetrySnapshot {
+    @Volatile
+    var postProcessingEnabled: Boolean = false
+        private set
+
+    @Volatile
+    var toneMapping: String = DIRECT_TONE_MAPPING
+        private set
+
+    @Volatile
+    var bloomEnabled: Boolean = false
+        private set
+
+    @Volatile
+    var bloomStrength: Float = 0f
+        private set
+
+    @Volatile
+    var bloomLevels: Int = 0
+        private set
+
+    @Volatile
+    var godRaysActive: Boolean = false
+        private set
+
+    @Volatile
+    var godRaysStrength: Float = 0f
+        private set
+
+    @Volatile
+    var refractionPassActive: Boolean = false
+        private set
+
+    fun reset() {
+        postProcessingEnabled = false
+        toneMapping = DIRECT_TONE_MAPPING
+        bloomEnabled = false
+        bloomStrength = 0f
+        bloomLevels = 0
+        godRaysActive = false
+        godRaysStrength = 0f
+        refractionPassActive = false
+    }
+
+    fun update(
+        usePostComposite: Boolean,
+        toneMapper: ToneMapperCurve,
+        runBloom: Boolean,
+        appliedBloomStrength: Float,
+        bloomLevels: Int,
+        godRaysActive: Boolean,
+        godRaysStrength: Float,
+        refractionPassActive: Boolean,
+    ) {
+        postProcessingEnabled = usePostComposite
+        toneMapping =
+            if (usePostComposite) {
+                FilamentRenderPolicy.toneMappingLabel(toneMapper)
+            } else {
+                DIRECT_TONE_MAPPING
+            }
+        val activeBloom = usePostComposite && runBloom
+        bloomEnabled = activeBloom
+        bloomStrength = if (activeBloom) appliedBloomStrength.coerceAtLeast(0f) else 0f
+        this.bloomLevels = if (activeBloom) bloomLevels.coerceAtLeast(0) else 0
+        this.godRaysActive = godRaysActive
+        this.godRaysStrength = if (godRaysActive) godRaysStrength.coerceAtLeast(0f) else 0f
+        this.refractionPassActive = refractionPassActive
+    }
+
+    fun toRenderPipelineTelemetry(
+        isEs3: Boolean,
+        dynamicResolutionEnabled: Boolean,
+        maxRenderScalePercent: Int,
+        auroraSkyActive: Boolean,
+    ): RenderPipelineTelemetry = RenderPipelineTelemetry(
+        backendLabel = if (isEs3) "OpenGL ES 3.0" else "OpenGL ES 2.0",
+        postProcessingEnabled = postProcessingEnabled,
+        toneMapping = toneMapping,
+        bloomEnabled = bloomEnabled,
+        bloomStrength = bloomStrength,
+        bloomLevels = bloomLevels,
+        bloomHighlightClamp = 1f,
+        viewFogEnabled = false,
+        viewFogIblColor = false,
+        dynamicResolutionEnabled = dynamicResolutionEnabled,
+        maxRenderScalePercent = maxRenderScalePercent,
+        auroraSkyActive = auroraSkyActive,
+        godRaysActive = godRaysActive,
+        godRaysStrength = godRaysStrength,
+        refractionPassActive = refractionPassActive,
+    )
+
+    companion object {
+        const val DIRECT_TONE_MAPPING: String = "DIRECT"
+    }
+}
+
+/**
+ * Reusable, zero-allocation GPU memory breakdown populated by [GlesWorldRenderer.computeGpuMemoryBreakdown].
+ */
+internal class GlesGpuMemoryBreakdown {
+    var textureBytes: Long = 0L
+        private set
+    var geometryBytes: Long = 0L
+        private set
+    var passBufferBytes: Long = 0L
+        private set
+
+    val totalBytes: Long
+        get() = textureBytes + geometryBytes + passBufferBytes
+
+    fun update(
+        textureBytes: Long,
+        geometryBytes: Long,
+        passBufferBytes: Long,
+    ): GlesGpuMemoryBreakdown {
+        this.textureBytes = textureBytes.coerceAtLeast(0L)
+        this.geometryBytes = geometryBytes.coerceAtLeast(0L)
+        this.passBufferBytes = passBufferBytes.coerceAtLeast(0L)
+        return this
+    }
+
+    companion object {
+        /**
+         * Pure-Kotlin aggregation helper summing all live GLES GPU memory owners without
+         * allocating or including transient CPU scratch pools.
+         */
+        fun populate(
+            out: GlesGpuMemoryBreakdown,
+            cachedTextureBytes: Long,
+            mediaTextureBytes: Long,
+            legacyBumpTextureBytes: Long,
+            sharedGeometryCacheBytes: Long,
+            ownedDrawnGeometryBytes: Long,
+            environmentGeometryBytes: Long,
+            waterPrimGeometryBytes: Long,
+            parcelOverlayGeometryBytes: Long,
+            hudGeometryBytes: Long,
+            postPassGeometryBytes: Long,
+            shadowTargetBytes: Long,
+            postTargetBytes: Long,
+            waterReflectionTargetBytes: Long,
+        ): GlesGpuMemoryBreakdown = out.update(
+            textureBytes =
+            cachedTextureBytes.coerceAtLeast(0L) +
+                mediaTextureBytes.coerceAtLeast(0L) +
+                legacyBumpTextureBytes.coerceAtLeast(0L),
+            geometryBytes =
+            sharedGeometryCacheBytes.coerceAtLeast(0L) +
+                ownedDrawnGeometryBytes.coerceAtLeast(0L) +
+                environmentGeometryBytes.coerceAtLeast(0L) +
+                waterPrimGeometryBytes.coerceAtLeast(0L) +
+                parcelOverlayGeometryBytes.coerceAtLeast(0L) +
+                hudGeometryBytes.coerceAtLeast(0L) +
+                postPassGeometryBytes.coerceAtLeast(0L),
+            passBufferBytes =
+            shadowTargetBytes.coerceAtLeast(0L) +
+                postTargetBytes.coerceAtLeast(0L) +
+                waterReflectionTargetBytes.coerceAtLeast(0L),
+        )
+    }
+}
+
+/**
+ * Incremental tracker for unshared GPU face buffers owned by [GlesDrawnObject] entries where
+ * `ownsFaces == true`.
+ */
+internal class GlesOwnedGeometryTracker {
+    @Volatile
+    var totalBytes: Long = 0L
+        private set
+
+    fun onReplace(
+        old: GlesDrawnObject?,
+        replacement: GlesDrawnObject,
+    ) {
+        val removed = old?.ownedGeometryBytes ?: 0L
+        totalBytes = (totalBytes - removed + replacement.ownedGeometryBytes).coerceAtLeast(0L)
+    }
+
+    fun onRemove(removed: GlesDrawnObject?) {
+        if (removed == null) return
+        totalBytes = (totalBytes - removed.ownedGeometryBytes).coerceAtLeast(0L)
+    }
+
+    fun clear() {
+        totalBytes = 0L
     }
 }
 
@@ -251,5 +502,193 @@ internal object GlesSceneDiagnostics {
         viewportWidth = viewportWidth,
         maxDistanceMeters = maxDistanceMeters,
         strings = strings,
+    )
+}
+
+/**
+ * Pure-Kotlin coordinator for [GlesWorldRenderer.drainPendingTrimWhenStopped].
+ *
+ * Ensures that when a stopped GLES renderer drains an `onTrimMemory` / `onLowMemory` request on
+ * the offscreen EGL context, all queued `glDelete*` commands complete synchronously via
+ * [finishGl] (`GLES20.glFinish()`) before returning so software and hardware GL drivers release
+ * backing native/GPU allocations promptly.
+ */
+internal fun runGlesStoppedTrimDrain(
+    destroyed: Boolean,
+    isPending: Boolean,
+    glInitialized: Boolean,
+    consumePendingTier: () -> Unit,
+    makeCurrentOffscreenStatus: () -> GlesEglStatus,
+    drainTrim: () -> Unit,
+    finishGl: () -> Unit,
+    onContextLost: () -> Unit,
+) {
+    if (destroyed || !isPending) return
+    if (!glInitialized) {
+        consumePendingTier()
+        return
+    }
+    when (makeCurrentOffscreenStatus()) {
+        GlesEglStatus.OK -> {
+            drainTrim()
+            finishGl()
+        }
+
+        GlesEglStatus.CONTEXT_LOST -> {
+            consumePendingTier()
+            onContextLost()
+        }
+
+        GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> Unit
+    }
+}
+
+/**
+ * Pure-Kotlin coordinator for [GlesWorldRenderer.drainPendingTrim].
+ *
+ * Evicts GPU textures, sweeps inactive GPU geometry caches, releases direct native staging
+ * buffers (particle, weather, terrain, and geometry scratch pools), and under
+ * [MemoryTrimTier.AGGRESSIVE] releases offscreen bloom and shadow targets.
+ */
+internal fun runGlesMemoryTrim(
+    tier: MemoryTrimTier,
+    protectActiveFrame: Boolean,
+    trimTextures: (MemoryTrimTier, Boolean) -> Unit,
+    trimAndSweepGeometry: (Boolean) -> Unit,
+    releaseParticleBuffers: () -> Unit,
+    releaseWeatherBuffers: () -> Unit,
+    releaseTerrainStagingBuffers: () -> Unit,
+    releaseGeometryScratchBuffers: () -> Unit,
+    clearSculptFaceCache: () -> Unit,
+    releasePostTargets: () -> Unit,
+    releaseShadowTargets: () -> Unit,
+    refreshGpuMemoryStats: () -> Unit = {},
+) {
+    val aggressive = tier.isAggressive
+    trimTextures(tier, protectActiveFrame)
+    trimAndSweepGeometry(aggressive)
+    releaseParticleBuffers()
+    releaseWeatherBuffers()
+    releaseTerrainStagingBuffers()
+    releaseGeometryScratchBuffers()
+    if (aggressive) {
+        clearSculptFaceCache()
+        releasePostTargets()
+        releaseShadowTargets()
+    }
+    refreshGpuMemoryStats()
+}
+
+/**
+ * Wraps [block] in an Android Perfetto `Trace.beginSection` / `Trace.endSection` pair guaranteed
+ * to close in `finally`, keeping OpenGL ES render-phase trace sections in parity with Filament.
+ */
+internal inline fun <T> glesTraceSection(name: String, block: () -> T): T {
+    Trace.beginSection(name)
+    return try {
+        block()
+    } finally {
+        Trace.endSection()
+    }
+}
+
+/**
+ * Pure-Kotlin 1 Hz [WorldStats] builder for [GlesWorldRenderer.publishFrameTelemetryStats].
+ *
+ * Populates 3D frame pacing, `gpuDurationSampleCount`, separated `uiFrameTelemetry`, network/J2K
+ * metrics, `thermalGovernor`, and all 8 individual thermal governor fields on [WorldStats] so
+ * `WorldPerformanceOverlay` and MCP render-stats exports stay in parity with Filament.
+ */
+internal fun buildGles1HzWorldStats(
+    currentStats: WorldStats,
+    frameCount: Int,
+    avgFrameMs: Float,
+    nowNanos: Long,
+    engineLabel: String,
+    effectiveBatterySaver: Boolean,
+    maxRenderScalePercent: Int,
+    vsyncStatus: String,
+    targetFps: Int,
+    frameTelemetry: FramePacingTelemetry,
+    framePacing: SharedFramePacingCoordinator,
+    powerState: DevicePowerState,
+    session: ViewerSession,
+    textureFetcher: TextureFetcher,
+    previewMipCount: Int = 0,
+    upgradedOnGpuCount: Int = 0,
+    texBytesUsed: Long = 0L,
+    gpuTextureEvictions: Long = 0L,
+    gpuTextureEvictedBytes: Long = 0L,
+): WorldStats {
+    val snap = frameTelemetry.snapshot(nowNanos)
+    val sim = session.simTelemetry.value
+    val circuit = session.currentCircuit
+    val liveRtt = sim.pingRttMs ?: circuit?.lastPingRttMs?.takeIf { it >= 0L }
+    val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.packetLossRatio
+    val j2k = app.linkpoint.core.image.J2kDecoder.telemetrySnapshot()
+    val thermalGov = framePacing.buildThermalGovernorTelemetry(powerState)
+    val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
+        snap.trackedGpuMemoryMb
+    } else {
+        (texBytesUsed / (1024L * 1024L)).toInt()
+    }
+    return currentStats.copy(
+        fps = frameCount,
+        vramUsedMb = trackedGpuMb,
+        frameTimeMs = avgFrameMs,
+        engineLabel = engineLabel,
+        predictivePreloadedMips = previewMipCount,
+        predictiveUpgradedMips = upgradedOnGpuCount,
+        batterySaverActive = effectiveBatterySaver,
+        maxRenderScalePercent = maxRenderScalePercent,
+        vsyncStatus = vsyncStatus,
+        targetFps = targetFps,
+        p50FrameMs = snap.p50FrameMs,
+        p95FrameMs = snap.p95FrameMs,
+        p99FrameMs = snap.p99FrameMs,
+        cpuFrameMs = snap.cpuFrameMs,
+        gpuFrameMs = snap.gpuFrameMs,
+        jankFrames = snap.jankFrames,
+        frameSampleCount = snap.sampleCount,
+        jankPercent = snap.jankPercent,
+        uiToSwapMs = snap.uiToSwapMs,
+        frameMetricsActive = snap.frameMetricsActive,
+        syncPhaseMs = snap.syncPhaseMs,
+        avatarSkinPhaseMs = snap.avatarSkinPhaseMs,
+        uiPhaseMs = snap.uiPhaseMs,
+        swapPhaseMs = snap.swapPhaseMs,
+        drawCalls = snap.drawCalls,
+        triangleCount = snap.triangleCount,
+        textureMemoryMb = snap.textureMemoryMb,
+        geometryMemoryMb = snap.geometryMemoryMb,
+        shadowBufferMemoryMb = snap.shadowBufferMemoryMb,
+        trackedGpuMemoryMb = trackedGpuMb,
+        nativePssMb = snap.nativePssMb,
+        graphicsPssMb = snap.graphicsPssMb,
+        totalPssMb = snap.totalPssMb,
+        gpuDurationMeanMs = snap.gpuDurationMeanMs,
+        gpuDurationP50Ms = snap.gpuDurationP50Ms,
+        gpuDurationP95Ms = snap.gpuDurationP95Ms,
+        gpuDurationSampleCount = snap.gpuDurationSampleCount,
+        gpuDurationSource = snap.gpuDurationSource,
+        uiFrameTelemetry = frameTelemetry.toUiDiagnosticsTelemetry(snapshot = snap),
+        simFps = sim.simFps,
+        timeDilation = sim.timeDilation,
+        pingRttMs = liveRtt,
+        packetLossRatio = liveLoss,
+        eventQueueLatencyMs = session.eventQueueLatencyMs,
+        j2kMeanDecodeMs = j2k.meanDecodeMs,
+        textureCacheHitRate = textureFetcher.cacheHitRate,
+        gpuTextureEvictions = gpuTextureEvictions,
+        gpuTextureEvictedBytes = gpuTextureEvictedBytes,
+        thermalGovernor = thermalGov,
+        budgetTier = thermalGov.budgetTier,
+        thermalPressure = thermalGov.thermalPressure,
+        thermalHeadroom = thermalGov.thermalHeadroom,
+        thermalHeadroomTier = thermalGov.thermalHeadroomTier,
+        androidGameMode = thermalGov.androidGameMode,
+        gpuOverloaded = thermalGov.gpuOverloaded,
+        preferPowerEfficiency = thermalGov.preferPowerEfficiency,
+        emaFrameTimeMs = thermalGov.emaFrameTimeMs,
     )
 }

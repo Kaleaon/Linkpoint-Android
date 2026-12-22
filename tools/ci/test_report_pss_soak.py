@@ -579,17 +579,18 @@ class ReportPssSoakTest(unittest.TestCase):
                 _sample_soak_report("gles"),
             )
 
-            rc = report_pss_soak.main([
-                "--results-dir", report_dir,
-                "--baseline", baseline_path,
-                "--write-baseline", out_baseline,
-                "--provenance-commit-sha", "abcdef1234567890",
-                "--provenance-timestamp-utc", "2026-12-21T17:00:00Z",
-                "--provenance-device-profile", "pixel6Api34Atd",
-                "--provenance-gpu-mode", "swiftshader_indirect",
-                "--no-fail-on-regression",
-                "--summary-file", summary_path,
-            ])
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc = report_pss_soak.main([
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", out_baseline,
+                    "--provenance-commit-sha", "abcdef1234567890",
+                    "--provenance-timestamp-utc", "2026-12-21T17:00:00Z",
+                    "--provenance-device-profile", "pixel6Api34Atd",
+                    "--provenance-gpu-mode", "swiftshader_indirect",
+                    "--no-fail-on-regression",
+                    "--summary-file", summary_path,
+                ])
             self.assertEqual(rc, 0)
             with open(out_baseline, encoding="utf-8") as fh:
                 doc = json.load(fh)
@@ -604,8 +605,44 @@ class ReportPssSoakTest(unittest.TestCase):
             self.assertEqual(doc["backends"]["filament"]["uiHiddenTrimCacheResidencyDeltaBytes"], 64000.0)
 
             # Written candidate baseline must pass strict schema validation.
-            val_rc = report_pss_soak.main(["--validate-baseline", out_baseline])
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                val_rc = report_pss_soak.main(["--validate-baseline", out_baseline])
             self.assertEqual(val_rc, 0)
+
+    def test_load_baseline_and_cli_reject_duplicate_json_keys(self) -> None:
+        dup_json = """
+        {
+          "schemaVersion": 1,
+          "provenance": {
+            "commitSha": "25c1f4ddf9ed6700557d7abf6aa10fec586e92cb",
+            "timestampUtc": "2026-12-21T16:53:07Z",
+            "deviceProfile": "pixel6Api34Atd",
+            "gpuMode": "swiftshader_indirect"
+          },
+          "defaults": {
+            "softThresholdPct": 20.0,
+            "hardThresholdPct": 50.0,
+            "minDeltaAbs": {"peakTotalPssKb": 16384.0}
+          },
+          "backends": {
+            "filament": {"peakTotalPssKb": 300000.0},
+            "filament": {"peakTotalPssKb": 310000.0}
+          }
+        }
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_path = os.path.join(tmp, "dup_pss_baseline.json")
+            with open(bad_path, "w", encoding="utf-8") as fh:
+                fh.write(dup_json)
+            with self.assertRaises(ValueError) as ctx:
+                report_pss_soak.load_baseline(bad_path)
+            self.assertIn("Duplicate JSON key", str(ctx.exception))
+
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc = report_pss_soak.main(["--validate-baseline", bad_path])
+            self.assertEqual(rc, 1)
+            self.assertIn("Duplicate JSON key", stderr_buf.getvalue())
 
 
 if __name__ == "__main__":

@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +34,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +57,8 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.theme.localizedName
+import app.linkpoint.viewer.ui.components.LcarsPillCap
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.update.UpdateSettingsRow
@@ -219,7 +221,6 @@ fun SettingsAccentBadge(
  * Themed hero banner at the top of [SettingsScreen], reflecting the active Layout Pack chrome,
  * Colour Pack swatches, and Palette Preset Group identity.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsHeroBanner(
     host: ViewerHost,
@@ -232,9 +233,12 @@ fun SettingsHeroBanner(
     val group = palette.family()
     val accent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.OVERVIEW, group, cs, lp)
 
+    val layoutName = layout.localizedName()
+    val paletteName = palette.localizedName()
+
     ThemedToolPanel(
         title = stringResource(R.string.settings_brand_header_title),
-        subtitle = "${layout.name} · ${palette.name} · ${stringResource(group.labelRes)}",
+        subtitle = "$layoutName · $paletteName · ${stringResource(group.labelRes)}",
         accentColor = accent,
     ) {
         Row(
@@ -272,7 +276,7 @@ fun SettingsHeroBanner(
                         text = stringResource(group.labelRes),
                         accent = SettingsThemeStyle.presetGroupAccent(group, cs, lp),
                     )
-                    SettingsAccentBadge(text = layout.name, accent = cs.secondary)
+                    SettingsAccentBadge(text = layoutName, accent = cs.secondary)
                     SettingsAccentBadge(
                         text = stringResource(
                             R.string.settings_settings_theme_style_graphics_badge,
@@ -343,11 +347,12 @@ fun PresetGroupHeaderStrip(
     ) {
         when (layout.navChrome) {
             NavChrome.LCARS_SPLIT_FRAME -> {
-                Box(
-                    Modifier
-                        .size(width = 22.dp, height = 10.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(groupAccent),
+                val lcars = LocalLinkpointLook.current.lcars
+                LcarsPillCap(
+                    color = groupAccent,
+                    width = lcars.settingsCapWidth,
+                    height = lcars.settingsCapHeight,
+                    shape = lcars.pillShape,
                 )
             }
 
@@ -370,6 +375,17 @@ fun PresetGroupHeaderStrip(
 
             NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> {
                 Box(Modifier.size(width = 3.dp, height = 16.dp).background(groupAccent))
+            }
+
+            NavChrome.CYBERPUNK -> {
+                Text(
+                    text = "[//]",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        letterSpacing = layout.headerLetterSpacing.sp,
+                    ),
+                    color = groupAccent,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
             }
 
             else -> {

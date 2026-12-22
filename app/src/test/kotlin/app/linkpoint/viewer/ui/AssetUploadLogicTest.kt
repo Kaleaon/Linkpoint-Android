@@ -379,18 +379,19 @@ class AssetUploadLogicTest {
         )
         assertTrue(inspection.isBvhSource)
         assertNull(inspection.warning)
-        assertEquals(3, inspection.frameCount)
+        assertEquals(2, inspection.frameCount)
+        assertEquals(0.25f, inspection.durationSec!!, 1e-4f)
         assertEquals(2, inspection.jointCount)
         assertNotNull(inspection.encodedAnimBytes)
 
         val decoded = AnimDecoder.decode(inspection.encodedAnimBytes!!)
         assertEquals(listOf("mPelvis", "mChest"), decoded.joints.map { it.name })
-        // Frame 0 pelvis position delta is zero despite 40-inch starting hip height.
-        assertEquals(0f, decoded.joints[0].positions[0].position.z, 1e-3f)
-        assertEquals(2f * 0.0254f, decoded.joints[0].positions[1].position.z, 1e-3f)
+        // Frame 0 is stripped; emitted key 0 is BVH frame 1 (+2in over 40in baseline) and key 1 returns to zero delta.
+        assertEquals(2f * 0.0254f, decoded.joints[0].positions[0].position.z, 1e-3f)
+        assertEquals(0f, decoded.joints[0].positions[1].position.z, 1e-3f)
         // Yaw (Yrotation=90) -> SL Z; pitch (Xrotation=90) -> SL Y.
-        assertEquals(0.7071f, decoded.joints[0].rotations[1].rotation.z, 1e-2f)
-        assertEquals(0.7071f, decoded.joints[1].rotations[1].rotation.y, 1e-2f)
+        assertEquals(0.7071f, decoded.joints[0].rotations[0].rotation.z, 1e-2f)
+        assertEquals(0.7071f, decoded.joints[1].rotations[0].rotation.y, 1e-2f)
     }
 
     @Test
@@ -673,7 +674,7 @@ class AssetUploadLogicTest {
         assertTrue("MeshUploadDialog must open AssetUploadFee confirmation modal", meshDialogSrc.contains("PaymentTarget.AssetUploadFee("))
         assertTrue("MeshUploadDialog must pass quoted upload to session", meshDialogSrc.contains("quote = quote"))
 
-        val worldScreenSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
+        val worldScreenSrc = listOf("WorldScreen.kt", "WorldScreenStateHost.kt", "WorldOverlaySheetHost.kt").joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         assertTrue("WorldScreen must wire onUploadSnapshotToSl", worldScreenSrc.contains("onUploadSnapshotToSl = { triggerUploadSnapshotToSl() }"))
         assertTrue("WorldScreen snapshot upload must open SnapshotPreviewSheet", worldScreenSrc.contains("SnapshotPreviewSheet("))
 

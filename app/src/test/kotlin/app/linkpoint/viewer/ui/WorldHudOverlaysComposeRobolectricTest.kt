@@ -15,6 +15,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -57,22 +59,37 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SecretStore
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.WorldStats
+import app.linkpoint.viewer.world.gles.buildGles1HzWorldStats
+import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 
 /**
  * Behavioral Robolectric Compose tests for persistent 3D World HUD overlays, verifying rendered
@@ -1380,5 +1397,266 @@ class WorldHudOverlaysComposeRobolectricTest {
                 ),
             )
         val _ = composeRule.onNodeWithTag("world_always_run_rlva_lock_badge").assertIsDisplayed()
+    }
+
+    @Test
+    fun glesWorldRenderer1HzStatsPopulatesAllThermalGovernorFieldsAndRendersLiveOverlay() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rawPrefs = app.getSharedPreferences("gles_thermal_stats_test_prefs", android.content.Context.MODE_PRIVATE)
+        val _ = rawPrefs.edit().clear().commit()
+        val key: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val store = SecretStore(rawPrefs, alias = "gles_thermal_stats_test_key") { key }
+        val prefs = Prefs(sp = rawPrefs, secrets = store)
+        prefs.mcpEnabled = false
+        val host = ViewerHost(app, prefs)
+        val powerMonitor = DevicePowerDisplayMonitor(app)
+        powerMonitor.setThermalOverrideForTesting(
+            DevicePowerDisplayMonitor.ThermalSensorOverride(
+                thermalHeadroom = 0.85f,
+                thermalThrottling = false,
+                isSevereThermal = false,
+            ),
+        )
+        val framePacing = SharedFramePacingCoordinator()
+        val frameTelemetry = FramePacingTelemetry(windowSize = 32)
+        val nowNanos = 2_000_000_000L
+        frameTelemetry.recordRenderLoopFrame(
+            frameDurationNanos = 18_000_000L,
+            deadlineMissed = false,
+            syncNanos = 2_000_000L,
+            avatarSkinNanos = 1_500_000L,
+            uiNanos = 800_000L,
+            swapNanos = 3_000_000L,
+            drawCalls = 120,
+            triangleCount = 45_000,
+            textureBytes = 16L * 1024L * 1024L,
+            geometryBytes = 4L * 1024L * 1024L,
+            shadowBufferBytes = 2L * 1024L * 1024L,
+            cpuWorkNanos = 6_000_000L,
+            gpuWaitNanos = 4_500_000L,
+        )
+        frameTelemetry.recordFrameMetricsSample(
+            totalDurationNanos = 10_000_000L,
+            uiToSwapNanos = 6_500_000L,
+            jank = false,
+            sampleTimestampNanos = nowNanos,
+            cpuDurationNanos = 3_000_000L,
+            gpuDurationNanos = 4_000_000L,
+        )
+
+        val stats = buildGles1HzWorldStats(
+            currentStats = WorldStats(),
+            frameCount = 55,
+            avgFrameMs = 18.1f,
+            nowNanos = nowNanos,
+            engineLabel = "GLES 3.0",
+            effectiveBatterySaver = false,
+            maxRenderScalePercent = 100,
+            vsyncStatus = "Adapt 60Hz",
+            targetFps = 60,
+            frameTelemetry = frameTelemetry,
+            framePacing = framePacing,
+            powerState = powerMonitor.telemetry.value.powerState,
+            session = host.session,
+            textureFetcher = host.textures,
+        )
+
+        val gov = stats.thermalGovernor
+        assertNotNull("Expected GlesWorldRenderer 1 Hz update to populate thermalGovernor", gov)
+        assertEquals(1, stats.gpuDurationSampleCount)
+        assertNotNull("Expected GlesWorldRenderer 1 Hz update to populate uiFrameTelemetry", stats.uiFrameTelemetry)
+        assertNotNull("Expected budgetTier on WorldStats", stats.budgetTier)
+        assertNotNull("Expected thermalPressure on WorldStats", stats.thermalPressure)
+        assertEquals(0.85f, stats.thermalHeadroom ?: -1f, 0.01f)
+        assertNotNull("Expected thermalHeadroomTier on WorldStats", stats.thermalHeadroomTier)
+        assertNotNull("Expected androidGameMode on WorldStats", stats.androidGameMode)
+        assertNotNull("Expected gpuOverloaded on WorldStats", stats.gpuOverloaded)
+        assertEquals(gov!!.budgetTier, stats.budgetTier)
+        assertEquals(gov.thermalPressure, stats.thermalPressure)
+        assertEquals(gov.thermalHeadroom, stats.thermalHeadroom)
+        assertEquals(gov.thermalHeadroomTier, stats.thermalHeadroomTier)
+        assertEquals(gov.androidGameMode, stats.androidGameMode)
+        assertEquals(gov.gpuOverloaded, stats.gpuOverloaded)
+        assertEquals(gov.preferPowerEfficiency, stats.preferPowerEfficiency)
+        assertEquals(gov.emaFrameTimeMs, stats.emaFrameTimeMs, 1e-4f)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldPerformanceMonitorOverlay(
+                    stats = stats,
+                    vramBudgetMb = 256,
+                    preloadTelemetry = PredictivePreloadTelemetry(),
+                    diagnosticHudEnabled = false,
+                    onDisableOverlay = {},
+                    maxWidth = 320.dp,
+                )
+            }
+        }
+
+        val thermalRow = composeRule.onNodeWithTag("world_perf_overlay_thermal_row")
+            .assertIsDisplayed()
+            .assertTextContains(gov.budgetTier, substring = true)
+            .assertTextContains(gov.thermalPressure, substring = true)
+            .assertTextContains("0.85", substring = true)
+            .assertTextContains(gov.androidGameMode, substring = true)
+        val renderedText = thermalRow.fetchSemanticsNode().config[SemanticsProperties.Text]
+            .joinToString("") { it.text }
+        assertFalse(
+            "Expected live thermal overlay row without blank em-dash placeholders, got: $renderedText",
+            renderedText.contains("—"),
+        )
+    }
+
+    @Test
+    fun metroViewportOverlaysRenderRenderStatsHudSurfaceAndToolPanelWithOverlayTokens() {
+        var resolvedBorderWidth: androidx.compose.ui.unit.Dp? = null
+        var resolvedCardBorderPresent: Boolean? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.METRO,
+            ) {
+                val look = LocalLinkpointLook.current
+                resolvedBorderWidth = look.viewportOverlayBorder?.width
+                resolvedCardBorderPresent = look.cardBorder != null
+
+                Column {
+                    WorldStatsAndPerformanceOverlay(
+                        perfMonitorEnabled = false,
+                        showRenderStats = true,
+                        latestWorldStatsFlow = MutableStateFlow(WorldStats(fps = 60, drawn = 42, objectsInRegion = 100)),
+                        preloadTelemetryFlow = MutableStateFlow(PredictivePreloadTelemetry()),
+                        vramBudgetMb = 512,
+                        developerMode = false,
+                        onDisablePerfMonitor = {},
+                    )
+                    ThemedHudSurface(
+                        modifier = Modifier.testTag("metro_hud_surface_sample"),
+                    ) {
+                        Text("HUD Sample")
+                    }
+                    ThemedToolPanel(
+                        title = "Tools",
+                        modifier = Modifier.testTag("metro_tool_panel_sample"),
+                    ) {
+                        Text("Panel Body")
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_render_stats_overlay").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("metro_hud_surface_sample").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("metro_tool_panel_sample").assertIsDisplayed()
+        assertEquals(1.dp, resolvedBorderWidth)
+        assertEquals(false, resolvedCardBorderPresent)
+    }
+
+    @Test
+    fun worldHudOverlaysRenderAndHandleActionsUnderCyberpunkPackWithCanonicalPalettes() {
+        val cyberpunkPalettes = listOf(
+            Palettes.requireByKey("cyber_ice"),
+            Palettes.requireByKey("vaporwave"),
+        )
+        var activePalette by mutableStateOf(cyberpunkPalettes.first())
+        var zoomClicks = 0
+        var rotateClicks = 0
+        var closeClicks = 0
+        var stopClicks = 0
+        var alwaysRun by mutableStateOf(false)
+        var alwaysRunToggles = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = activePalette,
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                Column {
+                    WorldMinimapOverlay(
+                        state = MiniMapState(visible = true),
+                        selfPos = Vec3(128f, 128f, 25f),
+                        selfId = null,
+                        cameraYawRad = 0f,
+                        nearbyAvatars = emptyList(),
+                        rlvaCanShowMinimap = true,
+                        rlvaCanShowLocation = true,
+                        onTapWalk = { _, _ -> },
+                        onLongPressTeleport = { _, _ -> },
+                        onCycleZoom = { zoomClicks++ },
+                        onToggleRotate = { rotateClicks++ },
+                        onClose = { closeClicks++ },
+                        compact = false,
+                    )
+                    WaypointAutopilotStrip(
+                        selfPos = Vec3(128f, 128f, 25f),
+                        waypoint = WaypointTarget(140f, 140f, 25f, "Cyber Plaza"),
+                        autoPilotState = AutoPilotState.WalkingTo(
+                            label = "Cyber Plaza",
+                            targetX = 140f,
+                            targetY = 140f,
+                            targetZ = 25f,
+                            distanceMeters = 17f,
+                        ),
+                        onStop = { stopClicks++ },
+                    )
+                    AlwaysRunToggleButton(
+                        alwaysRun = alwaysRun,
+                        enabled = true,
+                        rlvaLocked = false,
+                        onToggle = {
+                            alwaysRunToggles++
+                            alwaysRun = !alwaysRun
+                        },
+                    )
+                }
+            }
+        }
+
+        cyberpunkPalettes.forEachIndexed { index, palette ->
+            composeRule.runOnUiThread { activePalette = palette }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("world_minimap_overlay")
+                .assertIsDisplayed()
+                .assertWidthIsEqualTo(196.dp)
+            val _ = composeRule.onNodeWithTag("minimap_canvas").assertExists()
+
+            val _ = composeRule.onNodeWithTag("minimap_close_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performSemanticsAction(SemanticsActions.OnClick)
+            val _ = composeRule.onNodeWithTag("minimap_zoom_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performSemanticsAction(SemanticsActions.OnClick)
+            val _ = composeRule.onNodeWithTag("minimap_rotate_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performSemanticsAction(SemanticsActions.OnClick)
+
+            val _ = composeRule.onNodeWithTag("world_autopilot_strip")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("autopilot_stop_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performSemanticsAction(SemanticsActions.OnClick)
+
+            val _ = composeRule.onNodeWithTag("world_always_run_toggle")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performSemanticsAction(SemanticsActions.OnClick)
+
+            composeRule.waitForIdle()
+            val expectedCount = index + 1
+            assertEquals("closeClicks mismatch for ${palette.key}", expectedCount, closeClicks)
+            assertEquals("zoomClicks mismatch for ${palette.key}", expectedCount, zoomClicks)
+            assertEquals("rotateClicks mismatch for ${palette.key}", expectedCount, rotateClicks)
+            assertEquals("stopClicks mismatch for ${palette.key}", expectedCount, stopClicks)
+            assertEquals("alwaysRunToggles mismatch for ${palette.key}", expectedCount, alwaysRunToggles)
+        }
     }
 }

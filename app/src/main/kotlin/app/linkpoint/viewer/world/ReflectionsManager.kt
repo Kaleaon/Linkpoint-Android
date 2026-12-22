@@ -253,17 +253,12 @@ internal class ReflectionsManager(
             installedSample = activePrefilter.sample
             installedAmbient = activePrefilter.ambient
         }
-        val newSkybox = try {
-            Skybox.Builder().environment(newTexture).showSun(false).build(engine)
-        } catch (_: Exception) {
-            if (textureDestroyer != null) {
-                textureDestroyer.destroyImmediately(newTexture)
-            } else {
-                engine.destroyTexture(newTexture)
-            }
-            scheduler.clearRequestedOnFailure(installedFingerprint)
-            return null
-        }
+        val newSkybox = buildSkyboxOrRetire(
+            newTexture = newTexture,
+            buildSkybox = { Skybox.Builder().environment(it).showSun(false).build(engine) },
+            retireTexture = { retireTexture(engine, it) },
+            onFailure = { scheduler.clearRequestedOnFailure(installedFingerprint) },
+        ) ?: return null
         // Install: point the scene at the new skybox first (when not overridden by
         // Studio Backdrop), then retire the old skybox + texture pair. Destruction
         // is deferred until consumers (water, IndirectLight) have switched to the
@@ -611,6 +606,25 @@ internal class ReflectionsManager(
     companion object {
         internal const val DEFAULT_MAX_RETAINED_SLAB_BYTES = 128 * 1024
         private val DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
+
+        /**
+         * Builds a skybox from [newTexture] via [buildSkybox], or on any [Exception] defers
+         * retirement of [newTexture] via [retireTexture] (so in-flight GPU prefilter passes or
+         * async uploads finish before native destruction) and invokes [onFailure] before returning
+         * `null`.
+         */
+        internal inline fun <T : Any, S : Any> buildSkyboxOrRetire(
+            newTexture: T,
+            buildSkybox: (T) -> S,
+            retireTexture: (T) -> Unit,
+            onFailure: () -> Unit,
+        ): S? = try {
+            buildSkybox(newTexture)
+        } catch (_: Exception) {
+            retireTexture(newTexture)
+            onFailure()
+            null
+        }
 
         /**
          * Pure-Kotlin gate for whether [ReflectionsManager] may run GPU-side

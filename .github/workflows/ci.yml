@@ -17,64 +17,30 @@ concurrency:
 
 jobs:
   verify:
-    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')
+    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)
     uses: ./.github/workflows/reusable-verify.yml
     with:
       assemble_apks: ${{ github.event_name != 'pull_request' }}
       verify_mockgrid_oar: true
 
   prune-superseded-caches:
-    name: Prune Superseded Gradle Build Caches
+    name: Prune Superseded GitHub Actions Caches
     needs: [verify]
     if: always() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       actions: write
     steps:
-      - name: Delete superseded gradle-build-cache-v2 entries on main
+      - name: Check out cache pruning helper
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: tools/ci
+
+      - name: Delete superseded Gradle and OpenSim caches
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          CACHES_JSON="$(
-            gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/caches?ref=refs/heads/main&per_page=100" \
-              | jq '[.[].actions_caches[]? | select(.key | startswith("gradle-build-cache-v2-"))]'
-          )"
-          DELETE_IDS="$(
-            printf '%s' "$CACHES_JSON" | jq -r '
-              def canonical_scope:
-                if (.key | startswith("gradle-build-cache-v2-Linux-core-")) then "core"
-                elif (.key | startswith("gradle-build-cache-v2-Linux-app-build-")) then "app-build"
-                elif (.key | startswith("gradle-build-cache-v2-Linux-wear-test-")) then "wear-test"
-                else "legacy"
-                end;
-              map(. + {scope: canonical_scope})
-              | group_by(.scope)
-              | map(
-                  if .[0].scope == "legacy" then .
-                  else (sort_by(.created_at) | .[:-1])
-                  end
-                )
-              | flatten
-              | .[]
-              | "\(.id)\t\(.key)\t\(.size_in_bytes // 0)"
-            '
-          )"
-          if [ -z "$DELETE_IDS" ]; then
-            echo "No superseded gradle-build-cache-v2 entries to prune on refs/heads/main."
-            exit 0
-          fi
-          DELETED=0
-          FREED_BYTES=0
-          while IFS=$'\t' read -r cache_id cache_key cache_bytes; do
-            [ -z "$cache_id" ] && continue
-            if gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${cache_id}" >/dev/null 2>&1; then
-              echo "Deleted superseded cache ${cache_id}: ${cache_key} (${cache_bytes} bytes)"
-              DELETED=$((DELETED + 1))
-              FREED_BYTES=$((FREED_BYTES + cache_bytes))
-            else
-              echo "Skipping cache ${cache_id} (${cache_key}): already deleted or unavailable"
-            fi
-          done <<< "$DELETE_IDS"
-          echo "Pruned ${DELETED} superseded gradle-build-cache-v2 entry(ies), freeing $((FREED_BYTES / 1048576)) MiB."
+          python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}"

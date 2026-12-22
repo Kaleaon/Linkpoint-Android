@@ -64,13 +64,16 @@ class ThemedDropdownMenuComposeRobolectricTest {
         "skeuomorph", // BEVEL (elevatedChrome = true)
         "brutalist", // sharp framed BOX (elevatedChrome = false)
         "cyberpunk", // chamfered framed CHAMFER (elevatedChrome = false)
+        "stargate", // chamfered framed CHAMFER (elevatedChrome = true)
         "liquid_glass", // translucent FROSTED (elevatedChrome = true)
     )
+
+    private val chamferedPackKeys = setOf("cyberpunk", "stargate")
 
     @Composable
     private fun WithPackTheme(packKey: String, content: @Composable () -> Unit) {
         LinkpointTheme(
-            palette = Palettes.byKey("neon_cyber"),
+            palette = Palettes.requireByKey("cyberv"),
             layout = LayoutPacks.byKey(packKey),
             content = content,
         )
@@ -193,10 +196,11 @@ class ThemedDropdownMenuComposeRobolectricTest {
 
             // Open menu and verify container testTag and items render.
             // Note: Robolectric's ShadowPath does not support Path.op() hit-testing for
-            // CutCornerShape (Outline.Generic) used by cyberpunk, so invoke OnClick semantics
-            // action on chamfered packs while exercising pointer performClick() on all others.
+            // CutCornerShape (Outline.Generic) used by chamfered packs (cyberpunk, stargate),
+            // so invoke OnClick semantics action on chamfered packs while exercising pointer
+            // performClick() on all others.
             val triggerNode = composeRule.onNodeWithTag("dropdown_trigger")
-            val _ = if (packKey == "cyberpunk") {
+            val _ = if (packKey in chamferedPackKeys) {
                 triggerNode.performSemanticsAction(SemanticsActions.OnClick)
             } else {
                 triggerNode.performClick()
@@ -207,7 +211,7 @@ class ThemedDropdownMenuComposeRobolectricTest {
 
             // Click item and verify callback and dismissal.
             val itemNode = composeRule.onNodeWithTag("menu_item_distance")
-            val _ = if (packKey == "cyberpunk") {
+            val _ = if (packKey in chamferedPackKeys) {
                 itemNode.performSemanticsAction(SemanticsActions.OnClick)
             } else {
                 itemNode.performClick()
@@ -297,7 +301,7 @@ class ThemedDropdownMenuComposeRobolectricTest {
 
             val _ = composeRule.onNodeWithTag("exposed_grid_menu").assertIsDisplayed()
             val optionNode = composeRule.onNodeWithTag("exposed_opt_osgrid")
-            val _ = if (packKey == "cyberpunk") {
+            val _ = if (packKey in chamferedPackKeys) {
                 optionNode.performSemanticsAction(SemanticsActions.OnClick)
             } else {
                 optionNode.performClick()

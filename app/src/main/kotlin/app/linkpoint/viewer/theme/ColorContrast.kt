@@ -34,6 +34,103 @@ object ColorContrast {
     const val STATUS_OK_ERR_MIN_HUE_DEG = 15
     const val STATUS_WARN_PAIR_MIN_HUE_DEG = 12
     const val STATUS_LUMINANCE_FALLBACK_RATIO = 1.5
+    const val AERO_GLOSS_DARK_PEAK: Float = 0.14f
+    const val AERO_GLOSS_MID_PEAK: Float = 0.02f
+    const val AERO_GLOSS_LIGHT_PEAK: Float = 0.22f
+    const val AERO_GLOSS_HORIZON_RATIO: Float = 0.35f
+    const val AERO_GLOSS_BOTTOM_DARK_PEAK: Float = 0.12f
+    const val AERO_GLOSS_BOTTOM_LIGHT_PEAK: Float = 0.16f
+    const val AERO_GLOSS_LUM_DARK_LOW: Double = 0.04
+    const val AERO_GLOSS_LUM_MID_LOW: Double = 0.14
+    const val AERO_GLOSS_LUM_MID_HIGH: Double = 0.20
+    const val AERO_GLOSS_LUM_LIGHT_HIGH: Double = 0.50
+
+    /**
+     * Smoothstep interpolation matching GLSL/AGSL `smoothstep(edge0, edge1, x)`.
+     */
+    private fun smoothstep(edge0: Double, edge1: Double, value: Double): Double {
+        val t = ((value - edge0) / (edge1 - edge0)).coerceIn(0.0, 1.0)
+        return t * t * (3.0 - 2.0 * t)
+    }
+
+    /**
+     * Computes the luminance-clamped Frutiger Aero upper specular gloss peak weight matching
+     * `LiquidGlassShaderSources.FRUTIGER_AERO_GLOSS_AGSL` and `frutigerAeroUpperGlossBrush`:
+     * - Dark surfaces (`L <= 0.04`) cap at [AERO_GLOSS_DARK_PEAK] (`0.14f`)
+     * - Mid-tone surfaces (`0.16 <= L <= 0.18`) dip to [AERO_GLOSS_MID_PEAK] (`0.05f`) so saturated
+     *   buttons and active tabs do not cross the WCAG 4.5:1 white/black contrast dead zone
+     * - Light surfaces (`L >= 0.50`) cap at [AERO_GLOSS_LIGHT_PEAK] (`0.22f`)
+     */
+    fun aeroGlossUpperPeak(baseLuminance: Double): Float = if (baseLuminance < AERO_GLOSS_LUM_MID_HIGH) {
+        val factor = smoothstep(AERO_GLOSS_LUM_DARK_LOW, AERO_GLOSS_LUM_MID_LOW, baseLuminance)
+        (AERO_GLOSS_DARK_PEAK + (AERO_GLOSS_MID_PEAK - AERO_GLOSS_DARK_PEAK) * factor).toFloat()
+    } else {
+        val factor = smoothstep(AERO_GLOSS_LUM_MID_HIGH, AERO_GLOSS_LUM_LIGHT_HIGH, baseLuminance)
+        (AERO_GLOSS_MID_PEAK + (AERO_GLOSS_LIGHT_PEAK - AERO_GLOSS_MID_PEAK) * factor).toFloat()
+    }
+
+    /**
+     * Computes the luminance-clamped Frutiger Aero bottom aurora glow peak weight matching
+     * `LiquidGlassShaderSources.FRUTIGER_AERO_GLOSS_AGSL` and `frutigerAeroUpperGlossBrush`.
+     */
+    fun aeroGlossBottomPeak(baseLuminance: Double): Float {
+        val factor = smoothstep(AERO_GLOSS_LUM_MID_LOW, AERO_GLOSS_LUM_LIGHT_HIGH, baseLuminance)
+        return (AERO_GLOSS_BOTTOM_DARK_PEAK + (AERO_GLOSS_BOTTOM_LIGHT_PEAK - AERO_GLOSS_BOTTOM_DARK_PEAK) * factor).toFloat()
+    }
+
+    /**
+     * Computes the worst-case opaque composited surface color across the upper specular gloss band
+     * of `FRUTIGER_AERO_GLOSS_AGSL` / `frutigerAeroUpperGlossBrush` for WCAG contrast calibration.
+     */
+    fun aeroGlossCompositedSurface(
+        base: Color,
+        highlight: Color,
+    ): Color {
+        val opaqueBase = base.copy(alpha = 1f)
+        val opaqueHighlight = highlight.copy(alpha = 1f)
+        val peak = aeroGlossUpperPeak(relativeLuminance(opaqueBase))
+        return blend(opaqueBase, opaqueHighlight, peak)
+    }
+
+    /**
+     * Resolves the specular highlight color for gloss compositing, preferring [extra]'s semantic
+     * `specularHighlight` and falling back to the equivalent `Theme.kt` derivation from [colorScheme].
+     */
+    fun specularHighlightFor(
+        colorScheme: ColorScheme,
+        extra: LinkpointColors? = null,
+    ): Color = extra?.specularHighlight ?: if (relativeLuminance(colorScheme.surface) > 0.35) {
+        blend(Color.White, colorScheme.onSurface, 0.18f)
+    } else {
+        blend(colorScheme.onSurface, Color.White, 0.65f)
+    }
+
+    /**
+     * Picks the best legible foreground on a Frutiger Aero glossed container, ensuring [minRatio]
+     * against BOTH the unglossed [base] and the worst-case peak-glossed surface
+     * ([aeroGlossCompositedSurface]).
+     */
+    fun bestOnGlossedColor(
+        base: Color,
+        highlight: Color,
+        preferred: Color,
+        alternate: Color? = null,
+        minRatio: Double = WCAG_AA_TEXT,
+    ): Color {
+        val opaqueBase = base.copy(alpha = 1f)
+        val glossed = aeroGlossCompositedSurface(opaqueBase, highlight)
+        val pref = preferred.copy(alpha = 1f)
+        if (contrastRatio(pref, opaqueBase) >= minRatio && contrastRatio(pref, glossed) >= minRatio) {
+            return pref
+        }
+        if (alternate != null) {
+            val alt = alternate.copy(alpha = 1f)
+            if (contrastRatio(alt, opaqueBase) >= minRatio && contrastRatio(alt, glossed) >= minRatio) {
+                return alt
+            }
+        }
+        return ensureMinContrastAgainstBoth(pref, opaqueBase, glossed, minRatio)
+    }
 
     /**
      * Converts an sRGB [Color] to [Hsl] (`h` in `[0, 360)`, `s` and `l` in `[0, 1]`),

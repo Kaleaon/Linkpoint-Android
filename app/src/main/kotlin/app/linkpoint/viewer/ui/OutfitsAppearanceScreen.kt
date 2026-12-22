@@ -7,7 +7,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1303,7 +1303,6 @@ private enum class QuickStripAction {
     DETACH_ALL_ATTACHMENTS,
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OutfitsAndWornTab(
     host: ViewerHost,
@@ -2464,7 +2463,6 @@ private fun OutfitsAndWornFolderActionDialogs(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CurrentlyWornHeaderSection(
     isSearchActive: Boolean,
@@ -2520,7 +2518,6 @@ private fun CurrentlyWornHeaderSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActiveOutfitHeroCard(
     host: ViewerHost,
@@ -2726,7 +2723,10 @@ private fun ActiveOutfitHeroCard(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    modifier = Modifier.linkpointPoliteStatus("Syncing outfit folders…", mergeDescendants = true),
+                    modifier = Modifier.linkpointPoliteStatus(
+                        stringResource(R.string.settings_outfits_appearance_syncing_outfit_folders),
+                        mergeDescendants = true,
+                    ),
                 ) {
                     CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
                     Text(
@@ -2799,7 +2799,6 @@ private fun WornGroupPanel(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WornAttachmentRowCard(
     entry: MergedWornAttachment,
@@ -3237,7 +3236,6 @@ private fun CurrentlyWornWearableRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SavedOutfitLookbookCard(
     host: ViewerHost,
@@ -3427,7 +3425,7 @@ internal fun SavedOutfitLookbookCard(
                             CrystalLoader(
                                 modifier = Modifier
                                     .size(16.dp)
-                                    .linkpointPoliteStatus("Updating ${folder.name}…")
+                                    .linkpointPoliteStatus(stringResource(R.string.outfits_updating_folder_status, folder.name))
                                     .testTag("outfit_busy_loader_${folder.id}"),
                                 variant = CrystalLoaderVariant.Inline,
                                 contentDescription = null,
@@ -5020,13 +5018,13 @@ internal fun AppearanceEditorTab(
     }
 }
 
-private fun recordAppearanceWearableSaved(
+internal fun recordAppearanceWearableSaved(
     host: ViewerHost,
     selfId: UUID?,
     slot: WearableType,
     savedWearable: LLWearable,
     itemId: UUID?,
-    newItemId: UUID? = null,
+    newItemId: UUID? = itemId,
 ) {
     host.appearanceDraft.onWearableSaved(
         slot = slot,
@@ -5043,7 +5041,7 @@ private fun recordAppearanceWearableSaved(
 }
 
 @Composable
-private fun AppearanceTexturePickerDialog(
+internal fun AppearanceTexturePickerDialog(
     host: ViewerHost,
     activeTextureSlot: WearableTextureSlotSpec,
     canEditTextures: Boolean,
@@ -5091,7 +5089,7 @@ private fun AppearanceTexturePickerDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+        Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             if (inventoryTextures.isEmpty()) {
                 Text(
                     text = stringResource(R.string.settings_outfits_appearance_no_inventory_textures),
@@ -5099,7 +5097,7 @@ private fun AppearanceTexturePickerDialog(
                     color = cs.onSurfaceVariant,
                 )
             } else {
-                LazyColumn(modifier = Modifier.height(220.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 220.dp)) {
                     items(inventoryTextures, key = { it.id }) { texItem ->
                         SafeListItem(
                             headlineContent = {

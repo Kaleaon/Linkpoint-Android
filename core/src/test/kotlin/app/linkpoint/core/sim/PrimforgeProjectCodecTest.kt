@@ -1,0 +1,567 @@
+package app.linkpoint.core.sim
+
+import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.ClickAction
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LightImageParams
+import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.ParticleParams
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.TextureAnimParams
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.Vec3
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class PrimforgeProjectCodecTest {
+
+    @Test
+    fun roundTripMultiPartLinksetPreservesAllTwelvePrimDataGroupsAndAssets() {
+        val rootFullId = UUID.fromString("10000000-0000-4000-8000-000000000001")
+        val childFullId = UUID.fromString("10000000-0000-4000-8000-000000000002")
+        val bundledTexId = UUID.fromString("20000000-0000-4000-8000-000000000010")
+        val faceTexId = UUID.fromString("20000000-0000-4000-8000-000000000011")
+        val missingExternalTexId = UUID.fromString("20000000-0000-4000-8000-000000000099")
+        val sculptAssetId = UUID.fromString("30000000-0000-4000-8000-000000000020")
+        val lightProjTexId = UUID.fromString("40000000-0000-4000-8000-000000000030")
+        val particleTexId = UUID.fromString("50000000-0000-4000-8000-000000000040")
+        val particleTargetId = UUID.fromString("50000000-0000-4000-8000-000000000041")
+        val legacyMatId = UUID.fromString("60000000-0000-4000-8000-000000000050")
+        val pbrMatId = UUID.fromString("70000000-0000-4000-8000-000000000060")
+        val pbrNormalTexId = UUID.fromString("70000000-0000-4000-8000-000000000061")
+
+        val rootTextures = TextureEntry(
+            default = FaceAppearance(
+                textureId = bundledTexId,
+                color = floatArrayOf(0.85f, 0.72f, 0.55f, 0.95f),
+                repeatU = 2.5f,
+                repeatV = 3.0f,
+                glow = 0.15f,
+                offsetU = 0.125f,
+                offsetV = -0.25f,
+                rotation = 0.7853982f,
+                fullbright = true,
+                materialId = legacyMatId,
+                bumpiness = 7,
+                shininess = 2,
+                texGen = FaceAppearance.TEX_GEN_PLANAR,
+                hasMedia = true,
+                mediaReservedFlags = 0x10,
+            ),
+            faces = mapOf(
+                2 to FaceAppearance(
+                    textureId = faceTexId,
+                    color = floatArrayOf(0.2f, 0.4f, 0.9f, 1f),
+                    repeatU = 1.5f,
+                    repeatV = 1.5f,
+                    glow = 0.35f,
+                    offsetU = 0.05f,
+                    offsetV = 0.1f,
+                    rotation = 1.5707964f,
+                    fullbright = false,
+                    materialId = FaceAppearance.NULL_ID,
+                    bumpiness = 3,
+                    shininess = 1,
+                    texGen = FaceAppearance.TEX_GEN_DEFAULT,
+                    hasMedia = false,
+                    mediaReservedFlags = 0,
+                ),
+            ),
+        )
+
+        val rootPrim = LocalScenePrim(
+            localId = 101L,
+            name = "Observatory Dome Root",
+            x = 128.5f,
+            y = 132.25f,
+            z = 31.75f,
+            sx = 6.5f,
+            sy = 6.5f,
+            sz = 4.25f,
+            fullId = rootFullId,
+            parentId = 0L,
+            linkOrder = 1,
+            rotation = Quat(0.1f, 0.2f, 0.3f, 0.92736185f).normalized(),
+            params = PrimParams(
+                pathCurve = 0x20,
+                profileCurve = 0x15,
+                pathBegin = 0.05f,
+                pathEnd = 0.92f,
+                pathScaleX = 0.85f,
+                pathScaleY = 0.65f,
+                shearX = 0.12f,
+                shearY = -0.08f,
+                twist = 0.45f,
+                twistBegin = -0.15f,
+                radiusOffset = 0.22f,
+                taperX = 0.3f,
+                taperY = -0.2f,
+                revolutions = 2.5f,
+                skew = 0.18f,
+                profileBegin = 0.1f,
+                profileEnd = 0.85f,
+                profileHollow = 0.42f,
+            ),
+            textures = rootTextures,
+            materialIds = listOf(pbrMatId, FaceAppearance.NULL_ID, pbrMatId),
+            light = LightParams(
+                colorR = 0.95f,
+                colorG = 0.8f,
+                colorB = 0.6f,
+                intensity = 0.9f,
+                radius = 12.5f,
+                falloff = 0.65f,
+                cutoff = 0.25f,
+            ),
+            lightImage = LightImageParams(
+                texture = lightProjTexId,
+                fov = 1.1f,
+                focus = 0.35f,
+                ambiance = 0.2f,
+            ),
+            flexible = FlexibleParams(
+                softness = 3,
+                gravity = 0.45f,
+                drag = 1.8f,
+                wind = 0.75f,
+                tension = 1.25f,
+                force = Vec3(0.1f, -0.2f, 0.3f),
+            ),
+            physicsData = ObjectPhysicsData(
+                physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL,
+                density = 1250f,
+                friction = 0.75f,
+                restitution = 0.35f,
+                gravityMultiplier = 0.8f,
+            ),
+            sculpt = SculptInfo(assetId = sculptAssetId, type = 5),
+            reflectionProbe = ReflectionProbeParams(
+                ambiance = 0.75f,
+                clipDistance = 0.5f,
+                isBox = true,
+                isDynamic = true,
+                isMirror = false,
+            ),
+            textureAnim = TextureAnimParams(
+                mode = TextureAnimParams.ANIM_ON or TextureAnimParams.LOOP or TextureAnimParams.SMOOTH,
+                face = 2,
+                sizeX = 4,
+                sizeY = 2,
+                start = 0.25f,
+                length = 6f,
+                rate = 1.5f,
+            ),
+            particles = ParticleParams(
+                partFlags = 0x05L,
+                pattern = 4,
+                maxAge = 12.5f,
+                startAge = 0.5f,
+                innerAngle = 0.2f,
+                outerAngle = 0.8f,
+                burstRate = 0.1f,
+                burstRadius = 0.5f,
+                burstSpeedMin = 0.4f,
+                burstSpeedMax = 1.6f,
+                burstPartCount = 8,
+                angularVelocity = Vec3(0.1f, 0.2f, 0.3f),
+                partAcceleration = Vec3(0f, 0f, 0.5f),
+                textureId = particleTexId,
+                targetId = particleTargetId,
+                dataFlags = 0x123L,
+                partMaxAge = 4.5f,
+                startColor = floatArrayOf(1f, 0.8f, 0.2f, 0.9f),
+                endColor = floatArrayOf(0.2f, 0.1f, 0.9f, 0f),
+                startScaleX = 0.2f,
+                startScaleY = 0.3f,
+                endScaleX = 0.8f,
+                endScaleY = 0.9f,
+                startGlow = 0.25f,
+                endGlow = 0.05f,
+            ),
+            isAnimesh = true,
+            pcode = PCode.PRIM,
+            clickAction = ClickAction.SIT,
+            updateFlags = 0x00000401L,
+            text = "Observatory",
+            textColor = 0xFF88CCFF.toInt(),
+        )
+
+        val childPrim = LocalScenePrim(
+            localId = 102L,
+            name = "Dome Lantern Child",
+            x = 0.5f,
+            y = -0.25f,
+            z = 2.0f,
+            sx = 0.75f,
+            sy = 0.75f,
+            sz = 1.25f,
+            fullId = childFullId,
+            parentId = rootPrim.localId,
+            linkOrder = 2,
+            rotation = Quat.aroundZ(0.75f),
+            textures = TextureEntry(
+                default = FaceAppearance(
+                    textureId = missingExternalTexId,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                faces = emptyMap(),
+            ),
+        )
+
+        val pbrMaterial = GltfMaterial(
+            baseColor = floatArrayOf(0.9f, 0.85f, 0.75f, 1f),
+            metallicFactor = 0.75f,
+            roughnessFactor = 0.3f,
+            emissive = floatArrayOf(0.1f, 0.05f, 0f),
+            alphaMode = AlphaMode.MASK,
+            alphaCutoff = 0.4f,
+            doubleSided = true,
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to bundledTexId,
+                TextureSlot.NORMAL to pbrNormalTexId,
+            ),
+            transforms = mapOf(
+                TextureSlot.BASE_COLOR to TextureTransform(0.1f, 0.2f, 2f, 2f, 0.5f),
+            ),
+            normalScale = 1.25f,
+            occlusionStrength = 0f,
+            emissiveStrength = 2.0f,
+        )
+
+        val texBytes = byteArrayOf(0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x11, 0x22)
+        val faceTexBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        val meshBytes = byteArrayOf(0x4C, 0x4C, 0x4D, 0x45, 0x53, 0x48, 0x01, 0x02)
+        val lightProjBytes = byteArrayOf(0x01, 0x02, 0x03, 0x04)
+        val particleBytes = byteArrayOf(0x0A, 0x0B, 0x0C, 0x0D)
+        val pbrNormalBytes = byteArrayOf(0x55, 0x66, 0x77, 0x88.toByte())
+        val legacyMatBytes = byteArrayOf(0x21, 0x22, 0x23)
+
+        val assets = mapOf(
+            bundledTexId to PfsBundledAsset(bundledTexId, "j2k", texBytes, PfsAssetKind.TEXTURE),
+            faceTexId to PfsBundledAsset(faceTexId, "png", faceTexBytes, PfsAssetKind.TEXTURE),
+            sculptAssetId to PfsBundledAsset(sculptAssetId, "llmesh", meshBytes, PfsAssetKind.MESH),
+            lightProjTexId to PfsBundledAsset(lightProjTexId, "j2k", lightProjBytes, PfsAssetKind.TEXTURE),
+            particleTexId to PfsBundledAsset(particleTexId, "j2k", particleBytes, PfsAssetKind.TEXTURE),
+            pbrNormalTexId to PfsBundledAsset(pbrNormalTexId, "j2k", pbrNormalBytes, PfsAssetKind.TEXTURE),
+            legacyMatId to PfsBundledAsset(legacyMatId, "bin", legacyMatBytes, PfsAssetKind.BINARY),
+        )
+
+        val manifest = PfsManifest(
+            schemaVersion = PrimforgeProjectCodec.CURRENT_SCHEMA_VERSION,
+            createdAtUtc = "2026-12-21T10:00:00Z",
+            updatedAtUtc = "2026-12-21T10:05:00Z",
+            generatorVersion = "Linkpoint-Android/test",
+            projectId = "99999999-0000-4000-8000-000000000001",
+            projectName = "Observatory Project",
+        )
+        val project = PrimforgeProject(
+            manifest = manifest,
+            regionName = "PrimForge Sandbox",
+            prims = listOf(rootPrim, childPrim),
+            pbrMaterials = mapOf(pbrMatId to pbrMaterial),
+            assets = assets,
+        )
+
+        val out = ByteArrayOutputStream()
+        val exportResult = PrimforgeProjectCodec.write(project, out)
+        assertEquals(2, exportResult.primCount)
+        assertEquals(assets.size + 1, exportResult.assetCount) // +1 for bundled glTF material
+        assertTrue(exportResult.bytesWritten > 0L)
+
+        val importResult = PrimforgeProjectCodec.read(ByteArrayInputStream(out.toByteArray()))
+        assertTrue(importResult.appliedMigrations.isEmpty())
+        assertEquals(setOf(missingExternalTexId), importResult.missingAssetIds)
+
+        val loaded = importResult.project
+        assertEquals("PrimForge Sandbox", loaded.regionName)
+        assertEquals(manifest.projectId, loaded.manifest.projectId)
+        assertEquals(manifest.projectName, loaded.manifest.projectName)
+        assertEquals(manifest.createdAtUtc, loaded.manifest.createdAtUtc)
+        assertEquals(manifest.updatedAtUtc, loaded.manifest.updatedAtUtc)
+        assertEquals(manifest.generatorVersion, loaded.manifest.generatorVersion)
+        assertEquals(2, loaded.prims.size)
+        assertEquals(rootPrim, loaded.prims[0])
+        assertEquals(childPrim, loaded.prims[1])
+
+        // Verify bundled asset byte arrays match exactly.
+        for ((id, expectedAsset) in assets) {
+            val actualAsset = loaded.assets[id]
+            assertEquals("Expected asset $id", expectedAsset, actualAsset)
+            assertArrayEquals(expectedAsset.bytes, actualAsset!!.bytes)
+        }
+
+        // Verify PBR glTF material round-tripped faithfully.
+        val loadedMat = loaded.pbrMaterials[pbrMatId]!!
+        assertTrue(
+            "Expected PBR material to round-trip faithfully",
+            PrimforgeProjectCodec.materialsEqual(
+                pbrMaterial.copy(
+                    transforms = TextureSlot.entries.associateWith { slot ->
+                        pbrMaterial.transforms[slot] ?: TextureTransform()
+                    },
+                ),
+                loadedMat,
+            ),
+        )
+    }
+
+    @Test
+    fun roundTripFiveHundredPrimsSucceedsWithZeroDataLoss() {
+        val prims = List(500) { idx ->
+            LocalScenePrim(
+                localId = (idx + 1).toLong(),
+                name = "Module_$idx",
+                x = 10f + (idx % 25) * 2f,
+                y = 10f + (idx / 25) * 2f,
+                z = 22f + (idx % 5) * 0.5f,
+                sx = 1.5f,
+                sy = 1.5f,
+                sz = 2.0f,
+                parentId = if (idx == 0) 0L else 1L,
+                linkOrder = idx + 1,
+                rotation = Quat.aroundZ(idx * 0.05f),
+                params = PrimParams(profileHollow = 0.25f, twist = 0.1f),
+            )
+        }
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectName = "500 Prim Stress"),
+            regionName = "Stress Sandbox",
+            prims = prims,
+        )
+        val out = ByteArrayOutputStream()
+        val exportResult = PrimforgeProjectCodec.write(project, out)
+        assertEquals(500, exportResult.primCount)
+
+        val imported = PrimforgeProjectCodec.read(ByteArrayInputStream(out.toByteArray()))
+        assertEquals(500, imported.project.prims.size)
+        assertEquals(prims, imported.project.prims)
+    }
+
+    @Test
+    fun schemaMigrationPipelineRunsForwardAndToleratesUnknownOptionalFields() {
+        val manifestJson = """
+            {
+              "schemaVersion": 1,
+              "createdAtUtc": "2026-01-01T00:00:00Z",
+              "updatedAtUtc": "2026-01-01T00:00:00Z",
+              "generatorVersion": "Linkpoint-Android/0.9",
+              "projectId": "aaaaaaaa-0000-4000-8000-000000000001",
+              "projectName": "Legacy Build",
+              "assetIndex": {},
+              "futureOptionalHeader": { "nested": true }
+            }
+        """.trimIndent()
+        val sceneJson = """
+            {
+              "regionName": "Legacy Region",
+              "futureSceneMetadata": "ignored-safely",
+              "prims": [
+                {
+                  "localId": 7,
+                  "name": "Legacy Pillar",
+                  "position": { "x": 128.0, "y": 128.0, "z": 25.0 },
+                  "scale": { "x": 2.0, "y": 2.0, "z": 4.0 },
+                  "unknownFuturePrimField": 42
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val zipBytes = buildZip(
+            PrimforgeProjectCodec.MANIFEST_ENTRY to manifestJson.toByteArray(Charsets.UTF_8),
+            PrimforgeProjectCodec.SCENE_ENTRY to sceneJson.toByteArray(Charsets.UTF_8),
+        )
+
+        // 1. Version 1 fixture loads cleanly with unknown optional fields ignored.
+        val v1Loaded = PrimforgeProjectCodec.read(ByteArrayInputStream(zipBytes))
+        assertEquals(1, v1Loaded.project.manifest.schemaVersion)
+        assertEquals("Legacy Build", v1Loaded.project.manifest.projectName)
+        assertEquals(1, v1Loaded.project.prims.size)
+        assertEquals("Legacy Pillar", v1Loaded.project.prims[0].name)
+
+        // 2. Registered forward migration v1 -> v2 runs in order.
+        val v1ToV2 = object : PfsSchemaMigration {
+            override val fromVersion: Int = 1
+            override val toVersion: Int = 2
+            override fun migrate(manifest: JsonObject, scene: JsonObject): Pair<JsonObject, JsonObject> {
+                val upgradedManifest = JsonObject(
+                    manifest.toMutableMap().apply {
+                        val oldName = manifest["projectName"]?.jsonPrimitive?.content.orEmpty()
+                        put("projectName", JsonPrimitive("$oldName (v2)"))
+                    },
+                )
+                return upgradedManifest to scene
+            }
+        }
+        val v2Loaded = PrimforgeProjectCodec.read(
+            input = ByteArrayInputStream(zipBytes),
+            migrations = listOf(v1ToV2),
+            targetSchemaVersion = 2,
+        )
+        assertEquals(listOf(2), v2Loaded.appliedMigrations)
+        assertEquals(2, v2Loaded.project.manifest.schemaVersion)
+        assertEquals("Legacy Build (v2)", v2Loaded.project.manifest.projectName)
+    }
+
+    @Test
+    fun securityDefensesRejectPathTraversalOversizedEntriesAndExcessiveCounts() {
+        val traversalPaths = listOf(
+            "../manifest.json",
+            "assets/../../evil.txt",
+            "/etc/passwd",
+            "C:/windows/system32/cmd.exe",
+            "assets\\escape.bin",
+        )
+        for (badPath in traversalPaths) {
+            val badZip = buildZip(badPath to "x".toByteArray(Charsets.UTF_8))
+            assertThrowsIllegalArgument("Expected path traversal rejection for '$badPath'") {
+                PrimforgeProjectCodec.read(ByteArrayInputStream(badZip))
+            }
+        }
+
+        // Excessive single-entry uncompressed size.
+        val largeEntryZip = buildZip(
+            PrimforgeProjectCodec.MANIFEST_ENTRY to ByteArray(2048) { ' '.code.toByte() },
+        )
+        assertThrowsIllegalArgument("Expected oversized single entry rejection") {
+            PrimforgeProjectCodec.read(
+                input = ByteArrayInputStream(largeEntryZip),
+                limits = PfsReadLimits(maxEntryBytes = 512L, maxTotalUncompressedBytes = 10_000L),
+            )
+        }
+
+        // Excessive total uncompressed size across entries.
+        val largeTotalZip = buildZip(
+            PrimforgeProjectCodec.MANIFEST_ENTRY to ByteArray(400) { 'a'.code.toByte() },
+            PrimforgeProjectCodec.SCENE_ENTRY to ByteArray(400) { 'b'.code.toByte() },
+        )
+        assertThrowsIllegalArgument("Expected oversized total archive rejection") {
+            PrimforgeProjectCodec.read(
+                input = ByteArrayInputStream(largeTotalZip),
+                limits = PfsReadLimits(maxEntryBytes = 1024L, maxTotalUncompressedBytes = 600L),
+            )
+        }
+
+        // Excessive entry count.
+        val manyEntriesZip = buildZip(
+            "a.txt" to byteArrayOf(1),
+            "b.txt" to byteArrayOf(2),
+            "c.txt" to byteArrayOf(3),
+            "d.txt" to byteArrayOf(4),
+        )
+        assertThrowsIllegalArgument("Expected excessive entry count rejection") {
+            PrimforgeProjectCodec.read(
+                input = ByteArrayInputStream(manyEntriesZip),
+                limits = PfsReadLimits(maxEntries = 3),
+            )
+        }
+    }
+
+    @Test
+    fun writeStreamsDirectlyWithoutClosingCallerStreamAndReportsExactByteCount() {
+        val assetId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
+        val assetPayload = ByteArray(16_384) { idx -> (idx * 31).toByte() }
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectName = "Streaming Parity"),
+            regionName = "Streaming Region",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 42L,
+                    name = "Streamed Box",
+                    x = 128f,
+                    y = 128f,
+                    z = 24f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                ),
+            ),
+            assets = mapOf(
+                assetId to PfsBundledAsset(
+                    id = assetId,
+                    extension = "j2k",
+                    bytes = assetPayload,
+                    kind = PfsAssetKind.TEXTURE,
+                ),
+            ),
+        )
+
+        var closed = false
+        var flushed = false
+        val sink = ByteArrayOutputStream()
+        val nonClosingProbe = object : java.io.OutputStream() {
+            override fun write(b: Int) = sink.write(b)
+            override fun write(b: ByteArray, off: Int, len: Int) = sink.write(b, off, len)
+            override fun flush() {
+                flushed = true
+                sink.flush()
+            }
+
+            override fun close() {
+                closed = true
+            }
+        }
+
+        val exportResult = PrimforgeProjectCodec.write(project, nonClosingProbe)
+        assertTrue("Expected write() to flush caller stream", flushed)
+        assertFalse("write() must not close caller OutputStream", closed)
+
+        val zipBytes = sink.toByteArray()
+        assertEquals(zipBytes.size.toLong(), exportResult.bytesWritten)
+        assertEquals(1, exportResult.primCount)
+        assertEquals(1, exportResult.assetCount)
+
+        val imported = PrimforgeProjectCodec.read(
+            input = ByteArrayInputStream(zipBytes),
+            limits = app.linkpoint.core.DeviceTierDefaults.CONSTRAINED.pfsReadLimits,
+        )
+        assertEquals("Streaming Parity", imported.project.manifest.projectName)
+        assertEquals(1, imported.project.prims.size)
+        assertTrue(assetPayload.contentEquals(imported.project.assets.getValue(assetId).bytes))
+    }
+
+    private fun buildZip(vararg entries: Pair<String, ByteArray>): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            for ((name, data) in entries) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(data)
+                zip.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
+    private fun assertThrowsIllegalArgument(message: String, block: () -> Unit) {
+        var threw = false
+        try {
+            block()
+        } catch (_: IllegalArgumentException) {
+            threw = true
+        }
+        assertTrue(message, threw)
+    }
+}

@@ -1,12 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -72,6 +71,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -163,7 +163,7 @@ internal object NotecardReaderLogic {
  * Themed bottom sheet for reading a notecard's UTF-8 body text, inspecting and copying its
  * embedded inventory attachments, and launching embedded SLURL teleports.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NotecardReaderBottomSheet(
     notecardKey: Any,
@@ -419,18 +419,14 @@ internal fun NotecardReaderBottomSheet(
 
                                             null -> null
                                         }
-                                        Surface(
-                                            shape = look.cardShape,
-                                            color = cs.surfaceContainerLow,
-                                            border = BorderStroke(1.dp, cs.outlineVariant),
+                                        ThemedCard(
+                                            contentPadding = PaddingValues(12.dp),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("notecard_attachment_row_$index"),
                                         ) {
                                             Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(12.dp),
+                                                modifier = Modifier.fillMaxWidth(),
                                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                                             ) {
                                                 Row(

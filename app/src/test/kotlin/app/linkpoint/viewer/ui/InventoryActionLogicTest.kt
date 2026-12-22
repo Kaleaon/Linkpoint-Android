@@ -655,6 +655,63 @@ class InventoryActionLogicTest {
                 ),
             ),
         )
+        assertEquals(
+            UiText.StringResource(
+                app.linkpoint.viewer.R.string.social_inventory_saved_outfit_with_note,
+                UiText.PluralResource(
+                    app.linkpoint.viewer.R.plurals.social_inventory_saved_outfit,
+                    2,
+                    "Starter Look",
+                    2,
+                ),
+                UiText.PluralResource(
+                    app.linkpoint.viewer.R.plurals.core_notice_library_outfit_items_skipped,
+                    3,
+                    3,
+                ),
+            ),
+            InventoryActionLogic.formatSaveOutfitResult(
+                SaveOutfitResult.Success(
+                    folderId = folderId,
+                    outfitName = "Starter Look",
+                    linkedItemCount = 2,
+                    skippedLibraryItemCount = 3,
+                ),
+            ),
+        )
+        assertEquals(
+            UiText.StringResource(
+                app.linkpoint.viewer.R.string.social_inventory_saved_outfit_with_note,
+                UiText.StringResource(
+                    app.linkpoint.viewer.R.string.social_inventory_saved_outfit_with_note,
+                    UiText.PluralResource(
+                        app.linkpoint.viewer.R.plurals.social_inventory_saved_outfit,
+                        1,
+                        "Mixed Look",
+                        1,
+                    ),
+                    UiText.PluralResource(
+                        app.linkpoint.viewer.R.plurals.core_notice_broken_outfit_links_skipped,
+                        1,
+                        1,
+                    ),
+                ),
+                UiText.PluralResource(
+                    app.linkpoint.viewer.R.plurals.core_notice_library_outfit_items_skipped,
+                    2,
+                    2,
+                ),
+            ),
+            InventoryActionLogic.formatSaveOutfitResult(
+                SaveOutfitResult.Success(
+                    folderId = folderId,
+                    outfitName = "Mixed Look",
+                    linkedItemCount = 1,
+                    skippedBrokenLinkCount = 1,
+                    skippedLibraryItemCount = 2,
+                ),
+            ),
+        )
         val partialMsg = InventoryActionLogic.formatSaveOutfitResult(
             SaveOutfitResult.PartialFailure(
                 folderId = folderId,
@@ -4766,5 +4823,121 @@ class InventoryActionLogicTest {
         )
         assertEquals(listOf("Detached Hat."), notices)
         assertEquals(listOf("Locked by RLVa"), errors)
+    }
+
+    @Test
+    fun projectItemsByAssetTypeInventoryStateExcludesTrashLibraryAndLinksTargetingThem() = runBlocking {
+        val gesturesId = UUID.fromString("00000000-0000-4000-8000-000000000021")
+        val libraryRootId = UUID.fromString("00000000-0000-4000-8000-000000000099")
+        val libraryGesturesId = UUID.fromString("00000000-0000-4000-8000-000000000098")
+        val folders = listOf(
+            InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            InventoryFolder(gesturesId, rootId, "Gestures", 21, 1),
+            InventoryFolder(trashId, rootId, "Trash", 14, 1),
+            InventoryFolder(trashedSubfolderId, trashId, "Old Gestures", -1, 1),
+            InventoryFolder(libraryRootId, null, "Library", 8, 1),
+            InventoryFolder(libraryGesturesId, libraryRootId, "Library Gestures", 21, 1),
+        ).associateBy { it.id }
+
+        val personalGesture = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000201"),
+            parentId = gesturesId,
+            name = "Personal Wave",
+            assetType = InventoryActionLogic.ASSET_GESTURE,
+            invType = 20,
+            description = "",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000201"),
+        )
+        val trashRootGesture = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000202"),
+            parentId = trashId,
+            name = "Trash Root Wave",
+            assetType = InventoryActionLogic.ASSET_GESTURE,
+            invType = 20,
+            description = "",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000202"),
+        )
+        val trashSubfolderGesture = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000203"),
+            parentId = trashedSubfolderId,
+            name = "Trash Subfolder Wave",
+            assetType = InventoryActionLogic.ASSET_GESTURE,
+            invType = 20,
+            description = "",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000203"),
+        )
+        val libraryGesture = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000204"),
+            parentId = libraryGesturesId,
+            name = "Library Wave",
+            assetType = InventoryActionLogic.ASSET_GESTURE,
+            invType = 20,
+            description = "",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000204"),
+        )
+        val personalLinkToPersonal = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000205"),
+            parentId = gesturesId,
+            name = "Link To Personal",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 20,
+            description = "",
+            assetId = personalGesture.id,
+        )
+        val personalLinkToTrash = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000206"),
+            parentId = gesturesId,
+            name = "Link To Trash",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 20,
+            description = "",
+            assetId = trashSubfolderGesture.id,
+        )
+        val personalLinkToLibrary = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000207"),
+            parentId = gesturesId,
+            name = "Link To Library",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 20,
+            description = "",
+            assetId = libraryGesture.id,
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(
+                gesturesId to listOf(personalGesture, personalLinkToPersonal, personalLinkToTrash, personalLinkToLibrary),
+                trashId to listOf(trashRootGesture),
+                trashedSubfolderId to listOf(trashSubfolderGesture),
+                libraryGesturesId to listOf(libraryGesture),
+            ),
+        )
+
+        val allGestures = InventoryActionLogic.projectItemsByAssetType(
+            state = state,
+            assetType = InventoryActionLogic.ASSET_GESTURE,
+        )
+        assertEquals(
+            listOf("Library Wave", "Personal Wave", "Trash Root Wave", "Trash Subfolder Wave"),
+            allGestures.map { it.name },
+        )
+
+        val personalOnlyGestures = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
+            state = state,
+            assetType = InventoryActionLogic.ASSET_GESTURE,
+            excludeTrash = true,
+            excludeLibrary = true,
+        )
+        assertEquals(listOf("Personal Wave"), personalOnlyGestures.map { it.name })
+
+        val personalOnlyLinks = InventoryActionLogic.projectItemsByAssetType(
+            state = state,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            excludeTrash = true,
+            excludeLibrary = true,
+        )
+        assertEquals(listOf("Link To Personal"), personalOnlyLinks.map { it.name })
     }
 }

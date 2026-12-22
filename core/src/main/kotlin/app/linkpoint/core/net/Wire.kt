@@ -192,6 +192,9 @@ object Msg {
     val ObjectDeGrab = low(119)
     val ModifyLand = low(124)
 
+    /** SimWideDeletes: Low 129, NotTrusted, Unencoded (message_template.msg). Sim-wide object return/deletion for a target resident. */
+    val SimWideDeletes = low(129)
+
     /** ScriptAnswerYes: Low 132, NotTrusted, Unencoded (message_template.msg). Replies to a ScriptQuestion permission prompt. */
     val ScriptAnswerYes = low(132)
 
@@ -428,6 +431,9 @@ object Msg {
     /** RezMultipleAttachmentsFromInv: Low 396, NotTrusted, Zerocoded (message_template.msg). Batch attach inventory items. */
     val RezMultipleAttachmentsFromInv = low(396)
     val DetachAttachmentIntoInv = low(397)
+
+    /** InitiateDownload: Low 403, NotTrusted, Unencoded (message_template.msg). Simulator initiates RAW terrain Xfer download. */
+    val InitiateDownload = low(403)
     val MapBlockRequest = low(407)
     val MapNameRequest = low(408)
     val MapBlockReply = low(409)

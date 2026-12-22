@@ -195,6 +195,9 @@ class UiSemanticTokenGuardrailTest {
                 "ThemedDockedSheetSurface",
                 "Surface",
                 "Box",
+                "Row",
+                "Column",
+                "Text",
             ).joinToString("|") +
             """)\s*\(""",
     )
@@ -209,6 +212,15 @@ class UiSemanticTokenGuardrailTest {
     private val rawSurfaceCallRegex = Regex("""(?<![A-Za-z0-9_.])Surface\s*\(""")
     private val rawBorderStrokeCallRegex = Regex("""(?<![A-Za-z0-9_.])BorderStroke\s*\(""")
     private val rawModifierBorderCallRegex = Regex("""\.border\s*\(""")
+    private val tokenizedLookBorderDirectArgRegex = Regex(
+        """^\s*(?:border\s*=\s*)?(?:LocalLinkpointLook\.current|look|resolved)\.[A-Za-z][A-Za-z0-9_]*Border\b\s*[,)]""",
+    )
+    private val modifierBorderFirstIdentifierArgRegex = Regex(
+        """^\s*(?:border\s*=\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*[,)]""",
+    )
+    private val tokenizedLookBorderLetPrefixRegex = Regex(
+        """\b(?:LocalLinkpointLook\.current|look|resolved)\.[A-Za-z][A-Za-z0-9_]*Border\??\.let\s*\{\s*(?:([A-Za-z_][A-Za-z0-9_]*)\s*->\s*)?([^{}]*)$""",
+    )
     private val shadowElevationLiteralRegex = Regex("""\bshadowElevation\s*=\s*([0-9]+(?:\.[0-9]+)?)\.dp\b""")
     private val tonalElevationLiteralRegex = Regex("""\btonalElevation\s*=\s*([0-9]+(?:\.[0-9]+)?)\.dp\b""")
     private val rawDividerCallRegex = Regex("""(?<![A-Za-z0-9_.])(?:HorizontalDivider|VerticalDivider)\s*\(""")
@@ -254,7 +266,6 @@ class UiSemanticTokenGuardrailTest {
         "ChatTranslationSettingsSection.kt",
         "CockpitDragAndDrop.kt",
         "ConnectedSessionActions.kt",
-        "ContactSetsUi.kt",
         "ContactsScreen.kt",
         "ControllerMappingDiagram.kt",
         "ControlsSettingsScreen.kt",
@@ -400,7 +411,6 @@ class UiSemanticTokenGuardrailTest {
         "AreaSearchPanel.kt" to 3,
         "AvatarComplexityComponents.kt" to 2,
         "AvatarHealthSheet.kt" to 3,
-        "BlockedListScreen.kt" to 2,
         "BodyShapeStudio.kt" to 4,
         "BomLayerCards.kt" to 6,
         "BomLayerManagerTab.kt" to 1,
@@ -441,7 +451,7 @@ class UiSemanticTokenGuardrailTest {
         "MeshUploadDialog.kt" to 3,
         "MoreScreens.kt" to 4,
         "MyEnvironmentsPickerSheet.kt" to 1,
-        "NotecardReaderSheet.kt" to 2,
+        "NotecardReaderSheet.kt" to 1,
         "NotificationsAndConnectionSettingsSection.kt" to 4,
         "ObjectBuySheet.kt" to 4,
         "OfflineCompanionHubScreen.kt" to 1,
@@ -471,13 +481,10 @@ class UiSemanticTokenGuardrailTest {
         "WorldActionSheet.kt" to 2,
         "WorldMapLandmarksPanel.kt" to 1,
         "WorldMapSimInfoCard.kt" to 2,
-        "WorldMinimapOverlay.kt" to 1,
-        "WorldTouchCockpit.kt" to 2,
         "components/AccessibleControls.kt" to 4,
         "components/KeywordAlertBadge.kt" to 1,
         "components/ParcelAudioBar.kt" to 2,
         "components/SafeListItem.kt" to 1,
-        "components/ThemedSegmentedSubViewBar.kt" to 1,
         "components/ThemedToolChrome.kt" to 2,
         "components/TranscriptSearch.kt" to 1,
         "crystal/TeleportModalSheet.kt" to 1,
@@ -499,7 +506,6 @@ class UiSemanticTokenGuardrailTest {
         "AutoReplaceSettingsScreen.kt" to 1,
         "AvatarComplexityComponents.kt" to 2,
         "AvatarHealthSheet.kt" to 3,
-        "BlockedListScreen.kt" to 2,
         "BodyShapeStudio.kt" to 4,
         "BomLayerCards.kt" to 4,
         "BomLayerManagerTab.kt" to 1,
@@ -542,14 +548,13 @@ class UiSemanticTokenGuardrailTest {
         "McpHudOverlays.kt" to 2,
         "MeshUploadDialog.kt" to 4,
         "MoreScreens.kt" to 3,
-        "NotecardReaderSheet.kt" to 1,
-        "NotificationCenterUi.kt" to 6,
+        "NotificationCenterUi.kt" to 5,
         "NotificationsAndConnectionSettingsSection.kt" to 2,
         "ObjectBuySheet.kt" to 5,
         "OutfitBomDialogs.kt" to 3,
         "OutfitLookbookSheet.kt" to 1,
         "PhototoolsDrawer.kt" to 6,
-        "PlacesDrawer.kt" to 11,
+        "PlacesDrawer.kt" to 10,
         "PlanetScreen.kt" to 1,
         "PostDisconnectChatSheet.kt" to 3,
         "PresenceAndLogsUi.kt" to 3,
@@ -557,7 +562,7 @@ class UiSemanticTokenGuardrailTest {
         "ProfileExtrasDialog.kt" to 4,
         "ProfileExtrasSupport.kt" to 1,
         "ProfileInventoryTexturePicker.kt" to 1,
-        "ProfileScreen.kt" to 4,
+        "ProfileScreen.kt" to 2,
         "ProfileSocialSheets.kt" to 1,
         "QuickRoutinesSection.kt" to 6,
         "RecentPeopleScreen.kt" to 2,
@@ -575,9 +580,9 @@ class UiSemanticTokenGuardrailTest {
         "WorldActionSheet.kt" to 2,
         "WorldMapLandmarksPanel.kt" to 1,
         "WorldMapSimInfoCard.kt" to 1,
-        "WorldMinimapOverlay.kt" to 2,
+        "WorldMinimapOverlay.kt" to 1,
         "WorldRadialPieMenu.kt" to 2,
-        "WorldTouchCockpit.kt" to 2,
+        "WorldTouchCockpit.kt" to 1,
         "WornHudPanel.kt" to 1,
         "components/AccessibleControls.kt" to 7,
         "components/KeywordAlertBadge.kt" to 1,
@@ -603,7 +608,7 @@ class UiSemanticTokenGuardrailTest {
         "AppearancePicker.kt" to 3,
         "AssetUploadPreviewCards.kt" to 2,
         "BuildStudioMediaSection.kt" to 1,
-        "BuildStudioSheet.kt" to 2,
+        "BuildStudioSheet.kt" to 1,
         "ClassicAppShells.kt" to 3,
         "CockpitDragAndDrop.kt" to 1,
         "ContactSetsUi.kt" to 2,
@@ -723,7 +728,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldScreen.kt" to 3,
         "components/LiquidGlassShaders.kt" to 1,
         "components/RegionHealthBadge.kt" to 1,
-        "components/SkinNativeControls.kt" to 21,
+        "components/SkinNativeControls.kt" to 19,
         "components/ThemedToolChrome.kt" to 4,
     )
 
@@ -1406,6 +1411,26 @@ class UiSemanticTokenGuardrailTest {
             "Expected exactly 2 Box CircleShape violations, got: $circleBoxViolations",
             circleBoxViolations.size == 2,
         )
+        val circleLayoutAndTextLines = listOf(
+            "Row(modifier = Modifier.background(cs.surface, CircleShape)) {}",
+            "Column(modifier = Modifier.clip(CircleShape)) {}",
+            "Text(text = \"Badge\", modifier = Modifier.background(cs.primary, CircleShape))",
+            "Row(modifier = Modifier.background(cs.surface, look.badgeShape)) {}",
+            "Column(modifier = Modifier.clip(look.cardShape)) {}",
+            "Text(text = \"Badge\", modifier = Modifier.background(cs.primary, look.badgeShape))",
+        )
+        val circleLayoutAndTextViolations = findAdHocCircleShapeViolations("SampleScreen.kt", circleLayoutAndTextLines)
+        assertEquals(
+            "Expected exactly 3 Row/Column/Text CircleShape violations, got: $circleLayoutAndTextViolations",
+            3,
+            circleLayoutAndTextViolations.size,
+        )
+        assertTrue(
+            "Expected Row, Column, and Text CircleShape violations, got: $circleLayoutAndTextViolations",
+            circleLayoutAndTextViolations.any { it.contains("(Row CircleShape)") } &&
+                circleLayoutAndTextViolations.any { it.contains("(Column CircleShape)") } &&
+                circleLayoutAndTextViolations.any { it.contains("(Text CircleShape)") },
+        )
         val unallowlistedRadarSurfaceViolations = findAdHocCircleShapeViolations(
             relPath = "PeopleScreens.kt",
             lines = listOf("Surface(shape = CircleShape) {}"),
@@ -1798,7 +1823,7 @@ class UiSemanticTokenGuardrailTest {
 
         generateSequence(semanticContainerCopyAlphaRegex.find(code)) { it.next() }.forEach { match ->
             val alpha = match.groupValues[1].toFloatOrNull() ?: return@forEach
-            if (alpha <= 0.22f || alpha >= 1.0f) return@forEach
+            if (alpha <= 0.0f || alpha >= 1.0f) return@forEach
             if (borderRanges.any { match.range.first in it }) return@forEach
 
             val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
@@ -1828,7 +1853,7 @@ class UiSemanticTokenGuardrailTest {
         }
 
         assertTrue(
-            "Found forbidden mid-alpha (> 0.22f and < 1.0f) *Container.copy(alpha = ...) fills under viewer/ui/ " +
+            "Found forbidden translucent (> 0.0f and < 1.0f) *Container.copy(alpha = ...) fills under viewer/ui/ " +
                 "(use cs.opaqueContainerColors(...) for high-emphasis surfaces, cs.subtleContainerTint(...) for subtle " +
                 "selection tints, or add a documented '// guardrail-allow-container-alpha: <reason>' exemption):\n" +
                 violations.joinToString("\n"),
@@ -1886,13 +1911,15 @@ class UiSemanticTokenGuardrailTest {
         )
         val violations = findMidAlphaContainerFillViolations("SampleScreen.kt", sampleLines)
         assertEquals(
-            "Expected exactly 7 unexempted mid-alpha violations with accurate starting lines, got: $violations",
+            "Expected exactly 9 unexempted translucent container fill violations with accurate starting lines, got: $violations",
             listOf(
                 "SampleScreen.kt:1: val a = cs.primaryContainer.copy(alpha = 0.35f)",
                 "SampleScreen.kt:2: val b = cs.secondaryContainer.copy(alpha = 0.6f)",
                 "SampleScreen.kt:3: val c = cs.tertiaryContainer.copy(alpha = 0.45f)",
                 "SampleScreen.kt:4: val d = cs.errorContainer.copy(alpha = 0.70f)",
                 "SampleScreen.kt:5: val e = cs.primaryContainer.copy(alpha = 0.50f) // guardrail-allow-container-alpha:",
+                "SampleScreen.kt:6: val f = cs.primaryContainer.copy(alpha = 0.22f)",
+                "SampleScreen.kt:7: val g = cs.primaryContainer.copy(alpha = 0.16f)",
                 "SampleScreen.kt:12: val k = cs.primaryContainer.copy(",
                 "SampleScreen.kt:15: val l = cs.tertiaryContainer.copy(",
             ),
@@ -2102,6 +2129,29 @@ class UiSemanticTokenGuardrailTest {
         return hits
     }
 
+    private fun isTokenizedLookBorderCall(
+        lines: List<String>,
+        lineIdx: Int,
+        match: MatchResult,
+    ): Boolean {
+        val line = lines[lineIdx]
+        val afterOpenParen = line.substring(match.range.last + 1)
+        if (tokenizedLookBorderDirectArgRegex.containsMatchIn(afterOpenParen)) {
+            return true
+        }
+        val firstIdentArg = modifierBorderFirstIdentifierArgRegex.find(afterOpenParen)?.groupValues?.get(1)
+            ?: return false
+        val startLine = maxOf(0, lineIdx - 2)
+        val prefixBuilder = StringBuilder()
+        for (i in startLine until lineIdx) {
+            prefixBuilder.append(lines[i]).append('\n')
+        }
+        prefixBuilder.append(line.substring(0, match.range.first))
+        val letMatch = tokenizedLookBorderLetPrefixRegex.find(prefixBuilder.toString()) ?: return false
+        val lambdaParam = letMatch.groupValues[1].ifEmpty { "it" }
+        return firstIdentArg == lambdaParam
+    }
+
     private fun countModifierBorderCalls(lines: List<String>): List<Pair<Int, String>> {
         val hits = mutableListOf<Pair<Int, String>>()
         lines.forEachIndexed { idx, line ->
@@ -2110,8 +2160,10 @@ class UiSemanticTokenGuardrailTest {
                 return@forEachIndexed
             }
             if (declarationLineRegex.find(trimmed) != null) return@forEachIndexed
-            generateSequence(rawModifierBorderCallRegex.find(line)) { it.next() }.forEach {
-                hits += (idx + 1) to trimmed
+            generateSequence(rawModifierBorderCallRegex.find(line)) { it.next() }.forEach { match ->
+                if (!isTokenizedLookBorderCall(lines, idx, match)) {
+                    hits += (idx + 1) to trimmed
+                }
             }
         }
         return hits
@@ -2460,6 +2512,26 @@ class UiSemanticTokenGuardrailTest {
                 modifierBorderViolations.any { it.startsWith("GrewScreen.kt: raw Modifier.border( call count grew from ceiling 1 to 2") } &&
                 modifierBorderViolations.any { it.startsWith("OverSizedScreen.kt: over-sized legacyModifierBorderAllowlist cap") } &&
                 modifierBorderViolations.any { it.startsWith("MigratedScreen.kt: stale legacyModifierBorderAllowlist entry") },
+        )
+    }
+
+    @Test
+    fun modifierBorderGuardrailExemptsTokenizedLookBordersAndRejectsLiteralOrArbitraryBorders() {
+        val sampleLines = listOf(
+            "Modifier.then(look.viewportOverlayBorder?.let { Modifier.border(it) } ?: Modifier)",
+            "Modifier.then(look.cardBorder?.let { stroke -> Modifier.border(stroke, look.cardShape) } ?: Modifier)",
+            "Modifier.border(look.viewportOverlayBorder)",
+            "Modifier.border(border = LocalLinkpointLook.current.panelBorder, shape = look.panelShape)",
+            "Modifier.border(1.dp, cs.outlineVariant, MaterialTheme.shapes.small)",
+            "Modifier.border(customBorder)",
+            "Modifier.then(customBorder?.let { Modifier.border(it) } ?: Modifier)",
+            "Modifier.then(look.viewportOverlayBorder?.let { Modifier.border(otherBorder) } ?: Modifier)",
+        )
+        val hits = countModifierBorderCalls(sampleLines)
+        assertEquals(
+            "Expected only the 4 non-tokenized Modifier.border calls to be flagged, got: $hits",
+            listOf(5, 6, 7, 8),
+            hits.map { it.first },
         )
     }
 
@@ -3109,6 +3181,245 @@ class UiSemanticTokenGuardrailTest {
             "Expected exactly 4 non-zero literal elevation violations, got: $violations",
             4,
             violations.size,
+        )
+    }
+
+    private val rawColorBlackRegex = Regex("""\bColor\.Black\b""")
+    private val lcarsContextHeaderRegex = Regex(
+        """\b(?:LcarsSplitFrameShell|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|CardStyle\.CAP)\b""",
+    )
+    private val literalPill999Regex = Regex("""\bRoundedCornerShape\s*\(\s*999(?:\.0)?\.dp\s*\)""")
+    private val inlineLcarsElbowCanvasRegex = Regex("""\b(?:elbowPath|Path\s*\(\s*\))\b|\barcTo\s*\(""")
+
+    private fun findLcarsBranchViolations(
+        relPath: String,
+        lines: List<String>,
+        forbiddenRegex: Regex,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        var inLcarsBranch = false
+        var branchBraceDepth = 0
+        var branchSawBrace = false
+        var nonBracedLinesRemaining = 0
+
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
+                return@forEachIndexed
+            }
+            val code = inlineCommentStripRegex.replace(line, "")
+
+            if (!inLcarsBranch && lcarsContextHeaderRegex.find(code) != null) {
+                inLcarsBranch = true
+                branchBraceDepth = 0
+                branchSawBrace = false
+                nonBracedLinesRemaining = 12
+            }
+
+            if (inLcarsBranch) {
+                if (forbiddenRegex.find(code) != null) {
+                    violations += "$relPath:${idx + 1}: $trimmed"
+                }
+                for (ch in code) {
+                    if (ch == '{') {
+                        branchBraceDepth++
+                        branchSawBrace = true
+                    } else if (ch == '}') {
+                        branchBraceDepth--
+                    }
+                }
+                if (branchSawBrace && branchBraceDepth <= 0) {
+                    inLcarsBranch = false
+                } else if (!branchSawBrace) {
+                    nonBracedLinesRemaining--
+                    if (nonBracedLinesRemaining <= 0) {
+                        inLcarsBranch = false
+                    }
+                }
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noRawColorBlackInLookResolver() {
+        val lookResolverFile = File(resolveUiDir().parentFile, "theme/LookResolver.kt")
+        assertTrue("Expected LookResolver.kt at ${lookResolverFile.path}", lookResolverFile.isFile)
+        val violations = mutableListOf<String>()
+        readSourceLines(lookResolverFile).forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
+                return@forEachIndexed
+            }
+            val code = inlineCommentStripRegex.replace(line, "")
+            if (rawColorBlackRegex.find(code) != null) {
+                violations += "theme/LookResolver.kt:${idx + 1}: $trimmed"
+            }
+        }
+        assertTrue(
+            "Found raw Color.Black literal in LookResolver.kt " +
+                "(derive LCARS and panel surfaces from colorScheme tokens instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noLiteralPill999RoundedCornerShapeInLcarsBranchesOutsidePrimitives() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath == "components/LcarsPrimitives.kt") continue
+            violations += findLcarsBranchViolations(relPath, readSourceLines(file), literalPill999Regex)
+        }
+
+        assertTrue(
+            "Found literal RoundedCornerShape(999.dp) in LCARS branch(es) outside components/LcarsPrimitives.kt " +
+                "(use LcarsPrimitives / LcarsChromeTokens / resolved.controlTrackShape / resolved.controlThumbShape):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noInlineLcarsCanvasElbowPathsOutsidePrimitives() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath == "components/LcarsPrimitives.kt") continue
+            violations += findLcarsBranchViolations(relPath, readSourceLines(file), inlineLcarsElbowCanvasRegex)
+        }
+
+        assertTrue(
+            "Found inline LCARS Canvas elbow path(s) outside components/LcarsPrimitives.kt " +
+                "(use LcarsElbowHeader, LcarsPanelSpine, or buildLcarsElbowPath from LcarsPrimitives.kt):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lcarsGuardrailHelpersRejectHardcodedElbowsAndPillsAndAllowPrimitives() {
+        val sampleLines = listOf(
+            "NavChrome.LCARS_SPLIT_FRAME -> {",
+            "    Box(Modifier.clip(RoundedCornerShape(999.dp)))",
+            "    val elbowPath = Path().apply { arcTo(rect, 180f, 90f, false) }",
+            "}",
+            "SwitchControlStyle.LCARS_PILL -> {",
+            "    val shape = resolved.controlTrackShape",
+            "    LcarsPillCap(color = cs.primary, width = lcars.sectionCapWidth, height = lcars.sectionCapHeight)",
+            "}",
+        )
+        val pillViolations = findLcarsBranchViolations("SampleLcars.kt", sampleLines, literalPill999Regex)
+        val elbowViolations = findLcarsBranchViolations("SampleLcars.kt", sampleLines, inlineLcarsElbowCanvasRegex)
+        assertEquals(1, pillViolations.size)
+        assertEquals(1, elbowViolations.size)
+    }
+
+    private val namedExcessiveFontWeightRegex = Regex("""\bFontWeight\.(?:Black|ExtraBold|W800|W900)\b""")
+    private val numericFontWeightRegex = Regex("""\bFontWeight\s*\(\s*(?:weight\s*=\s*)?(\d+)\s*,?\s*\)""")
+
+    private fun findExcessiveFontWeightViolations(
+        relPath: String,
+        numberedLines: List<Pair<Int, String>>,
+        maxWeight: Int = 700,
+    ): List<String> {
+        if (numberedLines.isEmpty()) return emptyList()
+        val rawLines = numberedLines.map { it.second }
+        val joined = rawLines.joinToString("\n")
+        val code = stripCommentsPreservingOffsets(joined)
+        val lineStartOffsets = IntArray(rawLines.size)
+        var offset = 0
+        for (i in rawLines.indices) {
+            lineStartOffsets[i] = offset
+            offset += rawLines[i].length + 1
+        }
+        val violations = mutableListOf<Pair<Int, String>>()
+        val reportedLines = mutableSetOf<Int>()
+
+        fun recordViolation(matchStart: Int) {
+            val idx = lineIndexForOffset(lineStartOffsets, matchStart)
+            val (lineNo, rawLine) = numberedLines[idx]
+            val trimmed = rawLine.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return
+            if (reportedLines.add(lineNo)) {
+                violations += lineNo to "$relPath:$lineNo: $trimmed"
+            }
+        }
+
+        generateSequence(namedExcessiveFontWeightRegex.find(code)) { it.next() }.forEach { match ->
+            recordViolation(match.range.first)
+        }
+        generateSequence(numericFontWeightRegex.find(code)) { it.next() }.forEach { match ->
+            val numericWeight = match.groupValues[1].toIntOrNull() ?: return@forEach
+            if (numericWeight > maxWeight) {
+                recordViolation(match.range.first)
+            }
+        }
+        return violations.sortedBy { it.first }.map { it.second }
+    }
+
+    @Test
+    fun lcarsSplitFrameShellAvoidsFontWeightsAbove700() {
+        val uiDir = resolveUiDir()
+        val rootFile = File(uiDir, "Root.kt")
+        val lines = readSourceLines(rootFile)
+        val fnLines = extractFunctionLines(lines, "private fun LcarsSplitFrameShell(")
+        assertTrue("Expected to locate private fun LcarsSplitFrameShell( in Root.kt", fnLines.isNotEmpty())
+
+        val primitivesFile = File(uiDir, "components/LcarsPrimitives.kt")
+        assertTrue("Expected LcarsPrimitives.kt at ${primitivesFile.path}", primitivesFile.isFile)
+        val primitiveLines = readSourceLines(primitivesFile).mapIndexed { idx, line -> (idx + 1) to line }
+
+        val violations =
+            findExcessiveFontWeightViolations("Root.kt", fnLines) +
+                findExcessiveFontWeightViolations("components/LcarsPrimitives.kt", primitiveLines)
+        assertTrue(
+            "Found fontWeight above 700 in LCARS shell chrome " +
+                "(bundled antonio.ttf and nunito_sans.ttf cap their wght axis at 700; use FontWeight.Bold or FontWeight.SemiBold):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun excessiveFontWeightGuardrailRejectsWeightsAbove700AllowsBoldSemiBoldAndIgnoresComments() {
+        val sampleLines = listOf(
+            "Text(\"Header\", fontWeight = FontWeight.Black)",
+            "ShellHeaderRow(titleFontWeight = FontWeight.ExtraBold)",
+            "Text(\"W800\", fontWeight = FontWeight.W800)",
+            "Text(\"W900\", fontWeight = FontWeight.W900)",
+            "Text(\"Numeric 701\", fontWeight = FontWeight(701))",
+            "Text(\"Numeric named\", fontWeight = FontWeight(weight = 900))",
+            "Text(\"Bold\", fontWeight = FontWeight.Bold)",
+            "Text(\"SemiBold\", fontWeight = FontWeight.SemiBold)",
+            "Text(\"Medium\", fontWeight = FontWeight.Medium)",
+            "Text(\"Normal\", fontWeight = FontWeight.Normal)",
+            "Text(\"Numeric 700\", fontWeight = FontWeight(700))",
+            "Text(\"Numeric 600\", fontWeight = FontWeight(weight = 600))",
+            "// Text(\"Line comment\", fontWeight = FontWeight.Black)",
+            "* KDoc comment: fontWeight = FontWeight.ExtraBold",
+            "/* Block comment: FontWeight(900) */",
+            "/*",
+            "Text(\"Multiline block\", fontWeight = FontWeight.Black)",
+            "*/",
+            "Text(\"Trailing comment\", fontWeight = FontWeight.Bold) // previously FontWeight.Black",
+        ).mapIndexed { idx, line -> (idx + 1) to line }
+
+        val violations = findExcessiveFontWeightViolations("SampleLcars.kt", sampleLines)
+        assertEquals(
+            "Expected exactly 6 font-weight violations above 700, got: $violations",
+            listOf(
+                "SampleLcars.kt:1: Text(\"Header\", fontWeight = FontWeight.Black)",
+                "SampleLcars.kt:2: ShellHeaderRow(titleFontWeight = FontWeight.ExtraBold)",
+                "SampleLcars.kt:3: Text(\"W800\", fontWeight = FontWeight.W800)",
+                "SampleLcars.kt:4: Text(\"W900\", fontWeight = FontWeight.W900)",
+                "SampleLcars.kt:5: Text(\"Numeric 701\", fontWeight = FontWeight(701))",
+                "SampleLcars.kt:6: Text(\"Numeric named\", fontWeight = FontWeight(weight = 900))",
+            ),
+            violations,
         )
     }
 }

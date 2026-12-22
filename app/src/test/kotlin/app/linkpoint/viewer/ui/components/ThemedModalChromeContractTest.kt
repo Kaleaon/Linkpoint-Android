@@ -12,12 +12,15 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -144,6 +147,19 @@ class ThemedModalChromeContractTest {
                         tokens.opaqueSurfaceRef,
                         tokens.surfaceColor,
                     )
+                    if (treatment == SurfaceTreatment.AQUA_PORCELAIN) {
+                        val modalElevation = chromeElevationFor(
+                            shadowPolicy = tokens.panelStyle.shadowPolicy,
+                            elevatedShadow = 12.dp,
+                            bevelShadow = 3.dp,
+                            isTransparentSurface = tokens.surfaceColor == Color.Transparent,
+                        )
+                        assertEquals(
+                            "$tag AQUA_PORCELAIN modal must preserve elevated shadow",
+                            12.dp,
+                            modalElevation.shadow,
+                        )
+                    }
                 }
                 assertEquals(
                     "$tag opaqueSurfaceRef must remain fully opaque for contrast math",
@@ -183,6 +199,16 @@ class ThemedModalChromeContractTest {
                     tokens.opaqueSurfaceRef,
                     ColorContrast.WCAG_AA_TEXT,
                 )
+
+                val isBeveled = pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
+                if (isBeveled || treatment == SurfaceTreatment.FROSTED) {
+                    assertNull(
+                        "$tag ($treatment) modal must suppress outer Surface border so frosted rim or 3D bevel owns border",
+                        tokens.border,
+                    )
+                } else {
+                    assertNotNull("$tag ($treatment) modal must retain outer Surface border", tokens.border)
+                }
 
                 // WCAG 2.2 AA non-text UI component contrast >= 3.0:1
                 assertMinContrast(
@@ -246,7 +272,11 @@ class ThemedModalChromeContractTest {
                 }
 
                 CardStyle.RULE, CardStyle.QUIET -> {
-                    assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
+                    if (pack.isSharpCorners) {
+                        assertEquals("${pack.key} (sharp RULE/QUIET) must use RectangleShape", RectangleShape, shape)
+                    } else {
+                        assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
+                    }
                     val expectedHandle = if (pack.isSharpCorners) {
                         SheetDragHandleStyle.SHARP_BAR
                     } else {
@@ -642,7 +672,6 @@ class ThemedModalChromeContractTest {
         "AreaSearchPanel.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 2),
         "AvatarComplexityComponents.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
         "AvatarHealthSheet.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 3),
-        "BlockedListScreen.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
         "BodyShapeStudio.kt" to RawChromeBudget(rawSurface = 4, hardcodedBorderStroke = 4),
         "BomLayerCards.kt" to RawChromeBudget(rawSurface = 6, hardcodedBorderStroke = 4),
         "BomLayerManagerTab.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
@@ -718,16 +747,14 @@ class ThemedModalChromeContractTest {
         "WorldActionSheet.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
         "WorldMapLandmarksPanel.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "WorldMapSimInfoCard.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 1),
-        "WorldMinimapOverlay.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 2),
+        "WorldMinimapOverlay.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
         "WorldRadialPieMenu.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 2),
-        "WorldTouchCockpit.kt" to RawChromeBudget(rawSurface = 4, hardcodedBorderStroke = 0),
         "WornHudPanel.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
         "components/AccessibleControls.kt" to RawChromeBudget(rawSurface = 8, hardcodedBorderStroke = 9),
         "components/KeywordAlertBadge.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "components/ParcelAudioBar.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
         "components/SafeListItem.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
         "components/TeleportHistoryDropdown.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 2),
-        "components/ThemedSegmentedSubViewBar.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
         "components/TranscriptSearch.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
         "crystal/TeleportModalSheet.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
         "lens/VisualLensCropOverlay.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
@@ -933,5 +960,102 @@ class ThemedModalChromeContractTest {
         )
         assertEquals(1, legacyIncreaseViolations.size)
         assertTrue(legacyIncreaseViolations.first().startsWith("LegacyScreen.kt raw Surface("))
+    }
+
+    @Test
+    fun m3ExpressiveTonalOverlayChromePreservesBorderlessCardsAndTonalSurfaces() {
+        val pack = LayoutPacks.M3_EXPRESSIVE
+        assertEquals(CardStyle.TONAL, pack.look.card)
+        assertEquals(SegStyle.FILL, pack.look.seg)
+        assertEquals(ShadowPolicy.ELEVATED, pack.shadowPolicy)
+        assertTrue(sheetTopShapeFor(pack) is RoundedCornerShape)
+        assertEquals(SheetDragHandleStyle.ROUNDED_PILL, sheetDragHandleStyleFor(pack))
+
+        val typography = Typography()
+        for (palette in Palettes.ALL) {
+            val tag = "${palette.key} × ${pack.key}"
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+
+            // Borderless tonal cards with tonal container hierarchy and elevated depth
+            assertNull("$tag CardStyle.TONAL cards must be borderless", resolved.cardBorder)
+            assertEquals("$tag cardSurface must use surfaceContainerHigh", scheme.surfaceContainerHigh, resolved.cardSurface)
+            assertEquals("$tag tileSurface must use surfaceContainer", scheme.surfaceContainer, resolved.tileSurface)
+            assertEquals("$tag cardElevation must remain 4.dp", 4.dp, resolved.cardElevation)
+            assertTrue("$tag cardShape must be RoundedCornerShape", resolved.cardShape is RoundedCornerShape)
+            assertTrue("$tag panelShape must be RoundedCornerShape", resolved.panelShape is RoundedCornerShape)
+
+            // Subtle translucent tonal panel border (not an opaque boxed 1dp outline)
+            val panelBorder = resolved.panelBorder
+            assertNotNull("$tag tonal panelBorder should provide subtle separation", panelBorder)
+            assertEquals("$tag panelBorder width should be 1.dp", 1.dp, panelBorder!!.width)
+            assertEquals(
+                "$tag panelSurface must use tonal surfaceContainerHigh at 0.96 alpha",
+                scheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                resolved.panelSurface,
+            )
+
+            // ThemedToolChrome / ThemedToolPanel
+            val panelStyle = panelChromeStyle(pack, scheme.primary, scheme, typography, extra, resolved)
+            assertTrue("$tag panelStyle shape must be RoundedCornerShape", panelStyle.shape is RoundedCornerShape)
+            assertEquals("$tag panelStyle must preserve resolved tonal panelBorder", resolved.panelBorder, panelStyle.border)
+            assertEquals("$tag panelStyle containerColor must use tonal panelSurface", resolved.panelSurface, panelStyle.containerColor)
+            assertEquals("$tag panelStyle must use M3_PILL leading badge", PanelLeadingBadge.M3_PILL, panelStyle.leadingBadge)
+            assertTrue("$tag panelStyle must keep elevatedChrome enabled", panelStyle.elevatedChrome)
+
+            // ThemedDialog / ThemedBottomSheet modal chrome tokens
+            val modalTokens = modalChromeTokens(pack, scheme.primary, scheme, typography, extra, resolved)
+            assertTrue("$tag dialogShape must be RoundedCornerShape", modalTokens.dialogShape is RoundedCornerShape)
+            assertEquals("$tag modal opaqueSurfaceRef must match tonal surfaceContainerHigh", scheme.surfaceContainerHigh, modalTokens.opaqueSurfaceRef)
+            assertEquals("$tag modal surfaceColor must match opaqueSurfaceRef", modalTokens.opaqueSurfaceRef, modalTokens.surfaceColor)
+            assertNotNull("$tag modal border must be resolved for WCAG AA chrome contrast", modalTokens.border)
+            assertMinContrast("$tag modal borderColor vs surface", modalTokens.borderColor, modalTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
+            assertMinContrast("$tag modal dragHandleColor vs surface", modalTokens.dragHandleColor, modalTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
+
+            // ThemedSegmentedSubViewBar & WorldChatBar tonal tokens
+            assertTrue("$tag segShape must be RoundedCornerShape", resolved.segShape is RoundedCornerShape)
+            assertTrue("$tag WorldChatBar inputShape must be RoundedCornerShape", resolved.inputShape is RoundedCornerShape)
+            assertTrue("$tag WorldChatBar feedShape must be RoundedCornerShape", resolved.feedShape is RoundedCornerShape)
+        }
+    }
+
+    @Test
+    fun m3ExpressiveShellNavigationLabelsMeetWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val pack = LayoutPacks.M3_EXPRESSIVE
+
+        for (palette in Palettes.ALL) {
+            val tag = "${palette.key} × ${pack.key}"
+            val scheme = buildLinkpointColorScheme(palette, pack)
+
+            // Compact NavigationBar & scrollable dock container: surfaceContainerHigh
+            assertMinContrast(
+                "$tag selectedTextColor (primary) vs surfaceContainerHigh",
+                scheme.primary,
+                scheme.surfaceContainerHigh,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            assertMinContrast(
+                "$tag unselectedTextColor (onSurfaceVariant) vs surfaceContainerHigh",
+                scheme.onSurfaceVariant,
+                scheme.surfaceContainerHigh,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+
+            // Wide NavigationRail container: surfaceContainer
+            assertMinContrast(
+                "$tag selectedTextColor (primary) vs surfaceContainer",
+                scheme.primary,
+                scheme.surfaceContainer,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            assertMinContrast(
+                "$tag unselectedTextColor (onSurfaceVariant) vs surfaceContainer",
+                scheme.onSurfaceVariant,
+                scheme.surfaceContainer,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
     }
 }

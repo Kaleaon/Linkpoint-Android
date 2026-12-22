@@ -171,6 +171,9 @@ PRECOMMIT_GRADLE_TASKS=(
     :app:lintDebug
     :app:lintRelease
 )
+if [ -z "$ALL_STAGED" ] || printf '%s\n' "$ALL_STAGED" | grep -Eq '^(app/src/main/kotlin/app/linkpoint/viewer/(ui|theme|layout)/|app/src/main/res/|app/src/test/|app/build\.gradle\.kts$|gradle/libs\.versions\.toml$)'; then
+    PRECOMMIT_GRADLE_TASKS+=(:app:verifyRoborazziDebug)
+fi
 if [ -f "wear/build.gradle.kts" ]; then
     PRECOMMIT_GRADLE_TASKS+=(
         :wear:testDebugUnitTest
@@ -178,6 +181,12 @@ if [ -f "wear/build.gradle.kts" ]; then
         :wear:checkReleaseAarMetadata
         :wear:lintDebug
         :wear:lintRelease
+    )
+fi
+if [ -f "macrobenchmark/build.gradle.kts" ]; then
+    PRECOMMIT_GRADLE_TASKS+=(
+        :macrobenchmark:checkBenchmarkAarMetadata
+        :macrobenchmark:assembleBenchmark
     )
 fi
 PRECOMMIT_GRADLE_ARGS=(
@@ -190,7 +199,7 @@ if [ -n "$ALL_STAGED" ] && printf '%s\n' "$ALL_STAGED" | grep -Eq '^(\.editorcon
     PRECOMMIT_GRADLE_ARGS+=(-PspotlessRatchetFrom=none)
 fi
 if ! ./gradlew "${PRECOMMIT_GRADLE_ARGS[@]}"; then
-    echo "[pre-commit] Checks failed. If Spotless reported formatting violations, run './gradlew spotlessApply' and re-stage your changes." >&2
+    echo "[pre-commit] Checks failed. If Spotless reported formatting violations, run './gradlew spotlessApply' and re-stage your changes. If Roborazzi reported intentional visual snapshot diffs, run './gradlew :app:recordRoborazziDebug' and re-stage updated baselines under app/src/test/snapshots." >&2
     exit 1
 fi
 

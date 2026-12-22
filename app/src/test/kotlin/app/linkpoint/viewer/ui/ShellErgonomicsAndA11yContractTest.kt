@@ -1,10 +1,19 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -115,6 +124,62 @@ class ShellErgonomicsAndA11yContractTest {
     }
 
     @Test
+    fun resolveTextOnlyPackRailBaseWidth_resolvesMetroAndScalesWithinTextRailCaps() {
+        val metroGeometry = LpLayoutModel.geometryFor("metro")
+        val metroBaseWidth = resolveTextOnlyPackRailBaseWidth(metroGeometry)
+        assertEquals(160.dp, metroBaseWidth)
+
+        // Smaller contracts clamp to SHELL_TEXT_RAIL_MIN_WIDTH; oversized desktop docks clamp to SHELL_TEXT_RAIL_MAX_BASE_WIDTH.
+        assertEquals(
+            SHELL_TEXT_RAIL_MIN_WIDTH,
+            resolveTextOnlyPackRailBaseWidth(metroGeometry.copy(dockRailWidthDp = 120)),
+        )
+        assertEquals(
+            SHELL_TEXT_RAIL_MIN_WIDTH,
+            resolveTextOnlyPackRailBaseWidth(metroGeometry.copy(dockRailWidthDp = 280)),
+        )
+        assertEquals(
+            SHELL_TEXT_RAIL_MAX_BASE_WIDTH,
+            resolveTextOnlyPackRailBaseWidth(metroGeometry.copy(dockRailWidthDp = 400)),
+        )
+
+        for (fontScale in listOf(1.0f, 1.3f, 1.5f, 2.0f)) {
+            for (viewportWidth in listOf(680.dp, 840.dp, 1280.dp)) {
+                val adaptive =
+                    computeAdaptiveRailWidth(
+                        baseWidth = metroBaseWidth,
+                        fontScale = fontScale,
+                        windowWidthDp = viewportWidth,
+                        maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
+                    )
+                assertTrue(
+                    "Metro text-only adaptive rail width $adaptive must be >= $metroBaseWidth",
+                    adaptive >= metroBaseWidth,
+                )
+                assertTrue(
+                    "Metro text-only adaptive rail width $adaptive must be <= $SHELL_TEXT_RAIL_MAX_WIDTH",
+                    adaptive <= SHELL_TEXT_RAIL_MAX_WIDTH,
+                )
+                assertTrue(
+                    "Metro text-only adaptive rail width $adaptive must be <= 35% of $viewportWidth",
+                    adaptive <= viewportWidth * SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION + 0.5.dp,
+                )
+            }
+        }
+
+        // At 200% font scale on a 680dp tablet, Metro caps at 220dp leaving 460dp for main content.
+        assertEquals(
+            SHELL_TEXT_RAIL_MAX_WIDTH,
+            computeAdaptiveRailWidth(
+                baseWidth = metroBaseWidth,
+                fontScale = 2.0f,
+                windowWidthDp = 680.dp,
+                maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
+            ),
+        )
+    }
+
+    @Test
     fun resolveShellChromeElevation_andRuleWidth_respectShadowPolicyAndBorderTokens() {
         assertEquals(0.dp, resolveShellChromeElevation(ShadowPolicy.NONE, 6.dp))
         assertEquals(0.dp, resolveShellChromeElevation(ShadowPolicy.BEVEL, 6.dp))
@@ -162,6 +227,24 @@ class ShellErgonomicsAndA11yContractTest {
             resolveShellChromeElevation(
                 shadowPolicy = ShadowPolicy.ELEVATED,
                 cardElevation = 6.dp,
+                surfaceTreatment = SurfaceTreatment.AQUA_PORCELAIN,
+                glassEnabled = true,
+            ),
+        )
+        assertEquals(
+            6.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = ShadowPolicy.ELEVATED,
+                cardElevation = 6.dp,
+                surfaceTreatment = SurfaceTreatment.AQUA_PORCELAIN,
+                glassEnabled = false,
+            ),
+        )
+        assertEquals(
+            6.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = ShadowPolicy.ELEVATED,
+                cardElevation = 6.dp,
                 surfaceTreatment = SurfaceTreatment.STANDARD,
                 glassEnabled = true,
             ),
@@ -188,6 +271,32 @@ class ShellErgonomicsAndA11yContractTest {
         assertEquals(2.dp, resolveShellRuleWidth(2.dp))
         assertEquals(1.dp, resolveShellRuleWidth(0.dp, fallback = 1.dp))
         assertEquals(1.5.dp, resolveShellRuleWidth(0.dp, fallback = 1.5.dp))
+
+        // Liquid Glass pack: 0dp elevation when translucent glass is active, opaque 6dp elevation when glass is disabled.
+        val palette = Palettes.ALL.first()
+        val liquidPack = LayoutPacks.LIQUID_GLASS
+        val liquidCs = buildLinkpointColorScheme(palette, liquidPack)
+        val liquidExtra = buildLinkpointExtraColors(palette, liquidPack)
+        val liquidLook = LookResolver.resolve(liquidPack, liquidCs, liquidExtra)
+        assertEquals(SurfaceTreatment.FROSTED, liquidLook.surfaceTreatment)
+        assertEquals(
+            0.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = liquidLook.shadowPolicy,
+                cardElevation = liquidLook.cardElevation,
+                surfaceTreatment = liquidLook.surfaceTreatment,
+                glassEnabled = true,
+            ),
+        )
+        assertEquals(
+            liquidLook.cardElevation,
+            resolveShellChromeElevation(
+                shadowPolicy = liquidLook.shadowPolicy,
+                cardElevation = liquidLook.cardElevation,
+                surfaceTreatment = liquidLook.surfaceTreatment,
+                glassEnabled = false,
+            ),
+        )
     }
 
     @Test
@@ -368,9 +477,10 @@ class ShellErgonomicsAndA11yContractTest {
             for (token in requiredShellTokens) {
                 assertTrue("$sig must reference $token", body.contains(token))
             }
+            val usesSharpBevelChrome = sig == "internal fun Win95ClassicShell("
             assertTrue(
-                "$sig must apply look.panelBorder or layout.borderWidth on chrome frames",
-                "panelBorder" in body || "borderWidth" in body,
+                "$sig must apply look.panelBorder, layout.borderWidth, or bevel3DFrame on chrome frames",
+                "panelBorder" in body || "borderWidth" in body || (usesSharpBevelChrome && "bevel3DFrame" in body),
             )
             assertTrue(
                 "$sig must apply look.cardElevation or look.shadowPolicy on chrome frames",
@@ -479,25 +589,41 @@ class ShellErgonomicsAndA11yContractTest {
         assertTrue("HeaderActionIcons must open VoiceControlsSheet", headerFn.contains("VoiceControlsSheet("))
         assertTrue("HeaderActionIcons must gate voice status on host != null", headerFn.contains("if (host != null)"))
 
-        // 3. PipBoyConsoleShell retains telemetry footer on wide screens while keeping IME hiding via ShellScaffoldFrame.
+        // 3. PipBoyConsoleShell hides the bottom telemetry bar on compact-height wide screens and docks telemetry into the left rail.
         val pipBoyBody = sliceFunction(designPackSrc, "internal fun PipBoyConsoleShell(")
         assertTrue(
-            "PipBoyConsoleShell must pass hideBottomBarOnWide = false to ShellScaffoldFrame",
-            pipBoyBody.contains("hideBottomBarOnWide = false"),
+            "PipBoyConsoleShell must pass height-aware hideBottomBarOnWide = state.isCompactHeight to ShellScaffoldFrame",
+            pipBoyBody.contains("hideBottomBarOnWide = state.isCompactHeight"),
         )
         assertTrue(
             "PipBoyConsoleShell must render shell_pipboy_telemetry_bar",
             pipBoyBody.contains("shell_pipboy_telemetry_bar"),
         )
+        assertTrue(
+            "PipBoyConsoleShell must render shell_pipboy_rail_telemetry when docking telemetry in the left rail",
+            pipBoyBody.contains("shell_pipboy_rail_telemetry"),
+        )
 
-        // 4. Win95ClassicShell constrains menu bar text with Modifier.weight(1f) beside HeaderActionIcons.
+        // 4. Win95ClassicShell preserves the bottom taskbar on wide screens and renders interactive weighted menus beside HeaderActionIcons.
         val win95Body = sliceFunction(classicSrc, "internal fun Win95ClassicShell(")
+        assertTrue(
+            "Win95ClassicShell must pass hideBottomBarOnWide = false to ShellScaffoldFrame",
+            win95Body.contains("hideBottomBarOnWide = false"),
+        )
+        assertFalse(
+            "Win95ClassicShell must not render static shell_classic_app_file_view_world_help text",
+            win95Body.contains("shell_classic_app_file_view_world_help"),
+        )
+        assertFalse(
+            "Win95ClassicShell must not render wide ScrollableShellRail (shell_win95_rail)",
+            win95Body.contains("shell_win95_rail"),
+        )
         val menuStrip =
             win95Body
-                .substringAfter("R.string.shell_classic_app_file_view_world_help")
+                .substringAfter("Win95MenuBarStrip(")
                 .substringBefore("HeaderActionIcons(state)")
         assertTrue(
-            "Win95ClassicShell menu Text must use Modifier.weight(1f)",
+            "Win95ClassicShell interactive menu strip must use Modifier.weight(1f) beside HeaderActionIcons(state)",
             menuStrip.contains("Modifier.weight(1f)"),
         )
     }
@@ -591,11 +717,37 @@ class ShellErgonomicsAndA11yContractTest {
             Regex("""(spacedBy|Spacer\(Modifier\.(height|width))\s*\(\s*3\.dp\b""").find(lcarsBody),
         )
 
-        // 5. PspXmbShell removes .shadow(...) from its background-less ScrollableShellRail.
+        // 5. PspXmbShell removes .shadow(...) from its background-less ScrollableShellRail,
+        //    enforces 48dp touch targets on rail and crossbar tabs, applies activeHaloShape on
+        //    both rail and crossbar, and derives top-bar padding/spacer from spacingUnit.
         val pspBody = sliceFunction(classicSrc, "internal fun PspXmbShell(")
         assertNull(
             "PspXmbShell ScrollableShellRail must not apply .shadow(",
             Regex("""ScrollableShellRail\([\s\S]*?\.shadow\([\s\S]*?\)\s*\{""").find(pspBody),
+        )
+        assertTrue(
+            "PspXmbShell wide rail must apply minimumInteractiveComponentSize(), minWidth = 48.dp, and activeHaloShape",
+            Regex(
+                """shell_psp_xmb_rail[\s\S]*?\.minimumInteractiveComponentSize\(\)[\s\S]*?\.defaultMinSize\(minWidth\s*=\s*48\.dp,\s*minHeight\s*=\s*52\.dp\)[\s\S]*?\.clip\(activeHaloShape\)[\s\S]*?ShellScaffoldFrame\(""",
+            ).find(pspBody) != null,
+        )
+        assertTrue(
+            "PspXmbShell compact crossbar must apply minimumInteractiveComponentSize(), minWidth = 48.dp, and non-zero horizontal padding",
+            Regex(
+                """shell_psp_xmb_crossbar[\s\S]*?\.minimumInteractiveComponentSize\(\)[\s\S]*?\.defaultMinSize\(minWidth\s*=\s*48\.dp,\s*minHeight\s*=\s*52\.dp\)[\s\S]*?horizontal\s*=\s*if\s*\(isScrollable\)\s*10\.dp\s*else\s*2\.dp""",
+            ).find(pspBody) != null,
+        )
+        assertNull(
+            "PspXmbShell topBar must not hardcode padding(horizontal = 14.dp, vertical = 4.dp)",
+            Regex("""padding\(\s*horizontal\s*=\s*14\.dp\s*,\s*vertical\s*=\s*4\.dp\s*\)""").find(pspBody),
+        )
+        assertNull(
+            "PspXmbShell topBar must not hardcode Spacer(Modifier.height(4.dp))",
+            Regex("""Spacer\(Modifier\.height\(4\.dp\)\)""").find(pspBody),
+        )
+        assertTrue(
+            "PspXmbShell topBar must derive padding and spacer height from spacingUnit",
+            Regex("""ShellTopBarFrame\([\s\S]*?spacingUnit[\s\S]*?Spacer\(Modifier\.height\(\(spacingUnit""").find(pspBody) != null,
         )
 
         // 6. All 21 shells honor toolbarHeightDp (via ShellHeaderRow or explicit toolbarHeightDp on custom top bars).
@@ -689,6 +841,155 @@ class ShellErgonomicsAndA11yContractTest {
             "ParcelAudioBar.kt must pass look.surfaceTreatment and glassEnabled to resolveShellChromeElevation",
             "surfaceTreatment = look.surfaceTreatment" in audioBarSrc &&
                 "glassEnabled = glassEnabled" in audioBarSrc,
+        )
+
+        // 10. OrbitalHudShell propagates capsule cornerRadius and uses a WCAG-clamped primary border without
+        //     unreachable chromeBorder fallbacks, while DecoratedChromeSurface suppresses shader rim when border != null.
+        val decoratedChromeBody = sliceFunction(primitivesSrc, "private fun DecoratedChromeSurface(")
+        assertTrue(
+            "DecoratedChromeSurface must forward cornerRadius and suppress shader rim when border != null",
+            "cornerRadius = cornerRadius" in decoratedChromeBody &&
+                "drawRim = border == null" in decoratedChromeBody,
+        )
+        assertTrue(
+            "OrbitalHudShell must pass capsule cornerRadius and unified WCAG primary accent border",
+            "cornerRadius = state.layout.navIndicatorRadius.topStart" in orbitalBody &&
+                "resolveOrbitalCapsuleBorderColor(cs)" in orbitalBody &&
+                "look.borderStroke(accentBorderColor, width = chromeRuleWidth)" in orbitalBody &&
+                "chromeBorder ?:" !in orbitalBody,
+        )
+
+        // 11. PressEditorialShell omits the 4-sided container border on ShellBottomBarContainer,
+        //     keeps its single top editorial rule derived from chromeRuleWidth/borderWidth, and
+        //     tints active compact tab icons and labels with cs.primary.
+        val pressBody = sliceFunction(rootSrc, "private fun PressEditorialShell(")
+        assertNull(
+            "PressEditorialShell ShellBottomBarContainer must omit border = so only the top editorial divider renders",
+            Regex("""ShellBottomBarContainer\s*\([^)]*\bborder\s*=""").find(pressBody),
+        )
+        assertTrue(
+            "PressEditorialShell must keep borderWidth, chromeRuleWidth, and top ThemedHorizontalDivider",
+            "borderWidth" in pressBody &&
+                "chromeRuleWidth" in pressBody &&
+                "ThemedHorizontalDivider(thickness = chromeRuleWidth)" in pressBody,
+        )
+        assertTrue(
+            "PressEditorialShell compact active tab icon must use cs.primary tint",
+            Regex("""ShellBadgedTabIcon\([\s\S]*?tint\s*=\s*if\s*\(active\)\s*cs\.primary\s*else\s*cs\.onSurfaceVariant""")
+                .find(pressBody) != null,
+        )
+        assertTrue(
+            "PressEditorialShell compact active tab label must use cs.primary color",
+            Regex("""localizedTabLabel\(dest\)[\s\S]*?color\s*=\s*if\s*\(active\)\s*cs\.primary\s*else\s*cs\.onSurfaceVariant""")
+                .find(pressBody) != null,
+        )
+
+        // 12. TerminalWireframeShell omits border = chromeBorder on ShellBottomBarContainer (rendering only the
+        //     single top ThemedHorizontalDivider), enforces toolbarHeightDp on ShellTopBarFrame, and uppercases
+        //     the bracketed header title when state.layout.uppercaseHeaders is enabled.
+        val terminalBody = sliceFunction(rootSrc, "private fun TerminalWireframeShell(")
+        assertFalse(
+            "TerminalWireframeShell must omit border = chromeBorder on ShellBottomBarContainer",
+            "border = chromeBorder" in terminalBody,
+        )
+        assertNull(
+            "TerminalWireframeShell ShellBottomBarContainer must not set a four-sided border",
+            Regex("""ShellBottomBarContainer\([\s\S]*?border\s*=""").find(terminalBody),
+        )
+        assertTrue(
+            "TerminalWireframeShell must keep ThemedHorizontalDivider as the single top border",
+            "ThemedHorizontalDivider(" in terminalBody,
+        )
+        assertTrue(
+            "TerminalWireframeShell must apply toolbarHeightDp to ShellTopBarFrame",
+            Regex("""ShellTopBarFrame\([\s\S]*?\.heightIn\(min\s*=\s*packGeometry\.toolbarHeightDp\.dp\)""")
+                .find(terminalBody) != null,
+        )
+        assertTrue(
+            "TerminalWireframeShell must uppercase the bracketed header title when uppercaseHeaders is true",
+            "state.layout.uppercaseHeaders" in terminalBody &&
+                "\"[ \${state.title.uppercase()} ]\"" in terminalBody,
+        )
+    }
+
+    @Test
+    fun orbitalCapsuleBorderColor_meetsWcagChromeContrastAcrossAllPalettes() {
+        assertTrue("Expected canonical palettes to be present", Palettes.ALL.isNotEmpty())
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+            val borderColor = resolveOrbitalCapsuleBorderColor(scheme)
+            val ratioVsSurface = ColorContrast.contrastRatio(borderColor, scheme.surfaceContainerHigh)
+            val ratioVsBackground = ColorContrast.contrastRatio(borderColor, scheme.background)
+            assertTrue(
+                "Orbital border contrast vs surfaceContainerHigh for palette '${palette.key}' " +
+                    "was $ratioVsSurface (expected >= ${ColorContrast.WCAG_AA_CHROME})",
+                ratioVsSurface >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Orbital border contrast vs background for palette '${palette.key}' " +
+                    "was $ratioVsBackground (expected >= ${ColorContrast.WCAG_AA_CHROME})",
+                ratioVsBackground >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+    }
+
+    @Test
+    fun m3ExpressiveShell_bodySheetShapeIsRectangleForWorldAndRoundedForNonWorld() {
+        val m3Layout = LayoutPacks.byKey("m3_expressive")
+        val expectedRounded = RoundedCornerShape(topStart = m3Layout.cornerLarge, topEnd = m3Layout.cornerLarge)
+
+        assertEquals(
+            RectangleShape,
+            resolveM3ExpressiveBodySheetShape(NavDestination.WORLD, m3Layout.cornerLarge),
+        )
+        assertEquals(
+            expectedRounded,
+            resolveM3ExpressiveBodySheetShape(NavDestination.CHAT, m3Layout.cornerLarge),
+        )
+        for (dest in NavDestination.ALL_ITEMS) {
+            val resolved = resolveM3ExpressiveBodySheetShape(dest, m3Layout.cornerLarge)
+            if (dest == NavDestination.WORLD) {
+                assertEquals(RectangleShape, resolved)
+            } else {
+                assertEquals(expectedRounded, resolved)
+            }
+        }
+    }
+
+    @Test
+    fun m3ExpressiveShell_selectedNavLabelColorMeetsWcagAaAcrossAllPalettes() {
+        val m3Layout = LayoutPacks.byKey("m3_expressive")
+        val auditedKeys = mutableSetOf<String>()
+
+        for (palette in Palettes.ALL) {
+            auditedKeys.add(palette.key)
+            val cs = buildLinkpointColorScheme(palette, m3Layout)
+
+            val railLabel = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainer)
+            val railRatio = ColorContrast.contrastRatio(railLabel, cs.surfaceContainer)
+            assertTrue(
+                "Palette ${palette.key} rail selected label contrast $railRatio must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                railRatio >= ColorContrast.WCAG_AA_TEXT,
+            )
+
+            val barLabel = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainerHigh)
+            val barRatio = ColorContrast.contrastRatio(barLabel, cs.surfaceContainerHigh)
+            assertTrue(
+                "Palette ${palette.key} bottom bar selected label contrast $barRatio must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                barRatio >= ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+
+        assertTrue("Expected bauhaus palette in audit", "bauhaus" in auditedKeys)
+        assertTrue("Expected metro_magenta palette in audit", "metro_magenta" in auditedKeys)
+
+        // Synthetic low-contrast custom palette pair must still be lifted to WCAG AA 4.5:1.
+        val syntheticBg = Color(0xFF444444)
+        val syntheticFg = Color(0xFF666666)
+        val guarded = resolveM3ExpressiveSelectedNavLabelColor(syntheticFg, syntheticBg)
+        assertTrue(
+            "Guarded synthetic label contrast must be >= ${ColorContrast.WCAG_AA_TEXT}",
+            ColorContrast.contrastRatio(guarded, syntheticBg) >= ColorContrast.WCAG_AA_TEXT,
         )
     }
 }

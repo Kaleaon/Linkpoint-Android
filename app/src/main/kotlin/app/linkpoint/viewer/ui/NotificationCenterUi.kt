@@ -11,7 +11,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -60,7 +59,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,6 +82,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ExperiencePermissionDecision
 import app.linkpoint.core.model.ExperiencePermissionPrompt
@@ -101,6 +100,7 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -119,8 +119,10 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -160,9 +162,9 @@ fun NotificationBellButton(
     tonalFloating: Boolean = false,
     testTagName: String = "topbar_notifications_button",
 ) {
-    val unreadCount by host.session.unreadNotificationCount.collectAsState()
-    val doNotDisturb by host.session.doNotDisturb.collectAsState()
-    val permissions by host.session.scriptPermissions.collectAsState()
+    val unreadCount by host.session.unreadNotificationCount.collectAsStateWithLifecycle()
+    val doNotDisturb by host.session.doNotDisturb.collectAsStateWithLifecycle()
+    val permissions by host.session.scriptPermissions.collectAsStateWithLifecycle()
     val hasCaution = permissions.any { it.requiresCaution }
     val cs = MaterialTheme.colorScheme
 
@@ -248,7 +250,6 @@ fun NotificationBellButton(
  * or elevated transfer (`0x80000`). Defaults visual emphasis to `Deny` with error-container styling
  * and logs the user's decision into nearby chat via `ViewerSession.answerScriptPermission`.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScriptCautionModal(
     prompt: ScriptPermissionPrompt,
@@ -462,8 +463,8 @@ fun AlertToastHost(
     modifier: Modifier = Modifier,
     applyTopInsetPadding: Boolean = true,
 ) {
-    val toasts by host.activeAlertToasts.collectAsState()
-    val privacyShield by host.privacyShieldState.collectAsState()
+    val toasts by host.activeAlertToasts.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     if (toasts.isEmpty()) return
     val cs = MaterialTheme.colorScheme
     val redactedTitle = stringResource(R.string.privacy_shield_redacted_notification_title)
@@ -631,7 +632,7 @@ fun AlertToastHost(
 fun SimulatorAlertModalDialog(
     host: ViewerHost,
 ) {
-    val active by host.activeModalAlert.collectAsState()
+    val active by host.activeModalAlert.collectAsStateWithLifecycle()
     val item = active ?: return
     val cs = MaterialTheme.colorScheme
 
@@ -675,7 +676,7 @@ fun SimulatorAlertModalDialog(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = LocalLinkpointLook.current.badgeShape,
-                containerColor = cs.primaryContainer.copy(alpha = 0.18f),
+                containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
                 border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.primaryContainer.copy(alpha = 0.35f)),
                 modifier = Modifier.size(40.dp),
             ) {
@@ -711,7 +712,7 @@ fun SimulatorAlertModalDialog(
 fun LoadUrlCautionModal(
     host: ViewerHost,
 ) {
-    val record by host.pendingWebLinkModal.collectAsState()
+    val record by host.pendingWebLinkModal.collectAsStateWithLifecycle()
     val item = record ?: return
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -965,7 +966,6 @@ fun NoticesScreen(host: ViewerHost) {
  * interactive cards for debit warnings, web links, offers, script dialogs, and simulator alerts,
  * plus dismissed/archived history and `Clear Read`.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NotificationCenterDrawer(
     host: ViewerHost,
@@ -1185,7 +1185,7 @@ private fun NotificationHubSummaryBanner(
                         onClick = onMarkAllRead,
                         enabled = unreadCount > 0,
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = cs.primaryContainer.copy(alpha = 0.18f),
+                            containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
                             contentColor = cs.primary,
                         ),
                         border = BorderStroke(
@@ -1281,18 +1281,18 @@ private fun NotificationHubContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
-    val notifications by host.session.notifications.collectAsState()
-    val unreadCount by host.session.unreadNotificationCount.collectAsState()
+    val notifications by host.session.notifications.collectAsStateWithLifecycle()
+    val unreadCount by host.session.unreadNotificationCount.collectAsStateWithLifecycle()
     val hasClearableNotifications = remember(notifications) {
         notifications.any { it.status != NotificationStatus.UNREAD }
     }
-    val doNotDisturb by host.session.doNotDisturb.collectAsState()
-    val livePermissions by host.session.scriptPermissions.collectAsState()
-    val liveExperiencePermissions by host.session.experiencePermissions.collectAsState()
-    val liveOffers by host.session.offers.collectAsState()
-    val liveDialogs by host.session.dialogs.collectAsState()
-    val liveGroupNotices by host.session.groupNotices.collectAsState()
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val doNotDisturb by host.session.doNotDisturb.collectAsStateWithLifecycle()
+    val livePermissions by host.session.scriptPermissions.collectAsStateWithLifecycle()
+    val liveExperiencePermissions by host.session.experiencePermissions.collectAsStateWithLifecycle()
+    val liveOffers by host.session.offers.collectAsStateWithLifecycle()
+    val liveDialogs by host.session.dialogs.collectAsStateWithLifecycle()
+    val liveGroupNotices by host.session.groupNotices.collectAsStateWithLifecycle()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeNoticesSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_NOTICES]
     var selectedFilter by rememberSaveable { mutableStateOf(NotificationFilterTab.ALL) }
 
@@ -1339,55 +1339,28 @@ private fun NotificationHubContent(
         Spacer(Modifier.height(10.dp))
 
         if (!fullScreen) {
-            // Horizontal filter chips (drawer quick-triage mode)
-            val filterTabShape = LocalLinkpointLook.current.badgeShape
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(bottom = LocalLinkpointLook.current.densityTokens.listSpacing),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                NotificationFilterTab.entries.forEach { tab ->
-                    val active = tab == selectedFilter
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        shape = filterTabShape,
-                        containerColor = if (active) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh,
-                        border = BorderStroke(
-                            LocalLinkpointLook.current.controlBorderWidth,
-                            if (active) cs.primary else cs.outlineVariant,
-                        ),
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(filterTabShape)
-                            .audioClickable(
-                                role = Role.Tab,
-                                sound = if (selectedFilter != tab) UiInteractionSound.TAB_SWITCH else null,
-                            ) {
-                                if (selectedFilter != tab) {
-                                    selectedFilter = tab
-                                }
-                            }
-                            .testTag("notification_filter_${tab.name.lowercase()}"),
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(
-                                horizontal = LocalLinkpointLook.current.densityTokens.screenPadding,
-                                vertical = LocalLinkpointLook.current.densityTokens.listSpacing,
-                            ),
-                        ) {
-                            Text(
-                                text = stringResource(tab.labelRes),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (active) cs.primary else cs.onSurfaceVariant,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            )
+            // Horizontal filter tabs (drawer quick-triage mode)
+            val filterEntries = NotificationFilterTab.entries.map { tab ->
+                SubViewEntry(
+                    id = tab.name.lowercase(),
+                    label = stringResource(tab.labelRes),
+                )
+            }
+            ThemedSegmentedSubViewBar(
+                entries = filterEntries,
+                selectedId = selectedFilter.name.lowercase(),
+                onSelect = { id ->
+                    NotificationFilterTab.entries.firstOrNull { it.name.lowercase() == id }?.let { tab ->
+                        if (selectedFilter != tab) {
+                            selectedFilter = tab
                         }
                     }
-                }
-            }
+                },
+                compact = true,
+                hideOnLcars = false,
+                modifier = Modifier.padding(bottom = LocalLinkpointLook.current.densityTokens.listSpacing),
+                testTagProvider = { entry -> "notification_filter_${entry.id}" },
+            )
         }
 
         // Notification cards list
@@ -1528,7 +1501,6 @@ private fun NotificationCardTitleRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NotificationCard(
     host: ViewerHost,
@@ -1609,7 +1581,7 @@ private fun NotificationCard(
         }
     }
 
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     var reconnectingNotice by remember { mutableStateOf<String?>(null) }
@@ -1812,6 +1784,7 @@ private fun NotificationCard(
                                         Text(
                                             text = stringResource(R.string.shell_notification_center_decline),
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
@@ -2012,9 +1985,11 @@ private fun NotificationCard(
                             } else {
                                 liveOffer.fromAgentId?.takeIf { it != UUID(0, 0) && it != host.session.selfId }
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            val offerSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                            ThemedFlowActionRow(
+                                modifier = Modifier.padding(top = 4.dp),
+                                horizontalSpacing = offerSpacing,
+                                verticalSpacing = offerSpacing,
                             ) {
                                 ThemedButton(
                                     onClick = {
@@ -2027,9 +2002,13 @@ private fun NotificationCard(
                                         }
                                     },
                                     enabled = isConnected,
-                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notif_offer_accept_${item.id}"),
                                 ) {
-                                    Text(stringResource(R.string.shell_notification_center_accept), maxLines = 1)
+                                    Text(
+                                        text = stringResource(R.string.shell_notification_center_accept),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                                 ThemedButton(
                                     onClick = {
@@ -2038,10 +2017,14 @@ private fun NotificationCard(
                                         }
                                     },
                                     enabled = isConnected,
-                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notif_offer_decline_${item.id}"),
                                     variant = ThemedButtonVariant.OUTLINED,
                                 ) {
-                                    Text(stringResource(R.string.shell_notification_center_decline), maxLines = 1)
+                                    Text(
+                                        text = stringResource(R.string.shell_notification_center_decline),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                                 if (blockableId != null) {
                                     ThemedButton(
@@ -2059,10 +2042,14 @@ private fun NotificationCard(
                                         enabled = isConnected,
                                         border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.error.copy(alpha = 0.6f)),
                                         colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notif_offer_block_${item.id}"),
                                         variant = ThemedButtonVariant.OUTLINED,
                                     ) {
-                                        Text(stringResource(R.string.shell_more_block), maxLines = 1)
+                                        Text(
+                                            text = stringResource(R.string.shell_more_block),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
                                 }
                             }
@@ -2185,10 +2172,10 @@ private fun NotificationRegionRestartEvacuationHost(
     disconnectedMsg: String,
     onDisconnected: (String) -> Unit,
 ) {
-    val regionRestartState by host.session.regionRestartState.collectAsState()
-    val favoriteLandmarks by host.session.favoriteLandmarks.collectAsState()
-    val allLandmarks by host.session.allLandmarks.collectAsState()
-    val inventory by host.session.inventory.collectAsState()
+    val regionRestartState by host.session.regionRestartState.collectAsStateWithLifecycle()
+    val favoriteLandmarks by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
+    val allLandmarks by host.session.allLandmarks.collectAsStateWithLifecycle()
+    val inventory by host.session.inventory.collectAsStateWithLifecycle()
     LaunchedEffect(isConnected, item.id) {
         if (isConnected && favoriteLandmarks.isEmpty() && allLandmarks.isEmpty()) {
             val _ = runConnectedSessionAction(host.session) {
@@ -2233,7 +2220,6 @@ private fun NotificationRegionRestartEvacuationHost(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ScriptPermissionNotificationActions(
     host: ViewerHost,

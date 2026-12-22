@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
@@ -73,6 +72,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.diagnostics.BugReport
@@ -120,11 +120,13 @@ import app.linkpoint.viewer.security.LoginCredentialPolicy
 import app.linkpoint.viewer.security.ResolvedCredentialIdentity
 import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
@@ -132,9 +134,13 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
@@ -158,6 +164,7 @@ import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
@@ -185,36 +192,40 @@ private enum class CompactLoginPane { SIGN_IN, SPLASH }
 private val LOGIN_WIDE_MAX_WIDTH = 1100.dp
 private val LOGIN_COMPACT_MAX_WIDTH = 520.dp
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(host: ViewerHost) {
     val prefs = host.prefs
-    val ui by host.loginUi.collectAsState()
-    val localGridStatus by LocalGridRuntime.status.collectAsState()
-    val disconnectNotice by host.lastDisconnectNotice.collectAsState()
-    val hasRetainedDisconnectChat by host.hasRetainedDisconnectChat.collectAsState()
+    val ui by host.loginUi.collectAsStateWithLifecycle()
+    val localGridStatus by LocalGridRuntime.status.collectAsStateWithLifecycle()
+    val disconnectNotice by host.lastDisconnectNotice.collectAsStateWithLifecycle()
+    val hasRetainedDisconnectChat by host.hasRetainedDisconnectChat.collectAsStateWithLifecycle()
     var showDisconnectChatSheet by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(disconnectNotice, hasRetainedDisconnectChat) {
         if (disconnectNotice == null || !hasRetainedDisconnectChat) {
             showDisconnectChatSheet = false
         }
     }
-    val autoReconnectState by host.autoReconnectState.collectAsState()
-    val paletteKey by host.palette.collectAsState()
-    val layoutKey by host.layout.collectAsState()
-    val appLanguageTag by host.appLanguageTag.collectAsState()
-    val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsState()
-    val savedReports by host.bugReporter.reports.collectAsState()
-    val customGrids by host.customGrids.collectAsState()
-    val savedAccounts by host.savedAccounts.collectAsState()
-    val cachedFavoritesRevision by host.cachedFavoritesRevision.collectAsState()
-    val outfitThumbnailRevision by host.outfitThumbnailRevision.collectAsState()
-    val hostRecentTeleports by host.recentTeleportLocations.collectAsState()
-    val biometricAccountUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsState()
+    val autoReconnectState by host.autoReconnectState.collectAsStateWithLifecycle()
+    val paletteKey by host.palette.collectAsStateWithLifecycle()
+    val layoutKey by host.layout.collectAsStateWithLifecycle()
+    val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
+    val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsStateWithLifecycle()
+    val savedReports by host.bugReporter.reports.collectAsStateWithLifecycle()
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
+    val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
+    val cachedFavoritesRevision by host.cachedFavoritesRevision.collectAsStateWithLifecycle()
+    val outfitThumbnailRevision by host.outfitThumbnailRevision.collectAsStateWithLifecycle()
+    val hostRecentTeleports by host.recentTeleportLocations.collectAsStateWithLifecycle()
+    val biometricAccountUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val presetGrids = remember { Grid.ALL }
+    val presetGrids = remember { Grid.ONLINE_PRESETS }
+    val onlineCustomGrids = remember(customGrids) { customGrids.filter { it.kind == DestinationKind.LINDEN_GRID } }
+    val offlineCustomWorlds = remember(customGrids) { customGrids.filter { it.kind == DestinationKind.LINKPOINT_WORLD } }
+    val gridSelection = rememberLoginGridSelectionState(prefs, customGrids)
     var gridKey by rememberSaveable { mutableStateOf(prefs.gridKey) }
     val grid = remember(gridKey, customGrids) { Grid.byKey(gridKey, customGrids) }
+    LaunchedEffect(grid.key, grid.kind) { gridSelection.recordCurrentGrid(grid) }
     val passwordOptional = LoginMfaUiLogic.isPasswordOptional(grid.key)
     var name by rememberSaveable { mutableStateOf(prefs.rememberedName) }
     var rememberMe by rememberSaveable { mutableStateOf(prefs.remember) }
@@ -284,17 +295,16 @@ fun LoginScreen(host: ViewerHost) {
             ),
         )
     }
-    val pendingLoginDest by host.pendingLoginDestination.collectAsState()
-    val pendingHandoff by host.pendingHandoffSession.collectAsState()
-    val pendingInboundUpload by host.pendingInboundUpload.collectAsState()
-    val pendingInboundTextShare by host.pendingInboundTextShare.collectAsState()
-    val pendingShortcutAction by host.pendingShortcutAction.collectAsState()
+    val pendingLoginDest by host.pendingLoginDestination.collectAsStateWithLifecycle()
+    val pendingHandoff by host.pendingHandoffSession.collectAsStateWithLifecycle()
+    val pendingInboundUpload by host.pendingInboundUpload.collectAsStateWithLifecycle()
+    val pendingInboundTextShare by host.pendingInboundTextShare.collectAsStateWithLifecycle()
+    val pendingShortcutAction by host.pendingShortcutAction.collectAsStateWithLifecycle()
     var mfa by rememberSaveable { mutableStateOf("") }
     var lastAccountKey by rememberSaveable { mutableStateOf("$gridKey|$name") }
     // TPV compliance: the grid's Terms of Service must be presented and explicitly
     // accepted before login may assert agree_to_tos. Acceptance is per grid and persisted.
     var tosAccepted by rememberSaveable { mutableStateOf(prefs.tosAccepted(gridKey)) }
-    var menu by remember { mutableStateOf(false) }
     var showAddGridDialog by rememberSaveable { mutableStateOf(false) }
     var pendingRemoveAccount by remember { mutableStateOf<Pair<SavedAccountProfile, String>?>(null) }
     var pendingDeleteGrid by remember { mutableStateOf<Grid?>(null) }
@@ -442,26 +452,22 @@ fun LoginScreen(host: ViewerHost) {
             compactPane = CompactLoginPane.SIGN_IN
         },
         onTosAcceptedLoaded = { tosAccepted = it },
-        name = name,
-        password = password,
-        passwordVisible = passwordVisible,
-        passwordEditedManually = passwordEditedManually,
-        unlockedAccountKey = unlockedAccountKey,
+        name = name, password = password, passwordVisible = passwordVisible,
+        passwordEditedManually = passwordEditedManually, unlockedAccountKey = unlockedAccountKey,
     )
-    LaunchedEffect(ui) {
-        if ((ui as? LoginUi.NeedsMfa)?.rejectedCode == true) mfa = ""
-    }
+    LaunchedEffect(ui) { if ((ui as? LoginUi.NeedsMfa)?.rejectedCode == true) mfa = "" }
+    val offlineCompanionGridKey = if (grid.kind == DestinationKind.LINDEN_GRID) gridKey else gridSelection.lastOnlineGridKey
     val hasOfflineData = rememberHasOfflineCompanionData(
-        host, prefs, savedAccounts, gridKey, name, customGrids,
+        host, prefs, savedAccounts, offlineCompanionGridKey, name, customGrids,
         cachedFavoritesRevision, hostRecentTeleports, outfitThumbnailRevision,
     )
     val navigateStartupOverlayBack = rememberStartupOverlayBackNavigation(
-        startupOverlay = startupOverlay,
-        openedDiagnosticsDirectly = openedDiagnosticsDirectly,
-        openedFromDeveloperSettings = openedFromDeveloperSettings,
-        onClearOpenedDiagnosticsDirectly = { openedDiagnosticsDirectly = false },
-        onClearOpenedFromDeveloperSettings = { openedFromDeveloperSettings = false },
-        onOverlayChange = { startupOverlay = it },
+        startupOverlay,
+        openedDiagnosticsDirectly,
+        openedFromDeveloperSettings,
+        { openedDiagnosticsDirectly = false },
+        { openedFromDeveloperSettings = false },
+        { startupOverlay = it },
     )
     if (startupOverlay != StartupOverlay.NONE) {
         LoginStartupOverlay(
@@ -526,8 +532,18 @@ fun LoginScreen(host: ViewerHost) {
                 }
         }
     }
+    val selectGridKey: (String) -> Unit = { selectedKey ->
+        if (gridKey != selectedKey && !customStartMode && start.startsWith("uri:", ignoreCase = true)) {
+            start = "last"
+            selectedDest = null
+            selectedFavoriteName = null
+        }
+        gridKey = selectedKey
+        host.selectActiveGrid(selectedKey)
+    }
     val formViewState = LoginFormViewState(
-        grid = grid, gridKey = gridKey, presetGrids = presetGrids, customGrids = customGrids,
+        grid = grid, gridKey = gridKey, presetGrids = presetGrids, customGrids = onlineCustomGrids,
+        allCustomGrids = customGrids, offlineCustomWorlds = offlineCustomWorlds,
         savedAccounts = savedAccounts, name = name, password = password, passwordVisible = passwordVisible,
         passwordOptional = passwordOptional, passwordEditedManually = passwordEditedManually,
         rememberMe = rememberMe, savePassword = savePassword, mfa = mfa, tosAccepted = tosAccepted,
@@ -535,7 +551,7 @@ fun LoginScreen(host: ViewerHost) {
         pendingInboundUpload = pendingInboundUpload, pendingInboundTextShare = pendingInboundTextShare,
         pendingShortcutAction = pendingShortcutAction, autoReconnectState = autoReconnectState,
         disconnectNotice = disconnectNotice, hasRetainedDisconnectChat = hasRetainedDisconnectChat,
-        showDisconnectChatSheet = showDisconnectChatSheet, menu = menu, start = start,
+        showDisconnectChatSheet = showDisconnectChatSheet, start = start,
         customStartMode = customStartMode, customStartInput = customStartInput, selectedDest = selectedDest,
         selectedFavoriteName = selectedFavoriteName, favoriteOptions = favoriteOptions,
         recentOptions = recentOptions, startMenu = startMenu,
@@ -551,6 +567,10 @@ fun LoginScreen(host: ViewerHost) {
     )
     val formCallbacks = LoginFormCallbacks(
         onShowDisconnectChatSheetChange = { showDisconnectChatSheet = it },
+        onSelectLoginMode = { modeId ->
+            val targetKey = gridSelection.resolveTargetForMode(modeId, grid, customGrids)
+            if (targetKey != gridKey) selectGridKey(targetKey)
+        },
         onSelectAccount = { account, selected ->
             if (!working) {
                 if (!selected) {
@@ -569,28 +589,24 @@ fun LoginScreen(host: ViewerHost) {
                 selectedFavoriteName = sel.selectedFavoriteName
                 customStartMode = sel.customStartMode
                 customStartInput = sel.customStartInput
-                if (sel.requireBiometricPrompt) {
-                    // Explicit unlock only (BiometricUnlockFeedbackPolicy.autoUnlockOnProfileSelection).
-                    password = ""
-                }
+                if (sel.requireBiometricPrompt) password = ""
+            }
+        },
+        onSelectCustomProfile = {
+            if (!working) {
+                name = ""
+                password = ""
+                passwordVisible = false
+                passwordEditedManually = false
+                mfa = ""
+                unlockedAccountKey = null
+                credentialManagerFilledAccountKey = null
+                resetBiometricFeedback(BiometricUnlockResetEvent.ACCOUNT_OR_GRID_CHANGED)
             }
         },
         onRequestRemoveAccount = { account, accGridLabel -> pendingRemoveAccount = account to accGridLabel },
-        onMenuChange = { menu = it },
-        onSelectGrid = { selectedKey ->
-            if (gridKey != selectedKey && !customStartMode && start.startsWith("uri:", ignoreCase = true)) {
-                start = "last"
-                selectedDest = null
-                selectedFavoriteName = null
-            }
-            gridKey = selectedKey
-            host.selectActiveGrid(selectedKey)
-            menu = false
-        },
-        onDeleteCustomGrid = { deletedKey ->
-            menu = false
-            pendingDeleteGrid = customGrids.firstOrNull { it.key.equals(deletedKey, ignoreCase = true) }
-        },
+        onSelectGrid = selectGridKey,
+        onDeleteCustomGrid = { deletedKey -> pendingDeleteGrid = customGrids.firstOrNull { it.key.equals(deletedKey, ignoreCase = true) } },
         onRequestAddCustomGrid = { showAddGridDialog = true },
         onNameChange = { name = it },
         onPasswordChange = {
@@ -679,15 +695,9 @@ fun LoginScreen(host: ViewerHost) {
         LoginFormCard(host = host, state = formViewState, callbacks = formCallbacks, modifier = containerMod)
     }
     LoginResponsiveLayout(
-        host = host,
-        grid = grid,
-        selectedDest = selectedDest,
-        paletteKey = paletteKey,
-        layoutKey = layoutKey,
-        appLanguageTag = appLanguageTag,
-        compactPane = compactPane,
-        savedReports = savedReports,
-        loginFormCard = loginFormCard,
+        host = host, grid = grid, selectedDest = selectedDest, paletteKey = paletteKey,
+        layoutKey = layoutKey, appLanguageTag = appLanguageTag, compactPane = compactPane,
+        savedReports = savedReports, loginFormCard = loginFormCard,
         onOpenLanguagePicker = { showLanguagePicker = true },
         onOpenSound = { startupOverlay = StartupOverlay.SOUND },
         onOpenAppearance = { showAppearance = true },
@@ -712,16 +722,10 @@ fun LoginScreen(host: ViewerHost) {
         },
     )
     LoginModalDialogs(
-        host = host,
-        pendingCrash = pendingCrash,
-        working = working,
-        startupOverlay = startupOverlay,
-        showAppearance = showAppearance,
-        onDismissAppearance = { showAppearance = false },
-        showLanguagePicker = showLanguagePicker,
-        onDismissLanguagePicker = { showLanguagePicker = false },
-        showAddGridDialog = showAddGridDialog,
-        scannedCustomGridUri = scannedCustomGridUri,
+        host = host, pendingCrash = pendingCrash, working = working, startupOverlay = startupOverlay,
+        showAppearance = showAppearance, onDismissAppearance = { showAppearance = false },
+        showLanguagePicker = showLanguagePicker, onDismissLanguagePicker = { showLanguagePicker = false },
+        showAddGridDialog = showAddGridDialog, scannedCustomGridUri = scannedCustomGridUri,
         scannedCustomGridLabel = scannedCustomGridLabel,
         onApplyScannedInviteCode = { code ->
             password = code
@@ -769,13 +773,14 @@ fun LoginScreen(host: ViewerHost) {
             biometricUnlockError = updated.biometricUnlockError
         },
         onDismissRemoveAccount = { pendingRemoveAccount = null },
-        pendingDeleteGrid = pendingDeleteGrid,
-        customGrids = customGrids,
-        savedAccounts = savedAccounts,
+        pendingDeleteGrid = pendingDeleteGrid, customGrids = customGrids, savedAccounts = savedAccounts,
         onConfirmDeleteCustomGrid = { deletedKey ->
+            val (deletedWasOfflineWorld, fallbackKey) = resolveCustomGridDeletionFallback(customGrids, deletedKey)
             pendingDeleteGrid = null
+            gridSelection.resetDeletedGridReferences(deletedKey)
             if (performCustomGridDeletion(host, gridKey, deletedKey)) {
-                gridKey = Grid.AGNI.key
+                gridKey = fallbackKey
+                if (deletedWasOfflineWorld) host.selectActiveGrid(fallbackKey)
                 selectedDest = null
                 selectedFavoriteName = null
                 if (start.startsWith("uri:", ignoreCase = true)) start = "last"
@@ -803,7 +808,7 @@ private fun LoginStartupOverlayNavigationEffect(
     LaunchedEffect(startupOverlay) {
         host.reportStartupOverlay(startupOverlay.name)
     }
-    val mcpOverlayReq by host.pendingStartupOverlayNavigation.collectAsState()
+    val mcpOverlayReq by host.pendingStartupOverlayNavigation.collectAsStateWithLifecycle()
     LaunchedEffect(mcpOverlayReq) {
         val req = mcpOverlayReq ?: return@LaunchedEffect
         StartupOverlay.entries.firstOrNull { it.name.equals(req.second, ignoreCase = true) }?.let(onNavigateToOverlay)
@@ -1000,26 +1005,23 @@ private fun ColumnScope.LoginBrandHeader(
     val look = LocalLinkpointLook.current
     when (look.loginHeaderStyle) {
         LoginHeaderStyle.LCARS_ELBOW -> {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(20.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Box(
-                    Modifier
-                        .width(56.dp)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(topStart = layout.cornerMedium, bottomStart = layout.cornerMedium / 3))
-                        .background(cs.primary),
-                )
-                Box(Modifier.weight(1f).fillMaxHeight().background(cs.secondary))
-                Box(
-                    Modifier
-                        .width(30.dp)
-                        .fillMaxHeight()
-                        .clip(look.navIndicatorShape)
-                        .background(cs.tertiary),
-                )
-            }
+            val lcars = look.lcars
+            LcarsElbowHeader(
+                spineWidth = lcars.compactSpineWidth,
+                barHeight = lcars.loginSweepBarHeight,
+                outerRadius = lcars.compactElbowOuterRadius,
+                innerRadius = lcars.compactElbowInnerRadius,
+                gap = lcars.dragHandleGap,
+                elbowOverhang = lcars.compactElbowInnerRadius,
+                minHeight = lcars.loginHeaderHeight,
+                elbowColor = cs.primary,
+                sweepPrimaryColor = cs.secondary,
+                sweepSecondaryColor = cs.secondary,
+                sweepTertiaryColor = cs.tertiary,
+                accentBlockWidth = 0.dp,
+                endCapWidth = lcars.loginEndCapWidth,
+                endCapShape = look.navIndicatorShape,
+            )
             Spacer(Modifier.height(8.dp))
         }
 
@@ -1038,6 +1040,7 @@ private fun ColumnScope.LoginBrandHeader(
 
         LoginHeaderStyle.ORBITAL_BEACON -> {
             Row(
+                modifier = Modifier.testTag("login_header_orbital"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -1155,6 +1158,7 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.WINAMP_DECK -> {
+            val winampHeaderColors = resolveWinampLoginHeaderColors(cs)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1173,12 +1177,17 @@ private fun ColumnScope.LoginBrandHeader(
                         text = stringResource(R.string.shell_login_winamp_linkpoint_deck),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Black,
-                        color = cs.primary,
+                        color = winampHeaderColors.deckTitleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = stringResource(R.string.shell_login_128kbps),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.secondary,
+                        color = winampHeaderColors.bitrateColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 WinampEqVisualizer(
@@ -1369,7 +1378,7 @@ private fun ColumnScope.LoginBrandHeader(
                             .background(cs.primary),
                     )
                     Text(
-                        text = "${layout.name} · ${stringResource(R.string.shell_login_tab_sign_in)}",
+                        text = "${layout.localizedName()} · ${stringResource(R.string.shell_login_tab_sign_in)}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = look.headerForeground,
@@ -1396,7 +1405,7 @@ private fun ColumnScope.LoginBrandHeader(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = layout.name,
+                        text = layout.localizedName(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = look.headerForeground,
@@ -1414,17 +1423,31 @@ private fun ColumnScope.LoginBrandHeader(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .artDecoSteppedFrame(
+                        metallic = LocalLinkpoint.current.metallic,
+                        fallbackAccent = cs.primary,
+                        outerStrokeWidth = 1.dp,
+                        bracketStrokeWidth = 1.5.dp,
+                        stepOuterLength = 8.dp,
+                        stepInnerLength = 4.dp,
+                        stepInset = 2.5.dp,
+                    )
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
                     .testTag("login_header_artdeco"),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                ThemedHorizontalDivider(color = cs.primary)
+                ArtDecoRuleHeaderDivider(
+                    metallic = LocalLinkpoint.current.metallic,
+                    fallbackAccent = cs.primary,
+                    showSteppedTicks = true,
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = layout.name.uppercase(),
+                        text = layout.localizedName().uppercase(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = cs.primary,
@@ -1435,7 +1458,11 @@ private fun ColumnScope.LoginBrandHeader(
                         color = cs.onSurfaceVariant,
                     )
                 }
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                ArtDecoRuleHeaderDivider(
+                    metallic = LocalLinkpoint.current.metallic,
+                    fallbackAccent = cs.primary,
+                    showSteppedTicks = false,
+                )
             }
         }
 
@@ -1533,6 +1560,9 @@ private fun ColumnScope.LoginStatusBanners(
         is PendingInboundUpload.LocalTexturePromotion ->
             stringResource(R.string.inbound_share_login_ready_image, upload.displayName)
 
+        is PendingInboundUpload.LocalPbrMaterialPromotion ->
+            stringResource(R.string.upload_pbr_pack_banner, upload.displayName)
+
         null -> when (val textShare = pendingInboundTextShare) {
             null -> when (val shortcut = pendingShortcutAction) {
                 PendingShortcutAction.TeleportHome ->
@@ -1566,7 +1596,7 @@ private fun ColumnScope.LoginStatusBanners(
     if (queuedActionLabel != null) {
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            containerColor = cs.primaryContainer.copy(alpha = 0.2f),
+            containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f),
             contentColor = cs.primary,
             borderColor = cs.primary.copy(alpha = 0.35f),
             modifier = Modifier
@@ -1838,151 +1868,99 @@ private fun ColumnScope.LoginStatusBanners(
 }
 
 @Composable
-private fun ColumnScope.LoginSavedAccountsSection(
-    savedAccounts: List<SavedAccountProfile>,
-    customGrids: List<Grid>,
-    gridKey: String,
-    name: String,
-    working: Boolean,
-    onSelectAccount: (SavedAccountProfile, Boolean) -> Unit,
-    onRequestRemoveAccount: (SavedAccountProfile, String) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    if (savedAccounts.isNotEmpty()) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.shell_login_saved_accounts),
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
-            )
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                for (account in savedAccounts) {
-                    val selected = LoginSavedAccountRemovalLogic.matchesAccount(
-                        gridKey = gridKey,
-                        residentName = name,
-                        profile = account,
-                    )
-                    val accGridLabel = Grid.byKey(account.gridKey, customGrids).label
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedHudChip(
-                            label = "${account.residentName} · $accGridLabel",
-                            icon = Icons.Filled.SwitchAccount,
-                            selected = selected,
-                            role = Role.Tab,
-                            onClick = { onSelectAccount(account, selected) },
-                            modifier = Modifier.testTag("login_saved_account_${account.gridKey}_${account.residentName}"),
-                        )
-                        ThemedIconButton(
-                            onClick = { onRequestRemoveAccount(account, accGridLabel) },
-                            enabled = !working,
-                            colors = IconButtonDefaults.iconButtonColors(
-                                contentColor = cs.onSurfaceVariant,
-                            ),
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("login_remove_account_${account.gridKey}_${account.residentName}"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Delete,
-                                contentDescription = stringResource(
-                                    R.string.shell_login_remove_account_cd,
-                                    account.residentName,
-                                ),
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 private fun ColumnScope.LoginGridSelectorField(
     grid: Grid,
     presetGrids: List<Grid>,
     customGrids: List<Grid>,
-    menu: Boolean,
-    onMenuChange: (Boolean) -> Unit,
+    working: Boolean,
     onSelectGrid: (String) -> Unit,
     onDeleteCustomGrid: (String) -> Unit,
     onRequestAddCustomGrid: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    ExposedDropdownMenuBox(expanded = menu, onExpandedChange = onMenuChange) {
-        ThemedTextField(
-            value = grid.label,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text(stringResource(R.string.shell_login_grid)) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(menu) },
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+    ) {
+        Row(
             modifier = Modifier
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                 .fillMaxWidth()
+                .semantics(mergeDescendants = true) {}
                 .testTag("login_grid_selector"),
-        )
-        ThemedExposedDropdownMenu(expanded = menu, onDismissRequest = { onMenuChange(false) }) {
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.shell_login_grid),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(densityTokens.listSpacing))
+            Text(
+                text = grid.label,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+        }
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalSpacing = densityTokens.listSpacing,
+            verticalSpacing = densityTokens.listSpacing,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             for (g in presetGrids) {
-                ThemedDropdownMenuItem(
-                    text = { Text(g.label) },
+                ThemedHudChip(
+                    label = g.label,
+                    selected = g.key.equals(grid.key, ignoreCase = true),
+                    role = Role.Tab,
+                    enabled = !working,
                     onClick = { onSelectGrid(g.key) },
-                    modifier = Modifier.testTag("login_preset_grid_${g.key}"),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("login_preset_grid_${g.key}"),
                 )
             }
-            if (customGrids.isNotEmpty()) {
-                ThemedHorizontalDivider()
-                for (g in customGrids) {
-                    ThemedDropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(g.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    if (g.kind == DestinationKind.LINKPOINT_WORLD) {
-                                        stringResource(R.string.shell_login_world_seed, g.worldSeed)
-                                    } else {
-                                        g.loginUrl
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        },
-                        trailingIcon = {
-                            ThemedIconButton(
-                                onClick = { onDeleteCustomGrid(g.key) },
-                                modifier = Modifier.size(48.dp).testTag("login_delete_grid_${g.key}"),
-                            ) {
-                                Icon(
-                                    Icons.Filled.Delete,
-                                    contentDescription = stringResource(R.string.shell_login_delete_grid_cd, g.label),
-                                    tint = cs.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        },
+            for (g in customGrids) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemedHudChip(
+                        label = g.label,
+                        selected = g.key.equals(grid.key, ignoreCase = true),
+                        role = Role.Tab,
+                        enabled = !working,
                         onClick = { onSelectGrid(g.key) },
-                        modifier = Modifier.testTag("login_custom_grid_${g.key}"),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("login_custom_grid_${g.key}"),
                     )
+                    ThemedIconButton(
+                        onClick = { onDeleteCustomGrid(g.key) },
+                        enabled = !working,
+                        modifier = Modifier.size(48.dp).testTag("login_delete_grid_${g.key}"),
+                    ) {
+                        Icon(
+                            Icons.Filled.Delete,
+                            contentDescription = stringResource(R.string.shell_login_delete_grid_cd, g.label),
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
-            ThemedHorizontalDivider()
-            ThemedDropdownMenuItem(
-                leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.shell_login_add_custom_grid)) },
+            ThemedHudChip(
+                label = stringResource(R.string.shell_login_add_custom_tile),
+                contentDescription = stringResource(R.string.shell_login_add_custom_grid),
+                icon = Icons.Filled.Add,
+                enabled = !working,
                 onClick = onRequestAddCustomGrid,
-                modifier = Modifier.testTag("login_add_custom_grid"),
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("login_add_custom_grid"),
             )
         }
     }
@@ -2307,7 +2285,7 @@ private fun ColumnScope.LoginStartLocationSection(
                 },
                 onClick = { onSelectPresetStart("last") },
                 modifier = Modifier
-                    .background(if (isLastSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
+                    .background(if (isLastSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else Color.Transparent)
                     .testTag("login_start_option_last"),
             )
             val isHomeSelected = startSelectionKind == StartSelectionKind.HOME
@@ -2340,7 +2318,7 @@ private fun ColumnScope.LoginStartLocationSection(
                 },
                 onClick = { onSelectPresetStart("home") },
                 modifier = Modifier
-                    .background(if (isHomeSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
+                    .background(if (isHomeSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else Color.Transparent)
                     .testTag("login_start_option_home"),
             )
             if (favoriteOptions.isNotEmpty()) {
@@ -2400,7 +2378,7 @@ private fun ColumnScope.LoginStartLocationSection(
                         },
                         onClick = { onSelectFavorite(fav) },
                         modifier = Modifier
-                            .background(if (isSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
+                            .background(if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else Color.Transparent)
                             .testTag("login_start_favorite_$index"),
                     )
                 }
@@ -2462,7 +2440,7 @@ private fun ColumnScope.LoginStartLocationSection(
                         },
                         onClick = { onSelectRecent(recent) },
                         modifier = Modifier
-                            .background(if (isSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
+                            .background(if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else Color.Transparent)
                             .testTag("login_start_recent_$index"),
                     )
                 }
@@ -2522,7 +2500,7 @@ private fun ColumnScope.LoginStartLocationSection(
         },
     )
 
-    val pendingHostLocalRegion by host.pendingLocalRegionPairing.collectAsState()
+    val pendingHostLocalRegion by host.pendingLocalRegionPairing.collectAsStateWithLifecycle()
     val activeLocalRegionConfirm = pendingScannedLocalRegion ?: pendingHostLocalRegion
     if (activeLocalRegionConfirm != null) {
         val scanned = activeLocalRegionConfirm
@@ -2750,7 +2728,6 @@ private fun ColumnScope.LoginRememberAndTosSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColumnScope.LoginSubmitAndFooterSection(
     host: ViewerHost,
@@ -2948,7 +2925,6 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LoginTopBar(
     host: ViewerHost,
@@ -2964,7 +2940,7 @@ private fun LoginTopBar(
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val audioSettings by host.audioSettings.collectAsState()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
     val topBarModifier = Modifier
         .widthIn(max = maxWidth)
         .fillMaxWidth()
@@ -3043,7 +3019,7 @@ private fun LoginTopBar(
             Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(
-                text = "${LayoutPacks.byKey(layoutKey).name} · ${Palettes.byKey(paletteKey).name}",
+                text = "${LayoutPacks.byKey(layoutKey).localizedName()} · ${Palettes.byKey(paletteKey).localizedName()}",
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 softWrap = false,
@@ -4022,6 +3998,8 @@ private data class LoginFormViewState(
     val gridKey: String,
     val presetGrids: List<Grid>,
     val customGrids: List<Grid>,
+    val allCustomGrids: List<Grid>,
+    val offlineCustomWorlds: List<Grid>,
     val savedAccounts: List<SavedAccountProfile>,
     val name: String,
     val password: String,
@@ -4042,7 +4020,6 @@ private data class LoginFormViewState(
     val disconnectNotice: DisconnectNotice?,
     val hasRetainedDisconnectChat: Boolean,
     val showDisconnectChatSheet: Boolean,
-    val menu: Boolean,
     val start: String,
     val customStartMode: Boolean,
     val customStartInput: String,
@@ -4065,9 +4042,10 @@ private data class LoginFormViewState(
 
 private class LoginFormCallbacks(
     val onShowDisconnectChatSheetChange: (Boolean) -> Unit,
+    val onSelectLoginMode: (String) -> Unit,
     val onSelectAccount: (SavedAccountProfile, Boolean) -> Unit,
+    val onSelectCustomProfile: () -> Unit,
     val onRequestRemoveAccount: (SavedAccountProfile, String) -> Unit,
-    val onMenuChange: (Boolean) -> Unit,
     val onSelectGrid: (String) -> Unit,
     val onDeleteCustomGrid: (String) -> Unit,
     val onRequestAddCustomGrid: () -> Unit,
@@ -4106,6 +4084,11 @@ private fun LoginFormCard(
         val brandHeader = if (layout.uppercaseHeaders) "LINKPOINT" else "Linkpoint"
         LoginBrandHeader(brandHeader = brandHeader)
 
+        LoginModeToggleBar(
+            isOfflineMode = state.grid.kind == DestinationKind.LINKPOINT_WORLD,
+            onSelectLoginMode = callbacks.onSelectLoginMode,
+        )
+
         val requiresTos = LoginMfaUiLogic.requiresTermsAcceptance(state.grid.key)
         val effectiveTosAccepted = !requiresTos || state.tosAccepted
 
@@ -4131,32 +4114,18 @@ private fun LoginFormCard(
             onShowDisconnectChatSheetChange = callbacks.onShowDisconnectChatSheetChange,
         )
 
-        LoginSavedAccountsSection(
-            savedAccounts = state.savedAccounts,
-            customGrids = state.customGrids,
-            gridKey = state.gridKey,
-            name = state.name,
-            working = state.working,
-            onSelectAccount = callbacks.onSelectAccount,
-            onRequestRemoveAccount = callbacks.onRequestRemoveAccount,
-        )
-
-        LoginGridSelectorField(
-            grid = state.grid,
-            presetGrids = state.presetGrids,
-            customGrids = state.customGrids,
-            menu = state.menu,
-            onMenuChange = callbacks.onMenuChange,
-            onSelectGrid = callbacks.onSelectGrid,
-            onDeleteCustomGrid = callbacks.onDeleteCustomGrid,
-            onRequestAddCustomGrid = callbacks.onRequestAddCustomGrid,
-        )
-
         val grid = state.grid
         if (grid.kind == DestinationKind.LINKPOINT_WORLD) {
             // Manifold world: display name + Enter. No password, MFA,
             // splash or ToS — those are SL-login-only, and federated
             // identity/cache stay segregated from SL credentials/cache.
+            LoginOfflineWorldsSelector(
+                grid = grid,
+                offlineCustomWorlds = state.offlineCustomWorlds,
+                working = state.working,
+                onSelectGrid = callbacks.onSelectGrid,
+                onDeleteCustomGrid = callbacks.onDeleteCustomGrid,
+            )
             ThemedTextField(
                 value = state.name,
                 onValueChange = callbacks.onNameChange,
@@ -4178,7 +4147,32 @@ private fun LoginFormCard(
             ) {
                 Text(stringResource(R.string.shell_login_world_enter))
             }
+            LoginOfflineBrowseButton(
+                hasOfflineData = state.hasOfflineData,
+                working = state.working,
+                onOpenOfflineHub = callbacks.onOpenOfflineHub,
+            )
         } else {
+            LoginGridSelectorField(
+                grid = state.grid,
+                presetGrids = state.presetGrids,
+                customGrids = state.customGrids,
+                working = state.working,
+                onSelectGrid = callbacks.onSelectGrid,
+                onDeleteCustomGrid = callbacks.onDeleteCustomGrid,
+                onRequestAddCustomGrid = callbacks.onRequestAddCustomGrid,
+            )
+
+            LoginSavedAccountsSection(
+                savedAccounts = state.savedAccounts,
+                customGrids = state.allCustomGrids,
+                gridKey = state.gridKey,
+                name = state.name,
+                working = state.working,
+                onSelectAccount = callbacks.onSelectAccount,
+                onSelectCustomProfile = callbacks.onSelectCustomProfile,
+                onRequestRemoveAccount = callbacks.onRequestRemoveAccount,
+            )
             val needsMfa = state.ui as? LoginUi.NeedsMfa
             val showMfaField = LoginMfaUiLogic.shouldShowMfaField(state.ui, state.grid.key, state.mfa)
             val submitBlocker = LoginMfaUiLogic.submitBlockerReason(
@@ -4317,8 +4311,8 @@ private fun rememberHasOfflineCompanionData(
             },
         )
     }
-    val outboxRevision by host.offlineOutboxStore.revision.collectAsState()
-    val journalRevision by host.snapshotJournalStore.revision.collectAsState()
+    val outboxRevision by host.offlineOutboxStore.revision.collectAsStateWithLifecycle()
+    val journalRevision by host.snapshotJournalStore.revision.collectAsStateWithLifecycle()
     val hasOfflineData by produceState(
         initialValue = false,
         keys = arrayOf(
@@ -4523,8 +4517,8 @@ private fun computeAccountSyncUpdate(
 private fun LoginHandoffBanner(
     host: ViewerHost,
 ) {
-    val handoff by host.pendingHandoffSession.collectAsState()
-    val localHandoffReleaseEnabled by host.localHandoffReleaseEnabled.collectAsState()
+    val handoff by host.pendingHandoffSession.collectAsStateWithLifecycle()
+    val localHandoffReleaseEnabled by host.localHandoffReleaseEnabled.collectAsStateWithLifecycle()
     val active = handoff ?: return
     val cs = MaterialTheme.colorScheme
     val handoffText = when {
@@ -4568,7 +4562,6 @@ private fun LoginHandoffBanner(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LoginFailedErrorCard(
     failed: LoginUi.Failed,
@@ -4582,7 +4575,7 @@ private fun LoginFailedErrorCard(
     onOpenUri: (String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val pendingHandoff by host.pendingHandoffSession.collectAsState()
+    val pendingHandoff by host.pendingHandoffSession.collectAsStateWithLifecycle()
     val showResetInError = LoginRecoveryUiLogic.shouldShowResetPassword(failed, grid)
     val showHelpInError = LoginRecoveryUiLogic.shouldShowHelpInError(failed, grid)
     val showAlreadyLoggedInRetry = LoginRecoveryUiLogic.shouldShowAlreadyLoggedInRetry(failed)
@@ -4681,7 +4674,7 @@ private fun LoginFailedErrorCard(
 }
 
 @Composable
-private fun LoginCardShell(
+internal fun LoginCardShell(
     layout: app.linkpoint.viewer.theme.LayoutPack,
     look: app.linkpoint.viewer.theme.ResolvedLook,
     glassEnabled: Boolean,
@@ -4699,17 +4692,22 @@ private fun LoginCardShell(
         }
 
         CardStyle.RULE -> {
-            Row(modifier = modifier.height(IntrinsicSize.Min)) {
+            Column(modifier = modifier) {
                 Box(
                     modifier = Modifier
-                        .width(3.dp)
-                        .fillMaxHeight()
-                        .background(cs.primary),
+                        .fillMaxWidth()
+                        .height(look.cardTopRuleWidth.coerceAtLeast(1.dp))
+                        .background(look.headerDividerColor)
+                        .testTag("login_card_shell_top_rule"),
                 )
-                Spacer(Modifier.width(12.dp))
                 Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = 2.dp,
+                            vertical = look.densityTokens.cardContentPadding.calculateTopPadding(),
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
                     content = formContent,
                 )
             }
@@ -4843,3 +4841,21 @@ private fun LoginCardShell(
         }
     }
 }
+
+internal data class WinampLoginHeaderColors(
+    val deckTitleColor: Color,
+    val bitrateColor: Color,
+)
+
+internal fun resolveWinampLoginHeaderColors(colorScheme: ColorScheme): WinampLoginHeaderColors = WinampLoginHeaderColors(
+    deckTitleColor = ColorContrast.ensureMinContrast(
+        colorScheme.primary,
+        colorScheme.surfaceContainerHighest,
+        ColorContrast.WCAG_AA_TEXT,
+    ),
+    bitrateColor = ColorContrast.ensureMinContrast(
+        colorScheme.secondary,
+        colorScheme.surfaceContainerHighest,
+        ColorContrast.WCAG_AA_TEXT,
+    ),
+)
