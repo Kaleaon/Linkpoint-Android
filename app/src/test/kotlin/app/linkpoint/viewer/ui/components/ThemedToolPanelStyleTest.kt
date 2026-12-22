@@ -1060,6 +1060,7 @@ class ThemedToolPanelStyleTest {
         val palette = Palettes.ALL.first()
         val typo = Typography()
         val overrideColor = Color(0xFF1F2A38)
+        val translucentFallback = Color(0xFF223344).copy(alpha = 0.72f)
 
         for (pack in LayoutPacks.ALL) {
             val cs = buildLinkpointColorScheme(palette, pack)
@@ -1113,6 +1114,24 @@ class ThemedToolPanelStyleTest {
                         "${pack.key} FROSTED disabled-glass containerColor must be opaque",
                         resolved.panelSurface.copy(alpha = 1f),
                         resolvedContainer,
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED must force opaque alpha = 1f fallback for translucent colors",
+                        translucentFallback.copy(alpha = 1f),
+                        resolveChromeSurfaceContainerColor(
+                            pack = pack,
+                            fallbackContainerColor = translucentFallback,
+                            glassEnabled = false,
+                        ),
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED with Color.Transparent fallback must stay transparent",
+                        Color.Transparent,
+                        resolveChromeSurfaceContainerColor(
+                            pack = pack,
+                            fallbackContainerColor = Color.Transparent,
+                            glassEnabled = false,
+                        ),
                     )
                     assertEquals(1f, resolvedContainer.alpha, 0.001f)
                     assertEquals(resolved.panelSurface.copy(alpha = 1f), disabledStyle.containerColor)

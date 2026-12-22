@@ -1181,6 +1181,8 @@ private fun DecoratedChromeSurface(
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val isRectangularEdgeChrome = shape == RectangleShape
+    val resolvedCornerRadius = if (isRectangularEdgeChrome) 0.dp else cornerRadius
     val surfaceStyle = resolveDecoratedChromeSurfaceStyle(
         pack = pack,
         color = color,
@@ -1198,8 +1200,9 @@ private fun DecoratedChromeSurface(
                     accentColor = cs.primary,
                     colorScheme = cs,
                     glassAlpha = glassAlpha,
-                    cornerRadius = cornerRadius,
-                    drawRim = border == null,
+                    cornerRadius = resolvedCornerRadius,
+                    bottomCornerRadius = if (isRectangularEdgeChrome) 0.dp else null,
+                    drawRim = border == null && !isRectangularEdgeChrome,
                     glassEnabled = glassEnabled,
                 )
         } else {

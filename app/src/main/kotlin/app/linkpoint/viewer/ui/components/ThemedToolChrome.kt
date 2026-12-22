@@ -769,11 +769,17 @@ internal fun resolveChromeSurfaceContainerColor(
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
 ): Color = when {
-    chromeSurfaceUsesShaderBackdrop(pack, hasContainerColorOverride, glassEnabled) -> Color.Transparent
+    chromeSurfaceUsesShaderBackdrop(
+        pack = pack,
+        hasContainerColorOverride = hasContainerColorOverride,
+        glassEnabled = glassEnabled,
+    ) -> Color.Transparent
 
-    LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
+    !glassEnabled &&
         !hasContainerColorOverride &&
-        !glassEnabled -> fallbackContainerColor.copy(alpha = 1f)
+        LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
+        fallbackContainerColor != Color.Transparent ->
+        fallbackContainerColor.copy(alpha = 1f)
 
     else -> fallbackContainerColor
 }
@@ -1035,11 +1041,12 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 cornerRadius = glossCornerRadius,
                 tint = containerColorOverride ?: colorScheme.surfaceContainerHigh,
                 bottomCornerRadius = bottomCornerRadius ?: glossCornerRadius,
+                drawRim = drawRim,
             )
         }
 
         ChromeSurfaceDecorationKind.AQUA_PORCELAIN -> {
-            val porcelainCornerRadius = if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp
+            val porcelainCornerRadius = cornerRadius ?: if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp
             macAquaPorcelainSurface(
                 cornerRadius = porcelainCornerRadius,
                 bottomCornerRadius = bottomCornerRadius ?: porcelainCornerRadius,
