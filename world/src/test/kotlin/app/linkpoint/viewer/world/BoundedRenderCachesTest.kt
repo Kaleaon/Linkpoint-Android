@@ -80,7 +80,15 @@ class BoundedRenderCachesTest {
         val candidates = listOf(File(relPath), File("app", relPath), File("../app", relPath), File("world", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "WorldScreen.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     private fun <T> identitySetOf(vararg items: T): MutableSet<T> {

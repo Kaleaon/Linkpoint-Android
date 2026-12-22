@@ -1087,6 +1087,7 @@ class AccessibleControlsTest {
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt",
@@ -1121,7 +1122,7 @@ class AccessibleControlsTest {
         assertTrue(cacheSource.contains("settings_cache_clear_\${bucket.dirName}"))
 
         // Verify GroupsScreen clickable Surface rows in InfoScreens.kt carry Role.Button and 48.dp minimum height
-        val infoSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
+        val infoSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText() + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt").readText() + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt").readText()
         // Group notice rows expand/collapse in place and fetch the body on expand.
         assertTrue(infoSource.contains("host.session.requestGroupNoticeBody(noticeId)"))
         assertTrue(infoSource.contains("onExpandedNoticeIdChange(n.noticeId)"))

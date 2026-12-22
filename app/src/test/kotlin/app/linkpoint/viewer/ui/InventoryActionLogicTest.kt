@@ -1490,17 +1490,17 @@ class InventoryActionLogicTest {
         )
     }
 
+    private fun readUiFile(name: String): String {
+        val candidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/$name"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/$name"),
+        )
+        return candidates.firstOrNull { it.exists() }?.readText()
+            ?: error("Could not locate $name")
+    }
+
     @Test
     fun outfitScreensAndDialogsEnforceFocusCleanupInteractiveBomChipsAndTypedErrors() {
-        fun readUiFile(name: String): String {
-            val candidates = listOf(
-                File("src/main/kotlin/app/linkpoint/viewer/ui/$name"),
-                File("app/src/main/kotlin/app/linkpoint/viewer/ui/$name"),
-            )
-            return candidates.firstOrNull { it.exists() }?.readText()
-                ?: error("Could not locate $name")
-        }
-
         val dialogsSrc = readUiFile("OutfitBomDialogs.kt")
         assertTrue("Save/Rename dialogs must use worldTextInputFocus", dialogsSrc.contains(".worldTextInputFocus(host.worldInput)"))
         assertFalse("OutfitBomDialogs must not manually assign textInputFocused", dialogsSrc.contains("textInputFocused ="))
@@ -1908,18 +1908,12 @@ class InventoryActionLogicTest {
     fun inventoryScreenWiresMultiSelectToolbarCheckboxesBulkBarConfirmDialogAndSnackbar() {
         val infoSrc = listOf(
             "InfoScreens.kt",
-            "InventoryHeaderAndBreadcrumbs.kt",
-            "InventorySearchAndStatusSection.kt",
             "InventoryModalsHost.kt",
-            "InventoryFolderAndItemRows.kt",
+            "InventoryHeaderAndBreadcrumbs.kt",
             "InventoryContentListSection.kt",
-        ).joinToString("\n") { fileName ->
-            listOf(
-                File("src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
-                File("app/src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
-            ).firstOrNull { it.exists() }?.readText()
-                ?: error("Could not locate $fileName")
-        }
+            "InventoryFolderAndItemRows.kt",
+            "InventorySearchAndStatusSection.kt",
+        ).joinToString("\n", transform = ::readUiFile)
         assertTrue("Must expose multi-select toggle", infoSrc.contains("inventory_multi_select_toggle"))
         assertTrue("Must expose Select All control", infoSrc.contains("inventory_multi_select_select_all"))
         assertTrue("Must expose Clear selection control", infoSrc.contains("inventory_multi_select_clear"))
@@ -2582,6 +2576,8 @@ class InventoryActionLogicTest {
         val candidates = listOf(
             File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
             File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
+            File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryDestinationFolderPickerDialog.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDestinationFolderPickerDialog.kt"),
         )
         val modalCandidates = listOf(
             File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt"),
@@ -2589,10 +2585,9 @@ class InventoryActionLogicTest {
         )
         val modalSrc = modalCandidates.firstOrNull { it.exists() }?.readText()
             ?: error("Could not locate InventoryModalsHost.kt")
-        val infoSrc = (
-            candidates.firstOrNull { it.exists() }?.readText()
-                ?: error("Could not locate InfoScreens.kt")
-            ) + modalSrc
+        val infoSrc = candidates.filter { it.exists() }
+            .joinToString("") { it.readText() }
+            .ifEmpty { error("Could not locate InfoScreens.kt") } + modalSrc
         assertTrue(
             "Must define shared InventoryDestinationFolderPickerDialog helper",
             infoSrc.contains("internal fun InventoryDestinationFolderPickerDialog("),
@@ -2795,13 +2790,7 @@ class InventoryActionLogicTest {
             "InfoScreens.kt",
             "InventoryHeaderAndBreadcrumbs.kt",
             "InventorySearchAndStatusSection.kt",
-        ).joinToString("\n") { fileName ->
-            listOf(
-                File("src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
-                File("app/src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
-            ).firstOrNull { it.exists() }?.readText()
-                ?: error("Could not locate $fileName")
-        }
+        ).joinToString("\n", transform = ::readUiFile)
         assertTrue(
             "InventoryScreen must resolve tabContext via InventoryActionLogic.resolveTabFolderContext",
             infoSrc.contains("InventoryActionLogic.resolveTabFolderContext("),

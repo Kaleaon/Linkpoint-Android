@@ -19,6 +19,8 @@ class DeclutterUiContractTest {
             "WorldScreen.kt" -> listOf(
                 file,
                 File(file.parentFile, "WorldScreenStateHost.kt"),
+                File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
+                File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
                 File(file.parentFile, "WorldCameraControlsSheet.kt"),
                 File(file.parentFile, "WorldModeBanners.kt"),

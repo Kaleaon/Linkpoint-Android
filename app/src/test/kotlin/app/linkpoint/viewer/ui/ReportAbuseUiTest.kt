@@ -62,7 +62,7 @@ class ReportAbuseUiTest {
     fun allFourEntryPointsExposeReportAbuse() {
         val worldSheet = readUiSource("WorldActionSheet.kt")
         val profileDialog = readUiSource("ProfileExtrasDialog.kt")
-        val peopleScreens = readUiSource("PeopleScreens.kt")
+        val peopleScreens = readUiSource("PeopleScreens.kt") + "\n" + readUiSource("FriendDetailSheet.kt")
         val moreScreens = readUiSource("MoreScreens.kt")
 
         assertTrue(worldSheet.contains("world_action_report_abuse"))

@@ -81,11 +81,13 @@ class KeyInterceptingWindowCallbackTest {
 
         wrapped.onPointerCaptureChanged(true)
         wrapped.onWindowFocusChanged(true)
-        wrapped.onProvideKeyboardShortcuts(mutableListOf(), null, 7)
+        val shortcutGroups = mutableListOf<KeyboardShortcutGroup>()
+        wrapped.onProvideKeyboardShortcuts(shortcutGroups, null, 7)
 
         assertTrue(base.pointerCaptured)
         assertTrue(base.windowFocused)
         assertEquals(7, base.shortcutsDeviceId)
+        assertEquals(3, shortcutGroups.size)
     }
 
     private fun newTestMotionEvent(): MotionEvent = MotionEvent::class.java.getDeclaredConstructor().apply { isAccessible = true }.newInstance()

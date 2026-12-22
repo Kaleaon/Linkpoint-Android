@@ -32,6 +32,8 @@ class LiveRegionsAndPanelFocusTest {
                 file,
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
+                File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
+                File(file.parentFile, "WorldViewportFocus.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(
@@ -377,12 +379,15 @@ class LiveRegionsAndPanelFocusTest {
                 "group_create_error",
             ),
             "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt" to listOf(
+                "ThemedInlineStatusText(",
+                "group_post_notice_error",
+                "group_invite_error",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt" to listOf(
                 "LinkpointLoadingState(",
                 "ThemedInlineStatusText(",
                 "group_notice_error_message_",
                 "group_eject_error",
-                "group_post_notice_error",
-                "group_invite_error",
             ),
             "src/main/kotlin/app/linkpoint/viewer/ui/poser/PoseCaptureDialog.kt" to listOf(
                 "resolvePoseCaptureLandmarkDetectionState(",

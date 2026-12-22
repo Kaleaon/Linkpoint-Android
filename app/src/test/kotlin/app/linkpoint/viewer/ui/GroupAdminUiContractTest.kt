@@ -14,13 +14,11 @@ class GroupAdminUiContractTest {
 
     @Test
     fun groupsScreenExposesFiveTabsWithScrollableTabRowAndAdminWiring() {
-        val infoSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
-        assertTrue(infoSource.contains("ROLES"))
-        assertTrue(infoSource.contains("BANS"))
+        val infoSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText() + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt").readText() + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt").readText() + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GroupsListAndDialogsHost.kt").readText()
+        assertTrue(Regex("^(?=[\\s\\S]*ROLES)(?=[\\s\\S]*BANS)").containsMatchIn(infoSource))
         assertTrue(infoSource.contains("ThemedSegmentedSubViewBar("))
         assertTrue(infoSource.contains("scrollable = true"))
-        assertTrue(infoSource.contains("group_tab_roles"))
-        assertTrue(infoSource.contains("group_tab_bans"))
+        assertTrue(Regex("^(?=[\\s\\S]*group_tab_roles)(?=[\\s\\S]*group_tab_bans)").containsMatchIn(infoSource))
         assertTrue(infoSource.contains("groupRolesTabContent("))
         assertTrue(infoSource.contains("groupBansTabContent("))
         assertTrue(infoSource.contains("EditGroupInfoDialog("))
@@ -39,8 +37,7 @@ class GroupAdminUiContractTest {
         assertTrue(adminSource.contains("GroupPowers.ROLE_REMOVE_MEMBER"))
         assertTrue(adminSource.contains("GroupPowers.ROLE_CHANGE_ACTIONS"))
         assertTrue(adminSource.contains("GroupPowers.GROUP_CHANGE_IDENTITY"))
-        assertTrue(adminSource.contains("ThemedButton("))
-        assertTrue(adminSource.contains("ThemedSwitchRow("))
+        assertTrue(Regex("^(?=[\\s\\S]*ThemedButton\()(?=[\\s\\S]*ThemedSwitchRow\()").containsMatchIn(adminSource))
         assertTrue(adminSource.contains("ThemedTextField("))
         assertTrue(adminSource.contains("ThemedToolPanel("))
         assertTrue(adminSource.contains("ThemedHudChip("))

@@ -1074,6 +1074,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_design_pack_link">LIENS</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
+    <string name="shell_desktop_cam_hud">HUD CAM</string>
+    <string name="shell_desktop_floater_open">Ouvrir</string>
+    <string name="shell_desktop_nearby_chat_placeholder">Chat à proximité…</string>
+    <string name="shell_desktop_say_button">DIRE</string>
+    <string name="shell_desktop_theme_studio">Studio de thèmes</string>
     <string name="shell_dest_account_create_failed">Impossible de créer le compte : %1$s</string>
     <string name="shell_dest_account_saved">Compte local %1$s enregistré.</string>
     <string name="shell_dest_invalid_input">entrée invalide</string>
