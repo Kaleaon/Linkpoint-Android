@@ -50,6 +50,9 @@
     <plurals name="dest_grid_console_resume_buffered">
         <item quantity="other">재개 (+%1$d 새 항목)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">오류</string>
+    <string name="dest_grid_console_severity_info">정보</string>
+    <string name="dest_grid_console_severity_warn">경고</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="other">실시간 원격 측정 로그 (%1$d 항목)</item>
     </plurals>
@@ -520,6 +523,9 @@
     <string name="parcel_audio_bar_badge_live">라이브</string>
     <string name="parcel_audio_bar_badge_paused">일시 중지</string>
     <string name="parcel_audio_bar_badge_stopped">중지됨</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">비트 반응형 음악 햅틱 전환</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">비트 햅틱 꺼짐</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">비트 햅틱 켜짐</string>
     <string name="parcel_audio_bar_collapse_cd">구획 음악 컨트롤 접기</string>
     <string name="parcel_audio_bar_collapsed_state">접힘</string>
     <string name="parcel_audio_bar_error_fallback">스트림 오류. 다시 시도를 눌러 재연결하세요.</string>
@@ -637,6 +643,8 @@
     <string name="service_live_update_chip_voice_connecting">음성…</string>
     <string name="service_live_update_chip_voice_listen_only">듣기 전용</string>
     <string name="service_live_update_chip_voice_muted">음소거</string>
+    <string name="service_live_update_rally_content">집결 · %1$s · %2$d/%3$d 도착</string>
+    <string name="service_live_update_rally_content_short">집결 · %1$d/%2$d 도착</string>
     <string name="service_region_restart_content">리전 재시작 중</string>
     <string name="service_status_audio_muted">월드 오디오 음소거됨</string>
     <string name="service_status_connected">연결됨</string>
@@ -910,17 +918,23 @@
     <string name="shell_chrome_audio_off">오디오 꺼짐</string>
     <string name="shell_chrome_audio_on">오디오 켜짐</string>
     <string name="shell_chrome_close_named_cd">%1$s 닫기</string>
-    <string name="shell_classic_app_file_view_world_help">파일 보기 World Help</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
     <string name="shell_classic_app_playlist">재생목록</string>
+    <string name="shell_classic_menu_balance">잔액</string>
+    <string name="shell_classic_menu_file">파일</string>
+    <string name="shell_classic_menu_help">도움말</string>
+    <string name="shell_classic_menu_more_hub">더 보기 허브</string>
+    <string name="shell_classic_menu_view">보기</string>
+    <string name="shell_classic_menu_world">월드</string>
     <string name="shell_classic_start">의 시작</string>
     <string name="shell_classic_start_menu">본문 바로가기</string>
+    <string name="shell_classic_winamp_status_online">Second Life · 온라인</string>
     <string name="shell_crystal_loader_content_description">로딩 중</string>
     <string name="shell_crystal_logo_content_description">Linkpoint 크리스털 로고</string>
     <string name="shell_design_pack_chevron">셰브론 %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // 잠금</string>
-    <string name="shell_design_pack_link">LINK 소개</string>
+    <string name="shell_design_pack_link">링크</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ] _ (주)피에스</string>
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_dest_account_create_failed">계정을 생성할 수 없습니다: %1$s</string>

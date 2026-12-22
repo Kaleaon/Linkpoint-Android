@@ -12,8 +12,8 @@
 #      review thread resolution and stale review dismissal),
 #      .github/rulesets/shared-branches-protection.json (non_fast_forward on shared
 #      branches without deletion or pull_request rules),
-#      .github/rulesets/sync-branches-protection.json (deletion protection on
-#      import-build and tests-only without pull_request or non_fast_forward rules,
+#      .github/rulesets/sync-branches-protection.json (deletion and non_fast_forward
+#      protection on import-build and tests-only without pull_request rules,
 #      matching BASE_PROTECTED_BRANCHES in tools/ci/prune_merged_branches.py),
 #      single-writer non-force sync workflow uniqueness (.github/workflows/sync-branches.yml
 #      with a non-empty concurrency group and cancel-in-progress: false),
@@ -638,6 +638,9 @@ python3 ./tools/ci/report_benchmarks.py \
   --validate-baseline tools/ci/benchmark_baseline.json \
   --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml
 python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/opensim_workload_baseline.json
+python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/macrobenchmark_baseline.json
+python3 ./tools/ci/report_pss_soak.py --validate-baseline tools/ci/pss_soak_baseline.json
+python3 ./tools/ci/verify_thermal_stability_report.py --validate-baseline tools/ci/thermal_stability_baseline.json
 python3 ./tools/ci/report_junit.py --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json
 
 # Verify .gitattributes declares the XML merge drivers for string catalogs and verification metadata.
@@ -1215,10 +1218,12 @@ else
 
   sync_rules = sync_ruleset["rules"] || []
   sync_rule_types = sync_rules.map { |r| r["type"] }
-  unless sync_rule_types.include?("deletion")
-    errors << "sync-branches-protection.json: missing required rule \"deletion\""
+  %w[deletion non_fast_forward].each do |req_type|
+    unless sync_rule_types.include?(req_type)
+      errors << "sync-branches-protection.json: missing required rule #{req_type.inspect}"
+    end
   end
-  %w[pull_request non_fast_forward].each do |forbidden_type|
+  %w[pull_request].each do |forbidden_type|
     if sync_rule_types.include?(forbidden_type)
       errors << "sync-branches-protection.json: must exclude rule #{forbidden_type.inspect}"
     end
@@ -1830,6 +1835,7 @@ required_ci_tasks = %w[
   :app:testNativeTexcomp
   :app:testNativeJ2k
   :app:testNativeVorbis
+  :app:verifyRoborazziDebug
   :app:compileDebugAndroidTestKotlin
 ]
 required_ci_tasks.each do |task|
@@ -1879,6 +1885,9 @@ end
 agents_md_text = File.read(File.join(repo_root, "AGENTS.md"), encoding: "UTF-8")
 unless agents_md_text.include?("app-lint-debug") && agents_md_text.include?(":app:lintDebug") && agents_md_text.include?("--continue")
   errors << "AGENTS.md: must document that app-tests passes --continue and app-lint-debug runs :app:lintDebug independently of unit test failures"
+end
+unless agents_md_text.include?(":app:recordRoborazziDebug")
+  errors << "AGENTS.md: must document :app:recordRoborazziDebug for regenerating approved Roborazzi snapshot baselines"
 end
 
 required_full_ci_tasks = required_ci_tasks + required_wear_local_tasks + %w[
