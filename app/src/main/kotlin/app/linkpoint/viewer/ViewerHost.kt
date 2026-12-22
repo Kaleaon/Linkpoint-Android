@@ -2924,6 +2924,26 @@ class ViewerHost(
     val activeTeleportRally: StateFlow<TeleportRallyState?> = teleportRallyController.activeTeleportRally
     val outfitThumbnailRevision = MutableStateFlow(0L)
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
+    internal val shortcutOutfitEquipCoordinator = ShortcutOutfitEquipCoordinator(
+        scope = scope,
+        isConnected = { session.state.value == ConnectionState.CONNECTED },
+        awaitWearablesSynced = { timeoutMs -> session.awaitWearablesSynced(timeoutMs) },
+        wearOutfitFolder = { folderId, replace -> session.wearOutfitFolderResult(folderId, replace) },
+        formatOutcome = { result ->
+            val localizedContext = LocalizedContextProvider.wrap(app)
+            InventoryActionLogic.formatOutfitActionOutcome(
+                context = localizedContext,
+                result = result,
+                fallbackErrorMessage = localizedContext.getString(R.string.outfits_action_failed),
+            ) { ok -> ok.toUserMessage() }
+        },
+        postErrorNotice = { message ->
+            session.postErrorNotice(
+                message = message,
+                expectedUserError = true,
+            )
+        },
+    )
     private val groupChatHydratedForSession = java.util.concurrent.atomic.AtomicBoolean(false)
     private val aoLock = Any()
     private val aoController = ClientAoController()
@@ -5648,6 +5668,7 @@ class ViewerHost(
                     }
                     if (st == ConnectionState.DISCONNECTED) {
                         clearConnectedOutboxUiState()
+                        shortcutOutfitEquipCoordinator.cancelPending()
                         chatHydrationJob?.cancel()
                         chatHydrationJob = null
                         groupChatHydratedForSession.set(false)
@@ -9410,11 +9431,13 @@ class ViewerHost(
             is LauncherShortcutAction.EquipOutfit -> {
                 bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Equip Outfit (${action.outfitName})")
                 if (session.state.value == ConnectionState.CONNECTED) {
-                    scope.launch {
-                        val _ = session.wearOutfitFolderResult(action.folderId, replace = true)
-                    }
+                    val _ = shortcutOutfitEquipCoordinator.launchEquip(
+                        folderId = action.folderId,
+                        awaitWearablesSync = false,
+                    )
                     requestAppNavigation(tab = "WORLD")
                 } else {
+                    shortcutOutfitEquipCoordinator.cancelPending()
                     pendingShortcutAction.value =
                         PendingShortcutAction.EquipOutfit(
                             folderId = action.folderId,
@@ -9471,6 +9494,7 @@ class ViewerHost(
         pendingInboundUpload.value = null
         pendingInboundTextShare.value = null
         pendingShortcutAction.value = null
+        shortcutOutfitEquipCoordinator.cancelPending()
     }
 
     private fun flushPendingInboundActionsOnConnect() {
@@ -9509,10 +9533,11 @@ class ViewerHost(
             }
 
             is PendingShortcutAction.EquipOutfit -> {
-                scope.launch {
-                    val _ = session.wearOutfitFolderResult(shortcut.folderId, replace = true)
-                }
                 requestAppNavigation(tab = "WORLD")
+                val _ = shortcutOutfitEquipCoordinator.launchEquip(
+                    folderId = shortcut.folderId,
+                    awaitWearablesSync = true,
+                )
             }
 
             is PendingShortcutAction.OpenFriendIm -> {
