@@ -1050,8 +1050,8 @@ private fun Main(
                 val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val isWide = maxWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp
-                    val isCompactHeight = maxHeight < 480.dp
                     val shellHeight = maxHeight
+                    val isCompactHeight = shellHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
                     val isConnected = state == ConnectionState.CONNECTED
                     val onOpenBalancePill: () -> Unit = {
                         if (isConnected) {
@@ -3813,15 +3813,9 @@ private fun LcarsSplitFrameShell(
                         val active = state.selectedDestination.compactSelection() == dest
                         val badgeCount = state.badgeCount(dest)
                         val blockIndex = NavDestination.COMPACT_ITEMS.indexOf(dest).coerceAtLeast(0)
-                        val pillBg = if (active) cs.onBackground else blockColors[blockIndex % blockColors.size]
-                        val preferredPillFg = if (active) cs.background else blockOnColors[blockIndex % blockOnColors.size]
-                        val pillFg =
-                            ColorContrast.bestOnColor(
-                                container = pillBg,
-                                preferred = preferredPillFg,
-                                alternate = cs.scrim,
-                                minRatio = ColorContrast.WCAG_AA_TEXT,
-                            )
+                        val blockColor = lcarsColors.primaryBlockFor(blockIndex, active)
+                        val pillBg = blockColor.background
+                        val pillFg = blockColor.foreground
                         Column(
                             modifier =
                             itemModifier
@@ -4758,7 +4752,6 @@ private fun PressEditorialShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     Row(Modifier.fillMaxSize().background(cs.background)) {
@@ -4849,7 +4842,6 @@ private fun PressEditorialShell(
                 ShellBottomBarContainer(
                     minHeight = dockBarHeight,
                     color = cs.surface,
-                    border = chromeBorder,
                     modifier = Modifier.testTag("shell_press_bar"),
                 ) {
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
@@ -4886,7 +4878,7 @@ private fun PressEditorialShell(
                             ShellBadgedTabIcon(
                                 destination = dest,
                                 badgeCount = badgeCount,
-                                tint = if (active) cs.onSurface else cs.onSurfaceVariant,
+                                tint = if (active) cs.primary else cs.onSurfaceVariant,
                                 iconSize = 18.dp,
                                 active = active,
                             )
@@ -4895,7 +4887,7 @@ private fun PressEditorialShell(
                                 text = localizedTabLabel(dest),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                color = if (active) cs.onSurface else cs.onSurfaceVariant,
+                                color = if (active) cs.primary else cs.onSurfaceVariant,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,

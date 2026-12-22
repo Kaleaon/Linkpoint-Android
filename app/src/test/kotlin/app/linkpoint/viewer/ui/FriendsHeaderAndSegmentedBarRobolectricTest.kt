@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -14,9 +15,12 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.SubViewEntry
@@ -27,6 +31,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.ui.components.SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.segmentedSubViewLetterSpacing
 import app.linkpoint.viewer.ui.components.shouldScrollSegmentedSubViewBar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -187,5 +192,111 @@ class FriendsHeaderAndSegmentedBarRobolectricTest {
         val _ = composeRule.onNodeWithTag("subview_tab_offline").performClick()
         composeRule.waitForIdle()
         assertEquals("offline", selected)
+    }
+
+    @Test
+    fun segmentedSubViewLetterSpacingAppliesSwissTrackingAndPreservesOtherStyles() {
+        // Swiss Grid: SegStyle.TEXT, uppercaseLabels = false, headerLetterSpacing = 0.2f
+        assertEquals(
+            0.2.sp,
+            segmentedSubViewLetterSpacing(
+                segStyle = LayoutPacks.SWISS.look.seg,
+                uppercaseLabels = LayoutPacks.SWISS.uppercaseHeaders,
+                headerLetterSpacing = LayoutPacks.SWISS.headerLetterSpacing,
+            ),
+        )
+        // Zero headerLetterSpacing on lowercase SegStyle.TEXT stays 0.sp
+        assertEquals(
+            0.sp,
+            segmentedSubViewLetterSpacing(
+                segStyle = SegStyle.TEXT,
+                uppercaseLabels = false,
+                headerLetterSpacing = 0f,
+            ),
+        )
+        // Uppercase SegStyle.TEXT (Brutalist, Rule Rail) keeps 0.8.sp
+        assertEquals(
+            0.8.sp,
+            segmentedSubViewLetterSpacing(
+                segStyle = LayoutPacks.BRUTALIST.look.seg,
+                uppercaseLabels = LayoutPacks.BRUTALIST.uppercaseHeaders,
+                headerLetterSpacing = LayoutPacks.BRUTALIST.headerLetterSpacing,
+            ),
+        )
+        assertEquals(
+            0.8.sp,
+            segmentedSubViewLetterSpacing(
+                segStyle = LayoutPacks.RULE_RAIL.look.seg,
+                uppercaseLabels = LayoutPacks.RULE_RAIL.uppercaseHeaders,
+                headerLetterSpacing = LayoutPacks.RULE_RAIL.headerLetterSpacing,
+            ),
+        )
+        // SegStyle.PIVOT (Metro) keeps -0.25.sp
+        assertEquals(
+            (-0.25).sp,
+            segmentedSubViewLetterSpacing(
+                segStyle = LayoutPacks.METRO.look.seg,
+                uppercaseLabels = LayoutPacks.METRO.uppercaseHeaders,
+                headerLetterSpacing = LayoutPacks.METRO.headerLetterSpacing,
+            ),
+        )
+        // SegStyle.FILL (Polished lowercase, Terminal uppercase) keeps 0.sp / 0.8.sp
+        assertEquals(
+            0.sp,
+            segmentedSubViewLetterSpacing(
+                segStyle = LayoutPacks.POLISHED.look.seg,
+                uppercaseLabels = LayoutPacks.POLISHED.uppercaseHeaders,
+                headerLetterSpacing = LayoutPacks.POLISHED.headerLetterSpacing,
+            ),
+        )
+        assertEquals(
+            0.8.sp,
+            segmentedSubViewLetterSpacing(
+                segStyle = LayoutPacks.TERMINAL.look.seg,
+                uppercaseLabels = LayoutPacks.TERMINAL.uppercaseHeaders,
+                headerLetterSpacing = LayoutPacks.TERMINAL.headerLetterSpacing,
+            ),
+        )
+    }
+
+    @Test
+    fun swissGridSegmentedSubViewBarRendersSentenceCaseLabelsWithZeroPointTwoSpTracking() {
+        val entries = listOf(
+            SubViewEntry(id = "all", label = "All Friends", shortLabel = "ALL"),
+            SubViewEntry(id = "online", label = "Online", shortLabel = "ON"),
+        )
+        var activeLayout by mutableStateOf(LayoutPacks.SWISS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activeLayout) {
+                Box(Modifier.width(420.dp)) {
+                    ThemedSegmentedSubViewBar(
+                        entries = entries,
+                        selectedId = "all",
+                        onSelect = {},
+                        scrollable = false,
+                    )
+                }
+            }
+        }
+
+        val swissLabelNode = composeRule.onNodeWithText("All Friends", useUnmergedTree = true)
+        val _ = swissLabelNode.assertIsDisplayed()
+        val swissLayouts = mutableListOf<TextLayoutResult>()
+        val swissAction = swissLabelNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+        assertTrue(swissAction.action?.invoke(swissLayouts) == true)
+        assertTrue(swissLayouts.isNotEmpty())
+        assertEquals(0.2.sp, swissLayouts.first().layoutInput.style.letterSpacing)
+
+        // Switching to Polished (SegStyle.FILL, uppercaseLabels = false, headerLetterSpacing = 0.2f) keeps 0.sp.
+        activeLayout = LayoutPacks.POLISHED
+        composeRule.waitForIdle()
+        val polishedLabelNode = composeRule.onNodeWithText("All Friends", useUnmergedTree = true)
+        val _ = polishedLabelNode.assertIsDisplayed()
+        val polishedLayouts = mutableListOf<TextLayoutResult>()
+        val polishedAction = polishedLabelNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+        assertTrue(polishedAction.action?.invoke(polishedLayouts) == true)
+        assertTrue(polishedLayouts.isNotEmpty())
+        assertEquals(0.sp, polishedLayouts.first().layoutInput.style.letterSpacing)
     }
 }

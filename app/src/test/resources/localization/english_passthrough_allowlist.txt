@@ -155,6 +155,7 @@ string:world_lsl_script_editor_lang_slua
 string:world_lsl_script_editor_lsl2
 string:world_lsl_script_editor_match_case_short
 string:world_lsl_script_editor_mono
+string:world_build_studio_scripts_recompile_percent
 string:world_lsl_script_editor_slua
 string:world_lsl_script_editor_target_lsl2
 string:world_lsl_script_editor_target_mono
@@ -180,6 +181,9 @@ string:world_world_action_uuid
 string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
 [values-es]
+plurals:world_build_studio_scripts_recompile_subtitle[many]
+plurals:world_build_studio_scripts_recompile_subtitle[one]
+plurals:world_build_studio_scripts_recompile_subtitle[other]
 string:world_map_item_type_infohub
 string:world_map_item_type_telehub
 string:commerce_grid_search_maturity_general
@@ -262,6 +266,9 @@ string:world_world_objs_fps_mb
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 [values-pt-rBR]
+plurals:world_build_studio_scripts_recompile_subtitle[many]
+plurals:world_build_studio_scripts_recompile_subtitle[one]
+plurals:world_build_studio_scripts_recompile_subtitle[other]
 string:world_map_item_type_infohub
 string:world_map_item_type_telehub
 plurals:inventory_clipboard_count[one]
@@ -378,6 +385,9 @@ string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 string:world_world_performance_perf_fps
 [values-fr]
+plurals:world_build_studio_scripts_recompile_subtitle[many]
+plurals:world_build_studio_scripts_recompile_subtitle[one]
+plurals:world_build_studio_scripts_recompile_subtitle[other]
 string:world_map_item_type_infohub
 plurals:blacklist_summary_permanent_count[one]
 plurals:chat_ai_catchup_questions[many]
@@ -905,6 +915,9 @@ string:world_world_performance_pacing_percentiles_jank
 string:world_world_performance_perf_fps
 string:world_world_performance_perf_fps
 [values-it]
+plurals:world_build_studio_scripts_recompile_subtitle[many]
+plurals:world_build_studio_scripts_recompile_subtitle[one]
+plurals:world_build_studio_scripts_recompile_subtitle[other]
 string:world_map_item_type_infohub
 string:world_map_item_type_telehub
 plurals:settings_settings_theme_style_preset_count_badge[many]

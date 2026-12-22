@@ -208,6 +208,7 @@ import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.core.tools.TeleportRallyState
 import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.core.tools.ZhaoAoNotecardParser
 import app.linkpoint.core.voice.VoiceProcessingSettings
@@ -1422,10 +1423,10 @@ class ViewerHost(
     /** Cached HTTP GET client for general asset/tile/download traffic. */
     val cachingHttp: Http = CachingHttp(assetHttp, caches.downloads)
 
-    /** Grid-aware map tile loader backed by [assetHttp] (`OkHttpViewerHttp`) and [streamingCache]'s `map_tiles` disk cache. */
+    /** Grid-aware map tile loader backed by [assetHttp] (`OkHttpViewerHttp`) and [caches]'s `map_tiles` disk cache. */
     val mapTileLoader: MapTileLoader = MapTileLoader(
         http = assetHttp,
-        diskCacheProvider = streamingCache::mapTileDiskCache,
+        diskCacheProvider = caches::activeMapTileDiskCache,
         maxMemoryEntries = prefs.deviceTierDefaults.worldMapTileBitmapCacheEntries.coerceAtLeast(32),
     )
     val cacheOverview = MutableStateFlow(caches.initialOverview())
@@ -2460,7 +2461,8 @@ class ViewerHost(
     private var recentPeopleBoundAccountScope: String? = null
     private var lastPersistedRecentAccountScope: String? = null
     private var lastPersistedRecentPeople: List<app.linkpoint.core.RecentPerson>? = null
-    private var batchTeleportJob: Job? = null
+    private val teleportRallyController = ViewerHostTeleportRallyController(this)
+    val activeTeleportRally: StateFlow<TeleportRallyState?> = teleportRallyController.activeTeleportRally
     val outfitThumbnailRevision = MutableStateFlow(0L)
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
     private val groupChatHydratedForSession = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -5993,6 +5995,7 @@ class ViewerHost(
                 }
             }
         }
+        teleportRallyController.startObservers()
         // Synchronize incoming/outgoing calls, spatial voice sessions, and region teleports with
         // Jetpack Core-Telecom while keeping incoming call notifications aligned with Telecom state.
         scope.launch {
@@ -7280,8 +7283,7 @@ class ViewerHost(
             lastPersistedRecentPeople = null
         }
         session.clearRecentPeople()
-        batchTeleportJob?.cancel()
-        batchTeleportJob = null
+        teleportRallyController.dismissTeleportRally()
         aoProfile.value = AoProfile()
         _aoMouselookActive.value = false
         synchronized(aoLock) {
@@ -13810,44 +13812,33 @@ class ViewerHost(
         }
     }
 
-    /**
-     * Rate-limited batch teleport offer sender for Contact Sets.
-     * Enforces connection checks, self/null filtering, a recipient cap, and a safe inter-offer delay
-     * to prevent accidental grid spam.
-     */
+    fun currentHostSlurl(): String = teleportRallyController.currentHostSlurl()
+
     fun offerBatchTeleport(
         recipientIds: Collection<UUID>,
         message: String = "Join me",
         onComplete: ((sentCount: Int) -> Unit)? = null,
-    ) {
-        val selfId = session.selfId
-        val targets = recipientIds
-            .asSequence()
-            .filter { it != Messages.NULL_UUID && it != selfId }
-            .distinct()
-            .take(ContactSets.MAX_BATCH_TELEPORT_RECIPIENTS)
-            .toList()
-        if (targets.isEmpty() || session.state.value != ConnectionState.CONNECTED) {
-            onComplete?.invoke(0)
-            return
-        }
-        val cleanMessage = message.trim().ifEmpty { "Join me" }
-        batchTeleportJob?.cancel()
-        batchTeleportJob = scope.launch {
-            var sent = 0
-            for ((index, targetId) in targets.withIndex()) {
-                if (session.state.value != ConnectionState.CONNECTED) break
-                val ok = runCatching {
-                    session.offerTeleport(targetId, cleanMessage)
-                }.isSuccess
-                if (ok) sent++
-                if (index + 1 < targets.size) {
-                    delay(ContactSets.BATCH_TELEPORT_INTERVAL_MS)
-                }
-            }
-            onComplete?.invoke(sent)
-        }
-    }
+    ) = teleportRallyController.offerBatchTeleport(recipientIds, message, onComplete)
+
+    fun startTeleportRally(
+        title: String,
+        onlineTargets: List<Pair<UUID, String>>,
+        offlineTargets: List<Pair<UUID, String>> = emptyList(),
+        message: String = "Join me",
+        sendOfflineSlurl: Boolean = false,
+        onComplete: ((sentCount: Int) -> Unit)? = null,
+    ) = teleportRallyController.startTeleportRally(
+        title = title,
+        onlineTargets = onlineTargets,
+        offlineTargets = offlineTargets,
+        message = message,
+        sendOfflineSlurl = sendOfflineSlurl,
+        onComplete = onComplete,
+    )
+
+    fun resendTeleportRallyToPending(onComplete: ((sentCount: Int) -> Unit)? = null) = teleportRallyController.resendTeleportRallyToPending(onComplete)
+
+    fun dismissTeleportRally() = teleportRallyController.dismissTeleportRally()
 
     /**
      * Captures a downscaled (`<= 256x320`) candidate outfit thumbnail bitmap from the live 3D
