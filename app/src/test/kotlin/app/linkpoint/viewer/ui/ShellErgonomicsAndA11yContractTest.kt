@@ -591,11 +591,35 @@ class ShellErgonomicsAndA11yContractTest {
             Regex("""(spacedBy|Spacer\(Modifier\.(height|width))\s*\(\s*3\.dp\b""").find(lcarsBody),
         )
 
-        // 5. PspXmbShell removes .shadow(...) from its background-less ScrollableShellRail.
+        // 5. PspXmbShell removes .shadow(...) from its background-less ScrollableShellRail,
+        //    enforces 48dp minimum touch targets and activeHaloShape on rail and crossbar tabs,
+        //    and derives top-bar padding from spacingUnit tokens.
         val pspBody = sliceFunction(classicSrc, "internal fun PspXmbShell(")
         assertNull(
             "PspXmbShell ScrollableShellRail must not apply .shadow(",
             Regex("""ScrollableShellRail\([\s\S]*?\.shadow\([\s\S]*?\)\s*\{""").find(pspBody),
+        )
+        assertTrue(
+            "PspXmbShell wide rail must apply minimumInteractiveComponentSize(), minWidth = 48.dp, and activeHaloShape",
+            Regex(
+                """shell_psp_xmb_rail[\s\S]*?minimumInteractiveComponentSize\(\)[\s\S]*?minWidth\s*=\s*48\.dp[\s\S]*?\.clip\(activeHaloShape\)[\s\S]*?ShellScaffoldFrame\(""",
+            ).find(pspBody) != null,
+        )
+        assertTrue(
+            "PspXmbShell compact crossbar must apply minimumInteractiveComponentSize() and minWidth = 48.dp",
+            Regex(
+                """shell_psp_xmb_crossbar[\s\S]*?minimumInteractiveComponentSize\(\)[\s\S]*?minWidth\s*=\s*48\.dp""",
+            ).find(pspBody) != null,
+        )
+        assertTrue(
+            "PspXmbShell topBar must derive padding and divider spacer from spacingUnit tokens",
+            Regex(
+                """ShellTopBarFrame\([\s\S]*?spacingUnit[\s\S]*?Spacer\(Modifier\.height\(\(spacingUnit""",
+            ).find(pspBody) != null,
+        )
+        assertNull(
+            "PspXmbShell topBar must not hardcode horizontal = 14.dp, vertical = 4.dp padding",
+            Regex("""padding\s*\(\s*horizontal\s*=\s*14\.dp\s*,\s*vertical\s*=\s*4\.dp\s*\)""").find(pspBody),
         )
 
         // 6. All 21 shells honor toolbarHeightDp (via ShellHeaderRow or explicit toolbarHeightDp on custom top bars).

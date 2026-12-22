@@ -138,13 +138,9 @@ class ShellDestinationBadgesRobolectricTest {
         assertEquals(groupChatSubsBefore, sessionFlowSubscriptionCount(session, "_groupChat"))
         assertEquals(chatUnreadSubsBefore + 1, sessionFlowSubscriptionCount(session, "_chatUnreadState"))
         assertEquals(0, latestBadges[NavDestination.CHAT])
-        assertEquals(
-            listOf(chatLabel),
-            composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}")
-                .fetchSemanticsNode()
-                .config
-                .getOrNull(SemanticsProperties.ContentDescription),
-        )
+        val initialChatNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").fetchSemanticsNode()
+        assertEquals(listOf(chatLabel), initialChatNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
+        assertEquals(null, initialChatNode.config.getOrNull(SemanticsProperties.ContentDescription))
 
         // Appending raw transcript entries without changing chatUnreadState must not recompose or create badges.
         val recompositionsBeforeTranscriptMutation = recompositions
@@ -186,7 +182,7 @@ class ShellDestinationBadgesRobolectricTest {
         assertEquals(recompositionsBeforeTranscriptMutation, recompositions)
         assertEquals(0, latestBadges[NavDestination.CHAT])
         assertEquals(
-            listOf(chatLabel),
+            null,
             composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}")
                 .fetchSemanticsNode()
                 .config
@@ -213,7 +209,7 @@ class ShellDestinationBadgesRobolectricTest {
         assertEquals(2, latestBadges[NavDestination.FRIENDS])
         val expectedChatSemantics = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 10, 10)
         assertEquals(
-            listOf(chatLabel, expectedChatSemantics),
+            listOf(expectedChatSemantics),
             composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}")
                 .fetchSemanticsNode()
                 .config
@@ -221,7 +217,7 @@ class ShellDestinationBadgesRobolectricTest {
         )
         val expectedFriendsSemantics = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 2, 2)
         assertEquals(
-            listOf(friendsLabel, expectedFriendsSemantics),
+            listOf(expectedFriendsSemantics),
             composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}")
                 .fetchSemanticsNode()
                 .config
@@ -240,7 +236,7 @@ class ShellDestinationBadgesRobolectricTest {
         assertEquals(120, latestBadges[NavDestination.CHAT])
         val expectedOverflowSemantics = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 120, 120)
         assertEquals(
-            listOf(chatLabel, expectedOverflowSemantics),
+            listOf(expectedOverflowSemantics),
             composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}")
                 .fetchSemanticsNode()
                 .config
@@ -254,20 +250,12 @@ class ShellDestinationBadgesRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(0, latestBadges[NavDestination.CHAT])
         assertEquals(0, latestBadges[NavDestination.FRIENDS])
-        assertEquals(
-            listOf(chatLabel),
-            composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}")
-                .fetchSemanticsNode()
-                .config
-                .getOrNull(SemanticsProperties.ContentDescription),
-        )
-        assertEquals(
-            listOf(friendsLabel),
-            composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}")
-                .fetchSemanticsNode()
-                .config
-                .getOrNull(SemanticsProperties.ContentDescription),
-        )
+        val clearedChatNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").fetchSemanticsNode()
+        assertEquals(listOf(chatLabel), clearedChatNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
+        assertEquals(null, clearedChatNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        val clearedFriendsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").fetchSemanticsNode()
+        assertEquals(listOf(friendsLabel), clearedFriendsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
+        assertEquals(null, clearedFriendsNode.config.getOrNull(SemanticsProperties.ContentDescription))
         sessionScope.cancel()
     }
 }
