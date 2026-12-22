@@ -5,6 +5,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -41,8 +42,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +54,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.SubViewEntry
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -61,6 +65,17 @@ import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.shouldScrollCompactNavBar
 import kotlinx.coroutines.launch
+import java.util.Locale
+
+internal fun resolveSegmentedSubViewBarBorder(look: ResolvedLook): BorderStroke? = when (look.look.seg) {
+    SegStyle.FILL -> if (look.usesRetroBevelChrome() || look.look.card == CardStyle.TONAL) {
+        null
+    } else {
+        look.cardBorder ?: BorderStroke(look.controlBorderWidth, look.headerDividerColor)
+    }
+
+    SegStyle.PIVOT, SegStyle.TEXT -> null
+}
 
 internal val SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP: Dp = 360.dp
 
@@ -130,7 +145,9 @@ fun ThemedSegmentedSubViewBar(
     compact: Boolean = false,
     rowTestTag: String? = null,
     enabledProvider: (SubViewEntry) -> Boolean = { true },
-    labelProvider: @Composable (SubViewEntry) -> String = { it.label },
+    labelProvider: @Composable (SubViewEntry) -> String = { entry ->
+        entry.labelRes?.let { stringResource(it) } ?: entry.label
+    },
     badgeCountProvider: (SubViewEntry) -> Int = { 0 },
     badgeTagProvider: (SubViewEntry) -> String? = { null },
     testTagProvider: (SubViewEntry) -> String = { "subview_tab_${it.id}" },
@@ -142,8 +159,10 @@ fun ThemedSegmentedSubViewBar(
     val layout = LocalLinkpointLayout.current
 
     val segStyle = look.look.seg
+    val isMacAquaFill = segStyle == SegStyle.FILL && look.navChrome == NavChrome.MAC_AQUA
     val isCompactMetroPivot = segStyle == SegStyle.PIVOT && look.navChrome == NavChrome.TOP_PIVOT
     val segShape = look.segShape
+    val isRetroBevel = look.usesRetroBevelChrome()
     val activeContainer = look.segActiveContainer
     val activeContent = look.segActiveContent
     val inactiveContainer = look.segInactiveContainer
@@ -154,10 +173,7 @@ fun ThemedSegmentedSubViewBar(
         SegStyle.FILL -> inactiveContainer
         SegStyle.PIVOT, SegStyle.TEXT -> Color.Transparent
     }
-    val containerBorder = when (segStyle) {
-        SegStyle.FILL -> look.cardBorder ?: BorderStroke(look.controlBorderWidth, dividerColor)
-        SegStyle.PIVOT, SegStyle.TEXT -> null
-    }
+    val containerBorder = resolveSegmentedSubViewBarBorder(look)
     val containerShape = when (segStyle) {
         SegStyle.FILL -> segShape
         SegStyle.PIVOT, SegStyle.TEXT -> RectangleShape
@@ -181,6 +197,17 @@ fun ThemedSegmentedSubViewBar(
     val containerModifier = modifier
         .fillMaxWidth()
         .padding(horizontal = outerHorizontalPadding, vertical = outerVerticalPadding)
+        .then(
+            if (isRetroBevel && segStyle == SegStyle.FILL) {
+                Modifier.retroBevelChrome(
+                    look = look,
+                    polarity = RetroBevelPolarity.SUNKEN,
+                    doubleBevel = false,
+                )
+            } else {
+                Modifier
+            },
+        )
         .then(
             if (segStyle == SegStyle.TEXT) {
                 Modifier.drawBehind {
@@ -263,12 +290,13 @@ fun ThemedSegmentedSubViewBar(
                             bringIntoViewRequester.bringIntoView()
                         }
                     }
+                    val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
                     val rawLabel = labelProvider(entry)
                     val displayLabel = when (segStyle) {
-                        SegStyle.PIVOT -> rawLabel.lowercase()
+                        SegStyle.PIVOT -> rawLabel.lowercase(currentLocale)
 
                         SegStyle.FILL, SegStyle.TEXT ->
-                            if (look.uppercaseLabels) rawLabel.uppercase() else rawLabel
+                            if (look.uppercaseLabels) rawLabel.uppercase(currentLocale) else rawLabel
                     }
                     val segBg = if (selected) {
                         if (enabled) activeContainer else activeContainer.copy(alpha = 0.38f)
@@ -353,26 +381,44 @@ fun ThemedSegmentedSubViewBar(
 
                     val badgeCount = badgeCountProvider(entry)
                     val badgeTag = badgeTagProvider(entry)
+                    val segmentInteractionSource = remember { MutableInteractionSource() }
+                    val isSegmentPressed = if (isRetroBevel) {
+                        segmentInteractionSource.collectIsPressedAsState().value
+                    } else {
+                        false
+                    }
+                    val segmentBevelPolarity = resolveRetroBevelPolarity(
+                        selectedOrChecked = selected,
+                        pressed = isSegmentPressed,
+                    )
                     val useAeroSegmentGloss = segStyle == SegStyle.FILL &&
                         selected &&
                         look.navChrome == NavChrome.FRUTIGER_AERO
+                    val segmentFillModifier = when {
+                        isMacAquaFill && selected -> Modifier.macAquaGel(tint = segBg, cornerRadius = 999.dp)
+
+                        useAeroSegmentGloss -> Modifier.frutigerAeroGloss(
+                            cornerRadius = layout.cornerSmall,
+                            tint = segBg,
+                        )
+
+                        else -> Modifier.background(segBg)
+                    }
                     CompositionLocalProvider(LocalFocusRingShape provides segShape) {
                         Box(
                             modifier = itemBaseModifier
                                 .clip(segShape)
-                                .then(
-                                    if (useAeroSegmentGloss) {
-                                        Modifier.frutigerAeroGloss(
-                                            cornerRadius = layout.cornerSmall,
-                                            tint = segBg,
-                                        )
-                                    } else {
-                                        Modifier.background(segBg)
-                                    },
+                                .then(segmentFillModifier)
+                                .retroBevelChrome(
+                                    look = look,
+                                    polarity = segmentBevelPolarity,
+                                    doubleBevel = false,
                                 )
                                 .then(underlineModifier)
                                 .audioSelectable(
                                     selected = selected,
+                                    interactionSource = segmentInteractionSource,
+                                    indication = LocalIndication.current,
                                     enabled = enabled,
                                     role = Role.Tab,
                                     sound = UiInteractionSound.TAB_SWITCH,

@@ -65,6 +65,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
 
@@ -128,57 +129,88 @@ val LocalAdaptiveSheetSpec = compositionLocalOf {
 }
 
 /**
- * Pure breakpoint resolver mapping [windowWidthDp] and [archetype] to an [AdaptiveSheetSpec].
+ * Pure breakpoint resolver mapping [windowWidthDp], [archetype], [windowHeightDp], and optional
+ * [safePaneWidthDp] to an [AdaptiveSheetSpec].
+ *
+ * Compact-height viewports (`< 480.dp`, such as phones in landscape) stay in single-column
+ * [AdaptiveSheetPresentation.BOTTOM_SHEET] mode. When [safePaneWidthDp] is specified (separating
+ * foldable posture), `TRAILING_SIDE_SHEET` and `CENTERED_MODAL` widths are clamped to
+ * [safePaneWidthDp], and `CREATIVE_STUDIO` drops back to single-column layout when the safe pane
+ * is narrower than [ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP].
  */
 fun resolveAdaptiveSheetSpec(
     windowWidthDp: Dp,
     archetype: AdaptiveSheetArchetype,
-): AdaptiveSheetSpec = when (archetype) {
-    AdaptiveSheetArchetype.DEFAULT -> AdaptiveSheetSpec(
-        presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
-        maxWidth = Dp.Unspecified,
-        twoColumn = false,
+    windowHeightDp: Dp = COMPACT_HEIGHT_MIN_DP.dp,
+    safePaneWidthDp: Dp = Dp.Unspecified,
+): AdaptiveSheetSpec {
+    if (windowHeightDp < COMPACT_HEIGHT_MIN_DP.dp) {
+        return AdaptiveSheetSpec(
+            presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+            maxWidth = Dp.Unspecified,
+            twoColumn = false,
+        )
+    }
+    val baseSpec = when (archetype) {
+        AdaptiveSheetArchetype.DEFAULT -> AdaptiveSheetSpec(
+            presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+            maxWidth = Dp.Unspecified,
+            twoColumn = false,
+        )
+
+        AdaptiveSheetArchetype.CONTENT_READER -> when {
+            windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                maxWidth = Dp.Unspecified,
+                twoColumn = false,
+            )
+
+            windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+                maxWidth = 480.dp,
+                twoColumn = false,
+            )
+
+            else -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
+                maxWidth = 560.dp,
+                twoColumn = false,
+            )
+        }
+
+        AdaptiveSheetArchetype.CREATIVE_STUDIO -> when {
+            windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                maxWidth = Dp.Unspecified,
+                twoColumn = false,
+            )
+
+            windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+                maxWidth = 720.dp,
+                twoColumn = true,
+            )
+
+            else -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
+                maxWidth = 860.dp,
+                twoColumn = true,
+            )
+        }
+    }
+    if (safePaneWidthDp == Dp.Unspecified || safePaneWidthDp <= 0.dp) {
+        return baseSpec
+    }
+    val clampedMaxWidth = if (baseSpec.maxWidth != Dp.Unspecified) {
+        baseSpec.maxWidth.coerceAtMost(safePaneWidthDp)
+    } else {
+        baseSpec.maxWidth
+    }
+    val clampedTwoColumn = baseSpec.twoColumn && safePaneWidthDp >= ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP
+    return baseSpec.copy(
+        maxWidth = clampedMaxWidth,
+        twoColumn = clampedTwoColumn,
     )
-
-    AdaptiveSheetArchetype.CONTENT_READER -> when {
-        windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
-            presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
-            maxWidth = Dp.Unspecified,
-            twoColumn = false,
-        )
-
-        windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
-            presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-            maxWidth = 480.dp,
-            twoColumn = false,
-        )
-
-        else -> AdaptiveSheetSpec(
-            presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
-            maxWidth = 560.dp,
-            twoColumn = false,
-        )
-    }
-
-    AdaptiveSheetArchetype.CREATIVE_STUDIO -> when {
-        windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
-            presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
-            maxWidth = Dp.Unspecified,
-            twoColumn = false,
-        )
-
-        windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
-            presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-            maxWidth = 720.dp,
-            twoColumn = true,
-        )
-
-        else -> AdaptiveSheetSpec(
-            presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
-            maxWidth = 860.dp,
-            twoColumn = true,
-        )
-    }
 }
 
 /**
@@ -726,6 +758,7 @@ private fun ThemedBottomSheetImpl(
             }
         }
     }
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val tokens = modalChromeTokens(
         pack = pack,
         accentColor = accentColor,
@@ -733,13 +766,19 @@ private fun ThemedBottomSheetImpl(
         typography = MaterialTheme.typography,
         extra = lp,
         resolvedLook = resolvedLook,
-        glassEnabled = LocalGlassEffectsEnabled.current,
+        glassEnabled = glassEnabled,
     )
     val density = LocalDensity.current
     val containerSize = LocalWindowInfo.current.containerSize
     val windowWidthDp = with(density) { containerSize.width.toDp() }
     val windowHeightDp = with(density) { containerSize.height.toDp() }
-    val adaptiveSpec = resolveAdaptiveSheetSpec(windowWidthDp = windowWidthDp, archetype = archetype)
+    val safePane = rememberHingeSafeModalPaneMetrics()
+    val adaptiveSpec = resolveAdaptiveSheetSpec(
+        windowWidthDp = windowWidthDp,
+        archetype = archetype,
+        windowHeightDp = windowHeightDp,
+        safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
+    )
     val adaptiveSheetShape = adaptiveSheetShapeFor(
         pack = pack,
         presentation = adaptiveSpec.presentation,
@@ -835,19 +874,66 @@ private fun ThemedBottomSheetImpl(
 
     when (adaptiveSpec.presentation) {
         AdaptiveSheetPresentation.BOTTOM_SHEET -> {
-            RegisterBackdropBlurOverlay()
-            ModalBottomSheet(
-                onDismissRequest = handleDismissRequest,
-                sheetState = sheetState,
-                shape = RectangleShape,
-                containerColor = Color.Transparent,
-                contentColor = tokens.contentColor,
-                dragHandle = null,
-                properties = ModalBottomSheetProperties(shouldDismissOnBackPress = canDismiss || onDismissBlocked != null),
-                modifier = modifier,
-            ) {
-                SyncDialogWindowSystemBars()
-                sheetSurfaceContent(Modifier.testTag("adaptive_bottom_sheet"), showDragHandle, null)
+            if (!safePane.isConstrained) {
+                RegisterBackdropBlurOverlay()
+                ModalBottomSheet(
+                    onDismissRequest = handleDismissRequest,
+                    sheetState = sheetState,
+                    shape = RectangleShape,
+                    containerColor = Color.Transparent,
+                    contentColor = tokens.contentColor,
+                    dragHandle = null,
+                    properties = ModalBottomSheetProperties(shouldDismissOnBackPress = canDismiss || onDismissBlocked != null),
+                    modifier = modifier,
+                ) {
+                    SyncDialogWindowSystemBars()
+                    sheetSurfaceContent(Modifier.testTag("adaptive_bottom_sheet"), showDragHandle, null)
+                }
+            } else {
+                ThemedModalDialog(
+                    onDismissRequest = handleDismissRequest,
+                    properties = DialogProperties(
+                        usePlatformDefaultWidth = false,
+                        decorFitsSystemWindows = false,
+                        dismissOnBackPress = canDismiss || onDismissBlocked != null,
+                        dismissOnClickOutside = canDismiss || onDismissBlocked != null,
+                    ),
+                    playTransitionSound = false,
+                    canDismiss = canDismiss,
+                    onDismissBlocked = onDismissBlocked,
+                ) { _ ->
+                    HingeSafeModalFrame(
+                        paneContentAlignment = Alignment.BottomCenter,
+                        fillWindowWhenUnconstrained = true,
+                        scrimColor = cs.scrim.copy(alpha = 0.55f),
+                        scrimTestTag = "adaptive_bottom_sheet_scrim",
+                        onScrimClick = {
+                            if (currentCanDismiss || currentOnDismissBlocked != null) {
+                                handleDismissRequest()
+                            }
+                        },
+                        paneTestTag = "hinge_safe_bottom_sheet_pane",
+                        metrics = safePane,
+                    ) { activePane ->
+                        Box(
+                            modifier = modifier
+                                .widthIn(max = activePane.paneWidthDp)
+                                .fillMaxWidth()
+                                .heightIn(max = activePane.paneHeightDp)
+                                .pointerInput(Unit) {
+                                    detectTapGestures {}
+                                },
+                        ) {
+                            sheetSurfaceContent(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .testTag("adaptive_bottom_sheet"),
+                                showDragHandle,
+                                null,
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -864,26 +950,27 @@ private fun ThemedBottomSheetImpl(
                 canDismiss = canDismiss,
                 onDismissBlocked = onDismissBlocked,
             ) { _ ->
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(cs.scrim.copy(alpha = 0.55f))
-                            .pointerInput(Unit) {
-                                detectTapGestures {
-                                    if (currentCanDismiss || currentOnDismissBlocked != null) {
-                                        handleDismissRequest()
-                                    }
-                                }
-                            }
-                            .testTag("adaptive_trailing_side_sheet_scrim"),
-                    )
+                HingeSafeModalFrame(
+                    paneContentAlignment = Alignment.CenterEnd,
+                    fillWindowWhenUnconstrained = true,
+                    scrimColor = cs.scrim.copy(alpha = 0.55f),
+                    scrimTestTag = "adaptive_trailing_side_sheet_scrim",
+                    onScrimClick = {
+                        if (currentCanDismiss || currentOnDismissBlocked != null) {
+                            handleDismissRequest()
+                        }
+                    },
+                    paneTestTag = "hinge_safe_trailing_side_sheet_pane",
+                    metrics = safePane,
+                ) { activePane ->
+                    val sheetMaxWidth = if (activePane.isConstrained && activePane.paneWidthDp > 0.dp) {
+                        adaptiveSpec.maxWidth.coerceAtMost(activePane.paneWidthDp)
+                    } else {
+                        adaptiveSpec.maxWidth
+                    }
                     Box(
                         modifier = modifier
-                            .widthIn(max = adaptiveSpec.maxWidth)
+                            .widthIn(max = sheetMaxWidth)
                             .fillMaxWidth()
                             .fillMaxHeight()
                             .pointerInput(Unit) {
@@ -903,7 +990,12 @@ private fun ThemedBottomSheetImpl(
         }
 
         AdaptiveSheetPresentation.CENTERED_MODAL -> {
-            val centeredMaxHeight = centeredModalMaxHeightFor(windowHeightDp)
+            val effectiveHeightDp = if (safePane.isConstrained && safePane.paneHeightDp > 0.dp) {
+                safePane.paneHeightDp
+            } else {
+                windowHeightDp
+            }
+            val centeredMaxHeight = centeredModalMaxHeightFor(effectiveHeightDp)
             ThemedModalDialog(
                 onDismissRequest = handleDismissRequest,
                 properties = DialogProperties(
@@ -916,23 +1008,24 @@ private fun ThemedBottomSheetImpl(
                 canDismiss = canDismiss,
                 onDismissBlocked = onDismissBlocked,
             ) { _ ->
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(cs.scrim.copy(alpha = 0.55f))
-                            .pointerInput(Unit) {
-                                detectTapGestures {
-                                    if (currentCanDismiss || currentOnDismissBlocked != null) {
-                                        handleDismissRequest()
-                                    }
-                                }
-                            }
-                            .testTag("adaptive_centered_modal_scrim"),
-                    )
+                HingeSafeModalFrame(
+                    paneContentAlignment = Alignment.Center,
+                    fillWindowWhenUnconstrained = true,
+                    scrimColor = cs.scrim.copy(alpha = 0.55f),
+                    scrimTestTag = "adaptive_centered_modal_scrim",
+                    onScrimClick = {
+                        if (currentCanDismiss || currentOnDismissBlocked != null) {
+                            handleDismissRequest()
+                        }
+                    },
+                    paneTestTag = "hinge_safe_centered_modal_pane",
+                    metrics = safePane,
+                ) { activePane ->
+                    val sheetMaxWidth = if (activePane.isConstrained && activePane.paneWidthDp > 0.dp) {
+                        adaptiveSpec.maxWidth.coerceAtMost(activePane.paneWidthDp)
+                    } else {
+                        adaptiveSpec.maxWidth
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -942,7 +1035,7 @@ private fun ThemedBottomSheetImpl(
                     ) {
                         Box(
                             modifier = modifier
-                                .widthIn(max = adaptiveSpec.maxWidth)
+                                .widthIn(max = sheetMaxWidth)
                                 .fillMaxWidth()
                                 .heightIn(max = centeredMaxHeight)
                                 .pointerInput(Unit) {

@@ -362,6 +362,8 @@
     <string name="radar_action_freeze">フリーズ</string>
     <string name="radar_action_moderation">モデレーション</string>
     <string name="radar_action_mute_owner">所有者をミュート</string>
+    <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
+    <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
         <item quantity="other">%1$d アバター・%2$dチャット範囲</item>
     </plurals>
@@ -381,9 +383,14 @@
     <string name="radar_filter_attachments">装着品</string>
     <string name="radar_filter_chat_range">チャット ≤20m</string>
     <string name="radar_filter_friends">フレンド</string>
+    <string name="radar_filter_heavy">高負荷</string>
     <string name="radar_filter_lights">ライト</string>
     <string name="radar_filter_same_altitude">同じ高度</string>
     <string name="radar_filter_scripted">スクリプト</string>
+    <string name="radar_jellydoll_toggle_enable">ジェリードール</string>
+    <string name="radar_jellydoll_toggle_enable_cd">%1$sをジェリードールとして簡略化</string>
+    <string name="radar_jellydoll_toggle_restore">復元</string>
+    <string name="radar_jellydoll_toggle_restore_cd">%1$sの通常表示を復元</string>
     <string name="radar_moderation_avatar_header">モデレーター — 長押し</string>
     <string name="radar_moderation_no_land_permission">区画またはエステートの管理権限が必要です</string>
     <string name="radar_moderation_object_header">オブジェクト — 長押し</string>
@@ -413,6 +420,7 @@
     <string name="radar_search_objects_placeholder">オブジェクトを検索…</string>
     <string name="radar_sort_altitude">高度</string>
     <string name="radar_sort_chip_label">並び替え: %1$s</string>
+    <string name="radar_sort_complexity">複雑度 (ARC)</string>
     <string name="radar_sort_distance">距離</string>
     <string name="radar_sort_friends_first">フレンド優先</string>
     <string name="radar_sort_name">名前</string>
@@ -547,7 +555,9 @@
     <string name="social_chat_logs_loading">チャットログを読み込み中…</string>
     <string name="social_chat_lure_from">%1$sから</string>
     <string name="social_chat_mention_chip_cd">%1$s をメンション</string>
-    <string name="social_chat_mention_chip_distance_cd">%1$s をメンション（%2$dメートル先）</string>
+    <plurals name="social_chat_mention_chip_distance_cd">
+        <item quantity="other">%1$s をメンション（%2$dメートル先）</item>
+    </plurals>
     <string name="social_chat_mention_distance_short">· %1$dメートル</string>
     <string name="social_chat_message_actions">メッセージのアクション</string>
     <string name="social_chat_messages">メッセージ</string>
@@ -1037,6 +1047,13 @@
     <string name="social_profile_copy_name">名前をコピー</string>
     <string name="social_profile_create_classified_ad">クラシファイド広告を作成</string>
     <string name="social_profile_current_region">現在のリージョン: %1$s</string>
+    <string name="social_profile_delete_classified_confirm">クラシファイドを削除</string>
+    <string name="social_profile_delete_classified_message">クラシファイド「%1$s」を完全に削除しますか？プロフィールと検索から削除されます。週間 L$ 掲載料は返金されません。</string>
+    <string name="social_profile_delete_classified_message_with_fee">クラシファイド「%1$s」（L$%2$d/週）を完全に削除しますか？プロフィールと検索から削除されます。週間 L$ 掲載料は返金されません。</string>
+    <string name="social_profile_delete_classified_title">クラシファイドを削除しますか？</string>
+    <string name="social_profile_delete_pick_confirm">ピックを削除</string>
+    <string name="social_profile_delete_pick_message">ピック「%1$s」を完全に削除しますか？プロフィールから削除され、元に戻せません。</string>
+    <string name="social_profile_delete_pick_title">ピックを削除しますか？</string>
     <string name="social_profile_display_name_cooldown_hint">Second Lifeは、7日ごとに表示名を変更できます。</string>
     <string name="social_profile_display_name_cooldown_until">%1$s 以降は、次の変更が可能です。</string>
     <string name="social_profile_display_name_dialog_title">表示名を編集する</string>

@@ -96,6 +96,7 @@ open class FakeWorldRenderEngine(
     override val visibleHudIds: List<Long> = emptyList()
     override val displayedHudId: Long? = null
     override var hudEditLayoutMode: Boolean = false
+    override var showHudsInMouselook: Boolean = false
     override val hudScaleFactor: Float = 1f
     override val hudOffsetX: Float = 0f
     override val hudOffsetY: Float = 0f

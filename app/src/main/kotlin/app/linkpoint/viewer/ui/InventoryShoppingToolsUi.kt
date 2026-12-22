@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -1090,10 +1091,12 @@ fun NotecardEditorDialog(
                         return@ThemedButton
                     }
                     if (byteCount > NotecardParser.MAX_NOTECARD_BODY_BYTES) {
-                        error = context.getString(
-                            R.string.commerce_notecard_body_too_large,
+                        val excessBytes = byteCount - NotecardParser.MAX_NOTECARD_BODY_BYTES
+                        error = context.resources.getQuantityString(
+                            R.plurals.commerce_notecard_body_too_large,
+                            excessBytes,
                             NotecardParser.MAX_NOTECARD_BODY_BYTES,
-                            byteCount - NotecardParser.MAX_NOTECARD_BODY_BYTES,
+                            excessBytes,
                         )
                         return@ThemedButton
                     }
@@ -1372,11 +1375,13 @@ fun NotecardEditorDialog(
                 }
             }
             if (isOverLimit) {
+                val excessBytes = byteCount - NotecardParser.MAX_NOTECARD_BODY_BYTES
                 Text(
-                    text = stringResource(
-                        R.string.commerce_notecard_body_too_large,
+                    text = pluralStringResource(
+                        R.plurals.commerce_notecard_body_too_large,
+                        excessBytes,
                         NotecardParser.MAX_NOTECARD_BODY_BYTES,
-                        byteCount - NotecardParser.MAX_NOTECARD_BODY_BYTES,
+                        excessBytes,
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.error,

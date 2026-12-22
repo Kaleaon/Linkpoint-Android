@@ -723,6 +723,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Activado — transmitir el estado de escritura a residentes cercanos en el chat local</string>
     <string name="settings_chat_send_local_typing_indicators_title">Enviar estado de escritura del chat local</string>
     <string name="settings_chat_translation_downloaded_packs_header">Paquetes sin conexión descargados</string>
+    <string name="settings_chat_translation_follow_app_language_summary">Seguir el idioma de la aplicación (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Traduce automáticamente en línea y en el dispositivo los mensajes cercanos en otros idiomas</string>
     <string name="settings_chat_translation_local_auto_title">Traducir chat local automáticamente</string>
     <string name="settings_chat_translation_manage_packs_action">Administrar paquetes de idiomas sin conexión</string>
@@ -1035,7 +1036,11 @@
     <string name="settings_estate_admin_terrain_status_download_failed">Error al descargar terreno RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">Terreno RAW guardado (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">Descargando terreno RAW (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">Tamaño de archivo RAW no válido (%1$d bytes). Se esperaban %2$d bytes para una región 256×256.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="one">Tamaño de archivo RAW no válido (%1$d byte). Se esperaban %2$d bytes para una región 256×256.</item>
+        <item quantity="many">Tamaño de archivo RAW no válido (%1$d bytes). Se esperaban %2$d bytes para una región 256×256.</item>
+        <item quantity="other">Tamaño de archivo RAW no válido (%1$d bytes). Se esperaban %2$d bytes para una región 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">No se pudieron actualizar los materiales PBR de terreno mediante ModifyRegion.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">Error al subir terreno RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Terreno RAW subido (%1$s)</string>
@@ -1821,7 +1826,11 @@
     <string name="settings_outfits_group_clothing_layers">Ropa y capas</string>
     <string name="settings_outfits_hero_active_badge">ACTIVO</string>
     <string name="settings_outfits_hero_custom_look">Estilo personalizado</string>
-    <string name="settings_outfits_hero_hud_count">%1$d HUDs</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="one">%1$d HUD</item>
+        <item quantity="many">%1$d HUDs</item>
+        <item quantity="other">%1$d HUDs</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">Restablecer esqueleto</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Restablecer esqueleto y pose del avatar</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Esqueleto y pose del avatar restablecidos.</string>
@@ -2165,6 +2174,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Tonos joya profundos con dorado, plateado, bronce y platino</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Temas oscuros de alto contraste: telemetría, fósforo y neón</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">Mantén visibles e interactivos los HUD puestos en vista subjetiva, salvo bloqueo de RLVa.</string>
+    <string name="settings_show_huds_in_mouselook_title">Mostrar HUD en vista subjetiva</string>
     <string name="settings_sound_3d_ambient">Sonidos de objetos 3D y ambiente</string>
     <string name="settings_sound_music_stream_summary">Motor Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS y .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Transmisión de música</string>

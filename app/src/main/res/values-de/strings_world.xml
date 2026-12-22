@@ -370,7 +370,6 @@
     <string name="hud_visibility_show_all_button">Alle HUDs einblenden</string>
     <string name="hud_visibility_top_bar_summary">Audio-, Sprach-, Schnelleinstellungen- und Werkzeuge-Schaltflächen</string>
     <string name="hud_visibility_top_bar_title">Obere Basisleiste</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · Aktiv</string>
     <string name="offline_grid_cached_grids_title">Zwischengespeicherte Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Hängende Animationen stoppen, Skriptrechte widerrufen oder verformtes Skelett zurücksetzen</string>
     <string name="outfits_avatar_health_open_button">Öffnen</string>
@@ -666,6 +665,11 @@
         <item quantity="one">ARC %1$d · %2$d Anhang (JellyDoll)</item>
         <item quantity="other">ARC %1$d · %2$d Anhänge (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
+    <string name="world_action_arc_triage_near_limit">Nahe Limit</string>
+    <string name="world_action_arc_triage_over_limit">Über Limit</string>
+    <string name="world_action_arc_triage_title">Render-Komplexität (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">Im Budget</string>
     <string name="world_action_attach_blocked_rlva">Anlegen durch RLVa blockiert</string>
     <string name="world_action_attached_object">%1$s angelegt</string>
     <string name="world_action_build_chip">Bauen</string>
@@ -674,6 +678,7 @@
     <string name="world_action_creator_fallback">Ersteller</string>
     <string name="world_action_derender_perm">Ausblenden (Dauerh.)</string>
     <string name="world_action_derender_temp">Ausblenden (Temp.)</string>
+    <string name="world_action_drop_desc">Auf dem Land in der Welt ablegen</string>
     <string name="world_action_error_request_failed">Anfrage fehlgeschlagen</string>
     <string name="world_action_object_blocked">Objekt gesperrt</string>
     <string name="world_action_object_unblocked">Objekt entsperrt</string>
@@ -794,7 +799,10 @@
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD-Konflikt (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Im Mouselook pausiert</string>
     <string name="world_ao_subtitle_no_override">Aktiv · %1$s (keine Überschreibung zugewiesen)</string>
-    <string name="world_ao_subtitle_off">Aus · %1$s (%2$d Anim.)</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="one">Aus · %1$s (%2$d Anim.)</item>
+        <item quantity="other">Aus · %1$s (%2$d Anim.)</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">Bei Möbel-Sitzpose pausiert</string>
     <string name="world_ao_subtitle_yielded">Abgegeben an %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Geskripteten Möbeln überlassen</string>
@@ -803,12 +811,10 @@
     <string name="world_ao_transport_off">Client-AO aus</string>
     <string name="world_ao_yield_hud_summary">Pausiert den Client-AO, wenn ein getragenes Skript-HUD Ihren Avatar animiert</string>
     <string name="world_ao_yield_hud_title">Getragenem HUD-AO Vorrang geben</string>
-    <string name="world_area_search_action_beacon">Leuchtfeuer</string>
     <string name="world_area_search_action_clear_beacon">Leuchtfeuer löschen</string>
     <string name="world_area_search_action_derez">Entfernen</string>
     <string name="world_area_search_action_deselect">Auswahl aufheben</string>
     <string name="world_area_search_action_focus">Fokussieren</string>
-    <string name="world_area_search_action_inspect">Objekt untersuchen</string>
     <string name="world_area_search_action_inspect_short">Prüfen</string>
     <string name="world_area_search_action_more">Weitere Aktionen</string>
     <string name="world_area_search_action_owner_profile">Besitzerprofil</string>
@@ -920,8 +926,14 @@
     <string name="world_area_search_inspector_subtitle_empty">Objekt aus „In der Nähe“ zum Prüfen auswählen</string>
     <string name="world_area_search_land_impact_short">LA %1$d</string>
     <string name="world_area_search_lights">Lichter</string>
-    <string name="world_area_search_matches_in_region">%1$d Treffer in der Region</string>
-    <string name="world_area_search_matches_within">%1$d Treffer innerhalb von %2$d m</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="one">%1$d Treffer in der Region</item>
+        <item quantity="other">%1$d Treffer in der Region</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="one">%1$d Treffer innerhalb von %2$d m</item>
+        <item quantity="other">%1$d Treffer innerhalb von %2$d m</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">Keine passenden Objekte oder Bewohner in der Nähe.</string>
     <string name="world_area_search_object_inspector_title">Objektinspektor</string>
     <string name="world_area_search_objects">Objekte</string>
@@ -1317,6 +1329,7 @@
     <string name="world_build_studio_fullbright">Vollhell</string>
     <string name="world_build_studio_glow">Leuchten</string>
     <string name="world_build_studio_grid_decimal_precision_label">Dezimalstellen</string>
+    <string name="world_build_studio_grid_frame_cd">Koordinatensystem</string>
     <string name="world_build_studio_grid_frame_local">Lokal</string>
     <string name="world_build_studio_grid_frame_reference">Referenz</string>
     <string name="world_build_studio_grid_frame_title">Raster &amp; Rahmen</string>
@@ -1887,6 +1900,8 @@
     <string name="world_fire_button_state_firing">Verfeuerung</string>
     <string name="world_fire_button_state_ready">Fertig</string>
     <string name="world_fly_parcel_restricted_cd">Fliegen (Parzelle schränkt Fliegen ein)</string>
+    <string name="world_focus_mode_hint_hud">HUD-Modus · Menü zum Bewegen</string>
+    <string name="world_focus_mode_hint_move">Bewegungsmodus · Menü/Zurück für HUD</string>
     <string name="world_gesture_editor_action_create">Erstellen</string>
     <string name="world_gesture_editor_action_preview">Vorschau</string>
     <string name="world_gesture_editor_action_reload">Neu laden</string>
@@ -2099,12 +2114,18 @@
     <string name="world_highlight_transparent_title">Transparentes hervorheben</string>
     <string name="world_hud_action_adjust">Anpassen</string>
     <string name="world_hud_action_detach">Ablösung</string>
+    <string name="world_hud_action_drop">Ablegen</string>
     <string name="world_hud_action_front">Vordergrund</string>
     <string name="world_hud_action_front_cd">%1$s in den Vordergrund bringen</string>
     <string name="world_hud_action_reattach">Erneut anlegen</string>
     <string name="world_hud_attached_section">Angelegt</string>
+    <string name="world_hud_complexity_xray_cd">Live-ARC-Komplexitätsabzeichen umschalten</string>
+    <string name="world_hud_complexity_xray_chip">ARC-Röntgen</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Abgelegt</string>
+    <string name="world_hud_drop_confirm_action">HUD ablegen</string>
+    <string name="world_hud_drop_confirm_body">„%1$s“ auf dem Boden ablegen? Du kannst es in der Welt wieder aufnehmen oder anlegen, falls die Parzelle das Bauen erlaubt.</string>
+    <string name="world_hud_drop_confirm_title">HUD auf dem Boden ablegen?</string>
     <string name="world_hud_empty_attached">Derzeit keine HUDs angelegt</string>
     <string name="world_hud_exit_stereo_chip">Stereo beenden</string>
     <string name="world_hud_front_badge">Vordergrund</string>
@@ -2116,6 +2137,7 @@
     <string name="world_hud_live_face_inactive_cd">Live-Gesichtssteuerung per Kamera starten</string>
     <string name="world_hud_live_face_on">Live-Gesicht · KAM</string>
     <string name="world_hud_menu_scale_padding">Globale Skalierung &amp; Abstand…</string>
+    <string name="world_hud_mouselook_hidden_notice">Getragene HUDs sind im Mouselook ausgeblendet. Beende Mouselook oder aktiviere HUDs im Mouselook anzeigen in den Steuerungseinstellungen.</string>
     <string name="world_hud_pan_down_cd">HUD nach unten bewegen</string>
     <string name="world_hud_pan_left_cd">HUD nach links</string>
     <string name="world_hud_pan_right_cd">HUD nach rechts bewegen</string>
@@ -2138,8 +2160,12 @@
     <string name="world_hud_shown_badge">Gezeigt</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d Anh</string>
     <string name="world_hud_stats_jelly_dolls_suffix"> (%1$d vereinfacht)</string>
-    <string name="world_hud_stats_particles">%1$d Partikel</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="one">%1$d Partikel</item>
+        <item quantity="other">%1$d Partikel</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · Schatten</string>
+    <string name="world_hud_status_drop_requested">Ablegen für %1$s angefordert.</string>
     <string name="world_hud_toggle_cd">Sichtbarkeit von %1$s umschalten</string>
     <string name="world_inspector_action_derender">Ausblenden</string>
     <string name="world_inspector_action_reset_scripts">Skripte zurücksetzen</string>
@@ -2388,6 +2414,7 @@
         <item quantity="other">Minimap · Nord nach oben · %1$d-Bewohner in der Nähe</item>
     </plurals>
     <string name="world_map_mini_title">Minikarte · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Navigation aktiv</string>
     <string name="world_map_no_regions_found">Keine Online-Regionen gefunden passend \"%1$s\".</string>
     <string name="world_map_offline_water">Offline/Wasser</string>
     <string name="world_map_offline_water_unavailable">Offline / Wasser (%1$d, %2$d) — Teleport nicht verfügbar</string>
@@ -2426,6 +2453,7 @@
         <item quantity="one">%1$d Bewohner</item>
         <item quantity="other">%1$d Bewohner</item>
     </plurals>
+    <string name="world_map_reticle_cd">Karten-Auswahlfadenkreuz</string>
     <string name="world_map_same_region_altitude_hint">Aktuelle Höhe (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">SLurl-QR-Code scannen, um ein Kartenziel auszufüllen.</string>
     <string name="world_map_scanned_slurl">Gescannte SLurl: %1$s</string>
@@ -3506,6 +3534,12 @@
     <string name="world_world_up">Aufwärts</string>
     <string name="world_xr_head_track_off">Head Track: Aus</string>
     <string name="world_xr_head_track_on">Head Track: Auf</string>
+    <string name="world_xray_badge_arc_anon_cd">Bewohner in der Nähe, ARC %1$s, zum Anpassen tippen</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">Bewohner in der Nähe, ARC %1$s, JellyDoll aktiv, zum Anpassen tippen</string>
+    <string name="world_xray_badge_arc_cd">%1$s, ARC %2$s, zum Anpassen tippen</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s, ARC %2$s, JellyDoll aktiv, zum Anpassen tippen</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">Zen-3D-Modus aktivieren</string>
     <string name="world_zen_mode_exit_cd">Zen-3D-Modus beenden</string>
 </resources>

@@ -185,6 +185,9 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -239,6 +242,7 @@ import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.net.AgentControl
+import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraLookPreferences
@@ -708,6 +712,7 @@ internal class WorldScreenState(
     var showRenderStats by mutableStateOf(host.showRenderStats.value)
     var showLagMeter by mutableStateOf(host.showLagMeter.value)
     var mouselookSelfVisibility by mutableStateOf(host.mouselookSelfVisibility.value)
+    var showHudsInMouselook by mutableStateOf(host.showHudsInMouselook.value)
     var hapticsEnabled by mutableStateOf(host.hapticFeedbackEnabled.value)
     var doubleTapLandAction by mutableStateOf(host.doubleTapLandAction.value)
     var activeBeacon by mutableStateOf(host.activeBeacon.value)
@@ -723,6 +728,8 @@ internal class WorldScreenState(
     var rlvaRestrictions by mutableStateOf(host.session.rlvaRestrictions.value)
     var allowAvatarNames by mutableStateOf(true)
     var effectiveShowAvatarNameplates by mutableStateOf(true)
+    var complexityXRayEnabled by mutableStateOf(host.complexityXRayEnabled.value)
+    var nearbyAvatarComplexity by mutableStateOf(host.nearbyAvatarComplexity.value)
     var showLookAtCrosshairs by mutableStateOf(false)
     var showLookAtLines by mutableStateOf(false)
     var effectiveShowChatBubbles by mutableStateOf(true)
@@ -1049,6 +1056,27 @@ internal class WorldScreenState(
         sv.post {
             if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
                 sv.requestFocus()
+            }
+        }
+    }
+
+    fun releaseViewportFocusToHud() {
+        haltWorldInputs()
+        composeHudFocused = true
+        surfaceHasViewFocus = false
+        host.worldInput.viewportFocused = false
+        val focusedPrimary = runCatching {
+            quickPrefsTriggerFocusRequester.requestFocus()
+            true
+        }.onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
+        if (!focusedPrimary) {
+            val focusedTools = runCatching {
+                toolsMenuTriggerFocusRequester.requestFocus()
+                true
+            }.onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
+            if (!focusedTools) {
+                val _ = runCatching { focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Next) }
+                    .onFailure { if (it is CancellationException) throw it }
             }
         }
     }
@@ -1518,6 +1546,9 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, glowOn) { renderer.glowOn = glowOn }
     val showHoverText by host.showHoverText.collectAsStateWithLifecycle()
     val showAvatarNameplates by host.showAvatarNameplates.collectAsStateWithLifecycle()
+    val complexityXRayEnabled by host.complexityXRayEnabled.collectAsStateWithLifecycle()
+    val nearbyAvatarComplexity by host.nearbyAvatarComplexity.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, complexityXRayEnabled) { renderer.showComplexityXRay = complexityXRayEnabled }
     val showLookAtCrosshairs by host.showLookAtCrosshairs.collectAsStateWithLifecycle()
     val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
     val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
@@ -1683,6 +1714,10 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val showRenderStats by host.showRenderStats.collectAsStateWithLifecycle()
     val showLagMeter by host.showLagMeter.collectAsStateWithLifecycle()
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
+    val showHudsInMouselook by host.showHudsInMouselook.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, showHudsInMouselook) {
+        renderer.showHudsInMouselook = showHudsInMouselook
+    }
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
     LaunchedEffect(renderer, audioSettings.mediaOn) {
@@ -1879,6 +1914,7 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.showRenderStats = showRenderStats
     this.showLagMeter = showLagMeter
     this.mouselookSelfVisibility = mouselookSelfVisibility
+    this.showHudsInMouselook = showHudsInMouselook
     this.hapticsEnabled = hapticsEnabled
     this.doubleTapLandAction = doubleTapLandAction
     this.activeBeacon = activeBeacon
@@ -1894,6 +1930,8 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.rlvaRestrictions = rlvaRestrictions
     this.allowAvatarNames = allowAvatarNames
     this.effectiveShowAvatarNameplates = effectiveShowAvatarNameplates
+    this.complexityXRayEnabled = complexityXRayEnabled
+    this.nearbyAvatarComplexity = nearbyAvatarComplexity
     this.showLookAtCrosshairs = showLookAtCrosshairs
     this.showLookAtLines = showLookAtLines
     this.effectiveShowChatBubbles = effectiveShowChatBubbles
@@ -2069,6 +2107,26 @@ internal fun WorldScreenState.SyncSessionAndControlFlows() {
         }
     }
     this.syncWorldRenderState = syncWorldRenderState
+}
+
+/**
+ * Consumes leftover [PointerEventType.Scroll] events on [PointerEventPass.Main] after child
+ * scrollables have had a chance to scroll, preventing mouse-wheel gestures over docked panel
+ * headers, drag handles, padding, or overscrolled list edges from leaking to `WorldSurfaceView`.
+ */
+internal fun Modifier.consumeUnconsumedScrollEvents(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Main)
+            if (event.type == PointerEventType.Scroll) {
+                event.changes.forEach { change ->
+                    if (!change.isConsumed) {
+                        change.consume()
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**
