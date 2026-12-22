@@ -1683,12 +1683,9 @@ fun SkinSlider(
                                     .size(20.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
                                     .clip(CircleShape)
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(lp.specularHighlight, cs.primaryContainer),
-                                        ),
-                                    )
-                                    .border(1.dp, cs.primary.copy(alpha = 0.85f), CircleShape),
+                                    .macAquaGel(tint = cs.primaryContainer, cornerRadius = 10.dp)
+                                    .border(1.dp, cs.primary.copy(alpha = 0.85f), CircleShape)
+                                    .testTag("skin_slider_thumb_aqua"),
                             )
                         }
 
