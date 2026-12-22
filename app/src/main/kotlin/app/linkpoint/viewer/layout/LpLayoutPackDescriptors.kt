@@ -318,7 +318,7 @@ object LpLayoutPackDescriptors {
             chatBarHeightDp = 110,
             toolbarHeightDp = 56,
             minimapSizeDp = 192,
-            panelGapDp = 8,
+            panelGapDp = 0,
         ),
         "frutiger_aero" to LpGeometryOverride(
             dockRailWidthDp = 288,
@@ -399,7 +399,7 @@ object LpLayoutPackDescriptors {
             LpDensityProfile.COMFORTABLE -> 200
         }
 
-        val derivedPanelGapDp = descriptor.gapDp.coerceIn(4, 12)
+        val derivedPanelGapDp = if (descriptor.gapDp <= 0) 0 else descriptor.gapDp.coerceIn(4, 12)
 
         val override = PACK_OVERRIDES[descriptor.key]
         return LpPackGeometry(
