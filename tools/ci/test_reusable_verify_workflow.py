@@ -706,6 +706,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         )
         self.assertIn("python3 -m unittest discover -s tools/ci", helper_runs)
         self.assertIn("python3 -m unittest discover -s tools/opensim", helper_runs)
+        self.assertIn("::stop-commands::", helper_runs)
+        self.assertIn("trap cleanup EXIT", helper_runs)
+        self.assertIn("::(error|warning|notice)", helper_runs)
 
         verify_gate = self._jobs["verify-gate"]
         self.assertIn("ci-helper-tests", verify_gate.get("needs", []))

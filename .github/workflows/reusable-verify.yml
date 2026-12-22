@@ -133,8 +133,29 @@ jobs:
 
       - name: Run CI and OpenSim helper unit tests
         run: |
-          python3 -m unittest discover -s tools/ci
-          python3 -m unittest discover -s tools/opensim
+          set -euo pipefail
+          stop_token="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
+          log_file="$(mktemp)"
+          cleanup() {
+            printf '::%s::\n' "${stop_token}"
+            rm -f "${log_file}"
+          }
+          trap cleanup EXIT
+          printf '::stop-commands::%s\n' "${stop_token}"
+
+          status=0
+          python3 -m unittest discover -s tools/ci >"${log_file}" 2>&1 || status=$?
+          if [ "${status}" -eq 0 ]; then
+            python3 -m unittest discover -s tools/opensim >>"${log_file}" 2>&1 || status=$?
+          fi
+          cat "${log_file}"
+          if [ "${status}" -ne 0 ]; then
+            exit "${status}"
+          fi
+          if grep -nE '::(error|warning|notice)([[:space:]:]|$)' "${log_file}"; then
+            echo "ERROR: Helper unit tests emitted raw GitHub Actions workflow commands to stdout/stderr. Capture sys.stdout/sys.stderr in tests instead." >&2
+            exit 1
+          fi
 
   core-and-mockgrid:
     name: Core & MockGrid JVM Tests

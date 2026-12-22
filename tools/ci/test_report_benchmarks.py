@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for tools/ci/report_benchmarks.py."""
 
+import contextlib
 import io
 import json
 import os
@@ -681,14 +682,22 @@ class ReportBenchmarksTest(unittest.TestCase):
                 ),
             )
 
-            rc = report_benchmarks.main([
-                "--results-dir", report_dir,
-                "--baseline", old_baseline,
-                "--write-baseline", new_baseline,
-                "--no-fail-on-regression",
-                "--summary-file", summary_path,
-            ])
+            stdout_buf, stderr_buf = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+                rc = report_benchmarks.main([
+                    "--results-dir", report_dir,
+                    "--baseline", old_baseline,
+                    "--write-baseline", new_baseline,
+                    "--no-fail-on-regression",
+                    "--summary-file", summary_path,
+                ])
             self.assertEqual(rc, 0)
+            self.assertEqual(stderr_buf.getvalue(), "")
+            self.assertNotIn("::error", stdout_buf.getvalue())
+            if report_benchmarks._is_ci_environment():
+                self.assertIn("::warning title=benchmark_baseline::", stdout_buf.getvalue())
+            else:
+                self.assertEqual(stdout_buf.getvalue(), "")
             with open(new_baseline, encoding="utf-8") as fh:
                 refreshed = json.load(fh)
             self.assertEqual(refreshed["defaults"]["softThresholdPct"], 30.0)
@@ -753,14 +762,22 @@ class ReportBenchmarksTest(unittest.TestCase):
                 ),
             )
 
-            rc = report_benchmarks.main([
-                "--results-dir", report_dir,
-                "--baseline", old_baseline,
-                "--write-baseline", new_baseline,
-                "--no-fail-on-regression",
-                "--summary-file", summary_path,
-            ])
+            stdout_buf, stderr_buf = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+                rc = report_benchmarks.main([
+                    "--results-dir", report_dir,
+                    "--baseline", old_baseline,
+                    "--write-baseline", new_baseline,
+                    "--no-fail-on-regression",
+                    "--summary-file", summary_path,
+                ])
             self.assertEqual(rc, 0)
+            self.assertEqual(stderr_buf.getvalue(), "")
+            self.assertNotIn("::error", stdout_buf.getvalue())
+            if report_benchmarks._is_ci_environment():
+                self.assertIn("::warning title=benchmark_baseline::", stdout_buf.getvalue())
+            else:
+                self.assertEqual(stdout_buf.getvalue(), "")
             with open(new_baseline, encoding="utf-8") as fh:
                 refreshed = json.load(fh)
             self.assertEqual(refreshed["defaults"]["p95SoftThresholdPct"], 40.0)
