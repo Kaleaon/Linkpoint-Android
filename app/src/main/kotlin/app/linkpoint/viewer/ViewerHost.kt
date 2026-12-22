@@ -293,6 +293,8 @@ import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.loadBuildGridSettings
+import app.linkpoint.viewer.data.loadCinematicLook
+import app.linkpoint.viewer.data.loadSavedLookPresets
 import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
@@ -1403,6 +1405,34 @@ class ViewerHost(
     /** Serializes per-grid cache switches, clears, reconfigurations, custom-grid deletions, and world-entry cache transitions. */
     private val gridCacheMutex = Mutex()
 
+    /**
+     * Monotonic cache topology epoch incremented at the start of grid switches, cache relocations,
+     * and cache clears so concurrent background sweeps abort cleanly between phases and never
+     * overwrite [cacheOverview] with stale grid statistics.
+     */
+    internal val cacheTopologyEpoch = java.util.concurrent.atomic.AtomicLong(0L)
+    internal val cacheOverviewLock = Any()
+
+    internal fun currentCacheTopologyEpoch(): Long = cacheTopologyEpoch.get()
+
+    private fun advanceCacheTopologyEpoch(): Long = synchronized(cacheOverviewLock) {
+        cacheTopologyEpoch.incrementAndGet()
+    }
+
+    internal fun publishCacheOverview(overview: CacheOverview) {
+        synchronized(cacheOverviewLock) {
+            cacheOverview.value = overview
+        }
+    }
+
+    internal fun publishSweepCacheOverview(overview: CacheOverview, sweepEpoch: Long) {
+        synchronized(cacheOverviewLock) {
+            if (cacheTopologyEpoch.get() == sweepEpoch && overview.activeGridKey == caches.activeGridKey()) {
+                cacheOverview.value = overview
+            }
+        }
+    }
+
     /** Per-grid AndroidX WebKit profile manager isolating WebView cookies, DOM storage, and HTTP cache. */
     val webViewStorage: GridWebViewStorageManager = GridWebViewStorageManager(
         initialGridKey = initialGridCacheKey,
@@ -1437,10 +1467,10 @@ class ViewerHost(
     val cacheOperationState: StateFlow<CacheOperationState> = cacheOperationCoordinator.state
 
     /** Localized cache-operation status message shown in cache settings. */
-    private fun cacheOperationMessage(resId: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).getString(resId, *args)
+    internal fun cacheOperationMessage(resId: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).getString(resId, *args)
 
     /** Quantity-aware variant of [cacheOperationMessage] for `<plurals>` cache messages. */
-    private fun cacheOperationQuantityMessage(resId: Int, quantity: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).resources.getQuantityString(resId, quantity, *args)
+    internal fun cacheOperationQuantityMessage(resId: Int, quantity: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).resources.getQuantityString(resId, quantity, *args)
 
     /** Localized login-failure message shown on the login screen. */
     private fun loginFailureMessage(resId: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).getString(resId, *args)
@@ -1475,8 +1505,10 @@ class ViewerHost(
         cacheManager = caches,
         scope = scope,
         maxPendingWriteBytes = memoryBudgetProfile.backgroundPendingWriteBytes,
-        onOverviewChanged = { overview -> cacheOverview.value = overview },
-        sweepMutex = gridCacheMutex,
+        topologyEpochProvider = { cacheTopologyEpoch.get() },
+        onOverviewChangedWithEpoch = { overview, sweepEpoch ->
+            publishSweepCacheOverview(overview, sweepEpoch)
+        },
     ).also { backgroundCacheRef = it }
     val backgroundCacheTelemetry = backgroundCache.telemetry
     val savedPasswordCount = MutableStateFlow(0)
@@ -7090,27 +7122,32 @@ class ViewerHost(
         if (!resetStreamingCache) {
             return block()
         }
-        withContext(Dispatchers.Main) {
-            when (audioMode) {
-                StreamingCacheResetAudioMode.RELEASE_AND_RECONNECT -> parcelAudio.releaseActivePlayersForCacheReset()
-
-                StreamingCacheResetAudioMode.FULL_RELEASE -> {
-                    parcelAudio.resetMeteredAudioOverride()
-                    parcelAudio.release()
-                }
-            }
-            activeExoPlayerRegistry.releaseVideoOverlaysForCacheReset()
-            afterMainTeardown()
-        }
+        streamingCache.beginStreamingReset()
         return try {
-            block()
-        } finally {
-            _streamingCacheGeneration.update { it + 1L }
-            if (audioMode == StreamingCacheResetAudioMode.RELEASE_AND_RECONNECT) {
-                withContext(Dispatchers.Main + NonCancellable) {
-                    parcelAudio.reconnectActiveStreams()
+            withContext(Dispatchers.Main) {
+                when (audioMode) {
+                    StreamingCacheResetAudioMode.RELEASE_AND_RECONNECT -> parcelAudio.releaseActivePlayersForCacheReset()
+
+                    StreamingCacheResetAudioMode.FULL_RELEASE -> {
+                        parcelAudio.resetMeteredAudioOverride()
+                        parcelAudio.release()
+                    }
+                }
+                activeExoPlayerRegistry.releaseVideoOverlaysForCacheReset()
+                afterMainTeardown()
+            }
+            try {
+                block()
+            } finally {
+                _streamingCacheGeneration.update { it + 1L }
+                if (audioMode == StreamingCacheResetAudioMode.RELEASE_AND_RECONNECT) {
+                    withContext(Dispatchers.Main + NonCancellable) {
+                        parcelAudio.reconnectActiveStreams()
+                    }
                 }
             }
+        } finally {
+            streamingCache.endStreamingReset()
         }
     }
 
@@ -7258,6 +7295,7 @@ class ViewerHost(
         updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
         clearUntilRelogGroupSnoozes: Boolean = true,
     ) {
+        val _ = advanceCacheTopologyEpoch()
         val targetKey = GridCacheKey.fromGrid(grid)
         val effectiveClearUntilRelog = clearUntilRelogGroupSnoozes || targetKey != caches.activeGridKey()
         prefs.activeGridCacheKey = targetKey
@@ -7318,7 +7356,7 @@ class ViewerHost(
                     newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
                 )
                 activeGridCacheKey.value = targetKey
-                cacheOverview.value = caches.overview()
+                synchronized(cacheOverviewLock) { cacheOverview.value = caches.overview() }
                 backgroundCache.requestSweep(force = false)
             }
         }
@@ -7389,6 +7427,7 @@ class ViewerHost(
         requestedExternal: Boolean,
         updateOverview: Boolean = true,
     ): CacheLocationChangeResult {
+        val _ = advanceCacheTopologyEpoch()
         val effectiveExternal = requestedExternal && hasExternalCacheDir
         val newRoot = resolveCacheRootPath(effectiveExternal)
         if (newRoot.absolutePath == caches.baseRootDirectory().absolutePath) {
@@ -7399,7 +7438,7 @@ class ViewerHost(
             )
             prefs.cacheLocationExternal = effectiveExternal
             if (updateOverview) {
-                val _ = runCatching { cacheOverview.value = caches.overview() }
+                val _ = runCatching { publishCacheOverview(caches.overview()) }
             }
             return result
         }
@@ -7430,7 +7469,7 @@ class ViewerHost(
                 result
             } finally {
                 if (updateOverview) {
-                    val _ = runCatching { cacheOverview.value = caches.overview() }
+                    val _ = runCatching { publishCacheOverview(caches.overview()) }
                 }
             }
         }
@@ -7459,7 +7498,7 @@ class ViewerHost(
                             newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
                         )
                         caches.enforceGlobalBudget()
-                        cacheOverview.value = caches.overview()
+                        publishCacheOverview(caches.overview())
                     }
                 }
             },
@@ -7560,6 +7599,7 @@ class ViewerHost(
     }
 
     private suspend fun clearActiveGridCachesLocked() {
+        val _ = advanceCacheTopologyEpoch()
         val activeKey = caches.activeGridKey()
         cancelPendingAppSearchSyncsForGrid(activeKey)
         withStreamingCacheResetLocked(resetStreamingCache = true) {
@@ -7585,7 +7625,7 @@ class ViewerHost(
                 refreshOutfitLookbookState(syncAppSearch = false)
             } finally {
                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
-                val _ = runCatching { cacheOverview.value = caches.overview() }
+                val _ = runCatching { publishCacheOverview(caches.overview()) }
             }
         }
     }
@@ -7597,6 +7637,7 @@ class ViewerHost(
             failureFallback = cacheOperationMessage(R.string.settings_cache_operation_clear_all_failed),
         ) {
             gridCacheMutex.withLock {
+                val _ = advanceCacheTopologyEpoch()
                 cancelAllPendingAppSearchSyncsAndJoin()
                 withStreamingCacheResetLocked(resetStreamingCache = true) {
                     try {
@@ -7623,7 +7664,7 @@ class ViewerHost(
                         cacheOperationMessage(R.string.settings_cache_operation_clear_all_success)
                     } finally {
                         val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
-                        val _ = runCatching { cacheOverview.value = caches.overview() }
+                        val _ = runCatching { publishCacheOverview(caches.overview()) }
                     }
                 }
             }
@@ -7657,6 +7698,7 @@ class ViewerHost(
     }
 
     private suspend fun clearGridCacheLocked(targetKey: String) {
+        val _ = advanceCacheTopologyEpoch()
         if (targetKey == caches.activeGridKey()) {
             clearActiveGridCachesLocked()
             return
@@ -7676,7 +7718,7 @@ class ViewerHost(
             refreshOutfitLookbookState(syncAppSearch = false)
         } finally {
             val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
-            val _ = runCatching { cacheOverview.value = caches.overview() }
+            val _ = runCatching { publishCacheOverview(caches.overview()) }
         }
     }
 
@@ -7686,63 +7728,11 @@ class ViewerHost(
      */
     fun resolveGridDisplayLabel(gridKey: String): String = resolveGridCacheDisplayLabel(gridKey, customGrids.value)
 
-    fun setCacheAutoPurgeEnabled(enabled: Boolean) {
-        prefs.cacheAutoPurgeEnabled = enabled
-        cacheAutoPurgeEnabled.value = enabled
-        scope.launch(Dispatchers.IO) {
-            gridCacheMutex.withLock {
-                caches.setDiskSpacePolicy(
-                    caches.diskSpacePolicy().copy(autoPurgeEnabled = enabled),
-                )
-                if (enabled) {
-                    val _ = backgroundCache.runMaintenanceNowLocked(forceSweep = false)
-                } else {
-                    cacheOverview.value = caches.overview()
-                }
-            }
-        }
-    }
+    fun setCacheAutoPurgeEnabled(enabled: Boolean) = setCacheAutoPurgeEnabledImpl(enabled)
 
-    fun setCacheMinFreeDiskMb(minFreeMb: Int) {
-        prefs.cacheMinFreeDiskMb = minFreeMb
-        val applied = prefs.cacheMinFreeDiskMb
-        cacheMinFreeDiskMb.value = applied
-        scope.launch(Dispatchers.IO) {
-            gridCacheMutex.withLock {
-                caches.setDiskSpacePolicy(
-                    caches.diskSpacePolicy().copy(
-                        minFreeDiskBytes = applied.toLong() * AssetCacheManager.BYTES_PER_MIB,
-                    ),
-                )
-                val _ = backgroundCache.runMaintenanceNowLocked(forceSweep = false)
-            }
-        }
-    }
+    fun setCacheMinFreeDiskMb(minFreeMb: Int) = setCacheMinFreeDiskMbImpl(minFreeMb)
 
-    fun runBackgroundCacheMaintenanceNow() {
-        val _ = cacheOperationCoordinator.launchGuarded(
-            runningLabel = cacheOperationMessage(R.string.settings_cache_operation_purge_running),
-            failureFallback = cacheOperationMessage(R.string.settings_cache_operation_purge_failed),
-        ) {
-            gridCacheMutex.withLock {
-                try {
-                    val summary = backgroundCache.runMaintenanceNowLocked(forceSweep = true)
-                    if (summary.filesRemoved > 0) {
-                        cacheOperationQuantityMessage(
-                            R.plurals.settings_cache_operation_purged,
-                            summary.filesRemoved,
-                            summary.filesRemoved,
-                            AssetCacheManager.formatBytes(summary.bytesFreed),
-                        )
-                    } else {
-                        cacheOperationMessage(R.string.settings_cache_operation_maintenance_complete)
-                    }
-                } finally {
-                    val _ = runCatching { cacheOverview.value = caches.overview() }
-                }
-            }
-        }
-    }
+    fun runBackgroundCacheMaintenanceNow() = runBackgroundCacheMaintenanceNowImpl()
 
     internal fun configureAutoReconnectContextForTesting(grid: Grid, name: String, secret: String) {
         retainedGrid = grid

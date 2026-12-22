@@ -12,6 +12,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -554,6 +555,75 @@ class InactiveGridCacheSweepTest {
         } finally {
             engine.stop()
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun backgroundSweepAbortsBetweenPhasesAndSkipsOverviewWhenTopologyEpochAdvances() = runBlocking {
+        val baseDir = File(tempRoot, "bg-epoch-abort")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val aditiKey = GridCacheKey.fromGrid(Grid.ADITI)
+        val now = System.currentTimeMillis()
+        val staleTime = now - 30L * 24L * 60L * 60L * 1000L
+
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 1024L,
+                highWaterRatio = 0.90f,
+                lowWaterRatio = 0.75f,
+                maxAssetAgeMs = 60_000L,
+                autoPurgeEnabled = true,
+            ),
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+        )
+
+        val aditiDir = manager.gridDirectory(aditiKey)
+        val aditiStaleFile = writeFile(File(aditiDir, "${CacheBucket.DOWNLOADS.dirName}/stale.dat"), 4096, staleTime)
+
+        val epoch = java.util.concurrent.atomic.AtomicLong(1L)
+        val overviewCallbacks = java.util.concurrent.atomic.AtomicInteger(0)
+        val hookEntered = CountDownLatch(1)
+        val hookRelease = CountDownLatch(1)
+        manager.beforeCollectInactiveUnitsHook = {
+            if (hookEntered.count > 0L) {
+                hookEntered.countDown()
+                val _ = hookRelease.await(5, TimeUnit.SECONDS)
+            }
+        }
+
+        val executorDispatcher = java.util.concurrent.Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + executorDispatcher)
+        val engine = BackgroundAssetCacheEngine(
+            cacheManager = manager,
+            scope = scope,
+            topologyEpochProvider = { epoch.get() },
+            onOverviewChangedWithEpoch = { _, _ -> val _ = overviewCallbacks.incrementAndGet() },
+        )
+        try {
+            val sweepDeferred = CompletableDeferred<app.linkpoint.core.cache.AutoPurgeSummary>()
+            val _ = scope.launch {
+                val summary = engine.runMaintenanceNow(forceSweep = true)
+                val _ = sweepDeferred.complete(summary)
+            }
+            assertTrue("Sweep should pause in beforeCollectInactiveUnitsHook", hookEntered.await(5, TimeUnit.SECONDS))
+
+            // Advance topology epoch while the sweep is mid-flight, then switch grid to Aditi.
+            val _ = epoch.incrementAndGet()
+            assertTrue(manager.switchGrid(aditiKey))
+
+            hookRelease.countDown()
+            val summary = withTimeout(5_000L) { sweepDeferred.await() }
+            assertEquals("Aborted sweep must not delete newly active grid files", 0, summary.filesRemoved)
+            assertTrue("Stale file in newly active grid must survive aborted sweep", aditiStaleFile.exists())
+            assertEquals("Stale sweep must not invoke onOverviewChangedWithEpoch", 0, overviewCallbacks.get())
+        } finally {
+            manager.beforeCollectInactiveUnitsHook = null
+            engine.stop()
+            scope.cancel()
+            executorDispatcher.close()
         }
     }
 

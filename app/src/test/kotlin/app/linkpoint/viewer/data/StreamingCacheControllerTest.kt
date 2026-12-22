@@ -710,4 +710,96 @@ class StreamingCacheControllerTest {
             controller.release()
         }
     }
+
+    @Test
+    fun directorySizeScannerRunsOffLockAndStreamingResetSkipsReclaimers() {
+        val oldRoot = File(tempRoot, "scan-off-lock-old").apply { mkdirs() }
+        val newRoot = File(tempRoot, "scan-off-lock-new").apply { mkdirs() }
+        val streamingDir = File(oldRoot, "streaming").apply { mkdirs() }
+        val streamFile = File(streamingDir, "seg.bin").apply {
+            writeBytes(ByteArray(4096) { 7 })
+            val _ = setLastModified(1_000L)
+        }
+        val httpDir = File(oldRoot, "downloads_http").apply { mkdirs() }
+        val httpFile = File(httpDir, "http.bin").apply {
+            writeBytes(ByteArray(4096) { 8 })
+            val _ = setLastModified(1_000L)
+        }
+
+        val controller = StreamingCacheController(
+            context = ContextWrapper(null),
+            initialRootDir = oldRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = false,
+        )
+        try {
+            val scanEntered = java.util.concurrent.CountDownLatch(1)
+            val scanRelease = java.util.concurrent.CountDownLatch(1)
+            val originalScanner = controller.directorySizeScanner
+            controller.directorySizeScanner = { dir ->
+                if (scanEntered.count > 0L) {
+                    scanEntered.countDown()
+                    val _ = scanRelease.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                }
+                originalScanner(dir)
+            }
+
+            val scanThread = Thread {
+                val _ = controller.streamingBytesUsed()
+            }
+            scanThread.start()
+            assertTrue(
+                "streamingBytesUsed must enter directorySizeScanner",
+                scanEntered.await(5, java.util.concurrent.TimeUnit.SECONDS),
+            )
+
+            // reconfigure must complete immediately without waiting for the paused directorySizeScanner.
+            controller.reconfigure(
+                newRootDir = newRoot,
+                newStreamingLimitBytes = 16L * 1024L * 1024L,
+                newDownloadsLimitBytes = 12L * 1024L * 1024L,
+                newStreamingEnabled = true,
+                newDownloadsEnabled = false,
+            )
+            assertEquals(newRoot.canonicalFile, controller.currentRootDir().canonicalFile)
+
+            scanRelease.countDown()
+            scanThread.join(5_000L)
+            controller.directorySizeScanner = originalScanner
+
+            // Point back to oldRoot and verify beginStreamingReset skips reclaimers cleanly.
+            controller.reconfigure(
+                newRootDir = oldRoot,
+                newStreamingLimitBytes = 16L * 1024L * 1024L,
+                newDownloadsLimitBytes = 12L * 1024L * 1024L,
+                newStreamingEnabled = true,
+                newDownloadsEnabled = false,
+            )
+            controller.beginStreamingReset()
+            try {
+                val skippedStream = controller.reclaimStreamingBytes(4096L)
+                val skippedDownloads = controller.reclaimDownloadsExtraBytes(4096L)
+                assertEquals(0, skippedStream.filesRemoved)
+                assertEquals(0L, skippedStream.bytesFreed)
+                assertEquals(0, skippedDownloads.filesRemoved)
+                assertEquals(0L, skippedDownloads.bytesFreed)
+                assertTrue("Streaming file must survive during active streaming reset", streamFile.exists())
+                assertTrue("HTTP cache file must survive during active streaming reset", httpFile.exists())
+            } finally {
+                controller.endStreamingReset()
+            }
+
+            // Once reset ends, reclamation works normally again.
+            val reclaimedStream = controller.reclaimStreamingBytes(4096L)
+            val reclaimedDownloads = controller.reclaimDownloadsExtraBytes(4096L)
+            assertEquals(1, reclaimedStream.filesRemoved)
+            assertEquals(1, reclaimedDownloads.filesRemoved)
+            assertFalse(streamFile.exists())
+            assertFalse(httpFile.exists())
+        } finally {
+            controller.release()
+        }
+    }
 }
