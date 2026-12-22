@@ -162,7 +162,6 @@ import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -668,6 +667,7 @@ fun MoreScreen(
                         PreviewCardChrome.BRUTALIST_FRAME,
                         PreviewCardChrome.SKEUOMORPH_TACTILE,
                         PreviewCardChrome.CYBERPUNK_CHAMFER,
+                        PreviewCardChrome.STARGATE_COMMAND,
                         PreviewCardChrome.LCARS_CAP,
                         PreviewCardChrome.CRT_TERMINAL,
                         PreviewCardChrome.METRO_FLAT,
@@ -676,16 +676,19 @@ fun MoreScreen(
                             Modifier
                         }
                     }
-                val profileElevation = if (look.previewCardChrome == PreviewCardChrome.SKEUOMORPH_TACTILE) {
-                    look.cardElevation
-                } else {
-                    0.dp
+                val profileElevation = when (look.previewCardChrome) {
+                    PreviewCardChrome.SKEUOMORPH_TACTILE,
+                    PreviewCardChrome.STARGATE_COMMAND,
+                    -> look.cardElevation
+
+                    else -> 0.dp
                 }
                 val avatarBorder = when (look.previewCardChrome) {
                     PreviewCardChrome.BRUTALIST_FRAME,
                     PreviewCardChrome.SWISS_HAIRLINE,
                     PreviewCardChrome.ART_DECO_STEPPED,
                     PreviewCardChrome.CYBERPUNK_CHAMFER,
+                    PreviewCardChrome.STARGATE_COMMAND,
                     PreviewCardChrome.CRT_TERMINAL,
                     -> BorderStroke(look.controlBorderWidth, look.controlBorder)
 
