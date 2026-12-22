@@ -121,6 +121,7 @@ import app.linkpoint.viewer.security.LoginCredentialPolicy
 import app.linkpoint.viewer.security.ResolvedCredentialIdentity
 import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
@@ -1159,6 +1160,7 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.WINAMP_DECK -> {
+            val winampHeaderColors = resolveWinampLoginHeaderColors(cs)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1177,12 +1179,17 @@ private fun ColumnScope.LoginBrandHeader(
                         text = stringResource(R.string.shell_login_winamp_linkpoint_deck),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Black,
-                        color = cs.primary,
+                        color = winampHeaderColors.deckTitleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = stringResource(R.string.shell_login_128kbps),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.secondary,
+                        color = winampHeaderColors.bitrateColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 WinampEqVisualizer(
@@ -4833,3 +4840,21 @@ private fun LoginCardShell(
         }
     }
 }
+
+internal data class WinampLoginHeaderColors(
+    val deckTitleColor: Color,
+    val bitrateColor: Color,
+)
+
+internal fun resolveWinampLoginHeaderColors(colorScheme: ColorScheme): WinampLoginHeaderColors = WinampLoginHeaderColors(
+    deckTitleColor = ColorContrast.ensureMinContrast(
+        colorScheme.primary,
+        colorScheme.surfaceContainerHighest,
+        ColorContrast.WCAG_AA_TEXT,
+    ),
+    bitrateColor = ColorContrast.ensureMinContrast(
+        colorScheme.secondary,
+        colorScheme.surfaceContainerHighest,
+        ColorContrast.WCAG_AA_TEXT,
+    ),
+)

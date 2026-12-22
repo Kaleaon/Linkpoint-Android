@@ -415,6 +415,29 @@ object DynamicSH {
     }
 
     /**
+     * Resolves effective ambient sky saturation for diffuse SH irradiance:
+     * EEP v1 skies (`skyVersion < 2`) desaturate to `0.0` (matching upstream
+     * `RenderDesaturateIrradiance` in `secondlife/viewer` PR #5500), while v2 skies
+     * honor [Sky.ambientSkySaturation] clamped to `[0.0, 1.0]`.
+     */
+    fun effectiveAmbientSkySaturation(sky: Sky): Double {
+        if (sky.skyVersion < 2) return 0.0
+        val sat = sky.ambientSkySaturation
+        return if (sat.isFinite()) sat.coerceIn(0.0, 1.0) else 0.0
+    }
+
+    /**
+     * Desaturates a 3-channel RGB color toward its Rec. 709 luminance by [saturation] in `[0, 1]`.
+     * At `0.0`, all three channels equal luminance (neutral grey); at `1.0`, [rgb] is returned unchanged.
+     */
+    fun desaturateRgb(rgb: DoubleArray, saturation: Double): DoubleArray {
+        val s = if (saturation.isFinite()) saturation.coerceIn(0.0, 1.0) else 0.0
+        if (s >= 1.0) return rgb
+        val lum = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+        return DoubleArray(3) { c -> lum + (rgb[c] - lum) * s }
+    }
+
+    /**
      * Derives the pre-scaled irradiance SH for one resolved frame: the sky's gradient +
      * sun/moon glows, projected, convolved and pre-scaled. Directions come from [state];
      * colours from [sky]. Never throws. Accumulation is in double; the output is
@@ -435,8 +458,9 @@ object DynamicSH {
         val moonDx = moonDir[0]
         val moonDy = moonDir[1]
         val moonDz = moonDir[2]
-        val zenith = sky.blueDensity
-        val horizon = sky.blueHorizon
+        val saturation = effectiveAmbientSkySaturation(sky)
+        val zenith = desaturateRgb(sky.blueDensity, saturation)
+        val horizon = desaturateRgb(sky.blueHorizon, saturation)
         val sunlightColor = sky.sunlightColor
         val moonBrightness = sky.moonBrightness
         for (i in 0 until SAMPLE_COUNT) {
