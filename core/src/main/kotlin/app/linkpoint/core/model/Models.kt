@@ -609,6 +609,12 @@ sealed interface SessionNoticeReason {
     data class LibraryFolderCannotEmpty(val folderName: String) : SessionNoticeReason
     data class SystemFolderProtected(val folderName: String) : SessionNoticeReason
     data class SystemFolderCannotEmpty(val folderName: String) : SessionNoticeReason
+    data class UserFolderProtected(val folderName: String) : SessionNoticeReason
+    data class AncestorContainsProtectedFolder(
+        val folderName: String,
+        val protectedChildName: String,
+    ) : SessionNoticeReason
+    data class UserFolderCannotEmpty(val folderName: String) : SessionNoticeReason
     data object CurrentOutfitFoldersProtected : SessionNoticeReason
     data class CannotCreateInLibrary(val kind: InventoryCreationKind) : SessionNoticeReason
     data object CannotCreateInCurrentOutfit : SessionNoticeReason
@@ -1538,6 +1544,8 @@ data class InventoryState(
     val loaded: Set<UUID> = emptySet(),
     val libraryRootId: UUID? = null,
     val libraryOwnerId: UUID? = null,
+    /** Client-local per-account custom folder UUIDs protected by the resident from rename, move, delete, or share. */
+    val userProtectedFolderIds: Set<UUID> = emptySet(),
 ) {
     private val itemByIdLazy: Lazy<Map<UUID, InventoryItem>> = lazy(LazyThreadSafetyMode.PUBLICATION) {
         if (items.isEmpty()) return@lazy emptyMap()
@@ -2295,10 +2303,51 @@ data class InventoryState(
     fun totalLoadedItemCount(): Int = loadedItemCount
 
     /** True when [folderId] is the root folder, a Library folder, or carries a protected system `typeDefault != -1` (excluding `FT_OUTFIT = 47`). */
-    fun isProtectedFolder(folderId: UUID): Boolean {
+    fun isSystemProtectedFolder(folderId: UUID): Boolean {
         if (folderId == rootId || isLibraryFolder(folderId)) return true
         val folder = folders[folderId] ?: return false
         return folder.isProtectedDefault
+    }
+
+    /** True when [folderId] is a personal custom folder explicitly protected by the resident. */
+    fun isUserProtectedFolder(folderId: UUID): Boolean = folderId in userProtectedFolderIds && !isSystemProtectedFolder(folderId)
+
+    /** True when [folderId] is protected either by system rules or by the resident's protected folders list. */
+    fun isProtectedFolder(folderId: UUID): Boolean = isSystemProtectedFolder(folderId) || isUserProtectedFolder(folderId)
+
+    /**
+     * Returns the first user-protected descendant folder strictly inside [folderId]'s subtree,
+     * or `null` when no descendant is user-protected.
+     */
+    fun firstProtectedDescendant(folderId: UUID): InventoryFolder? {
+        if (userProtectedFolderIds.isEmpty()) return null
+        val subtree = subtreeFolderIds(folderId)
+        for (id in subtree) {
+            if (id == folderId) continue
+            if (isUserProtectedFolder(id)) {
+                folders[id]?.let { return it }
+            }
+        }
+        return null
+    }
+
+    /** True when any subfolder strictly inside [folderId]'s subtree is user-protected. */
+    fun hasProtectedDescendant(folderId: UUID): Boolean = firstProtectedDescendant(folderId) != null
+
+    /**
+     * True when [folderId] is an eligible personal custom folder that can be protected by the resident.
+     * System folders, Library folders, Trash, Lost and Found, folders in Trash, and Current Outfit are excluded.
+     */
+    fun canToggleUserProtection(folderId: UUID): Boolean {
+        val folder = folders[folderId] ?: return false
+        if (isSystemProtectedFolder(folderId)) return false
+        if (isCurrentOutfitFolder(folderId)) return false
+        val trashId = trashFolderId()
+        val lostAndFoundId = lostAndFoundFolderId()
+        if (folder.id == trashId || folder.id == lostAndFoundId) return false
+        if (folder.typeDefault == 14 || folder.typeDefault == 16) return false
+        if (isFolderInTrash(folderId)) return false
+        return true
     }
 
     /**

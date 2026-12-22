@@ -5325,7 +5325,7 @@ class ViewerSession(
                     putIfAbsent(folder.id, folder)
                 }
             }
-            updateInventoryState { _, index ->
+            updateInventoryState { st, index ->
                 index.clear()
                 folderAccessOrder.clear()
                 activeSubtreePrefetchPinCounts.clear()
@@ -5335,6 +5335,7 @@ class ViewerSession(
                     folders = initialFolders,
                     libraryRootId = libraryRootFolderId,
                     libraryOwnerId = libraryOwnerUuid,
+                    userProtectedFolderIds = st.userProtectedFolderIds,
                 )
             }
             recordKnownInventoryIds(
@@ -11753,13 +11754,25 @@ class ViewerSession(
         }
     }
 
+    /** Applies the active account's persisted set of user-protected custom inventory folder UUIDs. */
+    fun setUserProtectedFolderIds(ids: Set<UUID>) {
+        val snapshot = ids.toSet()
+        updateInventoryState(folderIndexMaintained = true) { st, _ ->
+            if (st.userProtectedFolderIds == snapshot) {
+                st
+            } else {
+                st.copy(userProtectedFolderIds = snapshot)
+            }
+        }
+    }
+
     private fun requireMutableFolder(folderId: UUID): InventoryFolder {
         val state = _inventory.value
         val existing = state.folders[folderId]
             ?: throw IllegalArgumentException("Folder not found: $folderId")
         if (state.isLibraryFolder(folderId)) {
             val msg = "Library folder \"${existing.name}\" is read-only and cannot be modified."
-            _notices.tryEmit(
+            val _ = _notices.tryEmit(
                 ViewerNotice.Error(
                     text = msg,
                     typedReason = SessionNoticeReason.LibraryFolderReadOnly(existing.name),
@@ -11767,9 +11780,9 @@ class ViewerSession(
             )
             throw IllegalArgumentException(msg)
         }
-        if (state.isProtectedFolder(folderId)) {
+        if (state.isSystemProtectedFolder(folderId)) {
             val msg = "System folder \"${existing.name}\" is protected and cannot be renamed, moved, or deleted."
-            _notices.tryEmit(
+            val _ = _notices.tryEmit(
                 ViewerNotice.Error(
                     text = msg,
                     typedReason = SessionNoticeReason.SystemFolderProtected(existing.name),
@@ -11779,10 +11792,34 @@ class ViewerSession(
         }
         if (state.isCurrentOutfitFolder(folderId)) {
             val msg = "Folders inside Current Outfit cannot be renamed, moved, or deleted."
-            _notices.tryEmit(
+            val _ = _notices.tryEmit(
                 ViewerNotice.Error(
                     text = msg,
                     typedReason = SessionNoticeReason.CurrentOutfitFoldersProtected,
+                ),
+            )
+            throw IllegalArgumentException(msg)
+        }
+        if (state.isUserProtectedFolder(folderId)) {
+            val msg = "Protected folder \"${existing.name}\" cannot be renamed, moved, deleted, or shared. Unprotect it first."
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.UserFolderProtected(existing.name),
+                ),
+            )
+            throw IllegalArgumentException(msg)
+        }
+        val protectedDescendant = state.firstProtectedDescendant(folderId)
+        if (protectedDescendant != null) {
+            val msg = "Folder \"${existing.name}\" contains protected folder \"${protectedDescendant.name}\" and cannot be modified. Unprotect it first."
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.AncestorContainsProtectedFolder(
+                        folderName = existing.name,
+                        protectedChildName = protectedDescendant.name,
+                    ),
                 ),
             )
             throw IllegalArgumentException(msg)
@@ -12088,7 +12125,7 @@ class ViewerSession(
         return inv.rootId ?: UUID(0, 0)
     }
 
-    private fun isProtectedSystemFolder(id: UUID, inv: InventoryState = _inventory.value): Boolean = id == UUID(0, 0) || inv.isProtectedFolder(id)
+    private fun isProtectedSystemFolder(id: UUID, inv: InventoryState = _inventory.value): Boolean = id == UUID(0, 0) || inv.isSystemProtectedFolder(id)
 
     suspend fun createInventoryFolderAsync(parentId: UUID, name: String, folderType: Int = -1): UUID {
         requireConnected()
@@ -13351,8 +13388,32 @@ class ViewerSession(
             folderAction = { folderId ->
                 val state = _inventory.value
                 val folder = state.folders[folderId]
-                if (folder == null || state.isProtectedFolder(folderId) || folder.id == trash || folder.typeDefault == 14 || folder.typeDefault == 16) {
+                if (folder == null || state.isSystemProtectedFolder(folderId) || folder.id == trash || folder.typeDefault == 14 || folder.typeDefault == 16) {
                     throw IllegalArgumentException("Protected system folders cannot be moved to Trash.")
+                }
+                if (state.isUserProtectedFolder(folderId)) {
+                    val msg = "Protected folder \"${folder.name}\" cannot be moved to Trash. Unprotect it first."
+                    val _ = _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = msg,
+                            typedReason = SessionNoticeReason.UserFolderProtected(folder.name),
+                        ),
+                    )
+                    throw IllegalArgumentException(msg)
+                }
+                val protectedDescendant = state.firstProtectedDescendant(folderId)
+                if (protectedDescendant != null) {
+                    val msg = "Folder \"${folder.name}\" contains protected folder \"${protectedDescendant.name}\" and cannot be moved to Trash."
+                    val _ = _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = msg,
+                            typedReason = SessionNoticeReason.AncestorContainsProtectedFolder(
+                                folderName = folder.name,
+                                protectedChildName = protectedDescendant.name,
+                            ),
+                        ),
+                    )
+                    throw IllegalArgumentException(msg)
                 }
                 moveInventoryFolderInternal(folderId, trash, allowTrash = true)
             },
@@ -13659,9 +13720,28 @@ class ViewerSession(
             throw IllegalArgumentException(msg)
         }
         val isPurgeableSystemFolder = existing.typeDefault == 14 || existing.typeDefault == 16
-        if (state.isProtectedFolder(folderId) && !isPurgeableSystemFolder) {
+        if (state.isSystemProtectedFolder(folderId) && !isPurgeableSystemFolder) {
             val msg = "System folder \"${existing.name}\" is protected and cannot be emptied."
-            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SystemFolderCannotEmpty(existing.name)))
+            val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SystemFolderCannotEmpty(existing.name)))
+            throw IllegalArgumentException(msg)
+        }
+        if (state.isUserProtectedFolder(folderId)) {
+            val msg = "Protected folder \"${existing.name}\" cannot be emptied. Unprotect it first."
+            val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.UserFolderCannotEmpty(existing.name)))
+            throw IllegalArgumentException(msg)
+        }
+        val protectedDescendant = state.firstProtectedDescendant(folderId)
+        if (protectedDescendant != null) {
+            val msg = "Folder \"${existing.name}\" contains protected folder \"${protectedDescendant.name}\" and cannot be emptied."
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.AncestorContainsProtectedFolder(
+                        folderName = existing.name,
+                        protectedChildName = protectedDescendant.name,
+                    ),
+                ),
+            )
             throw IllegalArgumentException(msg)
         }
         inventoryRepository().purgeFolder(folderId.toString())
