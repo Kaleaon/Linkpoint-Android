@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -114,5 +115,32 @@ class WaterNormalMapTest {
         assertTrue("analytic fresnel retained", src.contains("float f1 = clamp(materialParams.uFresnelOffset - materialParams.uFresnelScale * cosV, 0.0, 1.0);"))
         assertTrue("analytic branch sets radiance scale 1.0", src.contains("radianceScale = 1.0;"))
         assertTrue("samplers declared", src.contains("{ type : sampler2d, name : uNormalMap }") && src.contains("{ type : sampler2d, name : uNormalMap2 }"))
+    }
+
+    @Test fun guardsInactiveNormalBlendReusesBaseDepthAndFastPathsZeroDispersion() {
+        for (waterName in listOf("water.mat", "water_lit.mat")) {
+            val water = mat(waterName)
+            val waterBlendGuardIdx = water.indexOf("if (materialParams.uWaterBlend > 0.001)")
+            val normalMap2FetchIdx = water.indexOf("texture(materialParams_uNormalMap2,")
+            assertTrue(
+                "$waterName must guard uNormalMap2 fetches behind if (materialParams.uWaterBlend > 0.001)",
+                waterBlendGuardIdx in 0 until normalMap2FetchIdx,
+            )
+            val baseDepthFetchCount = Regex("""texture\(materialParams_uRefractionDepthMap,\s*baseRtUv\)""").findAll(water).count()
+            assertEquals(
+                "$waterName must sample uRefractionDepthMap at baseRtUv once and reuse baseDepth",
+                1,
+                baseDepthFetchCount,
+            )
+            assertTrue(
+                "$waterName must reuse hoisted baseDepth on foreground rejection",
+                water.contains("depthG = baseDepth;"),
+            )
+            assertTrue(
+                "$waterName must provide a zero-dispersion fast path with a single RGB refraction fetch",
+                water.contains("if (refractDisp <= 0.0001)") &&
+                    water.contains("sampled = texture(materialParams_uRefractionMap, uvG).rgb;"),
+            )
+        }
     }
 }

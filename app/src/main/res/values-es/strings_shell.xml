@@ -86,6 +86,9 @@
     <string name="dest_offline_grid_oar_runtime_status">Estado del simulador: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">Diseño de caja de arena de una sola banda</string>
     <string name="dest_offline_grid_oar_title">Estado del mundo OAR</string>
+    <string name="dest_offline_grid_pfs_body">Abre o guarda paquetes .pfs completos que conservan geometría prim, materiales PBR, funciones y recursos integrados.</string>
+    <string name="dest_offline_grid_pfs_subtitle">Paquete nativo con versiones y guardado automático</string>
+    <string name="dest_offline_grid_pfs_title">Proyecto PrimForge (.pfs)</string>
     <string name="dest_teleport_go">Teletransportarse</string>
     <string name="dest_teleport_slurl_label">Región, SLurl, o Región/x/y/z</string>
     <string name="dest_transactions_subtitle">Saldo en vivo y registro de transferencias de la sesión</string>
@@ -358,6 +361,10 @@
     <string name="offline_dressing_room_queue_next_login">En cola para el próximo inicio</string>
     <string name="offline_dressing_room_reset_camera_cd">Restablecer vista de cámara</string>
     <string name="offline_dressing_room_save_portrait">Guardar retrato</string>
+    <string name="offline_grid_pfs_open_btn">Abrir .pfs</string>
+    <string name="offline_grid_pfs_recover_btn">Recuperar autoguardado</string>
+    <string name="offline_grid_pfs_recovery_available">Se detectó un autoguardado o historial de deshacer pendiente.</string>
+    <string name="offline_grid_pfs_save_btn">Guardar .pfs</string>
     <string name="offline_hub_accounts_label">Cuenta</string>
     <string name="offline_hub_chat_all_channel">Todos (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">Todos los canales</string>
@@ -1017,6 +1024,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_oar_open_failed">No se pudo abrir el archivo OAR de destino</string>
     <string name="shell_dest_password_reset_failed">Error al restablecer la contraseña: %1$s</string>
     <string name="shell_dest_password_updated">Contraseña actualizada para %1$s.</string>
+    <string name="shell_dest_pfs_failed">Error en la operación del proyecto: %1$s</string>
+    <string name="shell_dest_pfs_opened">Abierto %1$s (prims: %2$d, recursos: %3$d)</string>
+    <string name="shell_dest_pfs_recovered">Proyecto recuperado (prims: %1$d, registro: %2$d)</string>
+    <string name="shell_dest_pfs_saved">Paquete .pfs guardado (prims: %1$d, tamaño: %2$s)</string>
     <string name="shell_dest_unknown_error">error desconocido</string>
     <string name="shell_dev_3d_hud_active_subtitle">Superposición flotante Inspeccionar 3D activa en la vista Mundo</string>
     <string name="shell_dev_3d_hud_disabled_summary">Desactivado — oculta el inspector de objetos 3D, los filtros de aislamiento de capas y el HUD de autodiagnóstico de la vista Mundo.</string>
@@ -1111,6 +1122,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_6_digit_code_from_authenticator">Código de 6 dígitos de la aplicación de autenticador</string>
     <string name="shell_login_add_custom_grid">Agregar la rejilla personalizada</string>
     <string name="shell_login_add_custom_grid_2">Añadir Rejilla personalizada</string>
+    <string name="shell_login_add_custom_tile">+ Personalizado</string>
     <string name="shell_login_add_grid">Añadir Grid</string>
     <string name="shell_login_add_grid_failed_error">No se pudo añadir la red personalizada</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · Acceso a la plancha</string>
@@ -1156,6 +1168,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_create_account">Crear cuenta</string>
     <string name="shell_login_crt_off">CRT:NO</string>
     <string name="shell_login_crt_on">CRT:SÍ</string>
+    <string name="shell_login_custom_profile">— Perfil personalizado —</string>
     <string name="shell_login_custom_region_or_slurl">Región personalizada o SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // AUTENTICACIÓN DE RED</string>
     <string name="shell_login_delete_grid_cd">Eliminar %1$s</string>
@@ -1190,6 +1203,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_mfa_optional_label">Código de autenticación (opcional)</string>
     <string name="shell_login_mfa_required_label">Código de autenticación (obligatorio)</string>
     <string name="shell_login_mfa_wait_next_code">Espera al siguiente código de 6 dígitos en tu aplicación de autenticación e inténtalo de nuevo.</string>
+    <string name="shell_login_mode_grid">Acceso a la red</string>
+    <string name="shell_login_mode_offline">Sin conexión</string>
     <string name="shell_login_need_help_logging_in">¿Necesitas ayuda para entrar?</string>
     <string name="shell_login_orbital_cockpit_link">ENLACE DE CABINA ORBITAL</string>
     <string name="shell_login_overlay_controls">Controles y atajos</string>
@@ -1210,6 +1225,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_region_region_x_y_z">Región/x/y/z, o SLurl</string>
     <string name="shell_login_remember_name">Recordar mi nombre en este dispositivo</string>
     <string name="shell_login_remove_account_cd">Eliminar cuenta guardada %1$s</string>
+    <string name="shell_login_remove_profile">Eliminar</string>
     <string name="shell_login_reset_password">Reiniciar contraseña</string>
     <string name="shell_login_save_password_encrypted">Guardar contraseña (cifrada)</string>
     <string name="shell_login_saved_accounts">Cuentas ahorradas</string>
