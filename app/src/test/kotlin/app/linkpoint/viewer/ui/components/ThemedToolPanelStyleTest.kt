@@ -158,7 +158,7 @@ class ThemedToolPanelStyleTest {
                 assertEquals("${palette.key}×${layout.key} leadingBadge", expectedLeadingBadge, style.leadingBadge)
 
                 val expectedTopStrip = when (layout.navChrome) {
-                    NavChrome.TOP_PIVOT -> 4.dp
+                    NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID -> 4.dp
                     NavChrome.PIP_BOY -> 2.dp
                     else -> 0.dp
                 }
@@ -307,6 +307,40 @@ class ThemedToolPanelStyleTest {
                     assertTrue("${pack.key} must use shader backdrop without override", chromeSurfaceUsesShaderBackdrop(pack))
                     assertEquals("${pack.key} panel containerColor must be Color.Transparent", Color.Transparent, style.containerColor)
                     assertNull("${pack.key} FROSTED panel must suppress outer Surface border so frosted rim owns border", style.border)
+                    val glassOffStyle = panelChromeStyle(
+                        pack = pack,
+                        accentColor = cs.primary,
+                        colorScheme = cs,
+                        typography = typo,
+                        extra = extra,
+                        resolvedLook = resolved,
+                        glassEnabled = false,
+                    )
+                    assertNotNull("${pack.key} FROSTED panelChromeStyle with glassEnabled=false must retain 1.dp fallback border", glassOffStyle.border)
+                    assertEquals("${pack.key} FROSTED panelChromeStyle fallback border width must be 1.dp", 1.dp, glassOffStyle.border?.width)
+                    assertNull(
+                        "${pack.key} FROSTED must suppress Surface border when frosted rim stroke is active",
+                        resolveChromeSurfaceBorder(pack, glassOffStyle.border, hasContainerColorOverride = false, glassEnabled = true),
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED must restore Surface border when glassEnabled is false",
+                        glassOffStyle.border,
+                        resolveChromeSurfaceBorder(pack, glassOffStyle.border, hasContainerColorOverride = false, glassEnabled = false),
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED must restore Surface border when containerColorOverride is set",
+                        glassOffStyle.border,
+                        resolveChromeSurfaceBorder(pack, glassOffStyle.border, hasContainerColorOverride = true, glassEnabled = true),
+                    )
+                    assertFalse(
+                        "${pack.key} FROSTED must disable shader backdrop when glassEnabled is false",
+                        chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false),
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED must fall back to opaque panelSurface when glassEnabled is false",
+                        resolved.panelSurface.copy(alpha = 1f),
+                        resolveChromeSurfaceContainerColor(pack, resolved.panelSurface, glassEnabled = false),
+                    )
                     assertFalse(
                         "${pack.key} FROSTED must disable shader backdrop when containerColorOverride is set",
                         chromeSurfaceUsesShaderBackdrop(pack, hasContainerColorOverride = true),
@@ -538,6 +572,97 @@ class ThemedToolPanelStyleTest {
                     ratio >= ColorContrast.WCAG_AA_TEXT - 0.01,
                 )
             }
+        }
+    }
+
+    @Test
+    fun terminalPanelUsesPromptSubtitlePackLetterSpacingAndFlatBoxElevation() {
+        val inkPalette = Palettes.byKey("ink")
+        val typo = Typography()
+
+        val terminalPack = LayoutPacks.TERMINAL
+        val terminalCs = buildLinkpointColorScheme(inkPalette, terminalPack)
+        val terminalExtra = buildLinkpointExtraColors(inkPalette, terminalPack)
+        val terminalLook = LookResolver.resolve(terminalPack, terminalCs, terminalExtra)
+        val terminalStyle = panelChromeStyle(
+            pack = terminalPack,
+            accentColor = terminalCs.primary,
+            colorScheme = terminalCs,
+            typography = typo,
+            extra = terminalExtra,
+            resolvedLook = terminalLook,
+        )
+
+        assertEquals(1.2.sp, terminalStyle.titleStyle.letterSpacing)
+        assertEquals("> telemetry", terminalStyle.formatSubtitle("telemetry"))
+        assertEquals(0.dp, terminalLook.cardElevation)
+        assertEquals(
+            ChromeElevation(tonal = 0.dp, shadow = 0.dp),
+            chromeElevationFor(
+                shadowPolicy = terminalStyle.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                cardStyle = terminalPack.look.card,
+                resolvedCardElevation = terminalLook.cardElevation,
+            ),
+        )
+
+        // Pip-Boy (CardStyle.CRT) uses its own 1.3.sp tracking, keeps // subtitles, and retains elevated shadow
+        val pipBoyPack = LayoutPacks.PIP_BOY
+        val pipBoyCs = buildLinkpointColorScheme(inkPalette, pipBoyPack)
+        val pipBoyExtra = buildLinkpointExtraColors(inkPalette, pipBoyPack)
+        val pipBoyLook = LookResolver.resolve(pipBoyPack, pipBoyCs, pipBoyExtra)
+        val pipBoyStyle = panelChromeStyle(
+            pack = pipBoyPack,
+            accentColor = pipBoyCs.primary,
+            colorScheme = pipBoyCs,
+            typography = typo,
+            extra = pipBoyExtra,
+            resolvedLook = pipBoyLook,
+        )
+        assertEquals(1.3.sp, pipBoyStyle.titleStyle.letterSpacing)
+        assertEquals("// telemetry", pipBoyStyle.formatSubtitle("telemetry"))
+        assertEquals(
+            ChromeElevation(tonal = 6.dp, shadow = 8.dp),
+            chromeElevationFor(
+                shadowPolicy = pipBoyStyle.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                cardStyle = pipBoyPack.look.card,
+                resolvedCardElevation = pipBoyLook.cardElevation,
+            ),
+        )
+
+        // COMPACT_DOCK (CardStyle.BOX) keeps clear 1.dp border + opaque container separation
+        val compactPack = LayoutPacks.COMPACT
+        val compactCs = buildLinkpointColorScheme(inkPalette, compactPack)
+        val compactExtra = buildLinkpointExtraColors(inkPalette, compactPack)
+        val compactLook = LookResolver.resolve(compactPack, compactCs, compactExtra)
+        val compactStyle = panelChromeStyle(
+            pack = compactPack,
+            accentColor = compactCs.primary,
+            colorScheme = compactCs,
+            typography = typo,
+            extra = compactExtra,
+            resolvedLook = compactLook,
+        )
+        assertEquals(CardStyle.BOX, compactPack.look.card)
+        assertTrue("COMPACT_DOCK must keep >= 1.dp border for viewport separation", (compactStyle.border?.width ?: 0.dp) >= 1.dp)
+        assertTrue("COMPACT_DOCK must keep high-opacity container surface for viewport separation", compactStyle.containerColor.alpha >= 0.9f)
+
+        // Non-wireframe packs preserve their shadows
+        for (pack in listOf(LayoutPacks.SKEUOMORPH, LayoutPacks.M3_EXPRESSIVE, LayoutPacks.WIN95)) {
+            val cs = buildLinkpointColorScheme(inkPalette, pack)
+            val extra = buildLinkpointExtraColors(inkPalette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val elevation = chromeElevationFor(
+                shadowPolicy = pack.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                cardStyle = pack.look.card,
+                resolvedCardElevation = look.cardElevation,
+            )
+            assertTrue("${pack.key} must preserve non-zero shadow elevation", elevation.shadow > 0.dp)
         }
     }
 

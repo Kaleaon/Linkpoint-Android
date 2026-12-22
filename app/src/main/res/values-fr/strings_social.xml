@@ -611,7 +611,11 @@
     <string name="social_chat_logs_loading">Chargement des journaux de discussion…</string>
     <string name="social_chat_lure_from">À partir de %1$s</string>
     <string name="social_chat_mention_chip_cd">Mentionner %1$s</string>
-    <string name="social_chat_mention_chip_distance_cd">Mentionner %1$s, à %2$d mètres</string>
+    <plurals name="social_chat_mention_chip_distance_cd">
+        <item quantity="one">Mentionner %1$s, à %2$d mètre</item>
+        <item quantity="many">Mentionner %1$s, à %2$d mètres</item>
+        <item quantity="other">Mentionner %1$s, à %2$d mètres</item>
+    </plurals>
     <string name="social_chat_mention_distance_short">· %1$d m</string>
     <string name="social_chat_message_actions">Actions de message</string>
     <string name="social_chat_messages">Messages</string>
@@ -1139,6 +1143,13 @@
     <string name="social_profile_copy_name">Copier le nom</string>
     <string name="social_profile_create_classified_ad">Créer une petite annonce</string>
     <string name="social_profile_current_region">Région actuelle : %1$s</string>
+    <string name="social_profile_delete_classified_confirm">Supprimer la petite annonce</string>
+    <string name="social_profile_delete_classified_message">Supprimer définitivement la petite annonce \"%1$s\" ? Cela la retirera de votre profil et de la recherche. Les frais hebdomadaires en L$ ne sont pas remboursés.</string>
+    <string name="social_profile_delete_classified_message_with_fee">Supprimer définitivement la petite annonce \"%1$s\" (L$%2$d/semaine) ? Cela la retirera de votre profil et de la recherche. Les frais hebdomadaires en L$ ne sont pas remboursés.</string>
+    <string name="social_profile_delete_classified_title">Supprimer la petite annonce ?</string>
+    <string name="social_profile_delete_pick_confirm">Supprimer le favori</string>
+    <string name="social_profile_delete_pick_message">Supprimer définitivement le favori \"%1$s\" ? Il sera retiré de votre profil et cette action est irréversible.</string>
+    <string name="social_profile_delete_pick_title">Supprimer le favori ?</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life permet de changer votre nom d\'affichage une fois tous les 7 jours.</string>
     <string name="social_profile_display_name_cooldown_until">Changement suivant disponible après %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Modifier le nom de l\'affichage</string>

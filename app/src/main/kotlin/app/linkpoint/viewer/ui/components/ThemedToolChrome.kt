@@ -192,7 +192,12 @@ internal fun chromeElevationFor(
     elevatedShadow: Dp,
     bevelShadow: Dp,
     isTransparentSurface: Boolean = false,
+    cardStyle: CardStyle? = null,
+    resolvedCardElevation: Dp? = null,
 ): ChromeElevation {
+    if (cardStyle == CardStyle.BOX && resolvedCardElevation == 0.dp) {
+        return ChromeElevation(tonal = 0.dp, shadow = 0.dp)
+    }
     val base = when (shadowPolicy) {
         ShadowPolicy.NONE -> ChromeElevation(tonal = 0.dp, shadow = 0.dp)
         ShadowPolicy.BEVEL -> ChromeElevation(tonal = 0.dp, shadow = bevelShadow)
@@ -285,13 +290,23 @@ internal fun panelChromeStyle(
     val border: BorderStroke? = when {
         LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && glassEnabled -> null
 
-        pack.navChrome == NavChrome.LIQUID_GLASS || look.card == CardStyle.FROSTED ->
+        pack.navChrome == NavChrome.LIQUID_GLASS ||
+            pack.navChrome == NavChrome.BOTTOM_DOCK ||
+            look.card == CardStyle.FROSTED ||
+            look.card == CardStyle.SOFT ->
             BorderStroke(1.dp, colorScheme.outlineVariant)
 
         (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders ->
             BorderStroke(pack.borderWidth.coerceAtLeast(1.dp), accentColor.copy(alpha = 0.78f))
 
-        look.card == CardStyle.CHAMFER -> BorderStroke(1.25.dp, accentColor.copy(alpha = 0.65f))
+        look.card == CardStyle.CHAMFER -> BorderStroke(
+            1.25.dp,
+            ColorContrast.ensureMinContrast(
+                accentColor,
+                if (containerColor.alpha == 0f) resolved.panelSurface else containerColor,
+                ColorContrast.WCAG_AA_CHROME,
+            ),
+        )
 
         look.card == CardStyle.FLAT -> resolved.viewportOverlayBorder
 
@@ -320,7 +335,7 @@ internal fun panelChromeStyle(
         else -> PanelLeadingBadge.NONE
     }
     val topStripHeight = when (pack.navChrome) {
-        NavChrome.TOP_PIVOT -> 4.dp
+        NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID -> 4.dp
         NavChrome.PIP_BOY -> 2.dp
         else -> 0.dp
     }
@@ -384,7 +399,7 @@ internal fun panelChromeStyle(
             pack.navChrome == NavChrome.WINAMP_CLASSIC -> typography.labelMedium.copy(fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
 
             (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders ->
-                typography.labelLarge.copy(letterSpacing = 1.1.sp)
+                typography.labelLarge.copy(letterSpacing = pack.headerLetterSpacing.sp)
 
             look.card == CardStyle.TONAL -> typography.titleMedium.copy(fontWeight = FontWeight.Bold)
 
@@ -408,6 +423,7 @@ internal fun panelChromeStyle(
         else -> { s -> s }
     }
     val formatSubtitle: (String) -> String = when {
+        pack.navChrome == NavChrome.BOTTOM_TERMINAL -> { s -> "> $s" }
         (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders && !isBeveled -> { s -> "// $s" }
         pack.uppercaseHeaders -> { s -> s.uppercase() }
         else -> { s -> s }
@@ -754,12 +770,30 @@ internal fun resolveChromeSurfaceContainerColor(
     fallbackContainerColor: Color,
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
-): Color = if (chromeSurfaceUsesShaderBackdrop(pack, hasContainerColorOverride, glassEnabled)) {
-    Color.Transparent
-} else if (!glassEnabled && !hasContainerColorOverride && LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED) {
-    fallbackContainerColor.copy(alpha = 1f)
+): Color = when {
+    chromeSurfaceUsesShaderBackdrop(pack, hasContainerColorOverride, glassEnabled) -> Color.Transparent
+
+    LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
+        !hasContainerColorOverride &&
+        !glassEnabled -> fallbackContainerColor.copy(alpha = 1f)
+
+    else -> fallbackContainerColor
+}
+
+/**
+ * Resolves the `Surface` border for a chrome surface decorated by [themedChromeSurfaceDecoration],
+ * omitting the outer `Surface` border whenever the frosted shader already paints its own rim stroke
+ * and restoring [border] when glass effects are disabled or an opaque override is active.
+ */
+internal fun resolveChromeSurfaceBorder(
+    pack: LayoutPack,
+    border: BorderStroke?,
+    hasContainerColorOverride: Boolean = false,
+    glassEnabled: Boolean = true,
+): BorderStroke? = if (resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride, glassEnabled) == ChromeSurfaceDecorationKind.FROSTED) {
+    null
 } else {
-    fallbackContainerColor
+    border
 }
 
 internal data class HudSurfaceBorderPolicy(
@@ -886,7 +920,7 @@ internal fun PanelLeadingDecoration(
         PanelLeadingBadge.STARGATE_CHEVRON -> Box(
             Modifier
                 .size(width = 14.dp, height = 6.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .clip(ChamferedCornerShape(2.dp))
                 .background(accentColor),
         )
 
@@ -1082,6 +1116,8 @@ fun ThemedHudSurface(
         elevatedShadow = 8.dp,
         bevelShadow = 2.dp,
         isTransparentSurface = effectiveContainerColor == Color.Transparent,
+        cardStyle = pack.look.card,
+        resolvedCardElevation = resolvedLook.cardElevation,
     )
 
     Surface(
@@ -1101,6 +1137,67 @@ fun ThemedHudSurface(
         } else {
             content()
         }
+    }
+}
+
+/**
+ * Framed wireframe terminal banner with a `1.dp` contrast-verified border, a bold `>` prompt
+ * cue, and a bottom rule matching the Terminal layout grid language.
+ */
+@Composable
+fun ThemedTerminalBanner(
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    val layout = LocalLinkpointLayout.current
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val bannerSurface = look.headerBackground
+    val borderColor = ColorContrast.ensureMinContrast(
+        cs.primary,
+        bannerSurface,
+        ColorContrast.WCAG_AA_CHROME,
+    )
+    val promptTextColor = ColorContrast.ensureMinContrast(
+        look.headerForeground,
+        bannerSurface,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+    val bannerLabel = label
+        .removePrefix("//")
+        .trimStart()
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+    ) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            shape = look.cardShape,
+            containerColor = bannerSurface,
+            border = look.borderStroke(borderColor, width = layout.borderWidth.coerceAtLeast(1.dp)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            ) {
+                Text(
+                    text = ">",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = promptTextColor,
+                )
+                Text(
+                    text = bannerLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = promptTextColor,
+                )
+            }
+        }
+        ThemedHorizontalDivider()
     }
 }
 
@@ -1277,17 +1374,24 @@ fun ThemedToolPanel(
             content = panelColumn,
         )
     } else {
+        val effectiveBorder = resolveChromeSurfaceBorder(
+            pack = pack,
+            border = style.border,
+            glassEnabled = glassEnabled,
+        )
         val elevation = chromeElevationFor(
             shadowPolicy = style.shadowPolicy,
             elevatedShadow = 8.dp,
             bevelShadow = 2.dp,
             isTransparentSurface = style.containerColor == Color.Transparent,
+            cardStyle = pack.look.card,
+            resolvedCardElevation = resolvedLook.cardElevation,
         )
         Surface(
             modifier = surfaceModifier,
             shape = style.shape,
             color = style.containerColor,
-            border = style.border,
+            border = effectiveBorder,
             tonalElevation = elevation.tonal,
             shadowElevation = elevation.shadow,
         ) {
@@ -1986,7 +2090,9 @@ fun ThemedSectionTitle(
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val text = if (pack.uppercaseHeaders) title.uppercase() else title
-    val hasDivider = pack.navChrome == NavChrome.BOTTOM_EDITORIAL || pack.navChrome == NavChrome.WIN95_CLASSIC
+    val hasDivider = pack.navChrome == NavChrome.BOTTOM_EDITORIAL ||
+        pack.navChrome == NavChrome.WIN95_CLASSIC ||
+        pack.navChrome == NavChrome.SWISS_GRID
     Column(
         modifier = modifier
             .then(
