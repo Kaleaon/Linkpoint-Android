@@ -1,0 +1,423 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.WornWearable
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedEnabledState
+import java.util.UUID
+
+@Composable
+internal fun InventoryActionSheetShareRow(
+    inv: InventoryState,
+    target: InventoryTarget,
+    caps: InventoryActionCapabilities,
+    rlvaAllowsShare: Boolean,
+    onShare: (InventoryTarget) -> Unit,
+) {
+    val showShareRow = (target is InventoryTarget.Item && !inv.isLibraryItem(target.item)) ||
+        caps.canShare ||
+        (!rlvaAllowsShare && InventoryActionLogic.capabilitiesFor(inv, target, rlvaAllowsShare = true).canShare)
+    if (!showShareRow) return
+    val shareSubtitle = when {
+        caps.canShare -> stringResource(R.string.inventory_action_share_subtitle)
+
+        !rlvaAllowsShare -> stringResource(R.string.core_notice_rlva_share_restricted)
+
+        target is InventoryTarget.Item && inv.isItemInTrash(target.item) ->
+            stringResource(R.string.inventory_action_share_disabled_trash)
+
+        target is InventoryTarget.Item && target.item.isLink ->
+            stringResource(R.string.inventory_action_share_disabled_link)
+
+        else -> stringResource(R.string.inventory_action_share_disabled_no_transfer)
+    }
+    SafeListItem(
+        headlineContent = {
+            Text(
+                text = stringResource(R.string.inventory_action_share),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        supportingContent = {
+            Text(
+                text = shareSubtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        leadingContent = {
+            Icon(
+                Icons.Filled.PersonAdd,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .themedEnabledState(caps.canShare)
+            .audioClickable(enabled = caps.canShare, role = Role.Button) { onShare(target) }
+            .testTag("inventory_sheet_share"),
+    )
+}
+
+@Composable
+internal fun InventoryActionSheetLinkItems(
+    caps: InventoryActionCapabilities,
+    target: InventoryTarget,
+    onFindOriginal: (InventoryItem) -> Unit,
+    onFindAllLinks: (InventoryTarget) -> Unit,
+    onReplaceLinks: (InventoryItem) -> Unit,
+    onCleanupBrokenLinks: () -> Unit,
+) {
+    if (caps.canFindOriginal && target is InventoryTarget.Item) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_find_original)) },
+            supportingContent = { Text(stringResource(R.string.inventory_action_find_original_subtitle)) },
+            leadingContent = { Icon(Icons.Filled.MyLocation, contentDescription = null) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .audioClickable(role = Role.Button) { onFindOriginal(target.item) }
+                .testTag("inventory_sheet_find_original"),
+        )
+    }
+
+    if (caps.canFindAllLinks) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_find_all_links)) },
+            supportingContent = { Text(stringResource(R.string.inventory_action_find_all_links_subtitle)) },
+            leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .audioClickable(role = Role.Button) { onFindAllLinks(target) }
+                .testTag("inventory_sheet_find_all_links"),
+        )
+    }
+
+    if (caps.canReplaceLinks && target is InventoryTarget.Item) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_replace_links)) },
+            supportingContent = { Text(stringResource(R.string.inventory_action_replace_links_subtitle)) },
+            leadingContent = { Icon(Icons.Filled.SwapHoriz, contentDescription = null) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .audioClickable(role = Role.Button) { onReplaceLinks(target.item) }
+                .testTag("inventory_sheet_replace_links"),
+        )
+    }
+
+    if (caps.canCleanupBrokenLinks) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
+            supportingContent = { Text(stringResource(R.string.inventory_action_cleanup_broken_links_subtitle)) },
+            leadingContent = { Icon(Icons.Filled.LinkOff, contentDescription = null) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .audioClickable(role = Role.Button) { onCleanupBrokenLinks() }
+                .testTag("inventory_sheet_cleanup_broken_links"),
+        )
+    }
+}
+
+@Composable
+internal fun InventoryWornWearableActions(
+    itemName: String,
+    wornEntry: WornWearable,
+    isConnected: Boolean,
+    isOutfitSwapBusy: Boolean,
+    onEdit: () -> Unit,
+    onTakeOff: () -> Unit,
+) {
+    val editLabel = stringResource(R.string.social_info_edit)
+    val isMandatory = wornEntry.isMandatoryBodyPart
+    val canTakeOff = InventoryActionLogic.canTakeOffWearable(
+        isConnected = isConnected,
+        isOutfitMutationBusy = isOutfitSwapBusy,
+        isMandatory = isMandatory,
+    )
+    SafeListItem(
+        headlineContent = { Text(editLabel) },
+        leadingContent = {
+            Icon(
+                Icons.Filled.Edit,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(editLabel, itemName)
+            }
+            .audioClickable(role = Role.Button, onClick = onEdit)
+            .testTag("inventory_sheet_edit_wearable"),
+    )
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.social_info_take_off)) },
+        supportingContent = if (isMandatory) {
+            { Text(stringResource(R.string.social_info_required_body_part_cannot_be)) }
+        } else {
+            { Text(stringResource(R.string.social_info_remove_from_layer, stringResource(wornEntry.wearableType.labelRes()))) }
+        },
+        leadingContent = {
+            Icon(
+                Icons.Filled.RemoveCircleOutline,
+                contentDescription = null,
+                tint = if (isMandatory) {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .alpha(InventoryActionLogic.outfitActionAlpha(canTakeOff))
+            .audioClickable(enabled = canTakeOff, role = Role.Button, onClick = onTakeOff)
+            .testTag("inventory_sheet_takeoff_item"),
+    )
+}
+
+@Composable
+internal fun InventoryLinkedFolderOutfitActions(
+    linkedFolder: InventoryFolder,
+    isConnected: Boolean,
+    isOutfitSwapBusy: Boolean,
+    onWearFolderOutfit: (InventoryFolder, Boolean) -> Unit,
+    onRemoveFolderOutfit: (InventoryFolder) -> Unit,
+) {
+    val canMutateOutfit = InventoryActionLogic.canMutateOutfit(
+        isConnected = isConnected,
+        isOutfitMutationBusy = isOutfitSwapBusy,
+    )
+    val rowAlpha = InventoryActionLogic.outfitActionAlpha(canMutateOutfit)
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
+        supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
+        leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .alpha(rowAlpha)
+            .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onWearFolderOutfit(linkedFolder, true) }
+            .testTag("inventory_sheet_wear_folder"),
+    )
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.social_info_add_to_outfit)) },
+        supportingContent = { Text(stringResource(R.string.social_info_add_to_outfit_desc)) },
+        leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .alpha(rowAlpha)
+            .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onWearFolderOutfit(linkedFolder, false) }
+            .testTag("inventory_sheet_add_folder"),
+    )
+    val removeLinkedFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
+    SafeListItem(
+        headlineContent = { Text(removeLinkedFolderLabel) },
+        supportingContent = { Text(stringResource(R.string.social_info_remove_from_current_outfit_desc)) },
+        leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .alpha(rowAlpha)
+            .semantics(mergeDescendants = true) {
+                contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                    removeLinkedFolderLabel,
+                    linkedFolder.name,
+                )
+            }
+            .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onRemoveFolderOutfit(linkedFolder) }
+            .testTag("inventory_sheet_remove_folder"),
+    )
+}
+
+@Composable
+internal fun InventoryActionFolderCreateRows(
+    folderId: UUID,
+    onNewNotecard: (UUID) -> Unit,
+    onNewScript: (UUID) -> Unit,
+    onNewClothes: (UUID) -> Unit,
+    onNewBodyParts: (UUID) -> Unit,
+) {
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.social_info_new_notecard_here)) },
+        leadingContent = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .audioClickable(role = Role.Button) { onNewNotecard(folderId) }
+            .testTag("inventory_sheet_new_notecard"),
+    )
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.inventory_create_new_script)) },
+        leadingContent = { Icon(Icons.Filled.Code, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .audioClickable(role = Role.Button) { onNewScript(folderId) }
+            .testTag("inventory_sheet_new_script"),
+    )
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.inventory_create_new_clothes)) },
+        leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .audioClickable(role = Role.Button) { onNewClothes(folderId) }
+            .testTag("inventory_sheet_new_clothes"),
+    )
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.inventory_create_new_body_parts)) },
+        leadingContent = { Icon(Icons.Filled.Face, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .audioClickable(role = Role.Button) { onNewBodyParts(folderId) }
+            .testTag("inventory_sheet_new_body_parts"),
+    )
+}
+
+@Composable
+internal fun InventoryActionLandmarkRows(
+    item: InventoryItem,
+    inv: InventoryState,
+    favoriteLandmarks: List<InventoryItem>,
+    canUseItemActions: Boolean,
+    onTeleport: () -> Unit,
+    onAbout: () -> Unit,
+    onShowOnMap: () -> Unit,
+    onCopySlurl: () -> Unit,
+    onToggleFavorite: (currentlyPinned: Boolean) -> Unit,
+) {
+    val isPinned = remember(item, favoriteLandmarks, inv) {
+        PlacesUiLogic.isLandmarkPinned(item, favoriteLandmarks, inv)
+    }
+    val canToggleFavorite = remember(item, inv) {
+        PlacesUiLogic.canToggleLandmarkFavorite(item, inv)
+    }
+    if (canUseItemActions) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.social_info_teleport_to_landmark_2)) },
+            leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .audioClickable(role = Role.Button, onClick = onTeleport)
+                .testTag("inventory_sheet_landmark_teleport"),
+        )
+    }
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.inventory_landmark_about_title)) },
+        leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .audioClickable(role = Role.Button, onClick = onAbout)
+            .testTag("inventory_sheet_landmark_about"),
+    )
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.world_places_action_show_on_map)) },
+        leadingContent = { Icon(Icons.Filled.Map, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .audioClickable(role = Role.Button, onClick = onShowOnMap)
+            .testTag("inventory_sheet_landmark_show_on_map"),
+    )
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.world_places_action_copy_slurl)) },
+        leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .audioClickable(role = Role.Button, onClick = onCopySlurl)
+            .testTag("inventory_sheet_landmark_copy_slurl"),
+    )
+    if (canUseItemActions && canToggleFavorite) {
+        SafeListItem(
+            headlineContent = {
+                Text(
+                    stringResource(
+                        if (isPinned) {
+                            R.string.inventory_landmark_unpin_from_favorites
+                        } else {
+                            R.string.world_map_bookmark_pin_to_favorites
+                        },
+                    ),
+                )
+            },
+            leadingContent = {
+                Icon(
+                    imageVector = if (isPinned) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                    contentDescription = null,
+                    tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .audioClickable(role = Role.Button) { onToggleFavorite(isPinned) }
+                .testTag("inventory_sheet_landmark_favorite"),
+        )
+    }
+}
+
+@Composable
+internal fun InventoryActionSheetWornBadge(layerLabel: String) {
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = LocalLinkpointLook.current.badgeShape,
+        containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f),
+        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+        modifier = Modifier
+            .padding(top = 6.dp)
+            .testTag("inventory_sheet_worn_badge"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .background(MaterialTheme.colorScheme.primary, LocalLinkpointLook.current.badgeShape),
+            )
+            Text(
+                text = stringResource(R.string.social_info_currently_worn_on_layer, layerLabel),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}

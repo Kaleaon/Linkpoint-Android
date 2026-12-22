@@ -20,6 +20,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -210,12 +211,27 @@ class PoseStandComposeRobolectricTest {
 
         host.setPoseStandEnabled(true)
         assertTrue(host.poseStandState.value.active)
+        assertEquals(PoseStandStance.T_POSE, host.poseStandState.value.localPreviewStance)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PoseStandControlCard(host = host, tagPrefix = "offline_preview")
+            }
+        }
+        composeRule.onNodeWithTag("offline_preview_pose_stand_local_preview")
+            .assertIsDisplayed()
         if (selfId != null) {
             assertEquals(PoseStandStance.T_POSE.animationId, host.session.scene.localPreviewAnimation(selfId))
         }
 
         host.setPoseStandEnabled(false)
         assertFalse(host.poseStandState.value.active)
+        assertNull(host.poseStandState.value.localPreviewStance)
+        assertEquals(
+            0,
+            composeRule.onAllNodesWithTag("offline_preview_pose_stand_local_preview")
+                .fetchSemanticsNodes().size,
+        )
         if (selfId != null) {
             assertNull(host.session.scene.localPreviewAnimation(selfId))
         }

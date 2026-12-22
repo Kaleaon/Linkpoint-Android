@@ -289,8 +289,14 @@ class InventoryAsyncQueryAndFilterTest {
             File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
             File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
         )
-        val infoSrc = candidates.firstOrNull { it.exists() }?.readText()
+        val infoFile = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate InfoScreens.kt from ${File(".").absolutePath}")
+        // Contextual action sheet host lives in its own file; join it so the
+        // filter-chip transition pins below still span the moved block.
+        val infoSrc = listOf(
+            infoFile,
+            File(infoFile.parentFile, "InventoryContextualActionSheetHost.kt"),
+        ).joinToString("") { it.readText() }
 
         assertTrue("InventoryScreen must detect browse mode via isBrowseMode", infoSrc.contains("InventoryActionLogic.isBrowseMode("))
         assertTrue("InventoryScreen browse mode must use directChildren", infoSrc.contains("InventoryActionLogic.directChildren(inv, current)"))

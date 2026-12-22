@@ -33,6 +33,8 @@ class SnapshotPreviewFlowTest {
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
                 File(file.parentFile, "WorldTheaterAndSnapshotOverlays.kt"),
+                File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
+                File(file.parentFile, "WorldToolAndSessionEffects.kt"),
             )
 
             else -> listOf(file)
@@ -300,8 +302,8 @@ class SnapshotPreviewFlowTest {
             worldSrc.contains(modalGate),
         )
         val dockedGate = worldSrc
-            .substringAfter("val dockedToolActive =")
-            .substringBefore("if (!zenMode")
+            .substringAfter("val dockedViewportHostActive =")
+            .substringBefore("val dockedHostLayout =")
         assertTrue(
             "WorldScreen must gate docked tool host on !showSnapshotPreview",
             dockedGate.contains("!showSnapshotPreview"),

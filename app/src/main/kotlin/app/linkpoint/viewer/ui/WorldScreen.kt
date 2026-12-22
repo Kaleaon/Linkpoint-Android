@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.graphics.Bitmap
-import android.graphics.ColorSpace
 import android.util.Log
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -33,7 +31,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -43,13 +40,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.WindowInfo
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.Density
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.scene.CameraBookmark
@@ -91,82 +86,17 @@ import app.linkpoint.viewer.world.PreparedMaterialPayload
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
-import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.StagedMaterialPreloader
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
-import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.captureCubemapFaces
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
-
-internal const val SHARED_RENDER_PROBE_TIMEOUT_MS: Long = 350L
-
-/**
- * Awaits [ViewerHost.renderBackendProbeJob] on [Dispatchers.Default] up to [timeoutMs] so
- * [WorldScreen] reuses the shared GLES/Vulkan/EGL probe result (and any runtime `DeviceTier`
- * reclassification) without running duplicate GPU probes or blocking the main thread.
- */
-internal suspend fun awaitSharedRenderBackendProbe(
-    probeJob: Job?,
-    statusProvider: () -> RenderBackendStatus,
-    timeoutMs: Long = SHARED_RENDER_PROBE_TIMEOUT_MS,
-): Triple<Int, Int, VulkanCapabilityInfo> = withContext(Dispatchers.Default) {
-    if (probeJob != null && !probeJob.isCompleted) {
-        val _ = withTimeoutOrNull(timeoutMs.coerceAtLeast(0L)) {
-            probeJob.join()
-        }
-    }
-    val sharedStatus = statusProvider()
-    Triple(
-        sharedStatus.detectedGlesMajor,
-        sharedStatus.detectedGlesMinor,
-        sharedStatus.vulkanCapability,
-    )
-}
-
-internal enum class WorldToolPresentationMode {
-    NONE,
-    DOCKED_VIEWPORT,
-    MODAL_SHEET,
-}
-
-internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationMode) {
-    NONE(WorldToolPresentationMode.NONE),
-    TOOLS_MENU(WorldToolPresentationMode.MODAL_SHEET),
-    QUICK_PREFS(WorldToolPresentationMode.DOCKED_VIEWPORT),
-    AO(WorldToolPresentationMode.DOCKED_VIEWPORT),
-    PHOTOTOOLS(WorldToolPresentationMode.DOCKED_VIEWPORT),
-    EEP_EDITOR(WorldToolPresentationMode.DOCKED_VIEWPORT),
-    POSER(WorldToolPresentationMode.DOCKED_VIEWPORT),
-    PLACES(WorldToolPresentationMode.DOCKED_VIEWPORT),
-    BODY_SHAPE(WorldToolPresentationMode.DOCKED_VIEWPORT),
-    OUTFITS(WorldToolPresentationMode.DOCKED_VIEWPORT),
-    VOICE_MIXER(WorldToolPresentationMode.MODAL_SHEET),
-    RLVA_AUDIT(WorldToolPresentationMode.MODAL_SHEET),
-    LOVENSE_CONTROL(WorldToolPresentationMode.MODAL_SHEET),
-    AVATAR_HEALTH(WorldToolPresentationMode.MODAL_SHEET),
-    GRIEF_GUARD_TRAY(WorldToolPresentationMode.MODAL_SHEET),
-    GESTURES(WorldToolPresentationMode.MODAL_SHEET),
-    ANIMATION_EXPLORER(WorldToolPresentationMode.DOCKED_VIEWPORT),
-    BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT),
-    SCRIPT_DEBUG(WorldToolPresentationMode.DOCKED_VIEWPORT),
-}
-
-internal fun isDockedViewportPanelOpen(
-    activeTool: ActiveWorldTool,
-    camControlsExpanded: Boolean,
-): Boolean = activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT ||
-    camControlsExpanded
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -419,129 +349,4 @@ fun WorldScreen(
         onToggleDesktopCameraHud = onToggleDesktopCameraHud,
         onDismissDesktopCameraHud = onDismissDesktopCameraHud,
     )
-}
-
-/**
- * Testable HUD and chrome host for [WorldScreen] that bypasses native Filament/GLES engine
- * probing and mounts [WorldScreenActiveContent] directly with an injected [WorldRenderEngine]
- * (such as `FakeWorldRenderEngine` under Robolectric).
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun WorldScreenHudTestHost(
-    host: ViewerHost,
-    selection: Pair<WorldRenderEngine, RenderBackendStatus>,
-    isActive: Boolean = true,
-    zenMode: Boolean = false,
-    onToggleZen: () -> Unit = {},
-    onFocusChat: () -> Unit = {},
-    onOpenGraphicsSettings: () -> Unit = {},
-    onOpenHudLayoutSettings: () -> Unit = {},
-    onOpenMoreDestination: (String) -> Unit = {},
-    onOpenWorldMap: () -> Unit = {},
-    isSplitCockpitDocked: Boolean = false,
-    onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
-    onFirstViewportFrameReady: () -> Unit = {},
-    desktopCameraHudVisible: Boolean? = null,
-    onToggleDesktopCameraHud: (() -> Unit)? = null,
-    onDismissDesktopCameraHud: (() -> Unit)? = null,
-) {
-    val ctx = LocalContext.current.applicationContext
-    val focusManager = LocalFocusManager.current
-    val hostWindowView = LocalView.current
-    val scope = rememberCoroutineScope()
-    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
-    val renderEngineBackend by host.renderEngineBackend.collectAsStateWithLifecycle()
-    val filamentGraphicsApi by host.filamentGraphicsApi.collectAsStateWithLifecycle()
-    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
-    val engineHolder = remember(selection.first) { arrayOf<WorldRenderEngine?>(selection.first) }
-    val composedRendererHolder = remember(selection.first) { arrayOf<WorldRenderEngine?>(selection.first) }
-    val isActiveFlow = remember { MutableStateFlow(isActive) }
-    var localDesktopCameraHudVisible by rememberSaveable { mutableStateOf(desktopCameraHudVisible ?: true) }
-    val effectiveDesktopCameraHudVisible = desktopCameraHudVisible ?: localDesktopCameraHudVisible
-    val effectiveToggleDesktopCameraHud = onToggleDesktopCameraHud ?: {
-        localDesktopCameraHudVisible = !localDesktopCameraHudVisible
-    }
-    val effectiveDismissDesktopCameraHud = onDismissDesktopCameraHud ?: {
-        localDesktopCameraHudVisible = false
-    }
-    SideEffect {
-        isActiveFlow.value = isActive
-    }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("world_screen_hud_root"),
-    ) {
-        WorldScreenActiveContent(
-            host = host,
-            selection = selection,
-            engineHolder = engineHolder,
-            composedRendererHolder = composedRendererHolder,
-            ctx = ctx,
-            focusManager = focusManager,
-            hostWindowView = hostWindowView,
-            scope = scope,
-            isActiveFlow = isActiveFlow,
-            audioSettings = audioSettings,
-            renderEngineBackend = renderEngineBackend,
-            filamentGraphicsApi = filamentGraphicsApi,
-            renderBackendStatus = renderBackendStatus,
-            isActive = isActive,
-            zenMode = zenMode,
-            onToggleZen = onToggleZen,
-            onFocusChat = onFocusChat,
-            onOpenGraphicsSettings = onOpenGraphicsSettings,
-            onOpenHudLayoutSettings = onOpenHudLayoutSettings,
-            onOpenMoreDestination = onOpenMoreDestination,
-            onOpenWorldMap = onOpenWorldMap,
-            isSplitCockpitDocked = isSplitCockpitDocked,
-            onOpenDockedPane = onOpenDockedPane,
-            onFirstViewportFrameReady = onFirstViewportFrameReady,
-            desktopCameraHudVisible = effectiveDesktopCameraHudVisible,
-            onToggleDesktopCameraHud = effectiveToggleDesktopCameraHud,
-            onDismissDesktopCameraHud = effectiveDismissDesktopCameraHud,
-        )
-    }
-}
-
-internal const val STEP_NUDGE_MS = 350L
-internal const val STEP_TURN_RAD = 0.28f
-internal const val KEY_TAP_PULSE_MS = 160L
-internal const val KEY_TAP_TURN_RAD = 0.08f
-
-@OptIn(ExperimentalMaterial3Api::class)
-internal suspend fun captureViewportSnapshotBitmap(
-    sv: WorldSurfaceView,
-    renderer: WorldRenderEngine,
-    requestHdr: Boolean,
-    batterySaver: Boolean,
-    passthroughCameraBackgroundProvider: (() -> Bitmap?)? = null,
-): Bitmap? {
-    val preferredColorSpace = if (renderer.isDisplayP3OutputActive) {
-        ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
-    } else {
-        null
-    }
-    val bmp = if (passthroughCameraBackgroundProvider != null) {
-        SnapshotCapture.capturePassthroughCompositeBitmap(
-            surfaceView = sv,
-            cameraBackgroundProvider = passthroughCameraBackgroundProvider,
-            preferredColorSpace = preferredColorSpace,
-        )
-    } else {
-        SnapshotCapture.captureSurfaceBitmap(
-            surfaceView = sv,
-            preferredColorSpace = preferredColorSpace,
-        )
-    } ?: return null
-    if (requestHdr && renderer.isHdrSnapshotEligible(batterySaver)) {
-        val hdrFrame = renderer.captureHdrLinearFrame()
-        if (hdrFrame != null) {
-            val _ = withContext(Dispatchers.Default) {
-                SnapshotCapture.attachUltraHdrGainmap(bmp, hdrFrame)
-            }
-        }
-    }
-    return bmp
 }

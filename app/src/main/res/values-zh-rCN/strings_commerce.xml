@@ -222,9 +222,13 @@
     <string name="commerce_linden_payment_error_self_transfer">您不能向自己发送 L$。</string>
     <string name="commerce_linden_payment_modal_asset">资产</string>
     <string name="commerce_linden_payment_modal_asset_type">资产类型</string>
+    <string name="commerce_linden_payment_modal_asset_types">资源类型</string>
     <string name="commerce_linden_payment_modal_asset_upload_subtitle">%1$s 上传</string>
     <string name="commerce_linden_payment_modal_back">回来</string>
     <string name="commerce_linden_payment_modal_balance_after">余额在</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_confirm_title">确认批量上传费用</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_items_label">项目</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_subtitle">批量资源上传</string>
     <string name="commerce_linden_payment_modal_buy_l">购买 L$</string>
     <string name="commerce_linden_payment_modal_confirm_pay_l">确认支付 L$ %1$s</string>
     <string name="commerce_linden_payment_modal_confirm_title">确认 L$ 付款</string>
@@ -240,6 +244,7 @@
     <string name="commerce_linden_payment_modal_owner">拥有者</string>
     <string name="commerce_linden_payment_modal_pay_title">支付 L$</string>
     <string name="commerce_linden_payment_modal_payment_note_optional">付款通知书(可选)</string>
+    <string name="commerce_linden_payment_modal_please_confirm_bulk_upload_fee">请确认批量上传的合计 L$ 费用</string>
     <string name="commerce_linden_payment_modal_please_confirm_exact_payment_details">请确认确切的付款细节</string>
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">请确认引用的 L$ 上传费</string>
     <string name="commerce_linden_payment_modal_quick_amounts">快捷金额</string>
@@ -250,6 +255,7 @@
     <string name="commerce_linden_payment_modal_review_payment">核对付款</string>
     <string name="commerce_linden_payment_modal_target_folder">目标文件夹</string>
     <string name="commerce_linden_payment_modal_this_object_has_hidden_all">此对象已隐藏了所有 L$ 支付按钮和自定义输入 。</string>
+    <string name="commerce_linden_payment_modal_total_upload_fee">上传总费用</string>
     <string name="commerce_linden_payment_modal_transaction_history">交易历史</string>
     <string name="commerce_linden_payment_modal_upload_fee">上传费</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">售货机金额</string>
@@ -468,6 +474,53 @@
     <string name="transactions_window_all">全部</string>
     <string name="transactions_window_session">本次会话</string>
     <string name="transactions_window_today">今天</string>
+    <string name="upload_bulk_add_files">添加文件</string>
+    <string name="upload_bulk_add_photos">添加照片</string>
+    <string name="upload_bulk_clear">清空</string>
+    <string name="upload_bulk_complete_notice">批量上传完成：已上传 %1$d 个，失败 %2$d 个，跳过 %3$d 个。</string>
+    <plurals name="upload_bulk_confirm_free">
+        <item quantity="other">确认免费上传（%1$d 项）</item>
+    </plurals>
+    <plurals name="upload_bulk_confirm_paid">
+        <item quantity="other">确认并上传 %1$d 项（%2$s）</item>
+    </plurals>
+    <string name="upload_bulk_dest_current">当前：%1$s</string>
+    <string name="upload_bulk_dest_default">默认文件夹</string>
+    <string name="upload_bulk_dest_label">目标位置</string>
+    <string name="upload_bulk_edit_cd">编辑 %1$s</string>
+    <string name="upload_bulk_edit_done">完成</string>
+    <string name="upload_bulk_edit_name_label">资源名称</string>
+    <string name="upload_bulk_empty_queue">上传队列中没有资源</string>
+    <plurals name="upload_bulk_fee_subtext">
+        <item quantity="other">%1$d 项 · 余额 %2$s</item>
+    </plurals>
+    <string name="upload_bulk_include_item">包含</string>
+    <plurals name="upload_bulk_items_count">
+        <item quantity="other">%1$d 项</item>
+    </plurals>
+    <string name="upload_bulk_mesh_not_supported">3D 网格必须单独上传</string>
+    <string name="upload_bulk_next_owner_label">下一所有者</string>
+    <string name="upload_bulk_preparing">正在准备…</string>
+    <string name="upload_bulk_queue_subtitle">批量上传队列</string>
+    <string name="upload_bulk_queue_summary">上传队列 · %1$d 个兼容，%2$d 个跳过</string>
+    <string name="upload_bulk_queue_summary_compatible_only">上传队列 · %1$d 个兼容</string>
+    <plurals name="upload_bulk_quote_and_upload">
+        <item quantity="other">获取报价并上传 %1$d 项</item>
+    </plurals>
+    <string name="upload_bulk_quoting_progress">正在获取报价 %1$d / %2$d…</string>
+    <string name="upload_bulk_remove_cd">移除 %1$s</string>
+    <plurals name="upload_bulk_retry_failed">
+        <item quantity="other">重试 %1$d 个失败项</item>
+    </plurals>
+    <string name="upload_bulk_skip_item">跳过</string>
+    <string name="upload_bulk_skipped_prefix">已跳过 · %1$s</string>
+    <string name="upload_bulk_status_failed">失败 · %1$s</string>
+    <string name="upload_bulk_status_uploaded">已上传</string>
+    <string name="upload_bulk_status_uploading">正在上传…</string>
+    <string name="upload_bulk_total_fee_label">上传总费用</string>
+    <string name="upload_bulk_unsupported_format">不支持的文件格式</string>
+    <string name="upload_bulk_uploading_progress">正在上传 %1$d / %2$d：%3$s…</string>
+    <string name="upload_bulk_user_skipped">已由用户跳过</string>
     <string name="upload_camera_capturing">正在拍摄…</string>
     <string name="upload_camera_decode_failed">无法解码拍摄的画面</string>
     <string name="upload_camera_dialog_title">拍摄纹理照片</string>

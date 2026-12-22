@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_dpad_capture_active">コントロールを操作中です。矢印キーで調整し、戻るキーで終了します。</string>
     <string name="a11y_state_collapsed">折りたたみ</string>
     <string name="a11y_state_expanded">展開中</string>
     <string name="action_cancel">キャンセル</string>
@@ -163,6 +164,7 @@
     <string name="core_login_tos_required">ログインする前にグリッドの利用規約に同意する必要があります</string>
     <string name="core_login_update_required">このグリッドには新しいバージョンのビューアーが必要です</string>
     <string name="core_login_xmlrpc_fault">ログインサーバーの XML-RPC エラー: %1$s</string>
+    <string name="core_notice_ancestor_contains_protected_folder">フォルダー「%1$s」には保護されたフォルダー「%2$s」が含まれているため変更できません。</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="other">アウトフィット内の破損したリンク %1$d 件をスキップしました。</item>
     </plurals>
@@ -364,12 +366,27 @@
         <item quantity="other">アウトフィットを部分的に更新しました（%1$d 件保存、%2$d 件失敗）。</item>
     </plurals>
     <string name="core_notice_use_move_to_trash">ゴミ箱に入れるには「ゴミ箱に移動」を使用してください。</string>
+    <string name="core_notice_user_folder_cannot_empty">保護されたフォルダー「%1$s」は空にできません。先に保護を解除してください。</string>
+    <string name="core_notice_user_folder_protected">保護されたフォルダー「%1$s」は変更できません。先に保護を解除してください。</string>
     <string name="core_notice_wearables_syncing">着用アイテムをサーバーと同期中です。しばらくしてからもう一度お試しください。</string>
     <string name="core_recovery_attempts_progress">試行 %1$d / %2$d</string>
     <string name="core_recovery_custom_error">再試行上限 (%2$d) に達した後に回復エラー (%1$s) が発生しました</string>
     <string name="core_recovery_hide_technical_details">技術詳細を隠す</string>
     <string name="core_recovery_retries_exhausted">再試行上限 (%1$d) に達したため操作に失敗しました</string>
     <string name="core_recovery_show_technical_details">技術詳細を表示</string>
+    <string name="desktop_camera_hud_close_cd">カメラ操作HUDを閉じる</string>
+    <string name="desktop_camera_hud_mode_look">視点</string>
+    <string name="desktop_camera_hud_mode_orb">軌道</string>
+    <string name="desktop_camera_hud_mode_toggle_cd">オービットカメラとマウスルックを切り替える</string>
+    <string name="desktop_camera_hud_orbit_down_cd">カメラを下に回転</string>
+    <string name="desktop_camera_hud_orbit_left_cd">カメラを左に回転</string>
+    <string name="desktop_camera_hud_orbit_right_cd">カメラを右に回転</string>
+    <string name="desktop_camera_hud_orbit_up_cd">カメラを上に回転</string>
+    <string name="desktop_camera_hud_reset_cd">カメラを既定の視点にリセット</string>
+    <string name="desktop_camera_hud_title">カメラ操作</string>
+    <string name="desktop_floater_resize_handle_cd">フローティングウィンドウのサイズを変更</string>
+    <string name="desktop_taskbar_cam_hud">カメラ</string>
+    <string name="desktop_taskbar_cam_hud_cd">フローティングカメラ操作HUDの切り替え</string>
     <string name="diagnostics_active_agents_label">アクティブエージェント</string>
     <string name="diagnostics_active_scripts_label">アクティブスクリプト</string>
     <string name="diagnostics_copy_system_info">システム情報をコピー</string>
@@ -771,7 +788,6 @@
     <string name="inbound_share_login_ready_text_choose">サインイン後に共有テキストの送信先を選択できます。</string>
     <string name="inbound_share_login_ready_texture_mode">ログイン後にテクスチャアップロードスタジオが開きます。</string>
     <string name="inbound_share_preview_quoted">「%1$s」</string>
-    <string name="inbound_share_queue_complete">バッチ完了：%2$d枚中%1$d枚をアップロードしました。</string>
     <string name="inbound_share_queue_progress">写真 %1$d / %2$d（%3$d件処理済み）</string>
     <string name="inbound_share_queue_skip">スキップ</string>
     <string name="inbound_share_queue_uploaded_cd">アップロード済み</string>
@@ -1000,6 +1016,20 @@
     <string name="inventory_properties_save_failed">アイテムのプロパティを保存できません。</string>
     <string name="inventory_properties_saved">\"%1$s\" の保存されたプロパティ。</string>
     <string name="inventory_properties_title">項目 特性</string>
+    <string name="inventory_protect_folder">フォルダーを保護</string>
+    <string name="inventory_protected_badge">保護されたフォルダー</string>
+    <string name="inventory_protected_folder_lock_cd">保護されたフォルダー</string>
+    <string name="inventory_protected_folders_close_cd">保護されたフォルダーを閉じる</string>
+    <plurals name="inventory_protected_folders_count">
+        <item quantity="other">%1$d個の保護されたフォルダー</item>
+    </plurals>
+    <string name="inventory_protected_folders_empty">保護されたフォルダーはまだありません。任意のカスタムフォルダーのアクションメニューを開き、「フォルダーを保護」をタップしてロックしてください。</string>
+    <string name="inventory_protected_folders_empty_search">フィルターに一致する保護されたフォルダーはありません。</string>
+    <string name="inventory_protected_folders_helper">フォルダーをタップしてインベントリで開きます。保護されたフォルダーは名前変更、移動、削除ができません。</string>
+    <string name="inventory_protected_folders_search_placeholder">保護されたフォルダーを絞り込み…</string>
+    <string name="inventory_protected_folders_title">保護されたフォルダー</string>
+    <string name="inventory_protected_folders_unprotect">保護を解除</string>
+    <string name="inventory_protected_folders_unprotect_cd">%1$sの保護を解除</string>
     <string name="inventory_quick_recents_collapse_cd">最近のアイテムを折りたたむ</string>
     <string name="inventory_quick_recents_expand_cd">最近のアイテムを展開</string>
     <string name="inventory_search_placeholder">すべての在庫を検索する…</string>
@@ -1033,6 +1063,7 @@
     <string name="inventory_share_blocked_system_folder">システムフォルダは共有できません。</string>
     <string name="inventory_share_blocked_trash_folder">共有する前にこのフォルダをごみ箱から移動してください。</string>
     <string name="inventory_share_blocked_trash_item">共有する前にこのアイテムをごみ箱から移動してください。</string>
+    <string name="inventory_share_blocked_user_protected_folder">保護されたフォルダーは共有できません。先にフォルダーの保護を解除してください。</string>
     <string name="inventory_share_clear_search_cd">検索をクリア</string>
     <string name="inventory_share_dialog_title">共有 \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">名前またはUUIDでディレクトリを検索…</string>
@@ -1079,6 +1110,7 @@
     <string name="inventory_tab_recent">最近の投稿</string>
     <string name="inventory_tab_worn">ワーン</string>
     <string name="inventory_takeoff_failed">%1$s を外せませんでした。もう一度お試しください。</string>
+    <string name="inventory_unprotect_folder">フォルダーの保護を解除</string>
     <string name="link_manager_action_clean_up">整理</string>
     <string name="link_manager_affected_folders">影響を受けるアウトフィットとフォルダー (%1$d)</string>
     <string name="link_manager_broken_reason_cycle">循環リンク</string>

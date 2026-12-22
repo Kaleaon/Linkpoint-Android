@@ -150,8 +150,8 @@ class LookTokenAndControlContractTest {
         val root = loadCanonicalTokensRoot()
         val schemaVersion = root.getValue("schemaVersion").jsonPrimitive.content.toIntOrNull()
         assertEquals(
-            "canonical-tokens.json must use schemaVersion 5",
-            5,
+            "canonical-tokens.json must use schemaVersion 6",
+            6,
             schemaVersion,
         )
         val layouts = root.getValue("layouts").jsonArray
@@ -166,18 +166,28 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
-    fun canonicalTokensBundleConformsToSchemaV5Contract() {
+    fun canonicalTokensBundleConformsToSchemaV6Contract() {
         val root = loadCanonicalTokensRoot()
         val schemaVersion = root.getValue("schemaVersion").jsonPrimitive.content.toIntOrNull()
         assertEquals(
-            "canonical-tokens.json must use schemaVersion 5 (re-export from linkpoint-design/scripts/export-android-tokens.mjs)",
-            5,
+            "canonical-tokens.json must use schemaVersion 6 (re-export from linkpoint-design/scripts/export-android-tokens.mjs)",
+            6,
             schemaVersion,
         )
         assertEquals(
-            "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v5.json",
+            "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v6.json",
             root.getValue("\$schema").jsonPrimitive.content,
         )
+        val topDesktopAdaptation = root.getValue("desktopAdaptation").jsonObject
+        assertEquals(
+            setOf("windowChrome", "menuBar", "taskbar", "cameraHud", "sweep"),
+            topDesktopAdaptation.keys,
+        )
+        assertEquals(7, topDesktopAdaptation.getValue("windowChrome").jsonObject.size)
+        assertEquals(6, topDesktopAdaptation.getValue("menuBar").jsonObject.size)
+        assertEquals(4, topDesktopAdaptation.getValue("taskbar").jsonObject.size)
+        assertEquals(3, topDesktopAdaptation.getValue("cameraHud").jsonObject.size)
+        assertEquals(4, topDesktopAdaptation.getValue("sweep").jsonObject.size)
         val skinContractsRoot = loadSkinContractsRoot()
         assertEquals(
             "canonical-tokens.json and skin-contracts.v1.json must record matching sourceCommit SHAs",
@@ -1376,9 +1386,13 @@ class LookTokenAndControlContractTest {
         assertEquals(LoginHeaderStyle.METRO_PIVOT, resolvedByKey.getValue(LayoutPacks.METRO.key).loginHeaderStyle)
         assertEquals(PreviewCardChrome.LIQUID_GLASS, resolvedByKey.getValue(LayoutPacks.POLISHED.key).previewCardChrome)
         assertEquals(PreviewCardChrome.LIQUID_GLASS, resolvedByKey.getValue(LayoutPacks.LIQUID_GLASS.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.LIQUID_GLASS, resolvedByKey.getValue(LayoutPacks.ORBITAL.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.LIQUID_GLASS, LookResolver.previewCardChromeFor(LayoutPacks.ORBITAL))
+        assertEquals(PreviewCardChrome.LIQUID_GLASS, LookResolver.previewCardChromeFor(LayoutPacks.POLISHED))
         assertEquals(SurfaceTreatment.BEVEL, resolvedByKey.getValue(LayoutPacks.SKEUOMORPH.key).surfaceTreatment)
         assertEquals(SurfaceTreatment.GLOSS, resolvedByKey.getValue(LayoutPacks.FRUTIGER_AERO.key).surfaceTreatment)
         assertEquals(SurfaceTreatment.FROSTED, resolvedByKey.getValue(LayoutPacks.LIQUID_GLASS.key).surfaceTreatment)
+        assertEquals(SurfaceTreatment.FROSTED, resolvedByKey.getValue(LayoutPacks.ORBITAL.key).surfaceTreatment)
         assertEquals(SurfaceTreatment.FROSTED, resolvedByKey.getValue(LayoutPacks.POLISHED.key).surfaceTreatment)
     }
 
@@ -1555,7 +1569,9 @@ class LookTokenAndControlContractTest {
         assertTrue("ShellTabBadgeImpl must use look.badgeShape", shellPrimitives.contains("shape = look.badgeShape"))
         assertFalse("ShellChromePrimitives must not hardcode CircleShape", shellPrimitives.contains("CircleShape"))
 
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt") +
+            "\n" +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldQuickTouchControls.kt")
         assertTrue("WorldScreen must read LocalLinkpointLook", worldScreen.contains("LocalLinkpointLook.current"))
         assertTrue("WorldScreen must use look.buttonShape on HUD buttons", worldScreen.contains("shape = look.buttonShape"))
         assertTrue("WorldScreen must use ThemedDockedSheetSurface on docked tool host", worldScreen.contains("ThemedDockedSheetSurface("))
@@ -2673,12 +2689,12 @@ class LookTokenAndControlContractTest {
         assertEquals(RectangleShape, sheetTopShapeFor(LayoutPacks.SWISS))
         assertEquals(RectangleShape, sheetLeadingEdgeShapeFor(LayoutPacks.SWISS))
 
-        // Press keeps its 2dp control tracks and circular avatars, while its CornerProfile.SHARP
-        // RULE/QUIET sheets resolve to RectangleShape (matching ThemedModalChromeContractTest)
+        // Press keeps its 2dp control tracks, circular avatars, and 3dp cornerMedium sheets
+        // (matching ThemedModalChromeContractTest)
         assertTrue(LookResolver.controlTrackShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
         assertEquals(CircleShape, LookResolver.avatarClipShapeFor(LayoutPacks.PRESS))
-        assertEquals(RectangleShape, sheetTopShapeFor(LayoutPacks.PRESS))
-        assertEquals(RectangleShape, sheetLeadingEdgeShapeFor(LayoutPacks.PRESS))
+        assertTrue(sheetTopShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
+        assertTrue(sheetLeadingEdgeShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
 
         // Rounded packs remain unaffected
         assertTrue(LookResolver.controlTrackShapeFor(LayoutPacks.POLISHED) is RoundedCornerShape)
@@ -2922,7 +2938,7 @@ class LookTokenAndControlContractTest {
         assertEquals(
             clampMetadataLineHeight(
                 materialDefault.labelSmall.fontSize,
-                materialDefault.labelSmall.lineHeight,
+                14.sp,
                 geometry.minMetadataDp,
             ),
             defaultType.labelSmall.lineHeight,
@@ -3289,6 +3305,165 @@ class LookTokenAndControlContractTest {
                     resolved.controlTrackOn,
                     ColorContrast.WCAG_AA_TEXT,
                 )
+            }
+        }
+    }
+
+    @Test
+    fun resolveFloaterChromeMatchesLookJsAcrossAll21LayoutPacksAndStates() {
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, scheme)
+            val resolvedLook = LookResolver.resolve(pack, scheme, extra, palette.effects, palette.desktopAdaptation)
+
+            for (isActive in listOf(true, false)) {
+                for (isShaded in listOf(true, false)) {
+                    val chrome = resolvedLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                    val direct = LookResolver.resolveFloaterChrome(
+                        layout = pack,
+                        colorScheme = scheme,
+                        isActive = isActive,
+                        isShaded = isShaded,
+                        desktopAdaptation = resolvedLook.desktopAdaptation,
+                    )
+                    assertEquals("${pack.key} active=$isActive shaded=$isShaded parity", direct, chrome)
+
+                    val isSweepDesk = pack.look.head == HeadStyle.SWEEP && pack.look.card != CardStyle.CHAMFER
+                    val isTitlebarChrome = pack.look.head == HeadStyle.TITLEBAR
+                    assertEquals(isSweepDesk, chrome.isSweepDesk)
+                    if (pack.look.card == CardStyle.CHAMFER) {
+                        assertFalse("${pack.key} CHAMFER must not be classified as LCARS sweep desk", chrome.isSweepDesk)
+                    }
+                    assertEquals(isTitlebarChrome, chrome.isTitlebarChrome)
+                    assertEquals(pack.shadowPolicy, chrome.shadowPolicy)
+                    assertEquals(resolvedLook.desktopAdaptation.windowChrome.titleBarHeight, chrome.titleBarHeight)
+
+                    when (pack.shadowPolicy) {
+                        ShadowPolicy.BEVEL -> {
+                            assertTrue("${pack.key} BEVEL must enable bevel frame", chrome.isBevelFrame)
+                            assertEquals("${pack.key} BEVEL must use 0dp RectangleShape", RectangleShape, chrome.shape)
+                            assertNull("${pack.key} BEVEL uses bevel frame instead of standard border", chrome.border)
+                            assertEquals("${pack.key} BEVEL must have 0dp M3 elevation", 0.dp, chrome.elevation)
+                            assertTrue("${pack.key} BEVEL must emit hard pixel shadow", chrome.shadow.enabled)
+                            assertEquals(0.dp, chrome.shadow.blurRadius)
+                            assertEquals(if (isActive) 3.dp else 2.dp, chrome.shadow.offsetX)
+                        }
+
+                        ShadowPolicy.NONE -> {
+                            assertFalse("${pack.key} NONE must not use bevel frame", chrome.isBevelFrame)
+                            assertEquals("${pack.key} NONE must have 0dp elevation", 0.dp, chrome.elevation)
+                            assertEquals(DesktopShadowSpec.NONE, chrome.shadow)
+                            assertNotNull("${pack.key} NONE must emit border", chrome.border)
+                            if (isSweepDesk) {
+                                assertEquals(2.dp, chrome.borderWidth)
+                                val expectedShape = if (isShaded) {
+                                    RoundedCornerShape(22.dp)
+                                } else {
+                                    RoundedCornerShape(
+                                        topStart = 22.dp,
+                                        topEnd = 22.dp,
+                                        bottomEnd = 14.dp,
+                                        bottomStart = 14.dp,
+                                    )
+                                }
+                                assertEquals("${pack.key} LCARS shape active=$isActive shaded=$isShaded", expectedShape, chrome.shape)
+                            } else {
+                                assertEquals(1.dp, chrome.borderWidth)
+                            }
+                        }
+
+                        ShadowPolicy.ELEVATED -> {
+                            assertFalse("${pack.key} ELEVATED must not use bevel frame", chrome.isBevelFrame)
+                            assertFalse("${pack.key} ELEVATED must not be classified as LCARS sweep desk", isSweepDesk)
+                            assertEquals(if (isActive) 12.dp else 4.dp, chrome.elevation)
+                            assertTrue("${pack.key} ELEVATED must emit shadow", chrome.shadow.enabled)
+                            assertNotNull("${pack.key} ELEVATED must emit border", chrome.border)
+                            assertEquals(1.dp, chrome.borderWidth)
+                            val expectedRadius = if (isShaded) pack.cornerSmall else pack.cornerMedium
+                            val expectedShape = if (expectedRadius == 0.dp) RectangleShape else RoundedCornerShape(expectedRadius)
+                            assertEquals("${pack.key} shape shaded=$isShaded", expectedShape, chrome.shape)
+                        }
+                    }
+
+                    if (isSweepDesk) {
+                        assertTrue("LCARS must show elbow badge", chrome.elbowBadge.visible)
+                        assertEquals(if (isActive) "LCARS" else "SYS", chrome.elbowBadge.label)
+                        assertEquals(FloaterActionButtonStyle.PILL, chrome.actionButtonStyle)
+                        assertEquals(RoundedCornerShape(999.dp), chrome.actionButtonShape)
+                    } else {
+                        assertFalse("${pack.key} must hide LCARS elbow badge", chrome.elbowBadge.visible)
+                    }
+
+                    if (isTitlebarChrome) {
+                        assertEquals(0.04f, chrome.titleLetterSpacingEm, 0.0001f)
+                        assertEquals(FloaterActionButtonStyle.BEVEL, chrome.actionButtonStyle)
+                        assertEquals(28.dp, chrome.actionButtonSize)
+                        assertEquals(RectangleShape, chrome.actionButtonShape)
+                        assertTrue(chrome.actionButtonUseBevel)
+                    } else {
+                        assertEquals(0.14f, chrome.titleLetterSpacingEm, 0.0001f)
+                        assertFalse(chrome.actionButtonUseBevel)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun resolveFloaterChromeEnforcesWcagAaContrastAcrossAll64PalettesAnd21Layouts() {
+        for (palette in Palettes.ALL) {
+            for (pack in LayoutPacks.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, scheme)
+                val resolvedLook = LookResolver.resolve(pack, scheme, extra, palette.effects, palette.desktopAdaptation)
+
+                for (isActive in listOf(true, false)) {
+                    val chrome = resolvedLook.resolveFloaterChrome(isActive = isActive, isShaded = false)
+                    val tag = "${palette.key}/${pack.key} active=$isActive"
+                    assertMinContrast(
+                        "$tag titleBarForeground on titleBarBackground",
+                        chrome.titleBarForeground,
+                        chrome.titleBarBackground,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    if (chrome.elbowBadge.visible) {
+                        assertMinContrast(
+                            "$tag elbowBadge foreground on background",
+                            chrome.elbowBadge.foreground,
+                            chrome.elbowBadge.background,
+                            ColorContrast.WCAG_AA_TEXT,
+                        )
+                    }
+                    val actionBg = if (chrome.actionButtonBackground.alpha > 0f) {
+                        chrome.actionButtonBackground
+                    } else {
+                        chrome.titleBarBackground
+                    }
+                    assertTrue(
+                        "$tag actionButtonAlpha must be in [0.85f, 1f] (got ${chrome.actionButtonAlpha})",
+                        chrome.actionButtonAlpha in 0.85f..1f,
+                    )
+                    val compositedActionFg = ColorContrast.compositeOver(
+                        foreground = chrome.actionButtonForeground.copy(alpha = chrome.actionButtonAlpha),
+                        background = actionBg,
+                    )
+                    assertMinContrast(
+                        "$tag composited actionButtonForeground (alpha=${chrome.actionButtonAlpha}) on actionBg",
+                        compositedActionFg,
+                        actionBg,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val borderBrush = chrome.border?.brush as? SolidColor
+                    if (borderBrush != null) {
+                        assertMinContrast(
+                            "$tag floater border on windowSurface",
+                            borderBrush.value,
+                            chrome.windowSurface,
+                            ColorContrast.WCAG_AA_CHROME,
+                        )
+                    }
+                }
             }
         }
     }
