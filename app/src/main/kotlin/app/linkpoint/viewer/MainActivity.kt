@@ -82,7 +82,7 @@ class MainActivity :
         setTheme(R.style.Theme_Linkpoint)
         enableTransparentEdgeToEdge()
         host = (application as app.linkpoint.viewer.LinkpointApp).host
-        EventReminderStore.reconcileBootReceiverOnce(this)
+        val _ = EventReminderStore.reconcileBootReceiverOnceAsync(applicationContext)
         screenCaptureProtectionBridge = ScreenCaptureProtectionBridge(
             activity = this,
             onScreenCaptured = host::onScreenCaptured,

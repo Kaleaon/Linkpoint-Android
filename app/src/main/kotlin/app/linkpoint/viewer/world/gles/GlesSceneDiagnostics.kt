@@ -1,16 +1,22 @@
 package app.linkpoint.viewer.world.gles
 
+import androidx.tracing.Trace
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.MemoryTrimTier
+import app.linkpoint.viewer.world.DevicePowerState
 import app.linkpoint.viewer.world.VirtualWorldNode
+import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
+import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
@@ -251,5 +257,193 @@ internal object GlesSceneDiagnostics {
         viewportWidth = viewportWidth,
         maxDistanceMeters = maxDistanceMeters,
         strings = strings,
+    )
+}
+
+/**
+ * Pure-Kotlin coordinator for [GlesWorldRenderer.drainPendingTrimWhenStopped].
+ *
+ * Ensures that when a stopped GLES renderer drains an `onTrimMemory` / `onLowMemory` request on
+ * the offscreen EGL context, all queued `glDelete*` commands complete synchronously via
+ * [finishGl] (`GLES20.glFinish()`) before returning so software and hardware GL drivers release
+ * backing native/GPU allocations promptly.
+ */
+internal fun runGlesStoppedTrimDrain(
+    destroyed: Boolean,
+    isPending: Boolean,
+    glInitialized: Boolean,
+    consumePendingTier: () -> Unit,
+    makeCurrentOffscreenStatus: () -> GlesEglStatus,
+    drainTrim: () -> Unit,
+    finishGl: () -> Unit,
+    onContextLost: () -> Unit,
+) {
+    if (destroyed || !isPending) return
+    if (!glInitialized) {
+        consumePendingTier()
+        return
+    }
+    when (makeCurrentOffscreenStatus()) {
+        GlesEglStatus.OK -> {
+            drainTrim()
+            finishGl()
+        }
+
+        GlesEglStatus.CONTEXT_LOST -> {
+            consumePendingTier()
+            onContextLost()
+        }
+
+        GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> Unit
+    }
+}
+
+/**
+ * Pure-Kotlin coordinator for [GlesWorldRenderer.drainPendingTrim].
+ *
+ * Evicts GPU textures, sweeps inactive GPU geometry caches, releases direct native staging
+ * buffers (particle, weather, terrain, and geometry scratch pools), and under
+ * [MemoryTrimTier.AGGRESSIVE] releases offscreen bloom and shadow targets.
+ */
+internal fun runGlesMemoryTrim(
+    tier: MemoryTrimTier,
+    protectActiveFrame: Boolean,
+    trimTextures: (MemoryTrimTier, Boolean) -> Unit,
+    trimAndSweepGeometry: (Boolean) -> Unit,
+    releaseParticleBuffers: () -> Unit,
+    releaseWeatherBuffers: () -> Unit,
+    releaseTerrainStagingBuffers: () -> Unit,
+    releaseGeometryScratchBuffers: () -> Unit,
+    clearSculptFaceCache: () -> Unit,
+    releasePostTargets: () -> Unit,
+    releaseShadowTargets: () -> Unit,
+    refreshGpuMemoryStats: () -> Unit = {},
+) {
+    val aggressive = tier.isAggressive
+    trimTextures(tier, protectActiveFrame)
+    trimAndSweepGeometry(aggressive)
+    releaseParticleBuffers()
+    releaseWeatherBuffers()
+    releaseTerrainStagingBuffers()
+    releaseGeometryScratchBuffers()
+    if (aggressive) {
+        clearSculptFaceCache()
+        releasePostTargets()
+        releaseShadowTargets()
+    }
+    refreshGpuMemoryStats()
+}
+
+/**
+ * Wraps [block] in an Android Perfetto `Trace.beginSection` / `Trace.endSection` pair guaranteed
+ * to close in `finally`, keeping OpenGL ES render-phase trace sections in parity with Filament.
+ */
+internal inline fun <T> glesTraceSection(name: String, block: () -> T): T {
+    Trace.beginSection(name)
+    return try {
+        block()
+    } finally {
+        Trace.endSection()
+    }
+}
+
+/**
+ * Pure-Kotlin 1 Hz [WorldStats] builder for [GlesWorldRenderer.publishFrameTelemetryStats].
+ *
+ * Populates 3D frame pacing, `gpuDurationSampleCount`, separated `uiFrameTelemetry`, network/J2K
+ * metrics, `thermalGovernor`, and all 8 individual thermal governor fields on [WorldStats] so
+ * `WorldPerformanceOverlay` and MCP render-stats exports stay in parity with Filament.
+ */
+internal fun buildGles1HzWorldStats(
+    currentStats: WorldStats,
+    frameCount: Int,
+    avgFrameMs: Float,
+    nowNanos: Long,
+    engineLabel: String,
+    effectiveBatterySaver: Boolean,
+    maxRenderScalePercent: Int,
+    vsyncStatus: String,
+    targetFps: Int,
+    frameTelemetry: FramePacingTelemetry,
+    framePacing: SharedFramePacingCoordinator,
+    powerState: DevicePowerState,
+    session: ViewerSession,
+    textureFetcher: TextureFetcher,
+    previewMipCount: Int = 0,
+    upgradedOnGpuCount: Int = 0,
+    texBytesUsed: Long = 0L,
+    gpuTextureEvictions: Long = 0L,
+    gpuTextureEvictedBytes: Long = 0L,
+): WorldStats {
+    val snap = frameTelemetry.snapshot(nowNanos)
+    val sim = session.simTelemetry.value
+    val circuit = session.currentCircuit
+    val liveRtt = sim.pingRttMs ?: circuit?.lastPingRttMs?.takeIf { it >= 0L }
+    val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.packetLossRatio
+    val j2k = app.linkpoint.core.image.J2kDecoder.telemetrySnapshot()
+    val thermalGov = framePacing.buildThermalGovernorTelemetry(powerState)
+    val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
+        snap.trackedGpuMemoryMb
+    } else {
+        (texBytesUsed / (1024L * 1024L)).toInt()
+    }
+    return currentStats.copy(
+        fps = frameCount,
+        vramUsedMb = trackedGpuMb,
+        frameTimeMs = avgFrameMs,
+        engineLabel = engineLabel,
+        predictivePreloadedMips = previewMipCount,
+        predictiveUpgradedMips = upgradedOnGpuCount,
+        batterySaverActive = effectiveBatterySaver,
+        maxRenderScalePercent = maxRenderScalePercent,
+        vsyncStatus = vsyncStatus,
+        targetFps = targetFps,
+        p50FrameMs = snap.p50FrameMs,
+        p95FrameMs = snap.p95FrameMs,
+        p99FrameMs = snap.p99FrameMs,
+        cpuFrameMs = snap.cpuFrameMs,
+        gpuFrameMs = snap.gpuFrameMs,
+        jankFrames = snap.jankFrames,
+        frameSampleCount = snap.sampleCount,
+        jankPercent = snap.jankPercent,
+        uiToSwapMs = snap.uiToSwapMs,
+        frameMetricsActive = snap.frameMetricsActive,
+        syncPhaseMs = snap.syncPhaseMs,
+        avatarSkinPhaseMs = snap.avatarSkinPhaseMs,
+        uiPhaseMs = snap.uiPhaseMs,
+        swapPhaseMs = snap.swapPhaseMs,
+        drawCalls = snap.drawCalls,
+        triangleCount = snap.triangleCount,
+        textureMemoryMb = snap.textureMemoryMb,
+        geometryMemoryMb = snap.geometryMemoryMb,
+        shadowBufferMemoryMb = snap.shadowBufferMemoryMb,
+        trackedGpuMemoryMb = trackedGpuMb,
+        nativePssMb = snap.nativePssMb,
+        graphicsPssMb = snap.graphicsPssMb,
+        totalPssMb = snap.totalPssMb,
+        gpuDurationMeanMs = snap.gpuDurationMeanMs,
+        gpuDurationP50Ms = snap.gpuDurationP50Ms,
+        gpuDurationP95Ms = snap.gpuDurationP95Ms,
+        gpuDurationSampleCount = snap.gpuDurationSampleCount,
+        gpuDurationSource = snap.gpuDurationSource,
+        uiFrameTelemetry = frameTelemetry.toUiDiagnosticsTelemetry(snapshot = snap),
+        simFps = sim.simFps,
+        timeDilation = sim.timeDilation,
+        pingRttMs = liveRtt,
+        packetLossRatio = liveLoss,
+        eventQueueLatencyMs = session.eventQueueLatencyMs,
+        j2kMeanDecodeMs = j2k.meanDecodeMs,
+        textureCacheHitRate = textureFetcher.cacheHitRate,
+        gpuTextureEvictions = gpuTextureEvictions,
+        gpuTextureEvictedBytes = gpuTextureEvictedBytes,
+        thermalGovernor = thermalGov,
+        budgetTier = thermalGov.budgetTier,
+        thermalPressure = thermalGov.thermalPressure,
+        thermalHeadroom = thermalGov.thermalHeadroom,
+        thermalHeadroomTier = thermalGov.thermalHeadroomTier,
+        androidGameMode = thermalGov.androidGameMode,
+        gpuOverloaded = thermalGov.gpuOverloaded,
+        preferPowerEfficiency = thermalGov.preferPowerEfficiency,
+        emaFrameTimeMs = thermalGov.emaFrameTimeMs,
     )
 }

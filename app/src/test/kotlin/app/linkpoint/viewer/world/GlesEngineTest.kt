@@ -52,7 +52,25 @@ class GlesEngineTest {
         val file =
             candidates.firstOrNull { it.exists() }
                 ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "WorldScreen.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldScreenStateHost.kt"),
+                File(file.parentFile, "WorldOverlaySheetHost.kt"),
+                File(file.parentFile, "WorldCameraControlsSheet.kt"),
+            )
+
+            "GlesWorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
+                File(file.parentFile, "GlesSceneDiagnostics.kt"),
+                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
+                File(file.parentFile, "GlesSpotProjector.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
@@ -1187,11 +1205,11 @@ class GlesEngineTest {
             "GlesWorldRenderer must keep monotonic elapsedSeconds for flexi-prim deformation",
             rendererSrc.contains(
                 "flex.deformFace(\n" +
-                    "                                    baseFlex[i],\n" +
-                    "                                    elapsedSeconds,\n" +
-                    "                                    windDir = windDir,\n" +
-                    "                                    worldRot = d.worldCenterRot,\n" +
-                    "                                )",
+                    "                                baseFlex[i],\n" +
+                    "                                elapsedSeconds,\n" +
+                    "                                windDir = windDir,\n" +
+                    "                                worldRot = d.worldCenterRot,\n" +
+                    "                            )",
             ),
         )
         assertTrue(
