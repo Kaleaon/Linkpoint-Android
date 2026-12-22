@@ -5,6 +5,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -144,6 +145,7 @@ fun ThemedSegmentedSubViewBar(
     val segStyle = look.look.seg
     val isCompactMetroPivot = segStyle == SegStyle.PIVOT && look.navChrome == NavChrome.TOP_PIVOT
     val segShape = look.segShape
+    val isRetroBevel = look.usesRetroBevelChrome()
     val activeContainer = look.segActiveContainer
     val activeContent = look.segActiveContent
     val inactiveContainer = look.segInactiveContainer
@@ -155,7 +157,12 @@ fun ThemedSegmentedSubViewBar(
         SegStyle.PIVOT, SegStyle.TEXT -> Color.Transparent
     }
     val containerBorder = when (segStyle) {
-        SegStyle.FILL -> look.cardBorder ?: BorderStroke(look.controlBorderWidth, dividerColor)
+        SegStyle.FILL -> if (isRetroBevel) {
+            null
+        } else {
+            look.cardBorder ?: BorderStroke(look.controlBorderWidth, dividerColor)
+        }
+
         SegStyle.PIVOT, SegStyle.TEXT -> null
     }
     val containerShape = when (segStyle) {
@@ -181,6 +188,17 @@ fun ThemedSegmentedSubViewBar(
     val containerModifier = modifier
         .fillMaxWidth()
         .padding(horizontal = outerHorizontalPadding, vertical = outerVerticalPadding)
+        .then(
+            if (isRetroBevel && segStyle == SegStyle.FILL) {
+                Modifier.retroBevelChrome(
+                    look = look,
+                    polarity = RetroBevelPolarity.SUNKEN,
+                    doubleBevel = false,
+                )
+            } else {
+                Modifier
+            },
+        )
         .then(
             if (segStyle == SegStyle.TEXT) {
                 Modifier.drawBehind {
@@ -353,6 +371,16 @@ fun ThemedSegmentedSubViewBar(
 
                     val badgeCount = badgeCountProvider(entry)
                     val badgeTag = badgeTagProvider(entry)
+                    val segmentInteractionSource = remember { MutableInteractionSource() }
+                    val isSegmentPressed = if (isRetroBevel) {
+                        segmentInteractionSource.collectIsPressedAsState().value
+                    } else {
+                        false
+                    }
+                    val segmentBevelPolarity = resolveRetroBevelPolarity(
+                        selectedOrChecked = selected,
+                        pressed = isSegmentPressed,
+                    )
                     val useAeroSegmentGloss = segStyle == SegStyle.FILL &&
                         selected &&
                         look.navChrome == NavChrome.FRUTIGER_AERO
@@ -370,9 +398,16 @@ fun ThemedSegmentedSubViewBar(
                                         Modifier.background(segBg)
                                     },
                                 )
+                                .retroBevelChrome(
+                                    look = look,
+                                    polarity = segmentBevelPolarity,
+                                    doubleBevel = false,
+                                )
                                 .then(underlineModifier)
                                 .audioSelectable(
                                     selected = selected,
+                                    interactionSource = segmentInteractionSource,
+                                    indication = LocalIndication.current,
                                     enabled = enabled,
                                     role = Role.Tab,
                                     sound = UiInteractionSound.TAB_SWITCH,

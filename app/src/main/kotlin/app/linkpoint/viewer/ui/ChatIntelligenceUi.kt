@@ -351,7 +351,7 @@ private fun DigestInteractiveBadgesSection(
                             Text(
                                 text = slurl,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (onOpenSlurl != null) cs.primary else cs.onTertiaryContainer,
+                                color = cs.onTertiaryContainer,
                                 textDecoration = if (onOpenSlurl != null) TextDecoration.Underline else TextDecoration.None,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -361,7 +361,7 @@ private fun DigestInteractiveBadgesSection(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                                     contentDescription = null,
-                                    tint = cs.primary,
+                                    tint = cs.onTertiaryContainer,
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
