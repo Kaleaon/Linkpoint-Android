@@ -244,7 +244,56 @@ import app.linkpoint.viewer.chat.MlKitChatIntelligenceEngine
 import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
 import app.linkpoint.viewer.chat.TranslationModelGovernance
-import app.linkpoint.viewer.data.*
+import app.linkpoint.viewer.data.AvatarOverrideCodec
+import app.linkpoint.viewer.data.CachedFavoriteLandmark
+import app.linkpoint.viewer.data.CachedOutfitMetadata
+import app.linkpoint.viewer.data.CameraBookmarkCodec
+import app.linkpoint.viewer.data.ChatHistoryHydrator
+import app.linkpoint.viewer.data.ChatLogRecord
+import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.ChatLogWindow
+import app.linkpoint.viewer.data.DoubleTapLandAction
+import app.linkpoint.viewer.data.GridWebViewStorageManager
+import app.linkpoint.viewer.data.GroupChatSilenceState
+import app.linkpoint.viewer.data.GroupSilenceDuration
+import app.linkpoint.viewer.data.GroupSilenceRule
+import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.HudClusterVisibilitySettings
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.HudOverlayPaddingPreset
+import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.LindenLedgerStore
+import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
+import app.linkpoint.viewer.data.MapTileLoader
+import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.NotecardDraftStore
+import app.linkpoint.viewer.data.OfflineOutboxItem
+import app.linkpoint.viewer.data.OfflineOutboxLoadResult
+import app.linkpoint.viewer.data.OfflineOutboxResult
+import app.linkpoint.viewer.data.OfflineOutboxStore
+import app.linkpoint.viewer.data.OfflineOutboxSyncCoordinator
+import app.linkpoint.viewer.data.OfflineOutboxSyncException
+import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
+import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
+import app.linkpoint.viewer.data.OfflineOutboxSyncReport
+import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
+import app.linkpoint.viewer.data.OutfitLookbookStore
+import app.linkpoint.viewer.data.OutfitTag
+import app.linkpoint.viewer.data.PersistedGroupSilence
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.SettingsBackupCodec
+import app.linkpoint.viewer.data.SettingsBackupDocument
+import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.SettingsImportResult
+import app.linkpoint.viewer.data.SettingsRollbackSnapshot
+import app.linkpoint.viewer.data.SnapshotJournalStore
+import app.linkpoint.viewer.data.StreamingCacheController
+import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.data.TrackJournalStore
+import app.linkpoint.viewer.data.loadBuildGridSettings
+import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -1709,6 +1758,7 @@ class ViewerHost(
         capability = { session.capabilities.value["ViewerAsset"] },
         diskCache = caches.gltfAssets,
         maxCachedBytes = memoryBudgetProfile.materialCacheBytes,
+        localMaterialResolver = session.localTextures::resolvePbrMaterial,
     )
 
     /** Legacy Blinn-Phong material alpha modes & cutoffs fetched from the RenderMaterials capability. */
@@ -8673,6 +8723,44 @@ class ViewerHost(
         return updatedCount
     }
 
+    /**
+     * Route an active session Local PBR Material pack into Upload Studio (`AssetUploadScreen`)
+     * pre-filled for upfront multi-asset quoting and confirmed grid upload.
+     */
+    fun promoteLocalPbrMaterialToUpload(localMaterialId: UUID): Boolean {
+        val entry = session.localTextures.getPbrMaterial(localMaterialId) ?: return false
+        cleanupStagedPendingUpload(pendingInboundUpload.value)
+        pendingInboundUpload.value = PendingInboundUpload.LocalPbrMaterialPromotion(
+            localMaterialId = entry.id,
+            displayName = entry.displayName,
+        )
+        requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+        return true
+    }
+
+    /**
+     * Complete promotion of a Local PBR Material pack after Upload Studio receives a confirmed
+     * [serverMaterialAssetId], evicting the synthetic component GPU textures and returning the
+     * previously bound prim faces.
+     */
+    fun completeLocalPbrMaterialPromotion(
+        localMaterialId: UUID,
+        serverMaterialAssetId: UUID,
+    ): List<app.linkpoint.core.image.LocalPbrFacePromotion> {
+        val (removedTexIds, promotions) = session.promoteLocalPbrMaterialToServerAsset(
+            localMaterialId = localMaterialId,
+            serverMaterialAssetId = serverMaterialAssetId,
+        )
+        evictLocalTextureIds(removedTexIds)
+        return promotions
+    }
+
+    /** Remove a session Local PBR Material, restore affected prim faces locally, and evict its GPU textures. */
+    fun removeLocalPbrMaterial(localMaterialId: UUID) {
+        val removedTexIds = session.removeLocalPbrMaterial(localMaterialId)
+        evictLocalTextureIds(removedTexIds)
+    }
+
     /** Remove a session Local Texture, restore affected prim faces locally, and evict its GPU allocation. */
     fun removeLocalTexture(localTextureId: UUID) {
         session.removeLocalTexture(localTextureId)
@@ -15580,52 +15668,3 @@ internal suspend fun runMeteredTrafficPollingScheduler(
             }
         }
 }
-
-/**
- * One-shot cross-screen request to switch to Inventory, resolve [itemId] to its original item
- * (following links), open its parent folder, scroll to it, and briefly highlight it.
- */
-data class PendingInventoryRevealRequest(
-    val requestId: Long,
-    val itemId: UUID,
-    val fallbackName: String? = null,
-)
-
-/**
- * One-shot cross-screen request to switch to the Outfits -> Appearance editor, focus
- * [wearableType], and select layer [itemId] when present.
- */
-data class PendingWearableEditRequest(
-    val requestId: Long,
-    val wearableType: WearableType,
-    val itemId: UUID? = null,
-)
-
-/**
- * One-shot cross-screen request to switch to the World tab, select the live scene object with
- * [localId] in `BuildStudioSheet`, and open it on [initialTab].
- */
-data class PendingBuildStudioEditRequest(
-    val requestId: Long,
-    val localId: Long,
-    val initialTab: BuildStudioTab = BuildStudioTab.OBJECT,
-)
-
-internal fun buildAutomationContextSnapshot(
-    regionName: String? = null,
-    regionHandle: Long? = null,
-    parcelLocalId: Int? = null,
-    parcelName: String? = null,
-    powerState: app.linkpoint.viewer.world.DevicePowerState = app.linkpoint.viewer.world.DevicePowerState(),
-    appInForeground: Boolean = true,
-    gridScope: String? = null,
-): AutomationContextSnapshot = AutomationContextSnapshot(
-    regionName = regionName,
-    regionHandle = regionHandle,
-    parcelLocalId = parcelLocalId,
-    parcelName = parcelName,
-    batterySaverActive = powerState.effectiveBatterySaver,
-    thermalThrottlingActive = powerState.isThermalProtectionActive,
-    appInForeground = appInForeground,
-    gridScope = gridScope,
-)

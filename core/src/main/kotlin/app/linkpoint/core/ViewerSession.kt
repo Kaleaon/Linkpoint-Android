@@ -2620,7 +2620,7 @@ class ViewerSession(
 
     /** Reactive estate access lists (`setaccess`, `setmanagers`, `setallowedgroups`, `setbanned`). */
     val estateAccess: StateFlow<EstateAccessState> = _estateAccess.asStateFlow()
-    private val _estateSettings = MutableStateFlow(EstateSettingsState())
+    internal val _estateSettings = MutableStateFlow(EstateSettingsState())
 
     /** Reactive estate-level settings from incoming `estateupdateinfo` replies. */
     val estateSettings: StateFlow<EstateSettingsState> = _estateSettings.asStateFlow()
@@ -4813,10 +4813,11 @@ class ViewerSession(
     /** Objects of the current region, kept up to date from the simulator's object messages. */
     val scene = SceneStore()
 
-    /** Session-scoped client-only Local Textures (Firestorm parity) for zero-L$ prim preview. */
+    /** Session-scoped client-only Local Textures & PBR Materials (Firestorm parity) for zero-L$ prim preview. */
     val localTextures = app.linkpoint.core.image.LocalTextureRegistry.forDeviceTier(
         deviceTier = deviceTier,
         onEvictedFaces = ::restoreLocalTextureFaces,
+        onEvictedPbrFaces = ::restoreLocalPbrFaces,
     )
 
     /** Terrain heights of the current region, filled in as LayerData arrives. */
@@ -28795,7 +28796,98 @@ class ViewerSession(
     fun trimLocalTextures(aggressive: Boolean): List<UUID> {
         val result = localTextures.trimMemory(aggressive = aggressive)
         restoreLocalTextureFaces(result.faceRestores)
+        restoreLocalPbrFaces(result.pbrFaceRestores)
         return result.evictedTextureIds
+    }
+
+    /**
+     * Apply a client-only Local PBR Material preview to [localId] on [faceIdx] (or all faces when
+     * `faceIdx < 0`) strictly inside [scene] without emitting any simulator packet.
+     */
+    fun applyLocalPbrMaterialOverride(
+        localId: Long,
+        faceIdx: Int,
+        localMaterialId: UUID,
+    ): Boolean {
+        val obj = scene.get(localId) ?: return false
+        if (localTextures.getPbrMaterial(localMaterialId) == null) return false
+        val faceCount = obj.resolvedFaceCount().coerceAtLeast(1)
+        val targetFaces = if (faceIdx < 0) (0 until faceCount).toList() else listOf(faceIdx)
+        val existingOverrides = scene.overridesFor(localId)
+        val currentIds = obj.materialIds
+        val neededSize = maxOf(currentIds.size, (targetFaces.maxOrNull() ?: 0) + 1)
+        val updatedIds = MutableList(neededSize) { idx ->
+            currentIds.getOrNull(idx) ?: Llsd.NIL_UUID
+        }
+        var boundAny = false
+        for (f in targetFaces) {
+            val origId = currentIds.getOrNull(f)?.takeUnless { it == Llsd.NIL_UUID }
+            val origOverride = existingOverrides?.get(f)
+            if (localTextures.bindPbrFace(localId, f, localMaterialId, origId, origOverride)) {
+                updatedIds[f] = localMaterialId
+                scene.setLocalFaceOverride(localId, f, null)
+                boundAny = true
+            }
+        }
+        if (!boundAny) return false
+        scene.updateObjectLocal(localId) { it.copy(materialIds = updatedIds) }
+        return true
+    }
+
+    /**
+     * Revert a client-only Local PBR Material preview on [localId] ([faceIdx], or all faces when
+     * `faceIdx < 0`) back to its original server material UUID and override strictly locally.
+     */
+    fun clearLocalPbrMaterialOverride(localId: Long, faceIdx: Int) {
+        val obj = scene.get(localId) ?: return
+        val faceCount = obj.resolvedFaceCount().coerceAtLeast(1)
+        val targetFaces = if (faceIdx < 0) (0 until faceCount).toList() else listOf(faceIdx)
+        val restores = ArrayList<app.linkpoint.core.image.LocalPbrFaceRestore>()
+        for (f in targetFaces) {
+            localTextures.unbindPbrFace(localId, f)?.let { val _ = restores.add(it) }
+        }
+        restoreLocalPbrFaces(restores)
+    }
+
+    /**
+     * Remove a registered Local PBR Material and its component textures, restoring all prim faces
+     * referencing it back to their original server PBR materials locally (zero simulator traffic).
+     * Returns the removed synthetic texture UUIDs for GPU eviction.
+     */
+    fun removeLocalPbrMaterial(localMaterialId: UUID): List<UUID> {
+        val (removedTexIds, restores) = localTextures.removePbrMaterial(localMaterialId)
+        restoreLocalPbrFaces(restores)
+        return removedTexIds
+    }
+
+    /**
+     * Promote [localMaterialId] to a confirmed [serverMaterialAssetId], removing the local entry
+     * and restoring/returning the bound faces so the caller can commit the real server material.
+     */
+    fun promoteLocalPbrMaterialToServerAsset(
+        localMaterialId: UUID,
+        serverMaterialAssetId: UUID,
+    ): Pair<List<UUID>, List<app.linkpoint.core.image.LocalPbrFacePromotion>> = localTextures.promotePbrMaterial(localMaterialId, serverMaterialAssetId)
+
+    private fun restoreLocalPbrFaces(restores: List<app.linkpoint.core.image.LocalPbrFaceRestore>) {
+        if (restores.isEmpty()) return
+        val byObject = restores.groupBy { it.localId }
+        for ((objLocalId, faceRestores) in byObject) {
+            val obj = scene.get(objLocalId) ?: continue
+            val currentIds = obj.materialIds
+            val maxFace = faceRestores.maxOf { it.faceIndex }
+            val updatedIds = MutableList(maxOf(currentIds.size, maxFace + 1)) { idx ->
+                currentIds.getOrNull(idx) ?: Llsd.NIL_UUID
+            }
+            for (restore in faceRestores) {
+                if (restore.faceIndex >= 0) {
+                    updatedIds[restore.faceIndex] = restore.originalServerMaterialId ?: Llsd.NIL_UUID
+                    scene.setLocalFaceOverride(objLocalId, restore.faceIndex, restore.originalServerOverride)
+                }
+            }
+            val trimmed = updatedIds.dropLastWhile { it == Llsd.NIL_UUID }
+            scene.updateObjectLocal(objLocalId) { it.copy(materialIds = trimmed) }
+        }
     }
 
     private fun restoreLocalTextureFaces(restores: List<app.linkpoint.core.image.LocalTextureFaceRestore>) {
@@ -31332,21 +31424,7 @@ class ViewerSession(
         scriptedOnly: Boolean = false,
         othersLandOnly: Boolean = false,
         allEstateRegions: Boolean = false,
-    ) {
-        requireConnected()
-        var flags = SimWideDeletesFlags.ALWAYS_RETURN_OBJECTS
-        if (scriptedOnly) flags = flags or SimWideDeletesFlags.SCRIPTED_ONLY
-        if (othersLandOnly) flags = flags or SimWideDeletesFlags.OTHERS_LAND_ONLY
-        if (allEstateRegions) {
-            sendEstateOwnerMessage(
-                method = "estateobjectreturn",
-                params = listOf((flags.toLong() and 0xFFFFFFFFL).toString(), targetId.toString()),
-            )
-        } else {
-            circuit!!.send(Messages.simWideDeletes(agentId, sessionId, targetId, flags))
-            system("Requested sim-wide object return for $targetId")
-        }
-    }
+    ) = returnEstateObjectsInternal(targetId, scriptedOnly, othersLandOnly, allEstateRegions)
 
     /** Kick a resident from the estate via `kickuser`. */
     fun kickEstateUser(targetId: UUID) {
@@ -31373,64 +31451,7 @@ class ViewerSession(
         estateFlags: Long,
         sunHour: Float = _estateSettings.value.sunHour,
         invoice: UUID = UUID.randomUUID(),
-    ): Boolean {
-        requireConnected()
-        val capUrl = _capabilities.value["EstateChangeInfo"]
-        if (!capUrl.isNullOrBlank()) {
-            val payload = linkedMapOf<String, Any>(
-                "estate_name" to estateName,
-                "invoice" to invoice,
-                "sun_hour" to sunHour.toDouble(),
-                "is_sun_fixed" to ((estateFlags and RegionFlags.SUN_FIXED) != 0L),
-                "is_externally_visible" to ((estateFlags and RegionFlags.EXTERNALLY_VISIBLE) != 0L),
-                "allow_direct_teleport" to ((estateFlags and RegionFlags.ALLOW_DIRECT_TELEPORT) != 0L),
-                "deny_anonymous" to ((estateFlags and RegionFlags.DENY_ANONYMOUS) != 0L),
-                "deny_age_unverified" to ((estateFlags and RegionFlags.DENY_AGEUNVERIFIED) != 0L),
-                "allow_voice_chat" to ((estateFlags and RegionFlags.ALLOW_VOICE) != 0L),
-                "override_public_access" to ((estateFlags and RegionFlags.ALLOW_ACCESS_OVERRIDE) != 0L),
-                "block_fly_over" to ((estateFlags and RegionFlags.BLOCK_FLYOVER) != 0L),
-            )
-            try {
-                val resp = http.post(
-                    capUrl,
-                    Llsd.toXml(payload).toByteArray(Charsets.UTF_8),
-                    "application/llsd+xml",
-                    mapOf("Accept" to "application/llsd+xml"),
-                    30_000,
-                )
-                if (resp.ok) {
-                    _estateSettings.update {
-                        it.copy(
-                            estateName = estateName,
-                            estateFlags = estateFlags,
-                            sunHour = sunHour,
-                            loaded = true,
-                        )
-                    }
-                    system("Updated estate settings via EstateChangeInfo capability")
-                    return true
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                // Fall back to UDP estatechangeinfo below.
-            }
-        }
-        val sunHourScaled = (sunHour * 1024f).toInt()
-        sendEstateOwnerMessage(
-            method = "estatechangeinfo",
-            params = listOf(estateName, estateFlags.toString(), sunHourScaled.toString()),
-        )
-        _estateSettings.update {
-            it.copy(
-                estateName = estateName,
-                estateFlags = estateFlags,
-                sunHour = sunHour,
-                loaded = true,
-            )
-        }
-        return true
-    }
+    ): Boolean = updateEstateInfoInternal(estateName, estateFlags, sunHour, invoice)
 
     private fun handleEstateOwnerReply(reply: EstateOwnerReply) {
         when (reply) {
@@ -31790,6 +31811,9 @@ class ViewerSession(
      * server echoes the change back through the inbound 0x4175 / 0x80 paths.
      */
     fun queueFaceMaterialModify(objectId: UUID, side: Int, material: GltfMaterial): Boolean {
+        if (app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid(material)) {
+            return false
+        }
         requireConnected()
         return materialWriter.queueModify(objectId, side, material.toGltfJson())
     }
@@ -31800,6 +31824,9 @@ class ViewerSession(
      * viewer's blank form). False when the update is invalid — nothing is queued.
      */
     fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean {
+        if (app.linkpoint.core.image.LocalTextureRegistry.isLocalTextureId(assetId)) {
+            return false
+        }
         requireConnected()
         return materialWriter.queueApply(objectId, side, assetId)
     }
@@ -31839,6 +31866,9 @@ class ViewerSession(
      * when no valid sides are provided, or when the flush fails.
      */
     suspend fun commitFacesMaterialEdit(objectId: UUID, sides: Collection<Int>, material: GltfMaterial): Boolean {
+        if (app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid(material)) {
+            return false
+        }
         requireConnected()
         if (materialEditInFlight) return false
         val validSides = sides.asSequence().filter { it >= 0 }.distinct().toList()
