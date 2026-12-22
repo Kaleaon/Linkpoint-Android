@@ -658,7 +658,18 @@ object LookResolver {
     }
 
     /** Convenience overload deriving [ResolvedDensityTokens] from [LayoutPack.densityProfile]. */
-    fun densityTokensFor(layout: LayoutPack): ResolvedDensityTokens = densityTokensFor(layout.densityProfile)
+    fun densityTokensFor(layout: LayoutPack): ResolvedDensityTokens {
+        val base = densityTokensFor(layout.densityProfile)
+        return if (layout.navChrome == NavChrome.FRUTIGER_AERO) {
+            base.copy(
+                listSpacing = layout.look.gap,
+                screenPadding = layout.spacingUnit,
+                cardPadding = layout.spacingUnit,
+            )
+        } else {
+            base
+        }
+    }
 
     /**
      * Resolves the navigation indicator shape from [LayoutPack.look] and
@@ -866,8 +877,9 @@ object LookResolver {
         NavChrome.STARGATE_COMMAND,
         -> CutCornerShape(4.dp)
 
+        NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(layout.cornerSmall)
+
         NavChrome.PIP_BOY,
-        NavChrome.BOTTOM_TERMINAL,
         NavChrome.BOTTOM_EDITORIAL,
         -> RoundedCornerShape(2.dp)
 
@@ -899,8 +911,9 @@ object LookResolver {
         NavChrome.STARGATE_COMMAND,
         -> CutCornerShape(3.dp)
 
+        NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(2.dp)
+
         NavChrome.PIP_BOY,
-        NavChrome.BOTTOM_TERMINAL,
         NavChrome.BOTTOM_EDITORIAL,
         -> RoundedCornerShape(1.dp)
 
@@ -931,8 +944,9 @@ object LookResolver {
         NavChrome.STARGATE_COMMAND,
         -> CutCornerShape(4.dp)
 
+        NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(layout.cornerSmall)
+
         NavChrome.PIP_BOY,
-        NavChrome.BOTTOM_TERMINAL,
         NavChrome.BOTTOM_EDITORIAL,
         -> RoundedCornerShape(2.dp)
 

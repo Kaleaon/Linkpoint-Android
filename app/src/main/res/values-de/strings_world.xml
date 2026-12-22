@@ -1163,7 +1163,6 @@
     <string name="world_build_studio_base_material_load_failed">Basismaterial-Asset konnte nicht geladen werden.</string>
     <string name="world_build_studio_blank">Rohling</string>
     <string name="world_build_studio_blank_texture_name">Leere Textur</string>
-    <string name="world_build_studio_blue">Blau</string>
     <string name="world_build_studio_browse">Browsen</string>
     <string name="world_build_studio_bumpiness">Holprigkeit</string>
     <string name="world_build_studio_bumpiness_bark">Rinde</string>
@@ -1185,6 +1184,18 @@
     <string name="world_build_studio_bumpiness_suction">Saugnäpfe</string>
     <string name="world_build_studio_bumpiness_weave">Gewebe</string>
     <string name="world_build_studio_bumpiness_woodgrain">Holzmaserung</string>
+    <string name="world_build_studio_camera_eyedropper_cd">Farbe mit der Telefonkamera aufnehmen</string>
+    <string name="world_build_studio_camera_eyedropper_freeze">Bild fixieren</string>
+    <string name="world_build_studio_camera_eyedropper_grant_permission">Kamera erlauben</string>
+    <string name="world_build_studio_camera_eyedropper_label">Kamera</string>
+    <string name="world_build_studio_camera_eyedropper_no_hardware">Auf diesem Gerät ist keine Kamera verfügbar. Verwende stattdessen die Ansicht-Pipette oder RGB-Regler.</string>
+    <string name="world_build_studio_camera_eyedropper_palette_title">Dominante Palette</string>
+    <string name="world_build_studio_camera_eyedropper_permission_denied">Kameraberechtigung verweigert. Du kannst weiterhin Farben aus der 3D-Ansicht aufnehmen oder RGB-Regler nutzen.</string>
+    <string name="world_build_studio_camera_eyedropper_permission_required">Kameraberechtigung wird benötigt, um Farben live aus der Umgebung aufzunehmen.</string>
+    <string name="world_build_studio_camera_eyedropper_switch_camera">Kamera wechseln</string>
+    <string name="world_build_studio_camera_eyedropper_title">Kamera-Farbpipette</string>
+    <string name="world_build_studio_camera_eyedropper_torch">Licht</string>
+    <string name="world_build_studio_camera_eyedropper_unfreeze">Live fortsetzen</string>
     <string name="world_build_studio_clear_selection">klar</string>
     <string name="world_build_studio_click_action_buy">Kaufen</string>
     <string name="world_build_studio_click_action_ignore">Ignorieren</string>
@@ -1221,6 +1232,9 @@
     <string name="world_build_studio_edit">Bearbeiten</string>
     <string name="world_build_studio_edit_linked">Verknüpfte Teile bearbeiten</string>
     <string name="world_build_studio_edit_permissions">Berechtigungen bearbeiten</string>
+    <string name="world_build_studio_eyedropper_apply_color">Farbe anwenden</string>
+    <string name="world_build_studio_eyedropper_live_readout_desc">Aufgenommene Farbe %1$s, Rot %2$d, Grün %3$d, Blau %4$d</string>
+    <string name="world_build_studio_eyedropper_swatch_cd">Farbfeld %1$s anwenden</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_copied_status">Flächenparameter kopiert</string>
     <string name="world_build_studio_face_indexed">Fläche F%1$d</string>
@@ -1282,7 +1296,6 @@
     <string name="world_build_studio_flag_temporary">Temporär</string>
     <string name="world_build_studio_fullbright">Vollhell</string>
     <string name="world_build_studio_glow">Leuchten</string>
-    <string name="world_build_studio_green">Grün</string>
     <string name="world_build_studio_grid_decimal_precision_label">Dezimalstellen</string>
     <string name="world_build_studio_grid_frame_local">Lokal</string>
     <string name="world_build_studio_grid_frame_reference">Referenz</string>
@@ -1307,6 +1320,7 @@
     <string name="world_build_studio_inspect">Inspizieren</string>
     <string name="world_build_studio_invalid_number_error">Ungültige Zahl</string>
     <string name="world_build_studio_invalid_uuid_error">Geben Sie einen gültigen 36-stelligen UUID ein oder wählen Sie aus dem Inventar.</string>
+    <string name="world_build_studio_legacy_tint_color">Farbton</string>
     <string name="world_build_studio_link">Verknüpfen</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="one">%1$d Prim verknüpft (Wurzel #%2$d)</item>
@@ -1499,7 +1513,6 @@
     <string name="world_build_studio_profile_cut_end">Profilschnitt Ende</string>
     <string name="world_build_studio_quick_permissions">Schnelle Berechtigungen</string>
     <string name="world_build_studio_read">Lesen</string>
-    <string name="world_build_studio_red">Rot</string>
     <string name="world_build_studio_region_pos_section">Regionsposition (m)</string>
     <string name="world_build_studio_region_pos_subtitle">Regionsposition %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">Entfernen Sie \"%1$s\" dauerhaft aus dem Inhalt dieses Objekts?</string>
@@ -1660,6 +1673,12 @@
     <string name="world_build_studio_twist_begin">Verdrehung Beginn</string>
     <string name="world_build_studio_unlocked_status">Objekt entsperrt</string>
     <string name="world_build_studio_update_name_description">Update Name &amp; Beschreibung</string>
+    <string name="world_build_studio_viewport_eyedropper_cd">Farbe aus der 3D-Ansicht aufnehmen</string>
+    <string name="world_build_studio_viewport_eyedropper_label">Ansicht</string>
+    <string name="world_build_studio_viewport_eyedropper_unavailable">Ansichtsaufnahme ist derzeit nicht verfügbar.</string>
+    <string name="world_build_studio_viewport_loupe_hint">Über das eingefrorene Ansichtsbild ziehen und zum Anwenden loslassen.</string>
+    <string name="world_build_studio_viewport_loupe_surface_desc">Eingefrorene 3D-Ansicht zur Farbaufnahme</string>
+    <string name="world_build_studio_viewport_loupe_title">Ansicht-Farbpipette</string>
     <string name="world_build_undo_kind_applied">Bearbeitung (%1$s) rückgängig gemacht</string>
     <string name="world_build_undo_kind_cd">Rückgängig: %1$s</string>
     <string name="world_cam_pitch_down_cd">Tonhöhenkamera nach unten</string>
@@ -3291,8 +3310,11 @@
     <string name="world_tools_teleport_history_title">Teleport-Verlauf</string>
     <string name="world_tools_teleports">Teleporte</string>
     <string name="world_tools_world_map">Weltkarte</string>
+    <string name="world_touch_cockpit_disconnected_state">Getrennt</string>
     <string name="world_touch_cockpit_exit">Kino beenden</string>
     <string name="world_touch_cockpit_exit_cd">Kinomodus beenden und 3D-Welt wieder auf diesem Bildschirm anzeigen</string>
+    <string name="world_touch_cockpit_exit_mouselook">Mouselook beenden</string>
+    <string name="world_touch_cockpit_exit_mouselook_cd">Mouselook beenden und zur Verfolgerkamera zurückkehren</string>
     <string name="world_touch_cockpit_external_display_fallback">Externes Display</string>
     <string name="world_touch_cockpit_hud_free_badge">Projektion ohne HUD</string>
     <string name="world_touch_cockpit_hud_visible_badge">HUD-Projektion aktiv</string>
@@ -3304,6 +3326,7 @@
     <string name="world_touch_cockpit_preset_front">Vorne</string>
     <string name="world_touch_cockpit_preset_overhead">Oben</string>
     <string name="world_touch_cockpit_preset_reset">Zurücksetzen</string>
+    <string name="world_touch_cockpit_release_keys_active_state">Steuerung von Skript übernommen</string>
     <string name="world_touch_cockpit_show_hud">Externes HUD</string>
     <string name="world_touch_cockpit_show_hud_cd">Getragene Second-Life-HUDs auf dem externen Display anzeigen</string>
     <string name="world_touch_cockpit_tab_chat">Chat</string>

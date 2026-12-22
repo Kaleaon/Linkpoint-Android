@@ -96,7 +96,6 @@ class SpotProjectorMaterialTest {
             assertTrue("$name: shadow map sampler", src.contains("{ type : sampler2d, name : uProjShadowMap }"))
             assertTrue("$name: map sampler", src.contains("{ type : sampler2d, name : uProjMap }"))
             assertTrue("$name: slot 1 use flag", src.contains("{ type : float,  name : uUseProjector1 }"))
-            assertTrue("$name: slot 1 map sampler", src.contains("{ type : sampler2d, name : uProjMap1 }"))
         }
     }
 
@@ -137,9 +136,9 @@ class SpotProjectorMaterialTest {
                 "$name: derives projF0 from unpremultiplied c.rgb under PBR_LIT_ALPHA_SCALE_POST_ADD",
                 src.contains(
                     "#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD\n" +
-                        "                    vec3 projF0 = mix(vec3(0.04), c.rgb, material.metallic);\n" +
+                        "                    vec3 projF0 = mix(projDielectricF0, c.rgb, material.metallic);\n" +
                         "#else\n" +
-                        "                    vec3 projF0 = mix(vec3(0.04), material.baseColor.rgb, material.metallic);\n" +
+                        "                    vec3 projF0 = mix(projDielectricF0, material.baseColor.rgb, material.metallic);\n" +
                         "#endif",
                 ),
             )
@@ -303,7 +302,7 @@ class SpotProjectorMaterialTest {
         val occlusionAssignPattern = Regex("""\bmaterial\.ambientOcclusion\s*[-+*/]?=""")
         assertTrue("camera view vector", term.contains("vec3 projToCam = getWorldCameraPosition() - projPos;"))
         assertTrue("clamped roughness floor", term.contains("float projRoughness = clamp(material.roughness, 0.04, 1.0);"))
-        assertTrue("metallic F0", term.contains("vec3 projF0 = mix(vec3(0.04), material.baseColor.rgb, material.metallic);"))
+        assertTrue("metallic F0", term.contains("vec3 projF0 = mix(projDielectricF0, material.baseColor.rgb, material.metallic);"))
         assertTrue("Schlick Fresnel", term.contains("vec3 projF = projF0 + (vec3(1.0) - projF0) * pow(1.0 - projHdotV, 5.0);"))
         assertTrue("NdotV safe floor", term.contains("float projNdotV = max(dot(worldNormal, projV), 0.001);"))
         assertTrue("a2 safe floor", term.contains("float projA2 = max(projA * projA, 0.0001);"))

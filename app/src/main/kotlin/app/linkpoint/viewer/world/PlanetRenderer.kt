@@ -1538,6 +1538,18 @@ internal class PlanetMaterials(
             setFloat4("uKhrEmissiveXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
             setFloat("uKhrEmissiveRotation", identityKhr.rotation)
             setTexture2d("uEmissiveMap", fallbackTexture2d)
+            setFloat("uIor", pbr.ior)
+            setFloat("uSpecularFactor", pbr.specularFactor)
+            setFloat3(
+                "uSpecularColorFactor",
+                pbr.specularColorFactor.getOrElse(0) { 1f },
+                pbr.specularColorFactor.getOrElse(1) { 1f },
+                pbr.specularColorFactor.getOrElse(2) { 1f },
+            )
+            setFloat("uUseSpecularMap", 0f)
+            setFloat4("uKhrSpecularXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
+            setFloat("uKhrSpecularRotation", identityKhr.rotation)
+            setTexture2d("uSpecularMap", fallbackTexture2d)
             setFloat("uUseProjector", 0f)
             setFloat("uUseProjector1", 0f)
             ProjectorShadowBindingLogic.applyShadowParams(
@@ -1552,7 +1564,6 @@ internal class PlanetMaterials(
                 setTexture = setShadowTexture2d,
             )
             setTexture2d("uProjMap", fallbackTexture2d)
-            setTexture2d("uProjMap1", fallbackTexture2d)
             LocalBoxProbeBindingLogic.applyBoxProbeParams(
                 probeTexture = null,
                 fallbackCubemap = fallbackCubemap,

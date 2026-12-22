@@ -1040,7 +1040,13 @@ class ChatDirectReplyReceiver internal constructor(
                 },
             )
             if (markAsReadRequest != null) {
-                val _ = dispatcher.dispatchMarkAsRead(markAsReadRequest)
+                when (val outcome = dispatcher.dispatchMarkAsRead(markAsReadRequest)) {
+                    is MarkAsReadOutcome.StaleSession -> poster.cancel(outcome.request.notificationId)
+
+                    is MarkAsReadOutcome.MarkedRead,
+                    MarkAsReadOutcome.Ignored,
+                    -> Unit
+                }
             } else if (replyRequest != null) {
                 val _ = dispatcher.dispatch(replyRequest)
             }

@@ -122,7 +122,6 @@ material {
         { type : float,  name : uProjFalloff1 },
         { type : float,  name : uProjSize1 },
         { type : float3, name : uProjCenter1 },
-        { type : sampler2d, name : uProjMap1 },
         // Analytic amblit term (matching prim_lit.mat).
         { type : float,  name : uAmblitGrey },
         { type : float3, name : uAmblitLightDir },

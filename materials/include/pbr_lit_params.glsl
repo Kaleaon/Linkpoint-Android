@@ -50,11 +50,21 @@
         { type : float4, name : uKhrEmissiveXform },
         { type : float,  name : uKhrEmissiveRotation },
         { type : sampler2d, name : uEmissiveMap },
+        // KHR_materials_ior and KHR_materials_specular (packed RGBA specular map
+        // matching upstream Second Life PR #5536: RGB = sRGB specular color,
+        // A = linear specular factor).
+        // uUseSpecularMap: 0 = none, 1 = hardware-decoded SRGB8_A8, 2 = shader sRGB decode.
+        { type : float,  name : uIor },
+        { type : float,  name : uSpecularFactor },
+        { type : float3, name : uSpecularColorFactor },
+        { type : float,  name : uUseSpecularMap },
+        { type : float4, name : uKhrSpecularXform },
+        { type : float,  name : uKhrSpecularRotation },
+        { type : sampler2d, name : uSpecularMap },
         // Spot-light projectors (design §6, E-3 material pass, session 246;
         // pinned spotLightF.glsl + deferredUtil.glsl at cf58687): up to 2
         // bound textured spotlights resolved by SpotProjector.kt, sharing one
-        // 2-slot shadow atlas (uProjShadowMap) and keeping Feature Level 1 /
-        // ES 3.0 user sampler count at 9 <= 9 with SSR enabled.
+        // 2-slot shadow atlas (uProjShadowMap).
         { type : float,  name : uUseProjector },
         { type : float3, name : uProjOrigin },
         { type : float3, name : uProjAxis },
@@ -84,7 +94,10 @@
         { type : mat4,   name : uProjLightSpaceMatrix1 },
         { type : sampler2d, name : uProjShadowMap },
         { type : sampler2d, name : uProjMap },
-        // Second bound textured spotlight projector (slot 1 in uProjShadowMap).
+        // Second bound textured spotlight projector (slot 1 in uProjShadowMap;
+        // shares uProjMap when both slots use the same gobo, or uses smooth
+        // untextured cone when uUseProjector1 > 2.5 to stay within Filament FL1
+        // 9-sampler budget alongside uSpecularMap).
         { type : float,  name : uUseProjector1 },
         { type : float3, name : uProjOrigin1 },
         { type : float3, name : uProjAxis1 },
@@ -101,7 +114,6 @@
         { type : float,  name : uProjFalloff1 },
         { type : float,  name : uProjSize1 },
         { type : float3, name : uProjCenter1 },
-        { type : sampler2d, name : uProjMap1 },
         // Analytic amblit term (design §6, E-6 remainder, session 262; pinned
         // softenLightF.glsl:174 + atmosphericsFuncs.glsl at cf58687): the
         // per-frame grey scalar (uAmblitGrey), the light direction for the

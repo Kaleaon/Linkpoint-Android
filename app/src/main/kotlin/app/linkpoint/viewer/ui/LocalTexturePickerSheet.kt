@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -261,6 +261,7 @@ internal fun LocalTexturePickerSheet(
             }
         },
         canDismiss = !isImporting,
+        scrollableBody = false,
         dismissButton = {
             ThemedButton(
                 enabled = !isImporting,
@@ -278,7 +279,10 @@ internal fun LocalTexturePickerSheet(
     ) {
         val density = LocalLinkpointLook.current.densityTokens
         Column(
-            modifier = Modifier.fillMaxWidth().testTag("local_texture_picker_sheet"),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .testTag("local_texture_picker_sheet"),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
@@ -453,7 +457,10 @@ internal fun LocalTexturePickerSheet(
                 )
             } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().height(380.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .heightIn(max = 380.dp),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     items(visibleEntries.reversed(), key = { it.id }) { entry ->

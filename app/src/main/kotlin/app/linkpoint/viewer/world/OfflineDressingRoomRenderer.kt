@@ -358,129 +358,6 @@ internal fun resolveDressingRoomRenderProfile(
 }
 
 /**
- * Pure-Kotlin on-demand frame scheduler and 30 FPS gesture pacer for [OfflineDressingRoomRenderer].
- *
- * Ensures static dressing room scenes schedule zero [Choreographer] callbacks when clean, wakes
- * on demand when camera/pose/lighting/surface/assets change, enforces a 30 FPS minimum interval
- * when [capTo30Fps] is enabled, and guarantees at least one frame renders before post-render
- * callbacks (such as `PixelCopy` portrait capture) execute.
- */
-internal class DressingRoomFramePacer(
-    private val capTo30Fps: Boolean,
-    private val scheduleFrame: () -> Unit,
-    private val cancelFrame: () -> Unit,
-) {
-    private data class PendingCapture(
-        val onRendered: () -> Unit,
-        val onCancelled: () -> Unit,
-    )
-
-    @Volatile
-    var isFrameDirty: Boolean = true
-        private set
-
-    @Volatile
-    var isFrameScheduled: Boolean = false
-        private set
-
-    @Volatile
-    var hasRenderedFrame: Boolean = false
-        private set
-
-    var lastRenderedFrameNanos: Long = 0L
-        private set
-
-    private val pendingCaptures = ArrayList<PendingCapture>()
-
-    fun markDirty(started: Boolean, destroyed: Boolean) {
-        if (destroyed) return
-        isFrameDirty = true
-        requestFrameIfDirty(started = started, destroyed = destroyed)
-    }
-
-    fun requestFrameIfDirty(started: Boolean, destroyed: Boolean) {
-        if (destroyed || !started || !isFrameDirty || isFrameScheduled) return
-        isFrameScheduled = true
-        scheduleFrame()
-    }
-
-    fun requestPostRenderCapture(
-        started: Boolean,
-        destroyed: Boolean,
-        onRendered: () -> Unit,
-        onCancelled: () -> Unit,
-    ) {
-        if (destroyed || !started) {
-            onCancelled()
-            return
-        }
-        val _ = pendingCaptures.add(PendingCapture(onRendered = onRendered, onCancelled = onCancelled))
-        markDirty(started = started, destroyed = destroyed)
-    }
-
-    fun onDoFrame(
-        frameTimeNanos: Long,
-        started: Boolean,
-        destroyed: Boolean,
-        hasSurface: Boolean,
-        renderFrame: () -> Boolean,
-    ): Boolean {
-        isFrameScheduled = false
-        if (destroyed || !started || !isFrameDirty || !hasSurface) {
-            return false
-        }
-        if (!WorldRenderOptimization.shouldRenderFrame(
-                frameTimeNanos = frameTimeNanos,
-                lastRenderedFrameNanos = lastRenderedFrameNanos,
-                batterySaverEnabled = capTo30Fps,
-            )
-        ) {
-            isFrameScheduled = true
-            scheduleFrame()
-            return false
-        }
-
-        isFrameDirty = false
-        val rendered = renderFrame()
-        if (rendered) {
-            lastRenderedFrameNanos = frameTimeNanos
-            hasRenderedFrame = true
-            if (pendingCaptures.isNotEmpty()) {
-                val callbacks = ArrayList(pendingCaptures)
-                pendingCaptures.clear()
-                for (cb in callbacks) {
-                    cb.onRendered()
-                }
-            }
-            if (isFrameDirty && started && !destroyed && !isFrameScheduled) {
-                isFrameScheduled = true
-                scheduleFrame()
-            }
-            return true
-        }
-
-        isFrameDirty = true
-        if (started && !destroyed && !isFrameScheduled) {
-            isFrameScheduled = true
-            scheduleFrame()
-        }
-        return false
-    }
-
-    fun cancelAll() {
-        isFrameScheduled = false
-        cancelFrame()
-        if (pendingCaptures.isNotEmpty()) {
-            val callbacks = ArrayList(pendingCaptures)
-            pendingCaptures.clear()
-            for (cb in callbacks) {
-                cb.onCancelled()
-            }
-        }
-    }
-}
-
-/**
  * Decoded offline assets resolved purely from [AssetCacheManager] buckets for one outfit snapshot.
  */
 internal data class OfflineDecodedOutfitAssets(
@@ -984,6 +861,7 @@ internal data class DressingRoomTextureKey(
 internal fun dressingRoomTextureColorSpace(slot: TextureSlot): TextureColorSpace = when (slot) {
     TextureSlot.BASE_COLOR,
     TextureSlot.EMISSIVE,
+    TextureSlot.SPECULAR,
     -> TextureColorSpace.SRGB
 
     TextureSlot.NORMAL,
@@ -1045,6 +923,8 @@ internal class DressingRoomTextureCache<T : Any>(
     val colorRequiresShaderSrgbDecode: Boolean
         get() = dressingRoomRequiresShaderSrgbDecode(TextureColorSpace.SRGB, supportsSrgbTextureUpload)
 
+    fun contains(key: DressingRoomTextureKey): Boolean = key in entries
+
     fun colorTexture(id: UUID): T? = entries[DressingRoomTextureKey(id, TextureColorSpace.SRGB)]
 
     fun linearTexture(id: UUID): T? = entries[DressingRoomTextureKey(id, TextureColorSpace.LINEAR)]
@@ -1082,44 +962,6 @@ internal class DressingRoomTextureCache<T : Any>(
     fun clear() {
         entries.clear()
     }
-}
-
-/**
- * Composite GPU texture residency key so the same texture UUID can be uploaded in both sRGB
- * (`BASE_COLOR`, `EMISSIVE`, classic baked slots) and linear (`NORMAL`, `METALLIC_ROUGHNESS`,
- * `OCCLUSION`) formats without format conflicts.
- */
-internal data class OfflineTextureKey(
-    val id: UUID,
-    val colorSpace: TextureColorSpace,
-)
-
-/**
- * Pure-Kotlin upload format decision for an offline texture in [TextureColorSpace].
- */
-internal data class OfflineTextureUploadSpec(
-    val useSrgbInternalFormat: Boolean,
-    val requiresShaderSrgbDecode: Boolean,
-)
-
-internal fun resolveOfflineTextureColorSpace(slot: TextureSlot): TextureColorSpace = when (slot) {
-    TextureSlot.BASE_COLOR, TextureSlot.EMISSIVE -> TextureColorSpace.SRGB
-    TextureSlot.NORMAL, TextureSlot.METALLIC_ROUGHNESS, TextureSlot.OCCLUSION -> TextureColorSpace.LINEAR
-}
-
-internal fun resolveOfflineTextureUploadSpec(
-    colorSpace: TextureColorSpace,
-    srgbFormatSupported: Boolean,
-): OfflineTextureUploadSpec = when (colorSpace) {
-    TextureColorSpace.SRGB -> OfflineTextureUploadSpec(
-        useSrgbInternalFormat = srgbFormatSupported,
-        requiresShaderSrgbDecode = !srgbFormatSupported,
-    )
-
-    TextureColorSpace.LINEAR -> OfflineTextureUploadSpec(
-        useSrgbInternalFormat = false,
-        requiresShaderSrgbDecode = false,
-    )
 }
 
 /**
@@ -1419,6 +1261,7 @@ internal class OfflineDressingRoomRenderer(
         Texture.isTextureFormatSupported(engine, Texture.InternalFormat.SRGB8_A8)
     }.getOrDefault(false)
     private val uploadedTextures = DressingRoomTextureCache<Texture>(supportsSrgbTextureUpload)
+    private val trimCoordinator = DressingRoomTrimCoordinator(uploadedTextures)
     private val drawnEntities = ArrayList<Int>()
     private val drawnFaces = ArrayList<GpuFace>()
 
@@ -1513,6 +1356,7 @@ internal class OfflineDressingRoomRenderer(
             withContext(Dispatchers.Main) {
                 if (destroyed) return@withContext
                 uploadCachedTextures(loaded)
+                trimCoordinator.onTexturesUploaded()
                 decodedTextureMetadata = loaded.textures.mapValues { (_, texData) ->
                     TextureData(
                         width = texData.width,
@@ -1559,36 +1403,31 @@ internal class OfflineDressingRoomRenderer(
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
-        if (tier.isAggressive) {
-            clearDrawnScene()
-            val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
-            materials?.trimCaches(true)
-            val _ = materials?.reclaimUnusedRetired(emptySet())
-            uploadedTextures.destroyAll { tex ->
+        trimCoordinator.executeTrim(
+            tier = tier,
+            nonEssentialPbrTextureIds = decodedAssets?.nonEssentialPbrTextureIds.orEmpty(),
+            fromStoppedHandler = fromStoppedHandler,
+            isFrameCallbackScheduled = frameScheduler.isFrameCallbackScheduled,
+            clearDrawnScene = ::clearDrawnScene,
+            flushAndWait = {
+                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
+            },
+            onBeforeDestroyTexture = { tex ->
+                materials?.onBeforeDestroyTexture(tex, null)
+            },
+            destroyTexture = { tex ->
                 engine.destroyTexture(tex)
-            }
-            frameScheduler.markSceneDirty()
-        } else {
-            val pbrIds = decodedAssets?.nonEssentialPbrTextureIds.orEmpty()
-            var evictedPbr = false
-            if (pbrIds.isNotEmpty() && pbrIds.any { uploadedTextures.colorTexture(it) != null || uploadedTextures.linearTexture(it) != null }) {
-                clearDrawnScene()
-                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
-                for (id in pbrIds) {
-                    for (tex in uploadedTextures.remove(id)) {
-                        engine.destroyTexture(tex)
-                        evictedPbr = true
-                    }
-                }
-            }
-            materials?.trimCaches(false)
-            val _ = materials?.reclaimUnusedRetired(emptySet())
-            if (evictedPbr) {
+            },
+            trimMaterials = { aggressive ->
+                materials?.trimCaches(aggressive)
+            },
+            reclaimRetiredMaterials = {
+                val _ = materials?.reclaimUnusedRetired(emptySet())
+            },
+            markSceneDirty = {
                 frameScheduler.markSceneDirty()
-            } else if (fromStoppedHandler || !frameScheduler.isFrameCallbackScheduled) {
-                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
-            }
-        }
+            },
+        )
     }
 
     private fun syncVSyncAndDisplayInfo() {
@@ -1753,6 +1592,11 @@ internal class OfflineDressingRoomRenderer(
             frameScheduler.onSurfaceDestroyed()
             return
         }
+        val _ = trimCoordinator.reloadEvictedTexturesIfNeeded(
+            hasValidSwapChain = true,
+            isLoadRunning = loadJob?.isActive == true,
+            startAssetLoad = ::startOfflineAssetLoad,
+        )
         val _ = frameScheduler.onDoFrame(
             frameTimeNanos = frameTimeNanos,
             vsyncDecision = currentVSyncDecision,
@@ -1873,7 +1717,12 @@ internal class OfflineDressingRoomRenderer(
         val maxGpuTextures = maxOfflineGpuTexturesForTier(deviceTier)
         val remainingGpuTextures = (maxGpuTextures - uploadedTextures.size).coerceAtLeast(0)
         if (remainingGpuTextures == 0) return
-        val keys = collectDressingRoomTextureKeys(snapshot, loaded.materials).take(remainingGpuTextures)
+        val keys = collectDressingRoomTextureKeys(snapshot, loaded.materials)
+            .asSequence()
+            .filterNot { uploadedTextures.contains(it) }
+            .take(remainingGpuTextures)
+            .toList()
+        if (keys.isEmpty()) return
         var stagingBuffer: ByteBuffer? = null
         var stagingInFlight = false
         uploadedTextures.uploadMissing(

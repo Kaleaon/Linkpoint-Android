@@ -92,9 +92,9 @@ class TerrainMaterialTest {
         assertFalse("terrain.mat must not use legacy scalar rotation uniform uNormalRot", "uNormalRot" in src)
         assertFalse("terrain.mat must not use legacy scalar rotation uniform uMrRot", "uMrRot" in src)
 
-        // Stay within Filament Feature Level 1 / OpenGL ES 3.0 budget with screenspace reflections (8 user samplers <= 9).
+        // Stay within Filament Feature Level 1 / OpenGL ES 3.0 budget with screenspace reflections (7 user samplers <= 9).
         val samplerCount = Regex("""\{\s*type\s*:\s*sampler2d(?:Array)?\b""").findAll(src).count()
-        assertTrue("terrain.mat must use exactly 8 user samplers for ES 3.0 + SSR, found $samplerCount", samplerCount == 8)
+        assertTrue("terrain.mat must use exactly 7 user samplers for ES 3.0 + SSR, found $samplerCount", samplerCount == 7)
     }
 
     @Test

@@ -273,7 +273,7 @@ class ReflectionProbeRenderingTest {
         assertTrue(matrices.isEmpty())
         assertTrue(textures.isEmpty())
 
-        // Full mirror material -> binds texture + matrix + uUseMirrorMap = 1f.
+        // Full mirror material -> binds texture + matrix + uUseMirrorMap = 1f + uMirrorMaxLod.
         MirrorBindingLogic.applyMirrorParams(
             mirrorTexture = "mirrorTex",
             fallbackTexture = "white",
@@ -283,13 +283,15 @@ class ReflectionProbeRenderingTest {
             setFloat = { k, v -> floats[k] = v },
             setMat4 = { k, v -> matrices[k] = v },
             setTexture = { k, v -> textures[k] = v },
+            maxLod = 8f,
         )
         assertEquals(1f, floats[MirrorBindingLogic.PARAM_USE_MIRROR_MAP]!!, 1e-5f)
         assertEquals(0.9f, floats[MirrorBindingLogic.PARAM_MIRROR_STRENGTH]!!, 1e-5f)
+        assertEquals(8f, floats[MirrorBindingLogic.PARAM_MIRROR_MAX_LOD]!!, 1e-5f)
         assertEquals("mirrorTex", textures[MirrorBindingLogic.PARAM_MIRROR_MAP])
         assertTrue(MirrorBindingLogic.PARAM_MIRROR_MATRIX in matrices)
 
-        // Unbind before render -> resets uUseMirrorMap = 0f and binds white placeholder.
+        // Unbind before render -> resets uUseMirrorMap = 0f, uMirrorMaxLod = 0f, and binds white placeholder.
         floats.clear()
         matrices.clear()
         textures.clear()
@@ -302,10 +304,76 @@ class ReflectionProbeRenderingTest {
             setFloat = { k, v -> floats[k] = v },
             setMat4 = { k, v -> matrices[k] = v },
             setTexture = { k, v -> textures[k] = v },
+            maxLod = 8f,
         )
         assertEquals(0f, floats[MirrorBindingLogic.PARAM_USE_MIRROR_MAP]!!, 1e-5f)
+        assertEquals(0f, floats[MirrorBindingLogic.PARAM_MIRROR_MAX_LOD]!!, 1e-5f)
         assertEquals("white", textures[MirrorBindingLogic.PARAM_MIRROR_MAP])
         assertTrue(matrices.isEmpty())
+    }
+
+    @Test
+    fun computeOffscreenMipLevelsHandlesStandardAndEdgeDimensions() {
+        assertEquals(1, computeOffscreenMipLevels(0, 0))
+        assertEquals(1, computeOffscreenMipLevels(-16, 64))
+        assertEquals(1, computeOffscreenMipLevels(1, 1))
+        assertEquals(2, computeOffscreenMipLevels(2, 1))
+        assertEquals(9, computeOffscreenMipLevels(256, 256))
+        assertEquals(10, computeOffscreenMipLevels(512, 256))
+        assertEquals(10, computeOffscreenMipLevels(512, 512))
+    }
+
+    @Test
+    fun planarMirrorBindingStateTracksAndResetsMaxLod() {
+        val state = PlanarMirrorBindingState<String>()
+        val identity = FloatArray(16).apply {
+            this[0] = 1f
+            this[5] = 1f
+            this[10] = 1f
+            this[15] = 1f
+        }
+        assertTrue(state.update("mirrorTex", identity, activeMirrorLocalId = 77L, strength = 1f, maxLod = 9f))
+        assertEquals(9f, state.currentMaxLod, 1e-5f)
+        // Unchanged maxLod is a no-op.
+        assertFalse(state.update("mirrorTex", identity, activeMirrorLocalId = 77L, strength = 1f, maxLod = 9f))
+        // Changing maxLod (e.g. after resize or software fallback) triggers an update.
+        assertTrue(state.update("mirrorTex", identity, activeMirrorLocalId = 77L, strength = 1f, maxLod = 7f))
+        assertEquals(7f, state.currentMaxLod, 1e-5f)
+        // Negative maxLod clamps to 0f.
+        assertTrue(state.update("mirrorTex", identity, activeMirrorLocalId = 77L, strength = 1f, maxLod = -2f))
+        assertEquals(0f, state.currentMaxLod, 1e-5f)
+        // Retiring active mirror resets currentMaxLod.
+        assertTrue(state.update("mirrorTex", identity, activeMirrorLocalId = 77L, strength = 1f, maxLod = 9f))
+        state.onMirrorRetired(77L)
+        assertEquals(0f, state.currentMaxLod, 1e-5f)
+    }
+
+    @Test
+    fun primMirrorMatSupportsPbrFresnelMipmapsNormalsAndWaterFogWithoutPollutingPrimLit() {
+        val repoRoot = java.io.File(System.getProperty("user.dir") ?: ".").let { cwd ->
+            if (java.io.File(cwd, "materials/prim_mirror.mat").isFile) cwd else cwd.parentFile
+        }
+        val materialsDir = java.io.File(repoRoot, "materials")
+        val rawMirrorMat = java.io.File(materialsDir, "prim_mirror.mat").readText()
+        assertTrue("prim_mirror.mat must include pbr_water_fog_params.glsl", "pbr_water_fog_params.glsl" in rawMirrorMat)
+        assertTrue("prim_mirror.mat must include pbr_water_fog_helpers.glsl", "pbr_water_fog_helpers.glsl" in rawMirrorMat)
+        assertTrue("prim_mirror.mat must include pbr_water_fog.glsl", "pbr_water_fog.glsl" in rawMirrorMat)
+        assertTrue("prim_mirror.mat must require tangents", "requires : [ uv0, tangents ]" in rawMirrorMat)
+        assertTrue("prim_mirror.mat must use transparent postLightingBlending", "postLightingBlending : transparent" in rawMirrorMat)
+        assertTrue("prim_mirror.mat must sample reflection with textureLod", "textureLod(materialParams_uMirrorMap, perturbedUv, mirrorLod)" in rawMirrorMat)
+        assertTrue("prim_mirror.mat must declare uMirrorMaxLod", "uMirrorMaxLod" in rawMirrorMat)
+        assertTrue("prim_mirror.mat must clamp normal UV perturbation", "clamp(tangentNormal.xy * 0.04, vec2(-0.04), vec2(0.04))" in rawMirrorMat)
+        assertTrue("prim_mirror.mat must clamp perturbed reflection UVs to [0, 1]", "clamp(mirrorUv + normalOffset, vec2(0.0), vec2(1.0))" in rawMirrorMat)
+        assertTrue("prim_mirror.mat must compute Schlick-roughness Fresnel", "pow(1.0 - mirrorNdotV, 5.0)" in rawMirrorMat)
+        assertTrue("prim_mirror.mat must preserve dielectric diffuse baseColor", "material.baseColor = vec4(baseRgb, 1.0);" in rawMirrorMat)
+        assertFalse("prim_mirror.mat must not hardcode tint * 0.04 baseColor", "tint * 0.04" in rawMirrorMat)
+        assertTrue("prim_mirror.mat must attenuate infinite-distance IBL specular", "material.reflectance *= sqrt(max(1.0 - mirrorBlend, 0.0));" in rawMirrorMat)
+
+        for (nonMirror in listOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat")) {
+            val content = java.io.File(materialsDir, nonMirror).readText()
+            assertFalse("$nonMirror must not declare uMirrorMap", "uMirrorMap" in content)
+            assertFalse("$nonMirror must not declare uMirrorMatrix", "uMirrorMatrix" in content)
+        }
     }
 
     @Test

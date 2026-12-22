@@ -72,10 +72,16 @@
                     float projNdotH = max(dot(worldNormal, projH), 0.0);
                     float projHdotV = clamp(dot(projH, projV), 0.0, 1.0);
                     float projRoughness = clamp(material.roughness, 0.04, 1.0);
-#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
-                    vec3 projF0 = mix(vec3(0.04), c.rgb, material.metallic);
+                    float projDielectricBaseF0 = 0.16 * material.reflectance * material.reflectance;
+#ifndef TERRAIN_SKIP_LOCAL_BOX_PROBE
+                    vec3 projDielectricF0 = min(vec3(projDielectricBaseF0) * material.specularColorFactor, vec3(1.0)) * material.specularFactor;
 #else
-                    vec3 projF0 = mix(vec3(0.04), material.baseColor.rgb, material.metallic);
+                    vec3 projDielectricF0 = vec3(projDielectricBaseF0);
+#endif
+#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
+                    vec3 projF0 = mix(projDielectricF0, c.rgb, material.metallic);
+#else
+                    vec3 projF0 = mix(projDielectricF0, material.baseColor.rgb, material.metallic);
 #endif
                     vec3 projF = projF0 + (vec3(1.0) - projF0) * pow(1.0 - projHdotV, 5.0);
                     float projA = projRoughness * projRoughness;
@@ -111,7 +117,8 @@
                 }
             }
         }
-        // Second bound spot-light projector (slot 1 in uProjShadowMap, gobo in uProjMap1).
+        // Second bound spot-light projector (slot 1 in uProjShadowMap; shares
+        // uProjMap when uUseProjector1 < 2.5, or uses untextured cone when > 2.5).
         if (materialParams.uUseProjector1 > 0.5) {
             vec3 projPos1 = getWorldPosition();
             vec3 projToCenter1 = projPos1 - materialParams.uProjCenter1;
@@ -128,9 +135,12 @@
                     float projLdist1 = dot(projPos1 - materialParams.uProjCenter1, materialParams.uProjAxis1);
                     float projDiff1 = clamp((projLdist1 - materialParams.uProjFocus1) / materialParams.uProjRange1, 0.0, 1.0);
                     float projLod1 = projDiff1 * materialParams.uProjLod1;
-                    vec4 projPlcol1 = textureLod(materialParams_uProjMap1, projTc1, projLod1);
-                    if (materialParams.uUseProjector1 > 1.5) {
-                        projPlcol1.rgb = srgbToLinear(projPlcol1.rgb);
+                    vec4 projPlcol1 = vec4(1.0);
+                    if (materialParams.uUseProjector1 < 2.5) {
+                        projPlcol1 = textureLod(materialParams_uProjMap, projTc1, projLod1);
+                        if (materialParams.uUseProjector1 > 1.5) {
+                            projPlcol1.rgb = srgbToLinear(projPlcol1.rgb);
+                        }
                     }
                     float projDet1 = materialParams.uProjLod1 > 0.0 ? min(projLod1 / (materialParams.uProjLod1 * 0.5), 1.0) : 1.0;
                     float projEdge1 = 0.25 * projDet1;
@@ -176,7 +186,17 @@
                     float projNdotH1 = max(dot(worldNormal, projH1), 0.0);
                     float projHdotV1 = clamp(dot(projH1, projV1), 0.0, 1.0);
                     float projRoughness1 = clamp(material.roughness, 0.04, 1.0);
-                    vec3 projF0_1 = mix(vec3(0.04), material.baseColor.rgb, material.metallic);
+                    float projDielectricBaseF0_1 = 0.16 * material.reflectance * material.reflectance;
+#ifndef TERRAIN_SKIP_LOCAL_BOX_PROBE
+                    vec3 projDielectricF0_1 = min(vec3(projDielectricBaseF0_1) * material.specularColorFactor, vec3(1.0)) * material.specularFactor;
+#else
+                    vec3 projDielectricF0_1 = vec3(projDielectricBaseF0_1);
+#endif
+#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
+                    vec3 projF0_1 = mix(projDielectricF0_1, c.rgb, material.metallic);
+#else
+                    vec3 projF0_1 = mix(projDielectricF0_1, material.baseColor.rgb, material.metallic);
+#endif
                     vec3 projF1 = projF0_1 + (vec3(1.0) - projF0_1) * pow(1.0 - projHdotV1, 5.0);
                     float projA_1 = projRoughness1 * projRoughness1;
                     float projA2_1 = max(projA_1 * projA_1, 0.0001);
@@ -194,9 +214,12 @@
 #ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
                     projSpec1 *= material.baseColor.a;
 #endif
-                    vec4 projAmbTex1 = textureLod(materialParams_uProjMap1, projTc1, materialParams.uProjLod1);
-                    if (materialParams.uUseProjector1 > 1.5) {
-                        projAmbTex1.rgb = srgbToLinear(projAmbTex1.rgb);
+                    vec4 projAmbTex1 = vec4(1.0);
+                    if (materialParams.uUseProjector1 < 2.5) {
+                        projAmbTex1 = textureLod(materialParams_uProjMap, projTc1, materialParams.uProjLod1);
+                        if (materialParams.uUseProjector1 > 1.5) {
+                            projAmbTex1.rgb = srgbToLinear(projAmbTex1.rgb);
+                        }
                     }
                     vec2 projAmbOff1 = projTc1 - vec2(0.5);
                     float projRadial1 = clamp((0.25 - dot(projAmbOff1, projAmbOff1)) / 0.25, 0.0, 1.0);
@@ -264,11 +287,12 @@
                 float probeLod = probeRoughness * max(materialParams.uLocalProbeParams.x, 0.0);
                 vec3 probeBoxRadiance = textureLod(materialParams_uLocalProbeMap, probeBoxDir, probeLod).rgb;
                 float probeNdotV = max(dot(worldNormal, probeV), 0.001);
-                float probeDielectricF0 = 0.16 * material.reflectance * material.reflectance;
+                float probeDielectricBaseF0 = 0.16 * material.reflectance * material.reflectance;
+                vec3 probeDielectricF0 = min(vec3(probeDielectricBaseF0) * material.specularColorFactor, vec3(1.0)) * material.specularFactor;
 #ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
-                vec3 probeF0 = mix(vec3(probeDielectricF0), c.rgb, material.metallic);
+                vec3 probeF0 = mix(probeDielectricF0, c.rgb, material.metallic);
 #else
-                vec3 probeF0 = mix(vec3(probeDielectricF0), material.baseColor.rgb, material.metallic);
+                vec3 probeF0 = mix(probeDielectricF0, material.baseColor.rgb, material.metallic);
 #endif
                 // Analytic split-sum DFG BRDF approximation (Lazarov / Karis) keyed by
                 // perceptual roughness and NdotV — preserves energy conservation on rough

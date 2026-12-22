@@ -1202,7 +1202,6 @@
     <string name="world_build_studio_base_material_load_failed">Failed to load base material asset.</string>
     <string name="world_build_studio_blank">Blank</string>
     <string name="world_build_studio_blank_texture_name">Blank Texture</string>
-    <string name="world_build_studio_blue">Blue</string>
     <string name="world_build_studio_browse">Browse</string>
     <string name="world_build_studio_bumpiness">Bumpiness</string>
     <string name="world_build_studio_bumpiness_bark">Bark</string>
@@ -1224,6 +1223,18 @@
     <string name="world_build_studio_bumpiness_suction">Suction</string>
     <string name="world_build_studio_bumpiness_weave">Weave</string>
     <string name="world_build_studio_bumpiness_woodgrain">Woodgrain</string>
+    <string name="world_build_studio_camera_eyedropper_cd">Sample color from phone camera</string>
+    <string name="world_build_studio_camera_eyedropper_freeze">Lock Frame</string>
+    <string name="world_build_studio_camera_eyedropper_grant_permission">Allow Camera</string>
+    <string name="world_build_studio_camera_eyedropper_label">Camera</string>
+    <string name="world_build_studio_camera_eyedropper_no_hardware">No camera hardware is available on this device. Use the viewport eyedropper or RGB sliders instead.</string>
+    <string name="world_build_studio_camera_eyedropper_palette_title">Dominant Palette</string>
+    <string name="world_build_studio_camera_eyedropper_permission_denied">Camera permission was denied. You can still sample colors from the 3D viewport or tune the RGB sliders.</string>
+    <string name="world_build_studio_camera_eyedropper_permission_required">Camera permission is required to sample live colors from the physical world.</string>
+    <string name="world_build_studio_camera_eyedropper_switch_camera">Flip Camera</string>
+    <string name="world_build_studio_camera_eyedropper_title">Camera Color Eyedropper</string>
+    <string name="world_build_studio_camera_eyedropper_torch">Torch</string>
+    <string name="world_build_studio_camera_eyedropper_unfreeze">Resume Live</string>
     <string name="world_build_studio_clear_selection">Clear</string>
     <string name="world_build_studio_click_action_buy">Buy</string>
     <string name="world_build_studio_click_action_ignore">Ignore</string>
@@ -1260,6 +1271,9 @@
     <string name="world_build_studio_edit">Edit</string>
     <string name="world_build_studio_edit_linked">Edit linked</string>
     <string name="world_build_studio_edit_permissions">Edit Permissions</string>
+    <string name="world_build_studio_eyedropper_apply_color">Apply Color</string>
+    <string name="world_build_studio_eyedropper_live_readout_desc">Sampled color %1$s, red %2$d, green %3$d, blue %4$d</string>
+    <string name="world_build_studio_eyedropper_swatch_cd">Apply color swatch %1$s</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_copied_status">Copied face appearance parameters</string>
     <string name="world_build_studio_face_indexed">Face F%1$d</string>
@@ -1321,7 +1335,6 @@
     <string name="world_build_studio_flag_temporary">Temporary</string>
     <string name="world_build_studio_fullbright">Fullbright</string>
     <string name="world_build_studio_glow">Glow</string>
-    <string name="world_build_studio_green">Green</string>
     <string name="world_build_studio_grid_decimal_precision_label">Decimal precision</string>
     <string name="world_build_studio_grid_frame_local">Local</string>
     <string name="world_build_studio_grid_frame_reference">Reference</string>
@@ -1346,6 +1359,7 @@
     <string name="world_build_studio_inspect">Inspect</string>
     <string name="world_build_studio_invalid_number_error">Invalid number</string>
     <string name="world_build_studio_invalid_uuid_error">Enter a valid 36-character UUID or pick from Inventory.</string>
+    <string name="world_build_studio_legacy_tint_color">Tint Color</string>
     <string name="world_build_studio_link">Link</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="one">Linked %1$d prim (root #%2$d)</item>
@@ -1547,7 +1561,6 @@
     <string name="world_build_studio_profile_cut_end">Profile Cut End</string>
     <string name="world_build_studio_quick_permissions">Quick Permissions</string>
     <string name="world_build_studio_read">Read</string>
-    <string name="world_build_studio_red">Red</string>
     <string name="world_build_studio_region_pos_section">Region Pos (m)</string>
     <string name="world_build_studio_region_pos_subtitle">Region Pos %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">Permanently remove \"%1$s\" from this object\'s contents?</string>
@@ -1708,6 +1721,12 @@
     <string name="world_build_studio_twist_begin">Twist Begin</string>
     <string name="world_build_studio_unlocked_status">Object unlocked</string>
     <string name="world_build_studio_update_name_description">Update Name &amp; Description</string>
+    <string name="world_build_studio_viewport_eyedropper_cd">Sample color from 3D viewport</string>
+    <string name="world_build_studio_viewport_eyedropper_label">Viewport</string>
+    <string name="world_build_studio_viewport_eyedropper_unavailable">Viewport snapshot is currently unavailable.</string>
+    <string name="world_build_studio_viewport_loupe_hint">Drag across the frozen viewport frame to sample a color, then release to apply.</string>
+    <string name="world_build_studio_viewport_loupe_surface_desc">Frozen 3D viewport color sampling canvas</string>
+    <string name="world_build_studio_viewport_loupe_title">Viewport Color Eyedropper</string>
     <string name="world_build_undo_kind_applied">Undid %1$s edit</string>
     <string name="world_build_undo_kind_cd">Undo %1$s</string>
     <string name="world_cam_pitch_down_cd">Pitch camera down</string>
@@ -3349,8 +3368,11 @@
     <string name="world_tools_teleport_history_title">Teleport History</string>
     <string name="world_tools_teleports">Teleports</string>
     <string name="world_tools_world_map">World Map</string>
+    <string name="world_touch_cockpit_disconnected_state">Disconnected</string>
     <string name="world_touch_cockpit_exit">Exit Theater</string>
     <string name="world_touch_cockpit_exit_cd">Exit Theater Mode and return 3D world to this screen</string>
+    <string name="world_touch_cockpit_exit_mouselook">Exit Mouselook</string>
+    <string name="world_touch_cockpit_exit_mouselook_cd">Exit Mouselook and return to third-person camera</string>
     <string name="world_touch_cockpit_external_display_fallback">External Display</string>
     <string name="world_touch_cockpit_hud_free_badge">HUD-Free Projection</string>
     <string name="world_touch_cockpit_hud_visible_badge">HUD Projection On</string>
@@ -3362,6 +3384,7 @@
     <string name="world_touch_cockpit_preset_front">Front</string>
     <string name="world_touch_cockpit_preset_overhead">Overhead</string>
     <string name="world_touch_cockpit_preset_reset">Reset</string>
+    <string name="world_touch_cockpit_release_keys_active_state">Controls captured by script</string>
     <string name="world_touch_cockpit_show_hud">External HUD</string>
     <string name="world_touch_cockpit_show_hud_cd">Show worn Second Life HUDs on the external display</string>
     <string name="world_touch_cockpit_tab_chat">Chat</string>
