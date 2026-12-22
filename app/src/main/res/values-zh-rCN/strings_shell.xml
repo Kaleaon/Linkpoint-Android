@@ -23,6 +23,14 @@
     <string name="custom_grid_nearby_heading">附近的网格</string>
     <string name="custom_grid_nearby_item_cd">选择位于 %2$s 的附近网格 %1$s</string>
     <string name="custom_grid_nearby_scanning">正在搜索 Wi-Fi 网络…</string>
+    <string name="desktop_floater_close_cd">关闭 %1$s</string>
+    <string name="desktop_floater_minimise_cd">最小化 %1$s</string>
+    <string name="desktop_floater_modal_close_cd">关闭对话框</string>
+    <string name="desktop_floater_resize_cd">调整 %1$s 大小</string>
+    <string name="desktop_floater_restore_cd">还原 %1$s</string>
+    <string name="desktop_floater_shade_cd">卷起 %1$s</string>
+    <string name="desktop_floater_titlebar_cd">%1$s 窗口标题栏；拖动或使用方向键移动，Shift 加方向键调整大小</string>
+    <string name="desktop_floater_unshade_cd">展开 %1$s</string>
     <string name="dest_grid_console_all_count">全部: %1$d</string>
     <string name="dest_grid_console_clear">清点</string>
     <string name="dest_grid_console_clear_filter">清除筛选</string>

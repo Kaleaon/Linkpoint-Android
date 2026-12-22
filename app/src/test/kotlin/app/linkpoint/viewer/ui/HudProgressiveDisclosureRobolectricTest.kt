@@ -25,6 +25,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.HudOption
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -747,5 +749,103 @@ class HudProgressiveDisclosureRobolectricTest {
             app.getString(R.string.outfits_action_not_connected),
             substring = false,
         )
+    }
+
+    @Test
+    fun worldWornHudSheetWiresShowHideToggleEditAndDetachActions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val hudFullId = UUID.fromString("44444444-4444-4444-8444-444444444444")
+        val attachItemId = UUID.fromString("55555555-5555-4555-8555-555555555555")
+        val hudLocalId = 501L
+        val hudObj = SimObject(
+            localId = hudLocalId,
+            fullId = hudFullId,
+            ownerId = selfId,
+            attachItemId = attachItemId,
+            position = Vec3.ZERO,
+        )
+        app.host.session.scene.clear()
+        app.host.session.scene.putForTest(hudObj)
+        configureConnectedSession(session = app.host.session, selfId = selfId)
+
+        val wornHud = HudOption(
+            localId = hudLocalId,
+            fullId = hudFullId,
+            pointId = 31,
+            pointName = "HUD Center 2",
+            label = "Action HUD",
+            attachItemId = attachItemId,
+        )
+
+        var showAllCalls = 0
+        var hideAllCalls = 0
+        val toggledIds = mutableListOf<Long>()
+        val editedIds = mutableListOf<Long>()
+        val renderer = object : FakeWorldRenderEngine() {
+            override fun showAllHuds() {
+                showAllCalls++
+            }
+
+            override fun hideAllHuds() {
+                hideAllCalls++
+            }
+
+            override fun toggleHudVisibility(id: Long) {
+                toggledIds += id
+            }
+
+            override fun startEditingHud(id: Long) {
+                editedIds += id
+            }
+        }
+
+        val haptics = mutableListOf<HapticEffect>()
+        val detachedUpdates = mutableListOf<List<HudOption>>()
+        var syncHudStateCalls = 0
+        var hideAllCallbackCalls = 0
+        var startEditingCallbackCalls = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldWornHudSheet(
+                    host = app.host,
+                    renderer = renderer,
+                    ctx = app,
+                    connectionState = ConnectionState.CONNECTED,
+                    surfaceViewHeightPx = 1000,
+                    wornHuds = listOf(wornHud),
+                    visibleHudIds = listOf(hudLocalId),
+                    detachedSessionHuds = emptyList(),
+                    hudGlobalScale = 1f,
+                    performHaptic = { haptics += it },
+                    onDetachedSessionHudsChanged = { detachedUpdates += it },
+                    onSyncHudState = { syncHudStateCalls++ },
+                    onHideAllHuds = { hideAllCallbackCalls++ },
+                    onOpenScaleAndPadding = {},
+                    onOpenHudMediaTarget = {},
+                    onStartEditingHud = { startEditingCallbackCalls++ },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_worn_hud_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_hud_show_all").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("world_hud_hide_all").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("world_hud_toggle_$hudLocalId").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("world_hud_adjust_$hudLocalId").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("world_hud_detach_$hudLocalId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, showAllCalls)
+        assertEquals(1, hideAllCalls)
+        assertEquals(1, hideAllCallbackCalls)
+        assertEquals(listOf(hudLocalId), toggledIds)
+        assertEquals(2, syncHudStateCalls)
+        assertEquals(listOf(hudLocalId), editedIds)
+        assertEquals(1, startEditingCallbackCalls)
+        assertEquals(listOf(listOf(wornHud)), detachedUpdates)
+        assertTrue(HapticEffect.CONFIRM in haptics)
     }
 }
