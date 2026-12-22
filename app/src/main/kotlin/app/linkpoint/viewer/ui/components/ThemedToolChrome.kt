@@ -390,7 +390,7 @@ internal fun panelChromeStyle(
 
         HeadStyle.PIVOT -> typography.headlineSmall.copy(fontWeight = FontWeight.Light)
 
-        HeadStyle.EDITORIAL -> typography.titleLarge
+        HeadStyle.EDITORIAL -> LayoutPacks.editorialMastheadTitleStyle(pack, typography)
 
         HeadStyle.RULE -> typography.labelLarge.copy(letterSpacing = pack.headerLetterSpacing.sp)
 
@@ -510,9 +510,11 @@ internal fun panelChromeStyle(
         titleColor = headerFg,
         formatTitle = formatTitle,
         subtitlePlacement = subtitlePlacement,
-        subtitleStyle = typography.labelSmall.copy(
-            letterSpacing = if (look.card == CardStyle.CAP) 1.2.sp else typography.labelSmall.letterSpacing,
-        ),
+        subtitleStyle = when {
+            look.head == HeadStyle.EDITORIAL -> LayoutPacks.editorialMastheadSubtitleStyle(pack, typography)
+            look.card == CardStyle.CAP -> typography.labelSmall.copy(letterSpacing = 1.2.sp)
+            else -> typography.labelSmall
+        },
         subtitleColor = subtitleColor,
         formatSubtitle = formatSubtitle,
         subtitleSingleLine = pack.navChrome == NavChrome.WIN95_CLASSIC || pack.navChrome == NavChrome.MAC_AQUA,
@@ -1277,7 +1279,7 @@ fun ThemedHudSurface(
     )
     val effectiveContainerColor = resolveChromeSurfaceContainerColor(
         pack = pack,
-        fallbackContainerColor = containerColorOverride ?: style.containerColor,
+        fallbackContainerColor = containerColorOverride ?: resolvedLook.panelSurface,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
     )
@@ -1567,6 +1569,11 @@ fun ThemedToolPanel(
             content = panelColumn,
         )
     } else {
+        val effectiveContainerColor = resolveChromeSurfaceContainerColor(
+            pack = pack,
+            fallbackContainerColor = resolvedLook.panelSurface,
+            glassEnabled = glassEnabled,
+        )
         val effectiveBorder = resolveChromeSurfaceBorder(
             pack = pack,
             border = style.border,
@@ -1576,7 +1583,7 @@ fun ThemedToolPanel(
             shadowPolicy = style.shadowPolicy,
             elevatedShadow = 8.dp,
             bevelShadow = 2.dp,
-            isTransparentSurface = style.containerColor == Color.Transparent,
+            isTransparentSurface = effectiveContainerColor == Color.Transparent,
             cardStyle = pack.look.card,
             resolvedCardElevation = resolvedLook.cardElevation,
         )
@@ -1584,7 +1591,7 @@ fun ThemedToolPanel(
             modifier = surfaceModifier,
             role = ThemedSurfaceRole.PANEL,
             shape = style.shape,
-            containerColor = style.containerColor,
+            containerColor = effectiveContainerColor,
             border = effectiveBorder,
             useDefaultBorder = false,
             tonalElevation = elevation.tonal,
