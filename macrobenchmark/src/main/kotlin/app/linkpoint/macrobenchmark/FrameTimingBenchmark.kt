@@ -83,7 +83,7 @@ class FrameTimingBenchmark {
         measureViewportWorkload(
             backend = BenchmarkBackend.OPENGL_ES,
             workload = BenchmarkWorkload.DENSE_PBR,
-            tier = BenchmarkSuiteTier.FULL,
+            tier = BenchmarkSuiteTier.PR,
         )
     }
 
@@ -173,6 +173,7 @@ class FrameTimingBenchmark {
                         }
                     }
                     BenchmarkConfig.dismissUpdateDialogIfPresent(device)
+                    BenchmarkConfig.dismissCrashDialogIfPresent(device)
                     BenchmarkConfig.closeLoginGridMenuIfOpen(device)
                     BenchmarkConfig.dismissImeIfOpen(device)
                     BenchmarkConfig.ensureLoginTopVisible(device)
@@ -297,6 +298,7 @@ class FrameTimingBenchmark {
                         }
                     } else {
                         BenchmarkConfig.dismissUpdateDialogIfPresent(device)
+                        BenchmarkConfig.dismissCrashDialogIfPresent(device)
                     }
                 },
             ) {

@@ -270,6 +270,9 @@
     <string name="core_notice_library_item_move_trash">无法将库项目移至回收站。</string>
     <string name="core_notice_library_item_rename">无法重命名库中的项目。</string>
     <string name="core_notice_library_item_share">无法直接分享库中的项目。</string>
+    <plurals name="core_notice_library_outfit_items_skipped">
+        <item quantity="other">已跳过 %1$d 个无法在服装中链接的库项目。</item>
+    </plurals>
     <string name="core_notice_linked_item_load_failed">无法加载链接项目 %1$s。</string>
     <string name="core_notice_max_worn_wearables">已达到最大穿戴物品数量限制（%1$d）。</string>
     <string name="core_notice_no_copy_permission">无法复制 %1$s，因为该项目禁止复制。</string>
@@ -865,6 +868,13 @@
     <string name="inventory_marketplace_associate_id_label">Marketplace 商品 ID</string>
     <string name="inventory_marketplace_associate_invalid_id">请输入大于 0 的有效数字商品 ID。</string>
     <string name="inventory_marketplace_associated_notice">已将 \"%1$s\" 关联至商品 #%2$d。</string>
+    <string name="inventory_marketplace_error_http">Marketplace 请求失败 (HTTP %1$d)。</string>
+    <string name="inventory_marketplace_error_http_detail">Marketplace 请求失败 (HTTP %1$d)：%2$s</string>
+    <string name="inventory_marketplace_error_invalid_response">收到来自 Marketplace 的无效响应。</string>
+    <string name="inventory_marketplace_error_load_failed">无法加载 Marketplace 商品。</string>
+    <string name="inventory_marketplace_error_missing_capability">此区域不支持 Direct Delivery。</string>
+    <string name="inventory_marketplace_error_unsupported_grid">此网格不支持 Direct Delivery Marketplace。</string>
+    <string name="inventory_marketplace_fallback_listing_title">商品 #%1$d</string>
     <string name="inventory_marketplace_filter_active">已上架</string>
     <string name="inventory_marketplace_filter_all">全部</string>
     <string name="inventory_marketplace_filter_inactive">已下架</string>
@@ -1008,7 +1018,7 @@
     <string name="inventory_tab_all">全部( A)</string>
     <string name="inventory_tab_inbox">收件箱</string>
     <string name="inventory_tab_library">库</string>
-    <string name="inventory_tab_marketplace">Marketplace</string>
+    <string name="inventory_tab_marketplace">市场</string>
     <string name="inventory_tab_recent">近期</string>
     <string name="inventory_tab_worn">烦恼</string>
     <string name="inventory_takeoff_failed">无法卸下 %1$s，请重试。</string>

@@ -2,7 +2,15 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -17,6 +25,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
@@ -28,15 +37,19 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.data.SpendGuardrailMode
+import app.linkpoint.viewer.theme.DensityProfile
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -159,6 +172,145 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
         val _ = composeRule
             .onNode(hasText("7-Day Outflow (Filtered)") and hasAnyAncestor(hasTestTag("transactions_session_outflow_card")))
             .assertIsDisplayed()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun transactionsHeroRowsStayUntruncatedScrollableAndAboveFoldAcrossDensitiesOn360dpPhone() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val accountKey = app.host.activeAccountKey()
+        val now = System.currentTimeMillis()
+        val notices = (1L..4L).map { id ->
+            PaymentNotice(
+                id = id,
+                targetId = UUID.randomUUID(),
+                targetName = "Merchant $id",
+                amount = 200 * id.toInt(),
+                direction = if (id % 2L == 0L) PaymentDirection.INCOMING else PaymentDirection.OUTGOING,
+                isResident = true,
+                status = PaymentStatus.CONFIRMED,
+                timestampMs = now - id * 1_000L,
+            )
+        }
+        app.host.lindenLedger.onSessionNoticesChanged(accountKey, notices)
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_TRANSACTIONS, "all")
+        app.host.lindenLedger.updateSpendGuardrails(
+            accountKey,
+            LindenSpendGuardrailConfig(
+                dailyCapLinden = 500,
+                singlePaymentThresholdLinden = 250,
+                mode = SpendGuardrailMode.SOFT_WARNING,
+            ),
+        )
+
+        val activeDensity = mutableStateOf(DensityProfile.COMPACT)
+        composeRule.setContent {
+            val profile = activeDensity.value
+            val layoutPack = LayoutPacks.ALL.first { it.densityProfile == profile }
+            key(profile) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = layoutPack,
+                ) {
+                    Box(modifier = Modifier.size(width = 360.dp, height = 600.dp)) {
+                        TransactionsScreen(host = app.host)
+                    }
+                }
+            }
+        }
+
+        val actionTags = listOf(
+            "transactions_send_linden_button",
+            "transactions_buy_linden_button",
+            "transactions_export_csv_button",
+        )
+        val windowTags = listOf(
+            "transactions_window_session",
+            "transactions_window_today",
+            "transactions_window_7d",
+            "transactions_window_30d",
+            "transactions_window_all",
+        )
+        val horizontalScrollMatcher =
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)
+
+        for (profile in DensityProfile.entries) {
+            composeRule.runOnIdle {
+                activeDensity.value = profile
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule
+                .onNodeWithTag("transactions_primary_actions")
+                .assertIsDisplayed()
+                .assert(horizontalScrollMatcher)
+            val _ = composeRule
+                .onNodeWithTag("transactions_time_window_chips")
+                .assertIsDisplayed()
+                .assert(horizontalScrollMatcher)
+            // Keep hero compact so Insights toggle and over-budget pill remain above the fold.
+            val _ = composeRule.onNodeWithTag("transactions_insights_toggle").assertIsDisplayed()
+            val _ = composeRule
+                .onNodeWithTag("transactions_budget_alert_pill", useUnmergedTree = true)
+                .assertIsDisplayed()
+
+            for (tag in actionTags) {
+                val node = composeRule.onNodeWithTag(tag)
+                val _ = node.performScrollTo()
+                val _ = node.assertIsDisplayed()
+                val _ = node.assertHeightIsAtLeast(48.dp)
+                assertSingleLineUntruncatedLabel("$tag ($profile)", node)
+            }
+
+            val windowChipsRow = composeRule.onNodeWithTag("transactions_time_window_chips")
+            for (tag in windowTags) {
+                val _ = windowChipsRow.performScrollToNode(hasTestTag(tag))
+                val node = composeRule.onNodeWithTag(tag)
+                val _ = node.assertIsDisplayed()
+                val _ = node.assertHeightIsAtLeast(48.dp)
+                assertSingleLineUntruncatedLabel("$tag ($profile)", node)
+            }
+
+            // Right-side chip remains reachable via horizontal scroll and selectable.
+            val _ = windowChipsRow.performScrollToNode(hasTestTag("transactions_window_30d"))
+            val chip30d = composeRule.onNodeWithTag("transactions_window_30d")
+            val _ = chip30d.performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule
+                .onNode(hasText("30-Day Inflow") and hasAnyAncestor(hasTestTag("transactions_session_inflow_card")))
+                .assertIsDisplayed()
+        }
+    }
+
+    private fun assertSingleLineUntruncatedLabel(
+        label: String,
+        node: SemanticsNodeInteraction,
+    ) {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+        val invoked = action?.invoke(results) == true
+        assertTrue("Expected GetTextLayoutResult action on $label", invoked)
+        assertTrue("Expected TextLayoutResult on $label", results.isNotEmpty())
+        val layout = results.first()
+        val renderedLineWidth = layout.getLineRight(0) - layout.getLineLeft(0)
+        assertEquals("Expected $label to render on a single line", 1, layout.lineCount)
+        assertTrue(
+            "Expected $label to measure positive line width (was $renderedLineWidth)",
+            renderedLineWidth > 0f,
+        )
+        assertTrue(
+            "Expected $label rendered line width ($renderedLineWidth) to fit within layout width " +
+                "(${layout.size.width}) for '${layout.layoutInput.text}'",
+            renderedLineWidth <= layout.size.width.toFloat() + 0.5f,
+        )
+        assertFalse(
+            "Expected $label not to overflow height (didOverflowHeight=${layout.didOverflowHeight}, size=${layout.size})",
+            layout.didOverflowHeight,
+        )
+        assertFalse(
+            "Expected $label not to be ellipsized",
+            layout.isLineEllipsized(0),
+        )
     }
 
     @Test

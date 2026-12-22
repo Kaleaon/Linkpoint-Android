@@ -585,6 +585,7 @@ sealed interface SessionNoticeReason {
     data class ItemAlreadyBeingRezzed(val itemName: String) : SessionNoticeReason
     data object OutfitOperationInProgress : SessionNoticeReason
     data class BrokenOutfitLinksSkipped(val count: Int) : SessionNoticeReason
+    data class LibraryOutfitItemsSkipped(val count: Int) : SessionNoticeReason
     data class LinkedItemLoadFailed(val itemName: String, val detail: String? = null) : SessionNoticeReason
     data object WearablesSyncingFromServer : SessionNoticeReason
     data class MaxWornWearablesExceeded(val maxWearables: Int) : SessionNoticeReason
@@ -1221,6 +1222,7 @@ sealed interface SaveOutfitResult {
         val unconfirmedItemCount: Int = 0,
         val cofUpdated: Boolean = true,
         val skippedBrokenLinkCount: Int = 0,
+        val skippedLibraryItemCount: Int = 0,
     ) : SaveOutfitResult
 
     data class PartialFailure(

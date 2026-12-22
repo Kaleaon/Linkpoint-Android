@@ -305,6 +305,14 @@
     <string name="core_notice_library_item_move_trash">لا يمكن نقل عناصر المكتبة إلى سلة المهملات.</string>
     <string name="core_notice_library_item_rename">لا يمكن إعادة تسمية عناصر في المكتبة.</string>
     <string name="core_notice_library_item_share">لا يمكن مشاركة العناصر مباشرة من المكتبة.</string>
+    <plurals name="core_notice_library_outfit_items_skipped">
+        <item quantity="zero">تم تخطي %1$d عناصر من المكتبة لا يمكن ربطها في الزي.</item>
+        <item quantity="one">تم تخطي عنصر واحد (%1$d) من المكتبة لا يمكن ربطه في الزي.</item>
+        <item quantity="two">تم تخطي عنصرين (%1$d) من المكتبة لا يمكن ربطهما في الزي.</item>
+        <item quantity="few">تم تخطي %1$d عناصر من المكتبة لا يمكن ربطها في الزي.</item>
+        <item quantity="many">تم تخطي %1$d عنصراً من المكتبة لا يمكن ربطها في الزي.</item>
+        <item quantity="other">تم تخطي %1$d عنصر من المكتبة لا يمكن ربطها في الزي.</item>
+    </plurals>
     <string name="core_notice_linked_item_load_failed">تعذر تحميل العنصر المرتبط %1$s.</string>
     <string name="core_notice_max_worn_wearables">تم بلوغ الحد الأقصى للملابس المرتداة (%1$d).</string>
     <string name="core_notice_no_copy_permission">لا يمكن نسخ %1$s لأنه غير قابل للنسخ.</string>
@@ -1035,6 +1043,13 @@
     <string name="inventory_marketplace_associate_id_label">معرّف قائمة Marketplace</string>
     <string name="inventory_marketplace_associate_invalid_id">أدخل معرّف قائمة رقميًا صالحًا أكبر من 0.</string>
     <string name="inventory_marketplace_associated_notice">تم ربط \"%1$s\" بالقائمة #%2$d.</string>
+    <string name="inventory_marketplace_error_http">فشل طلب Marketplace (HTTP %1$d).</string>
+    <string name="inventory_marketplace_error_http_detail">فشل طلب Marketplace (HTTP %1$d): %2$s</string>
+    <string name="inventory_marketplace_error_invalid_response">تم تلقي استجابة غير صالحة من Marketplace.</string>
+    <string name="inventory_marketplace_error_load_failed">فشل تحميل قوائم Marketplace.</string>
+    <string name="inventory_marketplace_error_missing_capability">خدمة Direct Delivery غير متوفرة في هذه المنطقة.</string>
+    <string name="inventory_marketplace_error_unsupported_grid">خدمة Direct Delivery في Marketplace غير مدعومة على هذه الشبكة.</string>
+    <string name="inventory_marketplace_fallback_listing_title">قائمة #%1$d</string>
     <string name="inventory_marketplace_filter_active">نشط</string>
     <string name="inventory_marketplace_filter_all">الكل</string>
     <string name="inventory_marketplace_filter_inactive">غير نشط</string>
@@ -1055,7 +1070,11 @@
     <string name="inventory_marketplace_status_unassociated">غير مرتبط</string>
     <string name="inventory_marketplace_stock_synced_notice">تمت مزامنة المخزون لـ \"%1$s\" (%2$d في المخزون).</string>
     <plurals name="inventory_marketplace_unassociated_subtitle">
+        <item quantity="zero">بلا معرّف قائمة · لا توجد مجلدات إصدار (%1$d)</item>
         <item quantity="one">بلا معرّف قائمة · مجلد إصدار واحد (%1$d)</item>
+        <item quantity="two">بلا معرّف قائمة · مجلدا إصدار (%1$d)</item>
+        <item quantity="few">بلا معرّف قائمة · %1$d مجلدات إصدار</item>
+        <item quantity="many">بلا معرّف قائمة · %1$d مجلد إصدار</item>
         <item quantity="other">بلا معرّف قائمة · %1$d مجلدات إصدار</item>
     </plurals>
     <string name="inventory_marketplace_unlist_confirm_body">هل تريد إلغاء إدراج \"%1$s\" (المعرّف #%2$d) من Second Life Marketplace؟ لن يظهر للبيع حتى تتم إعادة تفعيله.</string>
