@@ -1121,7 +1121,7 @@
     <string name="inventory_tab_all">Все</string>
     <string name="inventory_tab_inbox">Входящие</string>
     <string name="inventory_tab_library">Библиотека</string>
-    <string name="inventory_tab_marketplace">Marketplace</string>
+    <string name="inventory_tab_marketplace">Маркетплейс</string>
     <string name="inventory_tab_recent">Недавние</string>
     <string name="inventory_tab_worn">Надето</string>
     <string name="inventory_takeoff_failed">Не удалось снять %1$s. Попробуйте снова.</string>
