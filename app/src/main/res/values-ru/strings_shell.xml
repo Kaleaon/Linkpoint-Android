@@ -341,6 +341,20 @@
     <string name="notif_channel_event_reminders_name">Напоминания о событиях</string>
     <string name="notif_channel_mcp_approvals_desc">Приоритетные уведомления для одобрения, отклонения или продления запросов инструментов MCP-агента в фоновом режиме или режиме «картинка в картинке»</string>
     <string name="notif_channel_mcp_approvals_name">Одобрения MCP</string>
+    <string name="offline_build_shape_box">Куб</string>
+    <string name="offline_build_shape_cylinder">Цилиндр</string>
+    <string name="offline_build_shape_prism">Призма</string>
+    <string name="offline_build_shape_sphere">Сфера</string>
+    <string name="offline_build_shape_torus">Тор</string>
+    <string name="offline_build_studio_alpha">Альфа</string>
+    <string name="offline_build_studio_create_prim">Создать прим</string>
+    <string name="offline_build_studio_delete">Удалить</string>
+    <string name="offline_build_studio_empty_scene">В локальной сцене пока нет примов. Нажмите «Создать прим», чтобы начать.</string>
+    <string name="offline_build_studio_position_section">Позиция (м)</string>
+    <string name="offline_build_studio_prim_count">%1$d примов · %2$d выбрано</string>
+    <string name="offline_build_studio_select_all">Выбрать все</string>
+    <string name="offline_build_studio_subtitle">Локальная мастерская примов · Без аккаунта и сети</string>
+    <string name="offline_build_studio_title">Офлайн-студия строительства</string>
     <string name="offline_dressing_room_backend_fallback_banner">3D-просмотр недоступен на этом графическом бэкенде; показана 2D-миниатюра.</string>
     <string name="offline_dressing_room_close_cd">Закрыть примерочную</string>
     <string name="offline_dressing_room_light_neutral_daylight">Дневной свет</string>
@@ -467,6 +481,7 @@
         <item quantity="many">Автономный режим · %1$d элементов в очереди на следующий вход</item>
         <item quantity="other">Автономный режим · %1$d элементов в очереди на следующий вход</item>
     </plurals>
+    <string name="offline_hub_tab_build_studio">Строительство</string>
     <string name="offline_hub_tab_chat_logs">Журналы чата</string>
     <string name="offline_hub_tab_journal">Дневник поездок</string>
     <string name="offline_hub_tab_landmarks">Закладки</string>
@@ -1263,6 +1278,7 @@
     <string name="shell_login_mode_grid">Вход в грид</string>
     <string name="shell_login_mode_offline">Автономно</string>
     <string name="shell_login_need_help_logging_in">Нужна помощь со входом?</string>
+    <string name="shell_login_offline_build_studio">Офлайн-студия строительства</string>
     <string name="shell_login_orbital_cockpit_link">ОРБИТАЛЬНЫЙ КАНАЛ СВЯЗИ</string>
     <string name="shell_login_overlay_controls">Управление и клавиши</string>
     <string name="shell_login_overlay_developer_settings">Настройки разработчика</string>
