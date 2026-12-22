@@ -19,6 +19,7 @@ import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveBrutalistControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveChamferedSliderInactiveStrokeColor
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
@@ -2190,6 +2191,52 @@ class LookTokenAndControlContractTest {
                     ColorContrast.WCAG_AA_TEXT,
                 )
             }
+        }
+    }
+
+    @Test
+    fun brutalistControlsAndSkinContractsEnforceCanonical1dpBorders() {
+        assertEquals(1.dp, LayoutPacks.BRUTALIST.borderWidth)
+        assertEquals(CardStyle.BOX, LayoutPacks.BRUTALIST.look.card)
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST)
+            val resolved = LookResolver.resolve(LayoutPacks.BRUTALIST, scheme, extra)
+            assertEquals(
+                "${palette.key} BRUTALIST controlBorderWidth must be 1.dp",
+                1.dp,
+                resolved.controlBorderWidth,
+            )
+            assertEquals(
+                "${palette.key} Brutalist native control border width must match canonical 1.dp without a 2.dp floor",
+                1.dp,
+                resolveBrutalistControlBorderWidth(resolved),
+            )
+        }
+
+        val root = loadSkinContractsRoot()
+        val navBrutalist = root.getValue("navChrome").jsonArray
+            .map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "BRUTALIST" }
+        val chromeEnums = root.getValue("chromeEnums").jsonObject
+        val headerBrutalist = chromeEnums.getValue("LoginHeaderStyle").jsonArray
+            .map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "BRUTALIST_BLOCK" }
+        val previewBrutalist = chromeEnums.getValue("PreviewCardChrome").jsonArray
+            .map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "BRUTALIST_FRAME" }
+
+        val brutalistDescriptions = mapOf(
+            "navChrome.BRUTALIST" to navBrutalist.getValue("description").jsonPrimitive.content,
+            "chromeEnums.LoginHeaderStyle.BRUTALIST_BLOCK" to headerBrutalist.getValue("description").jsonPrimitive.content,
+            "chromeEnums.PreviewCardChrome.BRUTALIST_FRAME" to previewBrutalist.getValue("description").jsonPrimitive.content,
+        )
+        for ((entryName, description) in brutalistDescriptions) {
+            val normalized = description.lowercase()
+            assertTrue("$entryName must describe 1dp borders: '$description'", "1dp" in normalized)
+            assertFalse("$entryName must not describe thick borders: '$description'", "thick" in normalized)
+            assertFalse("$entryName must not describe heavy borders: '$description'", "heavy" in normalized)
         }
     }
 
