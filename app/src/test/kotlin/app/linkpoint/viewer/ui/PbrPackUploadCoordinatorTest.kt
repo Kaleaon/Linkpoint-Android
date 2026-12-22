@@ -12,8 +12,10 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 import java.util.UUID
 
 class PbrPackUploadCoordinatorTest {
@@ -189,7 +191,11 @@ class PbrPackUploadCoordinatorTest {
         val failed = PbrPackUploadCoordinator.executeUpload(quoted1, failingTransport)
 
         assertTrue("Expected Failed, got $failed", failed is PbrPackUploadResult.Failed)
-        val partialSession = (failed as PbrPackUploadResult.Failed).session
+        val failure = failed as PbrPackUploadResult.Failed
+        assertEquals(PbrPackUploadStage.ORM, failure.failedStage)
+        assertTrue("Expected TransportError, got ${failure.reason}", failure.reason is PbrPackUploadFailureReason.TransportError)
+        assertNotNull("TransportError should preserve cause for logging", failure.cause)
+        val partialSession = failure.session
         assertEquals(2, partialSession.confirmedTextureIds.size)
         assertTrue(PbrPackMapSlot.BASE_COLOR in partialSession.confirmedTextureIds)
         assertTrue(PbrPackMapSlot.NORMAL in partialSession.confirmedTextureIds)
@@ -209,5 +215,102 @@ class PbrPackUploadCoordinatorTest {
         val finalMat = (retryOutcome as PbrPackUploadResult.Success).finalMaterial
         assertEquals(partialSession.confirmedTextureIds[PbrPackMapSlot.BASE_COLOR], finalMat.textures[TextureSlot.BASE_COLOR])
         assertEquals(partialSession.confirmedTextureIds[PbrPackMapSlot.NORMAL], finalMat.textures[TextureSlot.NORMAL])
+    }
+
+    @Test
+    fun `missing texture quote returns typed stage and MissingTextureQuote reason`() = runTest {
+        val transport = FakePbrTransport()
+        val quoted = PbrPackUploadCoordinator.quoteRemainingAssets(sampleSession(), transport)
+        val missingBaseQuote = quoted.copy(quotedMaps = quoted.quotedMaps - PbrPackMapSlot.BASE_COLOR)
+
+        val result = PbrPackUploadCoordinator.executeUpload(missingBaseQuote, transport)
+        assertTrue("Expected Failed, got $result", result is PbrPackUploadResult.Failed)
+        val failed = result as PbrPackUploadResult.Failed
+        assertEquals(PbrPackUploadStage.BASE_COLOR, failed.failedStage)
+        assertEquals(PbrPackUploadFailureReason.MissingTextureQuote, failed.reason)
+        assertNull(failed.cause)
+    }
+
+    @Test
+    fun `missing texture payload returns typed stage and MissingTexturePayload reason`() = runTest {
+        val transport = FakePbrTransport()
+        val quoted = PbrPackUploadCoordinator.quoteRemainingAssets(sampleSession(), transport)
+        val missingNormalPayload = quoted.copy(encodedMapsJ2c = quoted.encodedMapsJ2c - PbrPackMapSlot.NORMAL)
+
+        val result = PbrPackUploadCoordinator.executeUpload(missingNormalPayload, transport)
+        assertTrue("Expected Failed, got $result", result is PbrPackUploadResult.Failed)
+        val failed = result as PbrPackUploadResult.Failed
+        assertEquals(PbrPackUploadStage.NORMAL, failed.failedStage)
+        assertEquals(PbrPackUploadFailureReason.MissingTexturePayload, failed.reason)
+        assertNull(failed.cause)
+        assertTrue(PbrPackMapSlot.BASE_COLOR in failed.session.confirmedTextureIds)
+    }
+
+    @Test
+    fun `missing material quote returns MATERIAL stage and MissingMaterialQuote reason while preserving confirmed textures`() = runTest {
+        val transport = FakePbrTransport()
+        val quoted = PbrPackUploadCoordinator.quoteRemainingAssets(sampleSession(), transport)
+        val missingMatQuote = quoted.copy(quotedMaterial = null)
+
+        val result = PbrPackUploadCoordinator.executeUpload(missingMatQuote, transport)
+        assertTrue("Expected Failed, got $result", result is PbrPackUploadResult.Failed)
+        val failed = result as PbrPackUploadResult.Failed
+        assertEquals(PbrPackUploadStage.MATERIAL, failed.failedStage)
+        assertEquals(PbrPackUploadFailureReason.MissingMaterialQuote, failed.reason)
+        assertNull(failed.cause)
+        assertEquals(3, failed.session.confirmedTextureIds.size)
+    }
+
+    @Test
+    fun `material transport failure returns MATERIAL stage and TransportError while preserving all confirmed textures`() = runTest {
+        val failingTransport = FakePbrTransport(failMaterialUpload = true)
+        val quoted = PbrPackUploadCoordinator.quoteRemainingAssets(sampleSession(), failingTransport)
+
+        val result = PbrPackUploadCoordinator.executeUpload(quoted, failingTransport)
+        assertTrue("Expected Failed, got $result", result is PbrPackUploadResult.Failed)
+        val failed = result as PbrPackUploadResult.Failed
+        assertEquals(PbrPackUploadStage.MATERIAL, failed.failedStage)
+        assertTrue("Expected TransportError, got ${failed.reason}", failed.reason is PbrPackUploadFailureReason.TransportError)
+        assertNotNull(failed.cause)
+        assertEquals(3, failed.session.confirmedTextureIds.size)
+        assertTrue(failed.session.remainingTextureSlots.isEmpty())
+    }
+
+    @Test
+    fun `incomplete confirmed texture set fails buildFinalGltfMaterial and maps to IncompleteTextureSet reason`() {
+        val partialSession = sampleSession().copy(
+            confirmedTextureIds = mapOf(PbrPackMapSlot.BASE_COLOR to UUID.randomUUID()),
+        )
+        assertNull(partialSession.buildFinalGltfMaterial())
+        assertTrue(PbrPackUploadFailureReason.IncompleteTextureSet.messageRes != 0)
+        assertTrue(PbrPackUploadStage.MATERIAL.labelRes != 0)
+    }
+
+    @Test
+    fun `formatPbrSliderReadouts formats decimals using active locale instead of Locale US`() {
+        val params = PbrSynthesisParams(
+            seamBlendWidth = 0.12f,
+            normalStrength = 2.5f,
+            roughnessBias = 0.65f,
+            metallicFactor = 0.25f,
+        )
+
+        val de = formatPbrSliderReadouts(params, Locale.GERMANY)
+        assertEquals("12%", de.seamBlendText)
+        assertEquals("2,5", de.normalStrengthText)
+        assertEquals("0,65", de.roughnessBiasText)
+        assertEquals("0,25", de.metallicFactorText)
+
+        val fr = formatPbrSliderReadouts(params, Locale.FRANCE)
+        assertEquals("12%", fr.seamBlendText)
+        assertEquals("2,5", fr.normalStrengthText)
+        assertEquals("0,65", fr.roughnessBiasText)
+        assertEquals("0,25", fr.metallicFactorText)
+
+        val us = formatPbrSliderReadouts(params, Locale.US)
+        assertEquals("12%", us.seamBlendText)
+        assertEquals("2.5", us.normalStrengthText)
+        assertEquals("0.65", us.roughnessBiasText)
+        assertEquals("0.25", us.metallicFactorText)
     }
 }

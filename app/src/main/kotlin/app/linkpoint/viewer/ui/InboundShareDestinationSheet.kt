@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -237,6 +238,7 @@ internal fun InboundShareDestinationSheetContent(
         closeTestTag = "inbound_share_sheet_close",
         closeContentDescription = stringResource(R.string.inbound_share_sheet_close_cd),
         modifier = Modifier.testTag("inbound_share_destination_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier

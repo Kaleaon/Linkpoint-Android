@@ -53,6 +53,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.layout.LpViewportClass
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -64,6 +65,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.test.runTest
@@ -835,6 +837,64 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").performClick()
                 composeRule.waitForIdle()
                 assertEquals("$chrome wide tab click (glass=$effectsEnabled)", NavDestination.WORLD, selected)
+            }
+        }
+    }
+
+    @Test
+    fun orbitalHudCanopyAndFrostedChrome_renderAccessibleSubtitleAndGlassOffFallback() {
+        val targetPalettes = listOf("metro_magenta", "bauhaus").map { key ->
+            Palettes.ALL.first { it.key == key }
+        }
+        var activePalette by mutableStateOf(targetPalettes.first())
+        var glassEnabled by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = activePalette, layout = LayoutPacks.ORBITAL) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = 411.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.ORBITAL_HUD,
+                            state = makeState(
+                                isWide = false,
+                                selected = NavDestination.WORLD,
+                                onSelect = {},
+                            ),
+                        ) {
+                            ThemedToolPanel(
+                                title = "Orbital Panel",
+                                subtitle = "Glass Fallback",
+                            ) {
+                                ThemedHudSurface {
+                                    Text("HUD Telemetry")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (palette in targetPalettes) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+            val subtitleColor = resolveOrbitalCanopySubtitleColor(scheme)
+            val contrast = ColorContrast.contrastRatio(subtitleColor, scheme.surfaceContainerHigh)
+            assertTrue(
+                "${palette.key} Orbital canopy subtitle contrast ${"%.2f".format(contrast)}:1 < 4.5:1",
+                contrast >= ColorContrast.WCAG_AA_TEXT - 0.01,
+            )
+
+            for (effectsEnabled in listOf(false, true)) {
+                composeRule.runOnUiThread {
+                    activePalette = palette
+                    glassEnabled = effectsEnabled
+                }
+                composeRule.waitForIdle()
+
+                val _ = composeRule.onNodeWithTag("shell_orbital_dock").assertExists()
+                val _ = composeRule.onNodeWithText("WELCOME ISLAND · 128,128").assertExists()
+                val _ = composeRule.onNodeWithText("ORBITAL PANEL").assertExists()
+                val _ = composeRule.onNodeWithText("HUD Telemetry").assertExists()
             }
         }
     }

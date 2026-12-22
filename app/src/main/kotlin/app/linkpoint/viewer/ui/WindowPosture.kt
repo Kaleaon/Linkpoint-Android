@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -64,6 +65,7 @@ enum class SplitCockpitMode {
     WIDE_HORIZONTAL,
     TABLETOP,
     BOOK,
+    DESKTOP_FLOATERS,
 }
 
 /**
@@ -102,11 +104,27 @@ internal const val PORTRAIT_TABLET_SPLIT_MIN_WIDTH_DP = 768f
 internal const val PORTRAIT_TABLET_SPLIT_MIN_HEIGHT_DP = 900f
 internal const val TABLET_HUD_MIN_WIDTH_DP = 800f
 internal const val WIDE_SPLIT_MIN_WIDTH_DP = 840f
+internal const val DESKTOP_FLOATERS_MIN_WIDTH_DP = 1440f
 internal const val COMPACT_HEIGHT_MIN_DP = 480f
 internal const val DESKTOP_SHEET_MIN_WIDTH_DP = 1024f
 internal const val HEADER_COLLAPSE_FONT_SCALE_THRESHOLD = 1.3f
 internal const val DEFAULT_MIN_CREASE_GAP_DP = 16f
 internal const val DEFAULT_MIN_PANE_SIZE_DP = 120f
+
+/**
+ * Returns `true` when running in a ChromeOS, desktop PC, or Android freeform windowing
+ * environment where multi-window Desktop Floaters should default to enabled on `>= 1440dp`
+ * flat viewports.
+ */
+internal fun isDesktopFreeformEnvironment(context: Context): Boolean {
+    val pm = runCatching { context.packageManager }.getOrNull() ?: return false
+    return runCatching {
+        pm.hasSystemFeature(PackageManager.FEATURE_PC) ||
+            pm.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT) ||
+            pm.hasSystemFeature("org.chromium.arc") ||
+            pm.hasSystemFeature("org.chromium.arc.device_management")
+    }.getOrDefault(false)
+}
 
 /**
  * Shared window-level adaptive layout classification combining window width, window height,
@@ -249,6 +267,7 @@ internal fun classifyLinkpointWindowClass(
     posture: WindowPostureState = WindowPostureState.FLAT,
     fontScale: Float = 1.0f,
     largeTypeEnabled: Boolean = false,
+    desktopFloatersEnabled: Boolean = false,
 ): LinkpointWindowClass {
     val safeWidth = widthDp.coerceAtLeast(0f)
     val safeHeight = heightDp.coerceAtLeast(0f)
@@ -263,8 +282,15 @@ internal fun classifyLinkpointWindowClass(
         safeHeight >= PORTRAIT_TABLET_SPLIT_MIN_HEIGHT_DP
     val splitMode = when {
         posture.isTabletop -> SplitCockpitMode.TABLETOP
+
         posture.isBook -> SplitCockpitMode.BOOK
+
+        desktopFloatersEnabled &&
+            !isCompactHeight &&
+            safeWidth >= DESKTOP_FLOATERS_MIN_WIDTH_DP -> SplitCockpitMode.DESKTOP_FLOATERS
+
         isPortraitTablet || (!isCompactHeight && safeWidth >= WIDE_SPLIT_MIN_WIDTH_DP) -> SplitCockpitMode.WIDE_HORIZONTAL
+
         else -> SplitCockpitMode.NONE
     }
     val effectiveScale = effectiveFontScale(fontScale, largeTypeEnabled)
@@ -340,17 +366,32 @@ internal fun classifyWindowLayoutInfo(layoutInfo: WindowLayoutInfo): WindowPostu
 }
 
 /**
- * Resolves the active [SplitCockpitMode] from the centralized [LinkpointWindowClass].
+ * Resolves the active [SplitCockpitMode] from the centralized [LinkpointWindowClass] and whether
+ * Desktop Floaters mode is enabled.
  */
 internal fun resolveSplitCockpitMode(
     windowClass: LinkpointWindowClass,
-): SplitCockpitMode = windowClass.splitMode
+    desktopFloatersEnabled: Boolean = false,
+): SplitCockpitMode = when {
+    windowClass.posture.isTabletop -> SplitCockpitMode.TABLETOP
+
+    windowClass.posture.isBook -> SplitCockpitMode.BOOK
+
+    desktopFloatersEnabled &&
+        windowClass.heightDp >= COMPACT_HEIGHT_MIN_DP &&
+        windowClass.widthDp >= DESKTOP_FLOATERS_MIN_WIDTH_DP -> SplitCockpitMode.DESKTOP_FLOATERS
+
+    else -> windowClass.splitMode
+}
 
 /**
- * Resolves the active [SplitCockpitMode] from container dimensions and current [WindowPostureState].
+ * Resolves the active [SplitCockpitMode] from container dimensions, current [WindowPostureState],
+ * and whether Desktop Floaters mode is enabled.
  *
- * Separating tabletop and book postures activate split mode regardless of viewport size.
- * Portrait tablets (`>= 768dp x >= 900dp`) and landscape/square tablets (`>= 840dp` wide and
+ * Separating tabletop and book postures take precedence regardless of flat-screen thresholds.
+ * On flat viewports with `availHeightDp >= 480dp`, widths `>= 1440dp` route to
+ * [SplitCockpitMode.DESKTOP_FLOATERS] when [desktopFloatersEnabled] is true; otherwise portrait
+ * tablets (`>= 768dp x >= 900dp`) and landscape/square tablets (`>= 840dp` wide and
  * `>= 480dp` tall) activate [SplitCockpitMode.WIDE_HORIZONTAL], keeping compact-height landscape
  * phones single-pane.
  */
@@ -358,10 +399,12 @@ internal fun resolveSplitCockpitMode(
     availWidthDp: Float,
     posture: WindowPostureState,
     availHeightDp: Float = COMPACT_HEIGHT_MIN_DP,
+    desktopFloatersEnabled: Boolean = false,
 ): SplitCockpitMode = classifyLinkpointWindowClass(
     widthDp = availWidthDp,
     heightDp = availHeightDp,
     posture = posture,
+    desktopFloatersEnabled = desktopFloatersEnabled,
 ).splitMode
 
 /**

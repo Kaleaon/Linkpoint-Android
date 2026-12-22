@@ -544,7 +544,7 @@ internal fun NonWorldSplitHost(
             }
         }
 
-        SplitCockpitMode.WIDE_HORIZONTAL, SplitCockpitMode.NONE -> {
+        SplitCockpitMode.WIDE_HORIZONTAL, SplitCockpitMode.DESKTOP_FLOATERS, SplitCockpitMode.NONE -> {
             Row(
                 modifier = modifier
                     .fillMaxSize()
