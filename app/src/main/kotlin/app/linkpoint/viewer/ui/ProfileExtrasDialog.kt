@@ -328,21 +328,16 @@ fun ProfileExtrasDialog(
     onSendIm: (() -> Unit)? = null,
     onPayResident: (() -> Unit)? = null,
     onDismiss: () -> Unit,
-) {
-    ProfileExtrasDialog(
-        host = host,
-        id = id,
-        name = name,
-        loadingLabel = loadingLabel,
-        initialTab = ProfileTab.ABOUT,
-        scopedTabs = null,
-        startEditingBio = false,
-        showSocialQuickActions = true,
-        onSendIm = onSendIm,
-        onPayResident = onPayResident,
-        onDismiss = onDismiss,
-    )
-}
+) = ProfileExtrasDialog(
+    host = host,
+    id = id,
+    name = name,
+    loadingLabel = loadingLabel,
+    scopedTabs = null,
+    onSendIm = onSendIm,
+    onPayResident = onPayResident,
+    onDismiss = onDismiss,
+)
 
 @Composable
 internal fun ProfileExtrasDialog(
@@ -362,17 +357,12 @@ internal fun ProfileExtrasDialog(
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val isOwnProfile = id == host.session.selfId
-    val resolvedInitialTab = if (scopedTabs != null && initialTab !in scopedTabs) {
-        scopedTabs.firstOrNull() ?: ProfileTab.ABOUT
-    } else {
-        initialTab
-    }
+    val resolvedInitialTab =
+        if (scopedTabs != null && initialTab !in scopedTabs) scopedTabs.firstOrNull() ?: ProfileTab.ABOUT else initialTab
     val state = rememberSaveable(id, resolvedInitialTab, startEditingBio, saver = ProfileExtrasDialogState.Saver) {
         ProfileExtrasDialogState().apply {
             tab = resolvedInitialTab
-            if (startEditingBio && isOwnProfile && resolvedInitialTab == ProfileTab.ABOUT) {
-                editingBio = true
-            }
+            if (startEditingBio && isOwnProfile && resolvedInitialTab == ProfileTab.ABOUT) editingBio = true
         }
     }
     with(state) {
@@ -567,70 +557,26 @@ internal fun ProfileExtrasDialog(
                 modifier = Modifier.selectableGroup(),
                 horizontalSpacing = 6.dp,
             ) {
-                if (scopedTabs == null || ProfileTab.ABOUT in scopedTabs) {
-                    ThemedHudChip(
-                        label = stringResource(ProfileTab.ABOUT.labelRes),
-                        icon = Icons.Filled.Person,
-                        selected = tab == ProfileTab.ABOUT,
-                        role = Role.Tab,
-                        onClick = {
-                            tab = ProfileTab.ABOUT
-                            statusText = null
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_about"),
-                    )
-                }
-                if (scopedTabs == null || ProfileTab.GROUPS in scopedTabs) {
-                    ThemedHudChip(
-                        label = stringResource(ProfileTab.GROUPS.labelRes),
-                        icon = Icons.Filled.Groups,
-                        selected = tab == ProfileTab.GROUPS,
-                        role = Role.Tab,
-                        onClick = {
-                            tab = ProfileTab.GROUPS
-                            statusText = null
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_groups"),
-                    )
-                }
-                if (scopedTabs == null || ProfileTab.PICKS in scopedTabs) {
-                    ThemedHudChip(
-                        label = stringResource(ProfileTab.PICKS.labelRes),
-                        icon = Icons.Filled.Star,
-                        selected = tab == ProfileTab.PICKS,
-                        role = Role.Tab,
-                        onClick = {
-                            tab = ProfileTab.PICKS
-                            statusText = null
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_picks"),
-                    )
-                }
-                if (scopedTabs == null || ProfileTab.CLASSIFIEDS in scopedTabs) {
-                    ThemedHudChip(
-                        label = stringResource(ProfileTab.CLASSIFIEDS.labelRes),
-                        icon = Icons.Filled.Campaign,
-                        selected = tab == ProfileTab.CLASSIFIEDS,
-                        role = Role.Tab,
-                        onClick = {
-                            tab = ProfileTab.CLASSIFIEDS
-                            statusText = null
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_classifieds"),
-                    )
-                }
-                if (scopedTabs == null || ProfileTab.NOTES in scopedTabs) {
-                    ThemedHudChip(
-                        label = stringResource(ProfileTab.NOTES.labelRes),
-                        icon = Icons.Filled.EditNote,
-                        selected = tab == ProfileTab.NOTES,
-                        role = Role.Tab,
-                        onClick = {
-                            tab = ProfileTab.NOTES
-                            statusText = null
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_notes"),
-                    )
+                listOf(
+                    Triple(ProfileTab.ABOUT, Icons.Filled.Person, "profile_tab_about"),
+                    Triple(ProfileTab.GROUPS, Icons.Filled.Groups, "profile_tab_groups"),
+                    Triple(ProfileTab.PICKS, Icons.Filled.Star, "profile_tab_picks"),
+                    Triple(ProfileTab.CLASSIFIEDS, Icons.Filled.Campaign, "profile_tab_classifieds"),
+                    Triple(ProfileTab.NOTES, Icons.Filled.EditNote, "profile_tab_notes"),
+                ).forEach { (candidateTab, icon, tag) ->
+                    if (scopedTabs == null || candidateTab in scopedTabs) {
+                        ThemedHudChip(
+                            label = stringResource(candidateTab.labelRes),
+                            icon = icon,
+                            selected = tab == candidateTab,
+                            role = Role.Tab,
+                            onClick = {
+                                tab = candidateTab
+                                statusText = null
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag(tag),
+                        )
+                    }
                 }
             }
 

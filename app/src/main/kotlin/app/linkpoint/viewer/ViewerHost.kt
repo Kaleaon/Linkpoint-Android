@@ -8235,16 +8235,7 @@ class ViewerHost(
     fun openOwnProfile() {
         val self = session.selfId ?: return
         val label = session.selfName?.takeIf { it.isNotBlank() } ?: session.knownName(self) ?: "My Profile"
-        profileTarget.value = self to label
-        notificationDrawerOpen.value = false
-        placesDrawerOpen.value = false
-        val _ = requestAppNavigation(
-            tab = "MORE",
-            moreScreen = "PROFILE",
-            zenMode = false,
-            preserveReturnDestination = true,
-            pushMoreScreen = true,
-        )
+        openProfile(self, label)
     }
 
     fun dismissProfile() {
