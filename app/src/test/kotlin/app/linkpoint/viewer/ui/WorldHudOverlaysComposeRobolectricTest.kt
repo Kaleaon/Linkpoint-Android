@@ -1659,4 +1659,87 @@ class WorldHudOverlaysComposeRobolectricTest {
             assertEquals("alwaysRunToggles mismatch for ${palette.key}", expectedCount, alwaysRunToggles)
         }
     }
+
+    @Test
+    fun performanceMonitorOverlayUnifiesWindowedLossCacheHitRateAndDisplaysRateMetrics() {
+        val stats = WorldStats(
+            fps = 60,
+            targetFps = 60,
+            frameTimeMs = 16.6f,
+            packetLossRatio = 0.01f, // Stale/different fallback; networkTelemetry windowed loss should win
+            textureCacheHitRate = 0.25f, // Stale fallback; assetTelemetry.textures.overallCacheHitRate should win
+            j2kDecodeMegapixelsPerSec = 12.4f,
+            j2kDecodeMegabytesPerSec = 36.8f,
+        )
+        val assetTelemetry = AssetPipelineTelemetry(
+            textures = AssetFetcherTelemetry(
+                ramHits = 15L,
+                diskHits = 5L,
+                misses = 5L,
+                coalescedJoins = 4L,
+                windowHttpErrorRate = 0.08f,
+                windowHttpRequests = 25L,
+                windowHttpErrors = 2L,
+            ),
+        )
+        val networkTelemetry = NetworkTelemetry(
+            packetsSent = 200L,
+            packetsReceived = 190L,
+            packetsResent = 20L,
+            packetLossRatio = 0.10f, // Lifetime loss 10.0%
+            windowPacketLossRatio = 0.035f, // Windowed loss 3.5%
+            windowResendRate = 0.045f, // Windowed resend 4.5%
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldPerformanceMonitorOverlay(
+                    stats = stats,
+                    vramBudgetMb = 512,
+                    preloadTelemetry = PredictivePreloadTelemetry(),
+                    diagnosticHudEnabled = false,
+                    onDisableOverlay = {},
+                    assetTelemetry = assetTelemetry,
+                    networkTelemetry = networkTelemetry,
+                    simTelemetry = SimTelemetry(
+                        timeDilation = 1.0f,
+                        simFps = 45.0f,
+                        physicsFps = 45.0f,
+                        activeAgents = 4,
+                        activeScripts = 10,
+                        pingRttMs = 42L,
+                        updatedAtMs = 1_735_000_000_000L,
+                    ),
+                )
+            }
+        }
+
+        // Summary strip should show windowed loss (3.5%, NOT lifetime 10.0%) and overall texture hit rate (80%).
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
+            .assertIsDisplayed()
+            .assertTextContains("3.5%", substring = true)
+            .assertTextContains("80%", substring = true)
+
+        // Expand Asset Pipeline section -> verify J2K MP/s, MB/s, and HTTP error rate row.
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_toggle")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_rates_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("12.4", substring = true)
+            .assertTextContains("36.8", substring = true)
+            .assertTextContains("8.0%", substring = true)
+
+        // Expand Network & Sim section -> verify UDP windowed resend rate row.
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_toggle")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_resend_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("4.5%", substring = true)
+    }
 }

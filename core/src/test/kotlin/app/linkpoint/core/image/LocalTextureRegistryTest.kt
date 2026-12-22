@@ -2,6 +2,7 @@ package app.linkpoint.core.image
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -14,10 +15,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -494,15 +493,13 @@ class LocalTextureRegistryTest {
     }
 
     private suspend fun awaitLocalPeek(
+        scope: CoroutineScope,
         fetcher: TextureFetcher,
         id: UUID,
         usage: TextureUsage = TextureUsage.SRGB_COLOR,
-    ): TextureData = withTimeout(5_000L) {
-        while (true) {
-            fetcher.peek(id, usage)?.let { return@withTimeout it }
-            delay(5L)
-        }
-        error("Unreachable")
+    ): TextureData {
+        scope.awaitIdle(timeoutMs = 5_000L, what = "local texture $id")
+        return checkNotNull(fetcher.peek(id, usage)) { "Expected prepared local texture for $id" }
     }
 
     @Test
@@ -578,7 +575,7 @@ class LocalTextureRegistryTest {
             assertNull(fetcher.peek(localEntry.id, TextureUsage.SRGB_COLOR))
 
             releaseCompressorGate.countDown()
-            val resolved = awaitLocalPeek(fetcher, localEntry.id, TextureUsage.SRGB_COLOR)
+            val resolved = awaitLocalPeek(scope, fetcher, localEntry.id, TextureUsage.SRGB_COLOR)
             assertEquals(256, resolved.width)
             assertEquals(256, resolved.height)
             assertEquals(TexturePixelFormat.ETC2_RGB8, resolved.pixelFormat)
@@ -675,7 +672,7 @@ class LocalTextureRegistryTest {
                 localTextureResolver = { id -> if (id == localId) activeSource.get() else null },
             )
             assertTrue(fetcher.requestForDistance(localId, targetMaxDimension = 256, usage = TextureUsage.SRGB_COLOR))
-            val first = awaitLocalPeek(fetcher, localId, TextureUsage.SRGB_COLOR)
+            val first = awaitLocalPeek(scope, fetcher, localId, TextureUsage.SRGB_COLOR)
             assertEquals(TexturePixelFormat.ETC2_RGB8, first.pixelFormat)
             assertEquals(1, compressCalls.get())
 
@@ -683,14 +680,14 @@ class LocalTextureRegistryTest {
             fetcher.trimMemory()
             assertNull(fetcher.peek(localId, TextureUsage.SRGB_COLOR))
             assertTrue(fetcher.requestForDistance(localId, targetMaxDimension = 256, usage = TextureUsage.SRGB_COLOR))
-            val _ = awaitLocalPeek(fetcher, localId, TextureUsage.SRGB_COLOR)
+            val _ = awaitLocalPeek(scope, fetcher, localId, TextureUsage.SRGB_COLOR)
             assertEquals(2, compressCalls.get())
 
             // configureCompression clears prepared entry.
             fetcher.configureCompression(astcProfile, fakeCompressor)
             assertNull(fetcher.peek(localId, TextureUsage.SRGB_COLOR))
             assertTrue(fetcher.requestForDistance(localId, targetMaxDimension = 256, usage = TextureUsage.SRGB_COLOR))
-            val astcPrepared = awaitLocalPeek(fetcher, localId, TextureUsage.SRGB_COLOR)
+            val astcPrepared = awaitLocalPeek(scope, fetcher, localId, TextureUsage.SRGB_COLOR)
             assertEquals(TexturePixelFormat.ASTC_4X4, astcPrepared.pixelFormat)
             assertEquals(3, compressCalls.get())
 
@@ -698,7 +695,7 @@ class LocalTextureRegistryTest {
             fetcher.updateMaxDimension(128)
             assertNull(fetcher.peek(localId, TextureUsage.SRGB_COLOR))
             assertTrue(fetcher.requestForDistance(localId, targetMaxDimension = 128, usage = TextureUsage.SRGB_COLOR))
-            val cappedPrepared = awaitLocalPeek(fetcher, localId, TextureUsage.SRGB_COLOR)
+            val cappedPrepared = awaitLocalPeek(scope, fetcher, localId, TextureUsage.SRGB_COLOR)
             assertEquals(128, cappedPrepared.width)
             assertEquals(4, compressCalls.get())
 
@@ -706,7 +703,7 @@ class LocalTextureRegistryTest {
             activeSource.set(makeRaw(256, 220))
             assertNull(fetcher.peek(localId, TextureUsage.SRGB_COLOR))
             assertTrue(fetcher.requestForDistance(localId, targetMaxDimension = 128, usage = TextureUsage.SRGB_COLOR))
-            val reloaded = awaitLocalPeek(fetcher, localId, TextureUsage.SRGB_COLOR)
+            val reloaded = awaitLocalPeek(scope, fetcher, localId, TextureUsage.SRGB_COLOR)
             assertEquals(128, reloaded.width)
             assertEquals(5, compressCalls.get())
 
@@ -780,7 +777,7 @@ class LocalTextureRegistryTest {
             )
             for (entry in entries) {
                 assertTrue(boundedFetcher.requestForDistance(entry.id, targetMaxDimension = 64, usage = TextureUsage.SRGB_COLOR))
-                val _ = awaitLocalPeek(boundedFetcher, entry.id, TextureUsage.SRGB_COLOR)
+                val _ = awaitLocalPeek(scope, boundedFetcher, entry.id, TextureUsage.SRGB_COLOR)
             }
             assertEquals(2, boundedFetcher.localPreparedEntryCount)
             assertTrue(boundedFetcher.localPreparedCacheBytes <= 4096L)
