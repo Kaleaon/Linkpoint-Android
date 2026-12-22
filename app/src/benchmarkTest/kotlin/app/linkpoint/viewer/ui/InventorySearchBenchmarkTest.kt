@@ -68,7 +68,7 @@ class InventorySearchBenchmarkTest {
         return rootId to state
     }
 
-    private fun measureTimingsNs(warmup: Int = 5, runs: Int = 9, block: () -> Int): Pair<LongArray, Int> {
+    private fun measureTimingsNs(warmup: Int = 5, runs: Int = 15, block: () -> Int): Pair<LongArray, Int> {
         var lastCount = 0
         repeat(warmup) {
             lastCount = block()

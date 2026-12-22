@@ -464,9 +464,15 @@ class AvatarSystemTest {
     }
 
     @Test
-    fun avatarBodyMeshHasFourSkinnedFacesWithValidGeometry() {
-        assertEquals(4, AvatarBodyMesh.FACES.size)
-        assertEquals(4, AvatarBodyMesh.FACE_TO_BAKED_SLOT.size)
+    fun avatarBodyMeshHasFiveSkinnedFacesWithValidGeometry() {
+        assertEquals(5, AvatarBodyMesh.FACES.size)
+        assertEquals(5, AvatarBodyMesh.FACE_TO_BAKED_SLOT.size)
+        assertEquals(AvatarTextureSlots.HEAD_BAKED, AvatarBodyMesh.FACE_TO_BAKED_SLOT[AvatarBodyMesh.FACE_HEAD_LOWER])
+        assertEquals(AvatarTextureSlots.HEAD_BAKED, AvatarBodyMesh.FACE_TO_BAKED_SLOT[AvatarBodyMesh.FACE_HEAD_UPPER])
+        assertEquals(AvatarTextureSlots.UPPER_BAKED, AvatarBodyMesh.FACE_TO_BAKED_SLOT[AvatarBodyMesh.FACE_UPPER])
+        assertEquals(AvatarTextureSlots.LOWER_BAKED, AvatarBodyMesh.FACE_TO_BAKED_SLOT[AvatarBodyMesh.FACE_LOWER])
+        assertEquals(AvatarTextureSlots.EYES_BAKED, AvatarBodyMesh.FACE_TO_BAKED_SLOT[AvatarBodyMesh.FACE_EYES])
+
         for ((i, f) in AvatarBodyMesh.FACES.withIndex()) {
             assertEquals(i, f.faceIndex)
             assertTrue("face $i must be rigged", f.isRigged)
@@ -484,11 +490,33 @@ class AvatarSystemTest {
             }
         }
 
+        // Shared boundary ring between FACE_HEAD_LOWER (last ring) and FACE_HEAD_UPPER (first ring)
+        // must have identical positions, smooth normals, UVs, and skin weights to avoid seams.
+        val lowerHead = AvatarBodyMesh.FACES[AvatarBodyMesh.FACE_HEAD_LOWER]
+        val upperHead = AvatarBodyMesh.FACES[AvatarBodyMesh.FACE_HEAD_UPPER]
+        val ringVerts = 25
+        val lowerRingStart = lowerHead.vertexCount - ringVerts
+        for (s in 0 until ringVerts) {
+            val lv = lowerRingStart + s
+            val uv = s
+            for (c in 0 until 3) {
+                assertEquals("boundary pos[$s][$c]", lowerHead.positions[lv * 3 + c], upperHead.positions[uv * 3 + c], 1e-6f)
+                assertEquals("boundary norm[$s][$c]", lowerHead.normals[lv * 3 + c], upperHead.normals[uv * 3 + c], 1e-6f)
+            }
+            for (c in 0 until 2) {
+                assertEquals("boundary uv[$s][$c]", lowerHead.uvs[lv * 2 + c], upperHead.uvs[uv * 2 + c], 1e-6f)
+            }
+            for (k in 0 until 4) {
+                assertEquals("boundary joint[$s][$k]", lowerHead.skinJoints!![lv * 4 + k], upperHead.skinJoints!![uv * 4 + k])
+                assertEquals("boundary weight[$s][$k]", lowerHead.skinWeights!![lv * 4 + k], upperHead.skinWeights!![uv * 4 + k], 1e-6f)
+            }
+        }
+
         // Skin across every motion pose and verify finite, non-collapsed bounds.
         for (motion in AvatarMotionPose.entries) {
             val pose = AvatarRig.computePose(1.8f, 0f, motion, 0.4f)
             val skinned = AvatarBodyMesh.skinFor(pose)
-            assertEquals(4, skinned.size)
+            assertEquals(5, skinned.size)
             var minZ = Float.MAX_VALUE
             var maxZ = -Float.MAX_VALUE
             for (face in skinned) {
@@ -501,6 +529,61 @@ class AvatarSystemTest {
                 }
             }
             assertTrue("avatar height sensible in $motion (${maxZ - minZ}m)", maxZ - minZ in 0.9f..2.2f)
+        }
+    }
+
+    @Test
+    fun classicHeadDeformsForAll17PreviouslyUnweightedFacialSliders() {
+        val base = VisualParams.defaultParams()
+        val targetSliderIds = listOf(10, 21, 23, 24, 650, 765, 880, 35, 796, 4, 27, 759, 25, 155, 506, 8, 760)
+        val ringVerts = 25
+
+        fun maxHeadDisplacement(facesA: List<MeshFace>, facesB: List<MeshFace>): Float {
+            var maxDelta = 0f
+            for (faceIdx in listOf(AvatarBodyMesh.FACE_HEAD_LOWER, AvatarBodyMesh.FACE_HEAD_UPPER)) {
+                val a = facesA[faceIdx].positions
+                val b = facesB[faceIdx].positions
+                for (i in a.indices) {
+                    val d = abs(a[i] - b[i])
+                    if (d > maxDelta) maxDelta = d
+                }
+            }
+            return maxDelta
+        }
+
+        for (sliderId in targetSliderIds) {
+            val spec = VisualParams.EDITABLE_SLIDERS.first { it.id == sliderId }
+            val minPose = AvatarRig.computePose(
+                1.8f,
+                shapeMorph = VisualParams.decode(VisualParams.writeSlider(base, spec, 0.0f)),
+            )
+            val maxPose = AvatarRig.computePose(
+                1.8f,
+                shapeMorph = VisualParams.decode(VisualParams.writeSlider(base, spec, 1.0f)),
+            )
+            val minFaces = AvatarBodyMesh.skinFor(minPose)
+            val maxFaces = AvatarBodyMesh.skinFor(maxPose)
+            val delta = maxHeadDisplacement(minFaces, maxFaces)
+            assertTrue(
+                "Facial slider ${spec.id} ('${spec.label}') must deform classic head faces from 0.0 to 1.0 (maxDelta=$delta)",
+                delta > 1e-4f,
+            )
+
+            // Verify boundary ring stays welded (no gap) under morph deformation.
+            val lower = maxFaces[AvatarBodyMesh.FACE_HEAD_LOWER]
+            val upper = maxFaces[AvatarBodyMesh.FACE_HEAD_UPPER]
+            val lowerRingStart = lower.vertexCount - ringVerts
+            for (s in 0 until ringVerts) {
+                val lv = lowerRingStart + s
+                for (c in 0 until 3) {
+                    assertEquals(
+                        "Boundary crack on slider ${spec.id} ('${spec.label}') vert=$s coord=$c",
+                        lower.positions[lv * 3 + c],
+                        upper.positions[s * 3 + c],
+                        1e-5f,
+                    )
+                }
+            }
         }
     }
 
@@ -3645,6 +3728,178 @@ class AvatarSystemTest {
                     1e-4f,
                 )
             }
+        }
+    }
+
+    @Test
+    fun compactMeshJointsRemapsMultiFaceMeshIncludingFittedCollisionVolumesAndMatchesUncompactedSkinning() {
+        val skinNames = AvatarRig.JOINTS.map { it.name }
+        val totalJoints = skinNames.size
+        val identity = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f,
+        )
+        // Bake realistic inverse rest scale into collision volume inverseBind matrices so
+        // non-uniform fitted-mesh collision volume scaling is exercised.
+        val invBinds = AvatarRig.JOINTS.mapIndexed { idx, jointDef ->
+            val p = AvatarRig.REST_POSITIONS[idx]
+            val isx = if (jointDef.scale.x != 1f) 1f / jointDef.scale.x else 1f
+            val isy = if (jointDef.scale.y != 1f) 1f / jointDef.scale.y else 1f
+            val isz = if (jointDef.scale.z != 1f) 1f / jointDef.scale.z else 1f
+            floatArrayOf(
+                isx, 0f, 0f, 0f,
+                0f, isy, 0f, 0f,
+                0f, 0f, isz, 0f,
+                -p.x * isx, -p.y * isy, -p.z * isz, 1f,
+            )
+        }
+        val skin = LlMesh.MeshSkin(skinNames, identity.copyOf(), invBinds, null, null)
+
+        val pelvisIdx = AvatarRig.JOINT_INDEX.getValue("mPelvis")
+        val chestIdx = AvatarRig.JOINT_INDEX.getValue("mChest")
+        val headIdx = AvatarRig.JOINT_INDEX.getValue("mHead")
+        val colPelvisIdx = AvatarRig.JOINT_INDEX.getValue("PELVIS")
+        val colChestIdx = AvatarRig.JOINT_INDEX.getValue("CHEST")
+        val colLeftPecIdx = AvatarRig.JOINT_INDEX.getValue("LEFT_PEC")
+
+        fun buildFace(faceIdx: Int, jointPairs: List<Pair<Int, Int>>): MeshFace {
+            val n = jointPairs.size
+            val pos = FloatArray(n * 3)
+            val nrm = FloatArray(n * 3)
+            val uvs = FloatArray(n * 2)
+            val indices = IntArray(n) { it }
+            val joints = IntArray(n * 4)
+            val weights = FloatArray(n * 4)
+            for (v in 0 until n) {
+                pos[v * 3] = (v - 1) * 0.08f + faceIdx * 0.03f
+                pos[v * 3 + 1] = (v % 3 - 1) * 0.07f
+                pos[v * 3 + 2] = 0.85f + v * 0.11f
+                val nx = 0.3f + v * 0.1f
+                val ny = -0.4f + faceIdx * 0.2f
+                val nz = 0.85f
+                val len = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz)
+                nrm[v * 3] = nx / len
+                nrm[v * 3 + 1] = ny / len
+                nrm[v * 3 + 2] = nz / len
+                joints[v * 4] = jointPairs[v].first
+                joints[v * 4 + 1] = jointPairs[v].second
+                weights[v * 4] = 0.6f
+                weights[v * 4 + 1] = 0.4f
+            }
+            return MeshFace(faceIdx, pos, nrm, uvs, indices, joints, weights)
+        }
+
+        val face0 = buildFace(
+            0,
+            listOf(
+                pelvisIdx to colPelvisIdx,
+                chestIdx to colChestIdx,
+                chestIdx to colLeftPecIdx,
+            ),
+        )
+        val face1 = buildFace(
+            1,
+            listOf(
+                chestIdx to headIdx,
+                colChestIdx to colLeftPecIdx,
+                pelvisIdx to headIdx,
+            ),
+        )
+        val faces = listOf(face0, face1)
+
+        val compacted = MeshSkinner.compactMeshJoints(faces, totalJoints, maxBones = 255)
+        assertNotNull("Multi-face mesh must compact", compacted)
+        val comp = compacted!!
+        assertEquals("Exactly 6 distinct active joints across both faces", 6, comp.boneCount)
+        assertTrue("Compacted bone count must be strictly less than full skeleton", comp.boneCount < totalJoints)
+        assertEquals(faces.size, comp.faces.size)
+        for (f in comp.faces) {
+            val rj = f.skinJoints!!
+            for (j in rj) {
+                assertTrue("Remapped joint $j out of contiguous 0..5 range", j in 0 until comp.boneCount)
+            }
+        }
+
+        val morph = AvatarShapeMorph(
+            jointScales = mapOf(
+                "PELVIS" to Vec3(1.25f, 1.10f, 0.95f),
+                "CHEST" to Vec3(1.30f, 1.15f, 1.05f),
+                "LEFT_PEC" to Vec3(1.40f, 1.20f, 1.10f),
+            ),
+            hasVisualParams = true,
+        )
+        val pose = AvatarRig.computePose(1.85f, 0f, AvatarMotionPose.WALK, 0.4f, shapeMorph = morph)
+        val fullPalette = MeshSkinner.palette(skin, pose)
+        val scratchPal = FloatArray(comp.boneCount * 16)
+        val compactedFlat = MeshSkinner.paletteCompactedInto(skin, pose, comp.activeJointIndices, scratchPal)
+        assertSame("paletteCompactedInto must reuse caller-owned FloatArray", scratchPal, compactedFlat)
+
+        val scratch = MeshSkinner.CpuSkinScratch()
+        for (fIdx in faces.indices) {
+            val expected = MeshSkinner.skinFace(faces[fIdx], skin, pose, fullPalette)
+            val written = MeshSkinner.skinFaceInto(
+                face = comp.faces[fIdx],
+                skin = skin,
+                pose = pose,
+                flatPalette = compactedFlat,
+                scratch = scratch,
+                paletteJointCount = comp.boneCount,
+            )
+            assertEquals(faces[fIdx].vertexCount, written)
+            for (i in 0 until written * 3) {
+                assertEquals("face $fIdx pos[$i] parity", expected.positions[i], scratch.positions[i], 1e-4f)
+                assertEquals("face $fIdx nrm[$i] parity", expected.normals[i], scratch.normals[i], 1e-4f)
+            }
+        }
+
+        // Edge case 1: zero weighted joints -> returns null for safe fallback.
+        val unweightedFace = MeshFace(
+            faceIndex = 0,
+            positions = FloatArray(9),
+            normals = FloatArray(9) { if (it % 3 == 2) 1f else 0f },
+            uvs = FloatArray(6),
+            indices = intArrayOf(0, 1, 2),
+            skinJoints = IntArray(12),
+            skinWeights = FloatArray(12),
+        )
+        assertNull("Zero weighted joints must return null", MeshSkinner.compactMeshJoints(listOf(unweightedFace), totalJoints, maxBones = 255))
+
+        // Edge case 2: > maxBones distinct active joints -> returns null for safe fallback.
+        val wideJoints = IntArray(260 * 4) { idx -> if (idx % 4 == 0) idx / 4 else 0 }
+        val wideWeights = FloatArray(260 * 4) { idx -> if (idx % 4 == 0) 1f else 0f }
+        val wideFace = MeshFace(
+            faceIndex = 0,
+            positions = FloatArray(260 * 3),
+            normals = FloatArray(260 * 3) { if (it % 3 == 2) 1f else 0f },
+            uvs = FloatArray(260 * 2),
+            indices = IntArray(260) { it },
+            skinJoints = wideJoints,
+            skinWeights = wideWeights,
+        )
+        assertNull("260 active joints must return null when maxBones = 255", MeshSkinner.compactMeshJoints(listOf(wideFace), 260, maxBones = 255))
+    }
+
+    @Test
+    fun remapJointBoundsAndEvaluatePosedBoundsWithCompactedPaletteMatchesFullPalette() {
+        val skin = AvatarBodyMesh.SKIN
+        val compacted = AvatarBodyMesh.COMPACTED_MESH
+        assertTrue(
+            "AvatarBodyMesh compacted bone count (${compacted.boneCount}) must be smaller than full skeleton (${skin.jointNames.size})",
+            compacted.boneCount < skin.jointNames.size,
+        )
+
+        val pose = AvatarRig.computePose(1.9f, 0f, AvatarMotionPose.WALK, 0.55f)
+        val fullFlat = MeshSkinner.paletteInto(skin, pose)
+        val compactedFlat = MeshSkinner.paletteCompactedInto(skin, pose, compacted.activeJointIndices)
+
+        val fullOut = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
+        val compactedOut = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
+        assertTrue(MeshSkinner.evaluatePosedBounds(AvatarBodyMesh.JOINT_BOUNDS, fullFlat, fullOut))
+        assertTrue(MeshSkinner.evaluatePosedBounds(AvatarBodyMesh.COMPACTED_JOINT_BOUNDS, compactedFlat, compactedOut))
+        for (i in 0 until MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE) {
+            assertEquals("AvatarBodyMesh posed bounds[$i] parity", fullOut[i], compactedOut[i], 1e-4f)
         }
     }
 }
