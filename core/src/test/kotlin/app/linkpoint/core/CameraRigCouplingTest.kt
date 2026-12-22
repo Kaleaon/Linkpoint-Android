@@ -2321,4 +2321,99 @@ class CameraRigCouplingTest {
             assertTrue("Expected distance >= 4.5f after fallback to ORBIT", lockedUnlockRig.distance >= 4.5f)
         }
     }
+
+    @Test
+    fun resolveMovementStepSuppressesIdleStateChangesAndSettleTicksDuringActiveAutoPilot() {
+        for (mode in listOf(CameraMode.ORBIT, CameraMode.MOUSELOOK, CameraMode.FOCUS, CameraMode.FREE_PAN)) {
+            // Non-directional state changes (e.g., AutoPilot enabling flight, run/mouselook toggle)
+            // must not dispatch a zero-vector movement tick while AutoPilot is active.
+            val idleToggleStep = CameraRig.resolveMovementStep(
+                mode = mode,
+                cameraYaw = 1.2f,
+                lockedYawOffset = 0f,
+                currentAvatarYaw = 0.2f,
+                lastDispatchedAvatarYaw = 0.2f,
+                hasMovementInput = false,
+                explicitTurn = 0,
+                stateChanged = true,
+                moveRefreshDue = true,
+                autoPilotIdle = false,
+                cameraTurnPulseActive = false,
+            )
+            assertFalse(
+                "Mode $mode must suppress idle stateChanged dispatch during active AutoPilot",
+                idleToggleStep.shouldDispatch,
+            )
+            assertFalse(idleToggleStep.headingChangedFromCamera)
+
+            // An earlier passive camera drag must not emit a turnSettled tick once AutoPilot is active.
+            val settleSuppressedStep = CameraRig.resolveMovementStep(
+                mode = mode,
+                cameraYaw = 0.2f,
+                lockedYawOffset = 0f,
+                currentAvatarYaw = 0.2f,
+                lastDispatchedAvatarYaw = 0.2f,
+                hasMovementInput = false,
+                explicitTurn = 0,
+                stateChanged = false,
+                moveRefreshDue = false,
+                autoPilotIdle = false,
+                cameraTurnPulseActive = true,
+            )
+            assertFalse(
+                "Mode $mode must suppress turnSettled dispatch during active AutoPilot",
+                settleSuppressedStep.shouldDispatch,
+            )
+
+            // Explicit directional input during active AutoPilot must still dispatch immediately.
+            val explicitOverrideStep = CameraRig.resolveMovementStep(
+                mode = mode,
+                cameraYaw = 1.2f,
+                lockedYawOffset = 0f,
+                currentAvatarYaw = 0.2f,
+                lastDispatchedAvatarYaw = 0.2f,
+                hasMovementInput = true,
+                explicitTurn = 0,
+                stateChanged = true,
+                moveRefreshDue = false,
+                autoPilotIdle = false,
+                cameraTurnPulseActive = false,
+            )
+            assertTrue(
+                "Mode $mode must dispatch explicit movement input immediately during active AutoPilot",
+                explicitOverrideStep.shouldDispatch,
+            )
+
+            // When AutoPilot is idle, both stateChanged and turnSettled keep dispatching normally.
+            val idleAfterAutoPilotToggle = CameraRig.resolveMovementStep(
+                mode = mode,
+                cameraYaw = 0.2f,
+                lockedYawOffset = 0f,
+                currentAvatarYaw = 0.2f,
+                lastDispatchedAvatarYaw = 0.2f,
+                hasMovementInput = false,
+                explicitTurn = 0,
+                stateChanged = true,
+                moveRefreshDue = false,
+                autoPilotIdle = true,
+                cameraTurnPulseActive = false,
+            )
+            assertTrue("Mode $mode must dispatch stateChanged when AutoPilot is idle", idleAfterAutoPilotToggle.shouldDispatch)
+
+            val idleSettle = CameraRig.resolveMovementStep(
+                mode = mode,
+                cameraYaw = 0.2f,
+                lockedYawOffset = 0f,
+                currentAvatarYaw = 0.2f,
+                lastDispatchedAvatarYaw = 0.2f,
+                hasMovementInput = false,
+                explicitTurn = 0,
+                stateChanged = false,
+                moveRefreshDue = false,
+                autoPilotIdle = true,
+                cameraTurnPulseActive = true,
+            )
+            assertTrue("Mode $mode must dispatch turnSettled when AutoPilot is idle", idleSettle.shouldDispatch)
+        }
+    }
 }
