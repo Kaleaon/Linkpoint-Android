@@ -892,7 +892,7 @@ internal fun PanelLeadingDecoration(
         PanelLeadingBadge.STARGATE_CHEVRON -> Box(
             Modifier
                 .size(width = 14.dp, height = 6.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .clip(ChamferedCornerShape(2.dp))
                 .background(accentColor),
         )
 
