@@ -1237,6 +1237,10 @@ class ThemeAndLayoutTest {
             byProfile[pack.densityProfile] = (byProfile[pack.densityProfile] ?: 0) + 1
         }
 
+        assertEquals(6.dp, compact.listSpacing)
+        assertEquals(4.dp, LookResolver.listSpacingFor(LayoutPacks.BRUTALIST))
+        assertEquals(4.dp, LookResolver.densityTokensFor(LayoutPacks.BRUTALIST).listSpacing)
+
         assertEquals(9, byProfile[DensityProfile.COMPACT])
         assertEquals(7, byProfile[DensityProfile.STANDARD])
         assertEquals(5, byProfile[DensityProfile.COMFORTABLE])

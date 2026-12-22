@@ -1008,6 +1008,7 @@ internal fun previewCardUsesShaderBackdrop(previewCardChrome: PreviewCardChrome)
     PreviewCardChrome.LIQUID_GLASS,
     PreviewCardChrome.FRUTIGER_AERO_GLOSS,
     PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+    PreviewCardChrome.PSP_XMB_FROSTED,
     -> true
 
     PreviewCardChrome.BEVEL_3D,
@@ -1037,11 +1038,31 @@ internal fun previewCardContainerColor(
 /**
  * Returns `true` when [LiveDesignPreviewCard] must draw the preview card's backdrop decoration
  * inside `Surface` content so `Surface`'s `previewShape` clips full-bounds geometry (such as
- * `MAC_AQUA`'s horizontal pinstripes) to the card's rounded corners.
+ * `MAC_AQUA`'s horizontal pinstripes or `PSP_XMB`'s silk wave ribbons) to the card's rounded
+ * corners.
  */
 internal fun previewCardAppliesBackdropInsideSurfaceClip(
     previewCardChrome: PreviewCardChrome,
-): Boolean = previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE
+): Boolean = when (previewCardChrome) {
+    PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+    PreviewCardChrome.PSP_XMB_FROSTED,
+    -> true
+
+    PreviewCardChrome.LIQUID_GLASS,
+    PreviewCardChrome.BEVEL_3D,
+    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
+    PreviewCardChrome.SWISS_HAIRLINE,
+    PreviewCardChrome.ART_DECO_STEPPED,
+    PreviewCardChrome.BRUTALIST_FRAME,
+    PreviewCardChrome.SKEUOMORPH_TACTILE,
+    PreviewCardChrome.CYBERPUNK_CHAMFER,
+    PreviewCardChrome.STARGATE_COMMAND,
+    PreviewCardChrome.LCARS_CAP,
+    PreviewCardChrome.CRT_TERMINAL,
+    PreviewCardChrome.METRO_FLAT,
+    PreviewCardChrome.STANDARD,
+    -> false
+}
 
 internal fun previewCardBorder(
     previewLook: ResolvedLook,
@@ -1074,6 +1095,9 @@ internal fun previewCardBorder(
         previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.85f), width = previewLook.controlBorderWidth)
 
     PreviewCardChrome.MAC_AQUA_PINSTRIPE -> previewLook.borderStroke(previewLook.controlBorder, width = 1.dp)
+
+    PreviewCardChrome.PSP_XMB_FROSTED ->
+        previewLook.borderStroke(colorScheme.outlineVariant.copy(alpha = 0.55f), width = 1.dp)
 
     PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
         previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.65f), width = activeLayout.borderWidth.coerceAtLeast(1.dp))
@@ -1167,6 +1191,7 @@ private fun LiveDesignPreviewCard(
         }
 
         PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+        PreviewCardChrome.PSP_XMB_FROSTED,
         PreviewCardChrome.BRUTALIST_FRAME,
         PreviewCardChrome.SKEUOMORPH_TACTILE,
         PreviewCardChrome.CYBERPUNK_CHAMFER,
@@ -1214,13 +1239,19 @@ private fun LiveDesignPreviewCard(
                     tonalElevation = cardElevation,
                     modifier = cardModifier.testTag("appearance_live_preview_card"),
                 ) {
-                    val clippedBackdropModifier = if (previewCardAppliesBackdropInsideSurfaceClip(previewLook.previewCardChrome)) {
+                    val clippedBackdropModifier = if (
+                        previewCardAppliesBackdropInsideSurfaceClip(previewLook.previewCardChrome) &&
+                        previewLook.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE
+                    ) {
                         Modifier.macAquaPinstripe()
                     } else {
                         Modifier
                     }
                     Box(modifier = Modifier.fillMaxWidth().then(clippedBackdropModifier)) {
-                        if (chrome == NavChrome.PSP_XMB) {
+                        if (
+                            previewCardAppliesBackdropInsideSurfaceClip(previewLook.previewCardChrome) &&
+                            previewLook.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED
+                        ) {
                             XmbSilkWaveBackdrop(modifier = Modifier.matchParentSize())
                         }
                         if (topRuleWidth > 0.dp && !useEditorialInkRules) {
