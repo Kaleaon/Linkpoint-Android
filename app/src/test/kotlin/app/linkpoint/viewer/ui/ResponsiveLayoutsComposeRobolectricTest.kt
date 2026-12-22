@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
@@ -56,6 +57,10 @@ import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AreaSearchItem
+import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -1002,7 +1007,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
                     NonWorldSplitHost(
                         host = app.host,
-                        destination = NavDestination.INVENTORY,
+                        destination = NavDestination.FRIENDS,
                         splitMode = SplitCockpitMode.BOOK,
                         posture = bookPosture,
                         containerOriginInWindow = Offset.Zero,
@@ -1012,7 +1017,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
                     ) {
-                        Text("Inventory Primary Book")
+                        Text("Friends Primary Book")
                     }
                 }
             }
@@ -1022,8 +1027,6 @@ class ResponsiveLayoutsComposeRobolectricTest {
             composeRule.mainClock.advanceTimeByFrame()
         }
 
-        val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("non_world_detail_summary").assertExists()
         val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
         val radarBounds = composeRule.onNodeWithTag("persistent_pane_radar_section").getUnclippedBoundsInRoot()
         val mapBounds = composeRule.onNodeWithTag("persistent_pane_map_section").getUnclippedBoundsInRoot()
@@ -1035,18 +1038,18 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun nonWorldDetailDestinationsShowSummaryAndSwitchableModeChips() {
+    fun nonWorldDetailDestinationsShowSummaryAndContextualInspectorsWhileNonDetailShowsSwitchableModeChips() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val destinations = listOf(
-            NavDestination.CHAT,
-            NavDestination.INVENTORY,
-            NavDestination.OUTFITS,
-            NavDestination.OBJECTS,
-            NavDestination.PARCEL,
-            NavDestination.TRANSACTIONS,
-            NavDestination.MUTE_LIST,
+        val detailInspectorTags = listOf(
+            NavDestination.CHAT to "detail_inspector_chat",
+            NavDestination.INVENTORY to "detail_inspector_inventory",
+            NavDestination.OUTFITS to "detail_inspector_outfits",
+            NavDestination.OBJECTS to "detail_inspector_objects",
+            NavDestination.PARCEL to "detail_inspector_parcel",
+            NavDestination.TRANSACTIONS to "detail_inspector_transactions",
+            NavDestination.MUTE_LIST to "detail_inspector_mute_list",
         )
-        var currentDestination by mutableStateOf(destinations.first())
+        var currentDestination by mutableStateOf(detailInspectorTags.first().first)
         var paneMode by mutableStateOf(PersistentSidePaneMode.BOTH)
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
@@ -1068,7 +1071,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             }
         }
 
-        for (dest in destinations) {
+        for ((dest, inspectorTag) in detailInspectorTags) {
             currentDestination = dest
             paneMode = PersistentSidePaneMode.BOTH
             repeat(4) {
@@ -1077,35 +1080,48 @@ class ResponsiveLayoutsComposeRobolectricTest {
             }
             val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("non_world_detail_summary").assertExists()
-            val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("persistent_pane_radar_section").assertExists()
-            val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertExists()
-
-            for (tag in listOf("persistent_pane_mode_chip", "persistent_pane_mode_radar", "persistent_pane_mode_map")) {
-                val chip = composeRule.onNodeWithTag(tag)
-                val _ = chip.assertIsDisplayed()
-                val _ = chip.assertWidthIsAtLeast(48.dp)
-                val _ = chip.assertHeightIsAtLeast(48.dp)
-            }
-
-            // Switch to MAP via chip
-            val _ = composeRule.onNodeWithTag("persistent_pane_mode_map").performClick()
-            repeat(4) {
-                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
-                composeRule.mainClock.advanceTimeByFrame()
-            }
-            assertEquals("Expected $dest to switch to MAP", PersistentSidePaneMode.MAP, paneMode)
-            val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertExists()
-
-            // Switch to RADAR via chip
-            val _ = composeRule.onNodeWithTag("persistent_pane_mode_radar").performClick()
-            repeat(4) {
-                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
-                composeRule.mainClock.advanceTimeByFrame()
-            }
-            assertEquals("Expected $dest to switch to RADAR", PersistentSidePaneMode.RADAR, paneMode)
-            val _ = composeRule.onNodeWithTag("persistent_pane_radar_section").assertExists()
+            val _ = composeRule.onNodeWithTag(inspectorTag).assertIsDisplayed()
+            assertTrue(
+                "Expected $dest to render contextual inspector instead of persistent_radar_map_pane",
+                composeRule.onAllNodesWithTag("persistent_radar_map_pane").fetchSemanticsNodes().isEmpty(),
+            )
         }
+
+        // Non-detail destination renders switchable PersistentRadarMapPane with >=48dp mode chips
+        currentDestination = NavDestination.FRIENDS
+        paneMode = PersistentSidePaneMode.BOTH
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("persistent_pane_radar_section").assertExists()
+        val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertExists()
+
+        for (tag in listOf("persistent_pane_mode_chip", "persistent_pane_mode_radar", "persistent_pane_mode_map")) {
+            val chip = composeRule.onNodeWithTag(tag)
+            val _ = chip.assertIsDisplayed()
+            val _ = chip.assertWidthIsAtLeast(48.dp)
+            val _ = chip.assertHeightIsAtLeast(48.dp)
+        }
+
+        // Switch to MAP via chip
+        val _ = composeRule.onNodeWithTag("persistent_pane_mode_map").performClick()
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        assertEquals(PersistentSidePaneMode.MAP, paneMode)
+        val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertExists()
+
+        // Switch to RADAR via chip
+        val _ = composeRule.onNodeWithTag("persistent_pane_mode_radar").performClick()
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        assertEquals(PersistentSidePaneMode.RADAR, paneMode)
+        val _ = composeRule.onNodeWithTag("persistent_pane_radar_section").assertExists()
     }
 
     @Test
@@ -2494,6 +2510,221 @@ class ResponsiveLayoutsComposeRobolectricTest {
                 ratio >= ColorContrast.WCAG_AA_TEXT,
             )
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun nonWorldDetailSidePaneRoutesAllCanonicalDetailDestinationsToContextualInspectors() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var currentDestination by mutableStateOf(NavDestination.CHAT)
+        val selectionState = NonWorldSplitSelectionState()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                NonWorldSplitHost(
+                    host = app.host,
+                    destination = currentDestination,
+                    splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                    posture = WindowPostureState.FLAT,
+                    containerOriginInWindow = Offset.Zero,
+                    containerWidthPx = 1024f,
+                    containerHeightPx = 768f,
+                    paneMode = PersistentSidePaneMode.BOTH,
+                    onCyclePaneMode = {},
+                    onSelectPaneMode = {},
+                    selectionState = selectionState,
+                ) {
+                    Text("Primary ${currentDestination.name}")
+                }
+            }
+        }
+
+        val expectedTags = listOf(
+            NavDestination.CHAT to "detail_inspector_chat",
+            NavDestination.INVENTORY to "detail_inspector_inventory",
+            NavDestination.RADAR to "detail_inspector_radar",
+            NavDestination.MAP to "detail_inspector_map",
+            NavDestination.OUTFITS to "detail_inspector_outfits",
+            NavDestination.OBJECTS to "detail_inspector_objects",
+            NavDestination.PARCEL to "detail_inspector_parcel",
+            NavDestination.TRANSACTIONS to "detail_inspector_transactions",
+            NavDestination.MUTE_LIST to "detail_inspector_mute_list",
+        )
+        val emptyFallbackDestinations = setOf(
+            NavDestination.INVENTORY,
+            NavDestination.OUTFITS,
+            NavDestination.OBJECTS,
+            NavDestination.PARCEL,
+            NavDestination.TRANSACTIONS,
+            NavDestination.MUTE_LIST,
+        )
+
+        val animatedDestinations = setOf(NavDestination.RADAR, NavDestination.MAP)
+        for ((dest, expectedTag) in expectedTags) {
+            if (dest in animatedDestinations) {
+                composeRule.mainClock.autoAdvance = false
+                composeRule.runOnUiThread {
+                    currentDestination = dest
+                    androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                }
+                repeat(4) {
+                    composeRule.mainClock.advanceTimeByFrame()
+                }
+            } else {
+                composeRule.mainClock.autoAdvance = true
+                composeRule.runOnUiThread { currentDestination = dest }
+                composeRule.waitForIdle()
+            }
+            val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("non_world_detail_summary").assertExists()
+            val _ = composeRule.onNodeWithTag(expectedTag).assertExists()
+            if (dest in emptyFallbackDestinations) {
+                val _ = composeRule.onNodeWithTag("detail_inspector_empty").assertExists()
+            }
+        }
+        composeRule.mainClock.autoAdvance = true
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun nonWorldSplitSelectionUpdatesContextualInspectorsInPlace() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var currentDestination by mutableStateOf(NavDestination.CHAT)
+        val selectionState = NonWorldSplitSelectionState()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                NonWorldSplitHost(
+                    host = app.host,
+                    destination = currentDestination,
+                    splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                    posture = WindowPostureState.FLAT,
+                    containerOriginInWindow = Offset.Zero,
+                    containerWidthPx = 1024f,
+                    containerHeightPx = 768f,
+                    paneMode = PersistentSidePaneMode.BOTH,
+                    onCyclePaneMode = {},
+                    onSelectPaneMode = {},
+                    selectionState = selectionState,
+                ) {
+                    Text("Primary ${currentDestination.name}")
+                }
+            }
+        }
+
+        // Chat IM thread selection updates title and shows reply composer
+        val peerId = UUID.randomUUID()
+        composeRule.runOnUiThread {
+            currentDestination = NavDestination.CHAT
+            selectionState.selectChatThread(ChatDetailSelection.Im(peerId, "Aria Resident"))
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("detail_chat_thread_title").assertTextContains("Aria Resident")
+        val _ = composeRule.onNodeWithTag("detail_chat_reply_input").assertExists()
+        val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertHeightIsAtLeast(48.dp)
+
+        // Object selection updates Objects inspector in place
+        val objFullId = UUID.randomUUID()
+        app.host.session.scene.putForTest(SimObject(localId = 88L, fullId = objFullId))
+        try {
+            composeRule.runOnUiThread {
+                currentDestination = NavDestination.OBJECTS
+                selectionState.selectObject(
+                    AreaSearchItem(
+                        localId = 88L,
+                        fullId = objFullId,
+                        name = "Studio Lamp",
+                        hoverText = null,
+                        ownerName = "Builder Resident",
+                        isAvatar = false,
+                        isAttachment = false,
+                        isScripted = true,
+                        isLight = true,
+                        worldPos = Vec3(120f, 130f, 24f),
+                        distanceMeters = 6.2f,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_object_name").assertTextContains("Studio Lamp")
+            val _ = composeRule.onNodeWithTag("detail_object_action_touch").assertHeightIsAtLeast(48.dp)
+        } finally {
+            app.host.session.scene.clear()
+        }
+
+        // Blocked sound selection updates Mute List inspector in place
+        val soundId = UUID.randomUUID()
+        val _ = app.host.derenderTemporary(
+            id = soundId,
+            name = "Loud Emitter",
+            type = AssetBlacklistType.SOUND,
+        )
+        try {
+            composeRule.runOnUiThread {
+                currentDestination = NavDestination.MUTE_LIST
+                selectionState.selectBlockedSound(
+                    soundId = soundId,
+                    isPermanent = false,
+                )
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_mute_name").assertTextContains("Loud Emitter")
+            val _ = composeRule.onNodeWithTag("detail_mute_action_unblock").assertHeightIsAtLeast(48.dp)
+        } finally {
+            val _ = app.host.removeFromAssetBlacklist(soundId)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun nonWorldSplitHostDefaultsVisibleAndToggleRailCollapsesAndRestores() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var sidePaneVisible by mutableStateOf(true)
+        val selectionState = NonWorldSplitSelectionState()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                NonWorldSplitHost(
+                    host = app.host,
+                    destination = NavDestination.INVENTORY,
+                    splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                    posture = WindowPostureState.FLAT,
+                    containerOriginInWindow = Offset.Zero,
+                    containerWidthPx = 1024f,
+                    containerHeightPx = 768f,
+                    paneMode = PersistentSidePaneMode.BOTH,
+                    onCyclePaneMode = {},
+                    onSelectPaneMode = {},
+                    sidePaneVisible = sidePaneVisible,
+                    onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                    selectionState = selectionState,
+                ) {
+                    Text("Inventory Primary")
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue(selectionState.isSplitDetailPaneActive)
+        val _ = composeRule.onNodeWithTag("non_world_split_secondary_pane").assertIsDisplayed()
+        val toggle = composeRule.onNodeWithTag("non_world_side_pane_toggle")
+        val _ = toggle.assertWidthIsAtLeast(48.dp)
+        val _ = toggle.assertHeightIsAtLeast(48.dp)
+
+        // Collapse side pane
+        val _ = toggle.performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, sidePaneVisible)
+        assertEquals(false, selectionState.isSplitDetailPaneActive)
+        assertEquals(0, composeRule.onAllNodesWithTag("non_world_split_secondary_pane").fetchSemanticsNodes().size)
+
+        // Restore side pane
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, sidePaneVisible)
+        assertTrue(selectionState.isSplitDetailPaneActive)
+        val _ = composeRule.onNodeWithTag("non_world_split_secondary_pane").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("detail_inspector_inventory").assertExists()
     }
 
     @Test

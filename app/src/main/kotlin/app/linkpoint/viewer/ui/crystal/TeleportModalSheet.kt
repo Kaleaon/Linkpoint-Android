@@ -194,6 +194,8 @@ fun TeleportModalSheet(
     onClearRecentHistory: (() -> Unit)? = null,
     onRaiseMaturityAndRetry: (() -> Unit)? = null,
     onOpenMaturitySettings: (() -> Unit)? = null,
+    canSkipAndRetryLater: Boolean = false,
+    onSkipAndRetryLater: (() -> Unit)? = null,
 ) {
     val teleportState by session.teleportSession.collectAsState()
     val accountMaturity by session.accountMaturity.collectAsState()
@@ -233,6 +235,9 @@ fun TeleportModalSheet(
             onRetry = { session.retryTeleport() },
             onRetryHome = { session.teleportHome() },
             onCancel = { session.cancelTeleportSession() },
+            onCancelAutoRetry = { session.cancelTeleportAutoRetry() },
+            canSkipAndRetryLater = canSkipAndRetryLater,
+            onSkipAndRetryLater = onSkipAndRetryLater,
             recentLocations = recentLocations,
             onSelectRecentLocation = onSelectRecentLocation,
             onClearRecentHistory = onClearRecentHistory,
@@ -262,6 +267,9 @@ fun TeleportModalSheetContent(
     accountMaturity: AccountMaturityState = AccountMaturityState(),
     onRaiseMaturityAndRetry: (() -> Unit)? = null,
     onOpenMaturitySettings: (() -> Unit)? = null,
+    onCancelAutoRetry: (() -> Unit)? = null,
+    canSkipAndRetryLater: Boolean = false,
+    onSkipAndRetryLater: (() -> Unit)? = null,
 ) {
     val isFailed = teleport.phase == TeleportPhase.FAILED
     val localizedFailureReason = if (isFailed) {
@@ -553,11 +561,61 @@ fun TeleportModalSheetContent(
                             modifier = Modifier.testTag("teleport_maturity_update_error"),
                         )
                     }
+                    val autoRetry = teleport.autoRetry
+                    if (autoRetry != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.teleport_auto_retry_countdown,
+                                autoRetry.remainingSeconds,
+                                autoRetry.attempt,
+                                autoRetry.maxAttempts,
+                            ),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onErrorContainer,
+                            ),
+                            modifier = Modifier
+                                .linkpointPoliteStatus()
+                                .testTag("teleport_auto_retry_countdown"),
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
                     ThemedFlowActionRow(
                         horizontalSpacing = 8.dp,
                         verticalSpacing = 8.dp,
                     ) {
+                        if (autoRetry != null && onCancelAutoRetry != null) {
+                            ThemedButton(
+                                onClick = onCancelAutoRetry,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("teleport_auto_retry_cancel"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.teleport_auto_retry_cancel),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                        if (canSkipAndRetryLater && onSkipAndRetryLater != null) {
+                            ThemedButton(
+                                onClick = onSkipAndRetryLater,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("teleport_skip_and_retry_later"),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = cs.secondary,
+                                    contentColor = cs.onSecondary,
+                                ),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.teleport_skip_and_retry_later),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
                         if (isMaturityRestricted) {
                             if (accountMaturity.canRaise && onRaiseMaturityAndRetry != null) {
                                 ThemedButton(

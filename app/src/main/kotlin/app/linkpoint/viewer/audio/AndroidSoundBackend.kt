@@ -2480,7 +2480,7 @@ class AndroidSoundBackend private constructor(
     }
 
     companion object {
-        const val DEFAULT_MAX_PCM_CACHE_BYTES: Long = 24L * 1024 * 1024
+        const val DEFAULT_MAX_PCM_CACHE_BYTES: Long = app.linkpoint.viewer.MemoryBudgetProfile.DEFAULT_SOUND_PCM_CACHE_BYTES
         const val MAX_PCM_CACHE_BYTES: Long = DEFAULT_MAX_PCM_CACHE_BYTES
         const val DEFAULT_MAX_STAGED_BYTES: Long = 32L * 1024 * 1024
         private const val MIN_PCM_CACHE_BYTES: Long = 1024L

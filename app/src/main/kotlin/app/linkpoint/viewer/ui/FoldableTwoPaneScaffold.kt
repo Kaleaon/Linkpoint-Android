@@ -63,6 +63,7 @@ internal fun FoldableTwoPaneScaffold(
     horizontalHingeDividerColor: Color = Color.Unspecified,
     verticalHingeDividerColor: Color = Color.Unspecified,
     verticalDividerColor: Color = Color.Unspecified,
+    hingeSpacerModifier: Modifier = Modifier,
     tabletopHingeCenterContent: (@Composable BoxScope.() -> Unit)? = null,
     trailingHorizontalRail: (@Composable () -> Unit)? = null,
     trailingTabletopBar: (@Composable () -> Unit)? = null,
@@ -166,6 +167,7 @@ internal fun FoldableTwoPaneScaffold(
                         .fillMaxWidth()
                         .height(hingeGapDp)
                         .background(MaterialTheme.colorScheme.background)
+                        .then(hingeSpacerModifier)
                         .testTag("posture_hinge_spacer"),
                 ) {
                     ThemedHorizontalDivider(
@@ -233,6 +235,7 @@ internal fun FoldableTwoPaneScaffold(
                         .width(hingeGapDp)
                         .fillMaxHeight()
                         .background(MaterialTheme.colorScheme.background)
+                        .then(hingeSpacerModifier)
                         .testTag("posture_hinge_spacer"),
                 ) {
                     ThemedVerticalDivider(
