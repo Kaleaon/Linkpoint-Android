@@ -379,6 +379,7 @@
     <string name="core_notice_teleport_failed">Error en el teletransporte</string>
     <string name="core_notice_teleport_failed_detail">Error en el teletransporte: %1$s</string>
     <string name="core_notice_teleport_timed_out">Se agotó el tiempo del teletransporte</string>
+    <string name="core_notice_temp_attachment_cannot_drop">Los accesorios temporales no se pueden soltar en el terreno.</string>
     <string name="core_notice_trash_folder_cannot_remove">No se pueden quitar atuendos mientras estén en la Papelera.</string>
     <string name="core_notice_trash_folder_cannot_update">No se puede actualizar un atuendo mientras esté en la Papelera.</string>
     <string name="core_notice_trash_folder_cannot_wear">No se puede vestir un atuendo mientras esté en la Papelera.</string>

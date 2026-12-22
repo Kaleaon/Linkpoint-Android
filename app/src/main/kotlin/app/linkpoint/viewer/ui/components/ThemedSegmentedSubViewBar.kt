@@ -148,6 +148,7 @@ fun ThemedSegmentedSubViewBar(
     val layout = LocalLinkpointLayout.current
 
     val segStyle = look.look.seg
+    val isMacAquaFill = segStyle == SegStyle.FILL && look.navChrome == NavChrome.MAC_AQUA
     val isCompactMetroPivot = segStyle == SegStyle.PIVOT && look.navChrome == NavChrome.TOP_PIVOT
     val segShape = look.segShape
     val isRetroBevel = look.usesRetroBevelChrome()
@@ -390,20 +391,21 @@ fun ThemedSegmentedSubViewBar(
                     val useAeroSegmentGloss = segStyle == SegStyle.FILL &&
                         selected &&
                         look.navChrome == NavChrome.FRUTIGER_AERO
+                    val segmentFillModifier = when {
+                        isMacAquaFill && selected -> Modifier.macAquaGel(tint = segBg, cornerRadius = 999.dp)
+
+                        useAeroSegmentGloss -> Modifier.frutigerAeroGloss(
+                            cornerRadius = layout.cornerSmall,
+                            tint = segBg,
+                        )
+
+                        else -> Modifier.background(segBg)
+                    }
                     CompositionLocalProvider(LocalFocusRingShape provides segShape) {
                         Box(
                             modifier = itemBaseModifier
                                 .clip(segShape)
-                                .then(
-                                    if (useAeroSegmentGloss) {
-                                        Modifier.frutigerAeroGloss(
-                                            cornerRadius = layout.cornerSmall,
-                                            tint = segBg,
-                                        )
-                                    } else {
-                                        Modifier.background(segBg)
-                                    },
-                                )
+                                .then(segmentFillModifier)
                                 .retroBevelChrome(
                                     look = look,
                                     polarity = segmentBevelPolarity,
