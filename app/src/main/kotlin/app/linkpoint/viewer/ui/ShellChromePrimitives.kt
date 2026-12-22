@@ -732,6 +732,12 @@ internal fun Modifier.shellTabSelectable(
 }
 
 /**
+ * Height threshold below which wide viewports (such as landscape phones) are treated as
+ * compact-height shells so chrome can dock secondary bars into the side rail.
+ */
+internal val SHELL_COMPACT_HEIGHT_BREAKPOINT = 500.dp
+
+/**
  * Lightweight HUD telemetry snapshot passed through [ShellChromeState] for shells that display
  * compact live status readouts (such as the Cyberpunk wide navigation rail).
  */
