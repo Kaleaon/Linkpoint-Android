@@ -366,6 +366,7 @@
     <string name="core_notice_teleport_failed">Teleport fehlgeschlagen</string>
     <string name="core_notice_teleport_failed_detail">Teleport fehlgeschlagen: %1$s</string>
     <string name="core_notice_teleport_timed_out">Zeitüberschreitung beim Teleport</string>
+    <string name="core_notice_temp_attachment_cannot_drop">Temporäre Anhänge können nicht auf dem Boden abgelegt werden.</string>
     <string name="core_notice_trash_folder_cannot_remove">Outfits im Papierkorb können nicht entfernt werden.</string>
     <string name="core_notice_trash_folder_cannot_update">Ein Outfit im Papierkorb kann nicht aktualisiert werden.</string>
     <string name="core_notice_trash_folder_cannot_wear">Ein Outfit im Papierkorb kann nicht getragen werden.</string>

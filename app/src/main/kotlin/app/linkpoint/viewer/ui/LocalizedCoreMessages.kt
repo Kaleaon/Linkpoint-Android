@@ -424,6 +424,9 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     SessionNoticeReason.RlvaShareRestricted ->
         LocalizedStringSpec(R.string.core_notice_rlva_share_restricted)
 
+    SessionNoticeReason.TemporaryAttachmentCannotBeDropped ->
+        LocalizedStringSpec(R.string.core_notice_temp_attachment_cannot_drop)
+
     SessionNoticeReason.TeleportTimedOut ->
         LocalizedStringSpec(R.string.core_notice_teleport_timed_out)
 
