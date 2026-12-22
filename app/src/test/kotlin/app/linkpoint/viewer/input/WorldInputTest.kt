@@ -938,6 +938,7 @@ class WorldInputTest {
         val src = listOf(
             worldScreenFile,
             java.io.File(worldScreenFile.parentFile, "WorldMovementPadOverlay.kt"),
+            java.io.File(worldScreenFile.parentFile, "WorldViewportLabelsAndReticle.kt"),
         ).joinToString("\n") { it.readText() }
 
         assertFalse(
