@@ -574,7 +574,9 @@ class MultiHudStateTest {
     fun worldScreenAndRenderersWireMultiHudControlsAndDragGrabLifecycle() {
         val projectRoot = File(".").canonicalFile
         val appRoot = if (projectRoot.name == "app") projectRoot else File(projectRoot, "app")
-        val worldScreen = File(appRoot, "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
+        val worldScreen =
+            listOf("WorldScreen.kt", "WorldWornHudSheets.kt")
+                .joinToString("\n") { File(appRoot, "src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         val worldRenderer = File(appRoot, "src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt").readText()
         val glesRenderer = File(appRoot, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt").readText()
         val sharedControls = File(appRoot, "src/main/kotlin/app/linkpoint/viewer/world/shared/SharedHudControlCoordinator.kt").readText()

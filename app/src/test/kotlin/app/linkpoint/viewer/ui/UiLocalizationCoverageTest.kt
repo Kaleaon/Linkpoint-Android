@@ -22,6 +22,9 @@ import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.model.MeanCollisionType
 import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.model.PaymentNotice
+import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.model.WearableCategory
@@ -83,6 +86,9 @@ import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
 import java.nio.file.Files
+import java.time.ZoneOffset
+import java.util.Locale
+import java.util.UUID
 import javax.xml.parsers.DocumentBuilderFactory
 import app.linkpoint.viewer.labelRes as presenceLabelRes
 import app.linkpoint.viewer.shortLabelRes as presenceShortLabelRes
@@ -3517,5 +3523,177 @@ class UiLocalizationCoverageTest {
         assertEquals("CHEVRON %1\$s · %2\$s", chevronByLocale.getValue("values-zh-rCN"))
         assertEquals("CHEVRON %1\$s · %2\$s", chevronByLocale.getValue("values-ar"))
         assertTier1CatalogParity(resDir, listOf("strings_shell.xml"))
+    }
+
+    @Test
+    fun commerceAndConsoleEnumLabelsAndParcelFallbacksAreLocalizedAcrossAll11Locales() {
+        val resDir = resolveAppFile("src/main/res")
+        val localeDirs = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val requiredByCatalog = mapOf(
+            "strings_shell.xml" to setOf(
+                "dest_grid_console_severity_info",
+                "dest_grid_console_severity_warn",
+                "dest_grid_console_severity_error",
+            ),
+            "strings_settings.xml" to setOf(
+                "settings_estate_tools_parcel_fallback",
+                "settings_parcel_admin_parcel_fallback_with_id",
+            ),
+            "strings_commerce.xml" to setOf(
+                "commerce_payment_status_sent",
+                "commerce_payment_status_confirmed",
+                "commerce_payment_status_received",
+                "commerce_payment_status_failed",
+            ),
+        )
+        val factory = DocumentBuilderFactory.newInstance()
+        val missingOrInvalid = mutableListOf<String>()
+        for (dirName in localeDirs) {
+            for ((catalogFile, requiredKeys) in requiredByCatalog) {
+                val xmlFile = File(File(resDir, dirName), catalogFile)
+                assertTrue("Missing catalog ${xmlFile.path}", xmlFile.isFile)
+                val doc = factory.newDocumentBuilder().parse(xmlFile)
+                val valuesByKey = mutableMapOf<String, String>()
+                val children = doc.documentElement.childNodes
+                for (i in 0 until children.length) {
+                    val node = children.item(i) as? Element ?: continue
+                    if (node.tagName == "string") {
+                        valuesByKey[node.getAttribute("name")] = (node.textContent ?: "").trim()
+                    }
+                }
+                for (key in requiredKeys) {
+                    val value = valuesByKey[key]
+                    if (value.isNullOrBlank()) {
+                        missingOrInvalid += "$dirName/$catalogFile missing or blank <string name=\"$key\">"
+                    } else if (key == "settings_parcel_admin_parcel_fallback_with_id" && "%1\$d" !in value) {
+                        missingOrInvalid += "$dirName/$catalogFile:$key missing %1\$d placeholder: \"$value\""
+                    }
+                }
+            }
+        }
+        assertEquals(
+            "Missing or malformed severity/parcel/payment localization keys across 11 locales",
+            emptyList<String>(),
+            missingOrInvalid,
+        )
+        assertTier1CatalogParity(resDir, listOf("strings_shell.xml", "strings_settings.xml", "strings_commerce.xml"))
+
+        // Verify GridConsoleSeverity maps exhaustively to localized @StringRes resources.
+        val severityResByEnum = GridConsoleSeverity.entries.associateWith { GridConsoleLogic.severityLabelRes(it) }
+        assertEquals(R.string.dest_grid_console_severity_info, severityResByEnum[GridConsoleSeverity.INFO])
+        assertEquals(R.string.dest_grid_console_severity_warn, severityResByEnum[GridConsoleSeverity.WARN])
+        assertEquals(R.string.dest_grid_console_severity_error, severityResByEnum[GridConsoleSeverity.ERROR])
+
+        // Verify TransactionsLogic.formatReceiptText() uses injected ReceiptLabels status text
+        // and preserves valid English defaults when called without an Android Context.
+        val customLabels = ReceiptLabels(
+            status = "Status: %1\$s",
+            statusSent = "Gesendet",
+            statusConfirmed = "Bestätigt",
+            statusReceived = "Empfangen",
+            statusFailed = "Fehlgeschlagen",
+        )
+        val expectedCustom = mapOf(
+            PaymentStatus.SENT to "Gesendet",
+            PaymentStatus.CONFIRMED to "Bestätigt",
+            PaymentStatus.RECEIVED to "Empfangen",
+            PaymentStatus.FAILED to "Fehlgeschlagen",
+        )
+        val expectedDefault = mapOf(
+            PaymentStatus.SENT to "Sent",
+            PaymentStatus.CONFIRMED to "Confirmed",
+            PaymentStatus.RECEIVED to "Received",
+            PaymentStatus.FAILED to "Failed",
+        )
+        for (status in PaymentStatus.entries) {
+            val notice = PaymentNotice(
+                id = 100L + status.ordinal,
+                direction = PaymentDirection.OUTGOING,
+                targetId = UUID.fromString("11111111-2222-3333-4444-555555555555"),
+                targetName = "Alice Resident",
+                isResident = true,
+                amount = 50,
+                status = status,
+                timestampMs = 1_750_000_000_000L,
+                description = "Test payment",
+                balanceAfter = 950,
+            )
+            val localizedReceipt = TransactionsLogic.formatReceiptText(
+                notice = notice,
+                zoneId = ZoneOffset.UTC,
+                locale = Locale.GERMANY,
+                labels = customLabels,
+            )
+            assertTrue(
+                "Expected localized status '${expectedCustom.getValue(status)}' in receipt:\n$localizedReceipt",
+                "Status: ${expectedCustom.getValue(status)}" in localizedReceipt,
+            )
+            assertFalse(
+                "Receipt must not leak raw enum name '${status.name}':\n$localizedReceipt",
+                "Status: ${status.name}" in localizedReceipt,
+            )
+
+            val defaultReceipt = TransactionsLogic.formatReceiptText(
+                notice = notice,
+                zoneId = ZoneOffset.UTC,
+                locale = Locale.US,
+            )
+            assertTrue(
+                "Expected default English status '${expectedDefault.getValue(status)}' in receipt:\n$defaultReceipt",
+                "Status: ${expectedDefault.getValue(status)}" in defaultReceipt,
+            )
+        }
+
+        // Guard against raw enum .name leaks and hardcoded English "Parcel" .ifBlank fallbacks.
+        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        val destinationScreensSrc = readUtf8(File(uiDir, "DestinationScreens.kt"))
+        assertFalse(
+            "DestinationScreens.kt must not interpolate raw notice.status.name in receipts",
+            "notice.status.name" in destinationScreensSrc,
+        )
+        assertFalse(
+            "DestinationScreens.kt must not render raw [severity.name] in Grid Console rows",
+            "[\${severity.name}]" in destinationScreensSrc,
+        )
+        assertTrue(
+            "DestinationScreens.kt should format receipt status via labels.statusLabel(notice.status)",
+            "labels.statusLabel(notice.status)" in destinationScreensSrc,
+        )
+        assertTrue(
+            "DestinationScreens.kt should resolve Grid Console row severity via GridConsoleLogic.severityLabelRes",
+            "GridConsoleLogic.severityLabelRes(severity)" in destinationScreensSrc,
+        )
+
+        val buyLandSrc = readUtf8(File(uiDir, "BuyLandModal.kt"))
+        assertFalse(
+            "BuyLandModal.kt must not hardcode English \"Parcel\" fallback",
+            ".ifBlank { \"Parcel\" }" in buyLandSrc,
+        )
+        assertTrue(
+            "BuyLandModal.kt should use R.string.settings_estate_tools_parcel_fallback",
+            "R.string.settings_estate_tools_parcel_fallback" in buyLandSrc,
+        )
+
+        val parcelAdminSrc = readUtf8(File(uiDir, "ParcelAdminScreen.kt"))
+        assertFalse(
+            "ParcelAdminScreen.kt must not hardcode English \"Parcel #id\" fallback",
+            "\"Parcel #\${liveParcel.localId}\"" in parcelAdminSrc,
+        )
+        assertTrue(
+            "ParcelAdminScreen.kt should use R.string.settings_parcel_admin_parcel_fallback_with_id",
+            "R.string.settings_parcel_admin_parcel_fallback_with_id" in parcelAdminSrc,
+        )
     }
 }
