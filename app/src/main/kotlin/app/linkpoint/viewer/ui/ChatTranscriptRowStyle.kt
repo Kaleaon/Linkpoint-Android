@@ -13,8 +13,61 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.subtleContainerTint
+
+@Immutable
+internal data class ChatTranscriptRowVisuals(
+    val surfaceStyle: ChatTranscriptRowSurfaceStyle,
+    val effectiveBodyColor: Color,
+)
+
+internal fun resolveChatTranscriptRowVisuals(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    resolvedAlertStyle: ResolvedKeywordAlertStyle,
+    isKeywordMatch: Boolean,
+    isHistorical: Boolean,
+    isOutgoing: Boolean,
+    isActiveSearchMessage: Boolean,
+): ChatTranscriptRowVisuals {
+    val bubbleBg = when {
+        isKeywordMatch && isHistorical -> resolvedAlertStyle.historicalBubbleSurface
+        isKeywordMatch -> resolvedAlertStyle.bubbleSurface
+        isHistorical && isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.12f)
+        isHistorical -> colorScheme.surfaceContainerLow
+        isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
+        else -> colorScheme.surfaceContainer
+    }
+    val bubbleBorder = resolveTranscriptBubbleBorder(
+        colorScheme = colorScheme,
+        resolvedAlertStyle = resolvedAlertStyle,
+        isKeywordMatch = isKeywordMatch,
+        isHistorical = isHistorical,
+        isOutgoing = isOutgoing,
+    )
+    return ChatTranscriptRowVisuals(
+        surfaceStyle = resolveChatTranscriptRowSurfaceStyle(
+            look = look,
+            colorScheme = colorScheme,
+            bubbleBg = bubbleBg,
+            bubbleBorder = bubbleBorder,
+            resolvedAlertStyle = resolvedAlertStyle,
+            isKeywordMatch = isKeywordMatch,
+            isHistorical = isHistorical,
+            isActiveSearchMessage = isActiveSearchMessage,
+        ),
+        effectiveBodyColor = resolveEffectiveTranscriptBodyColor(
+            look = look,
+            colorScheme = colorScheme,
+            resolvedAlertStyle = resolvedAlertStyle,
+            isKeywordMatch = isKeywordMatch,
+            isHistorical = isHistorical,
+        ),
+    )
+}
 
 @Immutable
 internal data class ChatTranscriptRowSurfaceStyle(
@@ -107,19 +160,43 @@ internal fun resolveChatTranscriptRowSurfaceStyle(
     )
 }
 
+internal fun resolveTranscriptBubbleBorder(
+    colorScheme: ColorScheme,
+    resolvedAlertStyle: ResolvedKeywordAlertStyle,
+    isKeywordMatch: Boolean,
+    isHistorical: Boolean,
+    isOutgoing: Boolean,
+): Color = when {
+    isKeywordMatch && isHistorical -> resolvedAlertStyle.historicalBubbleBorder
+    isKeywordMatch -> resolvedAlertStyle.bubbleBorder
+    isHistorical && isOutgoing -> colorScheme.primary.copy(alpha = 0.24f)
+    isHistorical -> colorScheme.outlineVariant.copy(alpha = 0.40f)
+    isOutgoing -> colorScheme.primary.copy(alpha = 0.35f)
+    else -> colorScheme.outlineVariant.copy(alpha = 0.45f)
+}
+
 internal fun resolveEffectiveTranscriptBodyColor(
     look: ResolvedLook,
+    colorScheme: ColorScheme,
+    resolvedAlertStyle: ResolvedKeywordAlertStyle,
     isKeywordMatch: Boolean,
-    bodyColor: Color,
-    surfaceColor: Color,
-): Color = if (look.look.card == CardStyle.QUIET && isKeywordMatch) {
-    ColorContrast.ensureMinContrast(
-        fg = bodyColor,
-        bg = surfaceColor,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-} else {
-    bodyColor
+    isHistorical: Boolean,
+): Color {
+    val bodyColor = when {
+        isKeywordMatch && isHistorical -> resolvedAlertStyle.historicalBodyText
+        isKeywordMatch -> resolvedAlertStyle.bodyText
+        isHistorical -> colorScheme.onSurface.copy(alpha = 0.86f)
+        else -> colorScheme.onSurface
+    }
+    return if (look.look.card == CardStyle.QUIET && isKeywordMatch) {
+        ColorContrast.ensureMinContrast(
+            fg = bodyColor,
+            bg = colorScheme.surface,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    } else {
+        bodyColor
+    }
 }
 
 internal fun Modifier.chatTranscriptRowDecoration(

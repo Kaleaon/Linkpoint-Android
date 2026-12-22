@@ -4726,22 +4726,6 @@ internal fun TranscriptList(
                         keywordScope != null &&
                         keywordMatcher.matches(msg.bodyText, keywordScope)
                 }
-                val bubbleBg = when {
-                    isKeywordMatch && msg.isHistorical -> resolvedAlertStyle.historicalBubbleSurface
-                    isKeywordMatch -> resolvedAlertStyle.bubbleSurface
-                    msg.isHistorical && msg.outgoing -> cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.12f)
-                    msg.isHistorical -> cs.surfaceContainerLow
-                    msg.outgoing -> cs.subtleContainerTint(ContainerTone.PRIMARY)
-                    else -> cs.surfaceContainer
-                }
-                val bubbleBorder = when {
-                    isKeywordMatch && msg.isHistorical -> resolvedAlertStyle.historicalBubbleBorder
-                    isKeywordMatch -> resolvedAlertStyle.bubbleBorder
-                    msg.isHistorical && msg.outgoing -> cs.primary.copy(alpha = 0.24f)
-                    msg.isHistorical -> cs.outlineVariant.copy(alpha = 0.40f)
-                    msg.outgoing -> cs.primary.copy(alpha = 0.35f)
-                    else -> cs.outlineVariant.copy(alpha = 0.45f)
-                }
                 val senderSetInfo = if (!msg.outgoing && !msg.isObject && !msg.isSystem && senderId != null) {
                     resolveContactSet?.invoke(senderId, isMuted)
                 } else {
@@ -4766,12 +4750,6 @@ internal fun TranscriptList(
 
                     msg.outgoing -> cs.primary
 
-                    else -> cs.onSurface
-                }
-                val bodyColor = when {
-                    isKeywordMatch && msg.isHistorical -> resolvedAlertStyle.historicalBodyText
-                    isKeywordMatch -> resolvedAlertStyle.bodyText
-                    msg.isHistorical -> cs.onSurface.copy(alpha = 0.86f)
                     else -> cs.onSurface
                 }
                 val isActiveSearchMessage = activeSearchMatch != null && activeSearchMatch.messageId == msg.id
@@ -4852,10 +4830,15 @@ internal fun TranscriptList(
                         }
                     }
                     val bubbleLook = LocalLinkpointLook.current
-                    val rowSurfaceStyle = resolveChatTranscriptRowSurfaceStyle(
-                        bubbleLook, cs, bubbleBg, bubbleBorder, resolvedAlertStyle, isKeywordMatch, msg.isHistorical, isActiveSearchMessage,
+                    val (rowSurfaceStyle, effectiveBodyColor) = resolveChatTranscriptRowVisuals(
+                        bubbleLook,
+                        cs,
+                        resolvedAlertStyle,
+                        isKeywordMatch,
+                        msg.isHistorical,
+                        msg.outgoing,
+                        isActiveSearchMessage,
                     )
-                    val effectiveBodyColor = resolveEffectiveTranscriptBodyColor(bubbleLook, isKeywordMatch, bodyColor, cs.surface)
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = rowSurfaceStyle.containerColor,
