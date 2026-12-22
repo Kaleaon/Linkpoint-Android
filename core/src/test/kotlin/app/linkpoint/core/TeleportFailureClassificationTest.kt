@@ -71,6 +71,15 @@ class TeleportFailureClassificationTest {
         assertTrue(proseFull.expectedUserError)
         assertEquals("Destination region is full", proseFull.message)
 
+        val blocked = TeleportMessages.classifyFailure("blocked_tport")
+        assertEquals(TeleportMessages.CODE_BLOCKED, blocked.reasonCode)
+        assertTrue(blocked.expectedUserError)
+        assertFalse("Must not expose raw blocked_tport token", blocked.message.contains("blocked_tport"))
+
+        val unknownTport = TeleportMessages.classifyFailure("some_future_tport")
+        assertTrue(unknownTport.expectedUserError)
+        assertFalse(unknownTport.message.contains("some_future_tport"))
+
         val unknown = TeleportMessages.classifyFailure("Unexpected internal sim failure 0x42")
         assertNull(unknown.reasonCode)
         assertFalse(unknown.expectedUserError)
