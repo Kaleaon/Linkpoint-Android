@@ -1452,6 +1452,14 @@ class SharedAvatarPoseCoordinator(
         out: FloatArray? = null,
     ): FloatArray = MeshSkinner.paletteInto(skin, pose, out)
 
+    /** Flatten only the compacted [activeJointIndices] bone matrices into a reusable `FloatArray`. */
+    fun flattenCompactedBonePalette(
+        skin: LlMesh.MeshSkin,
+        pose: AvatarPose,
+        activeJointIndices: IntArray,
+        out: FloatArray? = null,
+    ): FloatArray = MeshSkinner.paletteCompactedInto(skin, pose, activeJointIndices, out)
+
     /**
      * Evaluate posed local-space union bounds `[cx, cy, cz, hx, hy, hz]` into [outCenterHalfExtents]
      * (length >= [MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE]) from precomputed [jointBounds] and a
