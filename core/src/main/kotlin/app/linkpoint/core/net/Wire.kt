@@ -431,6 +431,9 @@ object Msg {
     /** RezMultipleAttachmentsFromInv: Low 396, NotTrusted, Zerocoded (message_template.msg). Batch attach inventory items. */
     val RezMultipleAttachmentsFromInv = low(396)
     val DetachAttachmentIntoInv = low(397)
+
+    /** InitiateDownload: Low 403, NotTrusted, Unencoded (message_template.msg). Simulator initiates RAW terrain Xfer download. */
+    val InitiateDownload = low(403)
     val MapBlockRequest = low(407)
     val MapNameRequest = low(408)
     val MapBlockReply = low(409)
