@@ -3089,6 +3089,29 @@ class LookTokenAndControlContractTest {
         }
     }
 
+    @Test
+    fun brutalistTypographyKeepsBodyStylesOnSansSerifInStandardAndLargeTypeModes() {
+        assertEquals(PackFontRegistry.MONOSPACE, LayoutPacks.BRUTALIST.displayFontFamily)
+        assertEquals(PackFontRegistry.SANS_SERIF, LayoutPacks.BRUTALIST.bodyFontFamily)
+        assertEquals(0.0f, LayoutPacks.BRUTALIST.headerLetterSpacing, 0.0f)
+
+        for (largeType in listOf(false, true)) {
+            val typography = LayoutPacks.typographyFor(
+                pack = LayoutPacks.BRUTALIST,
+                largeTypeEnabled = largeType,
+            )
+            assertEquals("BRUTALIST bodyLarge (largeType=$largeType)", PackFontRegistry.SANS_SERIF, typography.bodyLarge.fontFamily)
+            assertEquals("BRUTALIST bodyMedium (largeType=$largeType)", PackFontRegistry.SANS_SERIF, typography.bodyMedium.fontFamily)
+            assertEquals("BRUTALIST bodySmall (largeType=$largeType)", PackFontRegistry.SANS_SERIF, typography.bodySmall.fontFamily)
+            assertEquals("BRUTALIST labelMedium (largeType=$largeType)", PackFontRegistry.SANS_SERIF, typography.labelMedium.fontFamily)
+            assertEquals("BRUTALIST labelSmall (largeType=$largeType)", PackFontRegistry.SANS_SERIF, typography.labelSmall.fontFamily)
+
+            assertEquals("BRUTALIST displayLarge (largeType=$largeType)", PackFontRegistry.MONOSPACE, typography.displayLarge.fontFamily)
+            assertEquals("BRUTALIST titleMedium (largeType=$largeType)", PackFontRegistry.MONOSPACE, typography.titleMedium.fontFamily)
+            assertEquals("BRUTALIST labelLarge (largeType=$largeType)", PackFontRegistry.MONOSPACE, typography.labelLarge.fontFamily)
+        }
+    }
+
     private fun assertMinContrast(
         label: String,
         fg: androidx.compose.ui.graphics.Color,

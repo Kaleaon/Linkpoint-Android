@@ -75,6 +75,17 @@ class MouselookVisibilitySettingsTest {
         assertEquals(MouselookSelfVisibility.SHOW_ALL, host.prefs.mouselookSelfVisibility)
         assertEquals(MouselookSelfVisibility.SHOW_ALL, host.renderDebugFilter.value.mouselookSelfVisibility)
         assertFalse(host.hideSelfInMouselook.value)
+
+        host.setShowHudsInMouselook(false)
+        composeRule.waitForIdle()
+        composeRule.onNode(hasScrollToNodeAction())
+            .performScrollToNode(hasTestTag("controls_show_huds_in_mouselook_toggle"))
+        composeRule.onNodeWithTag("controls_show_huds_in_mouselook_toggle")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertTrue(host.showHudsInMouselook.value)
+        assertTrue(host.prefs.showHudsInMouselook)
     }
 
     @Test
@@ -82,6 +93,7 @@ class MouselookVisibilitySettingsTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.setMouselookSelfVisibility(MouselookSelfVisibility.HIDE_HEAD_ONLY)
+        host.setShowHudsInMouselook(true)
 
         composeRule.setContent {
             val paletteKey by host.palette.collectAsState()
@@ -106,5 +118,14 @@ class MouselookVisibilitySettingsTest {
         assertEquals(MouselookSelfVisibility.HIDE_ALL, host.prefs.mouselookSelfVisibility)
         assertEquals(MouselookSelfVisibility.HIDE_ALL, host.renderDebugFilter.value.mouselookSelfVisibility)
         assertTrue(host.hideSelfInMouselook.value)
+
+        composeRule.onNode(hasScrollToNodeAction())
+            .performScrollToNode(hasTestTag("dev_settings_show_huds_in_mouselook_toggle"))
+        composeRule.onNodeWithTag("dev_settings_show_huds_in_mouselook_toggle")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertFalse(host.showHudsInMouselook.value)
+        assertFalse(host.prefs.showHudsInMouselook)
     }
 }

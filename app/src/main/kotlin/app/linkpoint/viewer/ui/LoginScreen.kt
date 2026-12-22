@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -73,6 +74,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.cache.GridCacheKey
@@ -1316,7 +1318,10 @@ private fun ColumnScope.LoginBrandHeader(
             ) {
                 Text(
                     text = stringResource(R.string.shell_login_brutalist_grid_access),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = layout.displayFontFamily,
+                        letterSpacing = layout.headerLetterSpacing.sp,
+                    ),
                     fontWeight = FontWeight.Bold,
                     color = look.headerForeground,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -3398,6 +3403,13 @@ private fun LoginResponsiveLayout(
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val posture = LocalWindowPosture.current
+    val windowLayoutClass = LocalWindowLayoutClass.current
+    val windowContainerHeightPx = LocalWindowInfo.current.containerSize.height
+    val windowHeightDp = if (windowContainerHeightPx > 0) {
+        with(density) { windowContainerHeightPx.toDp().value }
+    } else {
+        windowLayoutClass.heightDp
+    }
     var containerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
     val savedCrashCount = savedReports.count {
         it.severity == BugReportSeverity.FATAL_CRASH || it.severity == BugReportSeverity.NATIVE_OR_ANR
@@ -3415,7 +3427,11 @@ private fun LoginResponsiveLayout(
         if (layout.navChrome == NavChrome.PSP_XMB) {
             XmbSilkWaveBackdrop(modifier = Modifier.fillMaxSize())
         }
-        val splitMode = resolveSplitCockpitMode(maxWidth.value, posture)
+        val splitMode = resolveSplitCockpitMode(
+            availWidthDp = maxWidth.value,
+            posture = posture,
+            availHeightDp = windowHeightDp,
+        )
         val wideLayout = splitMode == SplitCockpitMode.WIDE_HORIZONTAL
         val effectiveScale = effectiveFontScale(density.fontScale, LocalLargeTypeEnabled.current)
         val wrapTopBar = effectiveScale >= 1.3f || maxWidth < 480.dp

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import org.junit.Assert.*
 import org.junit.Test
@@ -509,6 +510,17 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
         what: String = "FakeSim state",
         check: (FakeSim) -> R?,
     ): R = activityVersion.awaitStateValue(timeoutMs = timeoutMs, what = what) { check(this) }
+
+    /**
+     * Awaits [check] returning a non-null result without a timeout, waking immediately on each
+     * inbound packet/client event until the calling coroutine is cancelled.
+     *
+     * Intended for long-lived background test responders that wait indefinitely for future
+     * requests and are cancelled during test teardown.
+     */
+    suspend fun <R : Any> awaitStateUntilCancelled(
+        check: (FakeSim) -> R?,
+    ): R = activityVersion.mapNotNull { check(this) }.first()
 
     /** Awaits [predicate] becoming true, waking immediately on each inbound packet/client event. */
     suspend fun awaitCondition(
