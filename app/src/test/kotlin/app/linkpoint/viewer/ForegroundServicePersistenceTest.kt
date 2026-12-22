@@ -201,6 +201,75 @@ class ForegroundServicePersistenceTest {
     }
 
     @Test
+    fun sessionLifecycleTrackerDecouplesBubbleUiAudioSurfaceFromAppForeground() {
+        val foregroundTransitions = mutableListOf<Boolean>()
+        val uiAudioTransitions = mutableListOf<Boolean>()
+        val tracker = SessionLifecycleTracker(
+            initialVisibleCount = 0,
+            onTransition = { foregroundTransitions += it },
+            onUiAudioSurfaceTransition = { uiAudioTransitions += it },
+        )
+        val bubbleA = Any()
+        val bubbleB = Any()
+
+        assertFalse(tracker.appInForeground.value)
+        assertFalse(tracker.uiAudioSurfaceActive.value)
+        assertEquals(0, tracker.visibleBubbleCount.value)
+
+        // Opening Bubble A while MainActivity is stopped activates UI audio without promoting appInForeground.
+        tracker.onBubbleWindowStarted(bubbleA)
+        assertFalse(tracker.appInForeground.value)
+        assertTrue(tracker.uiAudioSurfaceActive.value)
+        assertEquals(1, tracker.visibleBubbleCount.value)
+        assertEquals(emptyList<Boolean>(), foregroundTransitions)
+        assertEquals(listOf(true), uiAudioTransitions)
+
+        // Repeated start for the same bubble token is idempotent.
+        tracker.onBubbleWindowStarted(bubbleA)
+        assertEquals(1, tracker.visibleBubbleCount.value)
+        assertEquals(listOf(true), uiAudioTransitions)
+
+        // Opening Bubble B increments bubble count without redundant audio transition.
+        tracker.onBubbleWindowStarted(bubbleB)
+        assertEquals(2, tracker.visibleBubbleCount.value)
+        assertFalse(tracker.appInForeground.value)
+        assertTrue(tracker.uiAudioSurfaceActive.value)
+        assertEquals(listOf(true), uiAudioTransitions)
+
+        // Closing Bubble A leaves Bubble B active so UI audio stays active.
+        tracker.onBubbleWindowStopped(bubbleA)
+        assertEquals(1, tracker.visibleBubbleCount.value)
+        assertTrue(tracker.uiAudioSurfaceActive.value)
+        assertEquals(listOf(true), uiAudioTransitions)
+
+        // Starting and then stopping MainActivity while Bubble B is open toggles appInForeground
+        // without dropping uiAudioSurfaceActive.
+        tracker.onActivityStarted()
+        assertTrue(tracker.appInForeground.value)
+        assertTrue(tracker.uiAudioSurfaceActive.value)
+        assertEquals(listOf(true), foregroundTransitions)
+        assertEquals(listOf(true), uiAudioTransitions)
+
+        tracker.onActivityStopped()
+        assertFalse(tracker.appInForeground.value)
+        assertTrue(tracker.uiAudioSurfaceActive.value)
+        assertEquals(listOf(true, false), foregroundTransitions)
+        assertEquals(listOf(true), uiAudioTransitions)
+
+        // Closing the last bubble while MainActivity is stopped deactivates UI audio.
+        tracker.onBubbleWindowStopped(bubbleB)
+        assertEquals(0, tracker.visibleBubbleCount.value)
+        assertFalse(tracker.appInForeground.value)
+        assertFalse(tracker.uiAudioSurfaceActive.value)
+        assertEquals(listOf(true, false), uiAudioTransitions)
+
+        // Stopping an already-stopped token is a no-op.
+        tracker.onBubbleWindowStopped(bubbleB)
+        assertEquals(0, tracker.visibleBubbleCount.value)
+        assertEquals(listOf(true, false), uiAudioTransitions)
+    }
+
+    @Test
     fun powerAndWifiLockManagerScopesWifiLockAndBoundedWakeLockSafely() = runBlocking {
         class FakeWifiLock : WifiLockHandle {
             override var isHeld: Boolean = false

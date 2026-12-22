@@ -92,6 +92,7 @@ class LinkpointColors(
     val reticleHalo: Color = Color.Black,
     val mutedTabOnBackground: Color = Color(0xFF9EA8B3),
     val mutedOnSurface: Color = Color(0xFFB5BFC9),
+    val metallic: MetallicEffect? = null,
 )
 
 val LocalLinkpoint = staticCompositionLocalOf {
@@ -781,6 +782,7 @@ fun buildLinkpointExtraColors(
         reticleHalo = reticleHalo,
         mutedTabOnBackground = mutedTabOnBackground,
         mutedOnSurface = mutedOnSurface,
+        metallic = palette.effects?.metallic?.takeIf { it.enabled },
     )
 }
 

@@ -1882,6 +1882,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">グループ · プリム数: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">プリム数: %1$d</string>
     <string name="settings_parcel_admin_owner_uuid">所有者: %1$s</string>
+    <string name="settings_parcel_admin_parcel_fallback_with_id">区画 #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">パーセル メディア URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel ミュージックストリーム URL</string>
     <string name="settings_parcel_admin_parcel_name">小包の名前</string>
@@ -2077,6 +2078,13 @@
     <string name="settings_tactile_haptic_feedback">触覚ハプティックフィードバック</string>
     <string name="settings_tactile_haptics_disabled_summary">無効 — 3Dビューや設定操作での振動フィードバックなし</string>
     <string name="settings_tactile_haptics_enabled_summary">有効 — 3D選択、HUDタップ、移動操作、設定トグルに明瞭な触覚フィードバックを提供 (システム設定に準拠)</string>
+    <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_subtitle">艶やかな濡れガラスの光沢、オーロラの輝き、Vista/7 風の発光ドック</string>
+    <string name="settings_theme_palette_aero_aurora_name">Aero オーロラグラス</string>
+    <string name="settings_theme_palette_aero_aurora_note">Aero オーロラ、深夜ガラスに映える Vista/7 風オーロラシアンと若葉のハイライト</string>
+    <string name="settings_theme_palette_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_palette_aero_note">Frutiger Aero、空と自然、ライト基調</string>
     <string name="settings_world_haptics_intensity_label">ワールド触覚の強さ</string>
     <string name="settings_world_haptics_intensity_summary">ワールドイベント時の端末波形とBluetoothゲームパッド振動の強さを調整します</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">オフ — ワールドイベント振動は強度スライダーとおやすみモードに従います</string>
