@@ -266,4 +266,45 @@ class LayoutPackGeometryContractTest {
             assertEquals("Isolated round-trip failed for $packKey", expected, loaded)
         }
     }
+
+    @Test
+    fun typographyForHonorsMinMetadataDpContractAcrossAll21Packs() {
+        for (pack in LayoutPacks.ALL) {
+            val geometry = LpLayoutModel.geometryFor(pack.key)
+            val typography = LayoutPacks.typographyFor(pack, largeTypeEnabled = false)
+            val allStyles = listOf(
+                typography.displayLarge,
+                typography.displayMedium,
+                typography.displaySmall,
+                typography.headlineLarge,
+                typography.headlineMedium,
+                typography.headlineSmall,
+                typography.titleLarge,
+                typography.titleMedium,
+                typography.titleSmall,
+                typography.bodyLarge,
+                typography.bodyMedium,
+                typography.bodySmall,
+                typography.labelLarge,
+                typography.labelMedium,
+                typography.labelSmall,
+            )
+            if (geometry.minMetadataDp > 0) {
+                val floor = geometry.minMetadataDp.toFloat()
+                for (style in allStyles) {
+                    assertTrue(
+                        "${pack.key} style fontSize ${style.fontSize} must be >= ${floor}sp",
+                        style.fontSize.value >= floor,
+                    )
+                }
+            } else {
+                assertEquals(
+                    "${pack.key} with minMetadataDp=0 must retain 11.sp labelSmall",
+                    11f,
+                    typography.labelSmall.fontSize.value,
+                    0.0001f,
+                )
+            }
+        }
+    }
 }
