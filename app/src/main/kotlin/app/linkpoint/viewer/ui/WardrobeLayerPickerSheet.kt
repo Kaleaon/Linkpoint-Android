@@ -459,7 +459,11 @@ private fun WardrobeCandidateRow(
                     ) {
                         Icon(Icons.Filled.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(6.dp))
-                        Text(stringResource(R.string.bom_wardrobe_replace_slot))
+                        Text(
+                            text = stringResource(R.string.bom_wardrobe_replace_slot),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     ThemedButton(
                         onClick = onAddLayer,
@@ -469,9 +473,11 @@ private fun WardrobeCandidateRow(
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(6.dp))
                         Text(
-                            stringResource(
+                            text = stringResource(
                                 if (candidate.isAlreadyWorn) R.string.bom_wardrobe_layer_worn else R.string.bom_layer_add_layer,
                             ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 } else {

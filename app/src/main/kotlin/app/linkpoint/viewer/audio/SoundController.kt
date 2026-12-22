@@ -421,6 +421,15 @@ class SoundController(
         cancelStereoPanTest(stereoPanTestJob, stereoPanTestFocusCleanup)
     }
 
+    /**
+     * Immediately stops any active stereo pan test and releases its transient tone preview focus
+     * when Android OS audio policy transitions to a blocked state (Silent, Vibrate, DND, or
+     * non-normal call mode).
+     */
+    fun onSystemAudioPolicyChanged() {
+        onSystemAudioPolicyChanged(policyGate, stereoPanTestJob, stereoPanTestFocusCleanup)
+    }
+
     private suspend fun playStereoPcmMedia(pcm: ShortArray) = withContext(Dispatchers.IO) {
         val byteLen = pcm.size * 2
         val attrs = AudioAttributes.Builder()
@@ -794,6 +803,16 @@ class SoundController(
             }
             val _ = job.start()
             return job
+        }
+
+        internal fun onSystemAudioPolicyChanged(
+            policyGate: SystemAudioPolicyGate?,
+            activeJob: AtomicReference<Job?>,
+            activeFocusCleanup: AtomicReference<(() -> Unit)?>? = null,
+        ) {
+            if (policyGate?.allowsTonePreview() == false) {
+                cancelStereoPanTest(activeJob, activeFocusCleanup)
+            }
         }
 
         internal fun synthesizeStereoPanTest(volume: Float): ShortArray {
