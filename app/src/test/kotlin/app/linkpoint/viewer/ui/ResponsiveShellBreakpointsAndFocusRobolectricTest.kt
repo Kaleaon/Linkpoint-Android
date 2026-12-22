@@ -41,6 +41,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -1497,7 +1498,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertExists()
         val inBottomTelemetry = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("MOD")).assertExists()
+        val _ = composeRule.onNode(inBottomTelemetry and hasText("POS")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("LINK")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("L$")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("1,250")).assertExists()
@@ -1526,7 +1527,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             "Tablet bottom telemetry bar ($tabletBottomChrome) must remain >= 52.dp",
             tabletBottomChrome >= 51.5.dp,
         )
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("MOD")).assertExists()
+        val _ = composeRule.onNode(inBottomTelemetry and hasText("POS")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("LINK")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("L$")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("1,250")).assertExists()
@@ -2500,6 +2501,234 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     !tabTextLayout.didOverflowHeight,
                 )
             }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun allTabletRails_fitAll12DestinationsInsideViewportAt1024x768dp() {
+        assertAllTabletRailsFitWithoutVerticalClipping(
+            viewportWidthDp = 1024.dp,
+            viewportHeightDp = 768.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun allTabletRails_fitAll12DestinationsInsideViewportAt1280x800dp() {
+        assertAllTabletRailsFitWithoutVerticalClipping(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 800.dp,
+        )
+    }
+
+    private fun assertAllTabletRailsFitWithoutVerticalClipping(
+        viewportWidthDp: androidx.compose.ui.unit.Dp,
+        viewportHeightDp: androidx.compose.ui.unit.Dp,
+    ) {
+        // Win95 Classic uses a horizontal wide taskbar (`shell_win95_taskbar`) rather than a vertical rail.
+        val railTags = mapOf(
+            NavChrome.BOTTOM_DOCK to "shell_polished_rail",
+            NavChrome.BOTTOM_TERMINAL to "shell_terminal_rail",
+            NavChrome.LCARS_SPLIT_FRAME to "shell_lcars_rail",
+            NavChrome.TOP_PIVOT to "shell_metro_rail",
+            NavChrome.LEFT_RAIL to "shell_rule_rail_rail",
+            NavChrome.BOTTOM_EDITORIAL to "shell_press_rail",
+            NavChrome.ORBITAL_HUD to "shell_orbital_rail",
+            NavChrome.COMPACT_DOCK to "shell_compact_rail",
+            NavChrome.SWISS_GRID to "shell_swiss_rail",
+            NavChrome.BRUTALIST to "shell_brutalist_rail",
+            NavChrome.SKEUOMORPH to "shell_skeuomorph_rail",
+            NavChrome.CYBERPUNK to "shell_cyberpunk_rail",
+            NavChrome.PIP_BOY to "shell_pipboy_rail",
+            NavChrome.STARGATE_COMMAND to "shell_stargate_rail",
+            NavChrome.LIQUID_GLASS to "shell_liquid_glass_rail",
+            NavChrome.M3_EXPRESSIVE to "shell_m3_expressive_rail",
+            NavChrome.WINAMP_CLASSIC to "shell_winamp_rail",
+            NavChrome.FRUTIGER_AERO to "shell_frutiger_aero_rail",
+            NavChrome.PSP_XMB to "shell_psp_xmb_rail",
+            NavChrome.MAC_AQUA to "shell_mac_aqua_rail",
+        )
+        assertEquals(NavChrome.entries.size - 1, railTags.size)
+
+        var activeChrome by mutableStateOf(NavChrome.LCARS_SPLIT_FRAME)
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.navChrome == activeChrome }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                Box(Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = activeChrome,
+                        state = makeState(
+                            isWide = true,
+                            selected = NavDestination.CHAT,
+                            onSelect = {},
+                        ),
+                    ) {
+                        Text("Tablet fit body")
+                    }
+                }
+            }
+        }
+
+        val failures = mutableListOf<String>()
+        for (chrome in NavChrome.entries.filterNot { it == NavChrome.WIN95_CLASSIC }) {
+            composeRule.runOnUiThread { activeChrome = chrome }
+            composeRule.waitForIdle()
+
+            val railTag = requireNotNull(railTags[chrome]) { "Missing rail tag for $chrome" }
+            val railBounds = composeRule.onNodeWithTag(railTag).getUnclippedBoundsInRoot()
+
+            for (dest in NavDestination.ALL_ITEMS) {
+                val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                if (tabBounds.top < railBounds.top - 1.dp) {
+                    failures += "$chrome (${viewportWidthDp}x$viewportHeightDp) ${dest.testTagKey} top ${tabBounds.top} < rail top ${railBounds.top}"
+                    break
+                }
+                if (tabBounds.bottom > railBounds.bottom + 1.dp) {
+                    failures += "$chrome (${viewportWidthDp}x$viewportHeightDp) ${dest.testTagKey} bottom ${tabBounds.bottom} (h=${tabBounds.height}, top=${tabBounds.top}) > rail bottom ${railBounds.bottom}"
+                    break
+                }
+            }
+        }
+        assertTrue(
+            "Tablet rails clipped at ${viewportWidthDp}x$viewportHeightDp:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tabletRails_showOverflowIndicatorsAtLargeFontScalesAndHideAfterScrollingToBottom() {
+        val representativeShells = listOf(
+            NavChrome.LCARS_SPLIT_FRAME to "shell_lcars_rail",
+            NavChrome.BOTTOM_DOCK to "shell_polished_rail",
+            NavChrome.M3_EXPRESSIVE to "shell_m3_expressive_rail",
+            NavChrome.SWISS_GRID to "shell_swiss_rail",
+        )
+
+        var activeChrome by mutableStateOf(representativeShells.first().first)
+        var currentFontScale by mutableStateOf(1.5f)
+        var currentHeight by mutableStateOf(540.dp)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val layout = LayoutPacks.ALL.first { it.navChrome == activeChrome }
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = currentFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                    Box(Modifier.size(width = 1024.dp, height = currentHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = activeChrome,
+                            state = makeState(
+                                isWide = true,
+                                selected = selected,
+                                onSelect = { selected = it },
+                            ),
+                        ) {
+                            Text("Large font scale body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((heightDp, scale) in listOf(540.dp to 1.5f, 540.dp to 2.0f)) {
+            for ((chrome, railTag) in representativeShells) {
+                composeRule.runOnUiThread {
+                    activeChrome = chrome
+                    currentHeight = heightDp
+                    currentFontScale = scale
+                    selected = NavDestination.CHAT
+                }
+                composeRule.waitForIdle()
+
+                val _ = composeRule.onNodeWithTag(railTag).assertExists()
+                assertTrue(
+                    "Expected adaptive_rail_overflow_bottom for $chrome at height=$heightDp fontScale=$scale",
+                    composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isNotEmpty(),
+                )
+
+                // Scroll to the last destination, then advance past any trailing decorative footer
+                // via the tappable bottom overflow chevron until the bottom indicator disappears.
+                val lastDest = NavDestination.ALL_ITEMS.last()
+                val _ = composeRule.onNodeWithTag("nav_tab_${lastDest.testTagKey}").performScrollTo()
+                composeRule.waitForIdle()
+                repeat(3) {
+                    if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isNotEmpty()) {
+                        val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").performClick()
+                        composeRule.waitForIdle()
+                    }
+                }
+
+                composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertDoesNotExist()
+                val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_top").assertExists()
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tabletRails_selectingLastDestinationBringsItIntoViewWithinRailBounds() {
+        val representativeShells = listOf(
+            NavChrome.LCARS_SPLIT_FRAME to "shell_lcars_rail",
+            NavChrome.BOTTOM_DOCK to "shell_polished_rail",
+            NavChrome.M3_EXPRESSIVE to "shell_m3_expressive_rail",
+            NavChrome.WINAMP_CLASSIC to "shell_winamp_rail",
+            NavChrome.SWISS_GRID to "shell_swiss_rail",
+        )
+
+        var activeChrome by mutableStateOf(representativeShells.first().first)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val layout = LayoutPacks.ALL.first { it.navChrome == activeChrome }
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = activeChrome,
+                            state = makeState(
+                                isWide = true,
+                                selected = selected,
+                                onSelect = { selected = it },
+                            ),
+                        ) {
+                            Text("BringIntoView body")
+                        }
+                    }
+                }
+            }
+        }
+
+        val lastDest = NavDestination.ALL_ITEMS.last()
+        for ((chrome, railTag) in representativeShells) {
+            composeRule.runOnUiThread {
+                activeChrome = chrome
+                selected = NavDestination.CHAT
+            }
+            composeRule.waitForIdle()
+
+            composeRule.runOnUiThread {
+                selected = lastDest
+            }
+            composeRule.waitForIdle()
+
+            val railBounds = composeRule.onNodeWithTag(railTag).getUnclippedBoundsInRoot()
+            val lastTabBounds = composeRule.onNodeWithTag("nav_tab_${lastDest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "$chrome last tab top ${lastTabBounds.top} must be >= rail top ${railBounds.top} after bringIntoView",
+                lastTabBounds.top >= railBounds.top - 1.dp,
+            )
+            assertTrue(
+                "$chrome last tab bottom ${lastTabBounds.bottom} must be <= rail bottom ${railBounds.bottom} after bringIntoView",
+                lastTabBounds.bottom <= railBounds.bottom + 1.dp,
+            )
         }
     }
 }
