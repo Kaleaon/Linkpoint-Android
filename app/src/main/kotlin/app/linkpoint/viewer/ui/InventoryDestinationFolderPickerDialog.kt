@@ -1,0 +1,130 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import java.util.UUID
+
+@Composable
+internal fun InventoryDestinationFolderPickerDialog(
+    title: String,
+    inv: InventoryState,
+    worldInput: WorldInputController,
+    candidateFolders: List<InventoryFolder>,
+    currentParentId: UUID? = null,
+    disableCurrentParent: Boolean = false,
+    filterTestTag: String,
+    dialogTestTag: String? = null,
+    onSelectFolder: (InventoryFolder) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    val destinations = remember(inv, candidateFolders, searchQuery) {
+        val q = searchQuery.trim()
+        candidateFolders.filter { dest ->
+            q.isEmpty() ||
+                dest.name.contains(q, ignoreCase = true) ||
+                inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
+        }
+    }
+    ThemedDialog(
+        title = title,
+        onDismissRequest = onDismiss,
+        modifier = if (dialogTestTag != null) Modifier.testTag(dialogTestTag) else Modifier,
+        scrollableBody = false,
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+            ) { Text(stringResource(R.string.action_cancel)) }
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            ThemedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
+                placeholder = { Text(stringResource(R.string.social_info_filter_destination_folders_2)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(worldInput)
+                    .testTag(filterTestTag),
+            )
+            if (destinations.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.social_info_no_matching_destination_folders),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.linkpointPoliteStatus(),
+                )
+            } else {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                    items(destinations, key = { it.id }) { dest ->
+                        val isCurrentParent = currentParentId != null && dest.id == currentParentId
+                        SafeListItem(
+                            headlineContent = {
+                                Text(
+                                    text = dest.name.ifBlank { stringResource(R.string.social_info_my_inventory) },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = if (isCurrentParent) {
+                                        stringResource(
+                                            R.string.social_info_breadcrumb_current_folder,
+                                            inv.folderBreadcrumb(dest.id),
+                                        )
+                                    } else {
+                                        inv.folderBreadcrumb(dest.id)
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            leadingContent = {
+                                Icon(Icons.Filled.Folder, contentDescription = stringResource(R.string.notecard_asset_type_folder))
+                            },
+                            modifier = if (isCurrentParent && disableCurrentParent) {
+                                Modifier.fillMaxWidth()
+                            } else {
+                                Modifier.fillMaxWidth().audioClickable(role = Role.Button) {
+                                    onSelectFolder(dest)
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

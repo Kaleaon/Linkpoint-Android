@@ -1,0 +1,444 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderCopy
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.net.Messages
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
+import app.linkpoint.viewer.ui.components.linkpointHeading
+
+@Composable
+internal fun InventoryActionSheetHeader(
+    host: ViewerHost,
+    inv: InventoryState,
+    target: InventoryTarget,
+    caps: InventoryActionCapabilities,
+    headerIcon: ImageVector,
+    isHighlighted: Boolean,
+    wornWearableType: WearableType?,
+    onDismiss: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+    ) {
+        InventoryActionSheetHeaderThumbnail(
+            host = host,
+            inv = inv,
+            target = target,
+            headerIcon = headerIcon,
+            isHighlighted = isHighlighted,
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            val actionHeaderFocusRequester = LocalPanelHeaderFocusRequester.current
+            Text(
+                text = target.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (actionHeaderFocusRequester != null) {
+                    Modifier.linkpointFocusableHeader(actionHeaderFocusRequester)
+                } else {
+                    Modifier.linkpointHeading()
+                },
+            )
+            val meta = when (target) {
+                is InventoryTarget.Folder -> {
+                    if (inv.isLibraryFolder(target.folder.id)) {
+                        "Library (read-only) · ${inv.folderBreadcrumb(target.folder.id)}"
+                    } else if (caps.isProtectedSystemFolder) {
+                        "System folder · ${inv.folderBreadcrumb(target.folder.id)}"
+                    } else if (caps.isUserProtectedFolder) {
+                        "${stringResource(R.string.inventory_protected_badge)} · ${inv.folderBreadcrumb(target.folder.id)}"
+                    } else {
+                        "Folder · ${inv.folderBreadcrumb(target.folder.id)}"
+                    }
+                }
+
+                is InventoryTarget.Item -> {
+                    val resolvedItem = inv.resolveItem(target.item)
+                    val wt = wornWearableType ?: inv.resolveWearableType(target.item)
+                    val typeLabel = InventoryActionLogic.assetTypeLabel(inv, target.item)
+                    val permLabel = InventoryActionLogic.permissionSummary(resolvedItem)
+                    if (wt != null) {
+                        "$typeLabel · ${stringResource(wt.labelRes())} · $permLabel"
+                    } else {
+                        "$typeLabel · $permLabel"
+                    }
+                }
+            }
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("inventory_sheet_header_meta"),
+            )
+            if (wornWearableType != null) {
+                InventoryActionSheetWornBadge(stringResource(wornWearableType.labelRes()))
+            }
+            if (caps.isUserProtectedFolder) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.testTag("inventory_sheet_protected_badge"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.inventory_protected_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+        ThemedIconButton(
+            onClick = onDismiss,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("inventory_action_sheet_close"),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = stringResource(R.string.inventory_action_sheet_close_cd, LocaleFormatters.isolateBidi(target.name)),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun InventoryActionSheetDestructiveActions(
+    caps: InventoryActionCapabilities,
+    target: InventoryTarget,
+    onMoveToTrash: (InventoryTarget) -> Unit,
+    onDeletePermanentlyRequest: (InventoryTarget) -> Unit,
+    onEmptyTrashRequest: () -> Unit,
+    onEmptyLostAndFoundRequest: () -> Unit,
+) {
+    if (caps.canMoveToTrash) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.social_info_move_to_trash), color = MaterialTheme.colorScheme.error) },
+            leadingContent = {
+                Icon(
+                    Icons.Filled.DeleteOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            modifier = Modifier.audioClickable(role = Role.Button) { onMoveToTrash(target) },
+        )
+    }
+
+    if (caps.canDeletePermanentlyWithConfirm) {
+        SafeListItem(
+            headlineContent = {
+                Text(stringResource(R.string.social_info_delete_permanently_3), color = MaterialTheme.colorScheme.error)
+            },
+            leadingContent = {
+                Icon(
+                    Icons.Filled.DeleteForever,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            modifier = Modifier.audioClickable(role = Role.Button) { onDeletePermanentlyRequest(target) },
+        )
+    }
+
+    if (caps.canEmptyTrashWithConfirm) {
+        SafeListItem(
+            headlineContent = {
+                Text(stringResource(R.string.social_info_empty_trash_3), color = MaterialTheme.colorScheme.error)
+            },
+            leadingContent = {
+                Icon(
+                    Icons.Filled.DeleteSweep,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            modifier = Modifier.audioClickable(role = Role.Button) { onEmptyTrashRequest() },
+        )
+    }
+
+    if (caps.canEmptyLostAndFoundWithConfirm) {
+        SafeListItem(
+            headlineContent = {
+                Text(stringResource(R.string.social_info_empty_lost_and_found_3), color = MaterialTheme.colorScheme.error)
+            },
+            leadingContent = {
+                Icon(
+                    Icons.Filled.DeleteSweep,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .audioClickable(role = Role.Button) { onEmptyLostAndFoundRequest() }
+                .testTag("inventory_sheet_empty_lost_and_found"),
+        )
+    }
+
+    if (caps.isProtectedSystemFolder && !caps.isTrashRootFolder) {
+        Text(
+            text = stringResource(R.string.social_info_protected_system_folders),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun InventoryActionSheetHeaderThumbnail(
+    host: ViewerHost,
+    inv: InventoryState,
+    target: InventoryTarget,
+    headerIcon: ImageVector,
+    isHighlighted: Boolean,
+) {
+    val headerThumbnailId = when (target) {
+        is InventoryTarget.Folder -> target.folder.thumbnailId
+        is InventoryTarget.Item -> target.item.thumbnailId ?: inv.resolveItem(target.item).thumbnailId
+    }?.takeUnless { it == Messages.NULL_UUID }
+    val tint = if (isHighlighted) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        useDefaultBorder = false,
+        shape = MaterialTheme.shapes.small,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier
+            .size(if (headerThumbnailId != null) 48.dp else 40.dp)
+            .testTag("inventory_sheet_header_thumbnail"),
+    ) {
+        if (headerThumbnailId != null) {
+            InventoryThumbnailPreview(
+                host = host,
+                textureId = headerThumbnailId,
+                contentDescription = target.name,
+                fallbackIcon = headerIcon,
+                fallbackTint = tint,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = headerIcon,
+                    contentDescription = null,
+                    tint = tint,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun InventoryChangeThumbnailActionRow(
+    host: ViewerHost,
+    inv: InventoryState,
+    target: InventoryTarget,
+    onChangeThumbnail: ((InventoryTarget) -> Unit)?,
+    aisThumbnailSupportedOverride: Boolean?,
+) {
+    val canEditThumbnail = onChangeThumbnail != null &&
+        (aisThumbnailSupportedOverride ?: host.session.isAisThumbnailSupported) &&
+        when (target) {
+            is InventoryTarget.Folder -> !inv.isLibraryFolder(target.folder.id) &&
+                !inv.isFolderInTrash(target.folder.id) &&
+                target.folder.id != inv.trashFolderId()
+
+            is InventoryTarget.Item -> !inv.isLibraryItem(target.item) &&
+                !target.item.isLink &&
+                !inv.isItemInTrash(target.item) &&
+                !inv.isItemInCurrentOutfit(target.item)
+        }
+    if (canEditThumbnail) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_change_thumbnail)) },
+            supportingContent = { Text(stringResource(R.string.inventory_action_change_thumbnail_subtitle)) },
+            leadingContent = { Icon(Icons.Filled.PhotoLibrary, contentDescription = null) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .audioClickable(role = Role.Button) { onChangeThumbnail.invoke(target) }
+                .testTag("inventory_sheet_change_thumbnail"),
+        )
+    }
+}
+
+@Composable
+internal fun InventoryCopyToFolderActionRow(
+    isLibraryItem: Boolean,
+    onClick: () -> Unit,
+) {
+    val copyLabelRes = if (isLibraryItem) {
+        R.string.inventory_action_copy_to_my_inventory
+    } else {
+        R.string.social_info_copy_to_folder
+    }
+    val copySubtitleRes = if (isLibraryItem) {
+        R.string.inventory_action_copy_to_my_inventory_subtitle
+    } else {
+        R.string.inventory_action_copy_to_folder_subtitle
+    }
+    SafeListItem(
+        headlineContent = { Text(stringResource(copyLabelRes)) },
+        supportingContent = { Text(stringResource(copySubtitleRes)) },
+        leadingContent = { Icon(Icons.Filled.FolderCopy, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .audioClickable(role = Role.Button, onClick = onClick)
+            .testTag("inventory_sheet_copy_item"),
+    )
+}
+
+@Composable
+internal fun InventoryClipboardActionSection(
+    host: ViewerHost,
+    inv: InventoryState,
+    target: InventoryTarget,
+    onCopyToClipboard: (InventoryItem) -> Unit,
+    onPasteIntoFolder: (InventoryFolder) -> Unit,
+    onPasteLinkIntoFolder: (InventoryFolder) -> Unit,
+) {
+    val inventoryClipboard by host.inventoryClipboard.collectAsStateWithLifecycle()
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
+    val activeAgentId = host.session.selfId
+
+    if (target is InventoryTarget.Item &&
+        InventoryClipboardPolicy.canCopyToClipboard(inv, target.item)
+    ) {
+        val copyClipboardSubtitleRes = if (
+            InventoryClipboardItem.from(target.item).canPasteCopy || inv.isLibraryItem(target.item)
+        ) {
+            R.string.inventory_action_copy_clipboard_subtitle
+        } else {
+            R.string.inventory_action_copy_clipboard_link_only_subtitle
+        }
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_copy)) },
+            supportingContent = { Text(stringResource(copyClipboardSubtitleRes)) },
+            leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .audioClickable(role = Role.Button) { onCopyToClipboard(target.item) }
+                .testTag("inventory_sheet_copy_clipboard"),
+        )
+    }
+
+    if (target is InventoryTarget.Folder) {
+        val copyEntries = InventoryClipboardPolicy.pasteCopyEntries(
+            inv,
+            target.folder.id,
+            inventoryClipboard,
+            activeGridCacheKey = activeGridCacheKey,
+            activeAgentId = activeAgentId,
+        )
+        if (copyEntries.isNotEmpty()) {
+            SafeListItem(
+                headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
+                supportingContent = {
+                    Text(
+                        if (copyEntries.size == 1) {
+                            copyEntries.single().name
+                        } else {
+                            pluralStringResource(
+                                R.plurals.inventory_clipboard_count,
+                                copyEntries.size,
+                                copyEntries.size,
+                            )
+                        },
+                    )
+                },
+                leadingContent = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
+                modifier = Modifier
+                    .audioClickable(role = Role.Button) { onPasteIntoFolder(target.folder) }
+                    .testTag("inventory_sheet_paste"),
+            )
+        }
+
+        val linkPayloads = InventoryClipboardPolicy.pasteLinkPayloads(
+            inv,
+            target.folder.id,
+            inventoryClipboard,
+            activeGridCacheKey = activeGridCacheKey,
+            activeAgentId = activeAgentId,
+        )
+        if (linkPayloads.isNotEmpty()) {
+            SafeListItem(
+                headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
+                supportingContent = {
+                    Text(
+                        if (linkPayloads.size == 1) {
+                            linkPayloads.single().name
+                        } else {
+                            pluralStringResource(
+                                R.plurals.inventory_clipboard_count,
+                                linkPayloads.size,
+                                linkPayloads.size,
+                            )
+                        },
+                    )
+                },
+                leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+                modifier = Modifier
+                    .audioClickable(role = Role.Button) { onPasteLinkIntoFolder(target.folder) }
+                    .testTag("inventory_sheet_paste_as_link"),
+            )
+        }
+    }
+}

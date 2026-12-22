@@ -2576,6 +2576,8 @@ class InventoryActionLogicTest {
         val candidates = listOf(
             File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
             File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
+            File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryDestinationFolderPickerDialog.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDestinationFolderPickerDialog.kt"),
         )
         val modalCandidates = listOf(
             File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt"),
@@ -2583,10 +2585,9 @@ class InventoryActionLogicTest {
         )
         val modalSrc = modalCandidates.firstOrNull { it.exists() }?.readText()
             ?: error("Could not locate InventoryModalsHost.kt")
-        val infoSrc = (
-            candidates.firstOrNull { it.exists() }?.readText()
-                ?: error("Could not locate InfoScreens.kt")
-            ) + modalSrc
+        val infoSrc = candidates.filter { it.exists() }
+            .joinToString("") { it.readText() }
+            .ifEmpty { error("Could not locate InfoScreens.kt") } + modalSrc
         assertTrue(
             "Must define shared InventoryDestinationFolderPickerDialog helper",
             infoSrc.contains("internal fun InventoryDestinationFolderPickerDialog("),
