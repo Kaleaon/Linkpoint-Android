@@ -660,6 +660,11 @@
         <item quantity="many">ARC %1$d · %2$d pièces jointes (JellyDoll)</item>
         <item quantity="other">ARC %1$d · %2$d pièces jointes (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
+    <string name="world_action_arc_triage_near_limit">Proche du seuil</string>
+    <string name="world_action_arc_triage_over_limit">Au-dessus du seuil</string>
+    <string name="world_action_arc_triage_title">Complexité de rendu (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">Sous le budget</string>
     <string name="world_action_attach_blocked_rlva">Attachement bloqué par RLVa</string>
     <string name="world_action_attached_object">%1$s attaché</string>
     <string name="world_action_build_chip">Construire</string>
@@ -2011,6 +2016,8 @@
     <string name="world_hud_action_front_cd">Mettre %1$s au premier plan</string>
     <string name="world_hud_action_reattach">Réattacher</string>
     <string name="world_hud_attached_section">Attachés</string>
+    <string name="world_hud_complexity_xray_cd">Basculer les badges de complexité ARC en direct</string>
+    <string name="world_hud_complexity_xray_chip">Rayons X ARC</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Détachés</string>
     <string name="world_hud_empty_attached">Aucun HUD attaché actuellement</string>
@@ -3433,6 +3440,12 @@
     <string name="world_world_up">En haut</string>
     <string name="world_xr_head_track_off">Piste de tête: Hors route</string>
     <string name="world_xr_head_track_on">Piste de tête : En marche</string>
+    <string name="world_xray_badge_arc_anon_cd">Résident proche, ARC %1$s, appuyer pour trier</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">Résident proche, ARC %1$s, JellyDoll actif, appuyer pour trier</string>
+    <string name="world_xray_badge_arc_cd">%1$s, ARC %2$s, appuyer pour trier</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s, ARC %2$s, JellyDoll actif, appuyer pour trier</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">Activer le mode Zen 3D</string>
     <string name="world_zen_mode_exit_cd">Quitter le mode Zen 3D</string>
 </resources>

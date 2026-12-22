@@ -100,6 +100,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.EstateAccessDeltaFlags
@@ -112,6 +113,8 @@ import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
 import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.scene.SceneStore
@@ -2377,6 +2380,9 @@ internal fun RadarScreenContent(
         val radarAlertToast by host.radarAlertToast.collectAsState()
         val radarAlertSound by host.radarAlertSound.collectAsState()
         val notifyRadarAlerts by host.notifyRadarAlerts.collectAsState()
+        val nearbyComplexity by host.nearbyAvatarComplexity.collectAsStateWithLifecycle()
+        val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
+        val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
         val radarAlertsActive = (radarAlertChatRange || radarAlertDrawDistance || radarAlertRegion) &&
             (radarAlertLocalChat || radarAlertToast || radarAlertSound || notifyRadarAlerts)
         LaunchedEffect(isObjectMode) {
@@ -2557,6 +2563,8 @@ internal fun RadarScreenContent(
             hideLocation,
             radarLocaleTags,
             radarDefaultLocale,
+            nearbyComplexity,
+            maxAvatarComplexity,
         ) {
             RadarFilterSortLogic.filterAndSortAvatars(
                 avatars = nearby,
@@ -2570,6 +2578,8 @@ internal fun RadarScreenContent(
                 hideNames = hideNames,
                 hideLocation = hideLocation,
                 locale = radarDefaultLocale,
+                complexityReports = nearbyComplexity,
+                maxAvatarComplexity = maxAvatarComplexity,
             )
         }
 
@@ -2699,6 +2709,9 @@ internal fun RadarScreenContent(
                         hasActiveAvatarFilter = hasActiveAvatarFilter,
                         displayedNearby = displayedNearby,
                         selectedAvatar = selectedAvatar,
+                        nearbyComplexity = nearbyComplexity,
+                        avatarOverrides = avatarOverrides,
+                        maxAvatarComplexity = maxAvatarComplexity,
                     )
                 }
                 if (!isObjectMode && conferenceSelectMode) {
@@ -3996,6 +4009,7 @@ private fun RadarNearbyFilterHeader(
                     RadarAvatarSort.NAME -> stringResource(R.string.radar_sort_name)
                     RadarAvatarSort.ALTITUDE -> stringResource(R.string.radar_sort_altitude)
                     RadarAvatarSort.FRIENDS_FIRST -> stringResource(R.string.radar_sort_friends_first)
+                    RadarAvatarSort.COMPLEXITY -> stringResource(R.string.radar_sort_complexity)
                 }
                 listOf(
                     {
@@ -4037,6 +4051,16 @@ private fun RadarNearbyFilterHeader(
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("radar_filter_same_altitude"),
+                        )
+                    },
+                    {
+                        ThemedChip(
+                            selected = effectiveAvatarFilter == RadarAvatarFilter.HEAVY,
+                            onClick = { onAvatarFilterChange(RadarAvatarFilter.HEAVY) },
+                            label = { Text(stringResource(R.string.radar_filter_heavy)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_filter_heavy"),
                         )
                     },
                     {
@@ -4117,6 +4141,20 @@ private fun RadarNearbyFilterHeader(
                                         sortMenuExpanded = false
                                     },
                                     modifier = Modifier.testTag("radar_sort_option_friends_first"),
+                                )
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.radar_sort_complexity)) },
+                                    selected = effectiveAvatarSort == RadarAvatarSort.COMPLEXITY,
+                                    trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.COMPLEXITY) {
+                                        { Icon(Icons.Filled.Check, contentDescription = null) }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        onAvatarSortChange(RadarAvatarSort.COMPLEXITY)
+                                        sortMenuExpanded = false
+                                    },
+                                    modifier = Modifier.testTag("radar_sort_option_complexity"),
                                 )
                             }
                         }
@@ -4638,6 +4676,9 @@ private fun ColumnScope.RadarAvatarListSection(
     hasActiveAvatarFilter: Boolean,
     displayedNearby: List<NearbyAvatar>,
     selectedAvatar: NearbyAvatar?,
+    nearbyComplexity: Map<UUID, AvatarComplexityReport>,
+    avatarOverrides: Map<UUID, AvatarRenderOverride>,
+    maxAvatarComplexity: Int,
 ) {
     val cs = MaterialTheme.colorScheme
     with(uiState) {
@@ -4703,6 +4744,9 @@ private fun ColumnScope.RadarAvatarListSection(
                         hideLocation = hideLocation,
                         friendIdSet = friendIdSet,
                         selectedAvatar = selectedAvatar,
+                        complexityReport = nearbyComplexity[a.id],
+                        avatarOverride = avatarOverrides[a.id] ?: AvatarRenderOverride.AUTO,
+                        maxAvatarComplexity = maxAvatarComplexity,
                     )
                 }
             }
@@ -4731,6 +4775,9 @@ private fun RadarAvatarCard(
     hideLocation: Boolean,
     friendIdSet: Set<UUID>,
     selectedAvatar: NearbyAvatar?,
+    complexityReport: AvatarComplexityReport?,
+    avatarOverride: AvatarRenderOverride,
+    maxAvatarComplexity: Int,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -4853,7 +4900,8 @@ private fun RadarAvatarCard(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (isFriend || blocked || resolvedSet.sets.isNotEmpty()) {
+                            val showComplexityControls = complexityReport != null && a.id != host.session.selfId
+                            if (isFriend || blocked || resolvedSet.sets.isNotEmpty() || showComplexityControls) {
                                 @OptIn(ExperimentalLayoutApi::class)
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -4883,6 +4931,48 @@ private fun RadarAvatarCard(
                                                 modifier = Modifier.testTag("radar_set_badge_${a.id}_${set.id}"),
                                             )
                                         }
+                                    }
+                                    if (showComplexityControls) {
+                                        RadarAvatarArcBadge(
+                                            report = complexityReport,
+                                            maxAvatarComplexity = maxAvatarComplexity,
+                                            modifier = Modifier.testTag("radar_arc_badge_${a.id}"),
+                                        )
+                                        val isForcedJellyDoll = avatarOverride == AvatarRenderOverride.ALWAYS_JELLYDOLL
+                                        val toggleCd = stringResource(
+                                            if (isForcedJellyDoll) {
+                                                R.string.radar_jellydoll_toggle_restore_cd
+                                            } else {
+                                                R.string.radar_jellydoll_toggle_enable_cd
+                                            },
+                                            residentDisplayName,
+                                        )
+                                        ThemedChip(
+                                            selected = isForcedJellyDoll,
+                                            onClick = {
+                                                val nextOverride = if (isForcedJellyDoll) {
+                                                    AvatarRenderOverride.AUTO
+                                                } else {
+                                                    AvatarRenderOverride.ALWAYS_JELLYDOLL
+                                                }
+                                                host.setAvatarOverride(a.id, nextOverride)
+                                            },
+                                            label = {
+                                                Text(
+                                                    stringResource(
+                                                        if (isForcedJellyDoll) {
+                                                            R.string.radar_jellydoll_toggle_restore
+                                                        } else {
+                                                            R.string.radar_jellydoll_toggle_enable
+                                                        },
+                                                    ),
+                                                )
+                                            },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .semantics { contentDescription = toggleCd }
+                                                .testTag("radar_jellydoll_toggle_${a.id}"),
+                                        )
                                     }
                                 }
                             }

@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
+import app.linkpoint.core.scene.AvatarComplexity
+import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.util.Locale
 import java.util.UUID
@@ -14,6 +16,7 @@ internal enum class RadarAvatarFilter {
     CHAT_RANGE,
     FRIENDS,
     SAME_ALTITUDE,
+    HEAVY,
 }
 
 internal enum class RadarAvatarSort {
@@ -21,6 +24,7 @@ internal enum class RadarAvatarSort {
     NAME,
     ALTITUDE,
     FRIENDS_FIRST,
+    COMPLEXITY,
 }
 
 internal enum class RadarObjectFilter {
@@ -95,6 +99,8 @@ internal object RadarFilterSortLogic {
         hideNames: Boolean,
         hideLocation: Boolean,
         locale: Locale = Locale.getDefault(),
+        complexityReports: Map<UUID, AvatarComplexityReport> = emptyMap(),
+        maxAvatarComplexity: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
     ): List<NearbyAvatar> {
         val needle = effectiveAvatarSearchQuery(query, hideNames).lowercase()
         val activeFilter = effectiveAvatarFilter(filter, hideLocation)
@@ -114,6 +120,11 @@ internal object RadarFilterSortLogic {
                 RadarAvatarFilter.FRIENDS -> avatar.id in friendIds
 
                 RadarAvatarFilter.SAME_ALTITUDE -> isSameAltitude(avatar.z.toFloat(), selfZ)
+
+                RadarAvatarFilter.HEAVY ->
+                    complexityReports[avatar.id]?.let {
+                        AvatarComplexity.isHeavy(it, maxAvatarComplexity)
+                    } == true
             }
         }
 
@@ -168,6 +179,22 @@ internal object RadarFilterSortLogic {
                     val nameCmp = compareNullableNames(a.name, b.name, nameComparator)
                     if (nameCmp != 0) return@Comparator nameCmp
                 }
+                a.id.toString().compareTo(b.id.toString())
+            }
+
+            RadarAvatarSort.COMPLEXITY -> Comparator<NearbyAvatar> { a, b ->
+                val scoreA = complexityReports[a.id]?.score
+                val scoreB = complexityReports[b.id]?.score
+                val scoreCmp = when {
+                    scoreA == null && scoreB == null -> 0
+                    scoreA == null -> 1
+                    scoreB == null -> -1
+                    else -> scoreB.compareTo(scoreA)
+                }
+                if (scoreCmp != 0) return@Comparator scoreCmp
+                val distCmp = avatarDistanceMeters(a, selfX, selfY)
+                    .compareTo(avatarDistanceMeters(b, selfX, selfY))
+                if (distCmp != 0) return@Comparator distCmp
                 a.id.toString().compareTo(b.id.toString())
             }
         }

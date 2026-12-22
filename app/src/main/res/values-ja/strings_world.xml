@@ -630,6 +630,11 @@
     <plurals name="world_action_arc_label_jellydoll">
         <item quantity="other">ARC %1$d · 添付 %2$d 件 (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">ジェリードール</string>
+    <string name="world_action_arc_triage_near_limit">上限付近</string>
+    <string name="world_action_arc_triage_over_limit">上限超過</string>
+    <string name="world_action_arc_triage_title">描画複雑度 (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">予算内</string>
     <string name="world_action_attach_blocked_rlva">RLVaにより装着が制限されています</string>
     <string name="world_action_attached_object">%1$s を装着しました</string>
     <string name="world_action_build_chip">ビルド</string>
@@ -1871,6 +1876,8 @@
     <string name="world_hud_action_front_cd">%1$s を前面に表示</string>
     <string name="world_hud_action_reattach">再装着</string>
     <string name="world_hud_attached_section">装着中</string>
+    <string name="world_hud_complexity_xray_cd">ライブARC複雑度バッジを切り替え</string>
+    <string name="world_hud_complexity_xray_chip">ARC X線</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">取り外し済み</string>
     <string name="world_hud_empty_attached">現在装着中のHUDはありません</string>
@@ -3241,6 +3248,12 @@
     <string name="world_world_up">アップスカート</string>
     <string name="world_xr_head_track_off">ヘッド トラック: オフ</string>
     <string name="world_xr_head_track_on">ヘッド トラック: オン</string>
+    <string name="world_xray_badge_arc_anon_cd">付近の住人、ARC %1$s、タップして調整</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">付近の住人、ARC %1$s、ジェリードール有効、タップして調整</string>
+    <string name="world_xray_badge_arc_cd">%1$s、ARC %2$s、タップして調整</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s、ARC %2$s、ジェリードール有効、タップして調整</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">Zen 3Dモードに入る</string>
     <string name="world_zen_mode_exit_cd">Zen 3Dモードを終了</string>
 </resources>

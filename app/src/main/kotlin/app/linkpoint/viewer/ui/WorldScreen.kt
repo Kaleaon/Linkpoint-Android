@@ -3098,10 +3098,33 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
             labelsFlow = renderer.projectedWorldLabels,
             visible = !zenMode &&
                 !capturing360 &&
-                (effectiveShowHoverText || effectiveShowAvatarNameplates || effectiveShowChatBubbles),
+                (effectiveShowHoverText || effectiveShowAvatarNameplates || effectiveShowChatBubbles || complexityXRayEnabled),
             allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
             allowChatBubbles = effectiveShowChatBubbles,
             chatBubbleOpacity = chatBubbleOpacity,
+            complexityXRayEnabled = complexityXRayEnabled,
+            onSelectXRayAvatar = { label ->
+                val avatarObj = host.session.scene.get(label.localId)
+                    ?: label.avatarFullId?.let { host.session.scene.findByFullId(it) }
+                if (avatarObj != null && avatarObj.isAvatar) {
+                    val avatarPos = host.session.scene.worldTransform(avatarObj)?.first ?: avatarObj.position
+                    openPick(
+                        PickHit(
+                            obj = avatarObj,
+                            distance = label.distanceMeters,
+                            worldPoint = avatarPos,
+                            localPoint = Vec3.ZERO,
+                            faceIndex = -1,
+                            uv = Vec3.ZERO,
+                            isAvatar = true,
+                            fullId = avatarObj.fullId ?: label.avatarFullId,
+                            screenX = label.screenX,
+                            screenY = label.screenY,
+                        ),
+                        preferRadial = false,
+                    )
+                }
+            },
         )
 
         ProjectedLookAtCrosshairOverlay(
@@ -3377,6 +3400,22 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
                         openTool(ActiveWorldTool.SCRIPT_DEBUG)
                     }
                 },
+            )
+            val xrayCd = stringResource(R.string.world_hud_complexity_xray_cd)
+            ThemedHudChip(
+                label = stringResource(R.string.world_hud_complexity_xray_chip),
+                icon = Icons.Filled.Speed,
+                checked = complexityXRayEnabled,
+                accent = cs.tertiary,
+                playInteractionSound = false,
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    host.setComplexityXRayEnabled(!complexityXRayEnabled)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = topEssentialsChipMinHeight)
+                    .semantics { contentDescription = xrayCd }
+                    .testTag("world_complexity_xray_chip"),
             )
             if (externalPresentationState.hasExternalDisplay && renderer.supportsExternalPresentationDisplay) {
                 val theaterModeCd = stringResource(R.string.world_theater_mode_cd)
@@ -4020,7 +4059,7 @@ private fun WorldScreenState.WorldDockedOverlayBand(
                         }
 
                         if (pick != null && selectedPickPresentation == WorldPickPresentation.ACTION_SHEET) {
-                            val complexityReport = pick.fullId?.let { renderer.avatarComplexityOf(it) }
+                            val complexityReport = pick.fullId?.let { nearbyAvatarComplexity[it] ?: renderer.avatarComplexityOf(it) }
                             WorldActionSheet(
                                 host = host,
                                 hit = pick,
