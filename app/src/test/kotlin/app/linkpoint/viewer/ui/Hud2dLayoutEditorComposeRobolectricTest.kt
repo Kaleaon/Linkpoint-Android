@@ -2,25 +2,32 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Hud2dClusterId
@@ -270,5 +277,151 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         composeRule.onNodeWithTag("world_hud_2d_snap_grid_guide")
             .performScrollTo()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun gridModePreservesCallerSizeAndWidthModifiersWhileDroppingDefaultEdgePadding() {
+        var measuredHeightPx by mutableIntStateOf(0)
+        val settingsWithCustomTop = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+            Hud2dClusterId.TOP_ESSENTIALS,
+            Hud2dClusterPosition(0f, 0f),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 400.dp, height = 800.dp)) {
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.TOP_ESSENTIALS,
+                        editMode = false,
+                        viewportWidthDp = 400.dp,
+                        viewportHeightDp = 800.dp,
+                        layoutSettings = settingsWithCustomTop,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopStart,
+                        modifier = Modifier
+                            .widthIn(max = 180.dp)
+                            .onSizeChanged { measuredHeightPx = it.height },
+                        defaultModeModifier = Modifier.padding(start = 60.dp, top = 60.dp),
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 240.dp, height = 56.dp)
+                                .testTag("grid_mode_content"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue("Caller onSizeChanged must run in custom grid mode", measuredHeightPx > 0)
+        val contentBounds = composeRule.onNodeWithTag("grid_mode_content").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Caller widthIn(max = 180.dp) must be preserved in custom grid mode (was ${contentBounds.width})",
+            contentBounds.width <= 181.dp,
+        )
+        assertTrue(
+            "Default-mode 60.dp padding must not apply in custom grid mode (left=${contentBounds.left})",
+            contentBounds.left < 20.dp,
+        )
+    }
+
+    @Test
+    fun exiting2dEditModeCausesZeroVerticalShiftForClusterContent() {
+        var editMode by mutableStateOf(true)
+        val customSettings = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+            Hud2dClusterId.MOVEMENT_PAD,
+            Hud2dClusterPosition(0f, 1f),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 400.dp, height = 800.dp)) {
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.MOVEMENT_PAD,
+                        editMode = editMode,
+                        viewportWidthDp = 400.dp,
+                        viewportHeightDp = 800.dp,
+                        layoutSettings = customSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.BottomStart,
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 140.dp, height = 120.dp)
+                                .testTag("movement_pad_content"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val editBounds = composeRule.onNodeWithTag("movement_pad_content").getUnclippedBoundsInRoot()
+
+        composeRule.runOnUiThread { editMode = false }
+        composeRule.waitForIdle()
+        val postExitBounds = composeRule.onNodeWithTag("movement_pad_content").getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "Cluster content top edge must not shift vertically on edit exit",
+            editBounds.top.value,
+            postExitBounds.top.value,
+            0.5f,
+        )
+        assertEquals(
+            "Cluster content left edge must not shift horizontally on edit exit",
+            editBounds.left.value,
+            postExitBounds.left.value,
+            0.5f,
+        )
+    }
+
+    @Test
+    fun chatBarPlaceholderAndInsetSnapGridRenderInEditMode() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 600.dp, height = 800.dp)) {
+                    Hud2dSnapGridOverlay(
+                        layoutSettings = HudOverlayLayoutSettings.DEFAULT,
+                        activeDragGuide = null,
+                        trailingDrawerClearanceDp = 200.dp,
+                        imeBottomInsetDp = 180.dp,
+                    )
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.CHAT_BAR,
+                        editMode = true,
+                        viewportWidthDp = 600.dp,
+                        viewportHeightDp = 800.dp,
+                        layoutSettings = HudOverlayLayoutSettings.DEFAULT,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.BottomCenter,
+                        trailingDrawerClearanceDp = 200.dp,
+                        imeBottomInsetDp = 180.dp,
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.CHAT_BAR)
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_hud_2d_snap_grid_guide").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_hud_2d_placeholder_chat_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_hud_2d_drag_handle_chat_bar")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
     }
 }

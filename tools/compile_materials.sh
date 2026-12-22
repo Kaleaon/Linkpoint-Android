@@ -18,8 +18,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MATC_BIN="${MATC:-$(command -v matc || true)}"
-SRC_DIR="${ROOT_DIR}/materials"
-INCLUDE_DIR="${SRC_DIR}/include"
+SRC_DIR="${SRC_DIR:-${ROOT_DIR}/materials}"
+INCLUDE_DIR="${INCLUDE_DIR:-${SRC_DIR}/include}"
 OUT_DIR="${OUT_DIR:-${ROOT_DIR}/app/src/main/assets/materials}"
 VERSIONS_TOML="${VERSIONS_TOML:-${ROOT_DIR}/gradle/libs.versions.toml}"
 
@@ -105,49 +105,214 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Expand `//!include <file>` directives from materials/include/ into a temporary .mat file.
+# Expand `//!include <file>` directives from materials/include/ into a temporary .mat file
+# using single-pass POSIX awk (matching MatFileParser.expandIncludes() semantics).
 expand_includes() {
     local src_file="$1"
     local dst_file="$2"
-    : > "${dst_file}"
-    while IFS= read -r line || [[ -n "${line}" ]]; do
-        if [[ "${line}" =~ ^[[:space:]]*//!include[[:space:]]+([^[:space:]]+)[[:space:]]*$ ]]; then
-            local inc_name="${BASH_REMATCH[1]}"
-            local inc_path="${INCLUDE_DIR}/${inc_name}"
-            if [[ ! -f "${inc_path}" ]]; then
-                echo "ERROR: Include file '${inc_path}' referenced by '${src_file}' not found." >&2
+    INCLUDE_DIR="${INCLUDE_DIR}" SRC_FILE="${src_file}" awk '
+        BEGIN {
+            include_dir = ENVIRON["INCLUDE_DIR"]
+            src_file = ENVIRON["SRC_FILE"]
+        }
+        /^[[:space:]]*\/\/!include[[:space:]]+[^[:space:]]+[[:space:]]*$/ {
+            inc_name = $0
+            sub(/^[[:space:]]*\/\/!include[[:space:]]+/, "", inc_name)
+            sub(/[[:space:]]*$/, "", inc_name)
+            while (substr(inc_name, 1, 1) == "\"") {
+                inc_name = substr(inc_name, 2)
+            }
+            while (length(inc_name) > 0 && substr(inc_name, length(inc_name), 1) == "\"") {
+                inc_name = substr(inc_name, 1, length(inc_name) - 1)
+            }
+            inc_path = include_dir "/" inc_name
+            rc = (getline inc_line < inc_path)
+            if (rc < 0) {
+                printf "ERROR: Include file '\''%s'\'' referenced by '\''%s'\'' not found.\n", inc_path, src_file > "/dev/stderr"
                 exit 1
-            fi
-            cat "${inc_path}" >> "${dst_file}"
-            printf '\n' >> "${dst_file}"
-        else
-            printf '%s\n' "${line}" >> "${dst_file}"
-        fi
-    done < "${src_file}"
+            }
+            if (rc > 0) {
+                print inc_line
+                while ((rc = (getline inc_line < inc_path)) > 0) {
+                    print inc_line
+                }
+                if (rc < 0) {
+                    printf "ERROR: Failed to read include file '\''%s'\'' referenced by '\''%s'\''.\n", inc_path, src_file > "/dev/stderr"
+                    close(inc_path)
+                    exit 1
+                }
+            }
+            close(inc_path)
+            printf "\n"
+            next
+        }
+        {
+            print
+        }
+    ' "${src_file}" > "${dst_file}"
 }
 
-echo "Using matc: ${MATC_BIN} (material version ${ACTUAL_MATC_VERSION}, Filament ${FILAMENT_VERSION})"
+detect_cpu_cores() {
+    local cores=""
+    if command -v nproc >/dev/null 2>&1; then
+        cores="$(nproc 2>/dev/null || true)"
+    elif command -v getconf >/dev/null 2>&1; then
+        cores="$(getconf _NPROCESSORS_ONLN 2>/dev/null || true)"
+    elif command -v sysctl >/dev/null 2>&1; then
+        cores="$(sysctl -n hw.ncpu 2>/dev/null || true)"
+    fi
+    if [[ "${cores}" =~ ^[1-9][0-9]*$ ]]; then
+        printf '%s\n' "${cores}"
+    else
+        printf '1\n'
+    fi
+}
 
-shopt -s nullglob
-mat_files=("${SRC_DIR}"/*.mat)
-if [[ ${#mat_files[@]} -eq 0 ]]; then
-    echo "ERROR: No .mat files found in ${SRC_DIR}" >&2
-    exit 1
+if [[ -n "${MATC_JOBS+x}" && -n "${MATC_JOBS}" ]]; then
+    if [[ "${MATC_JOBS}" =~ ^[1-9][0-9]*$ ]]; then
+        JOBS="${MATC_JOBS}"
+    else
+        echo "WARNING: Invalid MATC_JOBS='${MATC_JOBS}'; falling back to 1." >&2
+        JOBS=1
+    fi
+else
+    JOBS="$(detect_cpu_cores)"
 fi
 
-for mat in "${mat_files[@]}"; do
+compile_one_material() {
+    local mat="$1"
+    local idx="$2"
+    local base
     base="$(basename "${mat}" .mat)"
-    expanded="${TMP_DIR}/${base}.mat"
-    out="${OUT_DIR}/${base}.filamat"
-    expand_includes "${mat}" "${expanded}"
+    local expanded="${TMP_DIR}/${idx}_${base}.mat"
+    local tmp_out="${TMP_DIR}/${idx}_${base}.filamat.tmp"
+    local out="${OUT_DIR}/${base}.filamat"
+    local err_log="${TMP_DIR}/${idx}_${base}.err"
+
+    if ! expand_includes "${mat}" "${expanded}" 2>"${err_log}"; then
+        cat "${err_log}" >&2
+        rm -f "${expanded}" "${tmp_out}" "${err_log}"
+        echo "ERROR: Failed to expand includes for ${base}.mat" >&2
+        return 1
+    fi
+
     echo "Compiling ${base}.mat -> ${out}"
-    "${MATC_BIN}" \
+    if ! "${MATC_BIN}" \
         --platform=mobile \
         --api=opengl \
         --api=vulkan \
         --optimize-size \
-        --output="${out}" \
-        "${expanded}"
-done
+        --output="${tmp_out}" \
+        "${expanded}" 2>"${err_log}"; then
+        cat "${err_log}" >&2
+        rm -f "${expanded}" "${tmp_out}" "${err_log}"
+        echo "ERROR: matc failed while compiling ${base}.mat" >&2
+        return 1
+    fi
+
+    if ! mv -f "${tmp_out}" "${out}"; then
+        rm -f "${expanded}" "${tmp_out}" "${err_log}"
+        echo "ERROR: Failed to move compiled bundle for ${base}.mat into ${out}" >&2
+        return 1
+    fi
+
+    rm -f "${expanded}" "${err_log}"
+}
+
+shopt -s nullglob
+mat_files=()
+if [[ $# -gt 0 ]]; then
+    for arg in "$@"; do
+        if [[ ! -f "${arg}" ]]; then
+            echo "ERROR: Material file '${arg}' not found." >&2
+            exit 1
+        fi
+        if [[ "${arg}" != *.mat ]]; then
+            echo "ERROR: Expected a .mat file, got '${arg}'." >&2
+            exit 1
+        fi
+        # Deduplicate repeated arguments while preserving order.
+        already_added=false
+        for existing in "${mat_files[@]}"; do
+            if [[ "${existing}" == "${arg}" ]]; then
+                already_added=true
+                break
+            fi
+        done
+        if [[ "${already_added}" == false ]]; then
+            mat_files+=("${arg}")
+        fi
+    done
+else
+    mat_files=("${SRC_DIR}"/*.mat)
+    if [[ ${#mat_files[@]} -eq 0 ]]; then
+        echo "ERROR: No .mat files found in ${SRC_DIR}" >&2
+        exit 1
+    fi
+fi
+
+if [[ "${JOBS}" -gt "${#mat_files[@]}" ]]; then
+    JOBS="${#mat_files[@]}"
+fi
+
+echo "Using matc: ${MATC_BIN} (material version ${ACTUAL_MATC_VERSION}, Filament ${FILAMENT_VERSION}, jobs=${JOBS})"
+
+if [[ "${JOBS}" -le 1 ]]; then
+    idx=0
+    for mat in "${mat_files[@]}"; do
+        compile_one_material "${mat}" "${idx}"
+        idx=$((idx + 1))
+    done
+else
+    SEM_FIFO="${TMP_DIR}/sem.fifo"
+    mkfifo "${SEM_FIFO}"
+    exec 3<>"${SEM_FIFO}"
+    rm -f "${SEM_FIFO}"
+    for ((i = 0; i < JOBS; i++)); do
+        printf '\n' >&3
+    done
+
+    pids=()
+    pid_shaders=()
+    idx=0
+    for mat in "${mat_files[@]}"; do
+        if [[ -f "${TMP_DIR}/.failed" ]]; then
+            break
+        fi
+        IFS= read -r _ <&3
+        if [[ -f "${TMP_DIR}/.failed" ]]; then
+            printf '\n' >&3
+            break
+        fi
+        base="$(basename "${mat}" .mat)"
+        (
+            rc=0
+            compile_one_material "${mat}" "${idx}" || rc=$?
+            if [[ "${rc}" -ne 0 ]]; then
+                : > "${TMP_DIR}/.failed"
+            fi
+            printf '\n' >&3
+            exit "${rc}"
+        ) &
+        pids+=("$!")
+        pid_shaders+=("${base}.mat")
+        idx=$((idx + 1))
+    done
+
+    failed=0
+    failed_shaders=()
+    for i in "${!pids[@]}"; do
+        if ! wait "${pids[$i]}"; then
+            failed=1
+            failed_shaders+=("${pid_shaders[$i]}")
+        fi
+    done
+    exec 3>&-
+
+    if [[ "${failed}" -ne 0 ]]; then
+        echo "ERROR: Filament material compilation failed for: ${failed_shaders[*]}" >&2
+        exit 1
+    fi
+fi
 
 echo "Done. Compiled ${#mat_files[@]} material bundles into ${OUT_DIR}."

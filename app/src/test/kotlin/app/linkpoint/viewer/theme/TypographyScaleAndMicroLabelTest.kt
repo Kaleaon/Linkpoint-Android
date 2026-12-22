@@ -4,6 +4,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.ui.SettingsThemeStyle
 import app.linkpoint.viewer.ui.components.shouldScrollSegmentedSubViewBar
 import app.linkpoint.viewer.ui.computeAdaptiveRailWidth
@@ -89,8 +90,14 @@ class TypographyScaleAndMicroLabelTest {
             Triple("labelSmall", base.labelSmall, terminal.labelSmall),
         )
 
+        val minMetadataDp = LpLayoutModel.geometryFor(LayoutPacks.TERMINAL.key).minMetadataDp
         for ((name, baseStyle, terminalStyle) in roles) {
-            assertEquals("Terminal default $name fontSize must match Material 3 baseline", baseStyle.fontSize, terminalStyle.fontSize)
+            val expectedFontSize = clampMetadataFontSize(baseStyle.fontSize, minMetadataDp)
+            assertEquals(
+                "Terminal default $name fontSize must match Material 3 baseline clamped to minMetadataDp",
+                expectedFontSize,
+                terminalStyle.fontSize,
+            )
             val ratio = terminalStyle.lineHeight.value / terminalStyle.fontSize.value
             assertTrue(
                 "Terminal default $name lineHeight/fontSize ratio ($ratio) must be in 1.20..1.30",
@@ -98,7 +105,7 @@ class TypographyScaleAndMicroLabelTest {
             )
         }
 
-        // Explicit dense values for key Terminal roles.
+        // Explicit dense values for key Terminal roles (labelSmall is clamped from 11/14.sp to minMetadataDp=12).
         assertEquals(16.sp, terminal.bodyLarge.fontSize)
         assertEquals(20.sp, terminal.bodyLarge.lineHeight)
         assertEquals(14.sp, terminal.bodyMedium.fontSize)
@@ -107,8 +114,12 @@ class TypographyScaleAndMicroLabelTest {
         assertEquals(15.sp, terminal.bodySmall.lineHeight)
         assertEquals(14.sp, terminal.titleSmall.fontSize)
         assertEquals(18.sp, terminal.titleSmall.lineHeight)
-        assertEquals(11.sp, terminal.labelSmall.fontSize)
-        assertEquals(14.sp, terminal.labelSmall.lineHeight)
+        assertEquals(12.sp, terminal.labelSmall.fontSize)
+        assertEquals(
+            clampMetadataLineHeight(11.sp, 14.sp, minMetadataDp).value,
+            terminal.labelSmall.lineHeight.value,
+            0.0001f,
+        )
     }
 
     @Test
