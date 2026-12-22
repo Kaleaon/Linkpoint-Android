@@ -177,6 +177,17 @@ class Prefs(
         get() = sp.getBoolean("large_type_enabled", false)
         set(v) = sp.edit { putBoolean("large_type_enabled", v) }
 
+    /**
+     * Multi-window Desktop Floaters workspace on flat `>= 1440dp` displays. Defaults to enabled on
+     * ChromeOS and desktop freeform environments, and opt-in on standard Android tablets.
+     */
+    var desktopFloatersEnabled: Boolean
+        get() = sp.getBoolean(
+            KEY_DESKTOP_FLOATERS_ENABLED,
+            defaultContext?.let { app.linkpoint.viewer.ui.isDesktopFreeformEnvironment(it) } ?: false,
+        )
+        set(v) = sp.edit { putBoolean(KEY_DESKTOP_FLOATERS_ENABLED, v) }
+
     /** Master gestures toggle; when disabled, chat triggers and explicit playback are muted while active gestures remain preserved. */
     var gesturesEnabled: Boolean
         get() = sp.getBoolean(KEY_GESTURES_ENABLED, true)
@@ -801,9 +812,12 @@ class Prefs(
         const val KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX = "rlva_trusted_owners_v2_"
         internal const val KEY_LOVENSE_TRUSTED_OWNERS_LEGACY = "lovense_trusted_owners"
         const val KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX = "lovense_trusted_owners_v2_"
+        internal const val KEY_CHAT_TRANSLATION_TARGET_LANG = "chat_translation_target_lang"
         internal const val KEY_CHAT_TRANSLATION_AUTO_THREADS_LEGACY = "chat_translation_auto_threads"
         const val KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX = "chat_translation_auto_threads_v2_"
         const val KEY_CHAT_AI_DIGEST_ENABLED = "chat_ai_digest_enabled"
+        const val KEY_POSE_STAND_AUTO_STAND = "pose_stand_auto_stand"
+        const val KEY_POSE_STAND_SELECTED_STANCE = "pose_stand_selected_stance"
         const val KEY_CHAT_AI_SMART_REPLY_ENABLED = "chat_ai_smart_reply_enabled"
         const val KEY_CHAT_AI_SMART_REPLY_AUTO_SEND = "chat_ai_smart_reply_auto_send"
         const val KEY_CHAT_AI_DIGEST_UNREAD_THRESHOLD = "chat_ai_digest_unread_threshold"
@@ -831,6 +845,7 @@ class Prefs(
         const val KEY_LOOKAT_SHOW_LINES = "lookat_show_lines"
         const val KEY_SYSTEM_SEARCH_INDEXING_ENABLED = "system_search_indexing_enabled"
         const val KEY_AUTO_BACKUP_SETTINGS_ENABLED = "auto_backup_settings_enabled"
+        const val KEY_DESKTOP_FLOATERS_ENABLED = "desktop_floaters_enabled"
         const val KEY_GESTURES_ENABLED = "gestures_enabled"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
         const val KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX = "linden_spend_guardrails_v1_"
@@ -1614,6 +1629,11 @@ class Prefs(
         get() = sp.getBoolean("developer_mode_enabled", false)
         set(v) = sp.edit { putBoolean("developer_mode_enabled", v) }
 
+    /** Developer toggle forcing keypad / flip-phone navigation and soft-key bar on touch devices. */
+    var keypadModeOverrideEnabled: Boolean
+        get() = sp.getBoolean("keypad_mode_override_enabled", false)
+        set(v) = sp.edit { putBoolean("keypad_mode_override_enabled", v) }
+
     /** Performance Monitor Overlay: shows expanded live FPS, frame time, draw, VRAM, and preloader metrics on WorldScreen. */
     var performanceMonitorEnabled: Boolean
         get() = sp.getBoolean("performance_monitor_enabled", false)
@@ -1654,6 +1674,11 @@ class Prefs(
         set(v) {
             mouselookSelfVisibility = if (v) MouselookSelfVisibility.HIDE_ALL else MouselookSelfVisibility.SHOW_ALL
         }
+
+    /** Controls whether worn HUD attachments remain visible and interactive while in Mouselook. */
+    var showHudsInMouselook: Boolean
+        get() = sp.getBoolean("show_huds_in_mouselook", false)
+        set(v) = sp.edit { putBoolean("show_huds_in_mouselook", v) }
 
     /**
      * ID of the latest unacknowledged fatal/native crash report awaiting user review on LoginScreen.
@@ -2663,17 +2688,52 @@ class Prefs(
         get() = sp.getBoolean(KEY_SERVER_DM_HISTORY_SYNC_ENABLED, true)
         set(v) = sp.edit { putBoolean(KEY_SERVER_DM_HISTORY_SYNC_ENABLED, v) }
 
-    /** Target BCP-47 language code for on-device chat translation (defaults to device locale or "en"). */
-    var chatTranslationTargetLanguage: String
-        get() {
-            val stored = sp.getString("chat_translation_target_lang", null)
-            return app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(stored)
-                ?: app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(java.util.Locale.getDefault().language)
-                ?: "en"
+    /**
+     * User-pinned target BCP-47 language code for on-device chat translation, or `null` when
+     * following the active per-app language automatically.
+     */
+    val chatTranslationTargetLanguageOverride: String?
+        get() = app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(
+            sp.getString(KEY_CHAT_TRANSLATION_TARGET_LANG, null),
+        )
+
+    /** Whether on-device chat translation follows the active per-app language instead of a pinned target. */
+    val isChatTranslationFollowingAppLanguage: Boolean
+        get() = chatTranslationTargetLanguageOverride == null
+
+    /** Clears any pinned chat translation target override so translation follows the active app language. */
+    fun clearChatTranslationTargetLanguageOverride() {
+        sp.edit { remove(KEY_CHAT_TRANSLATION_TARGET_LANG) }
+    }
+
+    /**
+     * Resolves the effective target BCP-47 language code for on-device chat translation:
+     * returns the user-pinned override when present, otherwise resolves from the effective per-app
+     * locale via [app.linkpoint.viewer.locale.AppLocaleController.resolveEffectiveLocale] (falling
+     * back to `"en"` when the effective locale language is unsupported).
+     */
+    fun resolveChatTranslationTargetLanguage(contextOverride: Context? = null): String {
+        chatTranslationTargetLanguageOverride?.let { return it }
+        val effectiveLocale = (contextOverride ?: defaultContext)?.let { ctx ->
+            app.linkpoint.viewer.locale.AppLocaleController.resolveEffectiveLocale(ctx)
+        } ?: run {
+            val storedAppTag = app.linkpoint.viewer.locale.AppLocaleController.readStoredTag(this)
+            if (storedAppTag.isNotEmpty()) {
+                app.linkpoint.viewer.locale.AppLanguages.toLocale(storedAppTag)
+            } else {
+                Locale.getDefault()
+            }
         }
+        return app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(effectiveLocale.language)
+            ?: "en"
+    }
+
+    /** Target BCP-47 language code for on-device chat translation (follows active per-app locale or "en" when unset). */
+    var chatTranslationTargetLanguage: String
+        get() = resolveChatTranslationTargetLanguage()
         set(v) {
             val normalized = app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(v) ?: "en"
-            sp.edit { putString("chat_translation_target_lang", normalized) }
+            sp.edit { putString(KEY_CHAT_TRANSLATION_TARGET_LANG, normalized) }
         }
 
     /** Automatically translate incoming foreign-language local chat messages inline. */
@@ -3677,6 +3737,14 @@ class Prefs(
         get() = sp.getString("avatar_pose_presets_json", "[]") ?: "[]"
         set(v) = sp.edit { putString("avatar_pose_presets_json", v) }
 
+    var poseStandAutoStand: Boolean
+        get() = sp.getBoolean(KEY_POSE_STAND_AUTO_STAND, false)
+        set(v) = sp.edit { putBoolean(KEY_POSE_STAND_AUTO_STAND, v) }
+
+    var poseStandSelectedStance: String
+        get() = sp.getString(KEY_POSE_STAND_SELECTED_STANCE, "t_pose") ?: "t_pose"
+        set(v) = sp.edit { putString(KEY_POSE_STAND_SELECTED_STANCE, v) }
+
     var cameraBookmarksJson: String
         get() = sp.getString("phototools_camera_bookmarks_json", "[]") ?: "[]"
         set(v) = sp.edit { putString("phototools_camera_bookmarks_json", v) }
@@ -3861,6 +3929,19 @@ class Prefs(
             }
             validatedEntries["mouselook_self_visibility"] = TypedPrefValue.StringVal(mappedMode.storageKey)
         }
+        var clearChatTranslationTargetLang = false
+        if (SettingsCategory.SOCIAL_AO in appliedCategories) {
+            val importedTarget = validatedEntries[KEY_CHAT_TRANSLATION_TARGET_LANG] as? TypedPrefValue.StringVal
+            val normalizedTarget = importedTarget?.let {
+                app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(it.value)
+            }
+            if (normalizedTarget != null) {
+                validatedEntries[KEY_CHAT_TRANSLATION_TARGET_LANG] = TypedPrefValue.StringVal(normalizedTarget)
+            } else {
+                val _ = validatedEntries.remove(KEY_CHAT_TRANSLATION_TARGET_LANG)
+                clearChatTranslationTargetLang = true
+            }
+        }
         val appliedEntryCount = validatedEntries.size
         val importedLocaleEntry = if (localeSp !== sp) {
             validatedEntries.remove(KEY_APP_LANGUAGE_TAG) as? TypedPrefValue.StringVal
@@ -3870,7 +3951,7 @@ class Prefs(
         if (importedLocaleEntry != null) {
             localeSp.edit(commit = commit) { putString(KEY_APP_LANGUAGE_TAG, importedLocaleEntry.value) }
         }
-        if (validatedEntries.isNotEmpty() || clearLegacyLocaleKey || importedLocaleEntry != null) {
+        if (validatedEntries.isNotEmpty() || clearLegacyLocaleKey || importedLocaleEntry != null || clearChatTranslationTargetLang) {
             sp.edit(commit = commit) {
                 for ((key, typed) in validatedEntries) {
                     writeTypedPref(key, typed)
@@ -3880,6 +3961,9 @@ class Prefs(
                 }
                 if (clearLegacyLocaleKey) {
                     remove(KEY_APP_LOCALE_TAGS)
+                }
+                if (clearChatTranslationTargetLang) {
+                    remove(KEY_CHAT_TRANSLATION_TARGET_LANG)
                 }
             }
         }

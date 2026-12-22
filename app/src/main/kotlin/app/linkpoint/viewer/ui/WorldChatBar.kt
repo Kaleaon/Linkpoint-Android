@@ -143,6 +143,7 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import app.linkpoint.viewer.ui.components.retroInputWell
+import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -1631,15 +1632,11 @@ fun WorldChatBar(
     val isTopPivot = worldChatBarUsesTopPivotChrome(pack.navChrome)
     val feedShape: Shape = if (isTopPivot) RectangleShape else look.feedShape
     val containerColor = look.panelSurface.copy(alpha = 0.90f)
-    val border: BorderStroke = if (
-        pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
-    ) {
-        look.borderStroke(Color.Transparent, width = 0.5.dp)
-    } else {
-        look.borderStroke(
-            color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
-        )
-    }
+    val border: BorderStroke? = resolveWorldChatBarBorder(
+        pack = pack,
+        look = look,
+        inputFocused = inputFocused,
+    )
     val chatBarSurfaceConfig = resolveWorldChatBarSurfaceConfig(
         navChrome = pack.navChrome,
         look = look,
@@ -1966,11 +1963,7 @@ fun WorldChatBar(
             contentColor = cs.onSurface,
             border = chatBarSurfaceConfig.border,
             useDefaultBorder = false,
-            tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) {
-                LocalLinkpointLook.current.cardElevation
-            } else {
-                0.dp
-            },
+            tonalElevation = resolveWorldChatBarTonalElevation(pack = pack, look = look),
             modifier = surfaceModifier,
         ) {
             Row(
@@ -2215,7 +2208,7 @@ fun WorldChatBar(
                                 .focusRequester(focusRequester)
                                 .worldTextInputFocus(host.worldInput)
                                 .onPreviewKeyEvent { keyEvent ->
-                                    if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
+                                    if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
                                         focusManager.clearFocus()
                                         onDismissed()
                                         true
@@ -2636,7 +2629,7 @@ private fun WorldChatMiniFeed(
     lines: List<ChatEntry>,
     translationStates: Map<Long, MessageTranslationState>,
     containerColor: Color,
-    border: BorderStroke,
+    border: BorderStroke?,
     shape: Shape,
     onOpenFullChat: () -> Unit,
     onLinkClick: (uri: String, sender: String) -> Unit,
@@ -2658,6 +2651,7 @@ private fun WorldChatMiniFeed(
         containerColor = containerColor,
         contentColor = cs.onSurface,
         border = border,
+        useDefaultBorder = false,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("world_chat_feed"),

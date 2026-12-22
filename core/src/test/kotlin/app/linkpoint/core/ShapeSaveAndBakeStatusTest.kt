@@ -33,8 +33,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -47,6 +49,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -908,7 +911,7 @@ class ShapeSaveAndBakeStatusTest {
             val uploadResponder = scope.launch {
                 var nextXferId = 7001L
                 while (true) {
-                    val req = sim.awaitState(what = "AssetUploadRequest #$handledUploads") { s ->
+                    val req = sim.awaitStateUntilCancelled { s ->
                         s.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(handledUploads)
                     }
                     handledUploads++
@@ -959,7 +962,7 @@ class ShapeSaveAndBakeStatusTest {
             var handledCreates = 0
             val createResponder = scope.launch {
                 while (true) {
-                    val pkt = sim.awaitState(what = "CreateInventoryItem #$handledCreates") { s ->
+                    val pkt = sim.awaitStateUntilCancelled { s ->
                         s.packets.filter { it.first == Msg.CreateInventoryItem }.getOrNull(handledCreates)
                     }
                     handledCreates++
@@ -991,7 +994,7 @@ class ShapeSaveAndBakeStatusTest {
             var handledUpdates = 0
             val updateResponder = scope.launch {
                 while (true) {
-                    val pkt = sim.awaitState(what = "UpdateInventoryItem #$handledUpdates") { s ->
+                    val pkt = sim.awaitStateUntilCancelled { s ->
                         s.packets.filter { it.first == Msg.UpdateInventoryItem }.getOrNull(handledUpdates)
                     }
                     handledUpdates++
@@ -1088,9 +1091,9 @@ class ShapeSaveAndBakeStatusTest {
                 assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Succeeded)
                 assertFalse("Confirmed wearable copy bake must clear isAppearanceEditingDirty", session.isAppearanceEditingDirty.value)
             } finally {
-                uploadResponder.cancel()
-                createResponder.cancel()
-                updateResponder.cancel()
+                uploadResponder.cancelAndJoin()
+                createResponder.cancelAndJoin()
+                updateResponder.cancelAndJoin()
                 session.logout()
                 scope.cancel()
             }
@@ -1552,7 +1555,7 @@ class ShapeSaveAndBakeStatusTest {
             val uploadResponder = scope.launch {
                 var nextXferId = 8001L
                 while (true) {
-                    val req = sim.awaitState(what = "AssetUploadRequest #$handledUploads") { s ->
+                    val req = sim.awaitStateUntilCancelled { s ->
                         s.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(handledUploads)
                     }
                     handledUploads++
@@ -1608,7 +1611,7 @@ class ShapeSaveAndBakeStatusTest {
             var handledCreates = 0
             val createResponder = scope.launch {
                 while (true) {
-                    val pkt = sim.awaitState(what = "CreateInventoryItem #$handledCreates") { s ->
+                    val pkt = sim.awaitStateUntilCancelled { s ->
                         s.packets.filter { it.first == Msg.CreateInventoryItem }.getOrNull(handledCreates)
                     }
                     handledCreates++
@@ -1739,8 +1742,8 @@ class ShapeSaveAndBakeStatusTest {
                 assertFalse(session.isAppearanceEditingDirty.value)
             } finally {
                 bakeRelease.get()?.complete(Unit)
-                uploadResponder.cancel()
-                createResponder.cancel()
+                uploadResponder.cancelAndJoin()
+                createResponder.cancelAndJoin()
                 session.logout()
                 scope.cancel()
             }
@@ -1858,7 +1861,7 @@ class ShapeSaveAndBakeStatusTest {
             val uploadResponder = scope.launch {
                 var nextXferId = 9001L
                 while (true) {
-                    val req = sim.awaitState(what = "AssetUploadRequest #$handledUploads") { s ->
+                    val req = sim.awaitStateUntilCancelled { s ->
                         s.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(handledUploads)
                     }
                     handledUploads++
@@ -1913,7 +1916,7 @@ class ShapeSaveAndBakeStatusTest {
             var handledCreates = 0
             val createResponder = scope.launch {
                 while (true) {
-                    val pkt = sim.awaitState(what = "CreateInventoryItem #$handledCreates") { s ->
+                    val pkt = sim.awaitStateUntilCancelled { s ->
                         s.packets.filter { it.first == Msg.CreateInventoryItem }.getOrNull(handledCreates)
                     }
                     handledCreates++
@@ -2004,8 +2007,8 @@ class ShapeSaveAndBakeStatusTest {
                 assertTrue(session.dirtyAppearanceSlots.value.isEmpty())
                 assertFalse(session.isAppearanceEditingDirty.value)
             } finally {
-                uploadResponder.cancel()
-                createResponder.cancel()
+                uploadResponder.cancelAndJoin()
+                createResponder.cancelAndJoin()
                 session.logout()
                 scope.cancel()
             }
@@ -2589,7 +2592,7 @@ class ShapeSaveAndBakeStatusTest {
             var handledUploads = 0
             val uploadResponder = sessionScope.launch {
                 while (true) {
-                    val uploadPkt = sim.awaitState(what = "AssetUploadRequest #$handledUploads") { s ->
+                    val uploadPkt = sim.awaitStateUntilCancelled { s ->
                         s.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(handledUploads)
                     }
                     val idx = handledUploads++
@@ -2663,7 +2666,7 @@ class ShapeSaveAndBakeStatusTest {
                 assertFalse(session.appearanceSaveActive.value)
             } finally {
                 firstBakeGate.cancel()
-                uploadResponder.cancel()
+                uploadResponder.cancelAndJoin()
                 session.logout()
                 sessionScope.cancel()
             }
@@ -3185,7 +3188,7 @@ class ShapeSaveAndBakeStatusTest {
             var handledUploads = 0
             val uploadResponder = sessionScope.launch {
                 while (true) {
-                    val uploadPkt = sim.awaitState(what = "AssetUploadRequest #$handledUploads") { s ->
+                    val uploadPkt = sim.awaitStateUntilCancelled { s ->
                         s.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(handledUploads)
                     }
                     val idx = handledUploads++
@@ -3239,7 +3242,7 @@ class ShapeSaveAndBakeStatusTest {
             var handledCreates = 0
             val createResponder = sessionScope.launch {
                 while (true) {
-                    val pkt = sim.awaitState(what = "CreateInventoryItem #$handledCreates") { s ->
+                    val pkt = sim.awaitStateUntilCancelled { s ->
                         s.packets.filter { it.first == Msg.CreateInventoryItem }.getOrNull(handledCreates)
                     }
                     handledCreates++
@@ -3318,8 +3321,8 @@ class ShapeSaveAndBakeStatusTest {
             } finally {
                 firstBakeGate.cancel()
                 thirdBakeGate.cancel()
-                uploadResponder.cancel()
-                createResponder.cancel()
+                uploadResponder.cancelAndJoin()
+                createResponder.cancelAndJoin()
                 session.logout()
                 sessionScope.cancel()
             }
@@ -3404,7 +3407,7 @@ class ShapeSaveAndBakeStatusTest {
             var handledUploads = 0
             val failingUploadResponder = sessionScope.launch {
                 while (true) {
-                    val uploadPkt = sim.awaitState(what = "AssetUploadRequest #$handledUploads") { s ->
+                    val uploadPkt = sim.awaitStateUntilCancelled { s ->
                         s.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(handledUploads)
                     }
                     val idx = handledUploads++
@@ -3449,7 +3452,7 @@ class ShapeSaveAndBakeStatusTest {
             var handledCreates = 0
             val createResponder = sessionScope.launch {
                 while (true) {
-                    val pkt = sim.awaitState(what = "CreateInventoryItem #$handledCreates") { s ->
+                    val pkt = sim.awaitStateUntilCancelled { s ->
                         s.packets.filter { it.first == Msg.CreateInventoryItem }.getOrNull(handledCreates)
                     }
                     handledCreates++
@@ -3513,8 +3516,8 @@ class ShapeSaveAndBakeStatusTest {
                 assertTrue(session.isAppearanceEditingDirty.value)
                 assertFalse(session.appearanceSaveActive.value)
             } finally {
-                failingUploadResponder.cancel()
-                createResponder.cancel()
+                failingUploadResponder.cancelAndJoin()
+                createResponder.cancelAndJoin()
                 session.logout()
                 sessionScope.cancel()
             }
@@ -3639,7 +3642,7 @@ class ShapeSaveAndBakeStatusTest {
             var handledUploads = 0
             val uploadResponder = sessionScope.launch {
                 while (true) {
-                    val uploadPkt = sim.awaitState(what = "AssetUploadRequest #$handledUploads") { s ->
+                    val uploadPkt = sim.awaitStateUntilCancelled { s ->
                         s.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(handledUploads)
                     }
                     val idx = handledUploads++
@@ -3743,7 +3746,7 @@ class ShapeSaveAndBakeStatusTest {
                 )
             } finally {
                 bgBakeGate.cancel()
-                uploadResponder.cancel()
+                uploadResponder.cancelAndJoin()
                 session.logout()
                 sessionScope.cancel()
             }
@@ -3835,7 +3838,7 @@ class ShapeSaveAndBakeStatusTest {
             var handledUploads = 0
             val uploadResponder = sessionScope.launch {
                 while (true) {
-                    val uploadPkt = sim.awaitState(what = "AssetUploadRequest #$handledUploads") { s ->
+                    val uploadPkt = sim.awaitStateUntilCancelled { s ->
                         s.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(handledUploads)
                     }
                     val idx = handledUploads++
@@ -3942,7 +3945,7 @@ class ShapeSaveAndBakeStatusTest {
                 )
             } finally {
                 bgBakeGate.cancel()
-                uploadResponder.cancel()
+                uploadResponder.cancelAndJoin()
                 session.logout()
                 sessionScope.cancel()
             }
@@ -4055,7 +4058,7 @@ class ShapeSaveAndBakeStatusTest {
             val uploadResponder = scope.launch {
                 var nextXferId = 9601L
                 while (true) {
-                    val req = sim.awaitState(what = "AssetUploadRequest #$handledUploads") { s ->
+                    val req = sim.awaitStateUntilCancelled { s ->
                         s.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(handledUploads)
                     }
                     handledUploads++
@@ -4104,7 +4107,7 @@ class ShapeSaveAndBakeStatusTest {
             var handledCreates = 0
             val createResponder = scope.launch {
                 while (true) {
-                    val pkt = sim.awaitState(what = "CreateInventoryItem #$handledCreates") { s ->
+                    val pkt = sim.awaitStateUntilCancelled { s ->
                         s.packets.filter { it.first == Msg.CreateInventoryItem }.getOrNull(handledCreates)
                     }
                     handledCreates++
@@ -4160,8 +4163,8 @@ class ShapeSaveAndBakeStatusTest {
                 assertTrue(session.isAppearanceEditingDirty.value)
                 assertFalse(session.appearanceSaveActive.value)
             } finally {
-                uploadResponder.cancel()
-                createResponder.cancel()
+                uploadResponder.cancelAndJoin()
+                createResponder.cancelAndJoin()
                 session.logout()
                 scope.cancel()
             }
@@ -4416,7 +4419,7 @@ class ShapeSaveAndBakeStatusTest {
             var handledCached = 0
             val cachedResponder = scope.launch {
                 while (true) {
-                    val pkt = sim.awaitState(what = "AgentCachedTexture #$handledCached") { f ->
+                    val pkt = sim.awaitStateUntilCancelled { f ->
                         f.packets.filter { it.first == Msg.AgentCachedTexture }.getOrNull(handledCached)
                     }
                     handledCached++
@@ -4682,7 +4685,7 @@ class ShapeSaveAndBakeStatusTest {
                     session.dirtyAppearanceSlots.value,
                 )
             } finally {
-                cachedResponder.cancel()
+                cachedResponder.cancelAndJoin()
                 session.logout()
                 scope.cancel()
             }
@@ -4722,7 +4725,8 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
             val session = createTestViewerSession(http = fakeHttp, scope = scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, bodyPartsId).copy(secureSessionId = secureId.toString()))
@@ -4775,6 +4779,7 @@ class ShapeSaveAndBakeStatusTest {
             } finally {
                 session.logout()
                 scope.cancel()
+                dispatcher.close()
             }
         }
     }

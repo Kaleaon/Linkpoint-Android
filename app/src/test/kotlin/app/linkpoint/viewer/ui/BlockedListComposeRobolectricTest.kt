@@ -17,7 +17,6 @@ import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.viewer.ScreenSubViewRegistry
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -35,7 +34,7 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w480dp-h1200dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w480dp-h1400dp")
 class BlockedListComposeRobolectricTest {
 
     @get:Rule
