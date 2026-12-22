@@ -171,7 +171,9 @@ class LocalUiSoundsTest {
         var focusRequestCount = 0
         var focusAbandonCount = 0
         var invalidateCachedStateCount = 0
-        private val activeUiChimeTokens = LinkedHashSet<Long>()
+        var isNoisyReceiverRegistered = false
+        private var onNoisyCallback: (() -> Unit)? = null
+        private val activeUiChimeTokens = LinkedHashMap<Long, (Int) -> Unit>()
 
         override fun getAudioMode(): Int = currentAudioMode
         override fun getRingerMode(): Int = currentRingerMode
@@ -195,16 +197,37 @@ class LocalUiSoundsTest {
             onFocusChange: (Int) -> Unit,
         ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         override fun abandonMediaFocus(token: Long) = Unit
-        override fun requestUiChimeFocus(token: Long): Int {
+        override fun requestUiChimeFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int {
             focusRequestCount++
-            val _ = activeUiChimeTokens.add(token)
+            val _ = activeUiChimeTokens.put(token, onFocusChange)
             return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
 
         override fun abandonUiChimeFocus(token: Long) {
-            if (activeUiChimeTokens.remove(token)) {
+            if (activeUiChimeTokens.remove(token) != null) {
                 focusAbandonCount++
             }
+        }
+
+        override fun registerAudioBecomingNoisyReceiver(onNoisy: () -> Unit) {
+            isNoisyReceiverRegistered = true
+            onNoisyCallback = onNoisy
+        }
+
+        override fun unregisterAudioBecomingNoisyReceiver() {
+            isNoisyReceiverRegistered = false
+            onNoisyCallback = null
+        }
+
+        fun dispatchUiChimeFocusChange(change: Int) {
+            activeUiChimeTokens.values.lastOrNull()?.invoke(change)
+        }
+
+        fun dispatchAudioBecomingNoisy() {
+            onNoisyCallback?.invoke()
         }
     }
 
@@ -1860,5 +1883,209 @@ class LocalUiSoundsTest {
             player.simulateCompletion()
             player.simulateError()
         }
+    }
+
+    @Test
+    fun `focus preemption stops active custom tone cancels in-flight load and stops SoundPool streams without redundant abandon`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.8f))
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(nowMs = 50_000L)
+        val bridge = FakeSystemAudioBridge()
+        val policyGate = SystemAudioPolicyGate(bridge)
+        val focusCoordinator = AppAudioFocusCoordinator(bridge)
+        val policyCoordinator = UiAudioPolicyCoordinator(
+            policyGate = policyGate,
+            audioFocusCoordinator = focusCoordinator,
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val createdPlayers = mutableListOf<FakeUiCustomTonePlayer>()
+        var onPrepareHook: ((FakeUiCustomTonePlayer, String) -> Unit)? = null
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            policyCoordinator = policyCoordinator,
+            notificationToneProvider = { channel ->
+                if (channel == BackgroundNotificationChannel.PRIVATE_IM) "content://tones/im" else null
+            },
+            customTonePlayerFactory = {
+                FakeUiCustomTonePlayer(onPrepare = { player, uri -> onPrepareHook?.invoke(player, uri) }).also {
+                    createdPlayers += it
+                }
+            },
+        )
+
+        // Start a SoundPool stream and a custom MediaPlayer tone concurrently.
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.PRIVATE_IM))
+        testScope.runCurrent()
+        assertEquals(1, pool.playCalls.size)
+        val activeStreamId = pool.playCalls.single().streamId
+        assertEquals(1, createdPlayers.size)
+        val firstPlayer = createdPlayers.single()
+        assertEquals(1, firstPlayer.startCount)
+        assertTrue(policyCoordinator.isFocusHeld)
+        assertTrue(bridge.isNoisyReceiverRegistered)
+        assertEquals(1, bridge.focusRequestCount)
+        assertEquals(0, bridge.focusAbandonCount)
+
+        // SPOKEN_READOUT focus preempts UI_CHIME: stops both SoundPool stream and custom MediaPlayer tone.
+        val spokenOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            focusCoordinator.requestSpokenReadoutFocus(spokenOwner) {},
+        )
+        assertTrue(activeStreamId in pool.stoppedStreams)
+        assertEquals(1, firstPlayer.stopCount)
+        assertEquals(1, firstPlayer.releaseCount)
+        assertFalse(policyCoordinator.isFocusHeld)
+        assertEquals(0, policyCoordinator.activeLeases)
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        assertEquals(1, bridge.focusAbandonCount)
+        focusCoordinator.abandonSpokenReadoutFocus(spokenOwner)
+        testScope.advanceUntilIdle()
+        // Cancelled focusReleaseJobs must not double-abandon focus.
+        assertEquals(1, bridge.focusAbandonCount)
+
+        // Preemption while customToneLoadJob is in-flight during prepare() aborts start and releases player cleanly.
+        clock.advance(500L)
+        val tonePreviewOwner = Any()
+        onPrepareHook = { _, _ ->
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                focusCoordinator.requestTonePreviewFocus(tonePreviewOwner) {},
+            )
+        }
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.PRIVATE_IM))
+        testScope.runCurrent()
+        onPrepareHook = null
+        assertEquals(2, createdPlayers.size)
+        val abortedPlayer = createdPlayers[1]
+        assertEquals(0, abortedPlayer.startCount)
+        assertEquals(1, abortedPlayer.stopCount)
+        assertEquals(1, abortedPlayer.releaseCount)
+        assertFalse(policyCoordinator.isFocusHeld)
+        assertEquals(2, bridge.focusAbandonCount)
+        focusCoordinator.abandonTonePreviewFocus(tonePreviewOwner)
+
+        // Voice focus preemption also halts an active custom tone cleanly.
+        clock.advance(500L)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.PRIVATE_IM))
+        testScope.runCurrent()
+        assertEquals(3, createdPlayers.size)
+        val thirdPlayer = createdPlayers[2]
+        assertEquals(1, thirdPlayer.startCount)
+        val voiceOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            focusCoordinator.requestVoiceFocus(voiceOwner) {},
+        )
+        assertEquals(1, thirdPlayer.stopCount)
+        assertEquals(1, thirdPlayer.releaseCount)
+        assertFalse(policyCoordinator.isFocusHeld)
+        assertEquals(3, bridge.focusAbandonCount)
+        focusCoordinator.abandonVoiceFocus(voiceOwner)
+
+        sounds.release()
+    }
+
+    @Test
+    fun `external focus loss and noisy disconnect stop active custom tone and SoundPool streams cleanly`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.8f))
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(nowMs = 60_000L)
+        val bridge = FakeSystemAudioBridge()
+        val policyGate = SystemAudioPolicyGate(bridge)
+        val focusCoordinator = AppAudioFocusCoordinator(bridge)
+        val policyCoordinator = UiAudioPolicyCoordinator(
+            policyGate = policyGate,
+            audioFocusCoordinator = focusCoordinator,
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val createdPlayers = mutableListOf<FakeUiCustomTonePlayer>()
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            policyCoordinator = policyCoordinator,
+            notificationToneProvider = { channel ->
+                if (channel == BackgroundNotificationChannel.PRIVATE_IM) "content://tones/im" else null
+            },
+            customTonePlayerFactory = { FakeUiCustomTonePlayer().also { createdPlayers += it } },
+        )
+
+        // External AUDIOFOCUS_LOSS stops active custom tone and SoundPool stream.
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.PRIVATE_IM))
+        testScope.runCurrent()
+        val stream1 = pool.playCalls.last().streamId
+        val player1 = createdPlayers.last()
+        assertEquals(1, player1.startCount)
+        assertTrue(bridge.isNoisyReceiverRegistered)
+
+        bridge.dispatchUiChimeFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        assertTrue(stream1 in pool.stoppedStreams)
+        assertEquals(1, player1.stopCount)
+        assertEquals(1, player1.releaseCount)
+        assertFalse(policyCoordinator.isFocusHeld)
+        assertEquals(0, policyCoordinator.activeLeases)
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        assertEquals(1, bridge.focusAbandonCount)
+
+        // External AUDIOFOCUS_LOSS_TRANSIENT stops active custom tone cleanly.
+        clock.advance(500L)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.PRIVATE_IM))
+        testScope.runCurrent()
+        val player2 = createdPlayers.last()
+        assertEquals(1, player2.startCount)
+        assertTrue(bridge.isNoisyReceiverRegistered)
+
+        bridge.dispatchUiChimeFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(1, player2.stopCount)
+        assertEquals(1, player2.releaseCount)
+        assertFalse(policyCoordinator.isFocusHeld)
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        assertEquals(2, bridge.focusAbandonCount)
+
+        // ACTION_AUDIO_BECOMING_NOISY disconnect stops active custom tone and SoundPool stream cleanly.
+        clock.advance(500L)
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.PRIVATE_IM))
+        testScope.runCurrent()
+        val stream3 = pool.playCalls.last().streamId
+        val player3 = createdPlayers.last()
+        assertEquals(1, player3.startCount)
+        assertTrue(bridge.isNoisyReceiverRegistered)
+
+        bridge.dispatchAudioBecomingNoisy()
+        assertTrue(stream3 in pool.stoppedStreams)
+        assertEquals(1, player3.stopCount)
+        assertEquals(1, player3.releaseCount)
+        assertFalse(policyCoordinator.isFocusHeld)
+        assertEquals(0, policyCoordinator.activeLeases)
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        assertEquals(3, bridge.focusAbandonCount)
+
+        // release() unregisters the stop callback cleanly.
+        sounds.release()
+        val lease = focusCoordinator.acquireUiChimeLease()
+        assertTrue(lease != null)
+        bridge.dispatchAudioBecomingNoisy()
+        assertFalse(focusCoordinator.isUiChimeFocusHeld)
+        focusCoordinator.releaseUiChimeLease(lease!!)
     }
 }
