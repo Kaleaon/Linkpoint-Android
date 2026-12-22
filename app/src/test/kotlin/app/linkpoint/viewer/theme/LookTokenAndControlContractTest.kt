@@ -3294,6 +3294,131 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun compactBoxPackResolvesElevatedSurfacesAndNeutralDividerWithoutRegressingTerminalOrBrutalist() {
+        for (palette in Palettes.ALL) {
+            // Compact Dock: mixed-case rounded CardStyle.BOX with ShadowPolicy.ELEVATED
+            val compactCs = buildLinkpointColorScheme(palette, LayoutPacks.COMPACT)
+            val compactExtra = buildLinkpointExtraColors(palette, LayoutPacks.COMPACT)
+            val compactLook = LookResolver.resolve(LayoutPacks.COMPACT, compactCs, compactExtra)
+            assertEquals("compact cardElevation must be 2.dp for ${palette.key}", 2.dp, compactLook.cardElevation)
+            assertTrue("compact cardElevation must be > 0.dp for ${palette.key}", compactLook.cardElevation > 0.dp)
+            assertEquals("compact tileSurface must use surfaceContainer for ${palette.key}", compactCs.surfaceContainer, compactLook.tileSurface)
+            if (compactCs.surfaceContainer != compactCs.background) {
+                assertTrue("compact tileSurface must separate from background for ${palette.key}", compactLook.tileSurface != compactCs.background)
+            }
+            assertEquals("compact sectionSurface must use surfaceContainerLow for ${palette.key}", compactCs.surfaceContainerLow, compactLook.sectionSurface)
+            if (compactCs.surfaceContainerLow != compactCs.background) {
+                assertTrue("compact sectionSurface must separate from background for ${palette.key}", compactLook.sectionSurface != compactCs.background)
+            }
+            assertEquals(
+                "compact panelSurface must use surfaceContainer at 0.95 alpha for ${palette.key}",
+                compactCs.surfaceContainer.copy(alpha = 0.95f),
+                compactLook.panelSurface,
+            )
+            if (compactCs.surfaceContainer != compactCs.background) {
+                assertTrue(
+                    "compact panelSurface must separate from background for ${palette.key}",
+                    compactLook.panelSurface.copy(alpha = 1f) != compactCs.background,
+                )
+            }
+            assertEquals(
+                "compact chipInactiveContainer must use surfaceContainerHigh for ${palette.key}",
+                compactCs.surfaceContainerHigh,
+                compactLook.chipInactiveContainer,
+            )
+            if (compactCs.surfaceContainerHigh != compactCs.background) {
+                assertTrue(
+                    "compact chipInactiveContainer must separate from background for ${palette.key}",
+                    compactLook.chipInactiveContainer != compactCs.background,
+                )
+            }
+            assertEquals(
+                "compact inputContainer must use surfaceContainerLow for ${palette.key}",
+                compactCs.surfaceContainerLow,
+                compactLook.inputContainer,
+            )
+            if (compactCs.surfaceContainerLow != compactCs.background) {
+                assertTrue(
+                    "compact inputContainer must separate from background for ${palette.key}",
+                    compactLook.inputContainer != compactCs.background,
+                )
+            }
+            val expectedCompactDivider = ColorContrast.ensureMinContrast(
+                compactCs.outlineVariant,
+                compactLook.cardContrastSurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            assertEquals(
+                "compact headerDividerColor must derive from outlineVariant for ${palette.key}",
+                expectedCompactDivider,
+                compactLook.headerDividerColor,
+            )
+            if (expectedCompactDivider != compactCs.primary) {
+                assertTrue(
+                    "compact headerDividerColor must not use colorScheme.primary for ${palette.key}",
+                    compactLook.headerDividerColor != compactCs.primary,
+                )
+            }
+            if (palette == Palettes.ALL.first()) {
+                assertTrue("default palette compact tileSurface must separate from background", compactLook.tileSurface != compactCs.background)
+                assertTrue("default palette compact sectionSurface must separate from background", compactLook.sectionSurface != compactCs.background)
+                assertTrue("default palette compact panelSurface must separate from background", compactLook.panelSurface.copy(alpha = 1f) != compactCs.background)
+                assertTrue("default palette compact chipInactiveContainer must separate from background", compactLook.chipInactiveContainer != compactCs.background)
+                assertTrue("default palette compact inputContainer must separate from background", compactLook.inputContainer != compactCs.background)
+                assertTrue("default palette compact headerDividerColor must not use primary", compactLook.headerDividerColor != compactCs.primary)
+            }
+
+            // Terminal: uppercase CardStyle.BOX keeps flat 0.dp elevation, background surfaces, and primary divider
+            val terminalCs = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL)
+            val terminalExtra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL)
+            val terminalLook = LookResolver.resolve(LayoutPacks.TERMINAL, terminalCs, terminalExtra)
+            assertEquals("terminal cardElevation must remain 0.dp for ${palette.key}", 0.dp, terminalLook.cardElevation)
+            assertEquals("terminal tileSurface must remain background for ${palette.key}", terminalCs.background, terminalLook.tileSurface)
+            assertEquals("terminal sectionSurface must remain background for ${palette.key}", terminalCs.background, terminalLook.sectionSurface)
+            assertEquals(
+                "terminal panelSurface must remain background at 0.95 alpha for ${palette.key}",
+                terminalCs.background.copy(alpha = 0.95f),
+                terminalLook.panelSurface,
+            )
+            assertEquals("terminal chipInactiveContainer must remain background for ${palette.key}", terminalCs.background, terminalLook.chipInactiveContainer)
+            assertEquals("terminal inputContainer must remain background for ${palette.key}", terminalCs.background, terminalLook.inputContainer)
+            val expectedTerminalDivider = ColorContrast.ensureMinContrast(
+                terminalCs.primary,
+                terminalLook.cardContrastSurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            assertEquals(
+                "terminal headerDividerColor must remain derived from primary for ${palette.key}",
+                expectedTerminalDivider,
+                terminalLook.headerDividerColor,
+            )
+
+            // Brutalist: sharp uppercase CardStyle.BOX keeps flat 0.dp elevation, surfaceContainer surfaces, and outlineVariant divider
+            val brutalistCs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+            val brutalistExtra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST)
+            val brutalistLook = LookResolver.resolve(LayoutPacks.BRUTALIST, brutalistCs, brutalistExtra)
+            assertEquals("brutalist cardElevation must remain 0.dp for ${palette.key}", 0.dp, brutalistLook.cardElevation)
+            assertEquals("brutalist tileSurface must remain surfaceContainer for ${palette.key}", brutalistCs.surfaceContainer, brutalistLook.tileSurface)
+            assertEquals("brutalist sectionSurface must remain surfaceContainer for ${palette.key}", brutalistCs.surfaceContainer, brutalistLook.sectionSurface)
+            assertEquals(
+                "brutalist panelSurface must remain surfaceContainer at 0.97 alpha for ${palette.key}",
+                brutalistCs.surfaceContainer.copy(alpha = 0.97f),
+                brutalistLook.panelSurface,
+            )
+            val expectedBrutalistDivider = ColorContrast.ensureMinContrast(
+                brutalistCs.outlineVariant,
+                brutalistLook.cardContrastSurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            assertEquals(
+                "brutalist headerDividerColor must derive from outlineVariant for ${palette.key}",
+                expectedBrutalistDivider,
+                brutalistLook.headerDividerColor,
+            )
+        }
+    }
+
+    @Test
     fun chromeProfileSeparatesBrutalistTerminalPipBoyAndCompactDock() {
         assertEquals(ChromeProfile.BRUTALIST, LookResolver.chromeProfileFor(LayoutPacks.BRUTALIST))
         assertEquals(ChromeProfile.TERMINAL_CRT, LookResolver.chromeProfileFor(LayoutPacks.TERMINAL))
