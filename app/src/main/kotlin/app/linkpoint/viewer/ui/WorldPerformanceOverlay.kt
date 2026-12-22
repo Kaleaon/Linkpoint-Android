@@ -47,13 +47,17 @@ import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.resolveStargateTacticalColors
 import app.linkpoint.viewer.world.WorldStats
 
 /**
@@ -180,7 +184,19 @@ internal fun WorldPerformanceMonitorOverlay(
     val maxWidthCeiling = computePerfOverlayMaxWidthCeiling(clampedScale)
         .coerceAtLeast(HUD_PERF_OVERLAY_MIN_WIDTH)
     val effectiveMaxWidth = maxWidth.coerceIn(HUD_PERF_OVERLAY_MIN_WIDTH, maxWidthCeiling)
-    val monoFont = LocalLinkpointLook.current.monoFontFamily
+    val pack = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
+    val stargateColors = if (isStargate) {
+        resolveStargateTacticalColors(
+            accentColor = fpsColor,
+            containerColor = look.panelSurface,
+            colorScheme = cs,
+        )
+    } else {
+        null
+    }
+    val monoFont = look.monoFontFamily
     val headerTextStyle = MaterialTheme.typography.labelMedium.copy(
         fontFamily = monoFont,
         fontWeight = FontWeight.Bold,
@@ -217,6 +233,15 @@ internal fun WorldPerformanceMonitorOverlay(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(headerGap),
             ) {
+                if (isStargate) {
+                    StargateChevronTelemetryAccent(
+                        accentColor = fpsColor,
+                        containerColor = look.panelSurface,
+                        chevronCount = 3,
+                        activeIndex = 0,
+                        compact = true,
+                    )
+                }
                 Icon(
                     imageVector = Icons.Filled.Speed,
                     contentDescription = null,
@@ -246,7 +271,11 @@ internal fun WorldPerformanceMonitorOverlay(
                 }
             }
 
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            if (stargateColors != null) {
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE, color = stargateColors.border)
+            } else {
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            }
 
             Text(
                 text = stringResource(

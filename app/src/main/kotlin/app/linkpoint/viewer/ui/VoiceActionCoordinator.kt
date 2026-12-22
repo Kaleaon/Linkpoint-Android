@@ -69,6 +69,7 @@ import app.linkpoint.core.voice.VoiceFailure
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -360,7 +361,7 @@ internal fun VoiceLiveCaptionsMixerHostSection(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
         if (uri != null) {
-            val content = captionState.formatTranscript()
+            val content = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
                     SafDocumentWriter.writeText(
@@ -382,7 +383,7 @@ internal fun VoiceLiveCaptionsMixerHostSection(
             host.setVoiceLiveCaptionsEnabled(it)
         },
         onCopyTranscript = {
-            val transcript = captionState.formatTranscript()
+            val transcript = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
             scope.launch {
                 val _ = runCatching {
                     clipboard.setClipEntry(
@@ -736,7 +737,7 @@ fun VoiceLiveCaptionOverlay(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
         if (uri != null) {
-            val content = captionState.formatTranscript()
+            val content = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
                     SafDocumentWriter.writeText(
@@ -753,7 +754,7 @@ fun VoiceLiveCaptionOverlay(
     VoiceLiveCaptionOverlayContent(
         state = captionState,
         onCopyTranscript = {
-            val transcript = captionState.formatTranscript()
+            val transcript = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
             if (transcript.isNotBlank()) {
                 scope.launch {
                     val _ = runCatching {

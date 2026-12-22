@@ -683,6 +683,11 @@
         <item quantity="one">ARC %1$d · %2$d attachment (JellyDoll)</item>
         <item quantity="other">ARC %1$d · %2$d attachments (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
+    <string name="world_action_arc_triage_near_limit">Near limit</string>
+    <string name="world_action_arc_triage_over_limit">Over limit</string>
+    <string name="world_action_arc_triage_title">Render Complexity (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">Under budget</string>
     <string name="world_action_attach_blocked_rlva">Attach blocked by RLVa</string>
     <string name="world_action_attached_object">Attached %1$s</string>
     <string name="world_action_build_chip">Build</string>
@@ -2142,6 +2147,8 @@
     <string name="world_hud_action_front_cd">Bring %1$s to front</string>
     <string name="world_hud_action_reattach">Re-attach</string>
     <string name="world_hud_attached_section">Attached</string>
+    <string name="world_hud_complexity_xray_cd">Toggle live avatar complexity X-Ray badges</string>
+    <string name="world_hud_complexity_xray_chip">ARC X-Ray</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Detached</string>
     <string name="world_hud_drop_confirm_action">Drop HUD</string>
@@ -2158,6 +2165,7 @@
     <string name="world_hud_live_face_inactive_cd">Start live face camera puppeteering</string>
     <string name="world_hud_live_face_on">Live Face · CAM</string>
     <string name="world_hud_menu_scale_padding">Global Scale &amp; Padding…</string>
+    <string name="world_hud_mouselook_hidden_notice">Worn HUDs are hidden in Mouselook. Exit Mouselook or enable Show HUDs in mouselook in Controls settings.</string>
     <string name="world_hud_pan_down_cd">Move HUD down</string>
     <string name="world_hud_pan_left_cd">Move HUD left</string>
     <string name="world_hud_pan_right_cd">Move HUD right</string>
@@ -2884,10 +2892,25 @@
     <string name="world_planet_leave">Leave</string>
     <string name="world_planet_leave_confirm_message">Leave %1$s and return to the login screen?</string>
     <string name="world_planet_leave_confirm_title">Leave world?</string>
+    <string name="world_pose_stand_ao_paused">AO Paused</string>
+    <string name="world_pose_stand_auto_stand">Auto-Stand</string>
+    <string name="world_pose_stand_hud_ao_hint">Scripted HUD AO (%1$s) may override Pose Stand until paused.</string>
+    <string name="world_pose_stand_off">Pose Stand: Off</string>
+    <string name="world_pose_stand_on">Pose Stand: On</string>
+    <string name="world_pose_stand_stance_arms_downward">Arms Down</string>
+    <string name="world_pose_stand_stance_arms_forward">Arms Forward</string>
+    <string name="world_pose_stand_stance_arms_straight">Arms Straight</string>
+    <string name="world_pose_stand_stance_arms_upward">Arms Up</string>
+    <string name="world_pose_stand_stance_neutral_sit">Sit</string>
+    <string name="world_pose_stand_stance_neutral_stand">Stand</string>
+    <string name="world_pose_stand_stance_t_pose">T-Pose</string>
+    <string name="world_pose_stand_title">Pose Stand</string>
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="one">%1$d bone posed locally</item>
         <item quantity="other">%1$d bones posed locally</item>
     </plurals>
+    <string name="world_poser_capture_action_record">Record Clip</string>
+    <string name="world_poser_capture_action_snapshot">Snapshot</string>
     <plurals name="world_poser_capture_blendshapes_detected">
         <item quantity="one">%1$d blendshape active. %2$s</item>
         <item quantity="other">%1$d blendshapes active. %2$s</item>
@@ -2898,6 +2921,10 @@
     <string name="world_poser_capture_camera_hint">Frame the full body or upper body, then tap Capture Frame.</string>
     <string name="world_poser_capture_camera_live">Live Camera</string>
     <string name="world_poser_capture_camera_unavailable">Camera hardware is unavailable on this device. Choose a photo instead.</string>
+    <plurals name="world_poser_capture_clip_imported">
+        <item quantity="one">Imported %1$d keyframe (%2$ss) from camera mocap.</item>
+        <item quantity="other">Imported %1$d keyframes (%2$ss) from camera mocap.</item>
+    </plurals>
     <string name="world_poser_capture_detection_failed">Pose detection failed. Try better lighting or reposition the camera.</string>
     <string name="world_poser_capture_dialog_subtitle">All pose detection runs strictly on-device. Camera frames and landmarks are never sent over the network.</string>
     <string name="world_poser_capture_dialog_title">Capture Pose</string>
@@ -2915,6 +2942,17 @@
     <string name="world_poser_capture_pick_photo">Pick Photo</string>
     <string name="world_poser_capture_pose_action">Capture Pose</string>
     <string name="world_poser_capture_processing">Detecting 3D pose landmarks…</string>
+    <plurals name="world_poser_capture_record_frames">
+        <item quantity="one">%1$d frame</item>
+        <item quantity="other">%1$d frames</item>
+    </plurals>
+    <string name="world_poser_capture_record_limit_reached">Reached Second Life\'s 60-second animation limit.</string>
+    <string name="world_poser_capture_record_seamless_loop">Seamless Loop Closure</string>
+    <string name="world_poser_capture_record_seamless_loop_summary">Cross-fades clip tail smoothly into start pose.</string>
+    <string name="world_poser_capture_record_start">Start Recording</string>
+    <string name="world_poser_capture_record_stop">Stop &amp; Import</string>
+    <string name="world_poser_capture_record_timer">%1$ss / 60.0s</string>
+    <string name="world_poser_capture_record_too_short">Record at least two valid frames before importing a clip.</string>
     <plurals name="world_poser_capture_success">
         <item quantity="one">Applied %1$d joint from pose capture (tap Undo to revert).</item>
         <item quantity="other">Applied %1$d joints from pose capture (tap Undo to revert).</item>
@@ -2989,6 +3027,28 @@
     <string name="world_poser_section_body_group_joint">Body Group &amp; Joint</string>
     <string name="world_poser_section_publish_capture">Publish, Export &amp; Capture</string>
     <string name="world_poser_section_quick_presets">Quick Pose Presets</string>
+    <string name="world_poser_timeline_add_keyframe">Add Keyframe</string>
+    <string name="world_poser_timeline_delete_keyframe">Delete</string>
+    <string name="world_poser_timeline_duplicate_keyframe">Duplicate</string>
+    <string name="world_poser_timeline_empty_hint">Add keyframes or record a camera clip to build a multi-frame Second Life animation (up to 60s).</string>
+    <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$ss</string>
+    <string name="world_poser_timeline_loop_in_label">Loop In</string>
+    <string name="world_poser_timeline_loop_out_label">Loop Out</string>
+    <string name="world_poser_timeline_loop_summary">Wraps playback between Loop In and Loop Out points.</string>
+    <string name="world_poser_timeline_loop_title">Loop Playback</string>
+    <string name="world_poser_timeline_move_earlier">-0.1s</string>
+    <string name="world_poser_timeline_move_later">+0.1s</string>
+    <string name="world_poser_timeline_pause">Pause</string>
+    <string name="world_poser_timeline_play">Play</string>
+    <string name="world_poser_timeline_scrubber_label">Playhead (%1$ss / %2$ss)</string>
+    <string name="world_poser_timeline_seamless_loop_summary">Cross-fades the tail into the Loop In pose for pop-free loops.</string>
+    <string name="world_poser_timeline_seamless_loop_title">Seamless Loop Blend</string>
+    <string name="world_poser_timeline_section_title">Animation Timeline</string>
+    <string name="world_poser_timeline_selected_time">Selected #%1$d at %2$ss</string>
+    <plurals name="world_poser_timeline_summary">
+        <item quantity="one">%1$d keyframe · %2$ss</item>
+        <item quantity="other">%1$d keyframes · %2$ss</item>
+    </plurals>
     <string name="world_posture_controls_cd">Posture controls</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · scale %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s is not for sale</string>
@@ -3565,6 +3625,12 @@
     <string name="world_world_up">Up</string>
     <string name="world_xr_head_track_off">Head Track: Off</string>
     <string name="world_xr_head_track_on">Head Track: On</string>
+    <string name="world_xray_badge_arc_anon_cd">Nearby resident, ARC %1$s, tap to triage</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">Nearby resident, ARC %1$s, JellyDoll active, tap to triage</string>
+    <string name="world_xray_badge_arc_cd">%1$s, ARC %2$s, tap to triage</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s, ARC %2$s, JellyDoll active, tap to triage</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">Enter Zen 3D mode</string>
     <string name="world_zen_mode_exit_cd">Exit Zen 3D mode</string>
 </resources>
