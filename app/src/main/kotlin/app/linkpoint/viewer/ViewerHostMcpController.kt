@@ -765,22 +765,3 @@ fun ViewerHost.networkDiagnosticsTelemetrySnapshot(): NetworkDiagnosticsTelemetr
 
 /** Compute an on-demand snapshot of JPEG 2000 decode latency and texture cache hit-rate telemetry. */
 fun ViewerHost.textureDecodeTelemetrySnapshot(): TextureDecodeTelemetry = SharedSceneDiagnostics.buildTextureDecodeTelemetry(textures)
-
-internal fun buildAutomationContextSnapshot(
-    regionName: String? = null,
-    regionHandle: Long? = null,
-    parcelLocalId: Int? = null,
-    parcelName: String? = null,
-    powerState: app.linkpoint.viewer.world.DevicePowerState = app.linkpoint.viewer.world.DevicePowerState(),
-    appInForeground: Boolean = true,
-    gridScope: String? = null,
-): AutomationContextSnapshot = AutomationContextSnapshot(
-    regionName = regionName,
-    regionHandle = regionHandle,
-    parcelLocalId = parcelLocalId,
-    parcelName = parcelName,
-    batterySaverActive = powerState.effectiveBatterySaver,
-    thermalThrottlingActive = powerState.isThermalProtectionActive,
-    appInForeground = appInForeground,
-    gridScope = gridScope,
-)

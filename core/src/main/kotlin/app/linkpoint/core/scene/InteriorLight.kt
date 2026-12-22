@@ -161,27 +161,50 @@ class AdaptiveExposure {
         ev = 0f
     }
 
-    /** Advance by [dtSeconds] toward the proxy's target; returns quantized EV. */
-    fun update(luminanceProxy: Float, dtSeconds: Float): Float {
+    /** Advance by [dtSeconds] toward the proxy's target; returns quantized EV within `[minEv, maxEv]`. */
+    fun update(
+        luminanceProxy: Float,
+        dtSeconds: Float,
+        minEv: Float = MIN_EV,
+        maxEv: Float = MAX_EV,
+        evOffset: Float = 0f,
+    ): Float {
+        val safeMin = sanitizeBound(minEv, MIN_EV)
+        val safeMax = max(safeMin, sanitizeBound(maxEv, MAX_EV))
+        val safeOffset = if (evOffset.isFinite()) evOffset.coerceIn(ABSOLUTE_MIN_EV, ABSOLUTE_MAX_EV) else 0f
         val proxy = if (luminanceProxy.isFinite()) max(luminanceProxy, 1e-4f) else REFERENCE_LUMINANCE
-        val rawTarget = (ln(REFERENCE_LUMINANCE / proxy) / ln(2f)).coerceIn(MIN_EV, MAX_EV)
-        val target = if (rawTarget in -DEADBAND_EV..DEADBAND_EV) 0f else rawTarget
+        val rawTarget = ln(REFERENCE_LUMINANCE / proxy) / ln(2f)
+        val baseTarget = if (rawTarget in -DEADBAND_EV..DEADBAND_EV) 0f else rawTarget
+        val target = (baseTarget + safeOffset).coerceIn(safeMin, safeMax)
         val dt = if (dtSeconds.isFinite()) dtSeconds.coerceIn(0f, 10f) else 0f
         val tau = if (target < ev) TAU_DOWN_SECONDS else TAU_UP_SECONDS
         ev += (target - ev) * (1f - exp(-dt / tau))
-        return quantizedEv()
+        ev = ev.coerceIn(safeMin, safeMax)
+        return quantizedEv(safeMin, safeMax)
     }
 
-    fun quantizedEv(): Float = (kotlin.math.round(ev / QUANTUM_EV) * QUANTUM_EV).coerceIn(MIN_EV, MAX_EV)
+    fun quantizedEv(minEv: Float = MIN_EV, maxEv: Float = MAX_EV): Float {
+        val safeMin = sanitizeBound(minEv, MIN_EV)
+        val safeMax = max(safeMin, sanitizeBound(maxEv, MAX_EV))
+        return (kotlin.math.round(ev / QUANTUM_EV) * QUANTUM_EV).coerceIn(safeMin, safeMax)
+    }
 
     companion object {
         /** Proxy luminance that maps to 0 EV (ordinary daylight ambient+sun). */
         const val REFERENCE_LUMINANCE = 0.55f
         const val MIN_EV = -1.2f
         const val MAX_EV = 1.0f
+        const val ABSOLUTE_MIN_EV = -6.0f
+        const val ABSOLUTE_MAX_EV = 6.0f
         const val DEADBAND_EV = 0.12f
         const val TAU_DOWN_SECONDS = 0.6f
         const val TAU_UP_SECONDS = 2.5f
         const val QUANTUM_EV = 0.05f
+
+        private fun sanitizeBound(value: Float, fallback: Float): Float = if (value.isFinite()) {
+            value.coerceIn(ABSOLUTE_MIN_EV, ABSOLUTE_MAX_EV)
+        } else {
+            fallback
+        }
     }
 }

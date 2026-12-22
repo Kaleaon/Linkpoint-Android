@@ -97,8 +97,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatUnreadState
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -107,6 +110,7 @@ import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -123,6 +127,9 @@ import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
 import app.linkpoint.viewer.ui.components.usesShaderBackdrop
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -713,6 +720,148 @@ internal fun Modifier.shellTabSelectable(
 }
 
 /**
+ * Lightweight HUD telemetry snapshot passed through [ShellChromeState] for shells that display
+ * compact live status readouts (such as the Cyberpunk wide navigation rail).
+ */
+internal data class ShellTelemetrySummary(
+    val fps: Int? = null,
+    val simStatus: String? = null,
+    val regionName: String? = null,
+    val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
+)
+
+/**
+ * Formatted monospace telemetry strings for [CyberpunkShell]'s wide HUD rail.
+ */
+internal data class CyberpunkRailTelemetryDisplay(
+    val fpsLabel: String,
+    val statusLabel: String,
+    val regionLabel: String,
+    val isHealthy: Boolean,
+    val isDegraded: Boolean,
+)
+
+/**
+ * Maps connection state and live [SimTelemetry] into a compact, single-line HUD status token.
+ */
+internal fun resolveShellSimStatus(
+    connectionState: ConnectionState,
+    simTelemetry: SimTelemetry,
+): String = when (connectionState) {
+    ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> "OFFLINE"
+
+    ConnectionState.CONNECTING -> "SYNC"
+
+    ConnectionState.RECONNECTING -> "RETRY"
+
+    ConnectionState.CONNECTED -> {
+        if (!simTelemetry.hasLiveSample) {
+            "ONLINE"
+        } else {
+            val simFps = simTelemetry.simFps
+            val dilation = simTelemetry.timeDilation
+            when {
+                (simFps != null && simFps < 20f) || (dilation != null && dilation < 0.50f) -> "SIM LAG"
+                (simFps != null && simFps >= 35f) && (dilation == null || dilation >= 0.85f) -> "SIM OK"
+                simFps != null || dilation != null -> "SIM WARN"
+                else -> "ONLINE"
+            }
+        }
+    }
+}
+
+/**
+ * Formats an optional [ShellTelemetrySummary] for the narrow Cyberpunk HUD rail with graceful
+ * `"—"` / `"OFFLINE"` fallbacks when disconnected or when render stats are unavailable.
+ */
+internal fun formatCyberpunkRailTelemetry(
+    telemetry: ShellTelemetrySummary?,
+): CyberpunkRailTelemetryDisplay {
+    val connectionState = telemetry?.connectionState ?: ConnectionState.DISCONNECTED
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val fpsValue = telemetry?.fps?.takeIf { it > 0 && isConnected }
+    val fpsLabel = if (fpsValue != null) "FPS $fpsValue" else "FPS —"
+    val explicitStatus = telemetry?.simStatus?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()
+    val statusLabel = explicitStatus ?: when (connectionState) {
+        ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> "OFFLINE"
+        ConnectionState.CONNECTING -> "SYNC"
+        ConnectionState.RECONNECTING -> "RETRY"
+        ConnectionState.CONNECTED -> "ONLINE"
+    }
+    val regionLabel = telemetry?.regionName
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && isConnected }
+        ?.uppercase()
+        ?: "—"
+    val isHealthy = isConnected && (statusLabel == "SIM OK" || statusLabel == "ONLINE")
+    val isDegraded = !isConnected || statusLabel == "SIM LAG" || statusLabel == "OFFLINE" || statusLabel == "RETRY"
+    return CyberpunkRailTelemetryDisplay(
+        fpsLabel = fpsLabel,
+        statusLabel = statusLabel,
+        regionLabel = regionLabel,
+        isHealthy = isHealthy,
+        isDegraded = isDegraded,
+    )
+}
+
+/**
+ * Observes lightweight, distinct-filtered HUD telemetry (integer FPS, coarse sim/connection
+ * status, and region name) only when [enabled] is true so high-frequency render stats never
+ * trigger unnecessary recompositions on non-Cyberpunk shells or narrow viewports.
+ */
+@Composable
+internal fun rememberShellTelemetrySummary(
+    host: ViewerHost,
+    session: ViewerSession,
+    hideLocation: Boolean,
+    enabled: Boolean,
+): ShellTelemetrySummary? {
+    if (!enabled) return null
+    val telemetryFlow = remember(host, session, hideLocation) {
+        combine(
+            host.latestWorldStats
+                .map { stats -> stats.fps.takeIf { it > 0 } }
+                .distinctUntilChanged(),
+            session.state,
+            session.simTelemetry
+                .map { sim ->
+                    Triple(
+                        sim.hasLiveSample,
+                        sim.simFps?.roundToInt(),
+                        sim.timeDilation?.let { (it * 20f).roundToInt() },
+                    )
+                }
+                .distinctUntilChanged(),
+            session.region
+                .map { region -> if (hideLocation) null else region?.name?.takeIf(String::isNotBlank) }
+                .distinctUntilChanged(),
+        ) { fps, connectionState, _, regionName ->
+            val simStatus = resolveShellSimStatus(
+                connectionState = connectionState,
+                simTelemetry = session.simTelemetry.value,
+            )
+            ShellTelemetrySummary(
+                fps = fps,
+                simStatus = simStatus,
+                regionName = regionName,
+                connectionState = connectionState,
+            )
+        }.distinctUntilChanged()
+    }
+    val initialSnapshot = remember(host, session, hideLocation) {
+        val currentState = session.state.value
+        ShellTelemetrySummary(
+            fps = host.latestWorldStats.value.fps.takeIf { it > 0 },
+            simStatus = resolveShellSimStatus(currentState, session.simTelemetry.value),
+            regionName = if (hideLocation) null else session.region.value?.name?.takeIf(String::isNotBlank),
+            connectionState = currentState,
+        )
+    }
+    val summary by telemetryFlow.collectAsStateWithLifecycle(initialValue = initialSnapshot)
+    return summary
+}
+
+/**
  * Shared navigation and chrome state passed from [Main] to all 21 Linkpoint layout-pack shells.
  */
 internal data class ShellChromeState(
@@ -734,6 +883,7 @@ internal data class ShellChromeState(
     val layout: LayoutPack = LayoutPacks.DEFAULT,
     val look: ResolvedLook = LookResolver.default(),
     val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
+    val telemetry: ShellTelemetrySummary? = null,
 ) {
     fun badgeCount(destination: NavDestination): Int = (destinationBadges[destination] ?: 0).coerceAtLeast(0)
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
@@ -970,9 +1120,14 @@ private fun DecoratedChromeSurface(
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
-    val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(pack)
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = glassEnabled)
     val effectiveColor = if (applySurfaceTreatment) {
-        resolveChromeSurfaceContainerColor(pack = pack, fallbackContainerColor = color)
+        resolveChromeSurfaceContainerColor(
+            pack = pack,
+            fallbackContainerColor = color,
+            glassEnabled = glassEnabled,
+        )
     } else {
         color
     }
@@ -989,6 +1144,7 @@ private fun DecoratedChromeSurface(
                     glassAlpha = glassAlpha,
                     cornerRadius = cornerRadius,
                     drawRim = border == null,
+                    glassEnabled = glassEnabled,
                 )
         } else {
             Modifier

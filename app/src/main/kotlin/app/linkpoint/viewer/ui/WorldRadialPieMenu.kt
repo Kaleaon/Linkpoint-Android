@@ -84,6 +84,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
@@ -768,7 +769,7 @@ internal fun WorldRadialPieMenuContent(
         val activeSliceColor = cs.primaryContainer
         val activeSliceStroke = cs.onPrimaryContainer.copy(alpha = 0.28f)
         val activeSliceText = cs.onPrimaryContainer
-        val inactiveSliceColor = cs.surfaceContainer.copy(alpha = 0.88f)
+        val inactiveSliceColor = cs.hudOverlaySurface()
         val inactiveSliceStroke = cs.onSurface.copy(alpha = 0.16f)
         val inactiveSliceText = cs.onSurface
         val disabledSliceColor = cs.surfaceContainerLowest.copy(alpha = 0.55f)
@@ -1028,7 +1029,7 @@ internal fun WorldRadialPieMenuContent(
             onClick = onMoreActions,
             role = ThemedSurfaceRole.CARD,
             shape = LocalLinkpointLook.current.buttonShape,
-            color = cs.surfaceContainer.copy(alpha = 0.88f),
+            color = cs.hudOverlaySurface(),
             contentColor = cs.onSurface,
             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
             modifier = Modifier
