@@ -647,6 +647,11 @@
         <item quantity="one">ARC %1$d · %2$d Anhang (JellyDoll)</item>
         <item quantity="other">ARC %1$d · %2$d Anhänge (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
+    <string name="world_action_arc_triage_near_limit">Nahe Limit</string>
+    <string name="world_action_arc_triage_over_limit">Über Limit</string>
+    <string name="world_action_arc_triage_title">Render-Komplexität (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">Im Budget</string>
     <string name="world_action_attach_blocked_rlva">Anlegen durch RLVa blockiert</string>
     <string name="world_action_attached_object">%1$s angelegt</string>
     <string name="world_action_build_chip">Bauen</string>
@@ -788,12 +793,10 @@
     <string name="world_ao_transport_off">Client-AO aus</string>
     <string name="world_ao_yield_hud_summary">Pausiert den Client-AO, wenn ein getragenes Skript-HUD Ihren Avatar animiert</string>
     <string name="world_ao_yield_hud_title">Getragenem HUD-AO Vorrang geben</string>
-    <string name="world_area_search_action_beacon">Leuchtfeuer</string>
     <string name="world_area_search_action_clear_beacon">Leuchtfeuer löschen</string>
     <string name="world_area_search_action_derez">Entfernen</string>
     <string name="world_area_search_action_deselect">Auswahl aufheben</string>
     <string name="world_area_search_action_focus">Fokussieren</string>
-    <string name="world_area_search_action_inspect">Objekt untersuchen</string>
     <string name="world_area_search_action_inspect_short">Prüfen</string>
     <string name="world_area_search_action_more">Weitere Aktionen</string>
     <string name="world_area_search_action_owner_profile">Besitzerprofil</string>
@@ -2098,6 +2101,8 @@
     <string name="world_hud_action_front_cd">%1$s in den Vordergrund bringen</string>
     <string name="world_hud_action_reattach">Erneut anlegen</string>
     <string name="world_hud_attached_section">Angelegt</string>
+    <string name="world_hud_complexity_xray_cd">Live-ARC-Komplexitätsabzeichen umschalten</string>
+    <string name="world_hud_complexity_xray_chip">ARC-Röntgen</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Abgelegt</string>
     <string name="world_hud_drop_confirm_action">HUD ablegen</string>
@@ -2114,6 +2119,7 @@
     <string name="world_hud_live_face_inactive_cd">Live-Gesichtssteuerung per Kamera starten</string>
     <string name="world_hud_live_face_on">Live-Gesicht · KAM</string>
     <string name="world_hud_menu_scale_padding">Globale Skalierung &amp; Abstand…</string>
+    <string name="world_hud_mouselook_hidden_notice">Getragene HUDs sind im Mouselook ausgeblendet. Beende Mouselook oder aktiviere HUDs im Mouselook anzeigen in den Steuerungseinstellungen.</string>
     <string name="world_hud_pan_down_cd">HUD nach unten bewegen</string>
     <string name="world_hud_pan_left_cd">HUD nach links</string>
     <string name="world_hud_pan_right_cd">HUD nach rechts bewegen</string>
@@ -3510,6 +3516,12 @@
     <string name="world_world_up">Aufwärts</string>
     <string name="world_xr_head_track_off">Head Track: Aus</string>
     <string name="world_xr_head_track_on">Head Track: Auf</string>
+    <string name="world_xray_badge_arc_anon_cd">Bewohner in der Nähe, ARC %1$s, zum Anpassen tippen</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">Bewohner in der Nähe, ARC %1$s, JellyDoll aktiv, zum Anpassen tippen</string>
+    <string name="world_xray_badge_arc_cd">%1$s, ARC %2$s, zum Anpassen tippen</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s, ARC %2$s, JellyDoll aktiv, zum Anpassen tippen</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">Zen-3D-Modus aktivieren</string>
     <string name="world_zen_mode_exit_cd">Zen-3D-Modus beenden</string>
 </resources>
