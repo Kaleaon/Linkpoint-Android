@@ -12,9 +12,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -320,5 +324,85 @@ class DesktopChromeComposeRobolectricTest {
             groups.map { it.label.toString() },
         )
         assertTrue(groups.all { it.items.isNotEmpty() })
+
+        val allItems = groups.flatMap { it.items }.associateBy { it.label.toString() }
+        assertEquals(android.view.KeyEvent.KEYCODE_S, allItems["Take Snapshot"]?.keycode)
+        assertEquals(
+            android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_SHIFT_ON,
+            allItems["Take Snapshot"]?.modifiers,
+        )
+        assertEquals(android.view.KeyEvent.KEYCODE_S, allItems["Sit / Stand"]?.keycode)
+        assertEquals(
+            android.view.KeyEvent.META_ALT_ON or android.view.KeyEvent.META_SHIFT_ON,
+            allItems["Sit / Stand"]?.modifiers,
+        )
+        assertEquals(android.view.KeyEvent.KEYCODE_F, allItems["Search"]?.keycode)
+        assertEquals(android.view.KeyEvent.META_CTRL_ON, allItems["Search"]?.modifiers)
+    }
+
+    @Test
+    fun controlsSettingsScreen_showsDesktopShortcutConflictWarningWhenBoundToReservedChord() {
+        val host = testHost()
+        val previousConfig = host.worldInput.config.value
+        val collidingConfig = app.linkpoint.viewer.input.InputConfig.DEFAULT.withKeyBinding(
+            action = app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
+            chord = app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_F, ctrl = true),
+            slot = 0,
+        )
+        host.updateInputConfig(collidingConfig)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    ControlsSettingsScreen(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("controls_tab_bindings").performClick()
+            composeRule.waitForIdle()
+
+            // Trigger a live keyboard capture conflict against Ctrl+Shift+S (Take Snapshot).
+            val sitOnGroundPrimary = hasContentDescription("Sit on Ground Primary Key", substring = true)
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(sitOnGroundPrimary)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNode(sitOnGroundPrimary).performClick()
+            composeRule.waitForIdle()
+            val listener = host.worldInput.captureListener
+            assertTrue("Expected keyboard capture listener to be active", listener != null)
+            composeRule.runOnIdle {
+                listener?.invoke(
+                    app.linkpoint.viewer.input.CapturedInput.Keyboard(
+                        app.linkpoint.viewer.input.KeyChord(
+                            android.view.KeyEvent.KEYCODE_S,
+                            shift = true,
+                            ctrl = true,
+                        ),
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("controls_desktop_conflict_warning")
+                .assertIsDisplayed()
+                .assertTextContains("Ctrl+Shift+S", substring = true)
+                .assertTextContains("Take Snapshot", substring = true)
+
+            // Overwrite / dismiss dialog, then verify inline desktop shortcut conflict warning on OPEN_QUICK_MENU (Ctrl+F -> Search).
+            val _ = composeRule.onNodeWithTag("controls_conflict_overwrite").performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("bind_desktop_conflict_open_quick_menu"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("bind_desktop_conflict_open_quick_menu")
+                .assertIsDisplayed()
+                .assertTextContains("Ctrl+F", substring = true)
+                .assertTextContains("Search", substring = true)
+        } finally {
+            host.updateInputConfig(previousConfig)
+        }
     }
 }
