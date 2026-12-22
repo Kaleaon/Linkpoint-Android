@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -16,6 +18,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -45,6 +50,7 @@ import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -1623,5 +1629,173 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
         assertNodeWidthAtMost("login_top_bar", 520f)
         assertNodeWidthAtMost("login_wide_content", 520f)
+    }
+
+    @Test
+    fun m3ExpressiveShellUsesRectangleShapeForWorldAndRoundedTopSheetForChat() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val m3Layout = LayoutPacks.byKey("m3_expressive")
+        var selectedDestination by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = "World",
+                subtitle = "Connected",
+                balance = "L$ 0",
+                isWide = false,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selectedDestination,
+                onSelectDestination = { selectedDestination = it },
+                layout = m3Layout,
+            )
+            LinkpointTheme(palette = Palettes.byKey("bauhaus"), layout = m3Layout) {
+                M3ExpressiveShell(state = state) {
+                    Text("M3 Body", modifier = Modifier.testTag("m3_body_content"))
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val worldSheetNode = composeRule.onNodeWithTag("shell_m3_expressive_body_sheet").assertIsDisplayed().fetchSemanticsNode()
+        val worldShapes = extractModifierShapes(worldSheetNode.layoutInfo.getModifierInfo().map { it.modifier })
+        assertTrue(
+            "Expected RectangleShape on M3ExpressiveShell body sheet for NavDestination.WORLD, got $worldShapes",
+            worldShapes.any { it == RectangleShape },
+        )
+
+        composeRule.runOnUiThread { selectedDestination = NavDestination.CHAT }
+        composeRule.waitForIdle()
+
+        val chatSheetNode = composeRule.onNodeWithTag("shell_m3_expressive_body_sheet").assertIsDisplayed().fetchSemanticsNode()
+        val chatShapes = extractModifierShapes(chatSheetNode.layoutInfo.getModifierInfo().map { it.modifier })
+        val expectedRounded = RoundedCornerShape(topStart = m3Layout.cornerLarge, topEnd = m3Layout.cornerLarge)
+        assertTrue(
+            "Expected RoundedCornerShape(topStart=${m3Layout.cornerLarge}, topEnd=${m3Layout.cornerLarge}) on NavDestination.CHAT, got $chatShapes",
+            chatShapes.any { it == expectedRounded },
+        )
+    }
+
+    @Test
+    fun m3ExpressiveShellCompactAndScrollableNavContrastPassesForBauhausAndMetroMagenta() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val m3Layout = LayoutPacks.byKey("m3_expressive")
+        var paletteKey by mutableStateOf("bauhaus")
+        var fontScale by mutableStateOf(1.0f)
+        var observedBarContainer = Color.Unspecified
+        var observedSelectedLabel = Color.Unspecified
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale)) {
+                val snack = remember { SnackbarHostState() }
+                val state = ShellChromeState(
+                    title = "Chat",
+                    subtitle = "Connected",
+                    balance = "L$ 0",
+                    isWide = false,
+                    snack = snack,
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.CHAT,
+                    onSelectDestination = {},
+                    layout = m3Layout,
+                )
+                LinkpointTheme(palette = Palettes.byKey(paletteKey), layout = m3Layout) {
+                    val cs = MaterialTheme.colorScheme
+                    observedBarContainer = cs.surfaceContainerHigh
+                    observedSelectedLabel = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainerHigh)
+                    M3ExpressiveShell(state = state) {
+                        Text("M3 Body")
+                    }
+                }
+            }
+        }
+
+        for (key in listOf("bauhaus", "metro_magenta")) {
+            for (scale in listOf(1.0f, 1.6f)) {
+                composeRule.runOnUiThread {
+                    paletteKey = key
+                    fontScale = scale
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("shell_m3_expressive_dock").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").assertExists()
+                val ratio = ColorContrast.contrastRatio(observedSelectedLabel, observedBarContainer)
+                assertTrue(
+                    "Expected WCAG AA >= 4.5:1 for $key at fontScale=$scale, got $ratio",
+                    ratio >= ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun m3ExpressiveShellWideRailContrastPassesForBauhausAndMetroMagenta() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val m3Layout = LayoutPacks.byKey("m3_expressive")
+        var paletteKey by mutableStateOf("bauhaus")
+        var observedRailContainer = Color.Unspecified
+        var observedSelectedLabel = Color.Unspecified
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = "World",
+                subtitle = "Connected",
+                balance = "L$ 0",
+                isWide = true,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = NavDestination.WORLD,
+                onSelectDestination = {},
+                layout = m3Layout,
+            )
+            LinkpointTheme(palette = Palettes.byKey(paletteKey), layout = m3Layout) {
+                val cs = MaterialTheme.colorScheme
+                observedRailContainer = cs.surfaceContainer
+                observedSelectedLabel = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainer)
+                M3ExpressiveShell(state = state) {
+                    Text("M3 Wide Body")
+                }
+            }
+        }
+
+        for (key in listOf("bauhaus", "metro_magenta")) {
+            composeRule.runOnUiThread { paletteKey = key }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shell_m3_expressive_rail").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").assertExists()
+            val ratio = ColorContrast.contrastRatio(observedSelectedLabel, observedRailContainer)
+            assertTrue(
+                "Expected WCAG AA >= 4.5:1 on wide rail for $key, got $ratio",
+                ratio >= ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+    }
+
+    private fun extractModifierShapes(modifiers: List<Modifier>): List<Shape> = modifiers.mapNotNull { modifier ->
+        generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .flatMap { it.declaredFields.asSequence() }
+            .firstOrNull { field ->
+                field.name == "shape" && Shape::class.java.isAssignableFrom(field.type)
+            }
+            ?.let { field ->
+                field.isAccessible = true
+                field.get(modifier) as? Shape
+            }
     }
 }
