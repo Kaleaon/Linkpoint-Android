@@ -4,11 +4,15 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
+import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
+import app.linkpoint.core.diagnostics.UiFramePerformanceTelemetry
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
+import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,6 +23,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -141,6 +147,121 @@ class McpSessionBridgeWireStatusTest {
         assertTrue("Expected legacy vramUsedMb key", json.containsKey("vramUsedMb"))
         assertTrue("Expected legacy vsyncStatus key", json.containsKey("vsyncStatus"))
         assertTrue("Expected legacy maxRenderScalePercent key", json.containsKey("maxRenderScalePercent"))
+    }
+
+    @Test
+    fun renderStatsSeparates3dRenderLoopFromUiFrameMetricsAndExportsExtendedTelemetry() {
+        val (host, bridge) = newBridgeWithHost()
+        val uiTelemetry = UiFramePerformanceTelemetry(
+            cpuFrameMs = 3.5f,
+            gpuFrameMs = 4.5f,
+            p50FrameMs = 8.0f,
+            p95FrameMs = 14.0f,
+            p99FrameMs = 18.0f,
+            uiToSwapMs = 11.5f,
+            jankFrames = 1,
+            sampleCount = 20,
+            jankPercent = 5.0f,
+            source = FramePerformanceTelemetry.SOURCE_FRAME_METRICS,
+            gpuDurationMeanMs = 4.2f,
+            gpuDurationP50Ms = 4.0f,
+            gpuDurationP95Ms = 6.0f,
+            gpuDurationSampleCount = 19,
+            gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_WINDOW_FRAME_METRICS,
+        )
+        val thermal = ThermalGovernorTelemetry(
+            budgetTier = "BALANCED",
+            emaFrameTimeMs = 17.5f,
+            targetFrameTimeMs = 16.67f,
+            thermalPressure = "ELEVATED",
+            thermalHeadroom = 0.84f,
+            thermalHeadroomTier = "PRE_THROTTLE",
+            effectiveBatterySaver = false,
+            androidGameMode = "PERFORMANCE",
+            preferPowerEfficiency = false,
+            gpuOverloaded = true,
+        )
+        host.latestWorldStats.value = WorldStats(
+            fps = 58,
+            targetFps = 60,
+            frameTimeMs = 17.2f,
+            p50FrameMs = 16.5f,
+            p95FrameMs = 19.0f,
+            p99FrameMs = 21.0f,
+            cpuFrameMs = 6.4f,
+            gpuFrameMs = 5.1f,
+            jankFrames = 2,
+            frameSampleCount = 60,
+            jankPercent = 3.33f,
+            uiToSwapMs = 11.5f,
+            frameMetricsActive = true,
+            gpuDurationMeanMs = 5.2f,
+            gpuDurationP50Ms = 5.0f,
+            gpuDurationP95Ms = 7.4f,
+            gpuDurationSampleCount = 42,
+            gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP,
+            uiFrameTelemetry = uiTelemetry,
+            thermalGovernor = thermal,
+            budgetTier = thermal.budgetTier,
+            thermalPressure = thermal.thermalPressure,
+            thermalHeadroom = thermal.thermalHeadroom,
+            thermalHeadroomTier = thermal.thermalHeadroomTier,
+            androidGameMode = thermal.androidGameMode,
+            gpuOverloaded = thermal.gpuOverloaded,
+            preferPowerEfficiency = thermal.preferPowerEfficiency,
+            emaFrameTimeMs = thermal.emaFrameTimeMs,
+        )
+
+        val result = runBlocking { bridge.readResource("linkpoint://app/render-stats") }
+        assertFalse(result.isError)
+        val json = Json.parseToJsonElement(result.text).jsonObject
+
+        val frameTelemetry = json["frameTelemetry"]?.jsonObject
+            ?: error("Expected frameTelemetry object in render-stats JSON")
+        assertEquals(
+            "3D frameTelemetry must always report SOURCE_RENDER_LOOP even when frameMetricsActive=true",
+            FramePerformanceTelemetry.SOURCE_RENDER_LOOP,
+            frameTelemetry["source"]?.jsonPrimitive?.content,
+        )
+        assertEquals(
+            "3D frameTelemetry uiToSwapMs must be 0.0 when separated from HWUI FrameMetrics",
+            0.0,
+            frameTelemetry["uiToSwapMs"]?.jsonPrimitive?.double ?: -1.0,
+            1e-4,
+        )
+        val gpuObj = frameTelemetry["gpu"]?.jsonObject
+            ?: error("Expected frameTelemetry.gpu object")
+        assertEquals(42, gpuObj["sampleCount"]?.jsonPrimitive?.int)
+        assertEquals(
+            FramePerformanceTelemetry.GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP,
+            gpuObj["source"]?.jsonPrimitive?.content,
+        )
+
+        val uiFrameObj = json["uiFrameTelemetry"]?.jsonObject
+            ?: error("Expected uiFrameTelemetry object in render-stats JSON")
+        assertEquals(FramePerformanceTelemetry.SOURCE_FRAME_METRICS, uiFrameObj["source"]?.jsonPrimitive?.content)
+        assertEquals(11.5, uiFrameObj["uiToSwapMs"]?.jsonPrimitive?.double ?: -1.0, 1e-3)
+        assertEquals(20, uiFrameObj["sampleCount"]?.jsonPrimitive?.int)
+        assertEquals(19, uiFrameObj["gpu"]?.jsonObject?.get("sampleCount")?.jsonPrimitive?.int)
+
+        val netDiagObj = json["networkDiagnosticsTelemetry"]?.jsonObject
+            ?: error("Expected networkDiagnosticsTelemetry object in render-stats JSON")
+        assertTrue("Expected simFps key in networkDiagnosticsTelemetry", netDiagObj.containsKey("simFps"))
+        assertTrue("Expected eventQueueLatencyMs key in networkDiagnosticsTelemetry", netDiagObj.containsKey("eventQueueLatencyMs"))
+
+        val texDecodeObj = json["textureDecodeTelemetry"]?.jsonObject
+            ?: error("Expected textureDecodeTelemetry object in render-stats JSON")
+        assertTrue("Expected j2kDecodeCount key in textureDecodeTelemetry", texDecodeObj.containsKey("j2kDecodeCount"))
+        assertTrue("Expected textureCacheHits key in textureDecodeTelemetry", texDecodeObj.containsKey("textureCacheHits"))
+        assertTrue("Expected textureCacheMisses key in textureDecodeTelemetry", texDecodeObj.containsKey("textureCacheMisses"))
+
+        val thermalObj = json["thermalGovernor"]?.jsonObject
+            ?: error("Expected thermalGovernor object in render-stats JSON")
+        assertEquals("BALANCED", thermalObj["budgetTier"]?.jsonPrimitive?.content)
+        assertEquals("ELEVATED", thermalObj["thermalPressure"]?.jsonPrimitive?.content)
+        assertEquals("PRE_THROTTLE", thermalObj["thermalHeadroomTier"]?.jsonPrimitive?.content)
+        assertEquals("PERFORMANCE", thermalObj["androidGameMode"]?.jsonPrimitive?.content)
+        assertEquals(true, thermalObj["gpuOverloaded"]?.jsonPrimitive?.boolean)
     }
 
     @Suppress("UNCHECKED_CAST")
