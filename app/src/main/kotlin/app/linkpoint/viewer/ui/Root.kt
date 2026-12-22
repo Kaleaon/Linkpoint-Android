@@ -61,8 +61,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -142,6 +140,7 @@ import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -190,8 +189,6 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
-import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.crystal.localizedTeleportFailureNotice
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -3285,7 +3282,7 @@ internal fun LinkpointNavChromeShell(
     }
 }
 
-/** 1. Polished / Glass: rounded floating pill dock on mobile, sleek side NavigationRail on wide screens. */
+/** 1. Polished / Glass: rounded floating pill dock on mobile, sleek edge-docked side rail on wide screens. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PolishedGlassShell(
@@ -3301,63 +3298,66 @@ private fun PolishedGlassShell(
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
-    val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val chromeElevation = resolveShellChromeElevation(
+        shadowPolicy = state.look.shadowPolicy,
+        cardElevation = state.look.cardElevation,
+        surfaceTreatment = state.look.surfaceTreatment,
+        glassEnabled = glassEnabled,
+    )
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
-            NavigationRail(
-                containerColor = resolveChromeSurfaceContainerColor(
-                    pack = state.layout,
-                    fallbackContainerColor = cs.surfaceContainer,
+            DecoratedScrollableShellRail(
+                color = cs.surfaceContainer,
+                baseWidth = resolvePackRailBaseWidth(packGeometry),
+                applySurfaceTreatment = true,
+                modifier = Modifier.testTag("shell_polished_rail"),
+                contentPadding = PaddingValues(
+                    horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                    vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
                 ),
-                contentColor = cs.onSurface,
-                windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
-                modifier = Modifier
-                    .themedChromeSurfaceDecoration(
-                        pack = state.layout,
-                        accentColor = cs.primary,
-                        colorScheme = cs,
-                    )
-                    .widthIn(min = rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry)))
-                    .testTag("shell_polished_rail"),
+                verticalArrangement = Arrangement.spacedBy((panelGap * 0.5f).coerceIn(0.dp, 6.dp)),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(
-                    modifier =
-                    Modifier
-                        .verticalScroll(rememberScrollState())
-                        .selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy((panelGap * 0.5f).coerceIn(0.dp, 6.dp)),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Spacer(Modifier.height((spacingUnit * 0.75f).coerceIn(6.dp, 10.dp)))
-                    for (dest in NavDestination.ALL_ITEMS) {
-                        val active = state.isDestinationActive(dest)
-                        val badgeCount = state.badgeCount(dest)
-                        val interactionSource = remember { MutableInteractionSource() }
-                        NavigationRailItem(
-                            selected = active,
-                            onClick = { state.onSelectDestination(dest) },
-                            icon = {
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = badgeCount,
-                                    tint = if (active) cs.onSecondaryContainer else cs.onSurfaceVariant,
-                                    active = active,
-                                )
-                            },
-                            label = {
-                                Text(
-                                    localizedTabLabel(dest, useRailLabel = true),
-                                    maxLines = 2,
-                                    softWrap = true,
-                                    textAlign = TextAlign.Center,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            interactionSource = interactionSource,
-                            modifier = Modifier
-                                .shellTabFocusRing(interactionSource, navShape)
-                                .shellChatDropTarget(state, dest, navShape)
-                                .testTag("nav_tab_${dest.testTagKey}"),
+                for (dest in NavDestination.ALL_ITEMS) {
+                    val active = state.isDestinationActive(dest)
+                    val badgeCount = state.badgeCount(dest)
+                    val pillBg = if (active) cs.primaryContainer else Color.Transparent
+                    val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                            .clip(navShape)
+                            .background(pillBg, navShape)
+                            .shellTabSelectable(
+                                selected = active,
+                                shape = navShape,
+                                onClick = { state.onSelectDestination(dest) },
+                            )
+                            .shellChatDropTarget(state, dest, navShape)
+                            .padding(vertical = 8.dp, horizontal = 4.dp)
+                            .testTag("nav_tab_${dest.testTagKey}"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        ShellBadgedTabIcon(
+                            destination = dest,
+                            badgeCount = badgeCount,
+                            tint = pillFg,
+                            iconSize = 20.dp,
+                            active = active,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = localizedTabLabel(dest, useRailLabel = true),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = pillFg,
+                            maxLines = 2,
+                            softWrap = true,
+                            textAlign = TextAlign.Center,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

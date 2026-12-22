@@ -447,4 +447,100 @@ class ThemedToolPanelStyleTest {
             }
         }
     }
+
+    @Test
+    fun chromeSurfaceContainerColorAndPanelStyleFallbackToOpaqueWhenGlassDisabled() {
+        val palette = Palettes.ALL.first()
+        val typo = Typography()
+        val translucentFallback = Color(0xFF223344).copy(alpha = 0.72f)
+
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+            val treatment = LookResolver.surfaceTreatmentFor(pack)
+
+            assertFalse(
+                "${pack.key} must not use shader backdrop when glassEnabled is false",
+                chromeSurfaceUsesShaderBackdrop(pack = pack, glassEnabled = false),
+            )
+
+            val resolvedColor = resolveChromeSurfaceContainerColor(
+                pack = pack,
+                fallbackContainerColor = translucentFallback,
+                glassEnabled = false,
+            )
+            val disabledGlassStyle = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+                resolvedLook = resolved,
+                glassEnabled = false,
+            )
+
+            when (treatment) {
+                SurfaceTreatment.FROSTED -> {
+                    assertEquals(
+                        "${pack.key} FROSTED decoration kind must fall back to STANDARD when glassEnabled is false",
+                        ChromeSurfaceDecorationKind.STANDARD,
+                        resolveChromeSurfaceDecorationKind(pack = pack, glassEnabled = false),
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED must force opaque alpha = 1f fallback when glassEnabled is false",
+                        translucentFallback.copy(alpha = 1f),
+                        resolvedColor,
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED with Color.Transparent fallback must stay transparent",
+                        Color.Transparent,
+                        resolveChromeSurfaceContainerColor(
+                            pack = pack,
+                            fallbackContainerColor = Color.Transparent,
+                            glassEnabled = false,
+                        ),
+                    )
+                    assertEquals(
+                        "${pack.key} panelChromeStyle must be opaque when glassEnabled is false",
+                        1f,
+                        disabledGlassStyle.containerColor.alpha,
+                        0.001f,
+                    )
+                    assertNotEquals(Color.Transparent, disabledGlassStyle.containerColor)
+                }
+
+                SurfaceTreatment.GLOSS -> {
+                    assertEquals(
+                        "${pack.key} GLOSS decoration kind must fall back to STANDARD when glassEnabled is false",
+                        ChromeSurfaceDecorationKind.STANDARD,
+                        resolveChromeSurfaceDecorationKind(pack = pack, glassEnabled = false),
+                    )
+                    assertEquals(
+                        "${pack.key} GLOSS must return fallbackContainerColor when glassEnabled is false",
+                        translucentFallback,
+                        resolvedColor,
+                    )
+                    assertEquals(
+                        "${pack.key} panelChromeStyle must return resolved.panelSurface when glassEnabled is false",
+                        resolved.panelSurface,
+                        disabledGlassStyle.containerColor,
+                    )
+                }
+
+                SurfaceTreatment.BEVEL, SurfaceTreatment.STANDARD -> {
+                    assertEquals(
+                        "${pack.key} must return fallbackContainerColor unchanged when glassEnabled is false",
+                        translucentFallback,
+                        resolvedColor,
+                    )
+                    assertEquals(
+                        "${pack.key} panelChromeStyle must match resolved.panelSurface",
+                        resolved.panelSurface,
+                        disabledGlassStyle.containerColor,
+                    )
+                }
+            }
+        }
+    }
 }

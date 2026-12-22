@@ -89,6 +89,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalFocusRingShape
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -251,6 +252,7 @@ internal fun panelChromeStyle(
     typography: Typography,
     extra: LinkpointColors? = null,
     resolvedLook: ResolvedLook? = null,
+    glassEnabled: Boolean = true,
 ): PanelChromeStyle {
     val look = pack.look
     val resolved = resolveLookOrDefault(pack, colorScheme, extra, resolvedLook)
@@ -260,6 +262,7 @@ internal fun panelChromeStyle(
     val containerColor = resolveChromeSurfaceContainerColor(
         pack = pack,
         fallbackContainerColor = resolved.panelSurface,
+        glassEnabled = glassEnabled,
     )
     val border: BorderStroke? = when {
         pack.navChrome == NavChrome.WINAMP_CLASSIC ||
@@ -665,14 +668,19 @@ internal enum class ChromeSurfaceDecorationKind {
 internal fun resolveChromeSurfaceDecorationKind(
     pack: LayoutPack,
     hasContainerColorOverride: Boolean = false,
+    glassEnabled: Boolean = true,
 ): ChromeSurfaceDecorationKind = when (LookResolver.surfaceTreatmentFor(pack)) {
-    SurfaceTreatment.FROSTED -> if (hasContainerColorOverride) {
-        ChromeSurfaceDecorationKind.STANDARD
-    } else {
+    SurfaceTreatment.FROSTED -> if (glassEnabled && !hasContainerColorOverride) {
         ChromeSurfaceDecorationKind.FROSTED
+    } else {
+        ChromeSurfaceDecorationKind.STANDARD
     }
 
-    SurfaceTreatment.GLOSS -> ChromeSurfaceDecorationKind.GLOSS
+    SurfaceTreatment.GLOSS -> if (glassEnabled) {
+        ChromeSurfaceDecorationKind.GLOSS
+    } else {
+        ChromeSurfaceDecorationKind.STANDARD
+    }
 
     SurfaceTreatment.BEVEL -> ChromeSurfaceDecorationKind.BEVEL
 
@@ -691,13 +699,15 @@ internal fun SurfaceTreatment.usesShaderBackdrop(): Boolean = this == SurfaceTre
  * Keyed on [resolveChromeSurfaceDecorationKind] (which delegates to [LookResolver.surfaceTreatmentFor]),
  * returning `true` when an `onDrawBehind` shader owns the container fill.
  *
- * When [hasContainerColorOverride] is `true` on a [SurfaceTreatment.FROSTED] pack, the frosted
- * shader is disabled so the caller's opaque container color owns the fill (`false`).
+ * When [glassEnabled] is `false`, or when [hasContainerColorOverride] is `true` on a
+ * [SurfaceTreatment.FROSTED] pack, the shader is disabled so the caller's opaque container color
+ * owns the fill (`false`).
  */
 internal fun chromeSurfaceUsesShaderBackdrop(
     pack: LayoutPack,
     hasContainerColorOverride: Boolean = false,
-): Boolean = when (resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride)) {
+    glassEnabled: Boolean = true,
+): Boolean = when (resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride, glassEnabled)) {
     ChromeSurfaceDecorationKind.FROSTED,
     ChromeSurfaceDecorationKind.GLOSS,
     -> true
@@ -709,17 +719,28 @@ internal fun chromeSurfaceUsesShaderBackdrop(
 
 /**
  * Resolves the `Surface` container color for a chrome surface using [chromeSurfaceUsesShaderBackdrop],
- * returning [Color.Transparent] whenever an `onDrawBehind` shader owns the container fill and
- * falling back to [fallbackContainerColor] otherwise.
+ * returning [Color.Transparent] whenever an `onDrawBehind` shader owns the container fill, forcing
+ * an opaque `alpha = 1f` fallback when [glassEnabled] is `false` on a [SurfaceTreatment.FROSTED]
+ * pack, and falling back to [fallbackContainerColor] otherwise.
  */
 internal fun resolveChromeSurfaceContainerColor(
     pack: LayoutPack,
     fallbackContainerColor: Color,
     hasContainerColorOverride: Boolean = false,
-): Color = if (chromeSurfaceUsesShaderBackdrop(pack, hasContainerColorOverride)) {
-    Color.Transparent
-} else {
-    fallbackContainerColor
+    glassEnabled: Boolean = true,
+): Color = when {
+    chromeSurfaceUsesShaderBackdrop(
+        pack = pack,
+        hasContainerColorOverride = hasContainerColorOverride,
+        glassEnabled = glassEnabled,
+    ) -> Color.Transparent
+
+    !glassEnabled &&
+        LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
+        fallbackContainerColor != Color.Transparent ->
+        fallbackContainerColor.copy(alpha = 1f)
+
+    else -> fallbackContainerColor
 }
 
 internal fun Modifier.themedChromeSurfaceDecoration(
@@ -729,31 +750,42 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     glassAlpha: Float = 0.82f,
     containerColorOverride: Color? = null,
     bottomCornerRadius: Dp? = null,
+    cornerRadius: Dp? = null,
+    drawRimStroke: Boolean = true,
+    glassEnabled: Boolean = true,
 ): Modifier {
-    val treatmentModifier = when (LookResolver.surfaceTreatmentFor(pack)) {
-        SurfaceTreatment.FROSTED -> if (containerColorOverride == null) {
+    val treatmentModifier = when (
+        resolveChromeSurfaceDecorationKind(
+            pack = pack,
+            hasContainerColorOverride = containerColorOverride != null,
+            glassEnabled = glassEnabled,
+        )
+    ) {
+        ChromeSurfaceDecorationKind.FROSTED -> {
+            val resolvedTopCorner = cornerRadius ?: pack.cornerLarge
             themedLiquidGlass(
-                cornerRadius = pack.cornerLarge,
+                cornerRadius = resolvedTopCorner,
                 alpha = glassAlpha,
                 refractionStrength = 0.95f,
-                bottomCornerRadius = bottomCornerRadius ?: pack.cornerLarge,
+                bottomCornerRadius = bottomCornerRadius ?: resolvedTopCorner,
+                drawRimStroke = drawRimStroke,
             )
-        } else {
-            this
         }
 
-        SurfaceTreatment.GLOSS -> {
-            val glossCornerRadius = if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp
+        ChromeSurfaceDecorationKind.GLOSS -> {
+            val defaultGlossCorner = if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp
+            val glossCornerRadius = cornerRadius ?: defaultGlossCorner
             frutigerAeroGloss(
                 cornerRadius = glossCornerRadius,
                 tint = containerColorOverride ?: colorScheme.surfaceContainerHigh,
                 bottomCornerRadius = bottomCornerRadius ?: glossCornerRadius,
+                drawRimStroke = drawRimStroke,
             )
         }
 
-        SurfaceTreatment.BEVEL -> bevel3DFrame(raised = true, thickness = 2.dp)
+        ChromeSurfaceDecorationKind.BEVEL -> bevel3DFrame(raised = true, thickness = 2.dp)
 
-        SurfaceTreatment.STANDARD -> this
+        ChromeSurfaceDecorationKind.STANDARD -> this
     }
     return if (pack.navChrome == NavChrome.PIP_BOY) {
         treatmentModifier.pipBoyCornerBrackets(color = accentColor)
@@ -891,6 +923,7 @@ fun ThemedHudSurface(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val resolvedLook = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val style = panelChromeStyle(
         pack = pack,
         accentColor = accentColor,
@@ -898,6 +931,7 @@ fun ThemedHudSurface(
         typography = MaterialTheme.typography,
         extra = lp,
         resolvedLook = resolvedLook,
+        glassEnabled = glassEnabled,
     )
     val (contentColor, _) = hudSurfaceColors(
         pack = pack,
@@ -913,6 +947,7 @@ fun ThemedHudSurface(
         pack = pack,
         fallbackContainerColor = containerColorOverride ?: style.containerColor,
         hasContainerColorOverride = containerColorOverride != null,
+        glassEnabled = glassEnabled,
     )
     val effectiveBorder = borderOverride ?: style.border
     val surfaceModifier = modifier.themedChromeSurfaceDecoration(
@@ -921,6 +956,7 @@ fun ThemedHudSurface(
         colorScheme = cs,
         glassAlpha = 0.82f,
         containerColorOverride = containerColorOverride,
+        glassEnabled = glassEnabled,
     )
 
     val elevation = chromeElevationFor(
@@ -984,6 +1020,7 @@ fun ThemedToolPanel(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val resolvedLook = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val style = panelChromeStyle(
         pack = pack,
         accentColor = accentColor,
@@ -991,6 +1028,7 @@ fun ThemedToolPanel(
         typography = MaterialTheme.typography,
         extra = lp,
         resolvedLook = resolvedLook,
+        glassEnabled = glassEnabled,
     )
     val resolvedCloseContentDescription = closeContentDescription ?: stringResource(R.string.shell_chrome_close_named_cd, title)
     val effectiveShowBody = showBody && (!collapsible || expanded)
@@ -1011,6 +1049,7 @@ fun ThemedToolPanel(
         accentColor = accentColor,
         colorScheme = cs,
         glassAlpha = 0.82f,
+        glassEnabled = glassEnabled,
     )
 
     val panelColumn: @Composable (Modifier) -> Unit = { colModifier ->

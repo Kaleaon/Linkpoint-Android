@@ -100,6 +100,7 @@ import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -841,9 +842,18 @@ private fun DecoratedChromeSurface(
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
-    val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(pack)
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val isRectangularEdgeChrome = shape == RectangleShape
+    val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(
+        pack = pack,
+        glassEnabled = glassEnabled,
+    )
     val effectiveColor = if (applySurfaceTreatment) {
-        resolveChromeSurfaceContainerColor(pack = pack, fallbackContainerColor = color)
+        resolveChromeSurfaceContainerColor(
+            pack = pack,
+            fallbackContainerColor = color,
+            glassEnabled = glassEnabled,
+        )
     } else {
         color
     }
@@ -858,6 +868,10 @@ private fun DecoratedChromeSurface(
                     accentColor = cs.primary,
                     colorScheme = cs,
                     glassAlpha = glassAlpha,
+                    cornerRadius = if (isRectangularEdgeChrome) 0.dp else null,
+                    bottomCornerRadius = if (isRectangularEdgeChrome) 0.dp else null,
+                    drawRimStroke = !isRectangularEdgeChrome,
+                    glassEnabled = glassEnabled,
                 )
         } else {
             Modifier

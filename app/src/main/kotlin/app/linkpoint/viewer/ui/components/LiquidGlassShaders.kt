@@ -167,6 +167,7 @@ fun Modifier.liquidGlassSurface(
     glassEnabled: Boolean = true,
     borderColor: Color = highlight,
     bottomCornerRadius: Dp = cornerRadius,
+    drawRimStroke: Boolean = true,
 ): Modifier = drawWithCache {
     val topRadiusPx = cornerRadius.toPx()
     val bottomRadiusPx = bottomCornerRadius.toPx()
@@ -205,6 +206,7 @@ fun Modifier.liquidGlassSurface(
             borderColor = borderColor,
             fallbackFillBrush = fallbackFillBrush,
             specularCapBrush = specularCapBrush,
+            drawRimStroke = drawRimStroke,
         )
     }
 }
@@ -265,6 +267,7 @@ private fun DrawScope.drawLiquidGlassSurface(
     borderColor: Color,
     fallbackFillBrush: Brush,
     specularCapBrush: Brush,
+    drawRimStroke: Boolean = true,
 ) {
     val rimStroke = Stroke(width = 1.dp.toPx())
     // RuntimeShader throws on software canvases (Robolectric draw, bitmap
@@ -282,24 +285,30 @@ private fun DrawScope.drawLiquidGlassSurface(
         val shaderBrush = ShaderBrush(agslShader)
         if (asymmetricPath != null) {
             drawPath(path = asymmetricPath, brush = shaderBrush)
-            // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
-            drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
+            if (drawRimStroke) {
+                // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
+                drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
+            }
         } else {
             drawRoundRect(
                 brush = shaderBrush,
                 cornerRadius = topCorner,
             )
-            // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
-            drawRoundRect(
-                color = borderColor,
-                cornerRadius = topCorner,
-                style = rimStroke,
-            )
+            if (drawRimStroke) {
+                // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
+                drawRoundRect(
+                    color = borderColor,
+                    cornerRadius = topCorner,
+                    style = rimStroke,
+                )
+            }
         }
     } else if (asymmetricPath != null) {
         drawPath(path = asymmetricPath, brush = fallbackFillBrush)
         drawPath(path = asymmetricPath, brush = specularCapBrush)
-        drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
+        if (drawRimStroke) {
+            drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
+        }
     } else {
         drawRoundRect(
             brush = fallbackFillBrush,
@@ -309,11 +318,13 @@ private fun DrawScope.drawLiquidGlassSurface(
             brush = specularCapBrush,
             cornerRadius = topCorner,
         )
-        drawRoundRect(
-            color = borderColor,
-            cornerRadius = topCorner,
-            style = rimStroke,
-        )
+        if (drawRimStroke) {
+            drawRoundRect(
+                color = borderColor,
+                cornerRadius = topCorner,
+                style = rimStroke,
+            )
+        }
     }
 }
 
@@ -328,6 +339,7 @@ fun Modifier.frutigerAeroGloss(
     cornerRadius: Dp = 14.dp,
     glassEnabled: Boolean = true,
     bottomCornerRadius: Dp = cornerRadius,
+    drawRimStroke: Boolean = true,
 ): Modifier = drawWithCache {
     val topRadiusPx = cornerRadius.toPx()
     val bottomRadiusPx = bottomCornerRadius.toPx()
@@ -371,6 +383,7 @@ fun Modifier.frutigerAeroGloss(
             outerPath = outerPath,
             innerPath = innerPath,
             upperGloss = upperGloss,
+            drawRimStroke = drawRimStroke,
         )
     }
 }
@@ -398,6 +411,7 @@ private fun DrawScope.drawFrutigerAeroGloss(
     outerPath: Path?,
     innerPath: Path?,
     upperGloss: Brush,
+    drawRimStroke: Boolean = true,
 ) {
     val rimStroke = Stroke(width = insetPx)
     if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -420,34 +434,36 @@ private fun DrawScope.drawFrutigerAeroGloss(
         drawRoundRect(color = base, cornerRadius = topCorner)
         drawRoundRect(brush = upperGloss, cornerRadius = topCorner)
     }
-    // Signature Aero inner glass highlight + subtle accent outer aura
-    if (outerPath != null && innerPath != null) {
-        drawPath(
-            path = innerPath,
-            color = highlight.copy(alpha = 0.42f),
-            style = rimStroke,
-        )
-        drawPath(
-            path = outerPath,
-            color = accent.copy(alpha = 0.50f),
-            style = rimStroke,
-        )
-    } else {
-        drawRoundRect(
-            color = highlight.copy(alpha = 0.42f),
-            topLeft = Offset(insetPx, insetPx),
-            size = Size(
-                (size.width - 2f * insetPx).coerceAtLeast(0f),
-                (size.height - 2f * insetPx).coerceAtLeast(0f),
-            ),
-            cornerRadius = CornerRadius((topRadiusPx - insetPx).coerceAtLeast(0f)),
-            style = rimStroke,
-        )
-        drawRoundRect(
-            color = accent.copy(alpha = 0.50f),
-            cornerRadius = topCorner,
-            style = rimStroke,
-        )
+    if (drawRimStroke) {
+        // Signature Aero inner glass highlight + subtle accent outer aura
+        if (outerPath != null && innerPath != null) {
+            drawPath(
+                path = innerPath,
+                color = highlight.copy(alpha = 0.42f),
+                style = rimStroke,
+            )
+            drawPath(
+                path = outerPath,
+                color = accent.copy(alpha = 0.50f),
+                style = rimStroke,
+            )
+        } else {
+            drawRoundRect(
+                color = highlight.copy(alpha = 0.42f),
+                topLeft = Offset(insetPx, insetPx),
+                size = Size(
+                    (size.width - 2f * insetPx).coerceAtLeast(0f),
+                    (size.height - 2f * insetPx).coerceAtLeast(0f),
+                ),
+                cornerRadius = CornerRadius((topRadiusPx - insetPx).coerceAtLeast(0f)),
+                style = rimStroke,
+            )
+            drawRoundRect(
+                color = accent.copy(alpha = 0.50f),
+                cornerRadius = topCorner,
+                style = rimStroke,
+            )
+        }
     }
 }
 
@@ -459,22 +475,26 @@ fun Modifier.frutigerAeroGloss(
     cornerRadius: Dp = 14.dp,
     tint: Color,
     bottomCornerRadius: Dp = cornerRadius,
+    drawRimStroke: Boolean = true,
 ): Modifier = this then ThemedFrutigerAeroGlossElement(
     cornerRadius = cornerRadius,
     tint = tint,
     bottomCornerRadius = bottomCornerRadius,
+    drawRimStroke = drawRimStroke,
 )
 
 private data class ThemedFrutigerAeroGlossElement(
     val cornerRadius: Dp,
     val tint: Color,
     val bottomCornerRadius: Dp,
+    val drawRimStroke: Boolean,
 ) : ModifierNodeElement<ThemedFrutigerAeroGlossNode>() {
 
     override fun create(): ThemedFrutigerAeroGlossNode = ThemedFrutigerAeroGlossNode(
         cornerRadius = cornerRadius,
         tint = tint,
         bottomCornerRadius = bottomCornerRadius,
+        drawRimStroke = drawRimStroke,
     )
 
     override fun update(node: ThemedFrutigerAeroGlossNode) {
@@ -482,6 +502,7 @@ private data class ThemedFrutigerAeroGlossElement(
             cornerRadius = cornerRadius,
             tint = tint,
             bottomCornerRadius = bottomCornerRadius,
+            drawRimStroke = drawRimStroke,
         )
     }
 
@@ -490,6 +511,7 @@ private data class ThemedFrutigerAeroGlossElement(
         properties["cornerRadius"] = cornerRadius
         properties["tint"] = tint
         properties["bottomCornerRadius"] = bottomCornerRadius
+        properties["drawRimStroke"] = drawRimStroke
     }
 }
 
@@ -497,6 +519,7 @@ private class ThemedFrutigerAeroGlossNode(
     private var cornerRadius: Dp,
     private var tint: Color,
     private var bottomCornerRadius: Dp,
+    private var drawRimStroke: Boolean,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -517,13 +540,16 @@ private class ThemedFrutigerAeroGlossNode(
         cornerRadius: Dp,
         tint: Color,
         bottomCornerRadius: Dp,
+        drawRimStroke: Boolean,
     ) {
         val changed = this.cornerRadius != cornerRadius ||
             this.tint != tint ||
-            this.bottomCornerRadius != bottomCornerRadius
+            this.bottomCornerRadius != bottomCornerRadius ||
+            this.drawRimStroke != drawRimStroke
         this.cornerRadius = cornerRadius
         this.tint = tint
         this.bottomCornerRadius = bottomCornerRadius
+        this.drawRimStroke = drawRimStroke
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -601,6 +627,7 @@ private class ThemedFrutigerAeroGlossNode(
             outerPath = outerPath,
             innerPath = innerPath,
             upperGloss = upperGloss,
+            drawRimStroke = drawRimStroke,
         )
         drawContent()
     }
@@ -1203,12 +1230,14 @@ fun Modifier.themedLiquidGlass(
     refractionStrength: Float = 1.0f,
     bottomCornerRadius: Dp = cornerRadius,
     borderColor: Color? = null,
+    drawRimStroke: Boolean = true,
 ): Modifier = this then ThemedLiquidGlassElement(
     cornerRadius = cornerRadius,
     alpha = alpha,
     refractionStrength = refractionStrength,
     bottomCornerRadius = bottomCornerRadius,
     borderColor = borderColor,
+    drawRimStroke = drawRimStroke,
 )
 
 private data class ThemedLiquidGlassElement(
@@ -1217,6 +1246,7 @@ private data class ThemedLiquidGlassElement(
     val refractionStrength: Float,
     val bottomCornerRadius: Dp,
     val borderColor: Color?,
+    val drawRimStroke: Boolean,
 ) : ModifierNodeElement<ThemedLiquidGlassNode>() {
 
     override fun create(): ThemedLiquidGlassNode = ThemedLiquidGlassNode(
@@ -1225,6 +1255,7 @@ private data class ThemedLiquidGlassElement(
         refractionStrength = refractionStrength,
         bottomCornerRadius = bottomCornerRadius,
         borderColor = borderColor,
+        drawRimStroke = drawRimStroke,
     )
 
     override fun update(node: ThemedLiquidGlassNode) {
@@ -1234,6 +1265,7 @@ private data class ThemedLiquidGlassElement(
             refractionStrength = refractionStrength,
             bottomCornerRadius = bottomCornerRadius,
             borderColor = borderColor,
+            drawRimStroke = drawRimStroke,
         )
     }
 
@@ -1244,6 +1276,7 @@ private data class ThemedLiquidGlassElement(
         properties["refractionStrength"] = refractionStrength
         properties["bottomCornerRadius"] = bottomCornerRadius
         properties["borderColor"] = borderColor
+        properties["drawRimStroke"] = drawRimStroke
     }
 }
 
@@ -1253,6 +1286,7 @@ private class ThemedLiquidGlassNode(
     private var refractionStrength: Float,
     private var bottomCornerRadius: Dp,
     private var borderColor: Color?,
+    private var drawRimStroke: Boolean,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -1275,17 +1309,20 @@ private class ThemedLiquidGlassNode(
         refractionStrength: Float,
         bottomCornerRadius: Dp,
         borderColor: Color?,
+        drawRimStroke: Boolean,
     ) {
         val changed = this.cornerRadius != cornerRadius ||
             this.alpha != alpha ||
             this.refractionStrength != refractionStrength ||
             this.bottomCornerRadius != bottomCornerRadius ||
-            this.borderColor != borderColor
+            this.borderColor != borderColor ||
+            this.drawRimStroke != drawRimStroke
         this.cornerRadius = cornerRadius
         this.alpha = alpha
         this.refractionStrength = refractionStrength
         this.bottomCornerRadius = bottomCornerRadius
         this.borderColor = borderColor
+        this.drawRimStroke = drawRimStroke
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -1371,6 +1408,7 @@ private class ThemedLiquidGlassNode(
             borderColor = resolvedBorderColor,
             fallbackFillBrush = fallbackFillBrush,
             specularCapBrush = specularCapBrush,
+            drawRimStroke = drawRimStroke,
         )
         drawContent()
     }
