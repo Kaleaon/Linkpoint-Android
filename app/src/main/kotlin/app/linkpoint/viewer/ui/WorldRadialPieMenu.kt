@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -80,8 +81,10 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalFocusRingShape
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -90,6 +93,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.liquidGlassSurface
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -780,6 +784,26 @@ internal fun WorldRadialPieMenuContent(
                 .semantics { contentDescription = menuCd }
                 .testTag("world_radial_ring"),
         ) {
+            val useFrostedGlass = LocalLinkpointLook.current.surfaceTreatment == SurfaceTreatment.FROSTED && LocalGlassEffectsEnabled.current
+            if (useFrostedGlass) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(geometry.outerRadiusDp * 2f)
+                        .clip(CircleShape)
+                        .liquidGlassSurface(
+                            tint = cs.surfaceContainerHigh.copy(alpha = 0.74f),
+                            accent = cs.primary,
+                            highlight = lp.specularHighlight,
+                            cornerRadius = geometry.outerRadiusDp,
+                            isLight = lp.isLight,
+                            refractionStrength = 0.85f,
+                            glassEnabled = true,
+                            borderColor = inactiveSliceStroke,
+                        )
+                        .testTag("world_radial_ring_frosted_backdrop"),
+                )
+            }
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
@@ -838,7 +862,11 @@ internal fun WorldRadialPieMenuContent(
                         }
 
                         else -> {
-                            fillColor = inactiveSliceColor
+                            fillColor = if (useFrostedGlass) {
+                                inactiveSliceColor.copy(alpha = 0.58f)
+                            } else {
+                                inactiveSliceColor
+                            }
                             borderColor = inactiveSliceStroke
                         }
                     }

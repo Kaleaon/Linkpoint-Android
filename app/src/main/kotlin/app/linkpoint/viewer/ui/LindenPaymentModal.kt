@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +30,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -96,6 +94,8 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
@@ -917,10 +917,10 @@ fun LindenPaymentModal(
                 step == PaymentModalStep.CONFIRM -> {
                     val confirmedAmount = evaluation.effectiveAmount ?: 0
                     val cleanNote = PaymentValidator.sanitizeDescription(paymentNote)
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = cs.surfaceContainerLow,
-                        border = BorderStroke(1.dp, lp.warn),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainerLow,
+                        borderColor = lp.warn,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("payment_confirmation_summary"),
@@ -1481,10 +1481,10 @@ private fun PaymentTargetSummaryCard(
     exceedsDailyCap: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant.copy(alpha = 0.6f),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -1625,10 +1625,10 @@ internal fun BalanceAndPaymentsDialogContent(
             SimulatorReconnectingBanner(testTag = "balance_reconnecting_banner")
         }
 
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = cs.surfaceContainerLow,
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = cs.surfaceContainerLow,
+            borderColor = cs.outlineVariant.copy(alpha = 0.6f),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -2024,10 +2024,10 @@ internal fun PaymentNoticeRow(
         }
     }
 
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant.copy(alpha = 0.5f),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(

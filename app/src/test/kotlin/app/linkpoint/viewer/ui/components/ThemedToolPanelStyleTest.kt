@@ -20,6 +20,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.resolveDecoratedChromeSurfaceStyle
+import app.linkpoint.viewer.ui.resolveFrutigerAeroChromeBase
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.resolveWinampLoginHeaderColors
 import org.junit.Assert.assertEquals
@@ -339,9 +340,8 @@ class ThemedToolPanelStyleTest {
                         glassOffStyle.border,
                         resolveChromeSurfaceBorder(pack, glassOffStyle.border, hasContainerColorOverride = false, glassEnabled = false),
                     )
-                    assertEquals(
-                        "${pack.key} FROSTED must restore Surface border when containerColorOverride is set",
-                        glassOffStyle.border,
+                    assertNull(
+                        "${pack.key} FROSTED must suppress Surface border when containerColorOverride is set so frosted rim owns border",
                         resolveChromeSurfaceBorder(pack, glassOffStyle.border, hasContainerColorOverride = true, glassEnabled = true),
                     )
                     assertFalse(
@@ -353,19 +353,14 @@ class ThemedToolPanelStyleTest {
                         resolved.panelSurface.copy(alpha = 1f),
                         resolveChromeSurfaceContainerColor(pack, resolved.panelSurface, glassEnabled = false),
                     )
-                    assertFalse(
-                        "${pack.key} FROSTED must disable shader backdrop when containerColorOverride is set",
+                    assertTrue(
+                        "${pack.key} FROSTED must keep shader backdrop when containerColorOverride is set so themedLiquidGlass paints custom tint",
                         chromeSurfaceUsesShaderBackdrop(pack, hasContainerColorOverride = true),
                     )
                     assertEquals(
-                        "${pack.key} FROSTED with override must keep opaque override color",
-                        overrideColor,
+                        "${pack.key} FROSTED with override stays transparent so themedLiquidGlass paints custom tint",
+                        Color.Transparent,
                         resolveChromeSurfaceContainerColor(pack, overrideColor, hasContainerColorOverride = true),
-                    )
-                    assertEquals(
-                        "${pack.key} FROSTED with override must keep Surface border",
-                        glassOffStyle.border,
-                        resolveChromeSurfaceBorder(pack, glassOffStyle.border, hasContainerColorOverride = true, glassEnabled = true),
                     )
                     val fallbackBorder = resolved.panelBorder ?: BorderStroke(1.dp, cs.outlineVariant)
                     val defaultHudBorder = resolveHudSurfaceBorderPolicy(
@@ -388,16 +383,27 @@ class ThemedToolPanelStyleTest {
                     assertEquals("${pack.key} frosted HUD surface must route borderOverride color into rim", cs.error, accentHudBorder.rimBorderColor)
                     assertEquals("${pack.key} frosted HUD surface must route borderOverride width into rim", 1.5.dp, accentHudBorder.rimBorderWidth)
 
-                    val opaqueOverrideHudBorder = resolveHudSurfaceBorderPolicy(
+                    val overrideHudBorder = resolveHudSurfaceBorderPolicy(
                         pack = pack,
                         styleBorder = style.border,
                         fallbackBorder = fallbackBorder,
                         hasContainerColorOverride = true,
                     )
+                    assertNull(
+                        "${pack.key} frosted HUD surface with containerColorOverride keeps frosted rim border ownership",
+                        overrideHudBorder.surfaceBorder,
+                    )
+
+                    val glassDisabledHudBorder = resolveHudSurfaceBorderPolicy(
+                        pack = pack,
+                        styleBorder = style.border,
+                        fallbackBorder = fallbackBorder,
+                        glassEnabled = false,
+                    )
                     assertEquals(
-                        "${pack.key} frosted HUD surface with containerColorOverride must restore fallback Surface border",
+                        "${pack.key} frosted HUD surface with glass disabled must restore fallback Surface border",
                         fallbackBorder,
-                        opaqueOverrideHudBorder.surfaceBorder,
+                        glassDisabledHudBorder.surfaceBorder,
                     )
                 }
 
@@ -654,6 +660,98 @@ class ThemedToolPanelStyleTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun frutigerAeroGlossEnforcesOpaqueFallbackSingleOuterRimAndWcagRimContrast() {
+        val typo = Typography()
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val frostedPack = LayoutPacks.LIQUID_GLASS
+        val bevelPack = LayoutPacks.SKEUOMORPH
+
+        for (palette in Palettes.ALL) {
+            val aeroCs = buildLinkpointColorScheme(palette, aeroPack)
+            val aeroExtra = buildLinkpointExtraColors(palette, aeroPack)
+            val aeroLook = LookResolver.resolve(aeroPack, aeroCs, aeroExtra)
+
+            // 1. Opaque alpha = 1f fallback when glassEnabled is false
+            val glassOffPolicy = resolveThemedSurfaceBackdropPolicy(
+                surfaceTreatment = SurfaceTreatment.GLOSS,
+                colorScheme = aeroCs,
+                glassEnabled = false,
+                resolvedContainerColor = aeroLook.panelSurface,
+                defaultBorder = aeroLook.panelBorder,
+            )
+            assertFalse("${palette.key} GLOSS with glassEnabled=false must disable shader backdrop", glassOffPolicy.useShaderBackdrop)
+            assertEquals(
+                "${palette.key} GLOSS with glassEnabled=false must force opaque alpha=1f",
+                1f,
+                glassOffPolicy.surfaceColor.alpha,
+                0.001f,
+            )
+
+            val translucentBase = aeroCs.surfaceContainerHigh.copy(alpha = 0.88f)
+            assertEquals(
+                "${palette.key} resolveFrutigerAeroGlossBase(glass=false) must force alpha=1f",
+                1f,
+                resolveFrutigerAeroGlossBase(translucentBase, glassEnabled = false).alpha,
+                0.001f,
+            )
+            assertEquals(
+                "${palette.key} resolveFrutigerAeroGlossBase(glass=true) must preserve alpha",
+                translucentBase.alpha,
+                resolveFrutigerAeroGlossBase(translucentBase, glassEnabled = true).alpha,
+                0.001f,
+            )
+            assertEquals(
+                "${palette.key} resolveFrutigerAeroChromeBase(glass=false) must force alpha=1f",
+                1f,
+                resolveFrutigerAeroChromeBase(aeroCs.primaryContainer, 0.86f, glassEnabled = false).alpha,
+                0.001f,
+            )
+
+            // 2. Single 1dp outer rim painted by drawFrutigerAeroGloss (no stacked BorderStroke on GLOSS panels/dialogs)
+            val aeroPanel = panelChromeStyle(aeroPack, aeroCs.primary, aeroCs, typo, aeroExtra, aeroLook)
+            assertNull("${palette.key} CardStyle.GLOSS panel must omit stacked BorderStroke", aeroPanel.border)
+
+            val aeroModal = modalChromeTokens(aeroPack, aeroCs.primary, aeroCs, typo, aeroExtra, aeroLook)
+            assertNull("${palette.key} CardStyle.GLOSS modal must omit stacked BorderStroke", aeroModal.border)
+
+            // 3. Single outer rim stroke meets WCAG 2.2 AA 3.0:1 non-text contrast
+            val opaqueBase = aeroCs.surfaceContainerHigh.copy(alpha = 1f)
+            val rimColor = resolveFrutigerAeroOuterRimColor(opaqueBase, aeroCs.primary)
+            val rimContrast = ColorContrast.contrastRatio(rimColor, opaqueBase)
+            assertTrue(
+                "${palette.key} Frutiger Aero outer rim contrast ${"%.2f".format(rimContrast)}:1 < 3.0:1",
+                rimContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            )
+        }
+
+        // Non-Aero packs preserve existing borders and backdrop behavior
+        val firstPalette = Palettes.ALL.first()
+        val frostedCs = buildLinkpointColorScheme(firstPalette, frostedPack)
+        val frostedExtra = buildLinkpointExtraColors(firstPalette, frostedPack)
+        val frostedLook = LookResolver.resolve(frostedPack, frostedCs, frostedExtra)
+        assertNotNull(
+            "CardStyle.FROSTED panel must preserve its fallback border when glass is disabled",
+            panelChromeStyle(frostedPack, frostedCs.primary, frostedCs, typo, frostedExtra, frostedLook, glassEnabled = false).border,
+        )
+        assertNotNull(
+            "CardStyle.FROSTED modal must preserve its fallback border when glass is disabled",
+            modalChromeTokens(frostedPack, frostedCs.primary, frostedCs, typo, frostedExtra, frostedLook, glassEnabled = false).border,
+        )
+
+        val bevelCs = buildLinkpointColorScheme(firstPalette, bevelPack)
+        val bevelExtra = buildLinkpointExtraColors(firstPalette, bevelPack)
+        val bevelLook = LookResolver.resolve(bevelPack, bevelCs, bevelExtra)
+        assertNotNull(
+            "CardStyle.BEVEL (Skeuomorph) panel must preserve its border",
+            panelChromeStyle(bevelPack, bevelCs.primary, bevelCs, typo, bevelExtra, bevelLook).border,
+        )
+        assertNotNull(
+            "CardStyle.BEVEL (Skeuomorph) modal must preserve its border",
+            modalChromeTokens(bevelPack, bevelCs.primary, bevelCs, typo, bevelExtra, bevelLook).border,
+        )
     }
 
     @Test
@@ -1462,6 +1560,48 @@ class ThemedToolPanelStyleTest {
                     assertEquals("${palette.key}×${pack.key} non-FLAT viewportOverlayBorder", resolved.panelBorder, resolved.viewportOverlayBorder)
                 }
             }
+        }
+    }
+
+    @Test
+    fun compactDockPanelChromeUsesTightHeaderPaddingAndNeutralDividerWhileTerminalAndBrutalistRetainDefaults() {
+        val palette = Palettes.ALL.first()
+        val typo = Typography()
+
+        val compactCs = buildLinkpointColorScheme(palette, LayoutPacks.COMPACT)
+        val compactExtra = buildLinkpointExtraColors(palette, LayoutPacks.COMPACT)
+        val compactResolved = LookResolver.resolve(LayoutPacks.COMPACT, compactCs, compactExtra)
+        val compactStyle = panelChromeStyle(
+            pack = LayoutPacks.COMPACT,
+            accentColor = compactCs.primary,
+            colorScheme = compactCs,
+            typography = typo,
+            extra = compactExtra,
+            resolvedLook = compactResolved,
+        )
+        val compactVerticalHeaderPadding =
+            compactStyle.headerPadding.calculateTopPadding() + compactStyle.headerPadding.calculateBottomPadding()
+        assertTrue(
+            "COMPACT_DOCK tool header vertical padding ($compactVerticalHeaderPadding) must be <= 10.dp",
+            compactVerticalHeaderPadding <= 10.dp,
+        )
+        assertEquals("COMPACT_DOCK top header padding must be 4.dp", 4.dp, compactStyle.headerPadding.calculateTopPadding())
+        assertEquals("COMPACT_DOCK bottom header padding must be 4.dp", 4.dp, compactStyle.headerPadding.calculateBottomPadding())
+        assertNotEquals("COMPACT_DOCK dividerColor must not use colorScheme.primary", compactCs.primary, compactStyle.dividerColor)
+        assertEquals("COMPACT_DOCK containerColor must use lifted panelSurface", compactResolved.panelSurface, compactStyle.containerColor)
+
+        for (pack in listOf(LayoutPacks.TERMINAL, LayoutPacks.BRUTALIST)) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val style = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals("${pack.key} top header padding must remain 8.dp", 8.dp, style.headerPadding.calculateTopPadding())
+            assertEquals("${pack.key} bottom header padding must remain 6.dp", 6.dp, style.headerPadding.calculateBottomPadding())
         }
     }
 

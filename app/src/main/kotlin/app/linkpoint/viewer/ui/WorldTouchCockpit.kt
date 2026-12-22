@@ -64,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -112,7 +113,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
-import app.linkpoint.viewer.ui.components.resolveStargateTacticalColors
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.world.ExternalPresentationState
 import kotlin.math.abs
@@ -211,13 +212,12 @@ fun WorldTouchCockpit(
 ) {
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
-    val look = LocalLinkpointLook.current
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val stargateColors = if (isStargate) {
-        resolveStargateTacticalColors(
-            accentColor = cs.primary,
-            containerColor = look.panelSurface,
+        stargateTacticalColors(
             colorScheme = cs,
+            accentColor = cs.primary,
+            surfaceBackground = cs.background,
         )
     } else {
         null
@@ -261,34 +261,23 @@ fun WorldTouchCockpit(
         Column(modifier = Modifier.fillMaxSize()) {
             TouchCockpitHeader(
                 presentationState = presentationState,
+                activeTab = activeTab,
                 onToggleShowWornHuds = onToggleShowWornHuds,
                 onExitTheaterMode = onExitTheaterMode,
             )
-            if (stargateColors != null) {
-                ThemedHorizontalDivider(color = stargateColors.border)
-            } else {
-                ThemedHorizontalDivider()
-            }
+            ThemedHorizontalDivider(color = stargateColors?.divider ?: Color.Unspecified)
             TouchCockpitTabStrip(
                 selectedTab = activeTab,
                 onSelectTab = selectTab,
             )
-            if (stargateColors != null) {
-                ThemedHorizontalDivider(color = stargateColors.border)
-            } else {
-                ThemedHorizontalDivider()
-            }
+            ThemedHorizontalDivider(color = stargateColors?.divider ?: Color.Unspecified)
             if (driveState.isSeated) {
                 TouchCockpitSeatedStandBanner(
                     isConnected = driveState.isConnected,
                     rlvaCanUnsit = driveState.rlvaCanUnsit,
                     onStandUp = driveCallbacks.onStandUp,
                 )
-                if (stargateColors != null) {
-                    ThemedHorizontalDivider(color = stargateColors.border)
-                } else {
-                    ThemedHorizontalDivider()
-                }
+                ThemedHorizontalDivider(color = stargateColors?.divider ?: Color.Unspecified)
             }
             val showExitMouselook = driveState.camMode == CameraMode.MOUSELOOK
             val showReleaseKeys = shouldShowReleaseKeysChip(driveState.scriptControls)
@@ -534,6 +523,7 @@ private fun TouchCockpitContextualActionsBanner(
 @Composable
 private fun TouchCockpitHeader(
     presentationState: ExternalPresentationState,
+    activeTab: TouchCockpitTab,
     onToggleShowWornHuds: (Boolean) -> Unit,
     onExitTheaterMode: () -> Unit,
 ) {
@@ -542,10 +532,10 @@ private fun TouchCockpitHeader(
     val look = LocalLinkpointLook.current
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val stargateColors = if (isStargate) {
-        resolveStargateTacticalColors(
-            accentColor = cs.primary,
-            containerColor = look.viewportOverlaySurface,
+        stargateTacticalColors(
             colorScheme = cs,
+            accentColor = cs.primary,
+            surfaceBackground = look.viewportOverlaySurface,
         )
     } else {
         null
@@ -586,20 +576,22 @@ private fun TouchCockpitHeader(
                 .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
+            if (isStargate) {
+                StargateChevronTelemetryAccent(
+                    activeIndex = activeTab.ordinal % 7,
+                    accentColor = cs.primary,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .testTag("world_touch_cockpit_stargate_chevron_accent"),
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                if (isStargate) {
-                    StargateChevronTelemetryAccent(
-                        accentColor = cs.primary,
-                        containerColor = look.viewportOverlaySurface,
-                        chevronCount = 3,
-                        activeIndex = 0,
-                        compact = true,
-                    )
-                }
                 Icon(
                     imageVector = Icons.Filled.CastConnected,
                     contentDescription = null,
@@ -1421,20 +1413,22 @@ private fun TouchCockpitPostureRow(
                 )
             }
             if (!driveState.rlvaCanAlwaysRun) {
-                Box(
-                    contentAlignment = Alignment.Center,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = cs.surfaceContainerHigh,
+                    borderColor = cs.outlineVariant,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .size(16.dp)
-                        .background(cs.surfaceContainerHigh, look.badgeShape)
-                        .border(1.dp, cs.outlineVariant, look.badgeShape),
+                        .size(16.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Lock,
-                        contentDescription = null,
-                        tint = cs.tertiary,
-                        modifier = Modifier.size(10.dp),
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Lock,
+                            contentDescription = null,
+                            tint = cs.tertiary,
+                            modifier = Modifier.size(10.dp),
+                        )
+                    }
                 }
             }
         }

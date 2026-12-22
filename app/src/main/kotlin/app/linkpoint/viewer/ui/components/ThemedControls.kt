@@ -1754,6 +1754,7 @@ fun ThemedSurface(
     shadowElevation: Dp? = null,
     applySurfaceTreatment: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    allowSurfaceTreatment: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -1761,6 +1762,7 @@ fun ThemedSurface(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val effectiveSurfaceTreatment = applySurfaceTreatment && allowSurfaceTreatment
     val (style, surfacePolicy) = resolveThemedSurfacePolicy(
         look = look,
         colorScheme = cs,
@@ -1774,6 +1776,7 @@ fun ThemedSurface(
         useDefaultBorder = useDefaultBorder,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
+        allowSurfaceTreatment = effectiveSurfaceTreatment,
     )
     val cornerRadius = when {
         style.shape == RectangleShape -> 0.dp
@@ -1823,31 +1826,29 @@ fun ThemedSurface(
         shadowElevation = surfacePolicy.shadowElevation,
         border = surfacePolicy.surfaceBorder,
     ) {
+        val treatmentModifier = if (effectiveSurfaceTreatment) {
+            Modifier.themedSurfaceTreatment(
+                surfaceTreatment = look.surfaceTreatment,
+                resolvedContainer = style.containerColor,
+                isLight = lp.isLight,
+                colorScheme = cs,
+                cornerRadius = cornerRadius,
+                bevelThickness = bevelThicknessFor(look, layout),
+                glassEnabled = glassEnabled,
+                useShaderBackdrop = surfacePolicy.useShaderBackdrop,
+                frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+                frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
+                overlayColor = look.paletteOverlayColor,
+                overlayOpacity = look.paletteOverlayOpacity,
+                overlayBlendMode = look.paletteOverlayBlendMode,
+                isSharpBevel = LookResolver.isSharpBevel(layout),
+                drawRim = surfacePolicy.surfaceBorder == null,
+            )
+        } else {
+            Modifier
+        }
         Box(
-            modifier = Modifier
-                .then(
-                    if (applySurfaceTreatment) {
-                        Modifier.themedSurfaceTreatment(
-                            surfaceTreatment = look.surfaceTreatment,
-                            resolvedContainer = style.containerColor,
-                            isLight = lp.isLight,
-                            colorScheme = cs,
-                            cornerRadius = cornerRadius,
-                            bevelThickness = bevelThicknessFor(look, layout),
-                            glassEnabled = glassEnabled,
-                            useShaderBackdrop = surfacePolicy.useShaderBackdrop,
-                            frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
-                            frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
-                            overlayColor = look.paletteOverlayColor,
-                            overlayOpacity = look.paletteOverlayOpacity,
-                            overlayBlendMode = look.paletteOverlayBlendMode,
-                            isSharpBevel = LookResolver.isSharpBevel(layout),
-                            drawRim = surfacePolicy.surfaceBorder == null,
-                        )
-                    } else {
-                        Modifier
-                    },
-                )
+            modifier = treatmentModifier
                 .then(ruleDecorationModifier)
                 .padding(contentPadding),
             propagateMinConstraints = true,
@@ -2189,13 +2190,50 @@ fun ThemedFilledTonalIconButton(
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val bevelPolarity = rememberRetroBevelPolarity(look, resolvedInteractionSource)
+    val useFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+    val baseContainer = if (enabled) colors.containerColor else colors.disabledContainerColor
+    val frostedBorderColor = ColorContrast.ensureMinContrast(
+        fg = cs.outlineVariant,
+        bg = baseContainer.copy(alpha = 1f),
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val frostedCornerRadius = if (shape == RectangleShape) 0.dp else layout.cornerLarge
+    val frostedModifier = if (useFrostedGlass && baseContainer != Color.Transparent) {
+        Modifier
+            .clip(shape)
+            .liquidGlassSurface(
+                tint = baseContainer.copy(alpha = 0.80f),
+                accent = cs.primary,
+                highlight = lp.specularHighlight,
+                cornerRadius = frostedCornerRadius,
+                isLight = lp.isLight,
+                refractionStrength = 0.85f,
+                glassEnabled = true,
+                borderColor = frostedBorderColor,
+            )
+    } else {
+        Modifier
+    }
+    val effectiveColors = if (useFrostedGlass && baseContainer != Color.Transparent) {
+        colors.copy(
+            containerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+        )
+    } else {
+        colors
+    }
     val sizedModifier = modifier
         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = shape)
+        .then(frostedModifier)
         .retroBevelChrome(
             look = look,
             polarity = bevelPolarity,
@@ -2213,7 +2251,7 @@ fun ThemedFilledTonalIconButton(
             modifier = sizedModifier,
             enabled = enabled,
             shape = shape,
-            colors = colors,
+            colors = effectiveColors,
             interactionSource = resolvedInteractionSource,
             content = content,
         )

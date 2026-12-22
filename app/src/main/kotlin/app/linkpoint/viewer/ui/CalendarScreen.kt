@@ -186,7 +186,6 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
-import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -372,6 +371,37 @@ internal fun CalendarScreen(
                                         val _ = runCatching { ctx.startActivity(viewIntent) }
                                     }
                                 }
+                            },
+                            onAddToTour = if (host != null && reminder.slurl.isNotBlank()) {
+                                {
+                                    val region = reminder.regionName.ifBlank {
+                                        app.linkpoint.core.tools.SlurlParser.parse(reminder.slurl)?.region.orEmpty()
+                                    }
+                                    if (region.isNotBlank()) {
+                                        val stop = app.linkpoint.core.tools.HopItineraryStop(
+                                            title = reminder.title.ifBlank { region },
+                                            regionName = region,
+                                            x = reminder.localX,
+                                            y = reminder.localY,
+                                            z = reminder.localZ,
+                                            slurl = reminder.slurl,
+                                            gridScope = reminder.gridScope,
+                                        )
+                                        val tour = host.hopItineraryController.addStop(
+                                            itineraryId = null,
+                                            stop = stop,
+                                            defaultItineraryName = ctx.getString(R.string.hop_itinerary_default_name),
+                                        )
+                                        statusFeedback = ctx.getString(
+                                            R.string.hop_itinerary_added_stop_status,
+                                            stop.title,
+                                            tour.name,
+                                        )
+                                        showExactAlarmSettingsAction = false
+                                    }
+                                }
+                            } else {
+                                null
                             },
                             onSaveToCalendar = {
                                 val draft = EventCalendarIntents.fromReminder(reminder)
@@ -633,6 +663,7 @@ private fun UpcomingReminderCard(
     reminder: ScheduledEventReminder,
     nowMs: Long,
     onTeleportNow: () -> Unit,
+    onAddToTour: (() -> Unit)? = null,
     onSaveToCalendar: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -707,6 +738,17 @@ private fun UpcomingReminderCard(
                         .testTag("calendar_reminder_teleport_${reminder.id}"),
                 ) {
                     Text(stringResource(R.string.event_reminder_action_teleport_now))
+                }
+                if (onAddToTour != null) {
+                    ThemedButton(
+                        onClick = onAddToTour,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("calendar_reminder_add_tour_${reminder.id}"),
+                    ) {
+                        Text(stringResource(R.string.hop_itinerary_add_to_tour))
+                    }
                 }
                 ThemedButton(
                     onClick = onSaveToCalendar,

@@ -32,11 +32,17 @@ class WorldHudSlotArchitectureTest {
             "WorldScreen.kt" -> listOf(
                 file,
                 File(file.parentFile, "WorldScreenStateHost.kt"),
+                File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
                 File(file.parentFile, "WorldCamFlyActionCluster.kt"),
                 File(file.parentFile, "WorldMovementPadOverlay.kt"),
                 File(file.parentFile, "WorldDockedOverlayBand.kt"),
+                File(file.parentFile, "WorldHudTopOverlay.kt"),
+                File(file.parentFile, "WorldToolsMenuSheet.kt"),
                 File(file.parentFile, "WorldToolAndSessionEffects.kt"),
+                File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
+                File(file.parentFile, "WorldHudTopOverlay.kt"),
+                File(file.parentFile, "WorldToolsMenuSheet.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(

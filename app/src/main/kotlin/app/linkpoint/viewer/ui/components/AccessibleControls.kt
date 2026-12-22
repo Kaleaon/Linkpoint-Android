@@ -61,7 +61,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -2097,7 +2096,7 @@ fun MasterAudioMuteButton(
                 .minimumInteractiveComponentSize()
                 .clip(shape)
                 .background(colors.containerColor, shape)
-                .border(BorderStroke(1.dp, colors.borderColor), shape)
+                .border(LocalLinkpointLook.current.borderStroke(colors.borderColor), shape)
                 .toggleable(
                     value = muted,
                     role = Role.Switch,
@@ -2615,10 +2614,11 @@ fun ThemedInlineStatusBanner(
         else -> Modifier.linkpointPoliteStatus(mergeDescendants = true)
     }
 
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
         shape = look.tileShape,
-        color = containerColor,
-        border = BorderStroke(look.controlBorderWidth, borderColor),
+        containerColor = containerColor,
+        borderColor = borderColor,
         modifier = modifier
             .fillMaxWidth()
             .then(liveRegionModifier),
@@ -2714,9 +2714,8 @@ fun ThemedDropdownSelector(
             enabled = enabled,
             shape = resolvedShape,
             color = look.inputContainer,
-            border = BorderStroke(
-                width = look.controlBorderWidth,
-                color = if (expanded) look.inputFocusedBorder else look.inputUnfocusedBorder,
+            border = look.borderStroke(
+                if (expanded) look.inputFocusedBorder else look.inputUnfocusedBorder,
             ),
             modifier = modifier
                 .fillMaxWidth()
@@ -2966,13 +2965,11 @@ fun ThemedLabeledSlider(
                                     }
                                 },
                         ) {
-                            Surface(
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.TILE,
                                 shape = MaterialTheme.shapes.small,
-                                color = cs.surfaceContainerLowest,
-                                border = BorderStroke(
-                                    width = 1.dp,
-                                    color = if (enabled) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.5f),
-                                ),
+                                containerColor = cs.surfaceContainerLowest,
+                                borderColor = if (enabled) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.5f),
                             ) {
                                 Text(
                                     text = formattedValue,
@@ -3213,7 +3210,7 @@ fun ThemedLabeledSlider(
                 enabled = enabled,
                 tint = if (enabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.38f),
                 modifier = Modifier
-                    .border(BorderStroke(1.dp, cs.outlineVariant), resetButtonShape)
+                    .border(LocalLinkpointLook.current.borderStroke(cs.outlineVariant), resetButtonShape)
                     .background(cs.surfaceContainerHigh, resetButtonShape)
                     .then(resetButtonTestTag?.let { Modifier.testTag(it) } ?: Modifier),
             )
@@ -3393,7 +3390,7 @@ private fun SliderNumericValueChip(
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
     val editCd = stringResource(R.string.settings_outfits_appearance_edit_slider_value_cd, label)
-    val chipBorder = BorderStroke(1.dp, cs.outlineVariant)
+    val chipBorder = LocalLinkpointLook.current.borderStroke(cs.outlineVariant)
     if (hasDefaultValue) {
         val resetActionLabel = stringResource(R.string.shell_slider_reset_default_action, label)
         val chipShape = MaterialTheme.shapes.medium
@@ -3847,7 +3844,7 @@ fun ThemedStatusBadge(
         outlineVariant = cs.outlineVariant,
         blendFraction = blendFraction,
     )
-    Surface(
+    ThemedSurface(
         modifier = modifier.semantics(
             mergeDescendants = true,
             properties = AccessibleControlsDefaults.buildStatusSemantics(
@@ -3855,9 +3852,9 @@ fun ThemedStatusBadge(
                 state = stateDescriptionText ?: label,
             ),
         ),
-        shape = LocalLinkpointLook.current.badgeShape,
-        color = colors.containerColor,
-        border = BorderStroke(1.dp, colors.borderColor),
+        role = ThemedSurfaceRole.BADGE,
+        containerColor = colors.containerColor,
+        borderColor = colors.borderColor,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -4053,11 +4050,13 @@ fun ThemedHoldActionButton(
     )
 
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
             shape = shape,
-            color = containerColor,
+            containerColor = containerColor,
             contentColor = contentColor,
             border = border,
+            useDefaultBorder = false,
             tonalElevation = resolvedTonalElevation,
             shadowElevation = resolvedShadowElevation,
             modifier = modifier

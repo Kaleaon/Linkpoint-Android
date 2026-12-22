@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +25,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -56,6 +54,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.InventorySoundPreviewController
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -67,6 +66,8 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -489,10 +490,10 @@ internal fun InventoryMediaPreviewSheetContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                 modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -553,10 +554,10 @@ internal fun InventoryMediaPreviewSheetContent(
                 ) {
                     when {
                         kind == InventoryMediaPreviewKind.SOUND && soundLoadState is SoundAssetLoadState.Loading -> {
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.BADGE,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                                 modifier = Modifier.testTag("inventory_preview_loading"),
                             ) {
                                 LinkpointLoadingState(
@@ -571,10 +572,10 @@ internal fun InventoryMediaPreviewSheetContent(
                         }
 
                         kind == InventoryMediaPreviewKind.SOUND && soundLoadState is SoundAssetLoadState.Failed -> {
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.BADGE,
+                                containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR),
+                                borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f),
                                 modifier = Modifier
                                     .weight(1f, fill = false)
                                     .linkpointAssertiveAlert(mergeDescendants = true)
@@ -665,10 +666,10 @@ internal fun InventoryMediaPreviewSheetContent(
 
                                 PreviewPlaybackNotice.NONE -> ""
                             }
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = pillContainer,
-                                border = BorderStroke(1.dp, pillBorder),
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.BADGE,
+                                containerColor = pillContainer,
+                                borderColor = pillBorder,
                                 modifier = Modifier
                                     .linkpointPoliteStatus(mergeDescendants = true)
                                     .testTag("inventory_preview_status_pill"),
@@ -743,7 +744,7 @@ internal fun InventoryMediaPreviewSheetContent(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = LocalLinkpointLook.current.borderStroke(MaterialTheme.colorScheme.outlineVariant),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 playInteractionSound = playPrimaryInteractionSound,
                 modifier = Modifier
