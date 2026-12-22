@@ -32,7 +32,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w480dp-h1400dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w480dp-h1400dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SnapshotSocialDestinationsComposeTest {
 

@@ -5,7 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Image
@@ -126,10 +124,8 @@ internal fun SharedImageBatchQueueStrip(
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+            FocusableHorizontalStrip(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 queue.forEachIndexed { idx, item ->
@@ -147,6 +143,7 @@ internal fun SharedImageBatchQueueStrip(
                     val canSelectItem = !busy && item.status == QueuedUploadStatus.PENDING
                     Row(
                         modifier = Modifier
+                            .stripFocusableItem()
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .themedEnabledState(canSelectItem)
                             .clip(MaterialTheme.shapes.small)
