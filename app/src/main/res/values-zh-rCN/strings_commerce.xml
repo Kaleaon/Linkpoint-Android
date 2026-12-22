@@ -65,6 +65,7 @@
     <string name="commerce_grid_search_badge_auction">拍卖</string>
     <string name="commerce_grid_search_badge_for_sale">出售中</string>
     <string name="commerce_grid_search_badge_member">成员</string>
+    <string name="commerce_grid_search_badge_offered">已发送</string>
     <string name="commerce_grid_search_cancel">取消</string>
     <string name="commerce_grid_search_category_any">任意</string>
     <string name="commerce_grid_search_category_chip">分类：%1$s</string>
@@ -259,7 +260,9 @@
     <string name="commerce_mesh_upload_inventory_item_name">库存物品名称</string>
     <string name="commerce_mesh_upload_next_owner_permissions">下一个 Owner 权限</string>
     <string name="commerce_mesh_upload_photo_picker">取相器</string>
-    <string name="commerce_notecard_body_too_large">记事卡超出 %1$d 字节上限 %2$d 字节。</string>
+    <plurals name="commerce_notecard_body_too_large">
+        <item quantity="other">记事卡超出 %1$d 字节上限 %2$d 字节。</item>
+    </plurals>
     <string name="commerce_notecard_create_action">创建</string>
     <string name="commerce_notecard_discard_body">您对“%1$s”的编辑尚未保存。现在关闭将放弃这些更改。</string>
     <string name="commerce_notecard_discard_title">放弃未保存的更改？</string>
@@ -514,6 +517,12 @@
     <string name="upload_mic_use_clip">使用录音</string>
     <string name="upload_panel_subtitle">Meshes (.dae → glTF 2.0),图像,动画,声音,材料和脚本</string>
     <string name="upload_panel_title">本地资产上传工作室</string>
+    <plurals name="upload_pbr_pack_quoted_notice">
+        <item quantity="other">已估算 PBR 资源包（%1$d 个资源）：%3$s 共计 %2$s</item>
+    </plurals>
+    <plurals name="upload_pbr_pack_uploaded_applied_notice">
+        <item quantity="other">已上传 PBR 材质包 %1$s 并应用到 %2$d 个面</item>
+    </plurals>
     <string name="upload_perm_copy">复制</string>
     <string name="upload_perm_modify">修改</string>
     <string name="upload_perm_transfer">转让</string>

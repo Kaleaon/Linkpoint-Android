@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,12 +10,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -27,6 +31,7 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -35,19 +40,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.chat.ChatMentionMatcher
 import app.linkpoint.core.chat.MentionCandidate
 import app.linkpoint.core.chat.MentionQuery
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.voice.DictationState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -504,7 +520,7 @@ private fun MentionSuggestionChip(
     val density = LocalLinkpointLook.current.densityTokens
     val roundedMeters = candidate.distanceMeters?.roundToInt()
     val chipDescription = if (roundedMeters != null) {
-        stringResource(R.string.social_chat_mention_chip_distance_cd, candidate.displayName, roundedMeters)
+        pluralStringResource(R.plurals.social_chat_mention_chip_distance_cd, roundedMeters, candidate.displayName, roundedMeters)
     } else {
         stringResource(R.string.social_chat_mention_chip_cd, candidate.displayName)
     }
@@ -540,6 +556,131 @@ private fun MentionSuggestionChip(
             }
             .testTag("chat_mention_chip_${candidate.id}"),
     )
+}
+
+internal fun filterLocalChatEntries(chat: List<ChatEntry>): List<ChatEntry> = chat.filter {
+    it.kind == ChatKind.LOCAL ||
+        it.kind == ChatKind.OBJECT_IM ||
+        it.kind == ChatKind.SYSTEM
+}
+
+internal fun filterImChatEntries(chat: List<ChatEntry>): List<ChatEntry> = chat.filter { it.kind == ChatKind.IM }
+
+@Composable
+internal fun ScopedChatStreamCollector(
+    chatFlow: StateFlow<List<ChatEntry>>,
+    filter: (List<ChatEntry>) -> List<ChatEntry>,
+    onComposed: (() -> Unit)? = null,
+    content: @Composable (List<ChatEntry>) -> Unit,
+) {
+    onComposed?.invoke()
+    val initial = remember(chatFlow, filter) { filter(chatFlow.value) }
+    val filteredFlow = remember(chatFlow, filter) {
+        chatFlow.map(filter).distinctUntilChanged()
+    }
+    val lines by filteredFlow.collectAsStateWithLifecycle(initialValue = initial)
+    content(lines)
+}
+
+@Composable
+internal fun ChatRootLiveRegionAnnouncer(host: ViewerHost) {
+    val chat by host.session.chat.collectAsStateWithLifecycle()
+    val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val hideNearbyNames = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowNames()
+    }
+    val hiddenSenderFallback = stringResource(R.string.social_people_radar_legend_resident)
+    val chatAnnounceLabels = chatAnnouncementLabels()
+    val coalescer = remember(chatAnnounceLabels) { ChatAnnouncementCoalescer(labels = chatAnnounceLabels) }
+    var liveAnnouncement by remember { mutableStateOf("") }
+    var pendingVersion by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(chat, mutedIds, hideNearbyNames, hiddenSenderFallback) {
+        val announceSender: (ChatEntry) -> String = { entry ->
+            if (entry.kind == ChatKind.LOCAL || entry.kind == ChatKind.OBJECT_IM) {
+                NearbyChatNamePolicy.displaySender(
+                    name = entry.fromName,
+                    senderId = entry.fromId,
+                    selfId = host.session.selfId,
+                    isObject = entry.kind == ChatKind.OBJECT_IM,
+                    canShowNames = !hideNearbyNames,
+                    localizedFallback = hiddenSenderFallback,
+                )
+            } else {
+                entry.fromName.ifBlank { "Unknown" }
+            }
+        }
+        if (coalescer.ingest(chat, mutedIds, senderDisplay = announceSender)) {
+            val now = System.currentTimeMillis()
+            val immediate = coalescer.flush(now)
+            if (immediate != null) {
+                liveAnnouncement = immediate
+            } else {
+                pendingVersion++
+            }
+        }
+    }
+
+    LaunchedEffect(pendingVersion) {
+        if (coalescer.hasPending) {
+            val waitMs = coalescer.remainingDelayMs(System.currentTimeMillis())
+            if (waitMs > 0L) delay(waitMs)
+            coalescer.flush(System.currentTimeMillis(), force = true)?.let {
+                liveAnnouncement = it
+            }
+        }
+    }
+
+    if (liveAnnouncement.isNotBlank()) {
+        Box(
+            modifier = Modifier
+                .size(1.dp)
+                .linkpointPoliteStatus(liveAnnouncement),
+        )
+    }
+}
+
+@Composable
+internal fun ChatComposerDictationBanner(
+    listeningState: DictationState.Listening,
+) {
+    val cs = MaterialTheme.colorScheme
+    val listeningLabel = if (listeningState.voiceMicTemporarilyMuted) {
+        stringResource(R.string.world_world_chat_bar_dictate_listening_voice_muted)
+    } else {
+        stringResource(R.string.world_world_chat_bar_dictate_listening)
+    }
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.primaryContainer,
+        contentColor = cs.onPrimaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .testTag("chat_composer_dictate_status")
+            .linkpointPoliteStatus(listeningLabel),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Mic,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = listeningLabel,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 @Composable

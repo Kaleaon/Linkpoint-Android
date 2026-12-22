@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import kotlin.math.ceil
 import kotlin.math.roundToLong
 
 /**
@@ -57,6 +58,8 @@ data class MemorySoakBudgetCeiling(
     val maxPostWarmupSlopeKbPerCycle: Double,
     val maxPostWarmupMedianGrowthKb: Long,
     val warmupCycles: Int = DEFAULT_WARMUP_CYCLES,
+    val maxPostWarmupCacheSlopeBytesPerCycle: Double = DEFAULT_MAX_CACHE_SLOPE_BYTES_PER_CYCLE,
+    val maxPostWarmupCacheMedianGrowthBytes: Long = DEFAULT_MAX_CACHE_MEDIAN_GROWTH_BYTES,
 ) {
     companion object {
         const val DEFAULT_WARMUP_CYCLES: Int = 2
@@ -78,11 +81,18 @@ data class MemorySoakBudgetCeiling(
         const val DEFAULT_MAX_SLOPE_KB_PER_CYCLE: Double = 1_024.0
         const val DEFAULT_MAX_MEDIAN_GROWTH_KB: Long = 12L * KIB
 
+        // Tracked GPU/shared cache residency plateau tolerances (bytes) so texture, geometry,
+        // or shared-pool leaks fail plateau evaluation even when driver pooling masks total PSS.
+        const val DEFAULT_MAX_CACHE_SLOPE_BYTES_PER_CYCLE: Double = 512.0 * 1024.0
+        const val DEFAULT_MAX_CACHE_MEDIAN_GROWTH_BYTES: Long = 4L * 1024L * 1024L
+
         fun fromProfile(
             profile: MemoryBudgetProfile,
             warmupCycles: Int = DEFAULT_WARMUP_CYCLES,
             maxPostWarmupSlopeKbPerCycle: Double = DEFAULT_MAX_SLOPE_KB_PER_CYCLE,
             maxPostWarmupMedianGrowthKb: Long = DEFAULT_MAX_MEDIAN_GROWTH_KB,
+            maxPostWarmupCacheSlopeBytesPerCycle: Double = DEFAULT_MAX_CACHE_SLOPE_BYTES_PER_CYCLE,
+            maxPostWarmupCacheMedianGrowthBytes: Long = DEFAULT_MAX_CACHE_MEDIAN_GROWTH_BYTES,
         ): MemorySoakBudgetCeiling {
             val scaledJvmCacheKb =
                 (profile.totalJvmHeapCacheBytes / KIB) * LOOPBACK_CACHE_UTILIZATION_NUMERATOR / LOOPBACK_CACHE_UTILIZATION_DENOMINATOR
@@ -111,6 +121,11 @@ data class MemorySoakBudgetCeiling(
             } else {
                 DEFAULT_MAX_SLOPE_KB_PER_CYCLE
             }
+            val effectiveCacheSlope = if (maxPostWarmupCacheSlopeBytesPerCycle.isFinite()) {
+                maxPostWarmupCacheSlopeBytesPerCycle.coerceAtLeast(0.0)
+            } else {
+                DEFAULT_MAX_CACHE_SLOPE_BYTES_PER_CYCLE
+            }
 
             return MemorySoakBudgetCeiling(
                 maxTotalPssKb = totalCeilingKb,
@@ -118,6 +133,8 @@ data class MemorySoakBudgetCeiling(
                 maxPostWarmupSlopeKbPerCycle = effectiveSlope,
                 maxPostWarmupMedianGrowthKb = maxPostWarmupMedianGrowthKb.coerceAtLeast(0L),
                 warmupCycles = warmupCycles.coerceAtLeast(0),
+                maxPostWarmupCacheSlopeBytesPerCycle = effectiveCacheSlope,
+                maxPostWarmupCacheMedianGrowthBytes = maxPostWarmupCacheMedianGrowthBytes.coerceAtLeast(0L),
             )
         }
     }
@@ -135,6 +152,12 @@ data class MemoryPlateauEvaluation(
     val peakTotalPssKb: Long,
     val peakNativeAndGraphicsPssKb: Long,
     val violations: List<String>,
+    val gpuTextureSlopeBytesPerCycle: Double = 0.0,
+    val gpuTextureMedianGrowthBytes: Long = 0L,
+    val gpuGeometrySlopeBytesPerCycle: Double = 0.0,
+    val gpuGeometryMedianGrowthBytes: Long = 0L,
+    val sharedPoolSlopeBytesPerCycle: Double = 0.0,
+    val sharedPoolMedianGrowthBytes: Long = 0L,
 )
 
 /** Result of evaluating cache residency and PSS reclamation across a memory trim dispatch. */
@@ -170,6 +193,8 @@ data class MemorySoakReport(
         sb.append("    \"maxNativeAndGraphicsPssKb\": ").append(budgetCeiling.maxNativeAndGraphicsPssKb).append(",\n")
         sb.append("    \"maxPostWarmupSlopeKbPerCycle\": ").append(formatDouble(budgetCeiling.maxPostWarmupSlopeKbPerCycle)).append(",\n")
         sb.append("    \"maxPostWarmupMedianGrowthKb\": ").append(budgetCeiling.maxPostWarmupMedianGrowthKb).append(",\n")
+        sb.append("    \"maxPostWarmupCacheSlopeBytesPerCycle\": ").append(formatDouble(budgetCeiling.maxPostWarmupCacheSlopeBytesPerCycle)).append(",\n")
+        sb.append("    \"maxPostWarmupCacheMedianGrowthBytes\": ").append(budgetCeiling.maxPostWarmupCacheMedianGrowthBytes).append(",\n")
         sb.append("    \"warmupCycles\": ").append(budgetCeiling.warmupCycles).append("\n")
         sb.append("  },\n")
         sb.append("  \"plateauEvaluation\": {\n")
@@ -182,6 +207,12 @@ data class MemorySoakReport(
         sb.append("    \"slopeKbPerCycle\": ").append(formatDouble(plateauEvaluation.slopeKbPerCycle)).append(",\n")
         sb.append("    \"peakTotalPssKb\": ").append(plateauEvaluation.peakTotalPssKb).append(",\n")
         sb.append("    \"peakNativeAndGraphicsPssKb\": ").append(plateauEvaluation.peakNativeAndGraphicsPssKb).append(",\n")
+        sb.append("    \"gpuTextureSlopeBytesPerCycle\": ").append(formatDouble(plateauEvaluation.gpuTextureSlopeBytesPerCycle)).append(",\n")
+        sb.append("    \"gpuTextureMedianGrowthBytes\": ").append(plateauEvaluation.gpuTextureMedianGrowthBytes).append(",\n")
+        sb.append("    \"gpuGeometrySlopeBytesPerCycle\": ").append(formatDouble(plateauEvaluation.gpuGeometrySlopeBytesPerCycle)).append(",\n")
+        sb.append("    \"gpuGeometryMedianGrowthBytes\": ").append(plateauEvaluation.gpuGeometryMedianGrowthBytes).append(",\n")
+        sb.append("    \"sharedPoolSlopeBytesPerCycle\": ").append(formatDouble(plateauEvaluation.sharedPoolSlopeBytesPerCycle)).append(",\n")
+        sb.append("    \"sharedPoolMedianGrowthBytes\": ").append(plateauEvaluation.sharedPoolMedianGrowthBytes).append(",\n")
         sb.append("    \"violations\": [")
         plateauEvaluation.violations.forEachIndexed { idx, v ->
             if (idx > 0) sb.append(", ")
@@ -275,12 +306,24 @@ data class MemorySoakReport(
 object MemorySoakEvaluator {
 
     /**
-     * Bounded native-heap / Scudo / ART allocator jitter tolerance (KiB) when `graphicsPssKb == 0`
-     * on software GLES (e.g., SwiftShader) where small reclaimed texture allocations (< 1 MiB) can
-     * be masked by allocator noise during `onLowMemory` / GC (observed up to +1,624 KiB on
-     * API 34 ATD SwiftShader) even though GPU/shared caches and total PSS dropped.
+     * Tightened native-heap / Scudo / ART allocator jitter tolerance (KiB) when `graphicsPssKb == 0`
+     * on software GLES (e.g., SwiftShader). With multi-megabyte per-region working sets, real trim
+     * evictions must keep native PSS growth within 512 KiB while dropping tracked caches
+     * proportionally and reducing net `totalPssKb`.
      */
-    const val SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB: Int = 2_048
+    const val SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB: Int = 512
+
+    /** Minimum fractional cache drop required for `TRIM_MEMORY_BACKGROUND` (50%). */
+    const val DEFAULT_BACKGROUND_MIN_CACHE_DROP_FRACTION: Double = 0.50
+
+    /** Minimum fractional cache drop required for `onLowMemory` (75%). */
+    const val DEFAULT_LOW_MEMORY_MIN_CACHE_DROP_FRACTION: Double = 0.75
+
+    fun defaultMinCacheDropFraction(stageName: String): Double = when {
+        stageName.equals("onLowMemory", ignoreCase = true) -> DEFAULT_LOW_MEMORY_MIN_CACHE_DROP_FRACTION
+        stageName.equals("TRIM_MEMORY_BACKGROUND", ignoreCase = true) -> DEFAULT_BACKGROUND_MIN_CACHE_DROP_FRACTION
+        else -> 0.0
+    }
 
     fun evaluatePlateau(
         samples: List<PssMemorySample>,
@@ -338,6 +381,28 @@ object MemorySoakEvaluator {
                 "(${ceiling.maxPostWarmupSlopeKbPerCycle.roundToLong()}KB/cycle)"
         }
 
+        val (gpuTextureSlope, gpuTextureGrowth) = evaluateCacheSeriesPlateau(
+            metricName = "gpuTextureBytes",
+            series = postWarmup.map { it.gpuTextureBytes.coerceAtLeast(0L) },
+            windowSize = windowSize,
+            ceiling = ceiling,
+            violations = violations,
+        )
+        val (gpuGeometrySlope, gpuGeometryGrowth) = evaluateCacheSeriesPlateau(
+            metricName = "gpuGeometryBytes",
+            series = postWarmup.map { it.gpuGeometryBytes.coerceAtLeast(0L) },
+            windowSize = windowSize,
+            ceiling = ceiling,
+            violations = violations,
+        )
+        val (sharedPoolSlope, sharedPoolGrowth) = evaluateCacheSeriesPlateau(
+            metricName = "sharedPoolBytes",
+            series = postWarmup.map { it.sharedPoolBytes.coerceAtLeast(0L) },
+            windowSize = windowSize,
+            ceiling = ceiling,
+            violations = violations,
+        )
+
         return MemoryPlateauEvaluation(
             passed = violations.isEmpty(),
             totalSamples = samples.size,
@@ -349,7 +414,35 @@ object MemorySoakEvaluator {
             peakTotalPssKb = peakTotal,
             peakNativeAndGraphicsPssKb = peakNativeGraphics,
             violations = violations,
+            gpuTextureSlopeBytesPerCycle = gpuTextureSlope,
+            gpuTextureMedianGrowthBytes = gpuTextureGrowth,
+            gpuGeometrySlopeBytesPerCycle = gpuGeometrySlope,
+            gpuGeometryMedianGrowthBytes = gpuGeometryGrowth,
+            sharedPoolSlopeBytesPerCycle = sharedPoolSlope,
+            sharedPoolMedianGrowthBytes = sharedPoolGrowth,
         )
+    }
+
+    private fun evaluateCacheSeriesPlateau(
+        metricName: String,
+        series: List<Long>,
+        windowSize: Int,
+        ceiling: MemorySoakBudgetCeiling,
+        violations: MutableList<String>,
+    ): Pair<Double, Long> {
+        val earlyMedian = median(series.take(windowSize))
+        val lateMedian = median(series.takeLast(windowSize))
+        val medianGrowth = lateMedian - earlyMedian
+        val slope = linearSlopeKbPerCycle(series.map { it.toDouble() })
+        if (medianGrowth > ceiling.maxPostWarmupCacheMedianGrowthBytes) {
+            violations += "Post-warmup $metricName median grew by ${medianGrowth}B " +
+                "(early=${earlyMedian}B -> late=${lateMedian}B, limit=${ceiling.maxPostWarmupCacheMedianGrowthBytes}B)"
+        }
+        if (slope > ceiling.maxPostWarmupCacheSlopeBytesPerCycle) {
+            violations += "Post-warmup $metricName slope (${slope.roundToLong()}B/cycle) exceeded limit " +
+                "(${ceiling.maxPostWarmupCacheSlopeBytesPerCycle.roundToLong()}B/cycle)"
+        }
+        return slope to medianGrowth
     }
 
     /**
@@ -363,36 +456,65 @@ object MemorySoakEvaluator {
         requireCacheResidencyDrop: Boolean = true,
         requireNativeOrGraphicsPssDrop: Boolean = true,
         minCacheDropBytes: Long = 1L,
+        minCacheDropFraction: Double = defaultMinCacheDropFraction(stageName),
     ): MemoryTrimEvaluation {
         val violations = ArrayList<String>()
-        val cacheDelta = preTrimSample.totalTrackedCacheBytes - postTrimSample.totalTrackedCacheBytes
+        val preCacheBytes = preTrimSample.totalTrackedCacheBytes
+        val cacheDelta = preCacheBytes - postTrimSample.totalTrackedCacheBytes
         val nativeGraphicsDelta = preTrimSample.nativeAndGraphicsPssKb - postTrimSample.nativeAndGraphicsPssKb
         val totalDelta = preTrimSample.totalPssKb - postTrimSample.totalPssKb
+        val clampedFraction = if (minCacheDropFraction.isFinite()) {
+            minCacheDropFraction.coerceIn(0.0, 1.0)
+        } else {
+            0.0
+        }
+        val requiredFractionBytes = if (preCacheBytes > 0L && clampedFraction > 0.0) {
+            ceil(preCacheBytes.toDouble() * clampedFraction).toLong()
+        } else {
+            0L
+        }
+        val requiredCacheDropBytes = maxOf(minCacheDropBytes, requiredFractionBytes)
 
-        if (requireCacheResidencyDrop && cacheDelta < minCacheDropBytes) {
-            violations += "$stageName: active cache residency did not decrease " +
-                "(pre=${preTrimSample.totalTrackedCacheBytes}B, post=${postTrimSample.totalTrackedCacheBytes}B)"
+        if (requireCacheResidencyDrop && cacheDelta < requiredCacheDropBytes) {
+            val actualDropPct = if (preCacheBytes > 0L) {
+                (cacheDelta.toDouble() * 100.0) / preCacheBytes.toDouble()
+            } else {
+                0.0
+            }
+            violations += "$stageName: active cache residency did not decrease enough " +
+                "(pre=${preCacheBytes}B, post=${postTrimSample.totalTrackedCacheBytes}B, " +
+                "dropped=${cacheDelta}B / ${actualDropPct.roundToLong()}%, " +
+                "required>=${requiredCacheDropBytes}B / ${(clampedFraction * 100.0).roundToLong()}%)"
         }
         if (requireNativeOrGraphicsPssDrop) {
             val nativeDropped = postTrimSample.nativePssKb < preTrimSample.nativePssKb
             val graphicsDropped = postTrimSample.graphicsPssKb < preTrimSample.graphicsPssKb
             val combinedDropped = nativeGraphicsDelta > 0
             val isSoftwareGl = preTrimSample.graphicsPssKb == 0 && postTrimSample.graphicsPssKb == 0
-            val hasEvictableCache = preTrimSample.totalTrackedCacheBytes > 0L
+            val hasEvictableCache = preCacheBytes > 0L
+            val softwareGlMinFraction = if (clampedFraction > 0.0) {
+                clampedFraction
+            } else {
+                DEFAULT_BACKGROUND_MIN_CACHE_DROP_FRACTION
+            }
+            val softwareGlRequiredDropBytes = maxOf(
+                minCacheDropBytes.coerceAtLeast(1L),
+                ceil(preCacheBytes.toDouble() * softwareGlMinFraction).toLong(),
+            )
             val gpuTexturesReclaimed = preTrimSample.gpuTextureBytes <= 0L ||
                 postTrimSample.gpuTextureBytes < preTrimSample.gpuTextureBytes
             val gpuGeometryNonGrowing = postTrimSample.gpuGeometryBytes <= preTrimSample.gpuGeometryBytes
             val sharedPoolReclaimed = preTrimSample.sharedPoolBytes <= 0L ||
                 postTrimSample.sharedPoolBytes < preTrimSample.sharedPoolBytes
-            val explicitCacheEvicted = hasEvictableCache &&
-                cacheDelta >= minCacheDropBytes.coerceAtLeast(1L) &&
+            val proportionalCacheEvicted = hasEvictableCache &&
+                cacheDelta >= softwareGlRequiredDropBytes &&
                 gpuTexturesReclaimed &&
                 gpuGeometryNonGrowing &&
                 sharedPoolReclaimed
             val nativeJitterWithinTolerance = (postTrimSample.nativePssKb - preTrimSample.nativePssKb) <=
                 SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB
             val softwareGlReclaimed = isSoftwareGl &&
-                explicitCacheEvicted &&
+                proportionalCacheEvicted &&
                 totalDelta > 0 &&
                 nativeJitterWithinTolerance
             if (!nativeDropped && !graphicsDropped && !combinedDropped && !softwareGlReclaimed) {

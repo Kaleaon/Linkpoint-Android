@@ -13,7 +13,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Dns
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
@@ -24,10 +26,16 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.util.concurrent.AbstractExecutorService
+import java.util.concurrent.Callable
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Delayed
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -49,6 +57,7 @@ class McpOkHttpRelayClientTest {
 
     private class FakeWebSocket(private val req: Request) : WebSocket {
         val sentMessages = CopyOnWriteArrayList<String>()
+        val closeCalls = CopyOnWriteArrayList<Pair<Int, String?>>()
 
         @Volatile var lastMessageLatch: CountDownLatch? = null
 
@@ -63,6 +72,7 @@ class McpOkHttpRelayClientTest {
         }
         override fun send(bytes: ByteString): Boolean = true
         override fun close(code: Int, reason: String?): Boolean {
+            closeCalls += code to reason
             closed = true
             return true
         }
@@ -71,19 +81,120 @@ class McpOkHttpRelayClientTest {
         }
     }
 
-    private class RecordingWebSocketFactory : WebSocket.Factory {
+    private class RecordingWebSocketFactory(
+        private val onNewWebSocket: ((FakeWebSocket, WebSocketListener) -> Unit)? = null,
+    ) : WebSocket.Factory {
         @Volatile var capturedRequest: Request? = null
 
         @Volatile var capturedListener: WebSocketListener? = null
 
         @Volatile var activeSocket: FakeWebSocket? = null
 
+        val createdSockets = CopyOnWriteArrayList<FakeWebSocket>()
+        val createdListeners = CopyOnWriteArrayList<WebSocketListener>()
+
         override fun newWebSocket(request: Request, listener: WebSocketListener): WebSocket {
             capturedRequest = request
             capturedListener = listener
-            return FakeWebSocket(request).also { activeSocket = it }
+            val socket = FakeWebSocket(request)
+            activeSocket = socket
+            createdSockets += socket
+            createdListeners += listener
+            onNewWebSocket?.invoke(socket, listener)
+            return socket
         }
     }
+
+    private class FakeScheduledFuture(
+        val command: Runnable,
+        val delay: Long,
+        val unit: TimeUnit,
+    ) : ScheduledFuture<Unit> {
+        @Volatile private var cancelled = false
+
+        @Volatile private var done = false
+
+        fun runIfPending(): Boolean {
+            if (cancelled || done) return false
+            done = true
+            command.run()
+            return true
+        }
+
+        override fun cancel(mayInterruptIfRunning: Boolean): Boolean {
+            if (done || cancelled) return false
+            cancelled = true
+            return true
+        }
+
+        override fun isCancelled(): Boolean = cancelled
+
+        override fun isDone(): Boolean = done || cancelled
+
+        override fun get() = Unit
+
+        override fun get(timeout: Long, unit: TimeUnit) = Unit
+
+        override fun getDelay(unit: TimeUnit): Long = unit.convert(delay, this.unit)
+
+        override fun compareTo(other: Delayed): Int = getDelay(TimeUnit.NANOSECONDS).compareTo(other.getDelay(TimeUnit.NANOSECONDS))
+    }
+
+    private class FakeScheduledExecutorService :
+        AbstractExecutorService(),
+        ScheduledExecutorService {
+        val scheduledTasks = CopyOnWriteArrayList<FakeScheduledFuture>()
+
+        @Volatile private var shutdown = false
+
+        override fun schedule(command: Runnable, delay: Long, unit: TimeUnit): ScheduledFuture<*> {
+            val future = FakeScheduledFuture(command, delay, unit)
+            scheduledTasks += future
+            return future
+        }
+
+        override fun <V> schedule(callable: Callable<V>, delay: Long, unit: TimeUnit): ScheduledFuture<V> = throw UnsupportedOperationException("Not used in relay tests")
+
+        override fun scheduleAtFixedRate(
+            command: Runnable,
+            initialDelay: Long,
+            period: Long,
+            unit: TimeUnit,
+        ): ScheduledFuture<*> = throw UnsupportedOperationException("Not used in relay tests")
+
+        override fun scheduleWithFixedDelay(
+            command: Runnable,
+            initialDelay: Long,
+            delay: Long,
+            unit: TimeUnit,
+        ): ScheduledFuture<*> = throw UnsupportedOperationException("Not used in relay tests")
+
+        override fun shutdown() {
+            shutdown = true
+        }
+
+        override fun shutdownNow(): MutableList<Runnable> {
+            shutdown = true
+            return mutableListOf()
+        }
+
+        override fun isShutdown(): Boolean = shutdown
+
+        override fun isTerminated(): Boolean = shutdown
+
+        override fun awaitTermination(timeout: Long, unit: TimeUnit): Boolean = shutdown
+
+        override fun execute(command: Runnable) {
+            command.run()
+        }
+    }
+
+    private fun fakeUpgradeResponse(request: Request): Response = Response.Builder()
+        .request(request)
+        .protocol(Protocol.HTTP_1_1)
+        .code(101)
+        .message("Switching Protocols")
+        .build()
 
     @Test
     fun `never places mcpBearerToken in WebSocket handshake headers`() {
@@ -621,6 +732,294 @@ class McpOkHttpRelayClientTest {
             }
         } finally {
             releaseWorkers.countDown()
+        }
+    }
+
+    @Test
+    fun `overlapping onClosing onFailure and onClosed callbacks schedule only one reconnect timer`() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val mcpBearerToken = McpLocalServer.generateBearerToken()
+        val relayRegistrationToken = McpLocalServer.generateBearerToken()
+        val factory = RecordingWebSocketFactory()
+        val scheduler = FakeScheduledExecutorService()
+        val states = CopyOnWriteArrayList<McpRelayConnectionState>()
+
+        McpLocalServer(policy = policy, bridge = bridge, bearerToken = mcpBearerToken, port = 0).use { server ->
+            McpOkHttpRelayClient(
+                rawRelayUrl = "wss://relay.example.com/mcp-relay",
+                relayRegistrationToken = relayRegistrationToken,
+                mcpServer = server,
+                onStateChanged = { states += it },
+                webSocketFactory = factory,
+                reconnectScheduler = scheduler,
+            ).use { relayClient ->
+                relayClient.start()
+                val socket1 = factory.createdSockets.single()
+                val listener1 = factory.createdListeners.single()
+
+                listener1.onClosing(socket1, 1001, "going away")
+                listener1.onFailure(socket1, IOException("socket closed"), null)
+                listener1.onClosed(socket1, 1001, "going away")
+
+                assertTrue("Expected onClosing to close the peer socket", socket1.closed)
+                assertEquals(
+                    "Overlapping close/failure callbacks must schedule exactly one reconnect task",
+                    1,
+                    scheduler.scheduledTasks.size,
+                )
+                val retryStates = states.filter {
+                    it.status is McpRelayStatus.ClosedRetry || it.status is McpRelayStatus.ReconnectingRetry
+                }
+                assertEquals("Expected only one retry state transition, got $retryStates", 1, retryStates.size)
+                assertTrue(retryStates.single().status is McpRelayStatus.ClosedRetry)
+
+                // Executing the single scheduled reconnect task dials exactly one replacement socket.
+                assertTrue(scheduler.scheduledTasks.single().runIfPending())
+                assertEquals(2, factory.createdSockets.size)
+            }
+        }
+    }
+
+    @Test
+    fun `stale socket callbacks onOpen onMessage onClosing onClosed and onFailure are suppressed`() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val mcpBearerToken = McpLocalServer.generateBearerToken()
+        val relayRegistrationToken = McpLocalServer.generateBearerToken()
+        val factory = RecordingWebSocketFactory()
+        val scheduler = FakeScheduledExecutorService()
+        val states = CopyOnWriteArrayList<McpRelayConnectionState>()
+
+        McpLocalServer(policy = policy, bridge = bridge, bearerToken = mcpBearerToken, port = 0).use { server ->
+            McpOkHttpRelayClient(
+                rawRelayUrl = "wss://relay.example.com/mcp-relay",
+                relayRegistrationToken = relayRegistrationToken,
+                mcpServer = server,
+                onStateChanged = { states += it },
+                webSocketFactory = factory,
+                reconnectScheduler = scheduler,
+            ).use { relayClient ->
+                relayClient.start()
+                val socket1 = factory.createdSockets[0]
+                val listener1 = factory.createdListeners[0]
+
+                // Drop socket1 and advance the single reconnect so socket2 becomes active.
+                listener1.onFailure(socket1, IOException("initial drop"), null)
+                assertEquals(1, scheduler.scheduledTasks.size)
+                assertTrue(scheduler.scheduledTasks[0].runIfPending())
+                assertEquals(2, factory.createdSockets.size)
+                val socket2 = factory.createdSockets[1]
+                val listener2 = factory.createdListeners[1]
+
+                states.clear()
+
+                // Late callbacks on stale socket1 must be suppressed.
+                listener1.onOpen(socket1, fakeUpgradeResponse(socket1.request()))
+                assertTrue("Stale socket onOpen must close the stale socket", socket1.closed)
+                assertTrue("Stale socket must not send linkpoint_ready", socket1.sentMessages.isEmpty())
+
+                listener1.onMessage(
+                    socket1,
+                    """{"bearerToken":"$mcpBearerToken","correlationId":"stale-1","payload":{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_app_state","arguments":{}}}}""",
+                )
+                listener1.onMessage(socket1, "{".repeat(McpRelayProtocol.MAX_RELAY_FRAME_BYTES + 1))
+                listener1.onClosing(socket1, 1001, "stale closing")
+                listener1.onClosed(socket1, 1001, "stale closed")
+                listener1.onFailure(socket1, IOException("stale failure"), null)
+
+                // A foreign socket passed to the active listener must also be suppressed.
+                val foreignSocket = FakeWebSocket(socket2.request())
+                listener2.onOpen(foreignSocket, fakeUpgradeResponse(foreignSocket.request()))
+                assertTrue("Foreign socket onOpen must close the foreign socket", foreignSocket.closed)
+                assertTrue("Foreign socket must not send linkpoint_ready", foreignSocket.sentMessages.isEmpty())
+                listener2.onMessage(
+                    foreignSocket,
+                    """{"bearerToken":"$mcpBearerToken","correlationId":"stale-2","payload":{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_app_state","arguments":{}}}}""",
+                )
+                listener2.onClosed(foreignSocket, 1000, "foreign")
+                listener2.onFailure(foreignSocket, IOException("foreign"), null)
+
+                assertTrue("Stale callbacks must not emit state updates, got $states", states.isEmpty())
+                assertEquals("Stale callbacks must not schedule reconnects", 1, scheduler.scheduledTasks.size)
+                assertTrue("Stale socket must not send any messages", socket1.sentMessages.isEmpty())
+                assertTrue("Foreign socket must not send any messages", foreignSocket.sentMessages.isEmpty())
+                assertEquals("Stale messages must not execute tools", 0, bridge.executedTools.size)
+                assertFalse("Active socket2 must remain open", socket2.closed)
+            }
+        }
+    }
+
+    @Test
+    fun `in-flight worker reply is dropped when socket is superseded before completion`() {
+        val policy = McpPolicyController()
+        val mcpBearerToken = McpLocalServer.generateBearerToken()
+        val relayRegistrationToken = McpLocalServer.generateBearerToken()
+        val factory = RecordingWebSocketFactory()
+        val scheduler = FakeScheduledExecutorService()
+        val workerEntered = CountDownLatch(1)
+        val releaseWorker = CountDownLatch(1)
+        val workerFinished = CountDownLatch(1)
+        val blockingBridge = object : McpSessionBridge {
+            override suspend fun executeTool(toolName: String, arguments: JsonObject): McpExecutionResult {
+                workerEntered.countDown()
+                val _ = releaseWorker.await(5, TimeUnit.SECONDS)
+                workerFinished.countDown()
+                return McpExecutionResult(text = """{"ok":true}""")
+            }
+
+            override suspend fun readResource(uri: String): McpExecutionResult = McpExecutionResult(text = "{}")
+
+            override fun onKillSwitchTriggered() = Unit
+        }
+
+        try {
+            McpLocalServer(policy = policy, bridge = blockingBridge, bearerToken = mcpBearerToken, port = 0).use { server ->
+                McpOkHttpRelayClient(
+                    rawRelayUrl = "wss://relay.example.com/mcp-relay",
+                    relayRegistrationToken = relayRegistrationToken,
+                    mcpServer = server,
+                    onStateChanged = {},
+                    webSocketFactory = factory,
+                    reconnectScheduler = scheduler,
+                ).use { relayClient ->
+                    relayClient.start()
+                    val socket1 = factory.createdSockets[0]
+                    val listener1 = factory.createdListeners[0]
+
+                    val replyLatch = CountDownLatch(1)
+                    socket1.lastMessageLatch = replyLatch
+                    listener1.onMessage(
+                        socket1,
+                        """{"bearerToken":"$mcpBearerToken","correlationId":"inflight-1","payload":{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_app_state","arguments":{}}}}""",
+                    )
+                    assertTrue("Expected worker to enter executeTool", workerEntered.await(5, TimeUnit.SECONDS))
+
+                    // Supersede socket1 with a new dial before the worker finishes.
+                    relayClient.start()
+                    assertTrue("Superseded socket1 must be closed", socket1.closed)
+
+                    releaseWorker.countDown()
+                    assertTrue("Expected worker to finish", workerFinished.await(5, TimeUnit.SECONDS))
+                    assertFalse(
+                        "Worker must not send reply to superseded socket1",
+                        replyLatch.await(200, TimeUnit.MILLISECONDS),
+                    )
+                    assertTrue("Superseded socket1 must have no replies", socket1.sentMessages.isEmpty())
+                }
+            }
+        } finally {
+            releaseWorker.countDown()
+        }
+    }
+
+    @Test
+    fun `dial closes superseded sockets and cancels pending reconnect futures`() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val mcpBearerToken = McpLocalServer.generateBearerToken()
+        val relayRegistrationToken = McpLocalServer.generateBearerToken()
+        val factory = RecordingWebSocketFactory()
+        val scheduler = FakeScheduledExecutorService()
+
+        McpLocalServer(policy = policy, bridge = bridge, bearerToken = mcpBearerToken, port = 0).use { server ->
+            McpOkHttpRelayClient(
+                rawRelayUrl = "wss://relay.example.com/mcp-relay",
+                relayRegistrationToken = relayRegistrationToken,
+                mcpServer = server,
+                onStateChanged = {},
+                webSocketFactory = factory,
+                reconnectScheduler = scheduler,
+            ).use { relayClient ->
+                relayClient.start()
+                val socket1 = factory.createdSockets[0]
+                val listener1 = factory.createdListeners[0]
+
+                // Schedule a reconnect from socket1 failure.
+                listener1.onFailure(socket1, IOException("transient"), null)
+                val pendingFuture = scheduler.scheduledTasks.single()
+                assertFalse(pendingFuture.isCancelled)
+
+                // A new dial cancels the pending reconnect future.
+                relayClient.start()
+                assertTrue("dial() must cancel any pending reconnect future", pendingFuture.isCancelled)
+                assertEquals(2, factory.createdSockets.size)
+                val socket2 = factory.createdSockets[1]
+                assertFalse(socket2.closed)
+
+                // Another dial while socket2 is still active closes socket2.
+                relayClient.start()
+                assertTrue("dial() must close superseded activeSocket", socket2.closed)
+                assertEquals(3, factory.createdSockets.size)
+                assertFalse(factory.createdSockets[2].closed)
+            }
+        }
+    }
+
+    @Test
+    fun `close cancels pending reconnect future and leaves externally injected reconnectScheduler running`() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val mcpBearerToken = McpLocalServer.generateBearerToken()
+        val relayRegistrationToken = McpLocalServer.generateBearerToken()
+        val factory = RecordingWebSocketFactory()
+        val scheduler = FakeScheduledExecutorService()
+
+        McpLocalServer(policy = policy, bridge = bridge, bearerToken = mcpBearerToken, port = 0).use { server ->
+            val relayClient = McpOkHttpRelayClient(
+                rawRelayUrl = "wss://relay.example.com/mcp-relay",
+                relayRegistrationToken = relayRegistrationToken,
+                mcpServer = server,
+                onStateChanged = {},
+                webSocketFactory = factory,
+                reconnectScheduler = scheduler,
+            )
+            relayClient.start()
+            val socket1 = factory.createdSockets.single()
+            val listener1 = factory.createdListeners.single()
+
+            listener1.onFailure(socket1, IOException("drop"), null)
+            val pendingFuture = scheduler.scheduledTasks.single()
+            assertFalse(pendingFuture.isCancelled)
+
+            relayClient.close()
+
+            assertTrue("close() must cancel pending reconnect future", pendingFuture.isCancelled)
+            assertFalse(
+                "close() must not shut down an externally injected reconnectScheduler",
+                scheduler.isShutdown,
+            )
+        }
+    }
+
+    @Test
+    fun `concurrent close during newWebSocket immediately closes returned socket`() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val mcpBearerToken = McpLocalServer.generateBearerToken()
+        val relayRegistrationToken = McpLocalServer.generateBearerToken()
+        lateinit var relayClient: McpOkHttpRelayClient
+        val factory = RecordingWebSocketFactory(
+            onNewWebSocket = { _, _ -> relayClient.close() },
+        )
+        val scheduler = FakeScheduledExecutorService()
+
+        McpLocalServer(policy = policy, bridge = bridge, bearerToken = mcpBearerToken, port = 0).use { server ->
+            relayClient = McpOkHttpRelayClient(
+                rawRelayUrl = "wss://relay.example.com/mcp-relay",
+                relayRegistrationToken = relayRegistrationToken,
+                mcpServer = server,
+                onStateChanged = {},
+                webSocketFactory = factory,
+                reconnectScheduler = scheduler,
+            )
+            relayClient.start()
+
+            val socket = factory.createdSockets.single()
+            assertTrue(
+                "Socket returned after concurrent close() must be closed immediately",
+                socket.closed,
+            )
         }
     }
 }
