@@ -149,6 +149,7 @@ class ThemedToolPanelStyleTest {
                     NavChrome.MAC_AQUA -> PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS
                     NavChrome.M3_EXPRESSIVE -> PanelLeadingBadge.M3_PILL
                     NavChrome.PSP_XMB -> PanelLeadingBadge.PSP_DOT
+                    NavChrome.CYBERPUNK -> PanelLeadingBadge.CYBERPUNK_BRACKET
                     else -> PanelLeadingBadge.NONE
                 }
                 assertEquals("${palette.key}×${layout.key} leadingBadge", expectedLeadingBadge, style.leadingBadge)
@@ -399,8 +400,8 @@ class ThemedToolPanelStyleTest {
             ),
         )
 
-        // Active FRUTIGER_AERO chip still paints active background and dims when disabled
-        assertFalse(hudChipUsesShaderBackdrop(NavChrome.FRUTIGER_AERO, isActive = true))
+        // Active FRUTIGER_AERO chip also delegates fill to frutigerAeroGloss (tinted wet glass)
+        assertTrue(hudChipUsesShaderBackdrop(NavChrome.FRUTIGER_AERO, isActive = true))
         val activeEnabledBg = hudChipBackgroundColor(
             navChrome = NavChrome.FRUTIGER_AERO,
             isActive = true,
@@ -417,8 +418,8 @@ class ThemedToolPanelStyleTest {
             resolvedLook = aeroLook,
             colorScheme = aeroCs,
         )
-        assertEquals(aeroCs.primary, activeEnabledBg)
-        assertEquals(aeroCs.primary.alpha * 0.38f, activeDisabledBg.alpha, 0.001f)
+        assertEquals(Color.Transparent, activeEnabledBg)
+        assertEquals(Color.Transparent, activeDisabledBg)
 
         // LIQUID_GLASS inactive and MAC_AQUA active also delegate to shaders
         assertTrue(hudChipUsesShaderBackdrop(NavChrome.LIQUID_GLASS, isActive = false))
@@ -471,6 +472,45 @@ class ThemedToolPanelStyleTest {
                     ratio >= ColorContrast.WCAG_AA_TEXT - 0.01,
                 )
             }
+        }
+    }
+
+    @Test
+    fun cyberpunkPanelBadgeAndInactiveHudChipMeetWcagContrastAcrossAll64Palettes() {
+        val typo = Typography()
+        val pack = LayoutPacks.CYBERPUNK
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val style = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals(
+                "${palette.key}×cyberpunk must use CYBERPUNK_BRACKET leading badge",
+                PanelLeadingBadge.CYBERPUNK_BRACKET,
+                style.leadingBadge,
+            )
+            val (inactiveFg, inactiveBg) = hudChipColors(
+                active = false,
+                accent = cs.primary,
+                navChrome = NavChrome.CYBERPUNK,
+                colorScheme = cs,
+                extra = extra,
+            )
+            assertEquals(
+                "${palette.key}×cyberpunk inactive chip bg must be surfaceContainerLow",
+                cs.surfaceContainerLow,
+                inactiveBg,
+            )
+            val ratio = ColorContrast.contrastRatio(inactiveFg, inactiveBg)
+            assertTrue(
+                "${palette.key}×cyberpunk inactive HUD chip contrast ${"%.2f".format(ratio)}:1 < 4.5:1",
+                ratio >= ColorContrast.WCAG_AA_TEXT - 0.01,
+            )
         }
     }
 
