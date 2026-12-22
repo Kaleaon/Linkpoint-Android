@@ -30,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Clear
@@ -85,6 +84,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CachedImPeer
 import app.linkpoint.viewer.data.ChatLogStore
@@ -108,6 +108,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -263,77 +264,43 @@ internal fun OfflineCompanionHubScreen(
                 }
             }
 
-            ThemedFlowActionRow(
-                modifier = Modifier
-                    .selectableGroup()
-                    .testTag("offline_hub_tabs"),
-                horizontalSpacing = 8.dp,
+            val chatLogsTabLabel = stringResource(R.string.offline_hub_tab_chat_logs)
+            val landmarksTabLabel = stringResource(R.string.offline_hub_tab_landmarks)
+            val outfitsTabLabel = stringResource(R.string.offline_hub_tab_outfits)
+            val journalTabLabel = stringResource(R.string.offline_hub_tab_journal)
+            val outboxTabLabel = if (pendingOutboxCount > 0) {
+                stringResource(R.string.offline_hub_tab_outbox_count, pendingOutboxCount)
+            } else {
+                stringResource(R.string.offline_hub_tab_outbox)
+            }
+            val buildStudioTabLabel = stringResource(R.string.offline_hub_tab_build_studio)
+            val hubTabEntries = remember(
+                chatLogsTabLabel,
+                landmarksTabLabel,
+                outfitsTabLabel,
+                journalTabLabel,
+                outboxTabLabel,
+                buildStudioTabLabel,
             ) {
-                ThemedHudChip(
-                    label = stringResource(R.string.offline_hub_tab_chat_logs),
-                    icon = Icons.AutoMirrored.Filled.Chat,
-                    selected = selectedTab == OfflineHubTab.CHAT_LOGS,
-                    role = Role.Tab,
-                    onClick = { selectedTab = OfflineHubTab.CHAT_LOGS },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_hub_tab_chat_logs"),
-                )
-                ThemedHudChip(
-                    label = stringResource(R.string.offline_hub_tab_landmarks),
-                    icon = Icons.Filled.Place,
-                    selected = selectedTab == OfflineHubTab.LANDMARKS,
-                    role = Role.Tab,
-                    onClick = { selectedTab = OfflineHubTab.LANDMARKS },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_hub_tab_landmarks"),
-                )
-                ThemedHudChip(
-                    label = stringResource(R.string.offline_hub_tab_outfits),
-                    icon = Icons.Filled.Checkroom,
-                    selected = selectedTab == OfflineHubTab.OUTFITS,
-                    role = Role.Tab,
-                    onClick = { selectedTab = OfflineHubTab.OUTFITS },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_hub_tab_outfits"),
-                )
-                ThemedHudChip(
-                    label = stringResource(R.string.offline_hub_tab_journal),
-                    icon = Icons.Filled.PhotoLibrary,
-                    selected = selectedTab == OfflineHubTab.JOURNAL,
-                    role = Role.Tab,
-                    onClick = { selectedTab = OfflineHubTab.JOURNAL },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_hub_tab_journal"),
-                )
-                ThemedHudChip(
-                    label = if (pendingOutboxCount > 0) {
-                        stringResource(R.string.offline_hub_tab_outbox_count, pendingOutboxCount)
-                    } else {
-                        stringResource(R.string.offline_hub_tab_outbox)
-                    },
-                    icon = Icons.Filled.Outbox,
-                    selected = selectedTab == OfflineHubTab.OUTBOX,
-                    role = Role.Tab,
-                    onClick = { selectedTab = OfflineHubTab.OUTBOX },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_hub_tab_outbox"),
-                )
-                ThemedHudChip(
-                    label = stringResource(R.string.offline_hub_tab_build_studio),
-                    icon = Icons.Filled.Build,
-                    selected = selectedTab == OfflineHubTab.BUILD_STUDIO,
-                    role = Role.Tab,
-                    onClick = { selectedTab = OfflineHubTab.BUILD_STUDIO },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_hub_tab_build_studio"),
+                listOf(
+                    SubViewEntry(id = "chat_logs", label = chatLogsTabLabel),
+                    SubViewEntry(id = "landmarks", label = landmarksTabLabel),
+                    SubViewEntry(id = "outfits", label = outfitsTabLabel),
+                    SubViewEntry(id = "journal", label = journalTabLabel),
+                    SubViewEntry(id = "outbox", label = outboxTabLabel),
+                    SubViewEntry(id = "build_studio", label = buildStudioTabLabel),
                 )
             }
+            ThemedSegmentedSubViewBar(
+                entries = hubTabEntries,
+                selectedId = selectedTab.name.lowercase(),
+                onSelect = { id ->
+                    OfflineHubTab.entries.firstOrNull { it.name.lowercase() == id }?.let { selectedTab = it }
+                },
+                hideOnLcars = false,
+                rowTestTag = "offline_hub_tabs",
+                testTagProvider = { entry -> "offline_hub_tab_${entry.id}" },
+            )
 
             ThemedHorizontalDivider()
 

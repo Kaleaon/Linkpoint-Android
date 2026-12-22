@@ -77,6 +77,7 @@ class OfflineBuildStudioComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("offline_hub_no_accounts").assertIsDisplayed()
         // Switching to BUILD_STUDIO bypasses empty-account state
         val buildTab = composeRule.onNodeWithTag("offline_hub_tab_build_studio")
+        val _ = buildTab.performScrollTo()
         val _ = buildTab.assertHeightIsAtLeast(48.dp)
         val _ = buildTab.performClick()
         val _ = composeRule.onNodeWithTag("offline_build_studio_screen").assertIsDisplayed()
