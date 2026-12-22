@@ -3728,9 +3728,11 @@ private fun launchAppearanceTabWearableCopySave(
 @Composable
 private fun AppearanceWearableFetchEffect(
     host: ViewerHost,
+    selfId: UUID?,
     selectedSlot: WearableType,
     wornItemId: UUID?,
     wornAssetId: UUID?,
+    layerOrder: List<UUID?>,
     loadRetryNonce: Int,
     onClearError: () -> Unit,
 ) {
@@ -3738,6 +3740,22 @@ private fun AppearanceWearableFetchEffect(
     LaunchedEffect(selectedSlot, wornItemId, wornAssetId, loadRetryNonce) {
         val currentDraft = host.appearanceDraft.state.value
         if (BodyShapeEditorLogic.shouldSkipWearableFetch(currentDraft, selectedSlot, wornItemId)) {
+            if (selectedSlot.allowsMultipleLayers) {
+                val prevParams = currentDraft.previewParams
+                val nextState = host.appearanceDraft.onActiveLayerSelected(
+                    slot = selectedSlot,
+                    itemId = wornItemId,
+                    layerOrder = layerOrder,
+                )
+                if (!nextState.previewParams.contentEquals(prevParams)) {
+                    applyShapePreviewToScene(
+                        host = host,
+                        selfId = selfId,
+                        nextParams = nextState.previewParams,
+                        authoritative = false,
+                    )
+                }
+            }
             return@LaunchedEffect
         }
         host.appearanceDraft.onWearableLoading(selectedSlot, wornItemId)
@@ -3753,7 +3771,12 @@ private fun AppearanceWearableFetchEffect(
                 null
             }
         if (loaded != null) {
-            host.appearanceDraft.onWearableLoaded(selectedSlot, loaded, wornItemId)
+            host.appearanceDraft.onWearableLoaded(
+                slot = selectedSlot,
+                wearable = loaded,
+                itemId = wornItemId,
+                layerOrder = if (selectedSlot.allowsMultipleLayers) layerOrder else null,
+            )
         } else {
             host.appearanceDraft.onWearableLoadFailed(selectedSlot, failureReason, wornItemId)
         }
@@ -3893,6 +3916,7 @@ internal fun AppearanceEditorTab(
         host.consumeWearableEdit(request.requestId)
     }
     val slotLayers = wornWearables[selectedSlot].orEmpty()
+    val slotLayerIds = remember(slotLayers) { slotLayers.map { it.itemId } }
     val selectedLayerId = selectedLayerIds[selectedSlot]
     val wornEntry = slotLayers.firstOrNull { it.itemId == selectedLayerId } ?: slotLayers.lastOrNull()
     val wornItemId = wornEntry?.itemId
@@ -3900,12 +3924,34 @@ internal fun AppearanceEditorTab(
     LaunchedEffect(selectedSlot, wornItemId) {
         lastFailedWearableSave = null
     }
+    LaunchedEffect(selectedSlot, wornItemId, slotLayerIds) {
+        if (selectedSlot.allowsMultipleLayers) {
+            val prevParams = host.appearanceDraft.state.value.previewParams
+            val nextState = host.appearanceDraft.onActiveLayerSelected(
+                slot = selectedSlot,
+                itemId = wornItemId,
+                layerOrder = slotLayerIds,
+            )
+            if (nextState.activeWearableFor(selectedSlot, wornItemId) != null &&
+                !nextState.previewParams.contentEquals(prevParams)
+            ) {
+                applyShapePreviewToScene(
+                    host = host,
+                    selfId = selfId,
+                    nextParams = nextState.previewParams,
+                    authoritative = false,
+                )
+            }
+        }
+    }
 
     AppearanceWearableFetchEffect(
         host = host,
+        selfId = selfId,
         selectedSlot = selectedSlot,
         wornItemId = wornItemId,
         wornAssetId = wornAssetId,
+        layerOrder = slotLayerIds,
         loadRetryNonce = loadRetryNonce,
         onClearError = { errorMessage = null },
     )
@@ -4237,6 +4283,19 @@ internal fun AppearanceEditorTab(
                                     enabled = !savingWearable && !isSyncActive,
                                     onClick = {
                                         selectedLayerIds = selectedLayerIds + (selectedSlot to layer.itemId)
+                                        val nextState = host.appearanceDraft.onActiveLayerSelected(
+                                            slot = selectedSlot,
+                                            itemId = layer.itemId,
+                                            layerOrder = slotLayerIds,
+                                        )
+                                        if (nextState.activeWearableFor(selectedSlot, layer.itemId) != null) {
+                                            applyShapePreviewToScene(
+                                                host = host,
+                                                selfId = selfId,
+                                                nextParams = nextState.previewParams,
+                                                authoritative = false,
+                                            )
+                                        }
                                     },
                                     label = {
                                         Text(
@@ -4785,7 +4844,7 @@ internal fun AppearanceEditorTab(
                                 for (spec in visibleShapeSliders) {
                                     val value = BodyShapeEditorLogic.resolveSliderNormalized(activeWearable, params, spec)
                                     val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
-                                    val isModified = editorState.isSliderModifiedFromBaseline(spec)
+                                    val isModified = editorState.isSliderModifiedFromBaseline(spec, wornItemId)
                                     val baseLabel =
                                         if (isWearableHover) {
                                             stringResource(R.string.appearance_wearable_shape_hover_label)
