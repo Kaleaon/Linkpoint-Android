@@ -261,6 +261,23 @@ data class ResolvedDensityTokens(
 }
 
 /**
+ * Canonical control bevel tokens for Retro OS (`NavChrome.WIN95_CLASSIC`) controls,
+ * matching `linkpoint-design/docs/retro-os.json` (2dp raised bevels for idle buttons/chips/tabs
+ * and 2dp sunken bevels for pressed/selected controls and inset input wells) and
+ * `linkpoint-design/docs/react/src/__tests__/pipboyRetroOs.test.jsx` (28dp × 28dp 0dp-radius
+ * floater close buttons).
+ */
+@Immutable
+data class RetroControlBevelTokens(
+    val enabled: Boolean,
+    val thickness: Dp,
+    val raisedPolarity: Boolean = true,
+    val sunkenPolarity: Boolean = false,
+    val closeButtonSize: Dp = 28.dp,
+    val closeButtonCornerRadius: Dp = 0.dp,
+)
+
+/**
  * Immutable geometry, shape, and alpha tokens for LCARS split-frame chrome, concave elbows,
  * sweep bars, panel spines, pill caps, and bottom-sheet handles.
  */
@@ -324,9 +341,11 @@ data class ResolvedLook(
     val tileSurface: Color,
     val sectionSurface: Color,
     val panelSurface: Color,
+    val viewportOverlaySurface: Color,
     val cardContentColor: Color,
     val cardBorder: BorderStroke?,
     val panelBorder: BorderStroke?,
+    val viewportOverlayBorder: BorderStroke?,
     val cardAccentBarWidth: Dp,
     val cardAccentBarColor: Color,
     val cardTopRuleWidth: Dp,
@@ -386,6 +405,7 @@ data class ResolvedLook(
     val radioShape: Shape,
     val sliderTrackStyle: SliderTrackStyle,
     val controlProfile: SkinControlProfile,
+    val retroControlBevel: RetroControlBevelTokens,
     // Focus indicator tokens (WCAG 2.2 SC 2.4.7 / SC 1.4.11 / Techniques G195 & C40)
     val focusRingColor: Color,
     val focusRingHaloColor: Color,
@@ -458,6 +478,30 @@ object LookResolver {
         NavChrome.SWISS_GRID,
         NavChrome.TOP_PIVOT,
         -> SurfaceTreatment.STANDARD
+    }
+
+    /**
+     * Resolves canonical Retro OS control bevel tokens for [NavChrome.WIN95_CLASSIC]
+     * (2dp bevel thickness, raised/sunken polarities, and 28dp × 28dp 0dp-radius close button).
+     */
+    fun retroControlBevelFor(layout: LayoutPack): RetroControlBevelTokens = if (layout.navChrome == NavChrome.WIN95_CLASSIC) {
+        RetroControlBevelTokens(
+            enabled = true,
+            thickness = 2.dp,
+            raisedPolarity = true,
+            sunkenPolarity = false,
+            closeButtonSize = 28.dp,
+            closeButtonCornerRadius = 0.dp,
+        )
+    } else {
+        RetroControlBevelTokens(
+            enabled = false,
+            thickness = 0.dp,
+            raisedPolarity = true,
+            sunkenPolarity = false,
+            closeButtonSize = 28.dp,
+            closeButtonCornerRadius = 0.dp,
+        )
     }
 
     /**
@@ -631,8 +675,7 @@ object LookResolver {
 
         CardStyle.BOX, CardStyle.CRT -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
 
-        CardStyle.RULE, CardStyle.QUIET ->
-            if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+        CardStyle.RULE, CardStyle.QUIET -> RectangleShape
 
         CardStyle.BEVEL -> if (isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerMedium)
 
@@ -791,6 +834,7 @@ object LookResolver {
         NavChrome.TOP_PIVOT,
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
+        NavChrome.LEFT_RAIL,
         -> RectangleShape
 
         NavChrome.CYBERPUNK,
@@ -799,7 +843,6 @@ object LookResolver {
 
         NavChrome.PIP_BOY,
         NavChrome.BOTTOM_TERMINAL,
-        NavChrome.LEFT_RAIL,
         NavChrome.BOTTOM_EDITORIAL,
         -> RoundedCornerShape(2.dp)
 
@@ -924,6 +967,7 @@ object LookResolver {
         NavChrome.LCARS_SPLIT_FRAME -> SliderTrackStyle.SEGMENTED_PILLS
 
         NavChrome.SWISS_GRID,
+        NavChrome.LEFT_RAIL,
         NavChrome.BOTTOM_EDITORIAL,
         -> SliderTrackStyle.HAIRLINE
 
@@ -932,7 +976,6 @@ object LookResolver {
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
         NavChrome.PSP_XMB,
-        NavChrome.LEFT_RAIL,
         -> SliderTrackStyle.SHARP
 
         NavChrome.SKEUOMORPH -> SliderTrackStyle.TACTILE_GROOVE
@@ -958,6 +1001,7 @@ object LookResolver {
         NavChrome.PIP_BOY,
         NavChrome.STARGATE_COMMAND,
         NavChrome.TOP_PIVOT,
+        NavChrome.LEFT_RAIL,
         -> RectangleShape
 
         NavChrome.CYBERPUNK -> CutCornerShape(6.dp)
@@ -967,7 +1011,6 @@ object LookResolver {
         NavChrome.BOTTOM_DOCK,
         NavChrome.BOTTOM_TERMINAL,
         NavChrome.LCARS_SPLIT_FRAME,
-        NavChrome.LEFT_RAIL,
         NavChrome.BOTTOM_EDITORIAL,
         NavChrome.ORBITAL_HUD,
         NavChrome.COMPACT_DOCK,
@@ -1215,7 +1258,7 @@ object LookResolver {
             CardStyle.BOX, CardStyle.CRT ->
                 if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 
-            CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+            CardStyle.RULE, CardStyle.QUIET -> RectangleShape
 
             CardStyle.BEVEL ->
                 if (isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerMedium)
@@ -1233,7 +1276,7 @@ object LookResolver {
             CardStyle.BOX, CardStyle.CRT ->
                 if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 
-            CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+            CardStyle.RULE, CardStyle.QUIET -> RectangleShape
 
             CardStyle.BEVEL ->
                 if (isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerMedium)
@@ -1293,11 +1336,24 @@ object LookResolver {
             CardStyle.TONAL -> colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
             CardStyle.RULE, CardStyle.QUIET -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
         }
-        val cardContentColor = ColorContrast.ensureMinContrast(
-            colorScheme.onSurface,
-            cardContrastSurface,
-            ColorContrast.WCAG_AA_TEXT,
-        )
+        val surfaceTreatment = surfaceTreatmentFor(layout)
+        val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
+        val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+        val cardContentColor = if (isGloss) {
+            ColorContrast.bestOnGlossedColor(
+                base = cardContrastSurface,
+                highlight = glossHighlight,
+                preferred = colorScheme.onSurface,
+                alternate = colorScheme.onBackground,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                colorScheme.onSurface,
+                cardContrastSurface,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
 
         val borderWidth = layout.borderWidth.coerceAtLeast(
             if (look.card in setOf(CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED)) {
@@ -1311,11 +1367,20 @@ object LookResolver {
             CardStyle.BOX, CardStyle.CRT -> if (layout.uppercaseHeaders) colorScheme.primary else colorScheme.outlineVariant
             else -> colorScheme.outlineVariant
         }
-        val safeBorderColor = ColorContrast.ensureMinContrast(
-            rawBorderColor,
-            cardContrastSurface,
-            ColorContrast.WCAG_AA_CHROME,
-        )
+        val safeBorderColor = if (isGloss) {
+            ColorContrast.ensureMinContrastAgainstBoth(
+                rawBorderColor,
+                cardContrastSurface,
+                ColorContrast.aeroGlossCompositedSurface(cardContrastSurface, glossHighlight),
+                ColorContrast.WCAG_AA_CHROME,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                rawBorderColor,
+                cardContrastSurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+        }
         val cardBorder = when (look.card) {
             CardStyle.FLAT, CardStyle.CAP, CardStyle.TONAL, CardStyle.RULE, CardStyle.QUIET -> null
 
@@ -1327,6 +1392,22 @@ object LookResolver {
             CardStyle.TONAL -> BorderStroke(1.dp, safeBorderColor.copy(alpha = 0.65f))
             CardStyle.RULE, CardStyle.QUIET -> if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
             else -> cardBorder
+        }
+        val viewportOverlaySurface = if (look.card == CardStyle.FLAT) {
+            colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
+        } else {
+            panelSurface
+        }
+        val viewportOverlayBorder = if (look.card == CardStyle.FLAT) {
+            val overlayBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
+                fg = rawBorderColor,
+                bg1 = Color.Black,
+                bg2 = viewportOverlaySurface.copy(alpha = 1f),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            BorderStroke(1.dp, overlayBorderColor)
+        } else {
+            panelBorder
         }
 
         val cardAccentBarWidth = when (look.card) {
@@ -1350,11 +1431,10 @@ object LookResolver {
                 CardStyle.FROSTED -> 6.dp
                 CardStyle.GLOSS, CardStyle.SOFT, CardStyle.TONAL -> 4.dp
                 CardStyle.BEVEL -> if (isSharpBevel(layout)) 0.dp else 2.dp
+                CardStyle.CHAMFER -> if (shadowPolicy == ShadowPolicy.ELEVATED) 2.dp else 0.dp
                 else -> 0.dp
             }
         }
-        val surfaceTreatment = surfaceTreatmentFor(layout)
-
         val (headerFg, headerBg) = headerColorsFor(layout, colorScheme.primary, colorScheme, extra)
         val headerDividerColor = ColorContrast.ensureMinContrast(
             if (look.card == CardStyle.BOX || look.card == CardStyle.CRT || look.card == CardStyle.CHAMFER) {
@@ -1366,11 +1446,31 @@ object LookResolver {
             ColorContrast.WCAG_AA_CHROME,
         )
 
-        // Button colors (WCAG 2.2 AA verified)
+        // Button colors (WCAG 2.2 AA verified, including peak gloss compositing on GLOSS skins)
         val primaryBtnBg = colorScheme.primary
-        val primaryBtnFg = ColorContrast.bestOnColor(primaryBtnBg, colorScheme.onPrimary, colorScheme.onSurface, ColorContrast.WCAG_AA_TEXT)
+        val primaryBtnFg = if (isGloss) {
+            ColorContrast.bestOnGlossedColor(
+                base = primaryBtnBg,
+                highlight = glossHighlight,
+                preferred = colorScheme.onPrimary,
+                alternate = colorScheme.onSurface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.bestOnColor(primaryBtnBg, colorScheme.onPrimary, colorScheme.onSurface, ColorContrast.WCAG_AA_TEXT)
+        }
         val tonalBtnBg = colorScheme.secondaryContainer
-        val tonalBtnFg = ColorContrast.bestOnColor(tonalBtnBg, colorScheme.onSecondaryContainer, colorScheme.onSurface, ColorContrast.WCAG_AA_TEXT)
+        val tonalBtnFg = if (isGloss) {
+            ColorContrast.bestOnGlossedColor(
+                base = tonalBtnBg,
+                highlight = glossHighlight,
+                preferred = colorScheme.onSecondaryContainer,
+                alternate = colorScheme.onSurface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.bestOnColor(tonalBtnBg, colorScheme.onSecondaryContainer, colorScheme.onSurface, ColorContrast.WCAG_AA_TEXT)
+        }
         val outlinedBtnBorder = ColorContrast.ensureMinContrast(
             if (look.card == CardStyle.CAP || look.card == CardStyle.CHAMFER) colorScheme.primary else colorScheme.outline,
             cardContrastSurface,
@@ -1499,9 +1599,11 @@ object LookResolver {
             tileSurface = tileSurface,
             sectionSurface = sectionSurface,
             panelSurface = panelSurface,
+            viewportOverlaySurface = viewportOverlaySurface,
             cardContentColor = cardContentColor,
             cardBorder = cardBorder,
             panelBorder = panelBorder,
+            viewportOverlayBorder = viewportOverlayBorder,
             cardAccentBarWidth = cardAccentBarWidth,
             cardAccentBarColor = cardAccentBarColor,
             cardTopRuleWidth = cardTopRuleWidth,
@@ -1554,6 +1656,7 @@ object LookResolver {
             radioShape = radioShapeFor(layout),
             sliderTrackStyle = sliderTrackStyleFor(layout),
             controlProfile = controlProfileFor(layout),
+            retroControlBevel = retroControlBevelFor(layout),
             focusRingColor = focusRingColor,
             focusRingHaloColor = focusRingHaloColor,
             focusRingStyle = focusRingStyleFor(layout),
