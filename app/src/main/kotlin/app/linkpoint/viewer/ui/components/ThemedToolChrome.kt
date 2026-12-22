@@ -290,13 +290,23 @@ internal fun panelChromeStyle(
     val border: BorderStroke? = when {
         LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && glassEnabled -> null
 
-        pack.navChrome == NavChrome.LIQUID_GLASS || look.card == CardStyle.FROSTED ->
+        pack.navChrome == NavChrome.LIQUID_GLASS ||
+            pack.navChrome == NavChrome.BOTTOM_DOCK ||
+            look.card == CardStyle.FROSTED ||
+            look.card == CardStyle.SOFT ->
             BorderStroke(1.dp, colorScheme.outlineVariant)
 
         (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders ->
             BorderStroke(pack.borderWidth.coerceAtLeast(1.dp), accentColor.copy(alpha = 0.78f))
 
-        look.card == CardStyle.CHAMFER -> BorderStroke(1.25.dp, accentColor.copy(alpha = 0.65f))
+        look.card == CardStyle.CHAMFER -> BorderStroke(
+            1.25.dp,
+            ColorContrast.ensureMinContrast(
+                accentColor,
+                if (containerColor.alpha == 0f) resolved.panelSurface else containerColor,
+                ColorContrast.WCAG_AA_CHROME,
+            ),
+        )
 
         look.card == CardStyle.FLAT -> resolved.viewportOverlayBorder
 
@@ -760,12 +770,30 @@ internal fun resolveChromeSurfaceContainerColor(
     fallbackContainerColor: Color,
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
-): Color = if (chromeSurfaceUsesShaderBackdrop(pack, hasContainerColorOverride, glassEnabled)) {
-    Color.Transparent
-} else if (!glassEnabled && !hasContainerColorOverride && LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED) {
-    fallbackContainerColor.copy(alpha = 1f)
+): Color = when {
+    chromeSurfaceUsesShaderBackdrop(pack, hasContainerColorOverride, glassEnabled) -> Color.Transparent
+
+    LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
+        !hasContainerColorOverride &&
+        !glassEnabled -> fallbackContainerColor.copy(alpha = 1f)
+
+    else -> fallbackContainerColor
+}
+
+/**
+ * Resolves the `Surface` border for a chrome surface decorated by [themedChromeSurfaceDecoration],
+ * omitting the outer `Surface` border whenever the frosted shader already paints its own rim stroke
+ * and restoring [border] when glass effects are disabled or an opaque override is active.
+ */
+internal fun resolveChromeSurfaceBorder(
+    pack: LayoutPack,
+    border: BorderStroke?,
+    hasContainerColorOverride: Boolean = false,
+    glassEnabled: Boolean = true,
+): BorderStroke? = if (resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride, glassEnabled) == ChromeSurfaceDecorationKind.FROSTED) {
+    null
 } else {
-    fallbackContainerColor
+    border
 }
 
 internal data class HudSurfaceBorderPolicy(
@@ -1347,6 +1375,11 @@ fun ThemedToolPanel(
             content = panelColumn,
         )
     } else {
+        val effectiveBorder = resolveChromeSurfaceBorder(
+            pack = pack,
+            border = style.border,
+            glassEnabled = glassEnabled,
+        )
         val elevation = chromeElevationFor(
             shadowPolicy = style.shadowPolicy,
             elevatedShadow = 8.dp,
@@ -1359,7 +1392,7 @@ fun ThemedToolPanel(
             modifier = surfaceModifier,
             shape = style.shape,
             color = style.containerColor,
-            border = style.border,
+            border = effectiveBorder,
             tonalElevation = elevation.tonal,
             shadowElevation = elevation.shadow,
         ) {

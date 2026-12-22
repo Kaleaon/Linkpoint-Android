@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CheckboxControlStyle
@@ -444,7 +445,7 @@ fun SkinSwitchIndicator(
                     .size(width = 46.dp, height = 24.dp)
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
-                    .border(resolved.controlBorderWidth, resolved.controlBorder, resolved.controlTrackShape)
+                    .border(resolveBrutalistControlBorderWidth(resolved), resolved.controlBorder, resolved.controlTrackShape)
                     .padding(2.dp)
                     .testTag("skin_switch_brutalist"),
             ) {
@@ -499,13 +500,14 @@ fun SkinSwitchIndicator(
 
         SwitchControlStyle.CYBERPUNK_HUD -> {
             // Cyberpunk HUD chamfered wireframe switch
+            val switchColors = resolveCyberpunkSwitchColors(resolved, checked)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 48.dp, height = 24.dp)
                     .clip(resolved.controlTrackShape)
-                    .background(if (checked) cs.primaryContainer else cs.surfaceContainerLowest)
-                    .border(1.25.dp, if (checked) cs.primary else resolved.controlBorder, resolved.controlTrackShape)
+                    .background(switchColors.track)
+                    .border(1.25.dp, switchColors.border, resolved.controlTrackShape)
                     .padding(3.dp)
                     .testTag("skin_switch_cyberpunk"),
             ) {
@@ -514,7 +516,7 @@ fun SkinSwitchIndicator(
                         .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
                         .size(width = 18.dp, height = 16.dp)
                         .clip(resolved.controlThumbShape)
-                        .background(if (checked) cs.primary else cs.secondary),
+                        .background(switchColors.thumb),
                 )
             }
         }
@@ -666,6 +668,21 @@ fun SkinSwitchIndicator(
         }
     }
 }
+
+internal data class CyberpunkSwitchColors(
+    val track: Color,
+    val thumb: Color,
+    val border: Color,
+)
+
+internal fun resolveCyberpunkSwitchColors(
+    resolved: ResolvedLook,
+    checked: Boolean,
+): CyberpunkSwitchColors = CyberpunkSwitchColors(
+    track = if (checked) resolved.controlTrackOn else resolved.controlTrackOff,
+    thumb = if (checked) resolved.controlThumbOn else resolved.controlThumbOff,
+    border = if (checked) resolved.controlTrackOn else resolved.controlBorder,
+)
 
 /**
  * Resolves the diamond stroke color for Art Deco checkbox and radio indicators.
@@ -918,13 +935,13 @@ fun SkinCheckboxIndicator(
         }
 
         CheckboxControlStyle.BRUTALIST_BLOCK -> {
-            // Raw brutalist 0dp block with heavy 2dp border
+            // Raw brutalist 0dp block with sharp 1dp border
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .background(if (checked) resolved.controlTrackOn else Color.Transparent, RectangleShape)
-                    .border(resolved.controlBorderWidth.coerceAtLeast(2.dp), resolved.controlBorder, RectangleShape)
+                    .border(resolveBrutalistControlBorderWidth(resolved), resolved.controlBorder, RectangleShape)
                     .testTag("skin_checkbox_brutalist"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1347,12 +1364,12 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.BRUTALIST_SQUARE -> {
-            // Raw brutalist 0dp heavy-bordered square frame with solid inner block
+            // Raw brutalist 0dp sharp 1dp-bordered square frame with solid inner block
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
-                    .border(resolved.controlBorderWidth.coerceAtLeast(2.dp), resolved.controlBorder, RectangleShape)
+                    .border(resolveBrutalistControlBorderWidth(resolved), resolved.controlBorder, RectangleShape)
                     .testTag("skin_radio_brutalist"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1757,7 +1774,7 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .clip(resolved.controlThumbShape)
                                     .background(resolved.controlTrackOn)
-                                    .border(resolved.controlBorderWidth, resolved.controlBorder, resolved.controlThumbShape),
+                                    .border(resolveBrutalistControlBorderWidth(resolved), resolved.controlBorder, resolved.controlThumbShape),
                             )
                         }
 
@@ -2079,6 +2096,8 @@ internal data class HairlineSliderTrackColors(
     val activeTrackColor: Color,
     val endTickColor: Color,
 )
+
+internal fun resolveBrutalistControlBorderWidth(resolved: ResolvedLook): Dp = resolved.controlBorderWidth
 
 internal fun resolveHairlineSliderTrackColors(look: ResolvedLook): HairlineSliderTrackColors = HairlineSliderTrackColors(
     trackColor = look.controlBorder,
