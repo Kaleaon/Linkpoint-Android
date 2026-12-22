@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -85,7 +84,6 @@ internal fun formatBlacklistTimestamp(
  * slot in [app.linkpoint.viewer.layout.LpLayoutModel]. Lets residents inspect, search, filter, and
  * restore temporarily derendered or permanently blacklisted objects, avatars, textures, and sounds.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AssetBlacklistScreen(
     host: ViewerHost,

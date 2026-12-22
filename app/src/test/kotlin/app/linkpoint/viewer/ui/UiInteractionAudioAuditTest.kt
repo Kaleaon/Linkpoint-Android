@@ -8,8 +8,9 @@ import org.junit.Test
 /**
  * Zero-raw static audit guardrail ensuring every interactive control in
  * `app/src/main/kotlin/app/linkpoint/viewer/ui/` routes through `Modifier.audioClickable`,
- * `Modifier.audioSelectable`, `Modifier.audioToggleable`, or shared `Themed*` audio primitives
- * rather than raw `.clickable`, `.selectable`, or `.toggleable`.
+ * `Modifier.audioCombinedClickable`, `Modifier.audioSelectable`, `Modifier.audioToggleable`,
+ * or shared `Themed*` audio primitives rather than raw `.clickable`, `.combinedClickable`,
+ * `.selectable`, or `.toggleable`.
  */
 class UiInteractionAudioAuditTest {
 
@@ -19,8 +20,9 @@ class UiInteractionAudioAuditTest {
         val violations = UiInteractionAudioScanner.scanDirectory(uiRoot)
 
         assertTrue(
-            "Raw .clickable/.selectable/.toggleable modifiers found in app/src/main/kotlin/app/linkpoint/viewer/ui/ " +
-                "outside allowlisted audio primitives (${UiInteractionAudioScanner.ALLOWED_AUDIO_PRIMITIVE_FILES}):\n" +
+            "Raw .clickable/.combinedClickable/.selectable/.toggleable modifiers found in " +
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/ outside allowlisted audio primitives " +
+                "(${UiInteractionAudioScanner.ALLOWED_AUDIO_PRIMITIVE_FILES}):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -34,18 +36,30 @@ class UiInteractionAudioAuditTest {
             import androidx.compose.ui.Modifier
             fun SampleScreen() {
                 val a = Modifier.clickable(role = Role.Button) { }
-                val b = Modifier.selectable(selected = false, role = Role.Tab) { }
-                val c = Modifier.toggleable(value = true, role = Role.Switch) { }
-                val d = Modifier.audioClickable(role = Role.Button) { }
-                val e = Modifier.audioSelectable(selected = false, role = Role.Tab) { }
-                val f = Modifier.audioToggleable(value = true, role = Role.Switch) { }
+                val b = Modifier.combinedClickable(role = Role.Button, onClick = { }, onLongClick = { })
+                val c = Modifier.selectable(selected = false, role = Role.Tab) { }
+                val d = Modifier.toggleable(value = true, role = Role.Switch) { }
+                val e = Modifier.audioClickable(role = Role.Button) { }
+                val f = Modifier.audioCombinedClickable(
+                    role = Role.Button,
+                    onClickLabel = "Open",
+                    onLongClickLabel = "Select",
+                    onClick = { },
+                    onLongClick = { },
+                )
+                val g = Modifier.audioSelectable(selected = false, role = Role.Tab) { }
+                val h = Modifier.audioToggleable(value = true, role = Role.Switch) { }
                 // Modifier.clickable { }
+                // Modifier.combinedClickable(onClick = {})
                 val literal = ".toggleable(value = false)"
             }
             """.trimIndent()
 
         val violations = UiInteractionAudioScanner.scanSource("SampleScreen.kt", screenWithViolations)
-        assertEquals(listOf("clickable", "selectable", "toggleable"), violations.map { it.modifierName })
+        assertEquals(
+            listOf("clickable", "combinedClickable", "selectable", "toggleable"),
+            violations.map { it.modifierName },
+        )
 
         for (allowedFile in UiInteractionAudioScanner.ALLOWED_AUDIO_PRIMITIVE_FILES) {
             assertTrue(

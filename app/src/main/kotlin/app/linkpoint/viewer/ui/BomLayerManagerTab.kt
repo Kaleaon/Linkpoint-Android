@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -107,7 +106,6 @@ private fun buildBomAttachmentSummaries(
  *   reordering, per-layer removal, and quick slot clearing.
  * - Filterable Inventory Wardrobe Picker for stacking/replacing BoM layers, clothing, and mesh attachments.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BomLayerManagerTab(
     host: ViewerHost,
