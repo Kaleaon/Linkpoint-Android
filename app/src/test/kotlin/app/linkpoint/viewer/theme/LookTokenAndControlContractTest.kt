@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButtonColors
+import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
@@ -16,6 +17,7 @@ import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveChamferedSliderInactiveStrokeColor
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackHeight
@@ -35,8 +37,10 @@ import app.linkpoint.viewer.ui.components.resolveXmbSliderOrbColors
 import app.linkpoint.viewer.ui.components.resolveXmbSwitchColors
 import app.linkpoint.viewer.ui.components.sheetLeadingEdgeShapeFor
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
+import app.linkpoint.viewer.ui.moreTileAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardContainerColor
+import app.linkpoint.viewer.ui.previewCardUsesEditorialInkRules
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -46,6 +50,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -142,6 +147,12 @@ class LookTokenAndControlContractTest {
             "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v5.json",
             root.getValue("\$schema").jsonPrimitive.content,
         )
+        val skinContractsRoot = loadSkinContractsRoot()
+        assertEquals(
+            "canonical-tokens.json and skin-contracts.v1.json must record matching sourceCommit SHAs",
+            skinContractsRoot.getValue("sourceCommit").jsonPrimitive.content,
+            root.getValue("sourceCommit").jsonPrimitive.content,
+        )
         val layouts = root.getValue("layouts").jsonArray
         assertEquals(21, layouts.size)
         val validFontTokens = PackFontToken.entries.map { it.name }.toSet()
@@ -164,6 +175,13 @@ class LookTokenAndControlContractTest {
                 "$id shadowPolicy '$shadowPolicy' must be a valid ShadowPolicy",
                 shadowPolicy in validShadowPolicies,
             )
+            if (id == "stargate") {
+                assertEquals(
+                    "stargate navChrome must be STARGATE_COMMAND directly in canonical-tokens.json",
+                    "STARGATE_COMMAND",
+                    entry.getValue("navChrome").jsonPrimitive.content,
+                )
+            }
             if (id == "winamp") {
                 assertEquals(
                     "winamp navChrome must be WINAMP_CLASSIC in canonical-tokens.json",
@@ -1101,6 +1119,9 @@ class LookTokenAndControlContractTest {
         assertTrue(cyberpunk.avatarClipShape is CutCornerShape)
         assertEquals(LoginHeaderStyle.CYBERPUNK_HUD, cyberpunk.loginHeaderStyle)
         assertEquals(PreviewCardChrome.CYBERPUNK_CHAMFER, cyberpunk.previewCardChrome)
+        assertEquals(ShadowPolicy.ELEVATED, cyberpunk.shadowPolicy)
+        assertTrue("Cyberpunk cardElevation must be > 0.dp under ShadowPolicy.ELEVATED", cyberpunk.cardElevation > 0.dp)
+        assertEquals(2.dp, cyberpunk.cardElevation)
 
         // Verify all 21 NavChrome packs resolve explicit controlProfile and non-NONE loginHeaderStyle
         for (layout in LayoutPacks.ALL) {
@@ -1129,6 +1150,17 @@ class LookTokenAndControlContractTest {
         assertEquals(PreviewCardChrome.CYBERPUNK_CHAMFER, resolvedByKey.getValue(LayoutPacks.STARGATE.key).previewCardChrome)
         assertEquals(PreviewCardChrome.METRO_FLAT, resolvedByKey.getValue(LayoutPacks.METRO.key).previewCardChrome)
         assertEquals(PreviewCardChrome.SWISS_HAIRLINE, resolvedByKey.getValue(LayoutPacks.RULE_RAIL.key).previewCardChrome)
+        val press = resolvedByKey.getValue(LayoutPacks.PRESS.key)
+        assertEquals(RoundedCornerShape(2.dp), press.radioShape)
+        assertEquals(PreviewCardChrome.SWISS_HAIRLINE, press.previewCardChrome)
+        assertTrue(previewCardUsesEditorialInkRules(press.previewCardChrome, LayoutPacks.PRESS.navChrome))
+        assertFalse(previewCardUsesEditorialInkRules(swiss.previewCardChrome, LayoutPacks.SWISS.navChrome))
+        assertFalse(
+            previewCardUsesEditorialInkRules(
+                resolvedByKey.getValue(LayoutPacks.RULE_RAIL.key).previewCardChrome,
+                LayoutPacks.RULE_RAIL.navChrome,
+            ),
+        )
 
         // Spot-check preserved existing packs & v3 surface treatments
         assertEquals(SliderTrackStyle.SEGMENTED_BLOCKS, resolvedByKey.getValue(LayoutPacks.PIP_BOY.key).sliderTrackStyle)
@@ -1167,11 +1199,15 @@ class LookTokenAndControlContractTest {
             assertEquals("${pack.key} progressTrackShape must be RectangleShape", RectangleShape, resolved.progressTrackShape)
         }
 
-        // RULE and QUIET cards must be transparent with no 4-sided border and single hairline rule
+        // RULE and QUIET cards must be transparent, sharp RectangleShape, with no 4-sided border and single hairline rule
         for (pack in LayoutPacks.ALL.filter { it.look.card == CardStyle.RULE || it.look.card == CardStyle.QUIET }) {
             val scheme = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack)
             val resolved = LookResolver.resolve(pack, scheme, extra)
+            assertEquals("${pack.key} cardShapeFor must be RectangleShape", RectangleShape, LookResolver.cardShapeFor(pack))
+            assertEquals("${pack.key} cardShape must be RectangleShape", RectangleShape, resolved.cardShape)
+            assertEquals("${pack.key} tileShape must be RectangleShape", RectangleShape, resolved.tileShape)
+            assertEquals("${pack.key} feedShape must be RectangleShape", RectangleShape, resolved.feedShape)
             assertEquals("${pack.key} cardSurface must be Transparent", Color.Transparent, resolved.cardSurface)
             assertNull("${pack.key} cardBorder must be null", resolved.cardBorder)
             if (pack.look.card == CardStyle.RULE) {
@@ -1182,6 +1218,36 @@ class LookTokenAndControlContractTest {
                 assertEquals("${pack.key} must have 1.dp bottom rule", 1.dp, resolved.cardBottomRuleWidth)
             }
         }
+
+        // Press keeps rounded buttons, badges, inputs, and floating tool panels while preserving 0.dp tool panel bodySpacing
+        val pressScheme = buildLinkpointColorScheme(palette, LayoutPacks.PRESS)
+        val pressExtra = buildLinkpointExtraColors(palette, LayoutPacks.PRESS)
+        val pressResolved = LookResolver.resolve(LayoutPacks.PRESS, pressScheme, pressExtra)
+        assertTrue("press buttonShape must remain RoundedCornerShape", pressResolved.buttonShape is RoundedCornerShape)
+        assertTrue("press badgeShape must remain RoundedCornerShape", pressResolved.badgeShape is RoundedCornerShape)
+        assertTrue("press inputShape must remain RoundedCornerShape", pressResolved.inputShape is RoundedCornerShape)
+        assertTrue("press panelShape must remain RoundedCornerShape", pressResolved.panelShape is RoundedCornerShape)
+        val pressPanelStyle = panelChromeStyle(
+            pack = LayoutPacks.PRESS,
+            accentColor = pressScheme.primary,
+            colorScheme = pressScheme,
+            typography = Typography(),
+            extra = pressExtra,
+            resolvedLook = pressResolved,
+        )
+        assertEquals("press panelChromeStyle bodySpacing must be 0.dp", 0.dp, pressPanelStyle.bodySpacing)
+        val polishedScheme = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
+        val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED)
+        val polishedResolved = LookResolver.resolve(LayoutPacks.POLISHED, polishedScheme, polishedExtra)
+        val polishedPanelStyle = panelChromeStyle(
+            pack = LayoutPacks.POLISHED,
+            accentColor = polishedScheme.primary,
+            colorScheme = polishedScheme,
+            typography = Typography(),
+            extra = polishedExtra,
+            resolvedLook = polishedResolved,
+        )
+        assertEquals("polished panelChromeStyle bodySpacing must preserve positive gap", 12.dp, polishedPanelStyle.bodySpacing)
 
         // List spacing must unify with ResolvedDensityTokens.listSpacing and scale monotonically with DensityProfile
         assertEquals(6.dp, LookResolver.listSpacingFor(LayoutPacks.CYBERPUNK))
@@ -1808,11 +1874,21 @@ class LookTokenAndControlContractTest {
             )
         }
 
-        // LiveDesignPreviewCard must clip MAC_AQUA pinstripes inside Surface's rounded previewShape
-        assertTrue(
-            "MAC_AQUA_PINSTRIPE must render inside Surface clip bounds",
-            previewCardAppliesBackdropInsideSurfaceClip(PreviewCardChrome.MAC_AQUA_PINSTRIPE),
-        )
+        // LiveDesignPreviewCard and More screen must clip MAC_AQUA pinstripes inside Surface's rounded shapes
+        for (chrome in PreviewCardChrome.entries) {
+            assertEquals(
+                "$chrome previewCardAppliesBackdropInsideSurfaceClip must be true only for MAC_AQUA_PINSTRIPE",
+                chrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+                previewCardAppliesBackdropInsideSurfaceClip(chrome),
+            )
+        }
+        for (navChrome in NavChrome.entries) {
+            assertEquals(
+                "$navChrome moreTileAppliesBackdropInsideSurfaceClip must be true only for MAC_AQUA",
+                navChrome == NavChrome.MAC_AQUA,
+                moreTileAppliesBackdropInsideSurfaceClip(navChrome),
+            )
+        }
         assertEquals(
             "MAC_AQUA must resolve PreviewCardChrome.MAC_AQUA_PINSTRIPE",
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
@@ -1821,6 +1897,16 @@ class LookTokenAndControlContractTest {
         assertTrue(
             "MAC_AQUA previewShape must be RoundedCornerShape",
             LookResolver.cardShapeFor(LayoutPacks.MAC_AQUA) is RoundedCornerShape,
+        )
+        val macAquaPalette = Palettes.ALL.first()
+        val macAquaLook = LookResolver.resolve(
+            LayoutPacks.MAC_AQUA,
+            buildLinkpointColorScheme(macAquaPalette, LayoutPacks.MAC_AQUA),
+            buildLinkpointExtraColors(macAquaPalette, LayoutPacks.MAC_AQUA),
+        )
+        assertTrue(
+            "MAC_AQUA tileShape must be RoundedCornerShape",
+            macAquaLook.tileShape is RoundedCornerShape,
         )
     }
 
@@ -1937,10 +2023,18 @@ class LookTokenAndControlContractTest {
 
     @Test
     fun dropdownContainerStyleResolvesElevatedShadowLcarsContrastBorderAndSurfaceTreatmentAcrossAll21Packs() {
+        val testPalettes = listOf(
+            Palettes.ALL.first(),
+            Palettes.requireByKey("cyber_ice"),
+            Palettes.requireByKey("cyberv"),
+            Palettes.requireByKey("vaporwave"),
+            Palettes.requireByKey("noir"),
+            Palettes.requireByKey("lcars"),
+        )
         var elevatedCount = 0
         for (pack in LayoutPacks.ALL) {
             if (pack.shadowPolicy == ShadowPolicy.ELEVATED) elevatedCount++
-            for (palette in listOf(Palettes.ALL.first(), Palettes.byKey("neon_cyber"), Palettes.byKey("lcars_amber"))) {
+            for (palette in testPalettes) {
                 val tag = "${palette.key} × ${pack.key}"
                 val scheme = buildLinkpointColorScheme(palette, pack)
                 val extra = buildLinkpointExtraColors(palette, pack)
@@ -2041,6 +2135,35 @@ class LookTokenAndControlContractTest {
             assertEquals(scheme.onSecondaryContainer, activeStyle.contentColor)
             assertEquals(scheme.primary, activeStyle.borderColor)
         }
+    }
+
+    @Test
+    fun palettesRequireByKeyResolvesCanonicalAndAliasesAndRejectsUnknownKeys() {
+        val canonicalKeys = listOf("cyber_ice", "cyberv", "vaporwave", "noir", "lcars", "paper", "aero")
+        for (key in canonicalKeys) {
+            val palette = Palettes.requireByKey(key)
+            assertEquals("Expected canonical palette key for '$key'", key, palette.key)
+        }
+
+        assertEquals("cyber_ice", Palettes.requireByKey("cyber-ice").key)
+        assertEquals("cyber_ice", Palettes.requireByKey(" CYBER-ICE ").key)
+        assertEquals("cyberv", Palettes.requireByKey("cyber-violet").key)
+        assertEquals("noir", Palettes.requireByKey("neo-noir-neon").key)
+        assertEquals("paper", Palettes.requireByKey("paper-ink").key)
+        assertEquals("aero", Palettes.requireByKey("frutiger-aero").key)
+
+        val invalidNeonCyber = assertThrows(IllegalArgumentException::class.java) {
+            val _ = Palettes.requireByKey("neon_cyber")
+        }
+        assertEquals("Unknown palette key: 'neon_cyber'", invalidNeonCyber.message)
+
+        val invalidBlank = assertThrows(IllegalArgumentException::class.java) {
+            val _ = Palettes.requireByKey("   ")
+        }
+        assertNotNull(invalidBlank.message)
+
+        // Production byKey() retains its safe fallback to ALL.first() ("ink") for unknown keys.
+        assertEquals(Palettes.ALL.first().key, Palettes.byKey("neon_cyber").key)
     }
 
     @Test
