@@ -2001,4 +2001,75 @@ class WorldHudCoordinatorTest {
             ),
         )
     }
+
+    @Test
+    fun dockedViewportDetentMathResolveDragOutcomeDismissesFromPeekAndSnapsFromExpandedOrCompact() {
+        val viewportHeight = 891.dp
+
+        // Downward fling from PEEK dismisses the active docked tool.
+        assertEquals(
+            DockedViewportDragOutcome.Dismiss,
+            DockedViewportDetentMath.resolveDragOutcome(
+                startDetent = DockedViewportDetent.PEEK,
+                dragDeltaDp = 12.dp,
+                velocityPxPerSec = DockedViewportDetentMath.FLING_VELOCITY_THRESHOLD_PX_PER_SEC,
+                viewportHeight = viewportHeight,
+            ),
+        )
+
+        // Deep downward drag past threshold from PEEK dismisses even at zero release velocity.
+        assertEquals(
+            DockedViewportDragOutcome.Dismiss,
+            DockedViewportDetentMath.resolveDragOutcome(
+                startDetent = DockedViewportDetent.PEEK,
+                dragDeltaDp = DockedViewportDetentMath.DISMISS_DRAG_THRESHOLD_DP.dp,
+                velocityPxPerSec = 0f,
+                viewportHeight = viewportHeight,
+            ),
+        )
+
+        // Small downward nudge below threshold from PEEK stays at PEEK.
+        assertEquals(
+            DockedViewportDragOutcome.Snap(DockedViewportDetent.PEEK),
+            DockedViewportDetentMath.resolveDragOutcome(
+                startDetent = DockedViewportDetent.PEEK,
+                dragDeltaDp = 24.dp,
+                velocityPxPerSec = 100f,
+                viewportHeight = viewportHeight,
+            ),
+        )
+
+        // Upward fling from PEEK expands to COMPACT instead of dismissing.
+        assertEquals(
+            DockedViewportDragOutcome.Snap(DockedViewportDetent.COMPACT),
+            DockedViewportDetentMath.resolveDragOutcome(
+                startDetent = DockedViewportDetent.PEEK,
+                dragDeltaDp = (-20).dp,
+                velocityPxPerSec = -DockedViewportDetentMath.FLING_VELOCITY_THRESHOLD_PX_PER_SEC,
+                viewportHeight = viewportHeight,
+            ),
+        )
+
+        // Downward fling from EXPANDED snaps to COMPACT rather than dismissing.
+        assertEquals(
+            DockedViewportDragOutcome.Snap(DockedViewportDetent.COMPACT),
+            DockedViewportDetentMath.resolveDragOutcome(
+                startDetent = DockedViewportDetent.EXPANDED,
+                dragDeltaDp = 32.dp,
+                velocityPxPerSec = 900f,
+                viewportHeight = viewportHeight,
+            ),
+        )
+
+        // Downward fling or deep drag from COMPACT snaps to PEEK rather than dismissing.
+        assertEquals(
+            DockedViewportDragOutcome.Snap(DockedViewportDetent.PEEK),
+            DockedViewportDetentMath.resolveDragOutcome(
+                startDetent = DockedViewportDetent.COMPACT,
+                dragDeltaDp = 180.dp,
+                velocityPxPerSec = 900f,
+                viewportHeight = viewportHeight,
+            ),
+        )
+    }
 }

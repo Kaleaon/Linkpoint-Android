@@ -43,6 +43,7 @@ import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -129,6 +130,7 @@ internal fun WorldWornHudSheet(
         playTransitionSound = true,
         delegateHeaderFocus = true,
         modifier = Modifier.testTag("world_worn_hud_sheet"),
+        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
     ) {
         Box(
             modifier = Modifier

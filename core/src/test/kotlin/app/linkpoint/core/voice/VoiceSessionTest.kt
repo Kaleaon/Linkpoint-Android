@@ -3042,7 +3042,9 @@ class VoiceSessionTest {
         sc.cancel()
     }
 
-    @Test fun permanentJoinFailuresDuringRecoveryClearContinuityImmediatelyWithoutRetrying() = runBlocking {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun permanentJoinFailuresDuringRecoveryClearContinuityImmediatelyWithoutRetrying() = runTest {
         val provisionAttempt = AtomicInteger(0)
         var currentParcel: Map<String, Any?> = parcelReply
         var nextProvisionStatus = 200
@@ -3064,7 +3066,7 @@ class VoiceSessionTest {
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
-        val sc = scope()
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val engine = FakeEngine()
         val controller = VoiceController(
             http = http,
@@ -3085,13 +3087,11 @@ class VoiceSessionTest {
 
         nextProvisionStatus = 403
         engine.peers.last().iceFailed()
-        val _ = controller.voiceContinuityActive.awaitState(
-            what = "continuity cleared immediately on HTTP 403",
-        ) { !it }
-        val _ = controller.state.awaitState(what = "FAILED on HTTP 403") { it == VoiceSessionState.FAILED }
-        delay(80)
-        assertEquals("Permanent HTTP 403 must not schedule further retries", 2, provisionAttempt.get())
+        advanceTimeBy(150L)
+        runCurrent()
         assertFalse(controller.voiceContinuityActive.value)
+        assertEquals(VoiceSessionState.FAILED, controller.state.value)
+        assertEquals("Permanent HTTP 403 must not schedule further retries", 2, provisionAttempt.get())
 
         // 2. Disabled parcel on ICE retry clears continuity immediately without calling provision.
         nextProvisionStatus = 200
@@ -3101,19 +3101,19 @@ class VoiceSessionTest {
 
         currentParcel = parcelReplyFor(15, "")
         engine.peers.last().iceFailed()
-        val _ = controller.voiceContinuityActive.awaitState(
-            what = "continuity cleared immediately on disabled parcel",
-        ) { !it }
-        val _ = controller.state.awaitState(what = "FAILED on disabled parcel") { it == VoiceSessionState.FAILED }
-        delay(80)
-        assertEquals("Disabled parcel must not call provision or retry", 3, provisionAttempt.get())
+        advanceTimeBy(150L)
+        runCurrent()
         assertFalse(controller.voiceContinuityActive.value)
+        assertEquals(VoiceSessionState.FAILED, controller.state.value)
+        assertEquals("Disabled parcel must not call provision or retry", 3, provisionAttempt.get())
 
         controller.leave()
         sc.cancel()
     }
 
-    @Test fun explicitUserJoinFailureRethrowsVoiceExceptionAndClearsContinuity() = runBlocking {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun explicitUserJoinFailureRethrowsVoiceExceptionAndClearsContinuity() = runTest {
         val http = FakeHttp { url, _ ->
             when (url) {
                 "https://sim/seed" -> ok(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc")))
@@ -3122,7 +3122,7 @@ class VoiceSessionTest {
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
-        val sc = scope()
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val engine = FakeEngine()
         val controller = VoiceController(
             http = http,
@@ -3147,7 +3147,8 @@ class VoiceSessionTest {
             "Explicit user join failure must clear voiceContinuityActive",
             controller.voiceContinuityActive.value,
         )
-        delay(60)
+        advanceTimeBy(150L)
+        runCurrent()
         assertEquals("Explicit user join failure must not auto-retry", 1, engine.peers.size)
 
         sc.cancel()

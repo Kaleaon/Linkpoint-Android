@@ -7,10 +7,13 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.FaceAppearance
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -19,6 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 class TextureFetcherEvictTest {
@@ -35,7 +39,8 @@ class TextureFetcherEvictTest {
 
     @Test
     fun evictTexturesDropsDecodedRawAndDiskEntriesWhilePreservingOthersAndSkippingNullAndLocal() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val cacheDir = File(System.getProperty("java.io.tmpdir"), "tex-evict-${UUID.randomUUID()}")
         try {
             val j2k = solidJ2k(64)
@@ -133,13 +138,15 @@ class TextureFetcherEvictTest {
             assertNotNull(fetcher.peek(targetId))
         } finally {
             scope.cancel()
+            dispatcher.close()
             val _ = cacheDir.deleteRecursively()
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun evictTexturesCancelsInFlightFetchJob() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun evictTexturesCancelsInFlightFetchJob() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
         try {
             val targetId = UUID.randomUUID()
             val requestStarted = CompletableDeferred<Unit>()

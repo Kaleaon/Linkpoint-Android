@@ -27,6 +27,14 @@
     <string name="custom_grid_nearby_heading">Grilles à proximité</string>
     <string name="custom_grid_nearby_item_cd">Sélectionner la grille proche %1$s sur %2$s</string>
     <string name="custom_grid_nearby_scanning">Recherche sur votre réseau Wi-Fi…</string>
+    <string name="desktop_floater_close_cd">Fermer %1$s</string>
+    <string name="desktop_floater_minimise_cd">Réduire %1$s</string>
+    <string name="desktop_floater_modal_close_cd">Fermer la boîte de dialogue</string>
+    <string name="desktop_floater_resize_cd">Redimensionner %1$s</string>
+    <string name="desktop_floater_restore_cd">Restaurer %1$s</string>
+    <string name="desktop_floater_shade_cd">Enrouler %1$s</string>
+    <string name="desktop_floater_titlebar_cd">Barre de titre de %1$s ; faites glisser ou utilisez les flèches pour déplacer, Maj et flèches pour redimensionner</string>
+    <string name="desktop_floater_unshade_cd">Dérouler %1$s</string>
     <string name="dest_grid_console_all_count">TOUT : %1$d</string>
     <string name="dest_grid_console_clear">EFFACER</string>
     <string name="dest_grid_console_clear_filter">EFFACER LE FILTRE</string>
@@ -1074,6 +1082,12 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="other">%1$d rapports stockés · %2$s</item>
     </plurals>
     <string name="shell_dev_file_log_export_title">Export des journaux en fichier</string>
+    <string name="shell_dev_keypad_mode_active_subtitle">Navigation par onglets inférieurs compacts et SoftKeyBar forcés</string>
+    <string name="shell_dev_keypad_mode_disabled_summary">Désactivé — suit automatiquement la configuration tactile, croix directionnelle et clavier 12 touches.</string>
+    <string name="shell_dev_keypad_mode_enabled_summary">Activé — simule un téléphone à clapet non tactile avec onglets inférieurs compacts et indications de touches contextuelles.</string>
+    <string name="shell_dev_keypad_mode_inactive_subtitle">Détection matérielle automatique</string>
+    <string name="shell_dev_keypad_mode_switch_title">Forcer le mode clavier / téléphone à clapet</string>
+    <string name="shell_dev_keypad_mode_title">Aperçu clavier / téléphone à clapet</string>
     <string name="shell_dev_manual_export">Export manuel</string>
     <string name="shell_dev_overlays_logging_subtitle">Activez les diagnostics de scène 3D, l\'export de journaux et la télémétrie en direct</string>
     <string name="shell_dev_overlays_logging_title">Superpositions et journaux développeur</string>
@@ -1515,6 +1529,10 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_slurl_webview_preview_load_failed">Impossible de charger l\'aperçu web</string>
     <string name="shell_slurl_webview_preview_unavailable">Aperçu web indisponible</string>
     <string name="shell_slurl_webview_renderer_closed">Le moteur de l\'aperçu web s\'est fermé — touchez Recharger ou Ouvrir dans le navigateur.</string>
+    <string name="shell_soft_key_back">Retour</string>
+    <string name="shell_soft_key_close">Fermer</string>
+    <string name="shell_soft_key_options">Options</string>
+    <string name="shell_soft_key_select">Sélectionner</string>
     <string name="shell_split_cockpit_pane_search">Recherche</string>
     <string name="shell_split_cockpit_pane_sound">Son</string>
     <string name="shell_split_cockpit_pane_voice">Voix</string>

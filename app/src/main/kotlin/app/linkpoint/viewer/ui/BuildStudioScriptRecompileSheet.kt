@@ -48,6 +48,7 @@ import app.linkpoint.core.model.ScriptTarget
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -182,6 +183,7 @@ internal fun BuildStudioBulkScriptRecompileSheet(
         closeTestTag = "contents_scripts_recompile_close",
         closeContentDescription = stringResource(R.string.world_build_studio_scripts_recompile_close_cd),
         modifier = Modifier.testTag("contents_scripts_recompile_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
