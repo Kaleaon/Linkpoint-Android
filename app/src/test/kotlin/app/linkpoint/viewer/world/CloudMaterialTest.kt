@@ -192,4 +192,17 @@ class CloudMaterialTest {
             src.contains("sunlight = materialParams.uSunlight;"),
         )
     }
+
+    @Test fun skipsInactiveBlendAndDiscardsBeforeScattering() {
+        assertTrue(
+            "clouds.mat must skip uCloudNoiseNext when uBlendFactor <= 0.001",
+            src.contains("if (materialParams.uBlendFactor <= 0.001)"),
+        )
+        val cloudDiscardIdx = src.indexOf("if (alpha1 <= 0.001)")
+        val cloudScatteringIdx = src.indexOf("exp(-lightAtten * offAxis)")
+        assertTrue(
+            "clouds.mat must discard transparent pixels before atmospheric scattering math",
+            cloudDiscardIdx in 0 until cloudScatteringIdx,
+        )
+    }
 }
