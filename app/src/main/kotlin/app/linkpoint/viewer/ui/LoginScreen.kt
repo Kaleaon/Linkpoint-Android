@@ -2515,6 +2515,15 @@ private fun ColumnScope.LoginStartLocationSection(
                 is PairingPayload.RoutineTrigger -> {
                     qrScanNotice = qrContext.getString(R.string.shell_login_qr_routine_hint)
                 }
+
+                is PairingPayload.HopTour -> {
+                    val imported = host.hopItineraryController.importTour(payload.tour)
+                    qrScanNotice = qrContext.getString(
+                        R.string.hop_itinerary_imported_status,
+                        imported.name,
+                        imported.stops.size,
+                    )
+                }
             }
         },
         onScanError = { message ->

@@ -24,7 +24,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -52,7 +54,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.resolveStargateTacticalColors
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 
 internal const val NON_WORLD_SPLIT_PRIMARY_WEIGHT = 0.56f
@@ -211,24 +213,30 @@ internal fun NonWorldSplitHost(
     onCyclePaneMode: () -> Unit,
     onSelectPaneMode: (PersistentSidePaneMode) -> Unit,
     modifier: Modifier = Modifier,
-    // Declutter slice 4 (#2444): the 44% side pane is opt-in. Root defaults it
-    // collapsed so Chat (and every non-world destination) opens content-dominant;
-    // the 48.dp rail below is the only permanent affordance. Direct callers keep
-    // the historical visible default.
     sidePaneVisible: Boolean = true,
     onToggleSidePaneVisible: () -> Unit = {},
+    selectionState: NonWorldSplitSelectionState = remember { NonWorldSplitSelectionState() },
     hasExplicitPaneMode: Boolean? = null,
     primaryContent: @Composable () -> Unit,
 ) {
+    val isSplitDetailActive = splitMode != SplitCockpitMode.NONE && sidePaneVisible
+    SideEffect {
+        selectionState.isSplitDetailPaneActive = isSplitDetailActive
+    }
+    val wrappedPrimaryContent: @Composable () -> Unit = {
+        CompositionLocalProvider(LocalNonWorldSplitSelection provides selectionState) {
+            primaryContent()
+        }
+    }
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val stargateColors = if (isStargate) {
-        resolveStargateTacticalColors(
-            accentColor = cs.primary,
-            containerColor = look.panelSurface,
+        stargateTacticalColors(
             colorScheme = cs,
+            accentColor = cs.primary,
+            surfaceBackground = look.panelSurface,
         )
     } else {
         null
@@ -267,40 +275,41 @@ internal fun NonWorldSplitHost(
         onSelectPaneMode(selected)
     }
     val sidePaneToggleRail: @Composable () -> Unit = {
-        val railContainerColor = if (isStargate) look.panelSurface else cs.surfaceContainerLow
-        val railIconTint = stargateColors?.chevronActive ?: cs.onSurfaceVariant
-        val railModifier = Modifier
-            .width(48.dp)
-            .fillMaxHeight()
-            .background(railContainerColor)
-            .then(
-                if (stargateColors != null) {
-                    Modifier.stargateTacticalFrame(
-                        borderColor = stargateColors.border,
-                        chevronColor = stargateColors.chevronActive,
-                        chamferSize = 6.dp,
-                    )
-                } else {
-                    Modifier
-                },
+        val railBackground = if (isStargate) look.panelSurface else cs.surfaceContainerLow
+        val railFrameModifier = if (stargateColors != null) {
+            Modifier.stargateTacticalFrame(
+                borderColor = stargateColors.border,
+                chevronColor = stargateColors.chevronActive,
+                chamferSize = 5.dp,
+                showChevronNotches = false,
             )
-            .audioClickable(role = Role.Button) { onToggleSidePaneVisible() }
-            .testTag("non_world_side_pane_toggle")
+        } else {
+            Modifier
+        }
         Box(
-            modifier = railModifier,
+            modifier = Modifier
+                .width(48.dp)
+                .fillMaxHeight()
+                .background(railBackground)
+                .then(railFrameModifier)
+                .audioClickable(role = Role.Button) { onToggleSidePaneVisible() }
+                .testTag("non_world_side_pane_toggle"),
             contentAlignment = Alignment.Center,
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing / 2),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (isStargate) {
+                if (stargateColors != null) {
                     StargateChevronTelemetryAccent(
-                        accentColor = cs.primary,
-                        containerColor = railContainerColor,
+                        activeIndex = if (sidePaneVisible) 2 else 0,
                         chevronCount = 3,
-                        activeIndex = if (sidePaneVisible) 0 else 2,
-                        compact = true,
+                        accentColor = cs.primary,
+                        surfaceBackground = railBackground,
+                        modifier = Modifier
+                            .width(32.dp)
+                            .height(5.dp)
+                            .testTag("non_world_split_stargate_chevron_accent"),
                     )
                 }
                 Icon(
@@ -316,7 +325,7 @@ internal fun NonWorldSplitHost(
                             R.string.shell_side_pane_show
                         },
                     ),
-                    tint = railIconTint,
+                    tint = stargateColors?.labelColor ?: cs.onSurfaceVariant,
                 )
             }
         }
@@ -350,18 +359,30 @@ internal fun NonWorldSplitHost(
         }
     }
 
-    val verticalBorderColor = stargateColors?.border ?: Color.Unspecified
-    val horizontalHingeDividerColor = stargateColors?.border ?: cs.outlineVariant
+    val verticalBorderColor = stargateColors?.divider ?: Color.Unspecified
+    val horizontalHingeDividerColor = stargateColors?.divider ?: cs.outlineVariant
+    val hingeSpacerModifier = if (stargateColors != null) {
+        Modifier.stargateTacticalFrame(
+            borderColor = stargateColors.border,
+            chevronColor = stargateColors.chevronActive,
+            chamferSize = 4.dp,
+            showChevronNotches = false,
+        )
+    } else {
+        Modifier
+    }
     val tabletopHingeCenter: (@Composable BoxScope.() -> Unit)? =
-        if (isStargate) {
+        if (stargateColors != null) {
             {
                 StargateChevronTelemetryAccent(
+                    activeIndex = destination.ordinal % 7,
                     accentColor = cs.primary,
-                    containerColor = cs.background,
-                    chevronCount = 3,
-                    activeIndex = 1,
-                    compact = true,
-                    modifier = Modifier.align(Alignment.Center),
+                    surfaceBackground = cs.background,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth(0.4f)
+                        .height(4.dp)
+                        .testTag("non_world_split_hinge_stargate_chevron_accent"),
                 )
             }
         } else {
@@ -385,6 +406,7 @@ internal fun NonWorldSplitHost(
         horizontalHingeDividerColor = horizontalHingeDividerColor,
         verticalHingeDividerColor = verticalBorderColor,
         verticalDividerColor = verticalBorderColor,
+        hingeSpacerModifier = hingeSpacerModifier,
         tabletopHingeCenterContent = tabletopHingeCenter,
         trailingHorizontalRail = sidePaneToggleRail,
         trailingTabletopBar = sidePaneToggleBar,
@@ -392,30 +414,33 @@ internal fun NonWorldSplitHost(
             Box(
                 modifier = paneModifier.testTag("non_world_split_primary_pane"),
             ) {
-                primaryContent()
+                wrappedPrimaryContent()
             }
         },
         secondaryContent = { paneModifier ->
-            Box(
-                modifier = paneModifier.testTag("non_world_split_secondary_pane"),
-            ) {
-                if (destination.isDetailSplitDestination()) {
-                    NonWorldDetailSidePane(
-                        host = host,
-                        destination = destination,
-                        paneMode = effectivePaneMode,
-                        onCyclePaneMode = handleCyclePaneMode,
-                        onSelectPaneMode = handleSelectPaneMode,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    PersistentRadarMapPane(
-                        host = host,
-                        paneMode = effectivePaneMode,
-                        onCyclePaneMode = handleCyclePaneMode,
-                        onSelectPaneMode = handleSelectPaneMode,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+            CompositionLocalProvider(LocalNonWorldSplitSelection provides selectionState) {
+                Box(
+                    modifier = paneModifier.testTag("non_world_split_secondary_pane"),
+                ) {
+                    if (destination.isDetailSplitDestination()) {
+                        NonWorldDetailSidePane(
+                            host = host,
+                            destination = destination,
+                            paneMode = effectivePaneMode,
+                            onCyclePaneMode = handleCyclePaneMode,
+                            onSelectPaneMode = handleSelectPaneMode,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        PersistentRadarMapPane(
+                            host = host,
+                            paneMode = effectivePaneMode,
+                            onCyclePaneMode = handleCyclePaneMode,
+                            onSelectPaneMode = handleSelectPaneMode,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         },
@@ -434,13 +459,14 @@ internal fun NonWorldDetailSidePane(
     onCyclePaneMode: () -> Unit = {},
     onSelectPaneMode: (PersistentSidePaneMode) -> Unit = {},
     modifier: Modifier = Modifier,
+    selectionState: NonWorldSplitSelectionState = remember { NonWorldSplitSelectionState() },
 ) {
     val cs = MaterialTheme.colorScheme
-    val region by host.session.region.collectAsState()
-    val nearby by host.session.nearby.collectAsState()
-    val balance by host.session.balance.collectAsState()
-    val parcel by host.session.parcel.collectAsState()
-    val mutes by host.session.muteList.collectAsState()
+    val region by host.session.region.collectAsStateWithLifecycle()
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val balance by host.session.balance.collectAsStateWithLifecycle()
+    val parcel by host.session.parcel.collectAsStateWithLifecycle()
+    val mutes by host.session.muteList.collectAsStateWithLifecycle()
 
     val (panelTitle, panelSubtitle, summaryLine) = when (destination) {
         NavDestination.CHAT -> Triple(
@@ -528,15 +554,87 @@ internal fun NonWorldDetailSidePane(
                     modifier = Modifier.testTag("non_world_detail_summary"),
                 )
                 ThemedHorizontalDivider()
-                PersistentRadarMapPane(
-                    host = host,
-                    paneMode = paneMode,
-                    onCyclePaneMode = onCyclePaneMode,
-                    onSelectPaneMode = onSelectPaneMode,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                )
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    when (destination) {
+                        NavDestination.CHAT -> ChatDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        NavDestination.INVENTORY -> InventoryDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        NavDestination.RADAR -> Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("detail_inspector_radar"),
+                        ) {
+                            PersistentRadarMapPane(
+                                host = host,
+                                paneMode = paneMode,
+                                onCyclePaneMode = onCyclePaneMode,
+                                onSelectPaneMode = onSelectPaneMode,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+
+                        NavDestination.MAP -> Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("detail_inspector_map"),
+                        ) {
+                            PersistentRadarMapPane(
+                                host = host,
+                                paneMode = paneMode,
+                                onCyclePaneMode = onCyclePaneMode,
+                                onSelectPaneMode = onSelectPaneMode,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+
+                        NavDestination.OUTFITS -> OutfitsDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        NavDestination.OBJECTS -> ObjectsDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        NavDestination.PARCEL -> ParcelDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        NavDestination.TRANSACTIONS -> TransactionsDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        NavDestination.MUTE_LIST -> MuteListDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        else -> PersistentRadarMapPane(
+                            host = host,
+                            paneMode = paneMode,
+                            onCyclePaneMode = onCyclePaneMode,
+                            onSelectPaneMode = onSelectPaneMode,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
             }
         }
     }

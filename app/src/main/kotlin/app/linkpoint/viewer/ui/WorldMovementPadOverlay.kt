@@ -68,6 +68,8 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlinx.coroutines.flow.StateFlow
 
@@ -556,21 +558,23 @@ internal fun AlwaysRunToggleButton(
             )
         }
         if (rlvaLocked) {
-            Box(
-                contentAlignment = Alignment.Center,
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                containerColor = cs.surfaceContainerHigh,
+                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .size(16.dp)
-                    .background(cs.surfaceContainerHigh, look.badgeShape)
-                    .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), look.badgeShape)
                     .testTag("world_always_run_rlva_lock_badge"),
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Lock,
-                    contentDescription = null,
-                    tint = cs.tertiary,
-                    modifier = Modifier.size(10.dp),
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = null,
+                        tint = cs.tertiary,
+                        modifier = Modifier.size(10.dp),
+                    )
+                }
             }
         }
     }

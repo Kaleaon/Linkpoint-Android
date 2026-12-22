@@ -294,8 +294,8 @@ class WaterFogMaterialTest {
 
     private fun worldSource(name: String): String {
         val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/world/$name"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/world/$name"),
+            File("../world/src/main/kotlin/app/linkpoint/viewer/world/$name"),
+            File("world/src/main/kotlin/app/linkpoint/viewer/world/$name"),
         )
         val f = candidates.firstOrNull { it.isFile }
             ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")

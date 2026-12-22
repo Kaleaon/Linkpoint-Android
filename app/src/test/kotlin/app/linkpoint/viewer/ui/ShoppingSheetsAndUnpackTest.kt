@@ -254,7 +254,7 @@ class ShoppingSheetsAndUnpackTest {
     @Test
     fun errorStatesAndHonestWearableCopyContractsHoldAcrossScreens() {
         val buySheetSrc = readAppSource("app/linkpoint/viewer/ui/ObjectBuySheet.kt")
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt") + readAppSource("app/linkpoint/viewer/ui/InventoryModalsHost.kt")
         val gridSplashSrc = readAppSource("app/linkpoint/viewer/ui/GridSplashPanel.kt")
         val notifSrc = readAppSource("app/linkpoint/viewer/ui/NotificationCenterUi.kt")
 
