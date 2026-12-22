@@ -816,8 +816,8 @@ class ChatDirectReplyDispatcher(
  * Non-exported broadcast receiver handling Android `RemoteInput` direct replies from 1-on-1 IM
  * and group chat notifications without reopening the 3D viewer.
  *
- * Parses [Intent] extras synchronously on the main thread, then uses [goAsync] and a bounded
- * [Dispatchers.IO] coroutine so [Prefs] reads and notification IPCs never block the main thread.
+ * Parses [Intent] extras synchronously on Main, then uses [goAsync] and a bounded [Dispatchers.IO]
+ * coroutine so [Prefs] reads, channel registration, and notification IPCs never block the Main thread.
  */
 class ChatDirectReplyReceiver internal constructor(
     private val ioDispatcher: CoroutineDispatcher,

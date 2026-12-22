@@ -21,8 +21,8 @@ import kotlin.coroutines.coroutineContext
  * Settings tiles, and cached system labels) after an app update delivers updated translations,
  * without eagerly initializing `ViewerHost`.
  *
- * Uses [goAsync] and a bounded [Dispatchers.IO] coroutine so channel, widget, tile, and
- * shortcut IPCs never block the main thread.
+ * Uses [goAsync] and a bounded [Dispatchers.IO] coroutine so notification channel, widget,
+ * tile, and shortcut IPCs never block the Main thread.
  */
 class LocalePackageReplacedReceiver internal constructor(
     private val ioDispatcher: CoroutineDispatcher,

@@ -51,10 +51,8 @@ import app.linkpoint.viewer.ui.NotecardReaderLogic
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -2206,6 +2204,7 @@ class BackgroundNotificationManager internal constructor(
     private val chatFlow: StateFlow<List<ChatEntry>> = session.chat,
     private val reconnectRestoreWatermarkFlow: StateFlow<ReconnectRestoreWatermark> =
         session.reconnectRestoreWatermark,
+    private val beforeInitialChannelRegistration: (() -> Unit)? = null,
 ) {
     constructor(
         context: Context,
@@ -2233,6 +2232,7 @@ class BackgroundNotificationManager internal constructor(
         canShowNames: () -> Boolean = { true },
         canSendIm: (UUID?) -> Boolean = { true },
         canShowLocation: () -> Boolean = { true },
+        beforeInitialChannelRegistration: (() -> Unit)? = null,
     ) : this(
         session = session,
         scope = scope,
@@ -2263,6 +2263,7 @@ class BackgroundNotificationManager internal constructor(
         canShowNames = canShowNames,
         canSendIm = canSendIm,
         canShowLocation = canShowLocation,
+        beforeInitialChannelRegistration = beforeInitialChannelRegistration,
     )
 
     private data class TrackedQueuedDirectReply(
@@ -2282,25 +2283,24 @@ class BackgroundNotificationManager internal constructor(
 
     @Volatile
     private var initialChannelRegistrationJob: Job? = null
-
-    @Volatile
-    internal var beforeInitialChannelRegistration: (() -> Unit)? = null
-
-    private val foregroundCleanupLock = Any()
-    private var foregroundCleanupJob: Job? = null
+    private val foregroundCleanup = ForegroundNotificationCleanupCoordinator(
+        scope = scope,
+        ioDispatcher = ioDispatcher,
+        poster = poster,
+        store = store,
+        openBubbleConversationKeys = ::openBubbleConversationKeys,
+        seenWorldAlertKeys = seenWorldAlertKeys,
+        lastAlertTimeByConversation = lastAlertTimeByConversation,
+        syncSummary = ::syncSummary,
+    )
 
     internal suspend fun awaitInitialChannelRegistration() {
         initialChannelRegistrationJob?.join()
     }
 
-    internal suspend fun awaitPendingForegroundCleanup() {
-        while (true) {
-            val job = synchronized(foregroundCleanupLock) { foregroundCleanupJob } ?: return
-            job.join()
-            val latest = synchronized(foregroundCleanupLock) { foregroundCleanupJob }
-            if (latest == null || latest === job) return
-        }
-    }
+    internal suspend fun awaitForegroundCleanup() = foregroundCleanup.await()
+
+    internal suspend fun awaitPendingForegroundCleanup() = foregroundCleanup.await()
 
     fun ensureChannelsRegistered() {
         poster.ensureChannelsRegistered()
@@ -2395,49 +2395,11 @@ class BackgroundNotificationManager internal constructor(
     }
 
     /** Called when [MainActivity.onStart] brings Linkpoint back to the foreground. */
-    fun onAppForegrounded() {
-        synchronized(foregroundCleanupLock) {
-            val previous = foregroundCleanupJob
-            previous?.cancel()
-            val job = scope.launch(ioDispatcher, CoroutineStart.LAZY) {
-                previous?.join()
-                coroutineContext.ensureActive()
-                val activeBubbleIds = poster.activeBubbleNotificationIds()
-                coroutineContext.ensureActive()
-                val openBubbleKeys = openBubbleConversationKeys()
-                val cancelledIds = store.clearAllExcept(
-                    preservedNotificationIds = activeBubbleIds,
-                    preservedConversationKeys = openBubbleKeys,
-                )
-                for (id in cancelledIds) {
-                    if (id != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
-                        poster.cancel(id)
-                    }
-                }
-                synchronized(seenWorldAlertKeys) {
-                    seenWorldAlertKeys.clear()
-                }
-                val remainingKeys = store.activeConversations().mapTo(HashSet()) { it.conversationKey }
-                synchronized(lastAlertTimeByConversation) {
-                    val _ = lastAlertTimeByConversation.keys.retainAll(remainingKeys)
-                }
-                coroutineContext.ensureActive()
-                syncSummary()
-            }
-            foregroundCleanupJob = job
-            val _ = job.invokeOnCompletion {
-                synchronized(foregroundCleanupLock) {
-                    if (foregroundCleanupJob === job) {
-                        foregroundCleanupJob = null
-                    }
-                }
-            }
-            val _ = job.start()
-        }
-    }
+    fun onAppForegrounded() = foregroundCleanup.schedule()
 
     /** Called on logout, disconnect, or account switch. Never cancels [ViewerService] ID `1`. */
     fun cancelAllBackgroundNotifications(clearPendingReplies: Boolean = true) {
+        foregroundCleanup.cancel()
         val ids = store.clearAll()
         for (id in ids) {
             if (id != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {

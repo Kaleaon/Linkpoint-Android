@@ -103,8 +103,7 @@ internal fun resolveHud2dEditorCornerRadius(token: Dp, maxCap: Dp): Dp = token.c
 
 /**
  * Reusable global 3D HUD scaling slider, per-cluster 2D HUD scale sliders, edge-padding preset
- * chips, per-edge padding sliders, and live viewport schematic preview shared by
- * [QuickPrefsDrawer] and Settings.
+ * chips, per-edge padding sliders, and live viewport schematic preview hosted in Settings.
  */
 @Composable
 fun HudOverlayLayoutControls(

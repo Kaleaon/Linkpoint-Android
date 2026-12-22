@@ -48,6 +48,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
 class LocaleLifecycleHardeningRobolectricTest {
@@ -313,9 +314,9 @@ class LocaleLifecycleHardeningRobolectricTest {
         val localeManager = app.getSystemService(LocaleManager::class.java)
         localeManager.applicationLocales = LocaleList.forLanguageTags("ja")
 
-        val observedTags = mutableListOf<String>()
+        val observedTags = CopyOnWriteArrayList<String>()
         LocaleRefreshCoordinator.refreshObserverForTest = { ctx ->
-            observedTags += AppLocaleController.activeLocaleTag(ctx)
+            val _ = observedTags.add(AppLocaleController.activeLocaleTag(ctx))
         }
 
         val receiver = LocalePackageReplacedReceiver()
@@ -323,12 +324,13 @@ class LocaleLifecycleHardeningRobolectricTest {
         // Unrelated and null intents are ignored.
         receiver.onReceive(app, null)
         receiver.onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+        runBlocking { LocalePackageReplacedReceiver.awaitPendingWorkForTesting() }
         assertTrue(observedTags.isEmpty())
         assertNull(app.hostOrNull)
 
         // MY_PACKAGE_REPLACED triggers refresh with active locale without initializing ViewerHost.
         receiver.onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
-        kotlinx.coroutines.runBlocking { LocalePackageReplacedReceiver.awaitPendingWorkForTesting() }
+        runBlocking { LocalePackageReplacedReceiver.awaitPendingWorkForTesting() }
         assertEquals(listOf("ja"), observedTags)
         assertNull(
             "LocalePackageReplacedReceiver must not initialize ViewerHost",
@@ -340,7 +342,7 @@ class LocaleLifecycleHardeningRobolectricTest {
             error("simulated refresh failure")
         }
         receiver.onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
-        kotlinx.coroutines.runBlocking { LocalePackageReplacedReceiver.awaitPendingWorkForTesting() }
+        runBlocking { LocalePackageReplacedReceiver.awaitPendingWorkForTesting() }
         assertNull(app.hostOrNull)
     }
 
@@ -349,13 +351,13 @@ class LocaleLifecycleHardeningRobolectricTest {
         withSdkInt(Build.VERSION_CODES.S) {
             prefs.appLanguageTag = "de"
 
-            val observedConfigLanguages = mutableListOf<String>()
+            val observedConfigLanguages = CopyOnWriteArrayList<String>()
             LocaleRefreshCoordinator.refreshObserverForTest = { ctx ->
-                observedConfigLanguages += ctx.resources.configuration.locales[0].language
+                val _ = observedConfigLanguages.add(ctx.resources.configuration.locales[0].language)
             }
 
             LocalePackageReplacedReceiver().onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
-            kotlinx.coroutines.runBlocking { LocalePackageReplacedReceiver.awaitPendingWorkForTesting() }
+            runBlocking { LocalePackageReplacedReceiver.awaitPendingWorkForTesting() }
 
             assertEquals(listOf("de"), observedConfigLanguages)
             assertNull(

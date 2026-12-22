@@ -21,6 +21,7 @@ import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.world.DeviceCapabilityProbe
 import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.NativeJ2kDecoder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -74,21 +75,13 @@ open class LinkpointApp : Application() {
     private lateinit var appPrefs: Prefs
 
     private val appIoScope = CoroutineScope(SupervisorJob())
-    private val localeRefreshLock = Any()
-    private var localeRefreshJob: Job? = null
-    private var pendingLocaleRefreshContext: Context? = null
 
     @Volatile
     internal var localeRefreshDispatcher: CoroutineDispatcher = Dispatchers.IO
 
-    internal suspend fun awaitPendingLocaleRefreshForTesting() {
-        while (true) {
-            val job = synchronized(localeRefreshLock) { localeRefreshJob } ?: return
-            job.join()
-            val latest = synchronized(localeRefreshLock) { localeRefreshJob }
-            if (latest == null || latest === job) return
-        }
-    }
+    private val localeRefreshLock = Any()
+    private var pendingLocaleRefreshContext: Context? = null
+    private var localeRefreshJob: Job? = null
 
     /**
      * Non-initializing accessor for opportunistic background callers (widgets, Quick Settings tiles,
@@ -258,42 +251,52 @@ open class LinkpointApp : Application() {
         val pendingRefresh = AppLocaleController.consumePendingConfigRefresh()
         if (pendingRefresh || currentTag != lastObservedLocaleTag) {
             lastObservedLocaleTag = currentTag
-            scheduleLocaleRefresh(refreshContext)
+            enqueueLocaleRefresh(refreshContext)
         }
     }
 
-    private fun scheduleLocaleRefresh(refreshContext: Context) {
-        synchronized(localeRefreshLock) {
+    private fun enqueueLocaleRefresh(refreshContext: Context) {
+        val jobToStart: Job? = synchronized(localeRefreshLock) {
             pendingLocaleRefreshContext = refreshContext
             val existing = localeRefreshJob
             if (existing != null && existing.isActive) {
-                return
-            }
-            val job = appIoScope.launch(localeRefreshDispatcher, CoroutineStart.LAZY) {
-                while (true) {
-                    val nextContext = synchronized(localeRefreshLock) {
-                        val ctx = pendingLocaleRefreshContext
-                        pendingLocaleRefreshContext = null
-                        ctx
-                    } ?: break
-                    val _ = runCatching {
-                        LocaleRefreshCoordinator.refresh(nextContext)
+                null
+            } else {
+                val next = appIoScope.launch(localeRefreshDispatcher, CoroutineStart.LAZY) {
+                    while (true) {
+                        val targetContext = synchronized(localeRefreshLock) {
+                            val ctx = pendingLocaleRefreshContext
+                            if (ctx == null) {
+                                localeRefreshJob = null
+                            } else {
+                                pendingLocaleRefreshContext = null
+                            }
+                            ctx
+                        } ?: break
+                        try {
+                            LocaleRefreshCoordinator.refresh(targetContext)
+                        } catch (t: Throwable) {
+                            if (t is CancellationException) throw t
+                            if (::bugReporter.isInitialized) {
+                                val _ = bugReporter.captureException(
+                                    throwable = t,
+                                    title = "Locale configuration refresh failed",
+                                )
+                            }
+                        }
                     }
                 }
+                localeRefreshJob = next
+                next
             }
-            localeRefreshJob = job
-            val _ = job.invokeOnCompletion {
-                synchronized(localeRefreshLock) {
-                    if (localeRefreshJob === job) {
-                        localeRefreshJob = null
-                    }
-                    pendingLocaleRefreshContext?.let { pending ->
-                        pendingLocaleRefreshContext = null
-                        scheduleLocaleRefresh(pending)
-                    }
-                }
-            }
-            val _ = job.start()
+        }
+        val _ = jobToStart?.start()
+    }
+
+    internal suspend fun awaitPendingLocaleRefreshForTesting() {
+        while (true) {
+            val current = synchronized(localeRefreshLock) { localeRefreshJob } ?: return
+            current.join()
         }
     }
 

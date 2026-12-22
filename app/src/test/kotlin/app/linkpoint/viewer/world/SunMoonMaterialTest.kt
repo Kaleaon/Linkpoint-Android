@@ -78,10 +78,14 @@ class SunMoonMaterialTest {
     }
 
     @Test fun sunIsTextureAsIsCrossFaded() {
-        // sunDiscF.glsl:40-42 — c = mix(texA, texB, blend_factor), no multiplier.
+        // sunDiscF.glsl:40-42 — c = mix(texA, texB, blend_factor), no multiplier,
+        // guarded by sunMask > 0.0 and uSunBlend > 0.001 to skip inactive texture fetches.
+        assertTrue("sun disc mask guard", src.contains("if (sunMask > 0.0) {"))
+        assertTrue("sun base texture fetch", src.contains("vec4 sunTex = texture(materialParams_uSunTexture, sunUV);"))
         assertTrue(
-            "sun cross-fade mix",
-            src.contains("vec4 sunTex = mix(texture(materialParams_uSunTexture, sunUV), texture(materialParams_uSunTextureNext, sunUV), materialParams.uSunBlend);"),
+            "sun cross-fade mix guarded by uSunBlend",
+            src.contains("if (materialParams.uSunBlend > 0.001) {") &&
+                src.contains("sunTex = mix(sunTex, texture(materialParams_uSunTextureNext, sunUV), materialParams.uSunBlend);"),
         )
         assertTrue("sun added by alpha", src.contains("color += sunTex.rgb * sunTex.a * sunMask;"))
         assertTrue("sun gated on fetch flag", src.contains("if (materialParams.uUseSunTexture > 0.5 && materialParams.uSunUp > 0.5) {"))
@@ -123,5 +127,24 @@ class SunMoonMaterialTest {
         assertFalse("sky.mat must not call toneMapSky", src.contains("toneMapSky("))
         assertTrue("sky radiance clamped for bounded bloom", src.contains("color = clamp(color, vec3(0.0), vec3(6.0));"))
         assertTrue("discs output linear HDR radiance with the sky", src.contains("material.baseColor = vec4(color * getExposure(), 1.0);"))
+    }
+
+    @Test fun sunAndMoonDiscFetchesAreMaskAndBlendGuarded() {
+        val sunMaskGuardIdx = src.indexOf("if (sunMask > 0.0)")
+        val sunTexFetchIdx = src.indexOf("texture(materialParams_uSunTexture, sunUV)")
+        val sunBlendGuardIdx = src.indexOf("if (materialParams.uSunBlend > 0.001)")
+        val sunNextFetchIdx = src.indexOf("texture(materialParams_uSunTextureNext, sunUV)")
+        assertTrue(
+            "sky.mat must guard uSunTexture behind if (sunMask > 0.0) and uSunTextureNext behind if (materialParams.uSunBlend > 0.001)",
+            sunMaskGuardIdx in 0 until sunTexFetchIdx &&
+                sunTexFetchIdx < sunBlendGuardIdx &&
+                sunBlendGuardIdx < sunNextFetchIdx,
+        )
+        val moonMaskGuardIdx = src.indexOf("if (moonMask > 0.0)")
+        val moonTexFetchIdx = src.indexOf("texture(materialParams_uMoonTexture, moonUV)")
+        assertTrue(
+            "sky.mat must guard uMoonTexture behind if (moonMask > 0.0)",
+            moonMaskGuardIdx in 0 until moonTexFetchIdx,
+        )
     }
 }

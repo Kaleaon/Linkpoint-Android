@@ -92,6 +92,7 @@ import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -678,13 +679,12 @@ fun RoutinesAndRulesContent(
                     ),
                 )
                 Surface(
-                    color = cs.primaryContainer.copy(alpha = 0.22f),
+                    color = cs.subtleContainerTint(ContainerTone.PRIMARY),
                     shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .linkpointPoliteStatus(runningText)
-                        .testTag("routines_studio_running_banner"),
+                        .linkpointPoliteStatus(runningText).testTag("routines_studio_running_banner"),
                 ) {
                     Row(
                         modifier = Modifier
