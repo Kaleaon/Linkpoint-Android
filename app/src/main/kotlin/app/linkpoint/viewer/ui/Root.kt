@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -90,10 +89,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -150,6 +147,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -3712,6 +3710,7 @@ private fun LcarsSplitFrameShell(
     val cs = MaterialTheme.colorScheme
     val layout = state.layout
     val look = state.look
+    val lcars = look.lcars
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
@@ -3785,8 +3784,12 @@ private fun LcarsSplitFrameShell(
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
                         val badgeCount = state.badgeCount(dest)
-                        val pillBg = if (active) cs.primaryContainer else Color.Transparent
-                        val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
+                        val pillBg = if (active) cs.primaryContainer else cs.surfaceContainerHigh
+                        val pillFg = if (active) {
+                            ColorContrast.bestOnColor(pillBg, cs.onPrimaryContainer, cs.scrim, ColorContrast.WCAG_AA_TEXT)
+                        } else {
+                            ColorContrast.bestOnColor(pillBg, cs.onSurface, cs.onSurfaceVariant, ColorContrast.WCAG_AA_TEXT)
+                        }
                         Column(
                             modifier =
                             itemModifier
@@ -3844,165 +3847,48 @@ private fun LcarsSplitFrameShell(
             ) {
                 if (state.isWide) {
                     // Top LCARS authentic swept concave-inner-radius elbow bar
-                    Row(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 58.dp)
-                            .height(IntrinsicSize.Min)
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.Top,
+                    LcarsElbowHeader(
+                        spineWidth = spineWidth,
+                        barHeight = lcars.sweepBarHeight,
+                        outerRadius = lcars.elbowOuterRadius,
+                        innerRadius = lcars.elbowInnerRadius,
+                        gap = panelGap,
+                        elbowOverhang = lcars.elbowOverhang,
+                        minHeight = lcars.wideHeaderMinHeight,
+                        elbowLabel = stringResource(R.string.shell_root_lcars_47),
+                        accentBlockWidth = lcars.sweepAccentBlockWidth,
+                        endCapWidth = lcars.sweepEndCapWidth,
+                        endCapShape = look.navIndicatorShape,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                     ) {
-                        // Swept LCARS elbow (outer top-left arc + inner concave quarter-arc cut)
-                        Box(
-                            modifier =
-                            Modifier
-                                .width(spineWidth + 20.dp)
-                                .fillMaxHeight(),
-                        ) {
-                            Canvas(Modifier.fillMaxSize()) {
-                                val spineW = spineWidth.toPx()
-                                val barH = 16.dp.toPx()
-                                val outerR = 26.dp.toPx().coerceAtMost(size.height * 0.7f)
-                                val innerR = 16.dp.toPx().coerceAtMost(size.height - barH)
-                                val elbowPath =
-                                    Path().apply {
-                                        moveTo(0f, size.height)
-                                        lineTo(0f, outerR)
-                                        arcTo(
-                                            rect = Rect(0f, 0f, outerR * 2f, outerR * 2f),
-                                            startAngleDegrees = 180f,
-                                            sweepAngleDegrees = 90f,
-                                            forceMoveTo = false,
-                                        )
-                                        lineTo(size.width, 0f)
-                                        lineTo(size.width, barH)
-                                        lineTo(spineW + innerR, barH)
-                                        arcTo(
-                                            rect = Rect(spineW, barH, spineW + innerR * 2f, barH + innerR * 2f),
-                                            startAngleDegrees = 270f,
-                                            sweepAngleDegrees = -90f,
-                                            forceMoveTo = false,
-                                        )
-                                        lineTo(spineW, size.height)
-                                        close()
-                                    }
-                                drawPath(elbowPath, color = cs.primary)
-                            }
-                            Text(
-                                text = stringResource(R.string.shell_root_lcars_47),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.8.sp,
-                                color = cs.onPrimary,
-                                maxLines = 1,
-                                modifier =
-                                Modifier
-                                    .align(Alignment.BottomStart)
-                                    .width(spineWidth)
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(panelGap))
-                        // Horizontal sweep bar + live title
-                        Column(
-                            modifier =
-                            Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                            verticalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(panelGap),
-                            ) {
-                                Box(
-                                    Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .background(cs.primary),
-                                )
-                                Box(
-                                    Modifier
-                                        .width(44.dp)
-                                        .fillMaxHeight()
-                                        .background(cs.secondary),
-                                )
-                                Box(
-                                    Modifier
-                                        .width(24.dp)
-                                        .fillMaxHeight()
-                                        .clip(look.navIndicatorShape)
-                                        .background(cs.tertiary),
-                                )
-                            }
-                            ShellHeaderRow(
-                                state = state,
-                                modifier = Modifier.padding(start = 4.dp),
-                                titleText = state.title.uppercase(),
-                                subtitleText = state.subtitle.uppercase(),
-                                titleStyle = MaterialTheme.typography.titleSmall,
-                                titleColor = cs.primary,
-                                titleFontWeight = FontWeight.Black,
-                                titleLetterSpacing = 1.2.sp,
-                                subtitleColor = cs.secondary,
-                            )
-                        }
+                        ShellHeaderRow(
+                            state = state,
+                            modifier = Modifier.padding(start = 4.dp),
+                            titleText = state.title.uppercase(),
+                            subtitleText = state.subtitle.uppercase(),
+                            titleStyle = MaterialTheme.typography.titleSmall,
+                            titleColor = cs.primary,
+                            titleFontWeight = FontWeight.Black,
+                            titleLetterSpacing = 1.2.sp,
+                            subtitleColor = cs.secondary,
+                        )
                     }
                 } else {
-                    // Compact LCARS swept top strip + full-width header (no side rail on phones)
-                    Column(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    // Compact LCARS concave elbow header + sweep bar (no side rail on phones)
+                    LcarsElbowHeader(
+                        spineWidth = lcars.compactSpineWidth,
+                        barHeight = lcars.compactSweepBarHeight,
+                        outerRadius = lcars.compactElbowOuterRadius,
+                        innerRadius = lcars.compactElbowInnerRadius,
+                        gap = panelGap,
+                        elbowOverhang = lcars.compactElbowInnerRadius,
+                        minHeight = lcars.compactHeaderMinHeight,
+                        elbowLabel = stringResource(R.string.shell_root_lcars_47),
+                        accentBlockWidth = lcars.sweepAccentBlockWidth,
+                        endCapWidth = lcars.sweepEndCapWidth,
+                        endCapShape = look.navIndicatorShape,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(panelGap),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier =
-                                Modifier
-                                    .clip(RoundedCornerShape(topStart = layout.cornerMedium, bottomStart = layout.cornerMedium))
-                                    .background(cs.primary)
-                                    .padding(horizontal = 10.dp, vertical = 3.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.shell_root_lcars_47),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Black,
-                                    letterSpacing = 0.8.sp,
-                                    color = cs.onPrimary,
-                                    maxLines = 1,
-                                )
-                            }
-                            Box(
-                                Modifier
-                                    .weight(1f)
-                                    .height(20.dp)
-                                    .background(cs.primary),
-                            )
-                            Box(
-                                Modifier
-                                    .width(44.dp)
-                                    .height(20.dp)
-                                    .background(cs.secondary),
-                            )
-                            Box(
-                                Modifier
-                                    .width(26.dp)
-                                    .height(20.dp)
-                                    .clip(look.navIndicatorShape)
-                                    .background(cs.tertiary),
-                            )
-                        }
                         ShellHeaderRow(
                             state = state,
                             modifier = Modifier.padding(horizontal = 4.dp),
@@ -4185,13 +4071,8 @@ private fun LcarsSplitFrameShell(
                             Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 22.dp)
-                                .clip(
-                                    RoundedCornerShape(
-                                        bottomStart = layout.cornerMedium,
-                                        topEnd = layout.cornerMedium / 3,
-                                        bottomEnd = layout.cornerMedium / 3,
-                                    ),
-                                ).background(cs.tertiary.copy(alpha = 0.72f))
+                                .clip(lcars.lowerSpineCapShape)
+                                .background(cs.tertiary.copy(alpha = 0.72f))
                                 .padding(horizontal = 6.dp, vertical = 3.dp),
                             contentAlignment = Alignment.BottomEnd,
                         ) {
@@ -4215,12 +4096,7 @@ private fun LcarsSplitFrameShell(
                         .weight(1f)
                         .fillMaxHeight()
                         .imePadding(),
-                    shape =
-                    if (state.isWide) {
-                        look.panelShape
-                    } else {
-                        RoundedCornerShape(layout.cornerMedium)
-                    },
+                    shape = look.panelShape,
                     containerColor = cs.surface,
                     contentColor = cs.onSurface,
                     border = chromeBorder,

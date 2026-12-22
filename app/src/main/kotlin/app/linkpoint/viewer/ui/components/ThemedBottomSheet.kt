@@ -400,25 +400,10 @@ internal fun ThemedSheetDragHandle(
                     .background(color),
             )
 
-            SheetDragHandleStyle.LCARS_DUAL_CAPSULE -> Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .width(28.dp)
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(color),
-                )
-                Box(
-                    Modifier
-                        .width(12.dp)
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(secondaryColor),
-                )
-            }
+            SheetDragHandleStyle.LCARS_DUAL_CAPSULE -> LcarsDualCapsuleHandle(
+                primaryColor = color,
+                secondaryColor = secondaryColor,
+            )
 
             SheetDragHandleStyle.TERMINAL_RULE -> Row(
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
