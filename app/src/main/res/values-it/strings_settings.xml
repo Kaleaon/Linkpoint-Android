@@ -1640,6 +1640,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">Nasconde testa, occhi e allegati della testa mantenendo visibili corpo e oggetti impugnati.</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">Mostra l’intero corpo dell’avatar e tutti gli allegati durante la visuale soggettiva.</string>
     <string name="settings_mouselook_self_visibility_title">Visibilità personale in visuale soggettiva</string>
+    <string name="settings_music_beat_haptics_intensity_label">Intensità aptica ritmica</string>
+    <string name="settings_music_beat_haptics_intensity_summary">Regola la forza degli impulsi ritmici dei bassi su telefono o gamepad Bluetooth</string>
+    <string name="settings_music_beat_haptics_summary_off">Disattivata — gli stream musicali della parcella non attivano vibrazioni ritmiche</string>
+    <string name="settings_music_beat_haptics_summary_on">Attivata — i bassi della musica della parcella pulsano su telefono o gamepad in primo piano</string>
+    <string name="settings_music_beat_haptics_title">Aptica musicale reattiva al ritmo</string>
     <string name="settings_notification_channel_shortcut">Impostazioni canale Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Impostazioni notifiche</string>
     <string name="settings_notifications_allow_button">Consenti notifiche</string>
@@ -1968,6 +1973,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">Gruppo · Prim: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">Prim: %1$d</string>
     <string name="settings_parcel_admin_owner_uuid">Proprietario: %1$s</string>
+    <string name="settings_parcel_admin_parcel_fallback_with_id">Particella #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">URL media parcella</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">URL stream musicale parcella</string>
     <string name="settings_parcel_admin_parcel_name">Nome parcella</string>
@@ -2167,6 +2173,13 @@
     <string name="settings_tactile_haptic_feedback">Feedback aptico tattile</string>
     <string name="settings_tactile_haptics_disabled_summary">Disattivato — nessuna vibrazione per vista 3D o controlli impostazioni</string>
     <string name="settings_tactile_haptics_enabled_summary">Attivato — feedback tattile nitido per tocchi 3D, HUD, movimenti e interruttori (segue le impostazioni di sistema)</string>
+    <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_subtitle">Lucentezza effetto vetro bagnato, bagliore aurora e dock luminoso Vista/7</string>
+    <string name="settings_theme_palette_aero_aurora_name">Vetro Aero Aurora</string>
+    <string name="settings_theme_palette_aero_aurora_note">Aero aurora, ciano aurora luminoso Vista/7 e accenti foglia primaverile su vetro di mezzanotte</string>
+    <string name="settings_theme_palette_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_palette_aero_note">Frutiger Aero, cielo e natura, tema chiaro</string>
     <string name="settings_world_haptics_intensity_label">Intensità aptica del mondo</string>
     <string name="settings_world_haptics_intensity_summary">Regola la forza delle forme d\'onda del telefono e della vibrazione del gamepad Bluetooth</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Disattiva — le vibrazioni del mondo seguono lo slider di intensità e Non disturbare</string>

@@ -11,10 +11,12 @@ import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.gles.GlesSurfaceScaleAction
 import app.linkpoint.viewer.world.gles.GlesSurfaceScaleState
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
+import app.linkpoint.viewer.world.gles.resolveGlesOffscreenSceneDimensions
 import app.linkpoint.viewer.world.gles.resolveGlesScaledSurfaceSize
 import app.linkpoint.viewer.world.gles.resolveGlesSurfaceScale
 import app.linkpoint.viewer.world.gles.resolveGlesWorldSurfaceScaleAction
 import app.linkpoint.viewer.world.gles.shouldUseGlesOffscreenScaledScene
+import app.linkpoint.viewer.world.gles.shouldUseGlesWaterRefraction
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
 import org.junit.Assert.assertEquals
@@ -811,6 +813,109 @@ class DeviceTierRenderCapsTest {
                 allowOptionalPost = false,
             ),
         )
+    }
+
+    @Test
+    fun `GlesWorldRenderer prevents double scaling when fixedSurfaceScaled is true and gates water refraction on CONSTRAINED`() {
+        // Already fixed-size scaled 864x1920 surface must not multiply targetScale again even if
+        // wantOffscreenScene is true during a transition frame.
+        assertEquals(
+            864 to 1920,
+            resolveGlesOffscreenSceneDimensions(
+                viewportWidth = 864,
+                viewportHeight = 1920,
+                targetScale = 0.72f,
+                wantOffscreenScene = true,
+                fixedSurfaceScaled = true,
+            ),
+        )
+
+        // When fixedSurfaceScaled is false and wantOffscreenScene is true, apply offscreen targetScale.
+        assertEquals(
+            864 to 1920,
+            resolveGlesOffscreenSceneDimensions(
+                viewportWidth = 1080,
+                viewportHeight = 2400,
+                targetScale = 0.80f,
+                wantOffscreenScene = true,
+                fixedSurfaceScaled = false,
+            ),
+        )
+
+        // When wantOffscreenScene is false, keep viewport dimensions unchanged.
+        assertEquals(
+            1080 to 2400,
+            resolveGlesOffscreenSceneDimensions(
+                viewportWidth = 1080,
+                viewportHeight = 2400,
+                targetScale = 0.72f,
+                wantOffscreenScene = false,
+                fixedSurfaceScaled = false,
+            ),
+        )
+
+        // CONSTRAINED governor starts in BALANCED and never promotes to FULL; water refraction stays off.
+        val constrainedGov = AdaptiveFrameGovernor(deviceTier = DeviceTier.CONSTRAINED)
+        assertFalse(
+            shouldUseGlesWaterRefraction(
+                isEs3 = true,
+                fboBroken = false,
+                allowOptionalPost = isGlesOptionalPostAllowed(
+                    batterySaverEnabled = false,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                    allowOptionalPostFx = constrainedGov.currentSnapshot.allowOptionalPostFx,
+                    gpuOverloaded = false,
+                ),
+                deviceTier = DeviceTier.CONSTRAINED,
+                allowWaterRefractionBudget = constrainedGov.currentSnapshot.allowWaterRefraction,
+                showWater = true,
+                isolatedLocalId = null,
+            ),
+        )
+
+        // STANDARD and HIGH_END allow water refraction in FULL and shed it in BALANCED/CONSERVE.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val gov = AdaptiveFrameGovernor(deviceTier = tier)
+            assertTrue(
+                shouldUseGlesWaterRefraction(
+                    isEs3 = true,
+                    fboBroken = false,
+                    allowOptionalPost = isGlesOptionalPostAllowed(
+                        batterySaverEnabled = false,
+                        deviceTier = tier,
+                        allowOptionalPostFx = gov.currentSnapshot.allowOptionalPostFx,
+                        gpuOverloaded = false,
+                    ),
+                    deviceTier = tier,
+                    allowWaterRefractionBudget = gov.currentSnapshot.allowWaterRefraction,
+                    showWater = true,
+                    isolatedLocalId = null,
+                ),
+            )
+            val balanced = gov.recordFrameTimeNanos(
+                frameDurationNanos = 10_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.ELEVATED,
+            )
+            assertEquals(BudgetTier.BALANCED, balanced.tier)
+            assertFalse(
+                shouldUseGlesWaterRefraction(
+                    isEs3 = true,
+                    fboBroken = false,
+                    allowOptionalPost = isGlesOptionalPostAllowed(
+                        batterySaverEnabled = false,
+                        deviceTier = tier,
+                        allowOptionalPostFx = balanced.allowOptionalPostFx,
+                        gpuOverloaded = false,
+                    ),
+                    deviceTier = tier,
+                    allowWaterRefractionBudget = balanced.allowWaterRefraction,
+                    showWater = true,
+                    isolatedLocalId = null,
+                ),
+            )
+        }
     }
 
     @Test
