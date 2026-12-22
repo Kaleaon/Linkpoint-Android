@@ -57,6 +57,9 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SecretStore
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -65,18 +68,26 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.WorldStats
+import app.linkpoint.viewer.world.gles.buildGles1HzWorldStats
+import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 
 /**
  * Behavioral Robolectric Compose tests for persistent 3D World HUD overlays, verifying rendered
@@ -1420,6 +1431,114 @@ class WorldHudOverlaysComposeRobolectricTest {
                 ),
             )
         val _ = composeRule.onNodeWithTag("world_always_run_rlva_lock_badge").assertIsDisplayed()
+    }
+
+    @Test
+    fun glesWorldRenderer1HzStatsPopulatesAllThermalGovernorFieldsAndRendersLiveOverlay() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rawPrefs = app.getSharedPreferences("gles_thermal_stats_test_prefs", android.content.Context.MODE_PRIVATE)
+        val _ = rawPrefs.edit().clear().commit()
+        val key: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val store = SecretStore(rawPrefs, alias = "gles_thermal_stats_test_key") { key }
+        val prefs = Prefs(sp = rawPrefs, secrets = store)
+        prefs.mcpEnabled = false
+        val host = ViewerHost(app, prefs)
+        val powerMonitor = DevicePowerDisplayMonitor(app)
+        powerMonitor.setThermalOverrideForTesting(
+            DevicePowerDisplayMonitor.ThermalSensorOverride(
+                thermalHeadroom = 0.85f,
+                thermalThrottling = false,
+                isSevereThermal = false,
+            ),
+        )
+        val framePacing = SharedFramePacingCoordinator()
+        val frameTelemetry = FramePacingTelemetry(windowSize = 32)
+        val nowNanos = 2_000_000_000L
+        frameTelemetry.recordRenderLoopFrame(
+            frameDurationNanos = 18_000_000L,
+            deadlineMissed = false,
+            syncNanos = 2_000_000L,
+            avatarSkinNanos = 1_500_000L,
+            uiNanos = 800_000L,
+            swapNanos = 3_000_000L,
+            drawCalls = 120,
+            triangleCount = 45_000,
+            textureBytes = 16L * 1024L * 1024L,
+            geometryBytes = 4L * 1024L * 1024L,
+            shadowBufferBytes = 2L * 1024L * 1024L,
+            cpuWorkNanos = 6_000_000L,
+            gpuWaitNanos = 4_500_000L,
+        )
+        frameTelemetry.recordFrameMetricsSample(
+            totalDurationNanos = 10_000_000L,
+            uiToSwapNanos = 6_500_000L,
+            jank = false,
+            sampleTimestampNanos = nowNanos,
+            cpuDurationNanos = 3_000_000L,
+            gpuDurationNanos = 4_000_000L,
+        )
+
+        val stats = buildGles1HzWorldStats(
+            currentStats = WorldStats(),
+            frameCount = 55,
+            avgFrameMs = 18.1f,
+            nowNanos = nowNanos,
+            engineLabel = "GLES 3.0",
+            effectiveBatterySaver = false,
+            maxRenderScalePercent = 100,
+            vsyncStatus = "Adapt 60Hz",
+            targetFps = 60,
+            frameTelemetry = frameTelemetry,
+            framePacing = framePacing,
+            powerState = powerMonitor.telemetry.value.powerState,
+            session = host.session,
+            textureFetcher = host.textures,
+        )
+
+        val gov = stats.thermalGovernor
+        assertNotNull("Expected GlesWorldRenderer 1 Hz update to populate thermalGovernor", gov)
+        assertEquals(1, stats.gpuDurationSampleCount)
+        assertNotNull("Expected GlesWorldRenderer 1 Hz update to populate uiFrameTelemetry", stats.uiFrameTelemetry)
+        assertNotNull("Expected budgetTier on WorldStats", stats.budgetTier)
+        assertNotNull("Expected thermalPressure on WorldStats", stats.thermalPressure)
+        assertEquals(0.85f, stats.thermalHeadroom ?: -1f, 0.01f)
+        assertNotNull("Expected thermalHeadroomTier on WorldStats", stats.thermalHeadroomTier)
+        assertNotNull("Expected androidGameMode on WorldStats", stats.androidGameMode)
+        assertNotNull("Expected gpuOverloaded on WorldStats", stats.gpuOverloaded)
+        assertEquals(gov!!.budgetTier, stats.budgetTier)
+        assertEquals(gov.thermalPressure, stats.thermalPressure)
+        assertEquals(gov.thermalHeadroom, stats.thermalHeadroom)
+        assertEquals(gov.thermalHeadroomTier, stats.thermalHeadroomTier)
+        assertEquals(gov.androidGameMode, stats.androidGameMode)
+        assertEquals(gov.gpuOverloaded, stats.gpuOverloaded)
+        assertEquals(gov.preferPowerEfficiency, stats.preferPowerEfficiency)
+        assertEquals(gov.emaFrameTimeMs, stats.emaFrameTimeMs, 1e-4f)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldPerformanceMonitorOverlay(
+                    stats = stats,
+                    vramBudgetMb = 256,
+                    preloadTelemetry = PredictivePreloadTelemetry(),
+                    diagnosticHudEnabled = false,
+                    onDisableOverlay = {},
+                    maxWidth = 320.dp,
+                )
+            }
+        }
+
+        val thermalRow = composeRule.onNodeWithTag("world_perf_overlay_thermal_row")
+            .assertIsDisplayed()
+            .assertTextContains(gov.budgetTier, substring = true)
+            .assertTextContains(gov.thermalPressure, substring = true)
+            .assertTextContains("0.85", substring = true)
+            .assertTextContains(gov.androidGameMode, substring = true)
+        val renderedText = thermalRow.fetchSemanticsNode().config[SemanticsProperties.Text]
+            .joinToString("") { it.text }
+        assertFalse(
+            "Expected live thermal overlay row without blank em-dash placeholders, got: $renderedText",
+            renderedText.contains("—"),
+        )
     }
 
     @Test
