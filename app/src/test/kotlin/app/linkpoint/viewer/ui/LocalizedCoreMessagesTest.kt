@@ -34,6 +34,13 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WorldObjectAction
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.RecoveryErrorCode
+import app.linkpoint.core.net.TerrainRawXferException
+import app.linkpoint.core.net.TerrainRawXferFailure
+import app.linkpoint.core.scene.StudioPlanParseException
+import app.linkpoint.core.scene.StudioPlanParseFailure
+import app.linkpoint.core.scene.StudioPlanRezFailureReason
+import app.linkpoint.core.scene.StudioPlanRezInterruptionReason
+import app.linkpoint.core.scene.StudioPlanRezOutcome
 import app.linkpoint.core.tools.LinkResult
 import app.linkpoint.core.tools.LinkValidationError
 import app.linkpoint.viewer.R
@@ -668,5 +675,117 @@ class LocalizedCoreMessagesTest {
         val invalidSaleDe = invalidSale.formatLocalized(deContext)
         assertTrue(invalidSaleEn.isNotBlank())
         assertNotEquals(invalidSaleEn, invalidSaleDe)
+    }
+
+    @Test
+    fun terrainRawXferAndStudioPlanFailuresFormatLocalizedAcrossLocales() {
+        val deContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.GERMAN) },
+        )
+        val arContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag("ar")) },
+        )
+        val ruContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag("ru")) },
+        )
+
+        val terrainFailures = listOf(
+            TerrainRawXferFailure.DownloadInitiateTimeout,
+            TerrainRawXferFailure.DownloadPacketTimeout,
+            TerrainRawXferFailure.UploadTimeout,
+            TerrainRawXferFailure.InvalidFileSize(actualBytes = 1024, expectedBytes = 851_968),
+            TerrainRawXferFailure.TruncatedHeaderPacket,
+            TerrainRawXferFailure.DownloadSizeExceeded(declaredBytes = 5_000_000, maxBytes = 4_194_304),
+            TerrainRawXferFailure.DownloadSizeExceeded(declaredBytes = null, maxBytes = 4_194_304),
+            TerrainRawXferFailure.SimulatorAbortedDownload(abortCode = -3),
+            TerrainRawXferFailure.SimulatorAbortedUpload(abortCode = -9),
+            TerrainRawXferFailure.SessionDisconnected,
+            TerrainRawXferFailure.UploadPacketStalled(packetNumber = 17),
+        )
+        for (failure in terrainFailures) {
+            val en = TerrainRawXferException(failure).formatLocalized(context)
+            val de = TerrainRawXferException(failure).formatLocalized(deContext)
+            assertTrue("Expected non-blank EN text for $failure", en.isNotBlank())
+            assertFalse("Unformatted placeholder in $failure -> $en", en.contains("%1$"))
+            assertNotEquals("Expected DE translation to differ from EN for $failure", en, de)
+        }
+        assertTrue(
+            TerrainRawXferFailure.InvalidFileSize(1024, 851_968).formatLocalized(context).contains("851968"),
+        )
+        assertTrue(
+            TerrainRawXferFailure.SimulatorAbortedDownload(-3).formatLocalized(context).contains("-3"),
+        )
+        assertTrue(
+            TerrainRawXferFailure.UploadPacketStalled(17).formatLocalized(context).contains("17"),
+        )
+
+        val parseFailures = listOf(
+            StudioPlanParseFailure.EmptyFile,
+            StudioPlanParseFailure.InvalidJson,
+            StudioPlanParseFailure.UnsupportedSchemaVersion(version = 2, expectedVersion = 1),
+            StudioPlanParseFailure.RootIndexOutOfRange(rootIndex = 4, primCount = 1),
+            StudioPlanParseFailure.RootIndexOutOfRange(rootIndex = 4, primCount = 3),
+            StudioPlanParseFailure.InvalidLocalTextureId,
+        )
+        for (failure in parseFailures) {
+            val en = StudioPlanParseException(failure).formatLocalized(context)
+            val de = StudioPlanParseException(failure).formatLocalized(deContext)
+            val ar = StudioPlanParseException(failure).formatLocalized(arContext)
+            val ru = StudioPlanParseException(failure).formatLocalized(ruContext)
+            assertTrue("Expected non-blank EN text for $failure", en.isNotBlank())
+            assertFalse("Unformatted placeholder in $failure -> $en", en.contains("%1$"))
+            assertNotEquals("Expected DE translation to differ from EN for $failure", en, de)
+            assertNotEquals("Expected AR translation to differ from EN for $failure", en, ar)
+            assertNotEquals("Expected RU translation to differ from EN for $failure", en, ru)
+        }
+
+        val interruptionReasons = listOf(
+            StudioPlanRezInterruptionReason.DisconnectedBeforeTextureUpload(textureIndex = 2, totalTextures = 4),
+            StudioPlanRezInterruptionReason.DisconnectedAfterRezzingPrims(rezzedCount = 1, totalPrims = 1),
+            StudioPlanRezInterruptionReason.DisconnectedAfterRezzingPrims(rezzedCount = 2, totalPrims = 5),
+            StudioPlanRezInterruptionReason.DisconnectedAwaitingObjectUpdate(primName = "Arch"),
+            StudioPlanRezInterruptionReason.DisconnectedAfterRezzingPrim(primName = "Pillar"),
+            StudioPlanRezInterruptionReason.DisconnectedBeforeLinking(rezzedCount = 1),
+            StudioPlanRezInterruptionReason.DisconnectedBeforeLinking(rezzedCount = 3),
+            StudioPlanRezInterruptionReason.ConnectionLost,
+        )
+        for (reason in interruptionReasons) {
+            val outcome = StudioPlanRezOutcome.Interrupted(rezzedCount = 2, localIds = listOf(1L, 2L), interruptionReason = reason)
+            val en = outcome.formatLocalized(context)
+            val de = outcome.formatLocalized(deContext)
+            val ar = outcome.formatLocalized(arContext)
+            assertTrue("Expected non-blank EN text for $reason", en.isNotBlank())
+            assertFalse("Unformatted placeholder in $reason -> $en", en.contains("%1$"))
+            assertNotEquals("Expected DE translation to differ from EN for $reason", en, de)
+            assertNotEquals("Expected AR translation to differ from EN for $reason", en, ar)
+        }
+        assertTrue(
+            StudioPlanRezInterruptionReason.DisconnectedAwaitingObjectUpdate("Arch").formatLocalized(context).contains("Arch"),
+        )
+
+        val rezFailureReasons = listOf(
+            StudioPlanRezFailureReason.RezBlockedBySession(primName = "Door"),
+            StudioPlanRezFailureReason.ObjectUpdateTimedOut(primName = "Roof"),
+            StudioPlanRezFailureReason.UnexpectedError,
+        )
+        for (reason in rezFailureReasons) {
+            val outcome = StudioPlanRezOutcome.Failed(rezzedCount = 1, localIds = listOf(1L), failureReason = reason)
+            val en = outcome.formatLocalized(context)
+            val de = outcome.formatLocalized(deContext)
+            assertTrue("Expected non-blank EN text for $reason", en.isNotBlank())
+            assertFalse("Unformatted placeholder in $reason -> $en", en.contains("%1$"))
+            assertNotEquals("Expected DE translation to differ from EN for $reason", en, de)
+        }
+
+        // UnexpectedError with a network cause should map through toUserFacingError without leaking raw text.
+        val timeoutOutcome = StudioPlanRezOutcome.Failed(
+            rezzedCount = 0,
+            localIds = emptyList(),
+            failureReason = StudioPlanRezFailureReason.UnexpectedError,
+            cause = SocketTimeoutException("RAW_SECRET_DETAIL"),
+        )
+        val timeoutRendered = timeoutOutcome.formatLocalized(context)
+        assertTrue(timeoutRendered.isNotBlank())
+        assertFalse(timeoutRendered.contains("RAW_SECRET_DETAIL"))
     }
 }

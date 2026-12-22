@@ -969,6 +969,8 @@
     <string name="settings_estate_admin_terrain_download_raw">下载 RAW</string>
     <string name="settings_estate_admin_terrain_edit_slot_cd">编辑 %1$s</string>
     <string name="settings_estate_admin_terrain_elevation_ranges">海拔范围</string>
+    <string name="settings_estate_admin_terrain_error_read_selected_file">无法读取所选文件。</string>
+    <string name="settings_estate_admin_terrain_error_write_selected_file">无法写入所选文件。</string>
     <string name="settings_estate_admin_terrain_ground_surfaces">地表材质</string>
     <string name="settings_estate_admin_terrain_lower_limit">降低上限 (米)</string>
     <string name="settings_estate_admin_terrain_material_picker_empty">库存中未找到 PBR 材质。</string>
@@ -1008,6 +1010,17 @@
     <string name="settings_estate_admin_terrain_uv_transform">UV 变换</string>
     <string name="settings_estate_admin_terrain_water_and_limits">水位与地形编辑限制</string>
     <string name="settings_estate_admin_terrain_water_height">水位高度 (米)</string>
+    <string name="settings_estate_admin_terrain_xfer_download_init_timeout">等待模拟器启动 RAW 地形下载超时。</string>
+    <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">接收来自模拟器的 RAW 地形传输数据包超时。</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">RAW 地形下载超出了允许的最大大小。</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">RAW 地形下载超出了允许的最大大小（%1$d 字节）。</string>
+    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">RAW 地形文件大小必须正好为 %1$d 字节（当前为 %2$d 字节）。</string>
+    <string name="settings_estate_admin_terrain_xfer_session_disconnected">RAW 地形传输期间会话已断开连接。</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">模拟器中止了 RAW 地形下载（代码 %1$d）。</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">模拟器中止了 RAW 地形上传（代码 %1$d）。</string>
+    <string name="settings_estate_admin_terrain_xfer_truncated_header_packet">RAW 地形传输的首个数据包被截断。</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_packet_stalled">等待数据包 %1$d 确认时，RAW 地形上传已停滞。</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_timeout">向模拟器上传 RAW 地形文件超时。</string>
     <string name="settings_estate_admin_tp_home_all">将所有人传送回家</string>
     <string name="settings_estate_admin_tp_home_resident">将居民传送回家</string>
     <string name="settings_estate_tools_abandon_land">放弃土地</string>

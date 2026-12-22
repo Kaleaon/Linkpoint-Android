@@ -54,6 +54,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.TerrainRawXferException
 import app.linkpoint.core.net.TerrainRawXferManager
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.R
@@ -315,7 +316,11 @@ internal fun EstateTerrainTabContent(
                             onStatus(
                                 context.getString(
                                     R.string.settings_estate_admin_terrain_status_download_failed,
-                                    writeErr.message ?: context.getString(R.string.login_failed_unknown_error),
+                                    writeErr.toUserFacingError(
+                                        context = context,
+                                        fallbackResId = R.string.settings_estate_admin_terrain_error_write_selected_file,
+                                        logTag = "EstateTerrainTab",
+                                    ),
                                 ),
                             )
                         } else {
@@ -327,7 +332,7 @@ internal fun EstateTerrainTabContent(
                         onStatus(
                             context.getString(
                                 R.string.settings_estate_admin_terrain_status_download_failed,
-                                err.message ?: context.getString(R.string.login_failed_unknown_error),
+                                formatTerrainTransferError(context, err),
                             ),
                         )
                     },
@@ -344,33 +349,51 @@ internal fun EstateTerrainTabContent(
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         val _ = scope.launch {
-            val readResult = withContext(Dispatchers.IO) {
-                runCatching {
+            val readResult = try {
+                withContext(Dispatchers.IO) {
                     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: error("Unable to read selected file")
+                        ?: return@withContext Result.success(null)
                     val name = queryDisplayName(context, uri) ?: defaultRawName
-                    name to bytes
+                    Result.success(name to bytes)
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Result.failure(e)
             }
             readResult.fold(
-                onSuccess = { (name, bytes) ->
-                    if (!TerrainRawXferManager.isValidRawTerrainSize(bytes.size)) {
+                onSuccess = { loaded ->
+                    if (loaded == null) {
                         onStatus(
                             context.getString(
-                                R.string.settings_estate_admin_terrain_status_invalid_raw_size,
-                                bytes.size,
-                                TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES,
+                                R.string.settings_estate_admin_terrain_status_upload_failed,
+                                context.getString(R.string.settings_estate_admin_terrain_error_read_selected_file),
                             ),
                         )
                     } else {
-                        pendingRawUpload = PendingRawUpload(displayName = name, bytes = bytes)
+                        val (name, bytes) = loaded
+                        if (!TerrainRawXferManager.isValidRawTerrainSize(bytes.size)) {
+                            onStatus(
+                                context.getString(
+                                    R.string.settings_estate_admin_terrain_status_invalid_raw_size,
+                                    bytes.size,
+                                    TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES,
+                                ),
+                            )
+                        } else {
+                            pendingRawUpload = PendingRawUpload(displayName = name, bytes = bytes)
+                        }
                     }
                 },
                 onFailure = { err ->
                     onStatus(
                         context.getString(
                             R.string.settings_estate_admin_terrain_status_upload_failed,
-                            err.message ?: context.getString(R.string.login_failed_unknown_error),
+                            err.toUserFacingError(
+                                context = context,
+                                fallbackResId = R.string.settings_estate_admin_terrain_error_read_selected_file,
+                                logTag = "EstateTerrainTab",
+                            ),
                         ),
                     )
                 },
@@ -513,7 +536,7 @@ internal fun EstateTerrainTabContent(
                     onStatus(
                         context.getString(
                             R.string.settings_estate_admin_terrain_status_download_failed,
-                            err.message ?: context.getString(R.string.login_failed_unknown_error),
+                            err.toUserFacingError(context = context, logTag = "EstateTerrainTab"),
                         ),
                     )
                 }
@@ -523,7 +546,7 @@ internal fun EstateTerrainTabContent(
                     onStatus(
                         context.getString(
                             R.string.settings_estate_admin_terrain_status_upload_failed,
-                            err.message ?: context.getString(R.string.login_failed_unknown_error),
+                            err.toUserFacingError(context = context, logTag = "EstateTerrainTab"),
                         ),
                     )
                 }
@@ -628,7 +651,7 @@ internal fun EstateTerrainTabContent(
                                 onStatus(
                                     context.getString(
                                         R.string.settings_estate_admin_terrain_status_upload_failed,
-                                        err.message ?: context.getString(R.string.login_failed_unknown_error),
+                                        formatTerrainTransferError(context, err),
                                     ),
                                 )
                             },
@@ -1422,6 +1445,11 @@ private fun InventoryMaterialPickerDialog(
             }
         }
     }
+}
+
+private fun formatTerrainTransferError(context: Context, err: Throwable): String = when (err) {
+    is TerrainRawXferException -> err.formatLocalized(context)
+    else -> err.toUserFacingError(context = context, logTag = "EstateTerrainTab")
 }
 
 private fun queryDisplayName(context: Context, uri: Uri): String? = runCatching {

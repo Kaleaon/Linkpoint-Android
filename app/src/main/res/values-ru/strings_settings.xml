@@ -1035,6 +1035,8 @@
     <string name="settings_estate_admin_terrain_download_raw">Скачать RAW</string>
     <string name="settings_estate_admin_terrain_edit_slot_cd">Изменить %1$s</string>
     <string name="settings_estate_admin_terrain_elevation_ranges">Диапазоны высот</string>
+    <string name="settings_estate_admin_terrain_error_read_selected_file">Не удалось прочитать выбранный файл.</string>
+    <string name="settings_estate_admin_terrain_error_write_selected_file">Не удалось записать в выбранный файл.</string>
     <string name="settings_estate_admin_terrain_ground_surfaces">Поверхности земли</string>
     <string name="settings_estate_admin_terrain_lower_limit">Лимит снижения (м)</string>
     <string name="settings_estate_admin_terrain_material_picker_empty">PBR-материалы не найдены в инвентаре.</string>
@@ -1074,6 +1076,17 @@
     <string name="settings_estate_admin_terrain_uv_transform">UV-трансформация</string>
     <string name="settings_estate_admin_terrain_water_and_limits">Вода и лимиты терраформинга</string>
     <string name="settings_estate_admin_terrain_water_height">Уровень воды (м)</string>
+    <string name="settings_estate_admin_terrain_xfer_download_init_timeout">Превышено время ожидания запуска загрузки RAW-рельефа симулятором.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">Превышено время ожидания пакетов передачи RAW-рельефа от симулятора.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">Размер загружаемого RAW-рельефа превысил максимально допустимый.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">Размер загружаемого RAW-рельефа превысил максимально допустимый (%1$d байт).</string>
+    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">Размер файла RAW-рельефа должен составлять ровно %1$d байт (получено %2$d байт).</string>
+    <string name="settings_estate_admin_terrain_xfer_session_disconnected">Сеанс был отключён во время передачи RAW-рельефа.</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">Симулятор прервал загрузку RAW-рельефа (код %1$d).</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">Симулятор прервал отправку RAW-рельефа (код %1$d).</string>
+    <string name="settings_estate_admin_terrain_xfer_truncated_header_packet">Заголовочный пакет передачи RAW-рельефа был усечён.</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_packet_stalled">Отправка RAW-рельефа остановилась в ожидании подтверждения пакета %1$d.</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_timeout">Превышено время ожидания отправки файла RAW-рельефа симулятору.</string>
     <string name="settings_estate_admin_tp_home_all">Телепортировать всех домой</string>
     <string name="settings_estate_admin_tp_home_resident">Телепортировать резидента домой</string>
     <string name="settings_estate_tools_abandon_land">Отказаться от земли</string>

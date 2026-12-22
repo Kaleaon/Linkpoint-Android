@@ -969,6 +969,8 @@
     <string name="settings_estate_admin_terrain_download_raw">RAW をダウンロード</string>
     <string name="settings_estate_admin_terrain_edit_slot_cd">%1$s を編集</string>
     <string name="settings_estate_admin_terrain_elevation_ranges">標高範囲</string>
+    <string name="settings_estate_admin_terrain_error_read_selected_file">選択したファイルを読み込めませんでした。</string>
+    <string name="settings_estate_admin_terrain_error_write_selected_file">選択したファイルに書き込めませんでした。</string>
     <string name="settings_estate_admin_terrain_ground_surfaces">地表サーフェス</string>
     <string name="settings_estate_admin_terrain_lower_limit">下降上限 (m)</string>
     <string name="settings_estate_admin_terrain_material_picker_empty">インベントリに PBR マテリアルが見つかりません。</string>
@@ -1008,6 +1010,17 @@
     <string name="settings_estate_admin_terrain_uv_transform">UV 変換</string>
     <string name="settings_estate_admin_terrain_water_and_limits">水面と地形編集上限</string>
     <string name="settings_estate_admin_terrain_water_height">水面高度 (m)</string>
+    <string name="settings_estate_admin_terrain_xfer_download_init_timeout">シミュレーターが RAW 地形ダウンロードを開始するのを待機中にタイムアウトしました。</string>
+    <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">シミュレーターから RAW 地形転送パケットを受信中にタイムアウトしました。</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">RAW 地形ダウンロードが最大許容サイズを超えました。</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">RAW 地形ダウンロードが最大許容サイズを超えました（%1$d バイト）。</string>
+    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">RAW 地形ファイルは正確に %1$d バイトである必要があります（現在 %2$d バイト）。</string>
+    <string name="settings_estate_admin_terrain_xfer_session_disconnected">RAW 地形の転送中にセッションが切断されました。</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">シミュレーターが RAW 地形ダウンロードを中止しました（コード %1$d）。</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">シミュレーターが RAW 地形アップロードを中止しました（コード %1$d）。</string>
+    <string name="settings_estate_admin_terrain_xfer_truncated_header_packet">RAW 地形転送のヘッダーパケットが途中で切れていました。</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_packet_stalled">パケット %1$d の確認待ちで RAW 地形アップロードが停止しました。</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_timeout">シミュレーターへの RAW 地形ファイルのアップロードがタイムアウトしました。</string>
     <string name="settings_estate_admin_tp_home_all">全員をホームへテレポート</string>
     <string name="settings_estate_admin_tp_home_resident">住人をホームへテレポート</string>
     <string name="settings_estate_tools_abandon_land">土地を放棄</string>

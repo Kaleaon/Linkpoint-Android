@@ -110,6 +110,24 @@ data class StudioPlan(
     }
 }
 
+/** Typed validation and parse failure reasons emitted by [StudioPlanCodec]. */
+sealed interface StudioPlanParseFailure {
+    data object EmptyFile : StudioPlanParseFailure
+    data object InvalidJson : StudioPlanParseFailure
+    data class UnsupportedSchemaVersion(val version: Int, val expectedVersion: Int) : StudioPlanParseFailure
+    data class RootIndexOutOfRange(val rootIndex: Int, val primCount: Int) : StudioPlanParseFailure
+    data object InvalidLocalTextureId : StudioPlanParseFailure
+}
+
+/**
+ * [IllegalArgumentException] carrying a typed [StudioPlanParseFailure] so UI layers can render
+ * localized parse diagnostics without relying on raw English exception messages.
+ */
+class StudioPlanParseException(
+    val failure: StudioPlanParseFailure,
+    cause: Throwable? = null,
+) : IllegalArgumentException(failure.toString(), cause)
+
 /** JSON codec for `.pfs` (PrimForge Studio) plan files. */
 object StudioPlanCodec {
     const val CURRENT_SCHEMA_VERSION: Int = 1
@@ -122,15 +140,22 @@ object StudioPlanCodec {
     /** Parse a UTF-8 JSON `.pfs` studio plan payload. */
     fun parse(rawJson: String): StudioPlan {
         val trimmed = rawJson.trim()
-        require(trimmed.isNotEmpty()) { "Studio plan file is empty." }
+        if (trimmed.isEmpty()) {
+            throw StudioPlanParseException(StudioPlanParseFailure.EmptyFile)
+        }
         val root = try {
             Json.parseToJsonElement(trimmed).jsonObject
         } catch (e: Exception) {
-            throw IllegalArgumentException("Invalid .pfs studio plan JSON: ${e.message}", e)
+            throw StudioPlanParseException(StudioPlanParseFailure.InvalidJson, e)
         }
         val version = root["version"]?.jsonPrimitive?.intOrNull ?: CURRENT_SCHEMA_VERSION
-        require(version == CURRENT_SCHEMA_VERSION) {
-            "Unsupported .pfs schema version: $version (expected $CURRENT_SCHEMA_VERSION)"
+        if (version != CURRENT_SCHEMA_VERSION) {
+            throw StudioPlanParseException(
+                StudioPlanParseFailure.UnsupportedSchemaVersion(
+                    version = version,
+                    expectedVersion = CURRENT_SCHEMA_VERSION,
+                ),
+            )
         }
         val planName = root["name"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { "Studio Plan" }
         val primArray = root["prims"]?.jsonArray ?: JsonArray(emptyList())
@@ -138,10 +163,13 @@ object StudioPlanCodec {
             parsePrim(el.jsonObject, idx)
         }
         val rootIndex = root["rootIndex"]?.jsonPrimitive?.intOrNull ?: 0
-        if (prims.isNotEmpty()) {
-            require(rootIndex in prims.indices) {
-                "rootIndex $rootIndex is out of range for ${prims.size} prim(s)."
-            }
+        if (prims.isNotEmpty() && rootIndex !in prims.indices) {
+            throw StudioPlanParseException(
+                StudioPlanParseFailure.RootIndexOutOfRange(
+                    rootIndex = rootIndex,
+                    primCount = prims.size,
+                ),
+            )
         }
         val localTextures = root["localTextures"]?.jsonArray?.map { el ->
             parseLocalTexture(el.jsonObject)
@@ -322,7 +350,7 @@ object StudioPlanCodec {
 
     private fun parseLocalTexture(obj: JsonObject): StudioPlanLocalTexture {
         val id = parseUuid(obj["localTextureId"]?.jsonPrimitive?.content)
-            ?: throw IllegalArgumentException("Local texture entry is missing a valid localTextureId UUID.")
+            ?: throw StudioPlanParseException(StudioPlanParseFailure.InvalidLocalTextureId)
         val name = obj["name"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { "Studio Texture" }
         val encoded = obj["imageBytesBase64"]?.jsonPrimitive?.content.orEmpty()
         val bytes = if (encoded.isBlank()) ByteArray(0) else Base64.getDecoder().decode(encoded)
@@ -639,6 +667,23 @@ data class StudioPlanRezProgress(
     val activeLabel: String = "",
 )
 
+/** Typed reasons why streaming a [StudioPlan] was interrupted by a disconnect. */
+sealed interface StudioPlanRezInterruptionReason {
+    data class DisconnectedBeforeTextureUpload(val textureIndex: Int, val totalTextures: Int) : StudioPlanRezInterruptionReason
+    data class DisconnectedAfterRezzingPrims(val rezzedCount: Int, val totalPrims: Int) : StudioPlanRezInterruptionReason
+    data class DisconnectedAwaitingObjectUpdate(val primName: String) : StudioPlanRezInterruptionReason
+    data class DisconnectedAfterRezzingPrim(val primName: String) : StudioPlanRezInterruptionReason
+    data class DisconnectedBeforeLinking(val rezzedCount: Int) : StudioPlanRezInterruptionReason
+    data object ConnectionLost : StudioPlanRezInterruptionReason
+}
+
+/** Typed reasons why streaming a [StudioPlan] failed while connected. */
+sealed interface StudioPlanRezFailureReason {
+    data class RezBlockedBySession(val primName: String) : StudioPlanRezFailureReason
+    data class ObjectUpdateTimedOut(val primName: String) : StudioPlanRezFailureReason
+    data object UnexpectedError : StudioPlanRezFailureReason
+}
+
 /** Terminal outcome of running [StudioPlanRezCoordinator.rezPlan]. */
 sealed interface StudioPlanRezOutcome {
     data class Completed(
@@ -656,7 +701,8 @@ sealed interface StudioPlanRezOutcome {
     data class Interrupted(
         val rezzedCount: Int,
         val localIds: List<Long>,
-        val reason: String,
+        val interruptionReason: StudioPlanRezInterruptionReason,
+        val cause: Throwable? = null,
     ) : StudioPlanRezOutcome
 
     data class Blocked(
@@ -666,7 +712,8 @@ sealed interface StudioPlanRezOutcome {
     data class Failed(
         val rezzedCount: Int,
         val localIds: List<Long>,
-        val message: String,
+        val failureReason: StudioPlanRezFailureReason,
+        val cause: Throwable? = null,
     ) : StudioPlanRezOutcome
 }
 
@@ -879,7 +926,10 @@ class StudioPlanRezCoordinator(
                     return StudioPlanRezOutcome.Interrupted(
                         rezzedCount = rezzedLocalIds.size,
                         localIds = rezzedLocalIds.toList(),
-                        reason = "Disconnected before texture upload ${index + 1} of ${uploadQueue.size}.",
+                        interruptionReason = StudioPlanRezInterruptionReason.DisconnectedBeforeTextureUpload(
+                            textureIndex = index + 1,
+                            totalTextures = uploadQueue.size,
+                        ),
                     )
                 }
                 onProgress(
@@ -921,7 +971,10 @@ class StudioPlanRezCoordinator(
                     return StudioPlanRezOutcome.Interrupted(
                         rezzedCount = rezzedLocalIds.size,
                         localIds = rezzedLocalIds.toList(),
-                        reason = "Disconnected after rezzing ${rezzedLocalIds.size} of ${plan.prims.size} prim(s).",
+                        interruptionReason = StudioPlanRezInterruptionReason.DisconnectedAfterRezzingPrims(
+                            rezzedCount = rezzedLocalIds.size,
+                            totalPrims = plan.prims.size,
+                        ),
                     )
                 }
                 onProgress(
@@ -942,7 +995,7 @@ class StudioPlanRezCoordinator(
                     return StudioPlanRezOutcome.Failed(
                         rezzedCount = rezzedLocalIds.size,
                         localIds = rezzedLocalIds.toList(),
-                        message = "Rezzing prim '${prim.name}' was blocked by the viewer session.",
+                        failureReason = StudioPlanRezFailureReason.RezBlockedBySession(primName = prim.name),
                     )
                 }
 
@@ -951,13 +1004,15 @@ class StudioPlanRezCoordinator(
                         StudioPlanRezOutcome.Interrupted(
                             rezzedCount = rezzedLocalIds.size,
                             localIds = rezzedLocalIds.toList(),
-                            reason = "Disconnected while waiting for simulator ObjectUpdate for '${prim.name}'.",
+                            interruptionReason = StudioPlanRezInterruptionReason.DisconnectedAwaitingObjectUpdate(
+                                primName = prim.name,
+                            ),
                         )
                     } else {
                         StudioPlanRezOutcome.Failed(
                             rezzedCount = rezzedLocalIds.size,
                             localIds = rezzedLocalIds.toList(),
-                            message = "Timed out waiting for simulator ObjectUpdate for '${prim.name}'.",
+                            failureReason = StudioPlanRezFailureReason.ObjectUpdateTimedOut(primName = prim.name),
                         )
                     }
 
@@ -969,7 +1024,9 @@ class StudioPlanRezCoordinator(
                     return StudioPlanRezOutcome.Interrupted(
                         rezzedCount = rezzedLocalIds.size,
                         localIds = rezzedLocalIds.toList(),
-                        reason = "Disconnected after rezzing prim '${prim.name}'.",
+                        interruptionReason = StudioPlanRezInterruptionReason.DisconnectedAfterRezzingPrim(
+                            primName = prim.name,
+                        ),
                     )
                 }
 
@@ -1024,7 +1081,9 @@ class StudioPlanRezCoordinator(
                     return StudioPlanRezOutcome.Interrupted(
                         rezzedCount = rezzedLocalIds.size,
                         localIds = rezzedLocalIds.toList(),
-                        reason = "Disconnected before linking ${rezzedLocalIds.size} rezzed prim(s).",
+                        interruptionReason = StudioPlanRezInterruptionReason.DisconnectedBeforeLinking(
+                            rezzedCount = rezzedLocalIds.size,
+                        ),
                     )
                 }
                 onProgress(
@@ -1061,13 +1120,15 @@ class StudioPlanRezCoordinator(
                 StudioPlanRezOutcome.Interrupted(
                     rezzedCount = rezzedLocalIds.size,
                     localIds = rezzedLocalIds.toList(),
-                    reason = e.message?.takeIf { it.isNotBlank() } ?: "Connection lost during rez.",
+                    interruptionReason = StudioPlanRezInterruptionReason.ConnectionLost,
+                    cause = e,
                 )
             } else {
                 StudioPlanRezOutcome.Failed(
                     rezzedCount = rezzedLocalIds.size,
                     localIds = rezzedLocalIds.toList(),
-                    message = e.message?.takeIf { it.isNotBlank() } ?: "Failed to rez studio plan.",
+                    failureReason = StudioPlanRezFailureReason.UnexpectedError,
+                    cause = e,
                 )
             }
         }

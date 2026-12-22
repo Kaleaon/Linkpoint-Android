@@ -36,6 +36,13 @@ import app.linkpoint.core.model.TrashBlockedAction
 import app.linkpoint.core.model.WorldObjectAction
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.RecoveryErrorCode
+import app.linkpoint.core.net.TerrainRawXferException
+import app.linkpoint.core.net.TerrainRawXferFailure
+import app.linkpoint.core.scene.StudioPlanParseException
+import app.linkpoint.core.scene.StudioPlanParseFailure
+import app.linkpoint.core.scene.StudioPlanRezFailureReason
+import app.linkpoint.core.scene.StudioPlanRezInterruptionReason
+import app.linkpoint.core.scene.StudioPlanRezOutcome
 import app.linkpoint.core.tools.LinkResult
 import app.linkpoint.core.tools.LinkValidationError
 import app.linkpoint.viewer.R
@@ -1520,3 +1527,192 @@ internal fun BuyObjectResult.InvalidSale.formatLocalized(context: Context): Stri
 
 @Composable
 internal fun BuyObjectResult.InvalidSale.formatLocalized(): String = saleReason.formatLocalized()
+
+private fun TerrainRawXferFailure.toSpec(): LocalizedMessageSpec = when (this) {
+    TerrainRawXferFailure.DownloadInitiateTimeout ->
+        LocalizedStringSpec(R.string.settings_estate_admin_terrain_xfer_download_init_timeout)
+
+    TerrainRawXferFailure.DownloadPacketTimeout ->
+        LocalizedStringSpec(R.string.settings_estate_admin_terrain_xfer_download_packet_timeout)
+
+    TerrainRawXferFailure.UploadTimeout ->
+        LocalizedStringSpec(R.string.settings_estate_admin_terrain_xfer_upload_timeout)
+
+    is TerrainRawXferFailure.InvalidFileSize ->
+        LocalizedStringSpec(
+            R.string.settings_estate_admin_terrain_xfer_invalid_file_size,
+            listOf(expectedBytes, actualBytes),
+        )
+
+    TerrainRawXferFailure.TruncatedHeaderPacket ->
+        LocalizedStringSpec(R.string.settings_estate_admin_terrain_xfer_truncated_header_packet)
+
+    is TerrainRawXferFailure.DownloadSizeExceeded -> {
+        val bytes = declaredBytes
+        if (bytes != null) {
+            LocalizedStringSpec(
+                R.string.settings_estate_admin_terrain_xfer_download_size_exceeded_bytes,
+                listOf(bytes),
+            )
+        } else {
+            LocalizedStringSpec(R.string.settings_estate_admin_terrain_xfer_download_size_exceeded)
+        }
+    }
+
+    is TerrainRawXferFailure.SimulatorAbortedDownload ->
+        LocalizedStringSpec(
+            R.string.settings_estate_admin_terrain_xfer_simulator_aborted_download,
+            listOf(abortCode),
+        )
+
+    is TerrainRawXferFailure.SimulatorAbortedUpload ->
+        LocalizedStringSpec(
+            R.string.settings_estate_admin_terrain_xfer_simulator_aborted_upload,
+            listOf(abortCode),
+        )
+
+    TerrainRawXferFailure.SessionDisconnected ->
+        LocalizedStringSpec(R.string.settings_estate_admin_terrain_xfer_session_disconnected)
+
+    is TerrainRawXferFailure.UploadPacketStalled ->
+        LocalizedStringSpec(
+            R.string.settings_estate_admin_terrain_xfer_upload_packet_stalled,
+            listOf(packetNumber),
+        )
+}
+
+internal fun TerrainRawXferFailure.formatLocalized(context: Context): String = toSpec().resolve(context)
+
+@Composable
+internal fun TerrainRawXferFailure.formatLocalized(): String = toSpec().resolveComposable()
+
+internal fun TerrainRawXferException.formatLocalized(context: Context): String = failure.formatLocalized(context)
+
+@Composable
+internal fun TerrainRawXferException.formatLocalized(): String = failure.formatLocalized()
+
+private fun StudioPlanParseFailure.toSpec(): LocalizedMessageSpec = when (this) {
+    StudioPlanParseFailure.EmptyFile ->
+        LocalizedStringSpec(R.string.world_build_rez_studio_plan_parse_empty_file)
+
+    StudioPlanParseFailure.InvalidJson ->
+        LocalizedStringSpec(R.string.world_build_rez_studio_plan_parse_invalid_json)
+
+    is StudioPlanParseFailure.UnsupportedSchemaVersion ->
+        LocalizedStringSpec(
+            R.string.world_build_rez_studio_plan_parse_unsupported_version,
+            listOf(version, expectedVersion),
+        )
+
+    is StudioPlanParseFailure.RootIndexOutOfRange ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_parse_root_index_out_of_range,
+            primCount,
+            listOf(rootIndex, primCount),
+        )
+
+    StudioPlanParseFailure.InvalidLocalTextureId ->
+        LocalizedStringSpec(R.string.world_build_rez_studio_plan_parse_invalid_local_texture_id)
+}
+
+internal fun StudioPlanParseFailure.formatLocalized(context: Context): String = toSpec().resolve(context)
+
+@Composable
+internal fun StudioPlanParseFailure.formatLocalized(): String = toSpec().resolveComposable()
+
+internal fun StudioPlanParseException.formatLocalized(context: Context): String = failure.formatLocalized(context)
+
+@Composable
+internal fun StudioPlanParseException.formatLocalized(): String = failure.formatLocalized()
+
+private fun StudioPlanRezInterruptionReason.toSpec(): LocalizedMessageSpec = when (this) {
+    is StudioPlanRezInterruptionReason.DisconnectedBeforeTextureUpload ->
+        LocalizedStringSpec(
+            R.string.world_build_rez_studio_plan_interrupted_before_texture_upload,
+            listOf(textureIndex, totalTextures),
+        )
+
+    is StudioPlanRezInterruptionReason.DisconnectedAfterRezzingPrims ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_interrupted_after_prims,
+            totalPrims,
+            listOf(rezzedCount, totalPrims),
+        )
+
+    is StudioPlanRezInterruptionReason.DisconnectedAwaitingObjectUpdate ->
+        LocalizedStringSpec(
+            R.string.world_build_rez_studio_plan_interrupted_awaiting_object_update,
+            listOf(primName),
+        )
+
+    is StudioPlanRezInterruptionReason.DisconnectedAfterRezzingPrim ->
+        LocalizedStringSpec(
+            R.string.world_build_rez_studio_plan_interrupted_after_prim,
+            listOf(primName),
+        )
+
+    is StudioPlanRezInterruptionReason.DisconnectedBeforeLinking ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_interrupted_before_linking,
+            rezzedCount,
+            listOf(rezzedCount),
+        )
+
+    StudioPlanRezInterruptionReason.ConnectionLost ->
+        LocalizedStringSpec(R.string.world_build_rez_studio_plan_interrupted_connection_lost)
+}
+
+internal fun StudioPlanRezInterruptionReason.formatLocalized(context: Context): String = toSpec().resolve(context)
+
+@Composable
+internal fun StudioPlanRezInterruptionReason.formatLocalized(): String = toSpec().resolveComposable()
+
+internal fun StudioPlanRezOutcome.Interrupted.formatLocalized(context: Context): String = interruptionReason.formatLocalized(context)
+
+@Composable
+internal fun StudioPlanRezOutcome.Interrupted.formatLocalized(): String = interruptionReason.formatLocalized()
+
+private fun StudioPlanRezFailureReason.toSpec(): LocalizedMessageSpec = when (this) {
+    is StudioPlanRezFailureReason.RezBlockedBySession ->
+        LocalizedStringSpec(
+            R.string.world_build_rez_studio_plan_failed_blocked_by_session,
+            listOf(primName),
+        )
+
+    is StudioPlanRezFailureReason.ObjectUpdateTimedOut ->
+        LocalizedStringSpec(
+            R.string.world_build_rez_studio_plan_failed_object_update_timeout,
+            listOf(primName),
+        )
+
+    StudioPlanRezFailureReason.UnexpectedError ->
+        LocalizedStringSpec(R.string.world_build_rez_studio_plan_failed_unexpected)
+}
+
+internal fun StudioPlanRezFailureReason.formatLocalized(context: Context): String = toSpec().resolve(context)
+
+@Composable
+internal fun StudioPlanRezFailureReason.formatLocalized(): String = toSpec().resolveComposable()
+
+internal fun StudioPlanRezOutcome.Failed.formatLocalized(context: Context): String {
+    val err = cause
+    return if (failureReason == StudioPlanRezFailureReason.UnexpectedError && err != null) {
+        err.toUserFacingError(
+            context = context,
+            fallbackResId = R.string.world_build_rez_studio_plan_failed_unexpected,
+            logTag = "StudioPlanRezzer",
+        )
+    } else {
+        failureReason.formatLocalized(context)
+    }
+}
+
+@Composable
+internal fun StudioPlanRezOutcome.Failed.formatLocalized(): String {
+    val err = cause
+    return if (failureReason == StudioPlanRezFailureReason.UnexpectedError && err != null) {
+        err.toUserFacingError(fallbackResId = R.string.world_build_rez_studio_plan_failed_unexpected)
+    } else {
+        failureReason.formatLocalized()
+    }
+}

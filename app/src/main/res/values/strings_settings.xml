@@ -994,6 +994,8 @@
     <string name="settings_estate_admin_terrain_download_raw">Download RAW</string>
     <string name="settings_estate_admin_terrain_edit_slot_cd">Edit %1$s</string>
     <string name="settings_estate_admin_terrain_elevation_ranges">Elevation Ranges</string>
+    <string name="settings_estate_admin_terrain_error_read_selected_file">Unable to read the selected file.</string>
+    <string name="settings_estate_admin_terrain_error_write_selected_file">Unable to write to the selected file.</string>
     <string name="settings_estate_admin_terrain_ground_surfaces">Ground Surfaces</string>
     <string name="settings_estate_admin_terrain_lower_limit">Lower Limit (m)</string>
     <string name="settings_estate_admin_terrain_material_picker_empty">No PBR materials found in inventory.</string>
@@ -1033,6 +1035,17 @@
     <string name="settings_estate_admin_terrain_uv_transform">UV Transform</string>
     <string name="settings_estate_admin_terrain_water_and_limits">Water &amp; Terraform Limits</string>
     <string name="settings_estate_admin_terrain_water_height">Water Height (m)</string>
+    <string name="settings_estate_admin_terrain_xfer_download_init_timeout">Timed out waiting for the simulator to start the RAW terrain download.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">Timed out receiving RAW terrain transfer packets from the simulator.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">RAW terrain download exceeded the maximum allowed size.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">RAW terrain download exceeded the maximum allowed size (%1$d bytes).</string>
+    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">RAW terrain file must be exactly %1$d bytes (got %2$d bytes).</string>
+    <string name="settings_estate_admin_terrain_xfer_session_disconnected">Session disconnected during the RAW terrain transfer.</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">Simulator aborted the RAW terrain download (code %1$d).</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">Simulator aborted the RAW terrain upload (code %1$d).</string>
+    <string name="settings_estate_admin_terrain_xfer_truncated_header_packet">RAW terrain transfer header packet was truncated.</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_packet_stalled">RAW terrain upload stalled waiting for confirmation of packet %1$d.</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_timeout">Timed out uploading the RAW terrain file to the simulator.</string>
     <string name="settings_estate_admin_tp_home_all">Teleport Home All</string>
     <string name="settings_estate_admin_tp_home_resident">Teleport Home Resident</string>
     <string name="settings_estate_tools_abandon_land">Abandon Land</string>

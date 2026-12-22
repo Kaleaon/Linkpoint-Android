@@ -1044,10 +1044,24 @@
         <item quantity="other">%1$d 個のプリムをRezしました。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">保存済みのPrimForge Studio（.pfs）ファイルを選択し、Rez前に区画の権限とアップロード料金を確認してください。</string>
+    <string name="world_build_rez_studio_plan_error_open_file">選択したファイルを開けませんでした。</string>
+    <string name="world_build_rez_studio_plan_failed_blocked_by_session">プリム「%1$s」のRezはビューアーセッションによりブロックされました。</string>
+    <string name="world_build_rez_studio_plan_failed_object_update_timeout">「%1$s」に対するシミュレーターの ObjectUpdate 待機がタイムアウトしました。</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">Rezに失敗しました（%2$s）。すでに %1$d 個のプリムがインワールドにRezされています。</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_failed_unexpected">スタジオプランのRezに失敗しました。</string>
     <string name="world_build_rez_studio_plan_here">スタジオプランをここにRez</string>
+    <string name="world_build_rez_studio_plan_interrupted_after_prim">プリム「%1$s」のRez後に切断されました。</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_after_prims">
+        <item quantity="other">%2$d 個中 %1$d 個のプリムをRezした後に切断されました。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_awaiting_object_update">「%1$s」に対するシミュレーターの ObjectUpdate 待機中に切断されました。</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
+        <item quantity="other">Rez済みの %1$d 個のプリムをリンクする前に切断されました。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">テクスチャのアップロード（%1$d / %2$d）の前に切断されました。</string>
+    <string name="world_build_rez_studio_plan_interrupted_connection_lost">Rez中に接続が失われました。</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="other">接続が切断されました（%2$s）。すでに %1$d 個のプリムがインワールドにRezされています。再試行する前に部分的なプリムを削除してください。</item>
     </plurals>
@@ -1056,6 +1070,13 @@
         <item quantity="other">ローカルテクスチャ %1$d 件を参照</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">区画：%1$s</string>
+    <string name="world_build_rez_studio_plan_parse_empty_file">スタジオプランファイルが空です。</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_json">.pfs スタジオプランの JSON が無効です。</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">ローカルテクスチャ項目に有効な localTextureId UUID がありません。</string>
+    <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
+        <item quantity="other">ルートプリムインデックス %1$d は %2$d 個のプリムに対して範囲外です。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parse_unsupported_version">未対応の .pfs スキーマバージョン %1$d です（対応バージョン: %2$d）。</string>
     <string name="world_build_rez_studio_plan_permission_allowed">オブジェクト作成：許可</string>
     <string name="world_build_rez_studio_plan_permission_denied">オブジェクト作成：不可</string>
     <string name="world_build_rez_studio_plan_phase_linking">リンクセットを結合中：%1$s</string>
