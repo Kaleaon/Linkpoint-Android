@@ -26,20 +26,25 @@ import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w1280dp-h800dp-land")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FrutigerAeroShellGeometryRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Before
+    fun configureViewportQualifiers() {
+        RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land")
+    }
 
     private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
 

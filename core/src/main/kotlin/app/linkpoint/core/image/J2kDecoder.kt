@@ -9,7 +9,7 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/** Snapshot of rolling JPEG 2000 decode latency and counts collected by [J2kDecoder]. */
+/** Snapshot of rolling JPEG 2000 decode latency, throughput, and counts collected by [J2kDecoder]. */
 data class J2kDecodeTelemetrySnapshot(
     val decodeCount: Long = 0L,
     val nativeDecodeCount: Long = 0L,
@@ -17,6 +17,8 @@ data class J2kDecodeTelemetrySnapshot(
     val p95DecodeMs: Float? = null,
     val lastDecodeMs: Float? = null,
     val maxDecodeMs: Float? = null,
+    val decodeMegapixelsPerSec: Float? = null,
+    val decodeMegabytesPerSec: Float? = null,
 )
 
 /**
@@ -51,6 +53,9 @@ object J2kDecoder {
 
     private const val TELEMETRY_WINDOW_SIZE: Int = 128
     private const val NANOS_PER_MS: Double = 1_000_000.0
+    private const val NANOS_PER_SEC: Double = 1_000_000_000.0
+    private const val PIXELS_PER_MEGAPIXEL: Double = 1_000_000.0
+    private const val BYTES_PER_MEGABYTE: Double = 1_048_576.0
 
     private val decodeCountCounter = AtomicLong(0L)
     private val nativeDecodeCountCounter = AtomicLong(0L)
@@ -58,6 +63,8 @@ object J2kDecoder {
     private val maxDecodeNanosCounter = AtomicLong(0L)
     private val telemetryLock = Any()
     private val recentDecodeNanos = LongArray(TELEMETRY_WINDOW_SIZE)
+    private val recentDecodePixels = LongArray(TELEMETRY_WINDOW_SIZE)
+    private val recentDecodeBytes = LongArray(TELEMETRY_WINDOW_SIZE)
     private val sortScratchNanos = LongArray(TELEMETRY_WINDOW_SIZE)
     private var recentHead: Int = 0
     private var recentCount: Int = 0
@@ -84,20 +91,36 @@ object J2kDecoder {
         val maxNs = maxDecodeNanosCounter.get()
         val meanMs: Float?
         val p95Ms: Float?
+        val megapixelsPerSec: Float?
+        val megabytesPerSec: Float?
         synchronized(telemetryLock) {
             if (recentCount > 0) {
-                var sum = 0L
+                var sumNanos = 0L
+                var sumPixels = 0L
+                var sumBytes = 0L
                 for (i in 0 until recentCount) {
-                    sum += recentDecodeNanos[i]
+                    sumNanos += recentDecodeNanos[i]
+                    sumPixels += recentDecodePixels[i]
+                    sumBytes += recentDecodeBytes[i]
                 }
-                meanMs = (sum.toDouble() / (recentCount.toDouble() * NANOS_PER_MS)).toFloat().coerceAtLeast(0f)
+                meanMs = (sumNanos.toDouble() / (recentCount.toDouble() * NANOS_PER_MS)).toFloat().coerceAtLeast(0f)
                 System.arraycopy(recentDecodeNanos, 0, sortScratchNanos, 0, recentCount)
                 Arrays.sort(sortScratchNanos, 0, recentCount)
                 val rank = ceil(0.95 * recentCount).toInt().coerceIn(1, recentCount) - 1
                 p95Ms = (sortScratchNanos[rank] / NANOS_PER_MS).toFloat().coerceAtLeast(0f)
+                val totalSeconds = sumNanos.toDouble() / NANOS_PER_SEC
+                if (totalSeconds > 0.0) {
+                    megapixelsPerSec = (sumPixels.toDouble() / PIXELS_PER_MEGAPIXEL / totalSeconds).toFloat().coerceAtLeast(0f)
+                    megabytesPerSec = (sumBytes.toDouble() / BYTES_PER_MEGABYTE / totalSeconds).toFloat().coerceAtLeast(0f)
+                } else {
+                    megapixelsPerSec = 0f
+                    megabytesPerSec = 0f
+                }
             } else {
                 meanMs = null
                 p95Ms = null
+                megapixelsPerSec = null
+                megabytesPerSec = null
             }
         }
         return J2kDecodeTelemetrySnapshot(
@@ -107,6 +130,8 @@ object J2kDecoder {
             p95DecodeMs = p95Ms,
             lastDecodeMs = if (lastNs >= 0L) (lastNs / NANOS_PER_MS).toFloat() else null,
             maxDecodeMs = if (count > 0L) (maxNs / NANOS_PER_MS).toFloat() else null,
+            decodeMegapixelsPerSec = megapixelsPerSec,
+            decodeMegabytesPerSec = megabytesPerSec,
         )
     }
 
@@ -119,11 +144,21 @@ object J2kDecoder {
         synchronized(telemetryLock) {
             recentHead = 0
             recentCount = 0
+            Arrays.fill(recentDecodeNanos, 0L)
+            Arrays.fill(recentDecodePixels, 0L)
+            Arrays.fill(recentDecodeBytes, 0L)
         }
     }
 
-    private fun recordDecodeDurationNanos(durationNanos: Long, usedNative: Boolean) {
+    private fun recordDecodeDurationNanos(
+        durationNanos: Long,
+        decodedPixels: Long,
+        encodedBytes: Long,
+        usedNative: Boolean,
+    ) {
         val safeNanos = durationNanos.coerceAtLeast(0L)
+        val safePixels = decodedPixels.coerceAtLeast(0L)
+        val safeBytes = encodedBytes.coerceAtLeast(0L)
         val _ = decodeCountCounter.incrementAndGet()
         if (usedNative) {
             val _ = nativeDecodeCountCounter.incrementAndGet()
@@ -135,6 +170,8 @@ object J2kDecoder {
         }
         synchronized(telemetryLock) {
             recentDecodeNanos[recentHead] = safeNanos
+            recentDecodePixels[recentHead] = safePixels
+            recentDecodeBytes[recentHead] = safeBytes
             recentHead = (recentHead + 1) % TELEMETRY_WINDOW_SIZE
             if (recentCount < TELEMETRY_WINDOW_SIZE) {
                 recentCount++
@@ -166,7 +203,12 @@ object J2kDecoder {
         if (backend != null) {
             try {
                 backend.decode(bytes, safeDiscard, safeMaxPixels)?.let { decoded ->
-                    recordDecodeDurationNanos(System.nanoTime() - startNanos, usedNative = true)
+                    recordDecodeDurationNanos(
+                        durationNanos = System.nanoTime() - startNanos,
+                        decodedPixels = decoded.width.toLong() * decoded.height.toLong(),
+                        encodedBytes = bytes.size.toLong(),
+                        usedNative = true,
+                    )
                     return decoded
                 }
             } catch (e: J2kException) {
@@ -176,7 +218,12 @@ object J2kDecoder {
             }
         }
         val decoded = decodePureKotlin(bytes, safeDiscard, safeMaxPixels)
-        recordDecodeDurationNanos(System.nanoTime() - startNanos, usedNative = false)
+        recordDecodeDurationNanos(
+            durationNanos = System.nanoTime() - startNanos,
+            decodedPixels = decoded.width.toLong() * decoded.height.toLong(),
+            encodedBytes = bytes.size.toLong(),
+            usedNative = false,
+        )
         return decoded
     }
 

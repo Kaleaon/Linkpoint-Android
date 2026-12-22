@@ -1918,4 +1918,81 @@ class SceneDiagnosticsTest {
             DiagnosticsTrace.endSection = prevEnd
         }
     }
+
+    @Test
+    fun `formatter serializes additive rate metrics and coalesced joins in json and markdown`() {
+        val snap = SceneDiagnosticsSnapshot(
+            timestampMs = 1_735_000_000_000L,
+            regionName = "RateMetricSim",
+            waterHeight = 20.0f,
+            cameraEye = Vec3(128f, 128f, 30f),
+            cameraLookAt = Vec3(128f, 138f, 30f),
+            cameraMode = "ORBIT",
+            fovDegrees = 60.0f,
+            drawDistanceMeters = 128.0f,
+            drawnCount = 0,
+            inSightTotalCount = 0,
+            regionObjectCount = 0,
+            avatarsCount = 0,
+            attachmentsCount = 0,
+            particlesCount = 0,
+            lightsCount = 0,
+            skyEnabled = false,
+            cloudsActive = false,
+            starsActive = false,
+            terrainActive = false,
+            waterActive = false,
+            filter = RenderDebugFilter(),
+            networkTelemetry = NetworkTelemetry(
+                packetsSent = 100L,
+                packetsReceived = 95L,
+                packetsResent = 10L,
+                packetLossRatio = 0.10f,
+                windowPacketLossRatio = 0.04f,
+                windowResendRate = 0.05f,
+            ),
+            assetTelemetry = AssetPipelineTelemetry(
+                textures = AssetFetcherTelemetry(
+                    ramHits = 12L,
+                    diskHits = 4L,
+                    misses = 4L,
+                    coalescedJoins = 7L,
+                    windowHttpErrorRate = 0.125f,
+                    windowHttpRequests = 16L,
+                    windowHttpErrors = 2L,
+                ),
+            ),
+            textureDecodeTelemetry = app.linkpoint.core.diagnostics.TextureDecodeTelemetry(
+                j2kDecodeCount = 10L,
+                j2kDecodeMegapixelsPerSec = 14.5f,
+                j2kDecodeMegabytesPerSec = 42.25f,
+                textureCacheHits = 16L,
+                textureCacheMisses = 4L,
+            ),
+            materialStatuses = emptyList(),
+            objects = emptyList(),
+        )
+
+        val root = Json.parseToJsonElement(SceneDiagnosticsFormatter.toJson(snap, prettyPrint = false)).jsonObject
+        val netJson = root["networkTelemetry"]!!.jsonObject
+        assertEquals(0.05f, netJson["windowResendRate"]!!.jsonPrimitive.float, 1e-4f)
+        assertEquals(0.04f, netJson["windowPacketLossRatio"]!!.jsonPrimitive.float, 1e-4f)
+        assertEquals(0.10f, netJson["packetLossRatio"]!!.jsonPrimitive.float, 1e-4f)
+
+        val assetJson = root["assetTelemetry"]!!.jsonObject
+        assertEquals(0.125f, assetJson["windowHttpErrorRate"]!!.jsonPrimitive.float, 1e-4f)
+        val texAssetJson = assetJson["textures"]!!.jsonObject
+        assertEquals(7, texAssetJson["coalescedJoins"]!!.jsonPrimitive.int)
+        assertEquals(0.125f, texAssetJson["windowHttpErrorRate"]!!.jsonPrimitive.float, 1e-4f)
+
+        val decodeJson = root["textureDecodeTelemetry"]!!.jsonObject
+        assertEquals(14.5f, decodeJson["j2kDecodeMegapixelsPerSec"]!!.jsonPrimitive.float, 1e-3f)
+        assertEquals(42.25f, decodeJson["j2kDecodeMegabytesPerSec"]!!.jsonPrimitive.float, 1e-3f)
+
+        val md = SceneDiagnosticsFormatter.toMarkdown(snap)
+        assertTrue("Markdown should include windowed resend rate", md.contains("resendRateWindow=`5.00%`"))
+        assertTrue("Markdown should include HTTP error rate", md.contains("windowErrRate=`12.50%`"))
+        assertTrue("Markdown should include J2K MP/s", md.contains("14.50 MP/s"))
+        assertTrue("Markdown should include J2K MB/s", md.contains("42.25 MB/s"))
+    }
 }

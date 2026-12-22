@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -57,6 +56,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -346,6 +346,7 @@ internal fun InventorySharePickerSheet(
         sheetState = sheetState,
         paneTitleText = title,
         modifier = modifier.testTag("inventory_share_picker_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         InventorySharePickerSheetContent(
             inv = inv,
@@ -409,6 +410,7 @@ internal fun GroupNoticeAttachmentPickerSheet(
         sheetState = sheetState,
         paneTitleText = title,
         modifier = modifier.testTag("group_notice_attachment_picker_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         GroupNoticeAttachmentPickerSheetContent(
             inv = inv,
@@ -1249,7 +1251,7 @@ internal fun InventoryPickerBrowserContent(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 380.dp)
+                    .weight(1f, fill = false)
                     .testTag("${testTagPrefix}_list"),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {

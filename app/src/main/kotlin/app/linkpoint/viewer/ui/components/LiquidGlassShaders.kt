@@ -812,6 +812,7 @@ fun Modifier.frutigerAeroGloss(
     cornerRadius: Dp = FRUTIGER_AERO_GLOSS_DEFAULT_CORNER_RADIUS,
     glassEnabled: Boolean = true,
     bottomCornerRadius: Dp = cornerRadius,
+    drawRim: Boolean = true,
 ): Modifier = drawWithCache {
     val topRadiusPx = cornerRadius.toPx()
     val bottomRadiusPx = bottomCornerRadius.toPx()
@@ -859,6 +860,7 @@ fun Modifier.frutigerAeroGloss(
             outerPath = outerPath,
             innerPath = innerPath,
             upperGloss = upperGloss,
+            drawRim = drawRim,
         )
     }
 }
@@ -892,6 +894,7 @@ private fun DrawScope.drawFrutigerAeroGloss(
     outerPath: Path?,
     innerPath: Path?,
     upperGloss: Brush,
+    drawRim: Boolean = true,
 ) {
     val rimStroke = Stroke(width = insetPx)
     if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -914,34 +917,36 @@ private fun DrawScope.drawFrutigerAeroGloss(
         drawRoundRect(color = base, cornerRadius = topCorner)
         drawRoundRect(brush = upperGloss, cornerRadius = topCorner)
     }
-    // Signature Aero inner glass highlight + subtle accent outer aura
-    if (outerPath != null && innerPath != null) {
-        drawPath(
-            path = innerPath,
-            color = highlight.copy(alpha = 0.42f),
-            style = rimStroke,
-        )
-        drawPath(
-            path = outerPath,
-            color = accent.copy(alpha = 0.50f),
-            style = rimStroke,
-        )
-    } else {
-        drawRoundRect(
-            color = highlight.copy(alpha = 0.42f),
-            topLeft = Offset(insetPx, insetPx),
-            size = Size(
-                (size.width - 2f * insetPx).coerceAtLeast(0f),
-                (size.height - 2f * insetPx).coerceAtLeast(0f),
-            ),
-            cornerRadius = CornerRadius((topRadiusPx - insetPx).coerceAtLeast(0f)),
-            style = rimStroke,
-        )
-        drawRoundRect(
-            color = accent.copy(alpha = 0.50f),
-            cornerRadius = topCorner,
-            style = rimStroke,
-        )
+    if (drawRim) {
+        // Signature Aero inner glass highlight + subtle accent outer aura
+        if (outerPath != null && innerPath != null) {
+            drawPath(
+                path = innerPath,
+                color = highlight.copy(alpha = 0.42f),
+                style = rimStroke,
+            )
+            drawPath(
+                path = outerPath,
+                color = accent.copy(alpha = 0.50f),
+                style = rimStroke,
+            )
+        } else {
+            drawRoundRect(
+                color = highlight.copy(alpha = 0.42f),
+                topLeft = Offset(insetPx, insetPx),
+                size = Size(
+                    (size.width - 2f * insetPx).coerceAtLeast(0f),
+                    (size.height - 2f * insetPx).coerceAtLeast(0f),
+                ),
+                cornerRadius = CornerRadius((topRadiusPx - insetPx).coerceAtLeast(0f)),
+                style = rimStroke,
+            )
+            drawRoundRect(
+                color = accent.copy(alpha = 0.50f),
+                cornerRadius = topCorner,
+                style = rimStroke,
+            )
+        }
     }
 }
 
@@ -953,22 +958,26 @@ fun Modifier.frutigerAeroGloss(
     cornerRadius: Dp = FRUTIGER_AERO_GLOSS_DEFAULT_CORNER_RADIUS,
     tint: Color,
     bottomCornerRadius: Dp = cornerRadius,
+    drawRim: Boolean = true,
 ): Modifier = this then ThemedFrutigerAeroGlossElement(
     cornerRadius = cornerRadius,
     tint = tint,
     bottomCornerRadius = bottomCornerRadius,
+    drawRim = drawRim,
 )
 
 private data class ThemedFrutigerAeroGlossElement(
     val cornerRadius: Dp,
     val tint: Color,
     val bottomCornerRadius: Dp,
+    val drawRim: Boolean,
 ) : ModifierNodeElement<ThemedFrutigerAeroGlossNode>() {
 
     override fun create(): ThemedFrutigerAeroGlossNode = ThemedFrutigerAeroGlossNode(
         cornerRadius = cornerRadius,
         tint = tint,
         bottomCornerRadius = bottomCornerRadius,
+        drawRim = drawRim,
     )
 
     override fun update(node: ThemedFrutigerAeroGlossNode) {
@@ -976,6 +985,7 @@ private data class ThemedFrutigerAeroGlossElement(
             cornerRadius = cornerRadius,
             tint = tint,
             bottomCornerRadius = bottomCornerRadius,
+            drawRim = drawRim,
         )
     }
 
@@ -984,6 +994,7 @@ private data class ThemedFrutigerAeroGlossElement(
         properties["cornerRadius"] = cornerRadius
         properties["tint"] = tint
         properties["bottomCornerRadius"] = bottomCornerRadius
+        properties["drawRim"] = drawRim
     }
 }
 
@@ -991,6 +1002,7 @@ private class ThemedFrutigerAeroGlossNode(
     private var cornerRadius: Dp,
     private var tint: Color,
     private var bottomCornerRadius: Dp,
+    private var drawRim: Boolean,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -1012,13 +1024,16 @@ private class ThemedFrutigerAeroGlossNode(
         cornerRadius: Dp,
         tint: Color,
         bottomCornerRadius: Dp,
+        drawRim: Boolean,
     ) {
         val changed = this.cornerRadius != cornerRadius ||
             this.tint != tint ||
-            this.bottomCornerRadius != bottomCornerRadius
+            this.bottomCornerRadius != bottomCornerRadius ||
+            this.drawRim != drawRim
         this.cornerRadius = cornerRadius
         this.tint = tint
         this.bottomCornerRadius = bottomCornerRadius
+        this.drawRim = drawRim
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -1103,6 +1118,7 @@ private class ThemedFrutigerAeroGlossNode(
             outerPath = outerPath,
             innerPath = innerPath,
             upperGloss = upperGloss,
+            drawRim = drawRim,
         )
         drawContent()
     }

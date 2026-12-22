@@ -761,4 +761,90 @@ class ThemedSurfaceOverlaysContractTest {
             val _ = composeRule.onNodeWithTag("bevel_dropdown_item").assertIsDisplayed()
         }
     }
+
+    @Test
+    fun tonalCardStyleZeroesTonalElevationWhilePreservingShadowElevationAndExplicitOverrides() {
+        for (paletteKey in listOf("material_design", "material_design_dark")) {
+            val palette = Palettes.byKey(paletteKey)
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE)
+            val look = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, scheme, extra)
+
+            assertEquals("$paletteKey M3 cardTonalElevation must be 0.dp", 0.dp, look.cardTonalElevation)
+            assertEquals("$paletteKey M3 cardShadowElevation must remain 4.dp", 4.dp, look.cardShadowElevation)
+            assertEquals("$paletteKey M3 cardBorder must remain null", null, look.cardBorder)
+
+            val defaultCardPolicy = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+            )
+            assertEquals("$paletteKey ThemedCard tonalElevation must default to 0.dp", 0.dp, defaultCardPolicy.tonalElevation)
+            assertEquals("$paletteKey ThemedCard shadowElevation must remain 4.dp", 4.dp, defaultCardPolicy.shadowElevation)
+
+            val overrideCardPolicy = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                tonalElevation = 2.dp,
+            )
+            assertEquals("$paletteKey ThemedCard explicit tonalElevation override must apply", 2.dp, overrideCardPolicy.tonalElevation)
+            assertEquals("$paletteKey ThemedCard shadowElevation must remain 4.dp", 4.dp, overrideCardPolicy.shadowElevation)
+
+            for (role in listOf(ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE)) {
+                val (style, policy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = true,
+                    role = role,
+                )
+                assertEquals("$paletteKey [$role] style tonalElevation must be 0.dp", 0.dp, style.tonalElevation)
+                assertEquals("$paletteKey [$role] policy tonalElevation must be 0.dp", 0.dp, policy.tonalElevation)
+                val expectedShadow = when (role) {
+                    ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL -> 4.dp
+                    ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> 0.dp
+                }
+                assertEquals("$paletteKey [$role] policy shadowElevation mismatch", expectedShadow, policy.shadowElevation)
+            }
+
+            // Explicit shadowElevation override must not leak into tonalElevation
+            val (shadowOnlyStyle, shadowOnlyPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                role = ThemedSurfaceRole.CARD,
+                shadowElevation = 2.dp,
+            )
+            assertEquals("$paletteKey shadow-only override must keep style tonalElevation 0.dp", 0.dp, shadowOnlyStyle.tonalElevation)
+            assertEquals("$paletteKey shadow-only override must keep policy tonalElevation 0.dp", 0.dp, shadowOnlyPolicy.tonalElevation)
+            assertEquals("$paletteKey shadow-only override must apply shadowElevation", 2.dp, shadowOnlyPolicy.shadowElevation)
+
+            // Explicit tonalElevation override must be honored
+            val (_, tonalOverridePolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                role = ThemedSurfaceRole.CARD,
+                tonalElevation = 3.dp,
+            )
+            assertEquals("$paletteKey explicit tonalElevation override must apply", 3.dp, tonalOverridePolicy.tonalElevation)
+            assertEquals("$paletteKey explicit tonalElevation override must preserve shadowElevation", 4.dp, tonalOverridePolicy.shadowElevation)
+        }
+
+        // Non-tonal elevated packs must preserve existing tonal == shadow elevation behavior
+        val nonTonalElevatedPacks = listOf(
+            LayoutPacks.POLISHED to 4.dp,
+            LayoutPacks.FRUTIGER_AERO to 4.dp,
+            LayoutPacks.LIQUID_GLASS to 6.dp,
+            LayoutPacks.SKEUOMORPH to 2.dp,
+        )
+        val defaultPalette = Palettes.byKey("ink")
+        for ((pack, expectedElevation) in nonTonalElevatedPacks) {
+            val scheme = buildLinkpointColorScheme(defaultPalette, pack)
+            val extra = buildLinkpointExtraColors(defaultPalette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            assertEquals("${pack.key} cardTonalElevation must remain $expectedElevation", expectedElevation, look.cardTonalElevation)
+            assertEquals("${pack.key} cardShadowElevation must remain $expectedElevation", expectedElevation, look.cardShadowElevation)
+        }
+    }
 }
