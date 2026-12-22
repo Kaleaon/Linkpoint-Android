@@ -184,7 +184,7 @@ internal const val TRACKPAD_KEY_ORBIT_STEP_PX = 24f
 fun WorldTouchCockpit(
     presentationState: ExternalPresentationState,
     cameraRig: CameraRig,
-    bodyYawRadians: Float,
+    bodyYawRadiansProvider: () -> Float,
     onToggleShowWornHuds: (Boolean) -> Unit,
     onExitTheaterMode: () -> Unit,
     chatContent: @Composable () -> Unit,
@@ -256,7 +256,7 @@ fun WorldTouchCockpit(
                 when (activeTab) {
                     TouchCockpitTab.TRACKPAD -> CameraTrackpadPane(
                         cameraRig = cameraRig,
-                        bodyYawRadians = bodyYawRadians,
+                        bodyYawRadiansProvider = bodyYawRadiansProvider,
                         showWornHuds = presentationState.showWornHudsOnExternalDisplay,
                         worldKeyboardFocusActive = worldKeyboardFocusActive,
                         driveState = driveState,
@@ -320,7 +320,7 @@ fun WorldTouchCockpit(
     WorldTouchCockpit(
         presentationState = presentationState,
         cameraRig = cameraRig,
-        bodyYawRadians = host.session.bodyYawRadians,
+        bodyYawRadiansProvider = { host.session.bodyYawRadians },
         onToggleShowWornHuds = host::setExternalDisplayShowWornHuds,
         onExitTheaterMode = { host.setTheaterModeEnabled(false) },
         chatContent = { ChatScreen(host) },
@@ -350,7 +350,8 @@ private fun TouchCockpitSeatedStandBanner(
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
-        containerColor = look.panelSurface,
+        containerColor = look.viewportOverlaySurface,
+        border = look.viewportOverlayBorder,
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -421,7 +422,8 @@ private fun TouchCockpitHeader(
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
-        containerColor = look.panelSurface,
+        containerColor = look.viewportOverlaySurface,
+        border = look.viewportOverlayBorder,
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -594,7 +596,7 @@ private fun TouchCockpitTabStrip(
 @Composable
 private fun CameraTrackpadPane(
     cameraRig: CameraRig,
-    bodyYawRadians: Float,
+    bodyYawRadiansProvider: () -> Float,
     showWornHuds: Boolean,
     worldKeyboardFocusActive: Boolean,
     driveState: TouchCockpitDriveState,
@@ -620,7 +622,7 @@ private fun CameraTrackpadPane(
     val orbitDown = { cameraRig.handleTouchDrag(deltaXPx = 0f, deltaYPx = TRACKPAD_KEY_ORBIT_STEP_PX) }
     val zoomIn = { cameraRig.zoom(-TRACKPAD_ZOOM_STEP_METERS) }
     val zoomOut = { cameraRig.zoom(TRACKPAD_ZOOM_STEP_METERS) }
-    val resetCamera = { cameraRig.resetToDefault(bodyYawRadians) }
+    val resetCamera = { cameraRig.resetToDefault(bodyYawRadiansProvider()) }
 
     DisposableEffect(driveCallbacks) {
         onDispose {
@@ -874,7 +876,7 @@ private fun CameraTrackpadPane(
                 Text(zoomOutLabel, maxLines = 1)
             }
             ThemedButton(
-                onClick = { cameraRig.snapToPreset(CameraSnapPreset.BEHIND, bodyYawRadians) },
+                onClick = { cameraRig.snapToPreset(CameraSnapPreset.BEHIND, bodyYawRadiansProvider()) },
                 variant = ThemedButtonVariant.OUTLINED,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -884,7 +886,7 @@ private fun CameraTrackpadPane(
                 Text(stringResource(R.string.world_touch_cockpit_preset_behind), maxLines = 1)
             }
             ThemedButton(
-                onClick = { cameraRig.snapToPreset(CameraSnapPreset.FRONT, bodyYawRadians) },
+                onClick = { cameraRig.snapToPreset(CameraSnapPreset.FRONT, bodyYawRadiansProvider()) },
                 variant = ThemedButtonVariant.OUTLINED,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -894,7 +896,7 @@ private fun CameraTrackpadPane(
                 Text(stringResource(R.string.world_touch_cockpit_preset_front), maxLines = 1)
             }
             ThemedButton(
-                onClick = { cameraRig.snapToPreset(CameraSnapPreset.OVERHEAD, bodyYawRadians) },
+                onClick = { cameraRig.snapToPreset(CameraSnapPreset.OVERHEAD, bodyYawRadiansProvider()) },
                 variant = ThemedButtonVariant.OUTLINED,
                 shape = look.chipShape,
                 modifier = Modifier

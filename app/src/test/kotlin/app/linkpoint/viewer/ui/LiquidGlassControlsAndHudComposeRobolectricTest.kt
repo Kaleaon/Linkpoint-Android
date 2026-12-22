@@ -300,7 +300,7 @@ class LiquidGlassControlsAndHudComposeRobolectricTest {
                     WorldTouchCockpit(
                         presentationState = presentationState,
                         cameraRig = CameraRig(),
-                        bodyYawRadians = 0f,
+                        bodyYawRadiansProvider = { 0f },
                         onToggleShowWornHuds = {},
                         onExitTheaterMode = {},
                         chatContent = { Text("Chat") },

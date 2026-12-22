@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,7 +50,6 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
@@ -77,12 +77,20 @@ internal fun shouldScrollSegmentedSubViewBar(
     )
 
 /**
+ * Identifies the [app.linkpoint.viewer.ScreenSubViewRegistry] screen key whose sub-views are
+ * currently rendered by the wide LCARS side rail (`shell_lcars_rail`), or `null` when no LCARS
+ * side rail is actively hosting sub-views.
+ */
+val LocalLcarsRailHostedSubViewKey = compositionLocalOf<String?> { null }
+
+/**
  * Unified segmented sub-view bar driven by [LocalLinkpointLook] and [SegStyle].
  * Renders filled pill/box segments for [SegStyle.FILL], transparent lowercase pivot headers
  * for [SegStyle.PIVOT], and transparent bottom-underlined tabs for [SegStyle.TEXT].
  *
- * Automatically hides on [NavChrome.LCARS_SPLIT_FRAME] (when [hideOnLcars] is true) because
- * LCARS renders indented sub-segments directly beneath the active spine block.
+ * Defaults to visible (`hideOnLcars = false`). When a caller opts into `hideOnLcars = true`,
+ * the bar suppresses itself only while [LocalLcarsRailHostedSubViewKey] indicates that the wide
+ * LCARS side rail is actively hosting sub-views.
  */
 @Composable
 fun ThemedSegmentedSubViewBar(
@@ -90,7 +98,7 @@ fun ThemedSegmentedSubViewBar(
     selectedId: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
-    hideOnLcars: Boolean = true,
+    hideOnLcars: Boolean = false,
     scrollable: Boolean = entries.size > 3,
     labelProvider: @Composable (SubViewEntry) -> String = { it.label },
     badgeCountProvider: (SubViewEntry) -> Int = { 0 },
@@ -98,8 +106,9 @@ fun ThemedSegmentedSubViewBar(
     testTagProvider: (SubViewEntry) -> String = { "subview_tab_${it.id}" },
 ) {
     if (entries.isEmpty()) return
+    val isHostedByLcarsRail = LocalLcarsRailHostedSubViewKey.current != null
+    if (hideOnLcars && isHostedByLcarsRail) return
     val look = LocalLinkpointLook.current
-    if (hideOnLcars && look.navChrome == NavChrome.LCARS_SPLIT_FRAME) return
 
     val layout = LocalLinkpointLayout.current
     val lp = LocalLinkpoint.current
