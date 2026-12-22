@@ -21,6 +21,7 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import okhttp3.Cache
+import okhttp3.Call
 import okhttp3.Interceptor
 import okhttp3.MediaType
 import okhttp3.OkHttpClient
@@ -135,13 +136,17 @@ class StreamingCacheController(
 
     /**
      * Updates the narrow [CoilImageHttpGuard.ImageHostPolicy] on [imageOkHttpClient] (e.g. when
-     * switching to or from `LocalGrid` or an OpenSim grid with an HTTP map tile server).
+     * switching to or from `LocalGrid` or an OpenSim grid with an HTTP map tile server) and
+     * refreshes the active Coil [ImageLoader] if installed.
      */
     fun updateImageHostPolicy(policy: CoilImageHttpGuard.ImageHostPolicy) {
         synchronized(lock) {
             if (imageHostPolicy == policy) return
             imageHostPolicy = policy
             imageOkHttpClient = CoilImageHttpGuard.newImageOkHttpClientBuilder(policy).build()
+            if (coilInstalled) {
+                refreshCoilImageLoaderLocked()
+            }
         }
     }
 
@@ -291,7 +296,13 @@ class StreamingCacheController(
                     .build()
             }
             .components {
-                add(OkHttpNetworkFetcherFactory(callFactory = { imageOkHttpClient }))
+                add(
+                    OkHttpNetworkFetcherFactory(
+                        callFactory = {
+                            Call.Factory { request -> imageOkHttpClient.newCall(request) }
+                        },
+                    ),
+                )
             }
             .apply {
                 if (disk != null) {

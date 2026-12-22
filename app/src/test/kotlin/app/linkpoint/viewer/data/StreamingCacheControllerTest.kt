@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.viewer.net.CoilImageHttpGuard
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
@@ -706,6 +708,82 @@ class StreamingCacheControllerTest {
                 newLoader.diskCache!!.directory.toFile().canonicalFile,
             )
             assertTrue("oldRoot should delete cleanly after reconfigure", oldRoot.deleteRecursively())
+        } finally {
+            controller.release()
+        }
+    }
+
+    @OptIn(DelicateCoilApi::class)
+    @Test
+    fun updateImageHostPolicySwapsSingletonLoaderAndShutsDownPreviousOnlyOnChangeWhenInstalled() {
+        SingletonImageLoader.reset()
+        val appCacheDir = File(tempRoot, "app-cache-policy-swap").apply { mkdirs() }
+        val cacheRoot = File(tempRoot, "grid-policy-swap").apply { mkdirs() }
+        val ctx = testCacheContext(appCacheDir)
+
+        val controller = StreamingCacheController(
+            context = ctx,
+            initialRootDir = cacheRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = true,
+        )
+        val shutdownEvents = CopyOnWriteArrayList<Pair<ImageLoader, ImageLoader>>()
+        val defaultShutdown = controller.coilImageLoaderShutdownAction
+        controller.coilImageLoaderShutdownAction = { loader ->
+            val _ = shutdownEvents.add(loader to SingletonImageLoader.get(ctx))
+            defaultShutdown(loader)
+        }
+
+        try {
+            val localPolicy = CoilImageHttpGuard.ImageHostPolicy.forMapServerUrl(
+                mapServerUrl = "http://127.0.0.1:9000",
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+
+            // Before installCoilImageLoader(), policy updates rebuild imageOkHttpClient without shutting down any loader.
+            val initialClient = controller.imageOkHttpClient
+            controller.updateImageHostPolicy(localPolicy)
+            assertNotSame(initialClient, controller.imageOkHttpClient)
+            assertTrue("Policy update before Coil install must not shut down loaders", shutdownEvents.isEmpty())
+
+            controller.updateImageHostPolicy(CoilImageHttpGuard.ImageHostPolicy.STRICT_HTTPS_PUBLIC_ONLY)
+            assertTrue(shutdownEvents.isEmpty())
+
+            // Install Coil and verify no-op policy update leaves client and SingletonImageLoader untouched.
+            controller.installCoilImageLoader()
+            val strictLoader = SingletonImageLoader.get(ctx)
+            val strictClient = controller.imageOkHttpClient
+            controller.updateImageHostPolicy(CoilImageHttpGuard.ImageHostPolicy.STRICT_HTTPS_PUBLIC_ONLY)
+            assertSame(strictClient, controller.imageOkHttpClient)
+            assertSame(strictLoader, SingletonImageLoader.get(ctx))
+            assertTrue("No-op policy update must not shut down active loader", shutdownEvents.isEmpty())
+
+            // Switching to local policy swaps SingletonImageLoader first, then shuts down previous loader.
+            controller.updateImageHostPolicy(localPolicy)
+            val localLoader = SingletonImageLoader.get(ctx)
+            assertNotSame(strictLoader, localLoader)
+            assertEquals(1, shutdownEvents.size)
+            assertSame(strictLoader, shutdownEvents[0].first)
+            assertSame(
+                "SingletonImageLoader must already point to localLoader before strictLoader shuts down",
+                localLoader,
+                shutdownEvents[0].second,
+            )
+
+            // Repeating the same local policy is a no-op.
+            controller.updateImageHostPolicy(localPolicy)
+            assertSame(localLoader, SingletonImageLoader.get(ctx))
+            assertEquals(1, shutdownEvents.size)
+
+            // Switching back to strict policy swaps SingletonImageLoader again and shuts down localLoader.
+            controller.updateImageHostPolicy(CoilImageHttpGuard.ImageHostPolicy.STRICT_HTTPS_PUBLIC_ONLY)
+            val restoredStrictLoader = SingletonImageLoader.get(ctx)
+            assertNotSame(localLoader, restoredStrictLoader)
+            assertEquals(2, shutdownEvents.size)
+            assertSame(localLoader, shutdownEvents[1].first)
+            assertSame(restoredStrictLoader, shutdownEvents[1].second)
         } finally {
             controller.release()
         }
