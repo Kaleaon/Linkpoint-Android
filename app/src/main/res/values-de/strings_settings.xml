@@ -1013,7 +1013,10 @@
     <string name="settings_estate_admin_terrain_status_download_failed">RAW-Geländedownload fehlgeschlagen: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">RAW-Gelände gespeichert (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">RAW-Gelände wird heruntergeladen (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">Ungültige RAW-Dateigröße (%1$d Bytes). Erwartet: %2$d Bytes für eine 256×256-Region.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="one">Ungültige RAW-Dateigröße (%1$d Byte). Erwartet: %2$d Bytes für eine 256×256-Region.</item>
+        <item quantity="other">Ungültige RAW-Dateigröße (%1$d Bytes). Erwartet: %2$d Bytes für eine 256×256-Region.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">PBR-Geländematerialien konnten über ModifyRegion nicht aktualisiert werden.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW-Gelände-Upload fehlgeschlagen: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW-Gelände hochgeladen (%1$s)</string>
@@ -1780,7 +1783,10 @@
     <string name="settings_outfits_group_clothing_layers">Kleidung &amp; Ebenen</string>
     <string name="settings_outfits_hero_active_badge">AKTIV</string>
     <string name="settings_outfits_hero_custom_look">Eigener Look</string>
-    <string name="settings_outfits_hero_hud_count">%1$d HUDs</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="one">%1$d HUD</item>
+        <item quantity="other">%1$d HUDs</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">Skelett zurücksetzen</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Avatarskelett und Pose zurücksetzen</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Avatarskelett und Pose wurden zurückgesetzt.</string>

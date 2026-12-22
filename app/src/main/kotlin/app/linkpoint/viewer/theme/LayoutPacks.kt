@@ -434,6 +434,7 @@ object LayoutPacks {
         }
         val minMetadataDp = LpLayoutModel.geometryFor(pack.key).minMetadataDp
         val isEditorial = pack.navChrome == NavChrome.BOTTOM_EDITORIAL
+        val isTerminal = pack.navChrome == NavChrome.BOTTOM_TERMINAL
         val resolved = if (!largeTypeEnabled) {
             Typography(
                 displayLarge = base.displayLarge.copy(fontFamily = df, fontWeight = headlineWeight),
@@ -443,24 +444,38 @@ object LayoutPacks {
                 headlineMedium = base.headlineMedium.copy(fontFamily = df, fontWeight = headlineWeight, letterSpacing = tracking),
                 headlineSmall = base.headlineSmall.copy(fontFamily = df, fontWeight = headlineWeight, letterSpacing = tracking),
                 titleLarge = base.titleLarge.copy(fontFamily = df, fontWeight = FontWeight.SemiBold, letterSpacing = tracking),
-                titleMedium = base.titleMedium.copy(fontFamily = df, fontWeight = FontWeight.SemiBold, letterSpacing = tracking),
-                titleSmall = base.titleSmall.copy(fontFamily = df, fontWeight = FontWeight.SemiBold, letterSpacing = tracking),
-                bodyLarge = if (isEditorial) {
-                    base.bodyLarge.copy(fontFamily = bf, fontSize = 16.sp, lineHeight = 24.sp)
-                } else {
-                    base.bodyLarge.copy(fontFamily = bf)
+                titleMedium = base.titleMedium.copy(
+                    fontFamily = df,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = tracking,
+                    lineHeight = if (isTerminal) 20.sp else base.titleMedium.lineHeight,
+                ),
+                titleSmall = base.titleSmall.copy(
+                    fontFamily = df,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = tracking,
+                    lineHeight = if (isTerminal) 18.sp else base.titleSmall.lineHeight,
+                ),
+                bodyLarge = when {
+                    isEditorial -> base.bodyLarge.copy(fontFamily = bf, fontSize = 16.sp, lineHeight = 24.sp)
+                    isTerminal -> base.bodyLarge.copy(fontFamily = bf, lineHeight = 20.sp)
+                    else -> base.bodyLarge.copy(fontFamily = bf)
                 },
-                bodyMedium = if (isEditorial) {
-                    base.bodyMedium.copy(fontFamily = bf, fontSize = 14.sp, lineHeight = 21.sp)
-                } else {
-                    base.bodyMedium.copy(fontFamily = bf)
+                bodyMedium = when {
+                    isEditorial -> base.bodyMedium.copy(fontFamily = bf, fontSize = 14.sp, lineHeight = 21.sp)
+                    isTerminal -> base.bodyMedium.copy(fontFamily = bf, lineHeight = 18.sp)
+                    else -> base.bodyMedium.copy(fontFamily = bf)
                 },
                 bodySmall = if (isEditorial) {
                     base.bodySmall.copy(fontFamily = bf, fontSize = 12.sp, lineHeight = 18.sp)
                 } else {
                     base.bodySmall.copy(fontFamily = bf)
                 },
-                labelLarge = base.labelLarge.copy(fontFamily = df, fontWeight = FontWeight.SemiBold),
+                labelLarge = base.labelLarge.copy(
+                    fontFamily = df,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = if (isTerminal) 18.sp else base.labelLarge.lineHeight,
+                ),
                 labelMedium = base.labelMedium.copy(fontFamily = bf, fontWeight = FontWeight.Medium),
                 labelSmall = base.labelSmall.copy(fontFamily = bf),
             )

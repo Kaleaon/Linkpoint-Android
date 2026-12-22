@@ -69,6 +69,7 @@ class SharedFramePacingCoordinator(
         val postProcessingDirty: Boolean,
         val budgetTierChanged: Boolean,
         val budget: AdaptiveFrameGovernor.BudgetSnapshot,
+        val measuredGpuDurationNanos: Long = UNMEASURED_GPU_EXECUTION_NANOS,
     )
 
     @Volatile var currentVSyncDecision: VSyncDecision = vsyncController.resolve(
@@ -331,6 +332,11 @@ class SharedFramePacingCoordinator(
         val safeSwapWaitNanos = swapWaitNanos.coerceAtLeast(0L)
         val countedSwapWaitNanos = if (swapInterval <= 1) safeSwapWaitNanos else 0L
         val hasMeasuredGpuExecution = gpuExecutionNanos > 0L
+        val measuredGpuDurationNanos = if (hasMeasuredGpuExecution) {
+            gpuExecutionNanos
+        } else {
+            UNMEASURED_GPU_EXECUTION_NANOS
+        }
         val safeGpuExecutionNanos = if (hasMeasuredGpuExecution) gpuExecutionNanos else 0L
         val blockingWorkNanos = safeWorkNanos + countedSwapWaitNanos
         val effectiveWorkNanos = maxOf(blockingWorkNanos, safeGpuExecutionNanos)
@@ -423,6 +429,7 @@ class SharedFramePacingCoordinator(
             postProcessingDirty = vsyncTransitioned || budgetTierChanged,
             budgetTierChanged = budgetTierChanged,
             budget = nextBudget,
+            measuredGpuDurationNanos = measuredGpuDurationNanos,
         )
     }
 
@@ -482,6 +489,7 @@ class SharedFramePacingCoordinator(
             postProcessingDirty = vsyncTransitioned || budgetTierChanged,
             budgetTierChanged = budgetTierChanged,
             budget = nextBudget,
+            measuredGpuDurationNanos = UNMEASURED_GPU_EXECUTION_NANOS,
         )
     }
 

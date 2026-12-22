@@ -47,7 +47,10 @@
     <string name="chat_link_copy_link">Копировать ссылку</string>
     <string name="chat_link_copy_message">Копировать сообщение</string>
     <string name="chat_link_copy_specific_link">Копировать ссылку: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">Действия со ссылкой</string>
     <string name="chat_link_open_copy_menu_a11y">Открыть параметры копирования</string>
+    <string name="chat_link_open_link">Открыть ссылку</string>
+    <string name="chat_link_open_specific_link">Открыть ссылку: %1$s</string>
     <string name="chat_logs_channels_more_cd">Другие каналы журнала (%1$d)</string>
     <string name="contacts_open_link_failed">Нет приложения для открытия этой ссылки.</string>
     <string name="core_appearance_bake_in_progress">Запекание внешности…</string>
@@ -389,6 +392,7 @@
     <string name="core_notice_teleport_failed">Ошибка телепортации</string>
     <string name="core_notice_teleport_failed_detail">Ошибка телепортации: %1$s</string>
     <string name="core_notice_teleport_timed_out">Превышено время ожидания телепортации</string>
+    <string name="core_notice_temp_attachment_cannot_drop">Временные прикрепления нельзя бросить на землю.</string>
     <string name="core_notice_trash_folder_cannot_remove">Нельзя снимать наряды, пока они находятся в Корзине.</string>
     <string name="core_notice_trash_folder_cannot_update">Нельзя обновлять наряд, пока он находится в Корзине.</string>
     <string name="core_notice_trash_folder_cannot_wear">Нельзя надеть наряд, пока он находится в Корзине.</string>
@@ -1409,7 +1413,6 @@
     <string name="offline_grid_assets_refresh">Обновить сцену</string>
     <string name="offline_grid_assets_search">Фильтр объектов сцены</string>
     <string name="offline_grid_cache_budget_announced">Лимит офлайн-кэша обновлён до %1$s.</string>
-    <string name="offline_grid_cache_clear_all">Очистить все кэши грида</string>
     <string name="offline_grid_cache_clear_bucket">Очистить</string>
     <string name="offline_grid_cache_gauge_cd">Использование ёмкости офлайн-кэша</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -1439,7 +1442,12 @@
     <string name="offline_grid_recovery_cancel_btn">ОТМЕНА</string>
     <string name="offline_grid_recovery_cancelled_notice">Автоматическое восстановление отменено.</string>
     <string name="offline_grid_recovery_exhausted_badge">Исчерпано</string>
-    <string name="offline_grid_recovery_exhausted_body">Автоматическое переподключение остановлено после %1$d попыток. Повторите вручную или перезапустите локальный сервер.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="one">Автоматическое переподключение остановлено после %1$d попытки. Повторите вручную или перезапустите локальный сервер.</item>
+        <item quantity="few">Автоматическое переподключение остановлено после %1$d попыток. Повторите вручную или перезапустите локальный сервер.</item>
+        <item quantity="many">Автоматическое переподключение остановлено после %1$d попыток. Повторите вручную или перезапустите локальный сервер.</item>
+        <item quantity="other">Автоматическое переподключение остановлено после %1$d попытки. Повторите вручную или перезапустите локальный сервер.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">Прогресс ожидания автоматического восстановления</string>
     <string name="offline_grid_recovery_progress_state">Прогресс восстановления: %1$d%%</string>
     <string name="offline_grid_recovery_retry_btn">ПОВТОРИТЬ ПОДКЛЮЧЕНИЕ СЕЙЧАС</string>
@@ -2155,7 +2163,12 @@
     <string name="world_eep_slider_cloud_coverage">Облачность</string>
     <string name="world_eep_slider_cloud_scale">Масштаб облаков</string>
     <string name="world_eep_slider_day_length">Длина дня</string>
-    <string name="world_eep_slider_day_length_hours">%1$d ч</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="one">%1$d ч</item>
+        <item quantity="few">%1$d ч</item>
+        <item quantity="many">%1$d ч</item>
+        <item quantity="other">%1$d ч</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">Плотность тумана</string>
     <string name="world_eep_slider_fresnel_offset">Смещение Френеля</string>
     <string name="world_eep_slider_fresnel_scale">Масштаб Френеля</string>

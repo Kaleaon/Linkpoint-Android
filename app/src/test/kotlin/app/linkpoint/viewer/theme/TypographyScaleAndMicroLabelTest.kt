@@ -301,11 +301,22 @@ class TypographyScaleAndMicroLabelTest {
         assertEquals(16.5.sp, defaultSubtitle.lineHeight)
         assertEquals(22.sp, largeSubtitle.lineHeight)
 
-        // All other 20 layout packs keep Material 3 default body line heights unchanged.
+        // Terminal keeps its tight body line heights (20.sp / 18.sp), while all other 19 layout
+        // packs keep Material 3 default body line heights unchanged.
         for (pack in LayoutPacks.ALL.filter { it.navChrome != NavChrome.BOTTOM_EDITORIAL }) {
             val typo = LayoutPacks.typographyFor(pack, largeTypeEnabled = false)
-            assertEquals("${pack.key} bodyLarge lineHeight unchanged", baseM3.bodyLarge.lineHeight, typo.bodyLarge.lineHeight)
-            assertEquals("${pack.key} bodyMedium lineHeight unchanged", baseM3.bodyMedium.lineHeight, typo.bodyMedium.lineHeight)
+            val expectedBodyLarge = if (pack.navChrome == NavChrome.BOTTOM_TERMINAL) {
+                20.sp
+            } else {
+                baseM3.bodyLarge.lineHeight
+            }
+            val expectedBodyMedium = if (pack.navChrome == NavChrome.BOTTOM_TERMINAL) {
+                18.sp
+            } else {
+                baseM3.bodyMedium.lineHeight
+            }
+            assertEquals("${pack.key} bodyLarge lineHeight unchanged", expectedBodyLarge, typo.bodyLarge.lineHeight)
+            assertEquals("${pack.key} bodyMedium lineHeight unchanged", expectedBodyMedium, typo.bodyMedium.lineHeight)
             assertEquals("${pack.key} bodySmall lineHeight unchanged", baseM3.bodySmall.lineHeight, typo.bodySmall.lineHeight)
         }
     }
