@@ -742,8 +742,8 @@ fun AreaSearchPanel(
 
     val effectiveCapMeters = customMaxDistanceMeters?.roundToInt() ?: selectedRange.capMeters
     val matchSummary = effectiveCapMeters?.let { cap ->
-        stringResource(R.string.world_area_search_matches_within, displayedResults.size, cap)
-    } ?: stringResource(R.string.world_area_search_matches_in_region, displayedResults.size)
+        pluralStringResource(R.plurals.world_area_search_matches_within, displayedResults.size, displayedResults.size, cap)
+    } ?: pluralStringResource(R.plurals.world_area_search_matches_in_region, displayedResults.size, displayedResults.size)
     val totalPrims = remember(displayedResults) {
         displayedResults.sumOf { if (it.isAvatar) 0 else it.primCount }
     }
