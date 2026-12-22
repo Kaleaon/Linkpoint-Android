@@ -258,7 +258,10 @@ class SafeListItemLayoutTest {
 
     @Test
     fun vulnerableScreensUseSafeListItemAndPreserveTestTags() {
-        val peopleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText() + "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/FriendDetailSheet.kt").readText()
+        val peopleSrc = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/FriendDetailSheet.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         assertFalse("PeopleScreens.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(peopleSrc))
         assertTrue("PeopleScreens.kt must use SafeListItem", peopleSrc.contains("SafeListItem("))
         for (tag in listOf(
