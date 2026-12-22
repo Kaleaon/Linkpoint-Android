@@ -508,6 +508,7 @@ internal fun BrutalistShell(
                                 onClick = { state.onSelectDestination(dest) },
                                 modifier = itemModifier
                                     .defaultMinSize(minHeight = dockBarHeight)
+                                    .compactTabFullLabelSemantics(destination = dest, isScrollable = scrollableBar)
                                     .semantics { selected = active }
                                     .testTag("nav_tab_${dest.testTagKey}"),
                             ) {
@@ -725,6 +726,7 @@ internal fun SkeuomorphShell(
                                         raised = !active,
                                         drawRim = false,
                                     )
+                                    .compactTabFullLabelSemantics(destination = dest, isScrollable = scrollableBar)
                                     .semantics { selected = active }
                                     .testTag("nav_tab_${dest.testTagKey}"),
                             ) {

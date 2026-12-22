@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -23,6 +27,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
@@ -31,6 +39,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -325,5 +334,58 @@ class SoundScreenIncomingCallToneUiTest {
             maxPanelWidthDp = 188f,
             requireWrap = true,
         )
+    }
+
+    @Test
+    fun scopedSoundScreenAudioEffectsStopsUiSoundsOnPauseAndDispose() {
+        val host = createHost("sound_screen_ui_sounds_lifecycle_test")
+        lateinit var registry: LifecycleRegistry
+        val owner = object : LifecycleOwner {
+            override val lifecycle: Lifecycle
+                get() = registry
+        }
+        registry = LifecycleRegistry(owner)
+        composeRule.runOnUiThread {
+            registry.currentState = Lifecycle.State.RESUMED
+        }
+
+        var showEffects by mutableStateOf(true)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                if (showEffects) {
+                    ScopedSoundScreenAudioEffects(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Active UI chime lease is cleared when SoundScreen receives ON_PAUSE.
+        val pauseLease = host.audioFocusCoordinator.acquireUiChimeLease()
+        assertNotNull("Expected active UI chime lease before ON_PAUSE", pauseLease)
+        assertTrue(host.audioFocusCoordinator.isUiChimeFocusHeld)
+
+        composeRule.runOnUiThread {
+            registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        }
+        composeRule.waitForIdle()
+        assertFalse(host.audioFocusCoordinator.isUiChimeFocusHeld)
+        assertEquals(0, host.audioFocusCoordinator.activeUiChimeLeases)
+        host.audioFocusCoordinator.releaseUiChimeLease(pauseLease!!)
+
+        // Active UI chime lease is cleared when SoundScreen leaves composition (onDispose).
+        composeRule.runOnUiThread {
+            registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        val disposeLease = host.audioFocusCoordinator.acquireUiChimeLease()
+        assertNotNull("Expected active UI chime lease before onDispose", disposeLease)
+        assertTrue(host.audioFocusCoordinator.isUiChimeFocusHeld)
+
+        composeRule.runOnUiThread {
+            showEffects = false
+        }
+        composeRule.waitForIdle()
+        assertFalse(host.audioFocusCoordinator.isUiChimeFocusHeld)
+        assertEquals(0, host.audioFocusCoordinator.activeUiChimeLeases)
+        host.audioFocusCoordinator.releaseUiChimeLease(disposeLease!!)
     }
 }

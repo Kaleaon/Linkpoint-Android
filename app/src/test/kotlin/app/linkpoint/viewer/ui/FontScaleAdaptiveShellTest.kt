@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.ui.components.shouldScrollSegmentedSubViewBar
 import org.junit.Assert.assertEquals
@@ -53,11 +54,19 @@ class FontScaleAdaptiveShellTest {
 
     @Test
     fun shouldScrollCompactNavBar_triggersOnLargeFontOrNarrowWidth() {
-        // Default layout preserved on standard viewports at <= 1.3f font scale
+        // Default layout preserved on standard viewports at <= 1.3f font scale and narrow widths below 1.15f
         assertFalse(shouldScrollCompactNavBar(windowWidthDp = 360.dp, fontScale = 1.0f))
+        assertFalse(shouldScrollCompactNavBar(windowWidthDp = 360.dp, fontScale = 1.14f))
+        assertFalse(shouldScrollCompactNavBar(windowWidthDp = 400.dp, fontScale = 1.15f))
+        assertFalse(shouldScrollCompactNavBar(windowWidthDp = 400.dp, fontScale = 1.3f))
         assertFalse(shouldScrollCompactNavBar(windowWidthDp = 412.dp, fontScale = 1.0f))
-        assertFalse(shouldScrollCompactNavBar(windowWidthDp = 360.dp, fontScale = 1.3f))
+        assertFalse(shouldScrollCompactNavBar(windowWidthDp = 412.dp, fontScale = 1.3f))
         assertFalse(shouldScrollCompactNavBar(windowWidthDp = 840.dp, fontScale = 1.3f))
+
+        // Triggers on narrow widths (< 400.dp) once font scale reaches 1.15f
+        assertTrue(shouldScrollCompactNavBar(windowWidthDp = 360.dp, fontScale = 1.15f))
+        assertTrue(shouldScrollCompactNavBar(windowWidthDp = 360.dp, fontScale = 1.3f))
+        assertTrue(shouldScrollCompactNavBar(windowWidthDp = 399.dp, fontScale = 1.15f))
 
         // Triggers when fontScale > 1.3f
         assertTrue(shouldScrollCompactNavBar(windowWidthDp = 412.dp, fontScale = 1.31f))
@@ -69,6 +78,39 @@ class FontScaleAdaptiveShellTest {
         assertTrue(shouldScrollCompactNavBar(windowWidthDp = 359.dp, fontScale = 1.0f))
         assertTrue(shouldScrollCompactNavBar(windowWidthDp = 320.dp, fontScale = 1.0f))
         assertTrue(shouldScrollCompactNavBar(windowWidthDp = 320.dp, fontScale = 2.0f))
+    }
+
+    @Test
+    fun navDestinationCompactShortLabel_usesShortInventoryOnlyOnNarrowNonScrollableBars() {
+        assertEquals(R.string.tab_inventory_rail, NavDestination.INVENTORY.compactShortLabelRes)
+        NavDestination.entries.filter { it != NavDestination.INVENTORY }.forEach { dest ->
+            assertEquals(
+                "Expected ${dest.name} compactShortLabelRes to default to labelRes",
+                dest.labelRes,
+                dest.compactShortLabelRes,
+            )
+        }
+
+        // Narrow non-scrollable compact bar (< 400.dp) resolves compact short label
+        assertTrue(shouldUseCompactShortTabLabel(windowWidthDp = 360.dp, isScrollable = false))
+        assertTrue(shouldUseCompactShortTabLabel(windowWidthDp = 399.dp, isScrollable = false))
+        assertEquals(
+            R.string.tab_inventory_rail,
+            resolveTabLabelRes(NavDestination.INVENTORY, useRailLabel = false, useCompactShortLabel = true),
+        )
+
+        // Scrollable compact bars, >= 400.dp compact bars, and wide rails preserve full / rail labels
+        assertFalse(shouldUseCompactShortTabLabel(windowWidthDp = 360.dp, isScrollable = true))
+        assertFalse(shouldUseCompactShortTabLabel(windowWidthDp = 400.dp, isScrollable = false))
+        assertFalse(shouldUseCompactShortTabLabel(windowWidthDp = 360.dp, isScrollable = false, useRailLabel = true))
+        assertEquals(
+            R.string.tab_inventory,
+            resolveTabLabelRes(NavDestination.INVENTORY, useRailLabel = false, useCompactShortLabel = false),
+        )
+        assertEquals(
+            R.string.tab_inventory_rail,
+            resolveTabLabelRes(NavDestination.INVENTORY, useRailLabel = true, useCompactShortLabel = false),
+        )
     }
 
     @Test
@@ -120,6 +162,24 @@ class FontScaleAdaptiveShellTest {
             ),
         )
         assertFalse(
+            shouldScrollSegmentedSubViewBar(
+                entryCount = 3,
+                explicitScrollable = false,
+                segStyle = SegStyle.TEXT,
+                windowWidthDp = 360.dp,
+                fontScale = 1.0f,
+            ),
+        )
+        assertFalse(
+            shouldScrollSegmentedSubViewBar(
+                entryCount = 3,
+                explicitScrollable = false,
+                segStyle = SegStyle.TEXT,
+                windowWidthDp = 412.dp,
+                fontScale = 1.3f,
+            ),
+        )
+        assertTrue(
             shouldScrollSegmentedSubViewBar(
                 entryCount = 3,
                 explicitScrollable = false,

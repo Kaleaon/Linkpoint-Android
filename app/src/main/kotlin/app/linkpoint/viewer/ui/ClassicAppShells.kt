@@ -244,15 +244,20 @@ internal fun WinampClassicShell(
                             titleFontWeight = FontWeight.Bold,
                             titleLetterSpacing = state.layout.headerLetterSpacing.sp,
                             subtitleColor = lp.ok,
-                            leadingContent = {
-                                WinampEqVisualizer(
-                                    modifier = Modifier
-                                        .width(eqWidth)
-                                        .height(26.dp),
-                                    active = true,
-                                    bars = eqBars,
-                                )
-                                Spacer(Modifier.width(eqEndPadding))
+                            leadingContent =
+                            if (!state.isUltraCompactWidth) {
+                                {
+                                    WinampEqVisualizer(
+                                        modifier = Modifier
+                                            .width(eqWidth)
+                                            .height(26.dp),
+                                        active = true,
+                                        bars = eqBars,
+                                    )
+                                    Spacer(Modifier.width(eqEndPadding))
+                                }
+                            } else {
+                                null
                             },
                             modifier = Modifier
                                 .testTag("shell_winamp_led_strip")
