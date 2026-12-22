@@ -954,7 +954,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
     def test_import_build_manifest_exporter_and_sync_workflow_trigger_import_build_only(self) -> None:
         for path in (
             "tools/ci/import_build_manifest.py",
-            "tools/ci/check_import_build_budget.py",
             "tools/ci/export_sync_branches.py",
             ".github/workflows/sync-branches.yml",
         ):
@@ -1086,7 +1085,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "tools/ci/setup_filament_matc.sh",
             "tools/ci/filament_matc.sha256",
             "tools/ci/import_build_manifest.py",
-            "tools/ci/check_import_build_budget.py",
             "tools/ci/export_sync_branches.py",
             ".github/workflows/sync-branches.yml",
             ".github/actions/setup-android-sdk/action.yml",
@@ -3321,7 +3319,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         import_steps = import_build_job.get("steps", [])
         import_runs = "\n".join(str(step.get("run") or "") for step in import_steps)
         self.assertIn("tools/ci/export_sync_branches.py", import_runs)
-        self.assertIn("--max-import-files 999", import_runs)
+        self.assertNotIn("--max-import-files", import_runs)
         self.assertIn(":app:assembleDebug", import_runs)
         self.assertIn("app/build/outputs/apk/debug/app-debug.apk", import_runs)
         self.assertIn("zipfile.ZipFile", import_runs)
