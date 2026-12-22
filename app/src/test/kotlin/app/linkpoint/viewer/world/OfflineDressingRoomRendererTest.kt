@@ -1851,4 +1851,230 @@ class OfflineDressingRoomRendererTest {
             }
         }
     }
+
+    @Test
+    fun bomPbrSentinelsUploadLinearTexturesWithoutCountingRawSentinels() {
+        val cache = AssetCacheManager(tempFolder.newFolder("bom_pbr_cache"), initialGridKey = "agni")
+        val bakedUpperId = UUID.randomUUID()
+        val bakedLowerId = UUID.randomUUID()
+        val bakedSkirtId = UUID.randomUUID()
+        val bomMatId = UUID.randomUUID()
+        val invalidMatId = UUID.randomUUID()
+
+        val sampleJ2k = J2kEncoder.encode(
+            width = 4,
+            height = 4,
+            components = 3,
+            pixels = ByteArray(4 * 4 * 3) { 0x80.toByte() },
+        ).bytes
+        cache.textures.put("tex_$bakedUpperId", sampleJ2k)
+        cache.textures.put("tex_$bakedLowerId", sampleJ2k)
+        cache.textures.put("tex_$bakedSkirtId", sampleJ2k)
+
+        val bomGltfJson = """
+            {
+              "materials": [{
+                "pbrMetallicRoughness": {
+                  "baseColorFactor": [1, 1, 1, 1],
+                  "baseColorTexture": {"index": 0},
+                  "metallicRoughnessTexture": {"index": 2}
+                },
+                "normalTexture": {"index": 1},
+                "occlusionTexture": {"index": 3},
+                "emissiveTexture": {"index": 4}
+              }],
+              "textures": [
+                {"source": 0},
+                {"source": 1},
+                {"source": 2},
+                {"source": 3},
+                {"source": 4}
+              ],
+              "images": [
+                {"uri": "${AvatarTextureSlots.BOM_UPPER}"},
+                {"uri": "${AvatarTextureSlots.BOM_UPPER}"},
+                {"uri": "${AvatarTextureSlots.BOM_LOWER}"},
+                {"uri": "${AvatarTextureSlots.BOM_SKIRT}"},
+                {"uri": "${AvatarTextureSlots.BOM_AUX1}"}
+              ]
+            }
+        """.trimIndent().replace("\n", "")
+        val bomMatBytes = "{'version':'1.1','type':'GLTF 2.0','data':'${bomGltfJson.replace("\\", "\\\\").replace("'", "\\'")}'}"
+            .toByteArray(Charsets.UTF_8)
+        cache.gltfAssets.put("mat_$bomMatId", bomMatBytes)
+
+        val invalidGltfJson = """
+            {
+              "materials": [{
+                "pbrMetallicRoughness": {
+                  "baseColorFactor": [1, 1, 1, 1],
+                  "baseColorTexture": {"index": 0},
+                  "metallicRoughnessTexture": {"index": 1}
+                },
+                "normalTexture": {"index": 2}
+              }],
+              "textures": [{"source": 0}, {"source": 1}, {"source": 2}],
+              "images": [
+                {"uri": "${AvatarTextureSlots.IMG_INVISIBLE}"},
+                {"uri": "${FaceAppearance.NULL_ID}"},
+                {"uri": "${FaceAppearance.BLANK_ID}"}
+              ]
+            }
+        """.trimIndent().replace("\n", "")
+        val invalidMatBytes = "{'version':'1.1','type':'GLTF 2.0','data':'${invalidGltfJson.replace("\\", "\\\\").replace("'", "\\'")}'}"
+            .toByteArray(Charsets.UTF_8)
+        cache.gltfAssets.put("mat_$invalidMatId", invalidMatBytes)
+
+        // Supply LOWER_BAKED only via avatar textureEntryBytes to exercise AvatarAppearanceResolver.bakedTextureFor.
+        val avatarTe = TextureEntry(
+            default = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+            faces = mapOf(
+                AvatarTextureSlots.LOWER_BAKED to FaceAppearance(bakedLowerId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+            ),
+        )
+        val snapshot = OutfitAppearanceSnapshot(
+            folderId = UUID.randomUUID(),
+            gridKey = "agni",
+            capturedAtMs = 1_700_000_000_000L,
+            avatarId = UUID.randomUUID(),
+            textureEntryBytes = avatarTe.serialize(),
+            bakedSlotTextures = mapOf(
+                AvatarTextureSlots.UPPER_BAKED to bakedUpperId,
+                AvatarTextureSlots.SKIRT_BAKED to bakedSkirtId,
+            ),
+            attachments = listOf(
+                SnapshotAttachment(
+                    localId = 300L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 1,
+                    position = SnapshotVec3(0f, 0f, 0f),
+                    rotation = SnapshotQuat(0f, 0f, 0f, 1f),
+                    scale = SnapshotVec3(1f, 1f, 1f),
+                    sculptAssetId = null,
+                    sculptType = 0,
+                    textureEntryBytes = ByteArray(0),
+                    materialIds = listOf(bomMatId, invalidMatId),
+                    primParams = PrimParams(),
+                ),
+            ),
+        )
+
+        val audit = OfflineDressingRoomAssetLoader.auditSnapshot(snapshot, "agni", cache)
+        assertEquals(2, audit.totalMaterials)
+        assertEquals(2, audit.cachedMaterials)
+        assertEquals(3, audit.totalTextures)
+        assertEquals(3, audit.cachedTextures)
+
+        val loaded = OfflineDressingRoomAssetLoader.loadDecodedAssets(snapshot, "agni", cache, maxTextureDim = 64)
+        assertEquals(3, loaded.audit.totalTextures)
+        assertEquals(3, loaded.audit.cachedTextures)
+        assertEquals(setOf(bakedUpperId, bakedLowerId, bakedSkirtId), loaded.textures.keys)
+        assertTrue(loaded.nonEssentialPbrTextureIds.isEmpty())
+
+        val keys = collectDressingRoomTextureKeys(snapshot, loaded.materials)
+        assertTrue(DressingRoomTextureKey(bakedUpperId, TextureColorSpace.SRGB) in keys)
+        assertTrue(DressingRoomTextureKey(bakedUpperId, TextureColorSpace.LINEAR) in keys)
+        assertTrue(DressingRoomTextureKey(bakedLowerId, TextureColorSpace.LINEAR) in keys)
+        assertTrue(DressingRoomTextureKey(bakedSkirtId, TextureColorSpace.LINEAR) in keys)
+        for (sentinel in listOf(
+            AvatarTextureSlots.BOM_UPPER,
+            AvatarTextureSlots.BOM_LOWER,
+            AvatarTextureSlots.BOM_SKIRT,
+            AvatarTextureSlots.BOM_AUX1,
+            AvatarTextureSlots.IMG_INVISIBLE,
+            FaceAppearance.NULL_ID,
+            FaceAppearance.BLANK_ID,
+        )) {
+            assertFalse(DressingRoomTextureKey(sentinel, TextureColorSpace.SRGB) in keys)
+            assertFalse(DressingRoomTextureKey(sentinel, TextureColorSpace.LINEAR) in keys)
+        }
+
+        val gpuCache = DressingRoomTextureCache<FakeGpuTexture>(supportsSrgbTextureUpload = true)
+        var nextHandle = 1
+        gpuCache.uploadMissing(keys, loaded.textures) { _, format ->
+            FakeGpuTexture(handle = nextHandle++, format = format)
+        }
+
+        val upperColor = gpuCache.colorTexture(bakedUpperId)
+        val upperLinear = gpuCache.linearTexture(bakedUpperId)
+        val lowerLinear = gpuCache.linearTexture(bakedLowerId)
+        val skirtLinear = gpuCache.linearTexture(bakedSkirtId)
+        assertNotNull(upperColor)
+        assertNotNull(upperLinear)
+        assertNotSame(upperColor, upperLinear)
+        assertEquals(Texture.InternalFormat.SRGB8_A8, upperColor?.format)
+        assertEquals(Texture.InternalFormat.RGBA8, upperLinear?.format)
+        assertEquals(Texture.InternalFormat.RGBA8, lowerLinear?.format)
+        assertEquals(Texture.InternalFormat.RGBA8, skirtLinear?.format)
+        assertNull(gpuCache.linearTexture(AvatarTextureSlots.BOM_UPPER))
+        assertNull(gpuCache.colorTexture(AvatarTextureSlots.BOM_AUX1))
+    }
+
+    @Test
+    fun resolveOfflineAttachmentFaceKeepsOpaqueGltfVisibleOnInvisibleLegacyFace() {
+        val invisibleLegacyFace = FaceAppearance(
+            textureId = AvatarTextureSlots.IMG_INVISIBLE,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+        val opaquePbrNoBaseColor = ResolvedPbr(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            metallic = 0f,
+            roughness = 0.8f,
+            emissive = floatArrayOf(0f, 0f, 0f),
+            alphaMode = AlphaMode.OPAQUE,
+            alphaCutoff = 0.5f,
+            doubleSided = false,
+            textures = emptyMap(),
+            transforms = emptyMap(),
+        )
+
+        val opaqueDecision = resolveOfflineAttachmentFace(
+            faceApp = invisibleLegacyFace,
+            pbr = opaquePbrNoBaseColor,
+            appearance = null,
+            avatarObjectTextures = null,
+            decodedTextures = emptyMap(),
+            allowLit = true,
+        )
+        assertFalse(opaqueDecision.isHidden)
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT, opaqueDecision.shader)
+        assertEquals(ResolvedAlphaKind.OPAQUE, opaqueDecision.resolvedAlpha.kind)
+        assertNull(opaqueDecision.baseTextureId)
+
+        val blendDecision = resolveOfflineAttachmentFace(
+            faceApp = invisibleLegacyFace,
+            pbr = opaquePbrNoBaseColor.copy(alphaMode = AlphaMode.BLEND),
+            appearance = null,
+            avatarObjectTextures = null,
+            decodedTextures = emptyMap(),
+            allowLit = true,
+        )
+        assertTrue(blendDecision.isHidden)
+
+        val legacyDecision = resolveOfflineAttachmentFace(
+            faceApp = invisibleLegacyFace,
+            pbr = null,
+            appearance = null,
+            avatarObjectTextures = null,
+            decodedTextures = emptyMap(),
+            allowLit = true,
+        )
+        assertTrue(legacyDecision.isHidden)
+
+        val concreteBaseId = UUID.randomUUID()
+        val opaqueWithBaseColor = resolveOfflineAttachmentFace(
+            faceApp = invisibleLegacyFace,
+            pbr = opaquePbrNoBaseColor.copy(textures = mapOf(TextureSlot.BASE_COLOR to concreteBaseId)),
+            appearance = null,
+            avatarObjectTextures = null,
+            decodedTextures = emptyMap(),
+            allowLit = true,
+        )
+        assertFalse(opaqueWithBaseColor.isHidden)
+        assertEquals(concreteBaseId, opaqueWithBaseColor.baseTextureId)
+    }
 }

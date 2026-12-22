@@ -66,11 +66,11 @@ class LayoutPackGeometryContractTest {
             LpPackGeometry(
                 packKey = "polished",
                 dockRailWidthDp = 320,
-                dockBarHeightDp = 56,
+                dockBarHeightDp = 58,
                 chatBarHeightDp = 120,
-                toolbarHeightDp = 56,
-                minimapSizeDp = 192,
-                panelGapDp = 8,
+                toolbarHeightDp = 58,
+                minimapSizeDp = 200,
+                panelGapDp = 12,
                 floatingDefaultWidthDp = 480,
                 floatingDefaultHeightDp = 360,
                 sideDockMinWidthDp = 240,
@@ -160,7 +160,7 @@ class LayoutPackGeometryContractTest {
                 chatBarHeightDp = 110,
                 toolbarHeightDp = 56,
                 minimapSizeDp = 192,
-                panelGapDp = 8,
+                panelGapDp = 0,
                 floatingDefaultWidthDp = 480,
                 floatingDefaultHeightDp = 360,
                 sideDockMinWidthDp = 240,
@@ -170,6 +170,25 @@ class LayoutPackGeometryContractTest {
             ),
             LpLayoutModel.geometryFor("press"),
         )
+    }
+
+    @Test
+    fun deriveGeometryPreservesZeroGapAndClampsPositiveGaps() {
+        val zeroGapDescriptor = LpLayoutPackDescriptor(
+            key = "synthetic_zero_gap",
+            navChromeName = "BOTTOM_EDITORIAL",
+            navModel = LpNavModel.TABS,
+            densityProfile = LpDensityProfile.COMPACT,
+            spacingUnitDp = 14,
+            gapDp = 0,
+        )
+        assertEquals(0, LpLayoutPackDescriptors.deriveGeometry(zeroGapDescriptor).panelGapDp)
+
+        val smallPositiveDescriptor = zeroGapDescriptor.copy(key = "synthetic_small_gap", gapDp = 2)
+        assertEquals(4, LpLayoutPackDescriptors.deriveGeometry(smallPositiveDescriptor).panelGapDp)
+
+        val largePositiveDescriptor = zeroGapDescriptor.copy(key = "synthetic_large_gap", gapDp = 16)
+        assertEquals(12, LpLayoutPackDescriptors.deriveGeometry(largePositiveDescriptor).panelGapDp)
     }
 
     @Test
@@ -264,6 +283,47 @@ class LayoutPackGeometryContractTest {
         for ((packKey, expected) in expectedStates) {
             val loaded = LpLayoutPackSwitcher.loadForPack(stored, packKey, wideViewport)
             assertEquals("Isolated round-trip failed for $packKey", expected, loaded)
+        }
+    }
+
+    @Test
+    fun typographyForHonorsMinMetadataDpContractAcrossAll21Packs() {
+        for (pack in LayoutPacks.ALL) {
+            val geometry = LpLayoutModel.geometryFor(pack.key)
+            val typography = LayoutPacks.typographyFor(pack, largeTypeEnabled = false)
+            val allStyles = listOf(
+                typography.displayLarge,
+                typography.displayMedium,
+                typography.displaySmall,
+                typography.headlineLarge,
+                typography.headlineMedium,
+                typography.headlineSmall,
+                typography.titleLarge,
+                typography.titleMedium,
+                typography.titleSmall,
+                typography.bodyLarge,
+                typography.bodyMedium,
+                typography.bodySmall,
+                typography.labelLarge,
+                typography.labelMedium,
+                typography.labelSmall,
+            )
+            if (geometry.minMetadataDp > 0) {
+                val floor = geometry.minMetadataDp.toFloat()
+                for (style in allStyles) {
+                    assertTrue(
+                        "${pack.key} style fontSize ${style.fontSize} must be >= ${floor}sp",
+                        style.fontSize.value >= floor,
+                    )
+                }
+            } else {
+                assertEquals(
+                    "${pack.key} with minMetadataDp=0 must retain 11.sp labelSmall",
+                    11f,
+                    typography.labelSmall.fontSize.value,
+                    0.0001f,
+                )
+            }
         }
     }
 }

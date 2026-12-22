@@ -16,7 +16,6 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
-import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TextureData
@@ -28,6 +27,7 @@ import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarBodyMesh
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRig
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BundledAnims
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineWorkload
@@ -44,6 +44,7 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.composeTrsMatrix
+import app.linkpoint.core.scene.effectiveBaseColorTexture
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.data.HydratedOfflineAvatar
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
@@ -53,12 +54,9 @@ import com.google.android.filament.Camera
 import com.google.android.filament.ColorGrading
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
-import com.google.android.filament.IndirectLight
-import com.google.android.filament.LightManager
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
-import com.google.android.filament.Skybox
 import com.google.android.filament.SwapChain
 import com.google.android.filament.Texture
 import com.google.android.filament.ToneMapper
@@ -713,6 +711,59 @@ internal class DressingRoomFrameScheduler(
 }
 
 /**
+ * Snapshot-aware texture UUID resolver for the offline dressing room.
+ *
+ * Maps Bakes on Mesh (`IMG_USE_BAKED_*`) sentinels to concrete baked texture UUIDs using
+ * [OutfitAppearanceSnapshot.bakedSlotTextures] and [AvatarAppearanceResolver.bakedTextureFor],
+ * and filters out null, unset, blank, invisible, and unresolved sentinel UUIDs so invalid IDs
+ * never enter disk cache lookups, audit counts, or GPU upload keys.
+ */
+internal class OfflineSnapshotTextureResolver(
+    private val snapshot: OutfitAppearanceSnapshot,
+) {
+    private val parsedAvatarTe: TextureEntry? by lazy(LazyThreadSafetyMode.NONE) {
+        if (snapshot.textureEntryBytes.isNotEmpty()) {
+            runCatching { TextureEntry.parse(snapshot.textureEntryBytes) }.getOrNull()
+        } else {
+            null
+        }
+    }
+
+    private val synthAppearance: AvatarAppearanceState by lazy(LazyThreadSafetyMode.NONE) {
+        AvatarAppearanceState(
+            avatarId = snapshot.avatarId,
+            textures = parsedAvatarTe,
+            textureEntryBytes = snapshot.textureEntryBytes,
+            visualParams = snapshot.visualParams,
+            appearanceVersion = snapshot.appearanceVersion,
+            cofVersion = snapshot.cofVersion,
+            hoverHeight = snapshot.hoverHeight.toVec3(),
+            authoritativeTexturesReceived = parsedAvatarTe != null,
+            authoritativeAppearanceReceived = true,
+            persistedVisualParams = snapshot.persistedVisualParams,
+        )
+    }
+
+    fun resolve(rawId: UUID?): UUID? {
+        if (rawId == null) return null
+        val bomSlot = AvatarTextureSlots.BOM_UUID_TO_SLOT[rawId]
+        val candidate = if (bomSlot != null) {
+            snapshot.bakedSlotTextures[bomSlot]?.takeUnless { AvatarTextureSlots.isUnsetTexture(it) }
+                ?: AvatarAppearanceResolver.bakedTextureFor(bomSlot, synthAppearance, parsedAvatarTe)
+        } else {
+            rawId
+        }
+        return candidate?.takeIf(::isConcreteOfflineTextureId)
+    }
+
+    private fun isConcreteOfflineTextureId(id: UUID): Boolean = id != FaceAppearance.NULL_ID &&
+        id != FaceAppearance.BLANK_ID &&
+        !AvatarTextureSlots.isUnsetTexture(id) &&
+        !AvatarTextureSlots.isInvisibleTexture(id) &&
+        !AvatarTextureSlots.isBomSentinel(id)
+}
+
+/**
  * Strictly offline, read-only asset resolver that reads meshes, `.anim` keyframes, textures, and
  * glTF PBR materials from [AssetCacheManager] per-grid buckets without touching any network socket.
  */
@@ -755,6 +806,7 @@ internal object OfflineDressingRoomAssetLoader {
                 cachedMeshes++
             }
         }
+        val textureResolver = OfflineSnapshotTextureResolver(snapshot)
         var cachedMaterials = 0
         val extraPbrTextureIds = LinkedHashSet<UUID>()
         for (id in refs.materialIds) {
@@ -762,7 +814,11 @@ internal object OfflineDressingRoomAssetLoader {
             if (bytes != null) {
                 cachedMaterials++
                 runCatching { GltfMaterial.parseAsset(bytes) }.getOrNull()?.let { mat ->
-                    extraPbrTextureIds.addAll(mat.textures.values)
+                    for (texId in mat.textures.values) {
+                        textureResolver.resolve(texId)?.let { resolved ->
+                            val _ = extraPbrTextureIds.add(resolved)
+                        }
+                    }
                 }
             }
         }
@@ -810,6 +866,7 @@ internal object OfflineDressingRoomAssetLoader {
             }
         }
 
+        val textureResolver = OfflineSnapshotTextureResolver(snapshot)
         val materials = LinkedHashMap<UUID, GltfMaterial>()
         val pbrBaseColorTextureIds = LinkedHashSet<UUID>()
         val pbrAuxTextureIds = LinkedHashSet<UUID>()
@@ -819,10 +876,11 @@ internal object OfflineDressingRoomAssetLoader {
             runCatching { GltfMaterial.parseAsset(bytes) }.getOrNull()?.let { mat ->
                 materials[id] = mat
                 for ((slot, texId) in mat.textures) {
+                    val resolved = textureResolver.resolve(texId) ?: continue
                     if (slot == TextureSlot.BASE_COLOR) {
-                        val _ = pbrBaseColorTextureIds.add(texId)
+                        val _ = pbrBaseColorTextureIds.add(resolved)
                     } else {
-                        val _ = pbrAuxTextureIds.add(texId)
+                        val _ = pbrAuxTextureIds.add(resolved)
                     }
                 }
             }
@@ -956,13 +1014,15 @@ internal fun collectDressingRoomTextureKeys(
     snapshot: OutfitAppearanceSnapshot,
     materials: Map<UUID, GltfMaterial>,
 ): Set<DressingRoomTextureKey> {
+    val textureResolver = OfflineSnapshotTextureResolver(snapshot)
     val keys = LinkedHashSet<DressingRoomTextureKey>()
     for (id in snapshot.referencedAssets().textureIds) {
         val _ = keys.add(DressingRoomTextureKey(id, TextureColorSpace.SRGB))
     }
     for (mat in materials.values) {
         for ((slot, id) in mat.textures) {
-            val _ = keys.add(DressingRoomTextureKey(id, dressingRoomTextureColorSpace(slot)))
+            val resolved = textureResolver.resolve(id) ?: continue
+            val _ = keys.add(DressingRoomTextureKey(resolved, dressingRoomTextureColorSpace(slot)))
         }
     }
     return keys
@@ -1169,8 +1229,10 @@ internal fun resolveOfflineAttachmentFace(
     decodedTextures: Map<UUID, TextureData>,
     allowLit: Boolean = true,
 ): OfflineAttachmentFaceDecision {
+    val faceTexId = if (faceApp.hasTexture) faceApp.textureId else null
+    val rawBaseTextureId = effectiveBaseColorTexture(pbr, faceTexId, null)
     val resolvedBase = AvatarAppearanceResolver.resolveTexture(
-        id = pbr?.textures?.get(TextureSlot.BASE_COLOR) ?: faceApp.textureId,
+        id = rawBaseTextureId,
         state = appearance,
         avatarObjectTextures = avatarObjectTextures,
     )
@@ -1349,12 +1411,7 @@ internal class OfflineDressingRoomRenderer(
     private var camera: Camera? = null
     private var materials: Materials? = null
     private var colorGrading: ColorGrading? = null
-    private var indirectLight: IndirectLight? = null
-    private var reflectionsCubemap: Texture? = null
-    private var skybox: Skybox? = null
-    private var keyLightEntity: Int = 0
-    private var fillLightEntity: Int = 0
-    private var rimLightEntity: Int = 0
+    private val lightingRig = OfflineStudioLightingRig()
 
     private val supportsSrgbTextureUpload: Boolean = runCatching {
         Texture.isTextureFormatSupported(engine, Texture.InternalFormat.SRGB8_A8)
@@ -1794,180 +1851,20 @@ internal class OfflineDressingRoomRenderer(
     }
 
     private fun updateCameraTransform() {
-        val eye = cameraState.eyePosition()
-        val target = cameraState.targetPosition()
-        camera?.lookAt(
-            eye.x.toDouble(),
-            eye.y.toDouble(),
-            eye.z.toDouble(),
-            target.x.toDouble(),
-            target.y.toDouble(),
-            target.z.toDouble(),
-            0.0,
-            0.0,
-            1.0,
+        applyStudioCameraLookAt(
+            camera = camera,
+            eye = cameraState.eyePosition(),
+            target = cameraState.targetPosition(),
         )
     }
 
     private fun applyStudioLighting(preset: DressingRoomLightingPreset) {
-        val sc = scene ?: return
-        destroyLights(sc)
-
-        val em = EntityManager.get()
-        keyLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(preset.keyColor[0], preset.keyColor[1], preset.keyColor[2])
-            .intensity(preset.keyIntensity)
-            .direction(preset.keyDirection[0], preset.keyDirection[1], preset.keyDirection[2])
-            .castShadows(false)
-            .build(engine, keyLightEntity)
-        sc.addEntity(keyLightEntity)
-
-        val rig = resolveStudioPointLightRig(preset)
-        fillLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.POINT)
-            .position(rig.fillLight.position.x, rig.fillLight.position.y, rig.fillLight.position.z)
-            .color(rig.fillLight.colorR, rig.fillLight.colorG, rig.fillLight.colorB)
-            .intensity(rig.fillLight.intensityLumens)
-            .falloff(rig.fillLight.falloffMeters)
-            .castShadows(false)
-            .build(engine, fillLightEntity)
-        sc.addEntity(fillLightEntity)
-
-        rimLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.POINT)
-            .position(rig.rimLight.position.x, rig.rimLight.position.y, rig.rimLight.position.z)
-            .color(rig.rimLight.colorR, rig.rimLight.colorG, rig.rimLight.colorB)
-            .intensity(rig.rimLight.intensityLumens)
-            .falloff(rig.rimLight.falloffMeters)
-            .castShadows(false)
-            .build(engine, rimLightEntity)
-        sc.addEntity(rimLightEntity)
-
-        reflectionsCubemap = buildStudioReflectionsTexture(preset)
-        val indirectBuilder = IndirectLight.Builder()
-            .irradiance(1, preset.ambientSh)
-            .intensity(STUDIO_INDIRECT_LIGHT_INTENSITY)
-            .let { builder ->
-                val cubemap = reflectionsCubemap
-                if (cubemap != null) builder.reflections(cubemap) else builder
-            }
-        indirectLight = indirectBuilder.build(engine)
-        sc.indirectLight = indirectLight
-
-        skybox = Skybox.Builder()
-            .color(
-                preset.backdropRgba[0],
-                preset.backdropRgba[1],
-                preset.backdropRgba[2],
-                preset.backdropRgba[3],
-            )
-            .build(engine)
-        sc.skybox = skybox
-
-        materials?.relight(
-            Lighting(
-                lightDir = floatArrayOf(-preset.keyDirection[0], -preset.keyDirection[1], -preset.keyDirection[2]),
-                lightColor = preset.keyColor,
-                ambient = preset.ambientSh,
-            ),
+        lightingRig.apply(
+            engine = engine,
+            scene = scene,
+            materials = materials,
+            preset = preset,
         )
-    }
-
-    private fun buildStudioReflectionsTexture(preset: DressingRoomLightingPreset): Texture? {
-        val cubemap = generateStudioReflectionsCubemap(preset)
-        val supportsR11G11B10 = runCatching {
-            Texture.isTextureFormatSupported(engine, Texture.InternalFormat.R11F_G11F_B10F)
-        }.getOrDefault(false)
-
-        if (supportsR11G11B10) {
-            val hdrTexture = buildStudioReflectionsTextureWithFormat(
-                cubemap = cubemap,
-                internalFormat = Texture.InternalFormat.R11F_G11F_B10F,
-                uploadFormat = Texture.Format.RGB,
-                uploadType = Texture.Type.UINT_10F_11F_11F_REV,
-                packLevel = { level -> cubemap.levelBuffer(level) },
-            )
-            if (hdrTexture != null) return hdrTexture
-        }
-
-        val rgbaTexture = buildStudioReflectionsTextureWithFormat(
-            cubemap = cubemap,
-            internalFormat = Texture.InternalFormat.RGBA8,
-            uploadFormat = Texture.Format.RGBA,
-            uploadType = Texture.Type.UBYTE,
-            packLevel = { level -> packStudioCubemapLevelRgba8(cubemap, level) },
-        )
-        if (rgbaTexture == null) {
-            Log.w(TAG, "Failed to create studio reflections cubemap for ${preset.name}; continuing without specular IBL")
-        }
-        return rgbaTexture
-    }
-
-    private fun buildStudioReflectionsTextureWithFormat(
-        cubemap: DynamicCubemap.Cubemap,
-        internalFormat: Texture.InternalFormat,
-        uploadFormat: Texture.Format,
-        uploadType: Texture.Type,
-        packLevel: (Int) -> ByteBuffer,
-    ): Texture? {
-        val texture = try {
-            Texture.Builder()
-                .width(cubemap.size)
-                .height(cubemap.size)
-                .levels(cubemap.levels)
-                .sampler(Texture.Sampler.SAMPLER_CUBEMAP)
-                .format(internalFormat)
-                .usage(Texture.Usage.DEFAULT)
-                .build(engine)
-        } catch (_: Exception) {
-            return null
-        }
-        try {
-            for (level in 0 until cubemap.levels) {
-                val levelSize = cubemap.levelSize(level)
-                val buf = packLevel(level)
-                texture.uploadImage(
-                    engine,
-                    level,
-                    0,
-                    0,
-                    0,
-                    levelSize,
-                    levelSize,
-                    DynamicCubemap.FACE_COUNT,
-                    buf,
-                    uploadFormat,
-                    uploadType,
-                )
-            }
-            return texture
-        } catch (_: Exception) {
-            val _ = runCatching { engine.destroyTexture(texture) }
-            return null
-        }
-    }
-
-    private fun destroyLights(sc: Scene) {
-        val em = EntityManager.get()
-        for (entity in intArrayOf(keyLightEntity, fillLightEntity, rimLightEntity)) {
-            if (entity != 0) {
-                sc.remove(entity)
-                engine.destroyEntity(entity)
-                em.destroy(entity)
-            }
-        }
-        keyLightEntity = 0
-        fillLightEntity = 0
-        rimLightEntity = 0
-        sc.indirectLight = null
-        indirectLight?.let { engine.destroyIndirectLight(it) }
-        indirectLight = null
-        reflectionsCubemap?.let { engine.destroyTexture(it) }
-        reflectionsCubemap = null
-        sc.skybox = null
-        skybox?.let { engine.destroySkybox(it) }
-        skybox = null
     }
 
     private fun uploadCachedTextures(loaded: OfflineDecodedOutfitAssets) {
@@ -2389,7 +2286,7 @@ internal class OfflineDressingRoomRenderer(
                 clearDrawnScene()
                 avatarRenderer.clear()
                 decodedAssets = null
-                scene?.let { destroyLights(it) }
+                lightingRig.destroy(engine, scene)
                 view?.colorGrading = null
                 colorGrading?.let { engine.destroyColorGrading(it) }
                 colorGrading = null
@@ -2443,12 +2340,7 @@ internal class OfflineDressingRoomRenderer(
         uploadedTextures.clear()
         decodedAssets = null
         avatarRenderer.clear()
-        keyLightEntity = 0
-        fillLightEntity = 0
-        rimLightEntity = 0
-        indirectLight = null
-        reflectionsCubemap = null
-        skybox = null
+        lightingRig.abandonCpuOnly()
         colorGrading = null
         materials = null
         clearCoreHandleReferences()

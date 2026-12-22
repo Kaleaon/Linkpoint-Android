@@ -32,7 +32,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
@@ -46,7 +45,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -106,7 +104,6 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
-import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -195,7 +192,18 @@ internal data class ReceiptLabels(
     val timestamp: String = "Timestamp: %1\$s",
     val balanceAfter: String = "Balance After: %1\$s",
     val details: String = "Details: %1\$s",
-)
+    val statusSent: String = "Sent",
+    val statusConfirmed: String = "Confirmed",
+    val statusReceived: String = "Received",
+    val statusFailed: String = "Failed",
+) {
+    fun statusLabel(status: PaymentStatus): String = when (status) {
+        PaymentStatus.SENT -> statusSent
+        PaymentStatus.CONFIRMED -> statusConfirmed
+        PaymentStatus.RECEIVED -> statusReceived
+        PaymentStatus.FAILED -> statusFailed
+    }
+}
 
 @Composable
 internal fun rememberReceiptLabels(): ReceiptLabels = ReceiptLabels(
@@ -206,6 +214,10 @@ internal fun rememberReceiptLabels(): ReceiptLabels = ReceiptLabels(
     timestamp = stringResource(R.string.transactions_receipt_timestamp),
     balanceAfter = stringResource(R.string.transactions_receipt_balance_after),
     details = stringResource(R.string.transactions_receipt_details),
+    statusSent = stringResource(R.string.commerce_payment_status_sent),
+    statusConfirmed = stringResource(R.string.commerce_payment_status_confirmed),
+    statusReceived = stringResource(R.string.commerce_payment_status_received),
+    statusFailed = stringResource(R.string.commerce_payment_status_failed),
 )
 
 internal object TransactionsLogic {
@@ -413,7 +425,7 @@ internal object TransactionsLogic {
             appendLine(labels.transactionId.format(notice.id))
             appendLine(labels.counterparty.format(notice.targetName.ifBlank { "—" }))
             appendLine(labels.amount.format(signedAmount))
-            appendLine(labels.status.format(notice.status.name))
+            appendLine(labels.status.format(labels.statusLabel(notice.status)))
             appendLine(labels.timestamp.format(timeText))
             notice.balanceAfter?.let {
                 appendLine(labels.balanceAfter.format(LocaleFormatters.formatLinden(it, locale = locale)))
@@ -1368,66 +1380,22 @@ fun OfflineGridScreen(
 
                 "oar" -> {
                     item(key = "offline_grid_oar") {
-                        ThemedToolPanel(
-                            title = stringResource(R.string.dest_offline_grid_oar_title),
-                            subtitle = stringResource(R.string.dest_offline_grid_oar_subtitle),
-                            accentColor = cs.primary,
-                        ) {
-                            OfflineGridOarPreviewCard(preview = oarPreview)
-                            Text(
-                                text = stringResource(R.string.dest_offline_grid_oar_runtime_status, statusLabel),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Text(
-                                text = stringResource(R.string.dest_offline_grid_oar_body),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                            if (oarWorking) {
-                                SkeletonDetail(
-                                    contentDescription = stringResource(R.string.offline_grid_oar_working),
-                                    modifier = Modifier.fillMaxWidth().testTag("offline_grid_oar_loading"),
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                ThemedButton(
-                                    enabled = !oarWorking,
-                                    onClick = { val _ = importOarLauncher.safeLaunch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream", "*/*")) { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_grid_oar_import_button"),
-                                ) {
-                                    Icon(Icons.Filled.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.offline_grid_oar_import_btn))
-                                }
-                                ThemedButton(
-                                    enabled = !oarWorking,
-                                    onClick = { val _ = exportOarLauncher.safeLaunch("linkpoint-local-region.oar") { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_grid_oar_export_button"),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) {
-                                    Icon(Icons.Filled.Archive, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.offline_grid_oar_export_btn))
-                                }
-                            }
-                            oarNotice?.let { msg ->
-                                Text(
-                                    text = msg,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.primary,
-                                    modifier = Modifier.linkpointPoliteStatus(),
-                                )
-                            }
-                        }
+                        OfflineGridOarPanel(
+                            oarPreview = oarPreview,
+                            statusLabel = statusLabel,
+                            oarWorking = oarWorking,
+                            oarNotice = oarNotice,
+                            onImportOarClick = { val _ = importOarLauncher.safeLaunch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream", "*/*")) { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
+                            onExportOarClick = { val _ = exportOarLauncher.safeLaunch("linkpoint-local-region.oar") { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
+                        )
+                    }
+                    item(key = "offline_grid_pfs") {
+                        OfflineGridPfsProjectPanel(
+                            onScenePrimsUpdated = { updated ->
+                                scenePrims = updated
+                                oarPreview = oarPreview.copy(primCount = maxOf(oarPreview.primCount, updated.size))
+                            },
+                        )
                     }
                 }
 
@@ -2155,6 +2123,13 @@ internal object GridConsoleLogic {
         else -> GridConsoleEmptyState.FILTER_NO_MATCH
     }
 
+    @StringRes
+    fun severityLabelRes(severity: GridConsoleSeverity): Int = when (severity) {
+        GridConsoleSeverity.INFO -> R.string.dest_grid_console_severity_info
+        GridConsoleSeverity.WARN -> R.string.dest_grid_console_severity_warn
+        GridConsoleSeverity.ERROR -> R.string.dest_grid_console_severity_error
+    }
+
     fun formatLogsForExport(logs: List<TelemetryEntry>): String = logs.joinToString("\n") { log ->
         val level = classifySeverity(log).name
         "[${log.timestamp}] [$level] [${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}"
@@ -2597,8 +2572,9 @@ fun GridConsoleScreen(
                                 GridConsoleSeverity.WARN -> lp.warn
                                 GridConsoleSeverity.INFO -> lp.ok
                             }
+                            val severityLabel = stringResource(GridConsoleLogic.severityLabelRes(severity))
                             Text(
-                                text = "[${severity.name}] [${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}",
+                                text = "[$severityLabel] [${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     color = rowColor,
                                     fontFamily = LocalLinkpointLook.current.monoFontFamily,

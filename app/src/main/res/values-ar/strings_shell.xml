@@ -70,6 +70,9 @@
         <item quantity="many">استئناف (&#x2066;+%1$d&#x2069; جديدًا)</item>
         <item quantity="other">استئناف (&#x2066;+%1$d&#x2069; جديد)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">خطأ</string>
+    <string name="dest_grid_console_severity_info">معلومات</string>
+    <string name="dest_grid_console_severity_warn">تحذير</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="zero">سجل القياس المباشر (%1$d إدخال)</item>
         <item quantity="one">سجل القياس المباشر (إدخال واحد: %1$d)</item>
@@ -101,6 +104,9 @@
     <string name="dest_offline_grid_oar_runtime_status">حالة المبسط: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">مجموعة رمل مُزدحمة ذات منطقة واحدة</string>
     <string name="dest_offline_grid_oar_title">حالة عالم OAR</string>
+    <string name="dest_offline_grid_pfs_body">افتح أو احفظ حزم استوديو .pfs كاملة الدقة التي تحفظ هندسة العناصر ومواد PBR والميزات والأصول المضمنة.</string>
+    <string name="dest_offline_grid_pfs_subtitle">حزمة بناء أصلية بإصدارات وحفظ تلقائي</string>
+    <string name="dest_offline_grid_pfs_title">مشروع PrimForge (.pfs)</string>
     <string name="dest_teleport_go">انتقال فوري</string>
     <string name="dest_teleport_slurl_label">المنطقة، SLurl، أو المنطقة/x/y/z</string>
     <string name="dest_transactions_subtitle">الرصيد الحي</string>
@@ -388,6 +394,10 @@
     <string name="offline_dressing_room_queue_next_login">إضافة لقائمة تسجيل الدخول القادم</string>
     <string name="offline_dressing_room_reset_camera_cd">إعادة ضبط الكاميرا</string>
     <string name="offline_dressing_room_save_portrait">حفظ البورتريه</string>
+    <string name="offline_grid_pfs_open_btn">فتح .pfs</string>
+    <string name="offline_grid_pfs_recover_btn">استرداد الحفظ التلقائي</string>
+    <string name="offline_grid_pfs_recovery_available">تم اكتشاف حفظ تلقائي أو سجل تراجع غير محفوظ.</string>
+    <string name="offline_grid_pfs_save_btn">حفظ .pfs</string>
     <string name="offline_hub_accounts_label">الحساب</string>
     <string name="offline_hub_chat_all_channel">الكل (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">كل القنوات</string>
@@ -1106,8 +1116,8 @@
     <string name="shell_classic_start_menu">ابدأوا بالقائمة</string>
     <string name="shell_crystal_loader_content_description">جارٍ التحميل</string>
     <string name="shell_crystal_logo_content_description">شعار Linkpoint البلوري</string>
-    <string name="shell_design_pack_chevron">CHEVRON %1$s ; %2$s</string>
-    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // مقفل</string>
+    <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
+    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // مقفل</string>
     <string name="shell_design_pack_link">رابط</string>
     <string name="shell_design_pack_pip_os">[ نظام PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
@@ -1140,6 +1150,10 @@
     <string name="shell_dest_oar_open_failed">تعذر فتح ملف OAR الوجهة</string>
     <string name="shell_dest_password_reset_failed">فشل إعادة تعيين كلمة المرور: %1$s</string>
     <string name="shell_dest_password_updated">تم تحديث كلمة المرور لـ %1$s.</string>
+    <string name="shell_dest_pfs_failed">فشلت عملية المشروع: %1$s</string>
+    <string name="shell_dest_pfs_opened">تم فتح %1$s (العناصر: %2$d، الأصول: %3$d)</string>
+    <string name="shell_dest_pfs_recovered">تم استرداد المشروع (العناصر: %1$d، السجل: %2$d)</string>
+    <string name="shell_dest_pfs_saved">تم حفظ حزمة .pfs (العناصر: %1$d، الحجم: %2$s)</string>
     <string name="shell_dest_unknown_error">خطأ غير معروف</string>
     <string name="shell_dev_3d_hud_active_subtitle">طبقة فحص 3D العائمة نشطة في عرض العالم</string>
     <string name="shell_dev_3d_hud_disabled_summary">معطّل — يخفي فاحص الأجسام ثلاثية الأبعاد وفلاتر عزل الطبقات وHUD التشخيص الذاتي من عرض العالم.</string>
@@ -1630,6 +1644,14 @@
     <string name="shell_split_cockpit_pane_search">بحث</string>
     <string name="shell_split_cockpit_pane_sound">الصوتيات</string>
     <string name="shell_split_cockpit_pane_voice">الصوت</string>
+    <string name="shell_stargate_chevron_strip_state">تم قفل الشيفرون %1$d من %2$d: %3$s (%4$s)</string>
+    <string name="shell_stargate_sector_armory">المستودع</string>
+    <string name="shell_stargate_sector_cartography">الخرائط</string>
+    <string name="shell_stargate_sector_command">القيادة</string>
+    <string name="shell_stargate_sector_comms">الاتصالات</string>
+    <string name="shell_stargate_sector_contacts">جهات الاتصال</string>
+    <string name="shell_stargate_sector_gate_room">غرفة البوابة</string>
+    <string name="shell_stargate_sector_operations">العمليات</string>
     <string name="shell_state_off">متوقف</string>
     <string name="shell_state_on">مفعّل</string>
     <plurals name="shell_tab_unread_count">
