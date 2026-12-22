@@ -206,8 +206,9 @@ internal enum class DressingRoomPosePreset(val poserPresetId: String?) {
 }
 
 /**
- * Three-point studio lighting presets (key, fill, rim directional lights + ambient SH + backdrop)
- * for inspecting outfits offline without live region EEP data.
+ * Three-point studio lighting presets (directional key light + point fill/rim lights + ambient SH +
+ * prefiltered studio reflections cubemap + backdrop) for inspecting outfits offline without live
+ * region EEP data.
  */
 internal enum class DressingRoomLightingPreset(
     val keyDirection: FloatArray,
@@ -276,10 +277,7 @@ internal enum class DressingRoomLightingPreset(
     ),
 }
 
-private fun normalizeStudioVec(x: Float, y: Float, z: Float): FloatArray {
-    val len = sqrt(x * x + y * y + z * z).coerceAtLeast(1e-6f)
-    return floatArrayOf(x / len, y / len, z / len)
-}
+private fun normalizeStudioVec(x: Float, y: Float, z: Float): FloatArray = normalizeStudioLightVec(x, y, z)
 
 /**
  * Audit summary of cached vs. missing/evicted disk assets for an [OutfitAppearanceSnapshot].
@@ -357,129 +355,6 @@ internal fun resolveDressingRoomRenderProfile(
         capTo30Fps = isConstrained,
         resolutionProfile = resolutionProfile,
     )
-}
-
-/**
- * Pure-Kotlin on-demand frame scheduler and 30 FPS gesture pacer for [OfflineDressingRoomRenderer].
- *
- * Ensures static dressing room scenes schedule zero [Choreographer] callbacks when clean, wakes
- * on demand when camera/pose/lighting/surface/assets change, enforces a 30 FPS minimum interval
- * when [capTo30Fps] is enabled, and guarantees at least one frame renders before post-render
- * callbacks (such as `PixelCopy` portrait capture) execute.
- */
-internal class DressingRoomFramePacer(
-    private val capTo30Fps: Boolean,
-    private val scheduleFrame: () -> Unit,
-    private val cancelFrame: () -> Unit,
-) {
-    private data class PendingCapture(
-        val onRendered: () -> Unit,
-        val onCancelled: () -> Unit,
-    )
-
-    @Volatile
-    var isFrameDirty: Boolean = true
-        private set
-
-    @Volatile
-    var isFrameScheduled: Boolean = false
-        private set
-
-    @Volatile
-    var hasRenderedFrame: Boolean = false
-        private set
-
-    var lastRenderedFrameNanos: Long = 0L
-        private set
-
-    private val pendingCaptures = ArrayList<PendingCapture>()
-
-    fun markDirty(started: Boolean, destroyed: Boolean) {
-        if (destroyed) return
-        isFrameDirty = true
-        requestFrameIfDirty(started = started, destroyed = destroyed)
-    }
-
-    fun requestFrameIfDirty(started: Boolean, destroyed: Boolean) {
-        if (destroyed || !started || !isFrameDirty || isFrameScheduled) return
-        isFrameScheduled = true
-        scheduleFrame()
-    }
-
-    fun requestPostRenderCapture(
-        started: Boolean,
-        destroyed: Boolean,
-        onRendered: () -> Unit,
-        onCancelled: () -> Unit,
-    ) {
-        if (destroyed || !started) {
-            onCancelled()
-            return
-        }
-        val _ = pendingCaptures.add(PendingCapture(onRendered = onRendered, onCancelled = onCancelled))
-        markDirty(started = started, destroyed = destroyed)
-    }
-
-    fun onDoFrame(
-        frameTimeNanos: Long,
-        started: Boolean,
-        destroyed: Boolean,
-        hasSurface: Boolean,
-        renderFrame: () -> Boolean,
-    ): Boolean {
-        isFrameScheduled = false
-        if (destroyed || !started || !isFrameDirty || !hasSurface) {
-            return false
-        }
-        if (!WorldRenderOptimization.shouldRenderFrame(
-                frameTimeNanos = frameTimeNanos,
-                lastRenderedFrameNanos = lastRenderedFrameNanos,
-                batterySaverEnabled = capTo30Fps,
-            )
-        ) {
-            isFrameScheduled = true
-            scheduleFrame()
-            return false
-        }
-
-        isFrameDirty = false
-        val rendered = renderFrame()
-        if (rendered) {
-            lastRenderedFrameNanos = frameTimeNanos
-            hasRenderedFrame = true
-            if (pendingCaptures.isNotEmpty()) {
-                val callbacks = ArrayList(pendingCaptures)
-                pendingCaptures.clear()
-                for (cb in callbacks) {
-                    cb.onRendered()
-                }
-            }
-            if (isFrameDirty && started && !destroyed && !isFrameScheduled) {
-                isFrameScheduled = true
-                scheduleFrame()
-            }
-            return true
-        }
-
-        isFrameDirty = true
-        if (started && !destroyed && !isFrameScheduled) {
-            isFrameScheduled = true
-            scheduleFrame()
-        }
-        return false
-    }
-
-    fun cancelAll() {
-        isFrameScheduled = false
-        cancelFrame()
-        if (pendingCaptures.isNotEmpty()) {
-            val callbacks = ArrayList(pendingCaptures)
-            pendingCaptures.clear()
-            for (cb in callbacks) {
-                cb.onCancelled()
-            }
-        }
-    }
 }
 
 /**
@@ -1084,44 +959,6 @@ internal class DressingRoomTextureCache<T : Any>(
     fun clear() {
         entries.clear()
     }
-}
-
-/**
- * Composite GPU texture residency key so the same texture UUID can be uploaded in both sRGB
- * (`BASE_COLOR`, `EMISSIVE`, classic baked slots) and linear (`NORMAL`, `METALLIC_ROUGHNESS`,
- * `OCCLUSION`) formats without format conflicts.
- */
-internal data class OfflineTextureKey(
-    val id: UUID,
-    val colorSpace: TextureColorSpace,
-)
-
-/**
- * Pure-Kotlin upload format decision for an offline texture in [TextureColorSpace].
- */
-internal data class OfflineTextureUploadSpec(
-    val useSrgbInternalFormat: Boolean,
-    val requiresShaderSrgbDecode: Boolean,
-)
-
-internal fun resolveOfflineTextureColorSpace(slot: TextureSlot): TextureColorSpace = when (slot) {
-    TextureSlot.BASE_COLOR, TextureSlot.EMISSIVE -> TextureColorSpace.SRGB
-    TextureSlot.NORMAL, TextureSlot.METALLIC_ROUGHNESS, TextureSlot.OCCLUSION -> TextureColorSpace.LINEAR
-}
-
-internal fun resolveOfflineTextureUploadSpec(
-    colorSpace: TextureColorSpace,
-    srgbFormatSupported: Boolean,
-): OfflineTextureUploadSpec = when (colorSpace) {
-    TextureColorSpace.SRGB -> OfflineTextureUploadSpec(
-        useSrgbInternalFormat = srgbFormatSupported,
-        requiresShaderSrgbDecode = !srgbFormatSupported,
-    )
-
-    TextureColorSpace.LINEAR -> OfflineTextureUploadSpec(
-        useSrgbInternalFormat = false,
-        requiresShaderSrgbDecode = false,
-    )
 }
 
 /**

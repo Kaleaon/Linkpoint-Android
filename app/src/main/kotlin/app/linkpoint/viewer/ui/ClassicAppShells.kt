@@ -892,8 +892,8 @@ internal fun FrutigerAeroShell(
                     .clip(railContainerShape)
                     .frutigerAeroGloss(
                         base = cs.surfaceContainerHigh.copy(alpha = if (glassEnabled) 0.86f else 1f),
-                        accent = cs.primary,
-                        highlight = lp.specularHighlight,
+                        accent = cs.secondary,
+                        highlight = cs.onSurface,
                         cornerRadius = layout.cornerLarge,
                         glassEnabled = glassEnabled,
                     )
@@ -933,8 +933,8 @@ internal fun FrutigerAeroShell(
                                     if (active) {
                                         Modifier.frutigerAeroGloss(
                                             base = cs.primaryContainer.copy(alpha = 0.88f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-                                            accent = cs.primary,
-                                            highlight = lp.specularHighlight,
+                                            accent = cs.secondary,
+                                            highlight = cs.onSurface,
                                             cornerRadius = layout.navIndicatorRadius.topStart,
                                             glassEnabled = glassEnabled,
                                         )
@@ -1005,8 +1005,8 @@ internal fun FrutigerAeroShell(
                                 .clip(headerContainerShape)
                                 .frutigerAeroGloss(
                                     base = cs.surfaceContainerHigh.copy(alpha = 0.88f),
-                                    accent = cs.primary,
-                                    highlight = lp.specularHighlight,
+                                    accent = cs.secondary,
+                                    highlight = cs.onSurface,
                                     cornerRadius = layout.cornerMedium,
                                     glassEnabled = glassEnabled,
                                 )
@@ -1026,8 +1026,8 @@ internal fun FrutigerAeroShell(
                         .clip(railContainerShape)
                         .frutigerAeroGloss(
                             base = cs.surfaceContainerHigh.copy(alpha = if (glassEnabled) 0.88f else 1f),
-                            accent = cs.primary,
-                            highlight = lp.specularHighlight,
+                            accent = cs.secondary,
+                            highlight = cs.onSurface,
                             cornerRadius = layout.cornerLarge,
                             glassEnabled = glassEnabled,
                         )
@@ -1053,8 +1053,8 @@ internal fun FrutigerAeroShell(
                                     if (active) {
                                         Modifier.frutigerAeroGloss(
                                             base = cs.primaryContainer.copy(alpha = 0.86f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-                                            accent = cs.primary,
-                                            highlight = lp.specularHighlight,
+                                            accent = cs.secondary,
+                                            highlight = cs.onSurface,
                                             cornerRadius = layout.navIndicatorRadius.topStart,
                                             glassEnabled = glassEnabled,
                                         )

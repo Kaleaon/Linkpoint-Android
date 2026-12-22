@@ -7,7 +7,6 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -2838,7 +2837,6 @@ fun ThemedExpandableRow(
  * opens a numeric entry [ThemedDialog], and double-tap reset to [defaultValue]. All precision
  * options default to disabled so compact non-studio callers preserve their existing layout.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ThemedLabeledSlider(
     label: String,
@@ -3387,7 +3385,6 @@ internal fun stepPrecisionSliderValue(
     return scaled.coerceIn(valueRange.start, valueRange.endInclusive)
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SliderNumericValueChip(
     label: String,
