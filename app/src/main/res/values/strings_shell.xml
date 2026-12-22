@@ -80,6 +80,9 @@
     <string name="dest_offline_grid_oar_runtime_status">Simulator status: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">Bundled single-region sandbox layout</string>
     <string name="dest_offline_grid_oar_title">OAR World State</string>
+    <string name="dest_offline_grid_pfs_body">Open or save full-fidelity .pfs studio packages preserving prim geometry, PBR materials, features, and bundled assets.</string>
+    <string name="dest_offline_grid_pfs_subtitle">Versioned native build package with autosave</string>
+    <string name="dest_offline_grid_pfs_title">PrimForge Project (.pfs)</string>
     <string name="dest_teleport_go">Teleport</string>
     <string name="dest_teleport_slurl_label">Region, SLurl, or Region/x/y/z</string>
     <string name="dest_transactions_subtitle">Live balance &amp; session transfer log</string>
@@ -351,6 +354,10 @@
     <string name="offline_dressing_room_save_portrait">Save Portrait</string>
     <string name="offline_dressing_room_show_2d" translatable="false">2D</string>
     <string name="offline_dressing_room_show_3d" translatable="false">3D</string>
+    <string name="offline_grid_pfs_open_btn">Open .pfs</string>
+    <string name="offline_grid_pfs_recover_btn">Recover autosave</string>
+    <string name="offline_grid_pfs_recovery_available">Uncommitted autosave or undo journal detected.</string>
+    <string name="offline_grid_pfs_save_btn">Save .pfs</string>
     <string name="offline_hub_accounts_label">Account</string>
     <string name="offline_hub_chat_all_channel">All (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">All Channels</string>
@@ -885,13 +892,13 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_send_named_github_cd">Send bug report %1$s to GitHub</string>
     <string name="shell_bug_report_send_pending_now">Send Pending Reports Now (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">Send pending bug reports to configured logging endpoint now</string>
-    <string name="shell_bug_report_send_to_endpoint">Send to Reporting Endpoint</string>
+    <string name="shell_bug_report_send_to_endpoint">Send Diagnostic Report</string>
     <plurals name="shell_bug_report_sending_pending">
         <item quantity="one">Sending %1$d pending report to reporting endpoint…</item>
         <item quantity="other">Sending %1$d pending reports to reporting endpoint…</item>
     </plurals>
     <string name="shell_bug_report_sending_reports">Sending Reports…</string>
-    <string name="shell_bug_report_sending_to_endpoint">Sending to Endpoint…</string>
+    <string name="shell_bug_report_sending_to_endpoint">Sending Report…</string>
     <string name="shell_bug_report_session_diag_profile_title">Session Diagnostics · %1$s</string>
     <string name="shell_bug_report_session_diag_title">Session Diagnostics</string>
     <string name="shell_bug_report_shader_error_detail">Error: %1$s</string>
@@ -980,6 +987,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_oar_open_failed">Unable to open destination OAR file</string>
     <string name="shell_dest_password_reset_failed">Password reset failed: %1$s</string>
     <string name="shell_dest_password_updated">Updated password for %1$s.</string>
+    <string name="shell_dest_pfs_failed">Project operation failed: %1$s</string>
+    <string name="shell_dest_pfs_opened">Opened %1$s (prims: %2$d, assets: %3$d)</string>
+    <string name="shell_dest_pfs_recovered">Recovered project (prims: %1$d, journal: %2$d)</string>
+    <string name="shell_dest_pfs_saved">Saved .pfs package (prims: %1$d, size: %2$s)</string>
     <string name="shell_dest_unknown_error">unknown error</string>
     <string name="shell_dev_3d_hud_active_subtitle">Floating Inspect 3D overlay active on World view</string>
     <string name="shell_dev_3d_hud_disabled_summary">Disabled — hides the 3D object inspector, layer isolation filters, and Self-Diagnostic HUD from the World view.</string>
@@ -1010,7 +1021,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_retry">Retry</string>
     <string name="shell_error_recovery_return_to_login">Return to Login</string>
     <string name="shell_error_recovery_safe_home">Safe Home</string>
-    <string name="shell_error_recovery_send_report_cd">Send recovery error bug report to reporting endpoint</string>
+    <string name="shell_error_recovery_send_report_cd">Send recovery diagnostic report</string>
     <string name="shell_error_recovery_share_bug_report">Share Bug Report</string>
     <string name="shell_error_recovery_view_chat">View Chat</string>
     <string name="shell_grid_console_logs_clipboard_label">Grid Console Logs</string>
@@ -1073,6 +1084,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_6_digit_code_from_authenticator">6-digit code from authenticator app</string>
     <string name="shell_login_add_custom_grid">Add custom grid</string>
     <string name="shell_login_add_custom_grid_2">Add Custom Grid</string>
+    <string name="shell_login_add_custom_tile">+ Custom</string>
     <string name="shell_login_add_grid">Add Grid</string>
     <string name="shell_login_add_grid_failed_error">Could not add custom grid</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · Grid Access</string>
@@ -1117,6 +1129,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_create_account">Create account</string>
     <string name="shell_login_crt_off">CRT:OFF</string>
     <string name="shell_login_crt_on">CRT:ON</string>
+    <string name="shell_login_custom_profile">— Custom Profile —</string>
     <string name="shell_login_custom_region_or_slurl">Custom region or SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // GRID AUTH</string>
     <string name="shell_login_delete_grid_cd">Delete %1$s</string>
@@ -1152,6 +1165,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_mfa_optional_label">Authenticator code (optional)</string>
     <string name="shell_login_mfa_required_label">Authenticator code (required)</string>
     <string name="shell_login_mfa_wait_next_code">Wait for the next 6-digit code in your authenticator app and try again.</string>
+    <string name="shell_login_mode_grid">Grid Login</string>
+    <string name="shell_login_mode_offline">Offline</string>
     <string name="shell_login_need_help_logging_in">Need help logging in?</string>
     <string name="shell_login_orbital_cockpit_link">ORBITAL COCKPIT LINK</string>
     <string name="shell_login_overlay_controls">Controls &amp; Keybindings</string>
@@ -1172,6 +1187,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_region_region_x_y_z">Region, Region/x/y/z, or SLurl</string>
     <string name="shell_login_remember_name">Remember my name on this device</string>
     <string name="shell_login_remove_account_cd">Remove saved account %1$s</string>
+    <string name="shell_login_remove_profile">Remove</string>
     <string name="shell_login_reset_password">Reset password</string>
     <string name="shell_login_save_password_encrypted">Save password (encrypted)</string>
     <string name="shell_login_saved_accounts">Saved Accounts</string>
