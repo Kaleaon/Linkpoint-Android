@@ -271,6 +271,7 @@ import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.media.HudSharedMediaWebViewProducer
 import app.linkpoint.viewer.resolveActiveDisplayRotation
@@ -3781,6 +3782,8 @@ private fun WorldScreenState.WorldHudTopOverlay(
             }
 
             // Slot 3 (Top-Center): Single-item priority banner queue (only highest-priority banner renders at a time; MCP approval stays visible in Zen mode)
+            val activeQuotaAlert by host.landWatchdog.activeQuotaAlert.collectAsStateWithLifecycle()
+            val pendingLeasePrompt by host.landWatchdog.pendingLeasePrompt.collectAsStateWithLifecycle()
             val activeTopBanner = WorldHudBannerQueue.selectHighestPriority(
                 hudAdjustActive = !zenMode && rlvaCanShowHud && hudEditLayoutMode && displayedHud != null,
                 hud2dLayoutEditActive = !zenMode && hud2dEditLayoutMode,
@@ -3789,6 +3792,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                 lovenseConsentPending = !zenMode && !doNotDisturb && lovenseStatus.enabled && lovenseStatus.pendingPrompts.isNotEmpty(),
                 griefGuardBannerVisible = !zenMode && (griefPanicShield.active || griefGuardState.latestBannerIncident != null),
                 renderFallbackVisible = !zenMode && renderBackendStatus.showFallbackBanner,
+                landQuotaBannerVisible = !zenMode && activeQuotaAlert != null,
                 autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
                 captureStatusVisible = !zenMode && !captureStatus.isNullOrBlank(),
                 worldFrozen = freezeFrameEnabled && !capturingPhoto && !capturing360 && !retakingSnapshotPreview,
@@ -3871,12 +3875,14 @@ private fun WorldScreenState.WorldHudTopOverlay(
                     camFocusTarget = camFocusTarget,
                     griefPanicShield = griefPanicShield,
                     griefGuardState = griefGuardState,
+                    activeQuotaAlert = activeQuotaAlert,
                     onOpenGriefGuardTray = {
                         selectedPick = null
                         activeTool = ActiveWorldTool.GRIEF_GUARD_TRAY
                     },
                 )
             }
+            LandWatchdogLeasePromptHost(host = host, signal = pendingLeasePrompt)
 
             // Floating 3D Mini-Map HUD (automatically hidden while any bottom sheet or chat mini-feed is expanded)
             if (!zenMode) {
@@ -4409,6 +4415,7 @@ private fun BoxScope.WorldTopCenterBannerSlot(
     camFocusTarget: CameraFocusTarget?,
     griefPanicShield: GriefPanicShieldState,
     griefGuardState: GriefGuardState,
+    activeQuotaAlert: LandQuotaAlert? = null,
     onOpenGriefGuardTray: () -> Unit,
 ) {
     val performHaptic = rememberHapticPerformer()
@@ -4506,6 +4513,10 @@ private fun BoxScope.WorldTopCenterBannerSlot(
                         },
                         onDismiss = { host.dismissRenderFallbackNotice() },
                     )
+                }
+
+                TopCenterBannerKind.LAND_WATCHDOG -> {
+                    LandWatchdogTopBanner(host = host, alert = activeQuotaAlert)
                 }
 
                 TopCenterBannerKind.AUTOPILOT -> {
