@@ -855,10 +855,23 @@ class PassTargetTeardownAndShadowCapTest {
         setIntField(pass, "sceneColorTex", 11)
         setIntField(pass, "sceneDepthRb", 12)
         setIntField(pass, "sceneDepthTex", 13)
-        setIntField(pass, "bloomFboA", 14)
-        setIntField(pass, "bloomTexA", 15)
-        setIntField(pass, "bloomFboB", 16)
-        setIntField(pass, "bloomTexB", 17)
+        GlesPostBloomPass::class.java.getDeclaredField("bloomFbos").apply {
+            isAccessible = true
+            set(pass, intArrayOf(14, 16, 22, 24))
+        }
+        GlesPostBloomPass::class.java.getDeclaredField("bloomTextures").apply {
+            isAccessible = true
+            set(pass, intArrayOf(15, 17, 23, 25))
+        }
+        GlesPostBloomPass::class.java.getDeclaredField("bloomWidths").apply {
+            isAccessible = true
+            set(pass, intArrayOf(540, 270, 135, 67))
+        }
+        GlesPostBloomPass::class.java.getDeclaredField("bloomHeights").apply {
+            isAccessible = true
+            set(pass, intArrayOf(960, 480, 240, 120))
+        }
+        setIntField(pass, "bloomLevelCount", 4)
         setIntField(pass, "dofFboA", 18)
         setIntField(pass, "dofTexA", 19)
         setIntField(pass, "dofFboB", 20)
@@ -877,10 +890,7 @@ class PassTargetTeardownAndShadowCapTest {
             "sceneColorTex",
             "sceneDepthRb",
             "sceneDepthTex",
-            "bloomFboA",
-            "bloomTexA",
-            "bloomFboB",
-            "bloomTexB",
+            "bloomLevelCount",
             "dofFboA",
             "dofTexA",
             "dofFboB",
@@ -890,8 +900,17 @@ class PassTargetTeardownAndShadowCapTest {
         )) {
             assertEquals("Expected $name == 0 after teardown", 0, getIntField(pass, name))
         }
+        for (arrayName in listOf("bloomFbos", "bloomTextures", "bloomWidths", "bloomHeights")) {
+            val arr =
+                GlesPostBloomPass::class.java.getDeclaredField(arrayName).run {
+                    isAccessible = true
+                    get(pass) as IntArray
+                }
+            assertEquals("Expected $arrayName to be empty after teardown", 0, arr.size)
+        }
         assertFalse(pass.isOffscreenActive)
         assertFalse(pass.isBloomFbosAllocated)
+        assertEquals(0, pass.bloomPyramidLevelCount)
         assertFalse(pass.isDepthTexReady)
         assertFalse(getBooleanField(pass, "depthTexAllocated"))
         assertFalse(getBooleanField(pass, "allocatedHdrRequested"))
