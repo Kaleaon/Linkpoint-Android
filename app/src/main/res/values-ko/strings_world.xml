@@ -1019,6 +1019,64 @@
     <string name="world_build_redo_kind_cd">%1$s 다시 실행</string>
     <string name="world_build_refresh_contents_cd">콘텐츠 새로고침</string>
     <string name="world_build_remove_item_cd">항목 제거</string>
+    <string name="world_build_rez_studio_plan_blocker_capacity">프림 용량이 부족합니다: 플랜에 %1$d개가 필요하지만 구획에 %2$d개 남아 있습니다.</string>
+    <string name="world_build_rez_studio_plan_blocker_create_denied">이 구획에서는 오브젝트를 생성할 수 없습니다.</string>
+    <string name="world_build_rez_studio_plan_blocker_disconnected">스튜디오 플랜을 레즈하기 전에 리전에 다시 연결하세요.</string>
+    <string name="world_build_rez_studio_plan_blocker_empty">이 스튜디오 플랜에는 레즈할 프림이 없습니다.</string>
+    <string name="world_build_rez_studio_plan_blocker_no_parcel">시뮬레이터에서 현재 구획 정보를 기다리는 중입니다.</string>
+    <string name="world_build_rez_studio_plan_blocker_rlva">현재 RLVa 제한으로 오브젝트 레즈가 차단되었습니다.</string>
+    <string name="world_build_rez_studio_plan_cancel_button">취소</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_summary">
+        <item quantity="other">레즈가 취소되었습니다. 이미 인월드에 프림 %1$d개가 레즈되었습니다. 다시 시도하기 전에 일부 레즈된 프림을 삭제하세요.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_capacity_label">프림 용량: %1$d 필요 / %2$d 남음</string>
+    <string name="world_build_rez_studio_plan_capacity_unknown">프림 용량: %1$d 필요 / — 남음</string>
+    <string name="world_build_rez_studio_plan_change_file">플랜 변경</string>
+    <string name="world_build_rez_studio_plan_close_button">닫기</string>
+    <plurals name="world_build_rez_studio_plan_completed_linked">
+        <item quantity="other">프림 %1$d개를 레즈하고 연결했습니다.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_textures">
+        <item quantity="other">로컬 텍스처 %1$d개를 업로드했습니다.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_unlinked">
+        <item quantity="other">프림 %1$d개를 레즈했습니다.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_empty_hint">저장된 PrimForge Studio(.pfs) 파일을 선택해 레즈 전에 구획 권한과 업로드 비용을 확인하세요.</string>
+    <plurals name="world_build_rez_studio_plan_failed_summary">
+        <item quantity="other">레즈 실패 (%2$s). 이미 인월드에 프림 %1$d개가 레즈되었습니다.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_here">여기에 스튜디오 플랜 레즈</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_summary">
+        <item quantity="other">연결이 끊어졌습니다 (%2$s). 이미 인월드에 프림 %1$d개가 레즈되었습니다. 다시 시도하기 전에 일부 레즈된 프림을 삭제하세요.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_load_error">.pfs 플랜을 읽을 수 없습니다: %1$s</string>
+    <plurals name="world_build_rez_studio_plan_local_texture_count">
+        <item quantity="other">로컬 텍스처 %1$d개 참조됨</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parcel_label">구획: %1$s</string>
+    <string name="world_build_rez_studio_plan_permission_allowed">오브젝트 생성: 허용됨</string>
+    <string name="world_build_rez_studio_plan_permission_denied">오브젝트 생성: 거부됨</string>
+    <string name="world_build_rez_studio_plan_phase_linking">링크셋 연결 중: %1$s</string>
+    <string name="world_build_rez_studio_plan_phase_rezzing">프림 %1$d/%2$d 레즈 중: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading">텍스처 %1$d/%2$d 업로드 중: %3$s</string>
+    <string name="world_build_rez_studio_plan_pick_file">.pfs 플랜 선택</string>
+    <plurals name="world_build_rez_studio_plan_prim_count">
+        <item quantity="other">프림 %1$d개</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_progress_step">단계 %1$d / %2$d</string>
+    <string name="world_build_rez_studio_plan_quote_button">업로드 비용 견적</string>
+    <string name="world_build_rez_studio_plan_quote_error">업로드 비용을 조회할 수 없습니다: %1$s</string>
+    <string name="world_build_rez_studio_plan_quote_total">예상 업로드 비용: L$%1$d</string>
+    <string name="world_build_rez_studio_plan_quoting">텍스처 업로드 비용 조회 중…</string>
+    <string name="world_build_rez_studio_plan_rez_button">플랜 레즈</string>
+    <string name="world_build_rez_studio_plan_section_plan">선택한 플랜</string>
+    <string name="world_build_rez_studio_plan_section_preflight">구획 사전 점검</string>
+    <string name="world_build_rez_studio_plan_section_textures">로컬 텍스처</string>
+    <string name="world_build_rez_studio_plan_subtitle">로컬 .pfs 플랜을 이 구획으로 직접 스트리밍</string>
+    <string name="world_build_rez_studio_plan_title">여기에 스튜디오 플랜 레즈</string>
+    <string name="world_build_rez_studio_plan_upload_toggle">참조된 로컬 텍스처 업로드</string>
+    <string name="world_build_rez_studio_plan_upload_toggle_summary">레즈 전에 로컬 텍스처를 그리드 에셋으로 승격합니다. 끄면 합성 로컬 UUID가 제거됩니다.</string>
     <string name="world_build_section_multiselect_linking">다중 선택 및 연결</string>
     <string name="world_build_section_prim_flags">프림 플래그</string>
     <string name="world_build_section_prim_type_preset">프림 유형 프리셋</string>

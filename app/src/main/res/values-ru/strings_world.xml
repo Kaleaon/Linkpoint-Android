@@ -1160,6 +1160,88 @@
     <string name="world_build_redo_kind_cd">Повторить: %1$s</string>
     <string name="world_build_refresh_contents_cd">Обновить содержимое</string>
     <string name="world_build_remove_item_cd">Удалить элемент</string>
+    <string name="world_build_rez_studio_plan_blocker_capacity">Недостаточно примов на участке: нужно %1$d, свободно %2$d.</string>
+    <string name="world_build_rez_studio_plan_blocker_create_denied">На этом участке запрещено создавать объекты.</string>
+    <string name="world_build_rez_studio_plan_blocker_disconnected">Переподключитесь к региону перед созданием плана студии.</string>
+    <string name="world_build_rez_studio_plan_blocker_empty">В этом плане студии нет примов для создания.</string>
+    <string name="world_build_rez_studio_plan_blocker_no_parcel">Ожидание данных активного участка от симулятора.</string>
+    <string name="world_build_rez_studio_plan_blocker_rlva">Создание объектов сейчас ограничено правилами RLVa.</string>
+    <string name="world_build_rez_studio_plan_cancel_button">Отмена</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_summary">
+        <item quantity="one">Создание отменено. В мире уже создан %1$d прим. Удалите частично созданные примы перед повтором.</item>
+        <item quantity="few">Создание отменено. В мире уже создано %1$d прима. Удалите частично созданные примы перед повтором.</item>
+        <item quantity="many">Создание отменено. В мире уже создано %1$d примов. Удалите частично созданные примы перед повтором.</item>
+        <item quantity="other">Создание отменено. В мире уже создано %1$d примов. Удалите частично созданные примы перед повтором.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_capacity_label">Ёмкость примов: требуется %1$d / свободно %2$d</string>
+    <string name="world_build_rez_studio_plan_capacity_unknown">Ёмкость примов: требуется %1$d / свободно —</string>
+    <string name="world_build_rez_studio_plan_change_file">Сменить план</string>
+    <string name="world_build_rez_studio_plan_close_button">Закрыть</string>
+    <plurals name="world_build_rez_studio_plan_completed_linked">
+        <item quantity="one">Создан и связан %1$d прим.</item>
+        <item quantity="few">Создано и связано %1$d прима.</item>
+        <item quantity="many">Создано и связано %1$d примов.</item>
+        <item quantity="other">Создано и связано %1$d примов.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_textures">
+        <item quantity="one">Загружена %1$d локальная текстура.</item>
+        <item quantity="few">Загружено %1$d локальные текстуры.</item>
+        <item quantity="many">Загружено %1$d локальных текстур.</item>
+        <item quantity="other">Загружено %1$d локальных текстур.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_unlinked">
+        <item quantity="one">Создан %1$d прим.</item>
+        <item quantity="few">Создано %1$d прима.</item>
+        <item quantity="many">Создано %1$d примов.</item>
+        <item quantity="other">Создано %1$d примов.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_empty_hint">Выберите сохранённый файл PrimForge Studio (.pfs), чтобы проверить права участка и стоимость загрузки.</string>
+    <plurals name="world_build_rez_studio_plan_failed_summary">
+        <item quantity="one">Ошибка создания (%2$s). В мире уже создан %1$d прим.</item>
+        <item quantity="few">Ошибка создания (%2$s). В мире уже создано %1$d прима.</item>
+        <item quantity="many">Ошибка создания (%2$s). В мире уже создано %1$d примов.</item>
+        <item quantity="other">Ошибка создания (%2$s). В мире уже создано %1$d примов.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_here">Создать план студии здесь</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_summary">
+        <item quantity="one">Соединение потеряно (%2$s). В мире уже создан %1$d прим. Удалите частично созданные примы перед повтором.</item>
+        <item quantity="few">Соединение потеряно (%2$s). В мире уже создано %1$d прима. Удалите частично созданные примы перед повтором.</item>
+        <item quantity="many">Соединение потеряно (%2$s). В мире уже создано %1$d примов. Удалите частично созданные примы перед повтором.</item>
+        <item quantity="other">Соединение потеряно (%2$s). В мире уже создано %1$d примов. Удалите частично созданные примы перед повтором.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_load_error">Не удалось прочитать план .pfs: %1$s</string>
+    <plurals name="world_build_rez_studio_plan_local_texture_count">
+        <item quantity="one">Используется %1$d локальная текстура</item>
+        <item quantity="few">Используется %1$d локальные текстуры</item>
+        <item quantity="many">Используется %1$d локальных текстур</item>
+        <item quantity="other">Используется %1$d локальных текстур</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parcel_label">Участок: %1$s</string>
+    <string name="world_build_rez_studio_plan_permission_allowed">Создание объектов: Разрешено</string>
+    <string name="world_build_rez_studio_plan_permission_denied">Создание объектов: Запрещено</string>
+    <string name="world_build_rez_studio_plan_phase_linking">Связывание набора: %1$s</string>
+    <string name="world_build_rez_studio_plan_phase_rezzing">Создание прима %1$d из %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading">Загрузка текстуры %1$d из %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_pick_file">Выбрать план .pfs</string>
+    <plurals name="world_build_rez_studio_plan_prim_count">
+        <item quantity="one">%1$d прим</item>
+        <item quantity="few">%1$d прима</item>
+        <item quantity="many">%1$d примов</item>
+        <item quantity="other">%1$d примов</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_progress_step">Шаг %1$d из %2$d</string>
+    <string name="world_build_rez_studio_plan_quote_button">Оценить стоимость загрузки</string>
+    <string name="world_build_rez_studio_plan_quote_error">Не удалось оценить стоимость загрузки: %1$s</string>
+    <string name="world_build_rez_studio_plan_quote_total">Ориентировочная стоимость загрузки: L$%1$d</string>
+    <string name="world_build_rez_studio_plan_quoting">Оценка стоимости загрузки текстур…</string>
+    <string name="world_build_rez_studio_plan_rez_button">Создать план</string>
+    <string name="world_build_rez_studio_plan_section_plan">Выбранный план</string>
+    <string name="world_build_rez_studio_plan_section_preflight">Проверка участка</string>
+    <string name="world_build_rez_studio_plan_section_textures">Локальные текстуры</string>
+    <string name="world_build_rez_studio_plan_subtitle">Передача локального плана .pfs напрямую на этот участок</string>
+    <string name="world_build_rez_studio_plan_title">Создать план студии здесь</string>
+    <string name="world_build_rez_studio_plan_upload_toggle">Загрузить используемые локальные текстуры</string>
+    <string name="world_build_rez_studio_plan_upload_toggle_summary">Преобразует локальные текстуры в ассеты сети перед созданием; иначе синтетические локальные UUID будут удалены.</string>
     <string name="world_build_section_multiselect_linking">Множественный выбор и связывание</string>
     <string name="world_build_section_prim_flags">Флаги примитива</string>
     <string name="world_build_section_prim_type_preset">Заготовка типа примитива</string>
