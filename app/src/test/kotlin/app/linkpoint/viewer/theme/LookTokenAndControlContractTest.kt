@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.Typography
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.FRUTIGER_AERO_GLOSS_DEFAULT_CORNER_RADIUS
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.panelChromeStyle
@@ -37,6 +39,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedOutlinedButtonBorderPolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceRuleStyle
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
@@ -470,6 +473,30 @@ class LookTokenAndControlContractTest {
     @Test
     fun skinContractsAreSelfConsistentAcrossNavChromeSurfaceTreatmentsAndChromeEnums() {
         val root = loadSkinContractsRoot()
+
+        // 0. Verify sourceCommit, contentHash, and sourceContentHash provenance fields
+        val gitShaRegex = Regex("^[0-9a-f]{40}$")
+        val sha256Regex = Regex("^sha256:[0-9a-f]{64}$")
+        val sourceCommit = root.getValue("sourceCommit").jsonPrimitive.content
+        val contentHash = root.getValue("contentHash").jsonPrimitive.content
+        val sourceContentHash = root.getValue("sourceContentHash").jsonPrimitive.content
+        assertTrue(
+            "skin-contracts.v1.json sourceCommit must be a 40-char lowercase hex SHA (found '$sourceCommit')",
+            gitShaRegex.matches(sourceCommit),
+        )
+        assertTrue(
+            "skin-contracts.v1.json contentHash must be a sha256 digest (found '$contentHash')",
+            sha256Regex.matches(contentHash),
+        )
+        assertTrue(
+            "skin-contracts.v1.json sourceContentHash must be a sha256 digest (found '$sourceContentHash')",
+            sha256Regex.matches(sourceContentHash),
+        )
+        assertEquals(
+            "skin-contracts.v1.json sourceContentHash must match contentHash",
+            contentHash,
+            sourceContentHash,
+        )
 
         // 1. Parse surfaceTreatments -> webCardLooks and verify coverage
         val surfaceTreatmentsArray = root.getValue("surfaceTreatments").jsonArray
@@ -1189,7 +1216,7 @@ class LookTokenAndControlContractTest {
         assertEquals(PreviewCardChrome.MAC_AQUA_PINSTRIPE, resolvedByKey.getValue(LayoutPacks.MAC_AQUA.key).previewCardChrome)
         assertEquals(PreviewCardChrome.CRT_TERMINAL, resolvedByKey.getValue(LayoutPacks.PIP_BOY.key).previewCardChrome)
         assertEquals(PreviewCardChrome.CRT_TERMINAL, resolvedByKey.getValue(LayoutPacks.TERMINAL.key).previewCardChrome)
-        assertEquals(PreviewCardChrome.CYBERPUNK_CHAMFER, resolvedByKey.getValue(LayoutPacks.STARGATE.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.STARGATE_COMMAND, resolvedByKey.getValue(LayoutPacks.STARGATE.key).previewCardChrome)
         assertEquals(PreviewCardChrome.METRO_FLAT, resolvedByKey.getValue(LayoutPacks.METRO.key).previewCardChrome)
         assertEquals(PreviewCardChrome.ART_DECO_STEPPED, resolvedByKey.getValue(LayoutPacks.RULE_RAIL.key).previewCardChrome)
         val press = resolvedByKey.getValue(LayoutPacks.PRESS.key)
@@ -1217,6 +1244,46 @@ class LookTokenAndControlContractTest {
         assertEquals(SurfaceTreatment.GLOSS, resolvedByKey.getValue(LayoutPacks.FRUTIGER_AERO.key).surfaceTreatment)
         assertEquals(SurfaceTreatment.FROSTED, resolvedByKey.getValue(LayoutPacks.LIQUID_GLASS.key).surfaceTreatment)
         assertEquals(SurfaceTreatment.FROSTED, resolvedByKey.getValue(LayoutPacks.POLISHED.key).surfaceTreatment)
+    }
+
+    @Test
+    fun terminalAndPipBoyResolveDistinctControlShapesAndBorderWidths() {
+        val palette = Palettes.ALL.first()
+        val terminal = LayoutPacks.TERMINAL
+        val pipBoy = LayoutPacks.PIP_BOY
+
+        val resolvedTerminal = LookResolver.resolve(
+            terminal,
+            buildLinkpointColorScheme(palette, terminal),
+            buildLinkpointExtraColors(palette, terminal),
+        )
+        val resolvedPipBoy = LookResolver.resolve(
+            pipBoy,
+            buildLinkpointColorScheme(palette, pipBoy),
+            buildLinkpointExtraColors(palette, pipBoy),
+        )
+
+        // Terminal: canonical 1.dp borders, 4.dp track/checkbox corners, 2.dp slider thumb corners
+        assertEquals(1.dp, resolvedTerminal.controlBorderWidth)
+        assertEquals(RoundedCornerShape(4.dp), LookResolver.controlTrackShapeFor(terminal))
+        assertEquals(RoundedCornerShape(4.dp), resolvedTerminal.controlTrackShape)
+        assertEquals(RoundedCornerShape(4.dp), LookResolver.checkboxShapeFor(terminal))
+        assertEquals(RoundedCornerShape(4.dp), resolvedTerminal.checkboxShape)
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.controlThumbShapeFor(terminal))
+        assertEquals(RoundedCornerShape(2.dp), resolvedTerminal.controlThumbShape)
+        assertEquals(
+            "1dp wireframes, 4dp corners, monospace telemetry, command bar",
+            terminal.subtitle,
+        )
+
+        // Pip-Boy: preserved 1.5.dp borders, 2.dp track/checkbox corners, 1.dp slider thumb corners
+        assertEquals(1.5.dp, resolvedPipBoy.controlBorderWidth)
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.controlTrackShapeFor(pipBoy))
+        assertEquals(RoundedCornerShape(2.dp), resolvedPipBoy.controlTrackShape)
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.checkboxShapeFor(pipBoy))
+        assertEquals(RoundedCornerShape(2.dp), resolvedPipBoy.checkboxShape)
+        assertEquals(RoundedCornerShape(1.dp), LookResolver.controlThumbShapeFor(pipBoy))
+        assertEquals(RoundedCornerShape(1.dp), resolvedPipBoy.controlThumbShape)
     }
 
     @Test
@@ -1705,7 +1772,14 @@ class LookTokenAndControlContractTest {
                     assertEquals("$tag shader card must zero shadowElevation", 0.dp, defaultPolicy.shadowElevation)
                     assertEquals("$tag shader card must zero tonalElevation", 0.dp, defaultPolicy.tonalElevation)
                     assertNull("$tag shader card with no caller border must not double-draw default border", defaultPolicy.surfaceBorder)
-                    assertEquals("$tag shader card must preserve explicit caller border", callerBorder, explicitBorderPolicy.surfaceBorder)
+                    assertEquals("$tag default frostedRimBorderWidth must be 1.dp", 1.dp, defaultPolicy.frostedRimBorderWidth)
+                    if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+                        assertNull("$tag frosted card must route solid caller border into rim instead of Surface", explicitBorderPolicy.surfaceBorder)
+                        assertEquals("$tag frosted card must route caller border color to rim", scheme.primary, explicitBorderPolicy.frostedRimBorderColor)
+                        assertEquals("$tag frosted card must route caller border width to rim", 2.dp, explicitBorderPolicy.frostedRimBorderWidth)
+                    } else {
+                        assertEquals("$tag gloss card must preserve explicit caller border", callerBorder, explicitBorderPolicy.surfaceBorder)
+                    }
                     assertEquals("$tag shader card with caller border must still zero shadowElevation", 0.dp, explicitBorderPolicy.shadowElevation)
                 } else {
                     val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
@@ -1727,9 +1801,11 @@ class LookTokenAndControlContractTest {
                     look = look,
                     colorScheme = scheme,
                     glassEnabled = false,
+                    border = callerBorder,
                     shadowElevation = 4.dp,
                 )
                 assertFalse("$tag glassEnabled=false must disable useShaderBackdrop", fallbackPolicy.useShaderBackdrop)
+                assertEquals("$tag glassEnabled=false must restore caller border on Surface", callerBorder, fallbackPolicy.surfaceBorder)
                 if (look.surfaceTreatment == SurfaceTreatment.FROSTED && look.cardSurface != Color.Transparent) {
                     assertEquals("$tag frosted fallback must be opaque", 1f, fallbackPolicy.surfaceColor.alpha, 0.001f)
                 }
@@ -1775,7 +1851,13 @@ class LookTokenAndControlContractTest {
                         assertEquals("$tag ThemedSurface($role) tonalElevation must be 0.dp", 0.dp, surfacePolicy.tonalElevation)
                         assertEquals("$tag ThemedSurface($role) shadowElevation must be 0.dp", 0.dp, surfacePolicy.shadowElevation)
                         assertNull("$tag ThemedSurface($role) must omit default border on shader", surfacePolicy.surfaceBorder)
-                        assertEquals("$tag ThemedSurface($role) must preserve caller border", callerBorder, explicitSurfacePolicy.surfaceBorder)
+                        if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+                            assertNull("$tag ThemedSurface($role) frosted must route solid caller border into rim", explicitSurfacePolicy.surfaceBorder)
+                            assertEquals("$tag ThemedSurface($role) frosted must route caller border color to rim", scheme.primary, explicitSurfacePolicy.frostedRimBorderColor)
+                            assertEquals("$tag ThemedSurface($role) frosted must route caller border width to rim", 2.dp, explicitSurfacePolicy.frostedRimBorderWidth)
+                        } else {
+                            assertEquals("$tag ThemedSurface($role) gloss must preserve caller border", callerBorder, explicitSurfacePolicy.surfaceBorder)
+                        }
                         assertEquals("$tag ThemedSurface($role) caller border must still zero shadow", 0.dp, explicitSurfacePolicy.shadowElevation)
                     } else {
                         val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
@@ -1799,9 +1881,11 @@ class LookTokenAndControlContractTest {
                         colorScheme = scheme,
                         glassEnabled = false,
                         role = role,
+                        border = callerBorder,
                         shadowElevation = 4.dp,
                     )
                     assertFalse("$tag ThemedSurface($role) glassEnabled=false disables shader", fallbackSurfacePolicy.useShaderBackdrop)
+                    assertEquals("$tag ThemedSurface($role) glassEnabled=false restores caller border", callerBorder, fallbackSurfacePolicy.surfaceBorder)
                     if (look.surfaceTreatment == SurfaceTreatment.FROSTED &&
                         style.containerColor != Color.Transparent &&
                         style.containerColor.alpha >= 0.7f
@@ -1845,7 +1929,13 @@ class LookTokenAndControlContractTest {
                     assertEquals("$tag Dropdown shader tonalElevation must be 0.dp", 0.dp, dropdownPolicy.tonalElevation)
                     assertEquals("$tag Dropdown shader shadowElevation must be 0.dp", 0.dp, dropdownPolicy.shadowElevation)
                     assertNull("$tag Dropdown shader must omit default M3 border", dropdownPolicy.surfaceBorder)
-                    assertEquals("$tag Dropdown shader must preserve explicit caller border", callerBorder, explicitDropdownPolicy.surfaceBorder)
+                    if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+                        assertNull("$tag Dropdown frosted must route solid caller border into rim", explicitDropdownPolicy.surfaceBorder)
+                        assertEquals("$tag Dropdown frosted must route caller border color to rim", scheme.primary, explicitDropdownPolicy.frostedRimBorderColor)
+                        assertEquals("$tag Dropdown frosted must route caller border width to rim", 2.dp, explicitDropdownPolicy.frostedRimBorderWidth)
+                    } else {
+                        assertEquals("$tag Dropdown gloss must preserve explicit caller border", callerBorder, explicitDropdownPolicy.surfaceBorder)
+                    }
                     assertEquals("$tag Dropdown shader with caller border must zero shadow", 0.dp, explicitDropdownPolicy.shadowElevation)
                 } else {
                     assertEquals("$tag Dropdown non-shader preserves shadow", 8.dp, dropdownPolicy.shadowElevation)
@@ -1876,6 +1966,72 @@ class LookTokenAndControlContractTest {
                 }
             }
         }
+
+        // Edge case: non-SolidColor caller brush on frosted ThemedSurface falls back cleanly without crashing
+        val glassPalette = Palettes.ALL.first()
+        val glassScheme = buildLinkpointColorScheme(glassPalette, LayoutPacks.LIQUID_GLASS)
+        val glassExtra = buildLinkpointExtraColors(glassPalette, LayoutPacks.LIQUID_GLASS)
+        val glassLook = LookResolver.resolve(LayoutPacks.LIQUID_GLASS, glassScheme, glassExtra)
+        val gradientBorder = BorderStroke(2.dp, Brush.horizontalGradient(listOf(glassScheme.primary, glassScheme.secondary)))
+        val (_, gradientPolicy) = resolveThemedSurfacePolicy(
+            look = glassLook,
+            colorScheme = glassScheme,
+            glassEnabled = true,
+            border = gradientBorder,
+        )
+        assertTrue("Gradient caller border keeps frosted shader backdrop active", gradientPolicy.useShaderBackdrop)
+        assertEquals("Non-SolidColor caller border falls back to Surface border without crashing", gradientBorder, gradientPolicy.surfaceBorder)
+        assertEquals("Non-SolidColor caller border keeps default 1.dp frosted rim width", 1.dp, gradientPolicy.frostedRimBorderWidth)
+
+        // Edge case: ThemedButton(OUTLINED) single-rim routing and glassEnabled=false / disabled fallbacks
+        val glassStateTokens = ThemedControlStateTokens.resolve(glassLook, glassScheme)
+        val frostedOutlinedDefault = resolveThemedOutlinedButtonBorderPolicy(
+            enabled = true,
+            isRetroBevel = false,
+            look = glassLook,
+            stateTokens = glassStateTokens,
+            glassEnabled = true,
+        )
+        assertTrue("Frosted enabled outlined button must route border to rim", frostedOutlinedDefault.useFrostedRimBorder)
+        assertNull("Frosted enabled outlined button must pass null border to OutlinedButton", frostedOutlinedDefault.buttonBorder)
+        assertEquals(glassLook.outlinedButtonBorder, frostedOutlinedDefault.frostedRimBorderColor)
+        assertEquals(glassLook.controlBorderWidth, frostedOutlinedDefault.frostedRimBorderWidth)
+
+        val customOutline = BorderStroke(2.dp, glassScheme.error)
+        val frostedOutlinedCustom = resolveThemedOutlinedButtonBorderPolicy(
+            enabled = true,
+            isRetroBevel = false,
+            look = glassLook,
+            stateTokens = glassStateTokens,
+            glassEnabled = true,
+            callerBorder = customOutline,
+        )
+        assertTrue("Frosted enabled outlined button with caller border routes to rim", frostedOutlinedCustom.useFrostedRimBorder)
+        assertNull("Frosted enabled outlined button with caller border omits OutlinedButton border", frostedOutlinedCustom.buttonBorder)
+        assertEquals(glassScheme.error, frostedOutlinedCustom.frostedRimBorderColor)
+        assertEquals(2.dp, frostedOutlinedCustom.frostedRimBorderWidth)
+
+        val frostedOutlinedNoGlass = resolveThemedOutlinedButtonBorderPolicy(
+            enabled = true,
+            isRetroBevel = false,
+            look = glassLook,
+            stateTokens = glassStateTokens,
+            glassEnabled = false,
+            callerBorder = customOutline,
+        )
+        assertFalse("glassEnabled=false must not route outlined button border to rim", frostedOutlinedNoGlass.useFrostedRimBorder)
+        assertEquals("glassEnabled=false must preserve OutlinedButton border", customOutline, frostedOutlinedNoGlass.buttonBorder)
+
+        val frostedOutlinedDisabled = resolveThemedOutlinedButtonBorderPolicy(
+            enabled = false,
+            isRetroBevel = false,
+            look = glassLook,
+            stateTokens = glassStateTokens,
+            glassEnabled = true,
+        )
+        assertFalse("Disabled outlined button skips frosted shader and keeps OutlinedButton border", frostedOutlinedDisabled.useFrostedRimBorder)
+        assertNotNull("Disabled outlined button must retain its BorderStroke", frostedOutlinedDisabled.buttonBorder)
+        assertEquals(glassStateTokens.buttonOutlinedDisabledBorderColor, frostedOutlinedDisabled.frostedRimBorderColor)
     }
 
     @Test
@@ -1950,6 +2106,79 @@ class LookTokenAndControlContractTest {
             "MAC_AQUA tileShape must be RoundedCornerShape",
             macAquaLook.tileShape is RoundedCornerShape,
         )
+    }
+
+    @Test
+    fun stargateResolvesChamferNavIndicatorAvatarClipElevatedDepthAndDedicatedPreviewChrome() {
+        val stargateNav = LookResolver.navIndicatorShapeFor(LayoutPacks.STARGATE)
+        assertTrue(
+            "Stargate navIndicatorShapeFor must return CutCornerShape",
+            stargateNav is CutCornerShape,
+        )
+        assertTrue(
+            "Cyberpunk CardStyle.CHAMFER navIndicatorShapeFor must return CutCornerShape",
+            LookResolver.navIndicatorShapeFor(LayoutPacks.CYBERPUNK) is CutCornerShape,
+        )
+        assertEquals(
+            "Stargate avatarClipShapeFor must return CutCornerShape(6.dp)",
+            CutCornerShape(6.dp),
+            LookResolver.avatarClipShapeFor(LayoutPacks.STARGATE),
+        )
+        assertEquals(
+            "Stargate previewCardChromeFor must return PreviewCardChrome.STARGATE_COMMAND",
+            PreviewCardChrome.STARGATE_COMMAND,
+            LookResolver.previewCardChromeFor(LayoutPacks.STARGATE),
+        )
+        assertEquals(
+            "Cyberpunk previewCardChromeFor must remain PreviewCardChrome.CYBERPUNK_CHAMFER",
+            PreviewCardChrome.CYBERPUNK_CHAMFER,
+            LookResolver.previewCardChromeFor(LayoutPacks.CYBERPUNK),
+        )
+
+        val root = loadSkinContractsRoot()
+        val previewCardChromeNames = root
+            .getValue("chromeEnums")
+            .jsonObject
+            .getValue("PreviewCardChrome")
+            .jsonArray
+            .map { it.jsonObject.getValue("name").jsonPrimitive.content }
+            .toSet()
+        assertTrue(
+            "skin-contracts.v1.json must declare PreviewCardChrome.STARGATE_COMMAND",
+            PreviewCardChrome.STARGATE_COMMAND.name in previewCardChromeNames,
+        )
+
+        val palette = Palettes.ALL.first()
+        for (pack in listOf(LayoutPacks.STARGATE, LayoutPacks.CYBERPUNK)) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+            assertEquals(ShadowPolicy.ELEVATED, resolved.shadowPolicy)
+            assertTrue(
+                "${pack.key} CardStyle.CHAMFER under ShadowPolicy.ELEVATED must have non-zero cardElevation (was ${resolved.cardElevation})",
+                resolved.cardElevation > 0.dp,
+            )
+            assertEquals("${pack.key} cardElevation must resolve to 2.dp", 2.dp, resolved.cardElevation)
+        }
+
+        val stargateNoneShadow = LayoutPacks.STARGATE.copy(shadowPolicy = ShadowPolicy.NONE)
+        val stargateNoneScheme = buildLinkpointColorScheme(palette, stargateNoneShadow)
+        val stargateNoneExtra = buildLinkpointExtraColors(palette, stargateNoneShadow)
+        assertEquals(
+            "CardStyle.CHAMFER under ShadowPolicy.NONE must remain 0.dp",
+            0.dp,
+            LookResolver.resolve(stargateNoneShadow, stargateNoneScheme, stargateNoneExtra).cardElevation,
+        )
+
+        for (nonePack in listOf(LayoutPacks.BRUTALIST, LayoutPacks.LCARS, LayoutPacks.METRO)) {
+            val scheme = buildLinkpointColorScheme(palette, nonePack)
+            val extra = buildLinkpointExtraColors(palette, nonePack)
+            assertEquals(
+                "${nonePack.key} ShadowPolicy.NONE pack must remain 0.dp cardElevation",
+                0.dp,
+                LookResolver.resolve(nonePack, scheme, extra).cardElevation,
+            )
+        }
     }
 
     @Test
