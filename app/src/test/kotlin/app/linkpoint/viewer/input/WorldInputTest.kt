@@ -2423,4 +2423,66 @@ class WorldInputTest {
         )
         assertEquals(1, triggerCount)
     }
+
+    @Test
+    fun keypadEscapeKeysBypassConsumptionClearHeldAxesAndEmitFocusEscapeRequest() {
+        val reboundConfig = InputConfig.DEFAULT
+            .withKeyBinding(WorldAction.TOGGLE_FLY, KeyChord(KeyEvent.KEYCODE_MENU), slot = 0)
+            .withKeyBinding(WorldAction.TOGGLE_MOUSELOOK, KeyChord(KeyEvent.KEYCODE_SOFT_LEFT), slot = 0)
+            .withKeyBinding(WorldAction.INTERACT_RETICLE, KeyChord(KeyEvent.KEYCODE_SOFT_RIGHT), slot = 0)
+            .withKeyBinding(WorldAction.RESET_CAMERA, KeyChord(KeyEvent.KEYCODE_BACK), slot = 0)
+        val controller = WorldInputController(reboundConfig)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        var escapeCount = 0
+        val emittedActions = ArrayList<WorldAction>()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val escapeJob = scope.launch { controller.viewportFocusEscapeRequests.collect { escapeCount++ } }
+        val actionJob = scope.launch { controller.actions.collect { emittedActions += it } }
+        try {
+            // Direct keypad escape keys (Menu, Soft Left, Soft Right) bypass consumption even if rebound,
+            // clear held D-pad movement axes immediately, and emit a viewport focus escape request.
+            for (escapeKey in listOf(KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.KEYCODE_SOFT_RIGHT)) {
+                val beforeCount = escapeCount
+                assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true))
+                assertTrue("D-pad Up should drive forward axis before escape", controller.axes.value.moveForward > 0.5f)
+
+                assertFalse(
+                    "Keypad escape key $escapeKey must not be consumed by WorldInput",
+                    controller.dispatchKeyDirect(escapeKey, down = true),
+                )
+                assertEquals("Held forward axis must clear on keypad escape key $escapeKey", 0f, controller.axes.value.moveForward, 1e-4f)
+                assertEquals("Escape request must emit once on ACTION_DOWN for $escapeKey", beforeCount + 1, escapeCount)
+                assertTrue("Rebound action must not fire for keypad escape key $escapeKey", emittedActions.isEmpty())
+
+                // ACTION_UP must not emit a duplicate escape request.
+                assertFalse(controller.dispatchKeyDirect(escapeKey, down = false))
+                assertEquals(beforeCount + 1, escapeCount)
+            }
+
+            // KEYCODE_BACK must also bypass consumption even if rebound, without emitting the direct
+            // viewport escape flow (PredictiveBackHandler owns overlay/camera/focus priority for Back).
+            val countBeforeBack = escapeCount
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BACK, down = true))
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BACK, down = false))
+            assertEquals(countBeforeBack, escapeCount)
+            assertTrue(emittedActions.isEmpty())
+
+            // When viewportFocused is false or overlayOpen is true, Menu/Soft keys must not emit escape requests.
+            controller.viewportFocused = false
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_MENU, down = true))
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true))
+            assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+            assertEquals(countBeforeBack, escapeCount)
+
+            controller.viewportFocused = true
+            controller.overlayOpen = true
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_MENU, down = true))
+            assertEquals(countBeforeBack, escapeCount)
+        } finally {
+            escapeJob.cancel()
+            actionJob.cancel()
+        }
+    }
 }

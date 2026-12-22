@@ -14,6 +14,7 @@ import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.TextureUploadBudget
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /** Color space in which a GPU texture is uploaded and sampled. */
 enum class TextureColorSpace {
@@ -119,6 +120,11 @@ class SharedTextureCacheCoordinator<T : Any>(
         val allowCompactRgb565: Boolean = true,
     )
 
+    private data class HintEventKey(
+        val id: UUID,
+        val usage: TextureUsage,
+    )
+
     private sealed interface LruEntryKey {
         val id: UUID
 
@@ -131,6 +137,59 @@ class SharedTextureCacheCoordinator<T : Any>(
 
     /** Per-UUID requested color space + usage + RGB565 eligibility hints for queued priority uploads. */
     private val queuedHints = HashMap<UUID, LinkedHashSet<TextureHintKey>>()
+    private val readyEventQueue = ConcurrentLinkedQueue<HintEventKey>()
+    private val readyEventPending = ConcurrentHashMap.newKeySet<HintEventKey>()
+    private val failedEventQueue = ConcurrentLinkedQueue<HintEventKey>()
+    private val failedEventPending = ConcurrentHashMap.newKeySet<HintEventKey>()
+
+    @Volatile
+    private var destroyed = false
+
+    private val fetcherCompletionListener = object : TextureFetcher.CompletionListener {
+        override fun onFullReady(id: UUID, usage: TextureUsage) {
+            if (destroyed) return
+            enqueueReadyEvent(id, usage)
+        }
+
+        override fun onFailed(id: UUID, usage: TextureUsage) {
+            if (destroyed) return
+            enqueueFailedEvent(id, usage)
+        }
+    }
+
+    init {
+        fetcher.addCompletionListener(fetcherCompletionListener)
+    }
+
+    private fun enqueueReadyEvent(id: UUID, usage: TextureUsage) {
+        val event = HintEventKey(id, usage)
+        if (readyEventPending.add(event)) {
+            val _ = readyEventQueue.add(event)
+        }
+    }
+
+    private fun enqueueFailedEvent(id: UUID, usage: TextureUsage) {
+        val event = HintEventKey(id, usage)
+        if (failedEventPending.add(event)) {
+            val _ = failedEventQueue.add(event)
+        }
+    }
+
+    private fun clearReadyEvents() {
+        while (true) {
+            val event = readyEventQueue.poll() ?: break
+            val _ = readyEventPending.remove(event)
+        }
+        readyEventPending.clear()
+    }
+
+    private fun clearFailedEvents() {
+        while (true) {
+            val event = failedEventQueue.poll() ?: break
+            val _ = failedEventPending.remove(event)
+        }
+        failedEventPending.clear()
+    }
     private val lru = KeyedTextureLruTracker<LruEntryKey>()
     private val uploadBudget = TextureUploadBudget(
         maxUploadsPerFrame = maxUploadsPerFrame,
@@ -239,6 +298,13 @@ class SharedTextureCacheCoordinator<T : Any>(
             val _ = set.remove(TextureHintKey(resolvedCs, usage, allowCompactRgb565 = true))
             val _ = set.add(nonCompactHint)
         }
+        if (!isResidentFull(id, resolvedCs, usage, allowCompactRgb565)) {
+            if (fetcher.peek(id, usage) != null) {
+                enqueueReadyEvent(id, usage)
+            } else if (fetcher.failure(id, usage) != null) {
+                enqueueFailedEvent(id, usage)
+            }
+        }
     }
 
     /**
@@ -287,7 +353,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         maxPriorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_DISTANT,
     ): Set<UUID> {
         if (maxItems <= 0) return emptySet()
-        val uploadedIds = HashSet<UUID>()
+        var uploadedIds: HashSet<UUID>? = null
         val streamer = sharedPool?.textureStreamer
         var remaining = maxItems
         if (streamer != null) {
@@ -297,7 +363,8 @@ class SharedTextureCacheCoordinator<T : Any>(
                 shouldContinue = { canAcceptForegroundUpload() },
                 consumer = { req, entry ->
                     if (tryUploadSharedEntry(req, entry)) {
-                        val _ = uploadedIds.add(req.id)
+                        val set = uploadedIds ?: HashSet<UUID>().also { uploadedIds = it }
+                        val _ = set.add(req.id)
                         remaining = (remaining - 1).coerceAtLeast(0)
                     }
                     !uploadBudget.deferredThisFrame && remaining > 0
@@ -335,7 +402,8 @@ class SharedTextureCacheCoordinator<T : Any>(
                         if (uploadBudget.deferredThisFrame) break
                     }
                     if (anyUploaded) {
-                        val _ = uploadedIds.add(req.id)
+                        val set = uploadedIds ?: HashSet<UUID>().also { uploadedIds = it }
+                        val _ = set.add(req.id)
                     }
                     if (!uploadBudget.deferredThisFrame) {
                         pruneCompletedHints(req.id)
@@ -344,36 +412,92 @@ class SharedTextureCacheCoordinator<T : Any>(
                 },
             )
         }
-        if (remaining > 0 && !uploadBudget.deferredThisFrame && queuedHints.isNotEmpty()) {
-            val pendingHintIds = queuedHints.keys.toList()
-            for (id in pendingHintIds) {
-                if (remaining <= 0 || uploadBudget.deferredThisFrame || !canAcceptForegroundUpload()) break
-                val hints = queuedHints[id]?.toList() ?: continue
-                var anyUploaded = false
-                for (hintKey in hints) {
-                    if (isResidentFull(id, hintKey.colorSpace, hintKey.usage, hintKey.allowCompactRgb565)) continue
-                    val readyData = fetcher.peek(id, hintKey.usage) ?: continue
-                    val prev = peekResident(id, hintKey.colorSpace, hintKey.usage, hintKey.allowCompactRgb565)
-                    val res = get(
-                        id = id,
-                        highPriority = false,
-                        targetMaxDimension = readyData.targetMaxDimension,
-                        colorSpace = hintKey.colorSpace,
-                        allowCompactRgb565 = hintKey.allowCompactRgb565,
-                        usage = hintKey.usage,
-                    )
-                    if (res != null && (prev == null || res !== prev)) {
-                        anyUploaded = true
-                        remaining = (remaining - 1).coerceAtLeast(0)
-                    }
-                    if (remaining <= 0 || uploadBudget.deferredThisFrame) break
+        drainFailedHintEvents()
+        if (remaining > 0 && !uploadBudget.deferredThisFrame && !readyEventQueue.isEmpty()) {
+            uploadedIds = drainReadyHintEvents(remaining, uploadedIds)
+        }
+        return uploadedIds ?: emptySet()
+    }
+
+    private fun drainFailedHintEvents() {
+        while (true) {
+            val event = failedEventQueue.poll() ?: break
+            val _ = failedEventPending.remove(event)
+            val hints = queuedHints[event.id] ?: continue
+            val it = hints.iterator()
+            while (it.hasNext()) {
+                if (it.next().usage == event.usage) {
+                    it.remove()
                 }
-                if (anyUploaded) {
-                    val _ = uploadedIds.add(id)
+            }
+            if (hints.isEmpty()) {
+                val _ = queuedHints.remove(event.id)
+            }
+        }
+    }
+
+    private fun drainReadyHintEvents(
+        initialRemaining: Int,
+        existingUploadedIds: HashSet<UUID>?,
+    ): HashSet<UUID>? {
+        var remaining = initialRemaining
+        var uploadedIds = existingUploadedIds
+        var deferredEvents: ArrayList<HintEventKey>? = null
+        while (remaining > 0 && !uploadBudget.deferredThisFrame && canAcceptForegroundUpload()) {
+            val event = readyEventQueue.poll() ?: break
+            val _ = readyEventPending.remove(event)
+            val hints = queuedHints[event.id] ?: continue
+            drainReadyPeekCountForTest++
+            val readyData = fetcher.peek(event.id, event.usage) ?: continue
+            var anyUploaded = false
+            var deferred = false
+            val it = hints.iterator()
+            while (it.hasNext()) {
+                val hintKey = it.next()
+                if (hintKey.usage != event.usage) continue
+                if (isResidentFull(event.id, hintKey.colorSpace, hintKey.usage, hintKey.allowCompactRgb565)) {
+                    it.remove()
+                    continue
                 }
-                if (!uploadBudget.deferredThisFrame) {
-                    pruneCompletedHints(id)
+                if (remaining <= 0 || uploadBudget.deferredThisFrame || !canAcceptForegroundUpload()) {
+                    deferred = true
+                    break
                 }
+                val prev = peekResident(event.id, hintKey.colorSpace, hintKey.usage, hintKey.allowCompactRgb565)
+                val res = get(
+                    id = event.id,
+                    highPriority = false,
+                    targetMaxDimension = readyData.targetMaxDimension,
+                    colorSpace = hintKey.colorSpace,
+                    allowCompactRgb565 = hintKey.allowCompactRgb565,
+                    usage = hintKey.usage,
+                )
+                if (res != null && (prev == null || res !== prev)) {
+                    anyUploaded = true
+                    remaining = (remaining - 1).coerceAtLeast(0)
+                }
+                if (res != null && !backend.isPreviewMip(res)) {
+                    it.remove()
+                } else if (uploadBudget.deferredThisFrame) {
+                    deferred = true
+                    break
+                }
+            }
+            if (anyUploaded) {
+                val set = uploadedIds ?: HashSet<UUID>().also { uploadedIds = it }
+                val _ = set.add(event.id)
+            }
+            if (hints.isEmpty()) {
+                val _ = queuedHints.remove(event.id)
+            }
+            if (deferred) {
+                val list = deferredEvents ?: ArrayList<HintEventKey>(2).also { deferredEvents = it }
+                val _ = list.add(event)
+            }
+        }
+        deferredEvents?.let { deferred ->
+            for (event in deferred) {
+                enqueueReadyEvent(event.id, event.usage)
             }
         }
         return uploadedIds
@@ -572,6 +696,13 @@ class SharedTextureCacheCoordinator<T : Any>(
     internal val queuedHintCount: Int get() = queuedHints.size
 
     internal fun hasQueuedHints(id: UUID): Boolean = queuedHints.containsKey(id)
+
+    internal val readyEventQueueSizeForTest: Int get() = readyEventQueue.size
+
+    internal val failedEventQueueSizeForTest: Int get() = failedEventQueue.size
+
+    internal var drainReadyPeekCountForTest: Int = 0
+        private set
 
     internal fun markResidentFullForTest(id: UUID, resident: Boolean) {
         val key = TextureCacheKey(id, TextureColorSpace.LINEAR, TextureUsage.LINEAR_DATA, allowCompactRgb565 = true)
@@ -1328,6 +1459,8 @@ class SharedTextureCacheCoordinator<T : Any>(
     fun flushCachedTextures() {
         loadQueue.clear()
         queuedHints.clear()
+        clearReadyEvents()
+        clearFailedEvents()
         val evicted = textures.entries.toList()
         textures.clear()
         residentFullKeys.clear()
@@ -1348,6 +1481,10 @@ class SharedTextureCacheCoordinator<T : Any>(
     }
 
     fun destroy() {
+        destroyed = true
+        fetcher.removeCompletionListener(fetcherCompletionListener)
+        clearReadyEvents()
+        clearFailedEvents()
         loadQueue.clear()
         queuedHints.clear()
         for (t in textures.values) backend.destroyOnTeardown(t)
