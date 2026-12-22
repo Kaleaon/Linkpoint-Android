@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -156,6 +157,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LiquidGlassBackdropBlurHost
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
+import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
@@ -1053,6 +1055,7 @@ private fun Main(
                 val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val isWide = maxWidth >= 680.dp
+                    val isCompactHeight = maxHeight < 480.dp
                     val shellHeight = maxHeight
                     val isConnected = state == ConnectionState.CONNECTED
                     val onOpenBalancePill: () -> Unit = {
@@ -1080,6 +1083,7 @@ private fun Main(
                             subtitle = residentSubtitle,
                             balance = balanceText,
                             isWide = isWide,
+                            isCompactHeight = isCompactHeight,
                             snack = snack,
                             host = host,
                             destinationBadges = destinationBadges,
@@ -3212,9 +3216,10 @@ internal fun ShellHeaderRow(
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
 ) {
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = state.packGeometry.toolbarHeightDp.dp),
+            .heightIn(min = state.packGeometry.toolbarHeightDp.dp)
+            .then(modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leadingContent?.invoke()
@@ -3927,6 +3932,28 @@ private fun LcarsSplitFrameShell(
             Spacer(Modifier.height(panelGap))
 
             // Split-frame body on wide screens; full-width viewport on compact phones
+            val railHostedSubViewKey: String? = if (state.isWide) {
+                val activeMoreSubscreen by host.activeMoreSubscreen.collectAsStateWithLifecycle()
+                val activeWorldToolName by host.activeWorldToolName.collectAsStateWithLifecycle()
+                val activePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
+                val resolvedKey = resolveSubViewKey(
+                    destination = state.selectedDestination,
+                    activeMoreSubscreen = activeMoreSubscreen,
+                    activeWorldToolName = activeWorldToolName,
+                    activePeopleHubTab = activePeopleHubTab,
+                )
+                if (
+                    resolvedKey != null &&
+                    ScreenSubViewRegistry.hasLiveShellConsumer(resolvedKey) &&
+                    host.subViews.entriesFor(resolvedKey).isNotEmpty()
+                ) {
+                    resolvedKey
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
             Row(
                 modifier =
                 Modifier
@@ -3946,9 +3973,6 @@ private fun LcarsSplitFrameShell(
                         verticalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                     ) {
                         val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
-                        val activeMoreSubscreen by host.activeMoreSubscreen.collectAsStateWithLifecycle()
-                        val activeWorldToolName by host.activeWorldToolName.collectAsStateWithLifecycle()
-                        val activePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
                         NavDestination.ALL_ITEMS.forEachIndexed { idx, dest ->
                             val isPrimaryActive = state.selectedDestination == dest
                             val active = state.isDestinationActive(dest)
@@ -4004,13 +4028,8 @@ private fun LcarsSplitFrameShell(
                                 )
                             }
                             if (isPrimaryActive) {
-                                val subViewKey = resolveSubViewKey(
-                                    destination = dest,
-                                    activeMoreSubscreen = activeMoreSubscreen,
-                                    activeWorldToolName = activeWorldToolName,
-                                    activePeopleHubTab = activePeopleHubTab,
-                                )
-                                val subEntries = if (subViewKey != null && ScreenSubViewRegistry.hasLiveShellConsumer(subViewKey)) {
+                                val subViewKey = railHostedSubViewKey
+                                val subEntries = if (subViewKey != null) {
                                     host.subViews.entriesFor(subViewKey)
                                 } else {
                                     emptyList()
@@ -4124,7 +4143,9 @@ private fun LcarsSplitFrameShell(
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
                 ) {
-                    content()
+                    CompositionLocalProvider(LocalLcarsRailHostedSubViewKey provides railHostedSubViewKey) {
+                        content()
+                    }
                 }
             }
         }
@@ -4155,7 +4176,8 @@ private fun MetroPivotShell(
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             ScrollableShellRail(
-                baseWidth = resolvePackRailBaseWidth(packGeometry),
+                baseWidth = resolveTextOnlyPackRailBaseWidth(packGeometry),
+                maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
                 modifier =
                 Modifier
                     .fillMaxHeight()
@@ -4201,8 +4223,8 @@ private fun MetroPivotShell(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = if (active) FontWeight.Normal else FontWeight.Light,
                             color = if (active) cs.onBackground else lp.mutedTabOnBackground,
-                            maxLines = 2,
-                            softWrap = true,
+                            maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
@@ -4719,6 +4741,18 @@ private fun PressEditorialShell(
     }
 }
 
+/**
+ * Resolves the Orbital HUD canopy and dock capsule accent border color so [ColorScheme.primary]
+ * meets [ColorContrast.WCAG_AA_CHROME] (3.0:1) against both [ColorScheme.surfaceContainerHigh]
+ * and [ColorScheme.background].
+ */
+internal fun resolveOrbitalCapsuleBorderColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrastAgainstBoth(
+    fg = colorScheme.primary,
+    bg1 = colorScheme.surfaceContainerHigh,
+    bg2 = colorScheme.background,
+    minRatio = ColorContrast.WCAG_AA_CHROME,
+)
+
 /** 7. Orbital HUD: floating translucent spatial canopy + glowing capsule pill dock. */
 @Composable
 private fun OrbitalHudShell(
@@ -4734,8 +4768,9 @@ private fun OrbitalHudShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val chromeBorder = look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val accentBorderColor = resolveOrbitalCapsuleBorderColor(cs)
+    val capsuleBorder = look.borderStroke(accentBorderColor, width = chromeRuleWidth)
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
@@ -4817,7 +4852,8 @@ private fun OrbitalHudShell(
                     applySurfaceTreatment = true,
                     containerColor = cs.surfaceContainerHigh,
                     shape = capsuleShape,
-                    border = chromeBorder ?: look.borderStroke(cs.primary.copy(alpha = 0.4f), width = chromeRuleWidth),
+                    cornerRadius = state.layout.navIndicatorRadius.topStart,
+                    border = capsuleBorder,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
                     containerModifier = Modifier
@@ -4855,7 +4891,8 @@ private fun OrbitalHudShell(
                         minHeight = dockBarHeight,
                         color = cs.surfaceContainerHigh,
                         shape = capsuleShape,
-                        border = chromeBorder ?: look.borderStroke(cs.primary.copy(alpha = 0.45f), width = chromeRuleWidth),
+                        cornerRadius = state.layout.navIndicatorRadius.topStart,
+                        border = capsuleBorder,
                         tonalElevation = chromeElevation,
                         shadowElevation = chromeElevation,
                         applySystemBarPadding = false,
@@ -5084,6 +5121,8 @@ internal fun SubViewBarHost(
     hideOnLcars: Boolean = true,
 ) {
     if (screenKey == null || !ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)) return
+    val isHostedByLcarsRail = LocalLcarsRailHostedSubViewKey.current == screenKey
+    if (hideOnLcars && isHostedByLcarsRail) return
     val subEntries = remember(screenKey) { host.subViews.entriesFor(screenKey) }
     if (subEntries.isEmpty()) return
 
@@ -5122,7 +5161,7 @@ internal fun SubViewBarHost(
             }
         },
         modifier = modifier,
-        hideOnLcars = hideOnLcars,
+        hideOnLcars = hideOnLcars && isHostedByLcarsRail,
         labelProvider = { entry ->
             when (screenKey) {
                 ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {

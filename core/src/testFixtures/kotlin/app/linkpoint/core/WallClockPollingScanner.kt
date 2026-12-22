@@ -27,6 +27,27 @@ object WallClockPollingScanner {
 
     const val DEFAULT_BASELINE_PATH: String = "tools/ci/wall_clock_polling_baseline.txt"
 
+    const val DEFAULT_REAL_DISPATCHER_BASELINE_PATH: String = "tools/ci/real_dispatcher_test_baseline.txt"
+
+    const val SHORT_REAL_DISPATCHER_DELAY_MAX_MS: Long = 300L
+
+    private val REAL_DISPATCHER_NAMES: Set<String> =
+        setOf(
+            "Default",
+            "IO",
+        )
+
+    private val SYNC_GATE_TYPES: Set<String> =
+        setOf(
+            "CompletableDeferred",
+            "CountDownLatch",
+            "Channel",
+            "Semaphore",
+            "CyclicBarrier",
+            "Phaser",
+            "TestSignal",
+        )
+
     val DEFAULT_EXEMPT_FILES: Set<String> =
         setOf(
             // Live-grid integration tests against real OpenSim / Second Life servers
@@ -256,6 +277,288 @@ object WallClockPollingScanner {
         }
 
         return errors
+    }
+
+    fun verifyRealDispatcherBaseline(
+        moduleName: String,
+        testRoot: File,
+        baselineFile: File = resolveBaselineFile(DEFAULT_REAL_DISPATCHER_BASELINE_PATH),
+        exemptFiles: Set<String> = DEFAULT_EXEMPT_FILES,
+    ): List<String> {
+        val (baseline, formatErrors) = parseBaseline(baselineFile)
+        val errors = formatErrors.toMutableList()
+        if (formatErrors.isNotEmpty() && baseline.isEmpty()) {
+            return errors
+        }
+
+        val modulePrefix = "$moduleName/src/test/kotlin/"
+        val moduleBaseline = baseline.filterKeys { it.startsWith(modulePrefix) }
+        val violationsByFile = linkedMapOf<String, List<Violation>>()
+
+        testRoot.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filterNot { it.name in exemptFiles }
+            .sortedBy { it.path }
+            .forEach { file ->
+                val relativePath = file.relativeTo(testRoot).path.replace('\\', '/')
+                val repoPath = "$modulePrefix$relativePath"
+                val fileViolations = scanRealDispatcherSource(repoPath, file.readText(Charsets.UTF_8))
+                if (fileViolations.isNotEmpty()) {
+                    violationsByFile[repoPath] = fileViolations
+                }
+            }
+
+        for ((repoPath, fileViolations) in violationsByFile) {
+            val ceiling = moduleBaseline[repoPath]
+            if (ceiling == null) {
+                errors +=
+                    "Unlisted file '$repoPath' has ${fileViolations.size} real-dispatcher violation(s). " +
+                    "Use kotlinx-coroutines-test runTest virtual time, EventDrivenTestHarness " +
+                    "(TestSignal, awaitState, awaitIdle), or a suspending CompletableDeferred gate " +
+                    "instead of real Dispatchers.Default/IO timing waits:\n" +
+                    fileViolations.joinToString("\n") { "  $it" }
+            } else if (fileViolations.size > ceiling) {
+                errors +=
+                    "Baselined file '$repoPath' increased real-dispatcher violations from ceiling $ceiling to ${fileViolations.size}. " +
+                    "Do not add new Dispatchers.Default/IO usages, short real-time delay() waits, or unguarded fetcher.hasAny() assertions; " +
+                    "use kotlinx-coroutines-test runTest virtual time, EventDrivenTestHarness, or a suspending CompletableDeferred gate instead:\n" +
+                    fileViolations.joinToString("\n") { "  $it" }
+            } else if (fileViolations.size < ceiling) {
+                errors +=
+                    "Stale baseline entry for '$repoPath' in ${baselineFile.name}: " +
+                    "ceiling is $ceiling but file now has ${fileViolations.size} real-dispatcher violation(s). " +
+                    "Lower this entry to ${fileViolations.size} so real-dispatcher test debt only shrinks."
+            }
+        }
+
+        for ((repoPath, ceiling) in moduleBaseline) {
+            if (repoPath !in violationsByFile) {
+                errors +=
+                    "Stale baseline entry for '$repoPath' (ceiling $ceiling) in ${baselineFile.name}: " +
+                    "file now has 0 real-dispatcher violations or was removed. " +
+                    "Remove this entry so real-dispatcher test debt only shrinks."
+            }
+        }
+
+        return errors
+    }
+
+    fun scanRealDispatcherSource(
+        filePath: String,
+        source: String,
+    ): List<Violation> {
+        val lines = source.lines()
+        val tokens = tokenize(source)
+        val violations = mutableListOf<Violation>()
+
+        val realDispatcherIndices = mutableListOf<Int>()
+        for (i in 0 until tokens.size - 2) {
+            if (
+                tokens[i].kind == TokenKind.IDENT &&
+                tokens[i].text == "Dispatchers" &&
+                tokens[i + 1].kind == TokenKind.DOT &&
+                tokens[i + 2].kind == TokenKind.IDENT &&
+                tokens[i + 2].text in REAL_DISPATCHER_NAMES
+            ) {
+                realDispatcherIndices += i
+                val lineNo = tokens[i].lineNumber
+                violations +=
+                    Violation(
+                        filePath = filePath,
+                        lineNumber = lineNo,
+                        reason = "Real coroutine dispatcher (Dispatchers.${tokens[i + 2].text}) in non-live unit test",
+                        line = lines.getOrElse(lineNo - 1) { "" },
+                    )
+            }
+        }
+
+        if (realDispatcherIndices.isEmpty()) {
+            return violations
+        }
+
+        val topLevelFunctions = mutableListOf<Pair<Int, IntRange>>()
+        var i = 0
+        while (i < tokens.size) {
+            if (tokens[i].kind == TokenKind.IDENT && tokens[i].text == "fun") {
+                val bodyRange = findFunctionBodyRange(tokens, i)
+                if (bodyRange != null) {
+                    topLevelFunctions += i to bodyRange
+                    i = bodyRange.last + 1
+                    continue
+                }
+            }
+            i++
+        }
+
+        val hasFileScopeRealDispatcher =
+            realDispatcherIndices.any { idx -> topLevelFunctions.none { (_, range) -> idx in range } }
+
+        for ((funIndex, bodyRange) in topLevelFunctions) {
+            val fnHasRealDispatcher =
+                hasFileScopeRealDispatcher || realDispatcherIndices.any { it in bodyRange }
+            if (!fnHasRealDispatcher) continue
+
+            val bodyTokens = tokens.subList(bodyRange.first, bodyRange.last + 1)
+            val isRunTest = isRunTestFunction(tokens, funIndex, bodyRange)
+            if (!isRunTest) {
+                scanShortRealDispatcherDelays(filePath, lines, bodyTokens, violations)
+            }
+            scanUnguardedFetcherHasAny(filePath, lines, bodyTokens, violations)
+        }
+
+        return violations.sortedWith(compareBy<Violation>({ it.lineNumber }, { it.reason }))
+    }
+
+    private fun isRunTestFunction(
+        tokens: List<Token>,
+        funIndex: Int,
+        bodyRange: IntRange,
+    ): Boolean {
+        for (idx in funIndex until bodyRange.first) {
+            if (tokens[idx].kind == TokenKind.IDENT && tokens[idx].text == "runTest") {
+                return true
+            }
+        }
+        for (idx in bodyRange.first..bodyRange.last) {
+            if (
+                tokens[idx].kind == TokenKind.IDENT &&
+                tokens[idx].text == "runTest" &&
+                idx + 1 <= bodyRange.last &&
+                (tokens[idx + 1].kind == TokenKind.LBRACE || tokens[idx + 1].kind == TokenKind.LPAREN)
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun scanShortRealDispatcherDelays(
+        filePath: String,
+        lines: List<String>,
+        bodyTokens: List<Token>,
+        out: MutableList<Violation>,
+    ) {
+        var i = 0
+        while (i < bodyTokens.size) {
+            val tok = bodyTokens[i]
+            if (
+                tok.kind == TokenKind.IDENT &&
+                tok.text == "delay" &&
+                i + 1 < bodyTokens.size &&
+                bodyTokens[i + 1].kind == TokenKind.LPAREN
+            ) {
+                val isUnqualified = i == 0 || bodyTokens[i - 1].kind != TokenKind.DOT
+                val isKotlinxCoroutinesDelay =
+                    i >= 4 &&
+                        bodyTokens[i - 4].kind == TokenKind.IDENT &&
+                        bodyTokens[i - 4].text == "kotlinx" &&
+                        bodyTokens[i - 3].kind == TokenKind.DOT &&
+                        bodyTokens[i - 2].kind == TokenKind.IDENT &&
+                        bodyTokens[i - 2].text == "coroutines" &&
+                        bodyTokens[i - 1].kind == TokenKind.DOT
+                if (isUnqualified || isKotlinxCoroutinesDelay) {
+                    val closeParen = findMatching(bodyTokens, i + 1, TokenKind.LPAREN, TokenKind.RPAREN)
+                    if (closeParen != -1) {
+                        val argTokens = bodyTokens.subList(i + 2, closeParen)
+                        val delayMs = parseShortDelayMillis(argTokens)
+                        if (delayMs != null && delayMs <= SHORT_REAL_DISPATCHER_DELAY_MAX_MS) {
+                            val lineNo = tok.lineNumber
+                            out +=
+                                Violation(
+                                    filePath = filePath,
+                                    lineNumber = lineNo,
+                                    reason = "Short real-time delay() (${delayMs}ms) with real dispatcher",
+                                    line = lines.getOrElse(lineNo - 1) { "" },
+                                )
+                        }
+                        i = closeParen + 1
+                        continue
+                    }
+                }
+            }
+            i++
+        }
+    }
+
+    private fun parseShortDelayMillis(argTokens: List<Token>): Long? {
+        if (argTokens.size == 1 && argTokens[0].kind == TokenKind.NUMBER) {
+            val value = parseNumericValue(argTokens[0].text) ?: return null
+            if (value < 0.0) return null
+            return value.toLong()
+        }
+        if (
+            argTokens.size == 3 &&
+            argTokens[0].kind == TokenKind.NUMBER &&
+            argTokens[1].kind == TokenKind.DOT &&
+            argTokens[2].kind == TokenKind.IDENT &&
+            isDurationUnitSuffix(argTokens[2].text)
+        ) {
+            val value = parseNumericValue(argTokens[0].text) ?: return null
+            if (value < 0.0) return null
+            val ms =
+                when (detectDurationUnit(listOf(argTokens[2].text))) {
+                    TimingDurationUnit.NANOSECONDS -> value / 1_000_000.0
+                    TimingDurationUnit.MICROSECONDS -> value / 1_000.0
+                    TimingDurationUnit.MILLISECONDS -> value
+                    TimingDurationUnit.SECONDS -> value * 1_000.0
+                    TimingDurationUnit.MINUTES -> value * 60_000.0
+                }
+            return ms.toLong()
+        }
+        return null
+    }
+
+    private fun scanUnguardedFetcherHasAny(
+        filePath: String,
+        lines: List<String>,
+        bodyTokens: List<Token>,
+        out: MutableList<Violation>,
+    ) {
+        val hasSyncGate = bodyTokens.any { it.kind == TokenKind.IDENT && it.text in SYNC_GATE_TYPES }
+        if (hasSyncGate) return
+
+        var i = 0
+        while (i < bodyTokens.size) {
+            val tok = bodyTokens[i]
+            if (
+                tok.kind == TokenKind.IDENT &&
+                tok.text == "assertTrue" &&
+                i + 1 < bodyTokens.size &&
+                bodyTokens[i + 1].kind == TokenKind.LPAREN
+            ) {
+                val closeParen = findMatching(bodyTokens, i + 1, TokenKind.LPAREN, TokenKind.RPAREN)
+                if (closeParen != -1) {
+                    val argTokens = bodyTokens.subList(i + 2, closeParen)
+                    if (containsFetcherHasAnyCall(argTokens)) {
+                        val lineNo = tok.lineNumber
+                        out +=
+                            Violation(
+                                filePath = filePath,
+                                lineNumber = lineNo,
+                                reason = "Unguarded fetcher.hasAny() assertion with real dispatcher",
+                                line = lines.getOrElse(lineNo - 1) { "" },
+                            )
+                    }
+                    i = closeParen + 1
+                    continue
+                }
+            }
+            i++
+        }
+    }
+
+    private fun containsFetcherHasAnyCall(tokens: List<Token>): Boolean {
+        for (i in 0 until tokens.size - 2) {
+            if (
+                tokens[i].kind == TokenKind.DOT &&
+                tokens[i + 1].kind == TokenKind.IDENT &&
+                tokens[i + 1].text == "hasAny" &&
+                tokens[i + 2].kind == TokenKind.LPAREN
+            ) {
+                return true
+            }
+        }
+        return false
     }
 
     fun scanDirectory(

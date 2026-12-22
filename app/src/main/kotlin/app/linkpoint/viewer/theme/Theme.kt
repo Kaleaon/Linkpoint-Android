@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -1065,6 +1066,10 @@ private fun CornerRadius.shrinkBy(insetPx: Float): CornerRadius = CornerRadius(
  * ring backed by a [haloWidth] contrasting halo on both sides) inset by half the total stroke width
  * so the outer halo never clips when a container calls `clip()` before `clickable()`, `selectable()`,
  * or `toggleable()`.
+ *
+ * When [focusRingStyle] is [FocusRingStyle.DOTTED], adds [extraInset] to the inset distance (e.g.
+ * to clear Retro OS `2.dp` 3D bevel borders) and paints the primary ring with a dotted
+ * [PathEffect.dashPathEffect] while keeping the contrasting halo stroke solid.
  */
 fun DrawScope.drawInsetFocusRing(
     shape: Shape,
@@ -1072,11 +1077,27 @@ fun DrawScope.drawInsetFocusRing(
     haloColor: Color,
     ringWidth: Dp = DEFAULT_FOCUS_RING_WIDTH,
     haloWidth: Dp = DEFAULT_FOCUS_HALO_WIDTH,
+    focusRingStyle: FocusRingStyle = FocusRingStyle.SOLID,
+    extraInset: Dp = 0.dp,
 ) {
     val ringPx = ringWidth.toPx()
     val haloPx = haloWidth.toPx()
     val haloStrokePx = ringPx + haloPx * 2f
-    val insetPx = haloStrokePx / 2f
+    val extraInsetPx = if (focusRingStyle == FocusRingStyle.DOTTED) {
+        extraInset.toPx().coerceAtLeast(0f)
+    } else {
+        0f
+    }
+    val insetPx = haloStrokePx / 2f + extraInsetPx
+    val haloStroke = Stroke(width = haloStrokePx)
+    val ringStroke = Stroke(
+        width = ringPx,
+        pathEffect = if (focusRingStyle == FocusRingStyle.DOTTED && ringPx > 0f) {
+            PathEffect.dashPathEffect(floatArrayOf(ringPx, ringPx), phase = 0f)
+        } else {
+            null
+        },
+    )
 
     val computed = computeInsetFocusOutline(
         shape = shape,
@@ -1091,12 +1112,12 @@ fun DrawScope.drawInsetFocusRing(
         drawOutline(
             outline = fallbackOutline,
             color = haloColor,
-            style = Stroke(width = haloStrokePx),
+            style = haloStroke,
         )
         drawOutline(
             outline = fallbackOutline,
             color = ringColor,
-            style = Stroke(width = ringPx),
+            style = ringStroke,
         )
         return
     }
@@ -1107,24 +1128,24 @@ fun DrawScope.drawInsetFocusRing(
             drawOutline(
                 outline = outline,
                 color = haloColor,
-                style = Stroke(width = haloStrokePx),
+                style = haloStroke,
             )
             drawOutline(
                 outline = outline,
                 color = ringColor,
-                style = Stroke(width = ringPx),
+                style = ringStroke,
             )
         }
     } else {
         drawOutline(
             outline = outline,
             color = haloColor,
-            style = Stroke(width = haloStrokePx),
+            style = haloStroke,
         )
         drawOutline(
             outline = outline,
             color = ringColor,
-            style = Stroke(width = ringPx),
+            style = ringStroke,
         )
     }
 }
@@ -1317,6 +1338,8 @@ internal class LinkpointFocusRingNode(
                 haloColor = look.focusRingHaloColor,
                 ringWidth = ringWidth,
                 haloWidth = haloWidth,
+                focusRingStyle = look.focusRingStyle,
+                extraInset = look.focusRingExtraInset,
             )
         }
     }
