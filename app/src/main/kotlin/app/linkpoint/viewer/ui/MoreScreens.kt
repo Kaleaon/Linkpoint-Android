@@ -470,6 +470,17 @@ private fun rememberCollapsedMoreSectionNames(): MutableState<List<String>> = re
     )
 }
 
+/**
+ * Returns `true` when More screen quick tiles must draw their backdrop decoration
+ * inside `Surface` content so `Surface`'s `tileShape` clips full-bounds geometry (such as
+ * `MAC_AQUA`'s horizontal pinstripes) to the tile's rounded corners.
+ */
+internal fun moreTileAppliesBackdropInsideSurfaceClip(
+    navChrome: NavChrome,
+): Boolean = navChrome == NavChrome.MAC_AQUA
+
+private fun Modifier.moreSurfaceInnerBackdrop(enabled: Boolean): Modifier = if (enabled) macAquaPinstripe() else this
+
 @Composable
 fun MoreScreen(
     host: ViewerHost,
@@ -624,10 +635,7 @@ fun MoreScreen(
                             }
                         }
 
-                        PreviewCardChrome.MAC_AQUA_PINSTRIPE -> {
-                            Modifier.macAquaPinstripe()
-                        }
-
+                        PreviewCardChrome.MAC_AQUA_PINSTRIPE,
                         PreviewCardChrome.SWISS_HAIRLINE,
                         PreviewCardChrome.BRUTALIST_FRAME,
                         PreviewCardChrome.SKEUOMORPH_TACTILE,
@@ -682,6 +690,7 @@ fun MoreScreen(
                         modifier =
                         Modifier
                             .fillMaxWidth()
+                            .moreSurfaceInnerBackdrop(previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome))
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -862,6 +871,7 @@ fun MoreScreen(
                                             modifier =
                                             Modifier
                                                 .fillMaxWidth()
+                                                .moreSurfaceInnerBackdrop(moreTileAppliesBackdropInsideSurfaceClip(navChrome))
                                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
