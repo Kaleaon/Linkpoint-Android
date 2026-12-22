@@ -370,7 +370,6 @@
     <string name="hud_visibility_show_all_button">Tout afficher</string>
     <string name="hud_visibility_top_bar_summary">Boutons audio, voix, réglages rapides et outils</string>
     <string name="hud_visibility_top_bar_title">Barre supérieure essentielle</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · Actif</string>
     <string name="offline_grid_cached_grids_title">Grilles en cache</string>
     <string name="outfits_avatar_health_card_subtitle">Arrêtez les animations bloquées, révoquez les permissions de scripts ou réinitialisez un squelette déformé</string>
     <string name="outfits_avatar_health_open_button">Ouvrir</string>

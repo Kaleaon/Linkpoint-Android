@@ -370,7 +370,6 @@
     <string name="hud_visibility_show_all_button">显示全部 HUD</string>
     <string name="hud_visibility_top_bar_summary">音频、语音、快捷偏好与工具按钮</string>
     <string name="hud_visibility_top_bar_title">顶部快捷栏</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · 当前</string>
     <string name="offline_grid_cached_grids_title">已缓存的网格</string>
     <string name="outfits_avatar_health_card_subtitle">停止卡住的动画、撤销脚本权限或重置变形骨骼</string>
     <string name="outfits_avatar_health_open_button">打开</string>

@@ -370,7 +370,6 @@
     <string name="hud_visibility_show_all_button">Alle HUDs einblenden</string>
     <string name="hud_visibility_top_bar_summary">Audio-, Sprach-, Schnelleinstellungen- und Werkzeuge-Schaltflächen</string>
     <string name="hud_visibility_top_bar_title">Obere Basisleiste</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · Aktiv</string>
     <string name="offline_grid_cached_grids_title">Zwischengespeicherte Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Hängende Animationen stoppen, Skriptrechte widerrufen oder verformtes Skelett zurücksetzen</string>
     <string name="outfits_avatar_health_open_button">Öffnen</string>

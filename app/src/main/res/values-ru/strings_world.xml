@@ -370,7 +370,6 @@
     <string name="hud_visibility_show_all_button">Показать весь HUD</string>
     <string name="hud_visibility_top_bar_summary">Кнопки звука, голоса, быстрых настроек и инструментов</string>
     <string name="hud_visibility_top_bar_title">Верхняя панель инструментов</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · Активный</string>
     <string name="offline_grid_cached_grids_title">Кэшированные гриды</string>
     <string name="outfits_avatar_health_card_subtitle">Остановить зависшие анимации, отозвать права скриптов или сбросить деформированный скелет</string>
     <string name="outfits_avatar_health_open_button">Открыть</string>

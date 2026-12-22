@@ -370,7 +370,6 @@
     <string name="hud_visibility_show_all_button">모든 HUD 표시</string>
     <string name="hud_visibility_top_bar_summary">오디오, 음성, 빠른 설정 및 도구 버튼</string>
     <string name="hud_visibility_top_bar_title">상단 필수 표시줄</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · 활성</string>
     <string name="offline_grid_cached_grids_title">캐시된 그리드</string>
     <string name="outfits_avatar_health_card_subtitle">멈춘 애니메이션 중지, 스크립트 권한 철회 또는 변형된 스켈레톤 초기화</string>
     <string name="outfits_avatar_health_open_button">열기</string>

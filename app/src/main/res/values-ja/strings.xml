@@ -1201,7 +1201,6 @@
     <string name="offline_grid_assets_refresh">シーンを更新</string>
     <string name="offline_grid_assets_search">シーンオブジェクトを絞り込む</string>
     <string name="offline_grid_cache_budget_announced">オフラインキャッシュ上限を %1$s に更新しました。</string>
-    <string name="offline_grid_cache_clear_all">すべてのグリッドキャッシュを消去</string>
     <string name="offline_grid_cache_clear_bucket">消去</string>
     <string name="offline_grid_cache_gauge_cd">オフラインキャッシュ容量の使用状況</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>

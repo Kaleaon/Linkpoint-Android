@@ -1255,7 +1255,6 @@
     <string name="offline_grid_assets_refresh">Refresh Scene</string>
     <string name="offline_grid_assets_search">Filter scene objects</string>
     <string name="offline_grid_cache_budget_announced">Offline cache budget updated to %1$s.</string>
-    <string name="offline_grid_cache_clear_all">Clear All Grid Caches</string>
     <string name="offline_grid_cache_clear_bucket">Clear</string>
     <string name="offline_grid_cache_gauge_cd">Offline cache capacity usage</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>

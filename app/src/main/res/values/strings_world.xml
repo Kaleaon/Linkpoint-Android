@@ -369,7 +369,6 @@
     <string name="hud_visibility_show_all_button">Show All HUD</string>
     <string name="hud_visibility_top_bar_summary">Audio, Voice, Quick Prefs, and Tools pills</string>
     <string name="hud_visibility_top_bar_title">Top Essentials Bar</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · Active</string>
     <string name="offline_grid_cached_grids_title">Cached Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Stop stuck animations, revoke script permissions, or reset deformed skeleton</string>
     <string name="outfits_avatar_health_open_button">Open</string>

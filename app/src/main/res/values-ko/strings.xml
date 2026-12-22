@@ -1201,7 +1201,6 @@
     <string name="offline_grid_assets_refresh">장면 새로고침</string>
     <string name="offline_grid_assets_search">장면 오브젝트 필터링</string>
     <string name="offline_grid_cache_budget_announced">오프라인 캐시 한도가 %1$s(으)로 업데이트되었습니다.</string>
-    <string name="offline_grid_cache_clear_all">모든 그리드 캐시 지우기</string>
     <string name="offline_grid_cache_clear_bucket">지우기</string>
     <string name="offline_grid_cache_gauge_cd">오프라인 캐시 용량 사용량</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
