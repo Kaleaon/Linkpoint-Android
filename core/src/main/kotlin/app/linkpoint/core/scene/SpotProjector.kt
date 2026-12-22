@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.DeviceTier
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.log2
@@ -234,23 +235,92 @@ data class ProjectorCandidate(
 )
 
 /**
- * The bound projector for the material-side `postLighting` term (design §6,
- * E-3 material pass; session 246): the FIRST candidate in selection order
- * whose projection texture is resident — `textureWidth` returns its fetched
- * width, or null while downloading / decoding / failed. A forward material
- * carries one projector, so only the nearest textured spot gets the
- * texture-modulated term; the others keep their Filament spot entities
- * (plain cone — a documented deviation, better than dark). Null when no
- * textured spot is resident yet.
+ * Maximum number of simultaneous bound textured spotlight projectors for the
+ * material-side `postLighting` pass: matches [MAX_SPOT_SHADOWS] (2) on standard
+ * and high-end devices, falling back to 1 on [DeviceTier.CONSTRAINED], GPU load
+ * step-down, or Battery Saver to protect fragment shader frame budgets.
+ */
+fun resolveMaxBoundProjectors(
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    gpuOverloaded: Boolean = false,
+    batterySaverEnabled: Boolean = false,
+): Int = if (deviceTier == DeviceTier.CONSTRAINED || gpuOverloaded || batterySaverEnabled) {
+    1
+} else {
+    MAX_SPOT_SHADOWS
+}
+
+/**
+ * Select up to [maxProjectors] (clamped to `0..MAX_SPOT_SHADOWS`) bound
+ * projectors for the material-side `postLighting` term in selection
+ * (closest-first) order whose projection textures are resident. Any remaining
+ * textured spotlights beyond the returned list keep their Filament spot
+ * entities (plain cones).
+ */
+fun selectBoundProjectors(
+    candidates: List<ProjectorCandidate>,
+    maxProjectors: Int = MAX_SPOT_SHADOWS,
+    textureWidth: (UUID) -> Int?,
+): List<SpotProjector> {
+    val limit = maxProjectors.coerceIn(0, MAX_SPOT_SHADOWS)
+    if (limit == 0 || candidates.isEmpty()) return emptyList()
+    val selected = ArrayList<SpotProjector>(limit)
+    for (c in candidates) {
+        if (selected.size >= limit) break
+        val texture = c.spec.projectionTexture ?: continue
+        val width = textureWidth(texture) ?: continue
+        val resolved = resolveSpotProjector(c.spec, c.image, c.rotation, c.scale, width) ?: continue
+        selected += resolved
+    }
+    return selected
+}
+
+/**
+ * Single-projector convenience wrapper over [selectBoundProjectors] returning
+ * the nearest resident textured spotlight, or null when none is resident yet.
  */
 fun selectBoundProjector(
     candidates: List<ProjectorCandidate>,
     textureWidth: (UUID) -> Int?,
-): SpotProjector? {
-    for (c in candidates) {
-        val texture = c.spec.projectionTexture ?: continue
-        val width = textureWidth(texture) ?: continue
-        return resolveSpotProjector(c.spec, c.image, c.rotation, c.scale, width)
+): SpotProjector? = selectBoundProjectors(
+    candidates = candidates,
+    maxProjectors = 1,
+    textureWidth = textureWidth,
+).firstOrNull()
+
+/**
+ * Returns true if the world-space bounding sphere `(cx, cy, cz, radius)`
+ * intersects [projector]'s influence sphere `(projector.center, projector.size)`.
+ */
+fun intersectsProjectorInfluenceSphere(
+    cx: Float,
+    cy: Float,
+    cz: Float,
+    radius: Float,
+    projector: SpotProjector,
+): Boolean {
+    val rSum = max(radius, 0f) + max(projector.size, 0f)
+    val dx = cx - projector.center.x
+    val dy = cy - projector.center.y
+    val dz = cz - projector.center.z
+    return dx * dx + dy * dy + dz * dz <= rSum * rSum
+}
+
+/**
+ * Returns true if the world-space bounding sphere `(cx, cy, cz, radius)`
+ * intersects at least one active projector's influence sphere in [projectors].
+ */
+fun intersectsAnyProjectorInfluenceSphere(
+    cx: Float,
+    cy: Float,
+    cz: Float,
+    radius: Float,
+    projectors: List<SpotProjector>,
+): Boolean {
+    for (i in projectors.indices) {
+        if (intersectsProjectorInfluenceSphere(cx, cy, cz, radius, projectors[i])) {
+            return true
+        }
     }
-    return null
+    return false
 }
