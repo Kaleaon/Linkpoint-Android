@@ -12885,6 +12885,9 @@ class ViewerHost(
     /** Returns the active 3D renderer's current camera eye position in region coordinates, or `null` if unavailable. */
     fun currentCameraEyePosition(): Vec3? = activeRenderEngineRegistry.currentCameraEyePosition()
 
+    /** Returns the active mounted [WorldRenderEngine] if any, for live diagnostics capture. */
+    internal fun currentActiveWorldRenderEngine(): WorldRenderEngine? = _activeWorldRenderEngine.value ?: (activeRenderEngineRegistry.current() as? WorldRenderEngine)
+
     /**
      * Release evictable decoded asset buffers from JVM heap under Android memory pressure.
      * Raw assets remain persisted in [caches] so visible assets reload without re-downloading.

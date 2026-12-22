@@ -379,7 +379,7 @@ internal fun buildGles1HzWorldStats(
     val sim = session.simTelemetry.value
     val circuit = session.currentCircuit
     val liveRtt = sim.pingRttMs ?: circuit?.lastPingRttMs?.takeIf { it >= 0L }
-    val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.packetLossRatio
+    val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.telemetrySnapshot()?.windowPacketLossRatio
     val j2k = app.linkpoint.core.image.J2kDecoder.telemetrySnapshot()
     val thermalGov = framePacing.buildThermalGovernorTelemetry(powerState)
     val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
@@ -433,6 +433,8 @@ internal fun buildGles1HzWorldStats(
         packetLossRatio = liveLoss,
         eventQueueLatencyMs = session.eventQueueLatencyMs,
         j2kMeanDecodeMs = j2k.meanDecodeMs,
+        j2kDecodeMegapixelsPerSec = j2k.decodeMegapixelsPerSec,
+        j2kDecodeMegabytesPerSec = j2k.decodeMegabytesPerSec,
         textureCacheHitRate = textureFetcher.cacheHitRate,
         gpuTextureEvictions = gpuTextureEvictions,
         gpuTextureEvictedBytes = gpuTextureEvictedBytes,

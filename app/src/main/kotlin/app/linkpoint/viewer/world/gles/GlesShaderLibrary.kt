@@ -3566,6 +3566,14 @@ internal class GlesShaderLibrary(
     val hasPendingDeferredPrograms: Boolean
         get() = DEFERRED_PROGRAMS.any { it !in attempted && warmupPolicy.isEligibleForWarmup(it) }
 
+    /** Number of GLES shader programs successfully compiled and ready for rendering. */
+    val warmedVariantCount: Int
+        get() = programs.size
+
+    /** Total number of core plus eligible deferred shader programs scheduled for warmup under the active policy. */
+    val scheduledWarmupCount: Int
+        get() = CORE_PROGRAMS.size + warmupPolicy.selectDeferredWarmupPrograms().size
+
     /**
      * Re-evaluate deferred warmup eligibility when [deviceTier] or [shadowDetail] changes at runtime.
      * Avoids heap allocation when the effective policy is unchanged.

@@ -3941,7 +3941,7 @@ class ViewerSession(
         lastSimTelemetryEmitAtMs = nowMs
         val c = circuit
         val rtt = c?.lastPingRttMs?.takeIf { it >= 0L }
-        val loss = c?.packetLossRatio ?: 0f
+        val loss = c?.telemetrySnapshot()?.windowPacketLossRatio ?: 0f
         val prev = _simTelemetry.value
         _simTelemetry.value = SimTelemetry(
             simFps = stats[SimStatId.SIM_FPS] ?: prev.simFps,

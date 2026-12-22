@@ -1268,4 +1268,60 @@ class MonotonicCircuitAndPauseTest {
             sc.cancel()
         }
     }
+
+    @Test
+    fun circuitTelemetryWindowResendRateReflectsResendsAndDecaysAfterWindow(): Unit = runBlocking {
+        val peer = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        val fakeMono = AtomicLong(1_000L)
+        val sc = scope()
+        val circuit = Circuit(
+            scope = sc,
+            remote = InetSocketAddress("127.0.0.1", peer.localPort),
+            resendIntervalMs = 500L,
+            ackIntervalMs = 20L,
+            monotonicClock = fakeMono::get,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        circuit.start()
+        try {
+            // Send 2 reliable packets without ACKing them.
+            circuit.send(Messages.agentPause(UUID.randomUUID(), UUID.randomUUID(), 1))
+            circuit.send(Messages.agentPause(UUID.randomUUID(), UUID.randomUUID(), 2))
+            val _ = receiveMatching(peer, Msg.AgentPause)
+            val _ = receiveMatching(peer, Msg.AgentPause)
+
+            val initial = circuit.telemetrySnapshot()
+            assertEquals(0f, initial.windowResendRate, 1e-4f)
+
+            // Advance monotonic clock past resendIntervalMs so both unacked packets resend.
+            fakeMono.set(1_600L)
+            circuit.wakeMaintenance()
+            val _ = receiveMatching(peer, Msg.AgentPause)
+            val _ = receiveMatching(peer, Msg.AgentPause)
+
+            val duringResend = circuit.telemetrySnapshot()
+            assertTrue(
+                "Expected positive windowResendRate during resends, got ${duringResend.windowResendRate}",
+                duringResend.windowResendRate > 0f && duringResend.windowResendRate <= 1f,
+            )
+            assertTrue(
+                "Expected positive windowPacketLossRatio during resends, got ${duringResend.windowPacketLossRatio}",
+                duringResend.windowPacketLossRatio > 0f,
+            )
+
+            // Advance past the 10-second sliding window -> windowed resend and loss rates decay to 0.
+            fakeMono.set(15_000L)
+            val decayed = circuit.telemetrySnapshot()
+            assertEquals(0f, decayed.windowResendRate, 1e-4f)
+            assertEquals(0f, decayed.windowPacketLossRatio, 1e-4f)
+            assertTrue(
+                "Lifetime packetLossRatio must remain > 0 after window decays",
+                decayed.packetLossRatio > 0f,
+            )
+        } finally {
+            circuit.close()
+            peer.close()
+            sc.cancel()
+        }
+    }
 }
