@@ -179,6 +179,13 @@ private fun SpatialAndRadarControlsSection(
         onCheckedChange = { on -> host.setAudio { it.copy(headTrackedSpatialAudio = on) } },
         modifier = Modifier.testTag("sound_head_tracked_spatial_switch"),
     )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_sound_environment_acoustics),
+        summary = stringResource(R.string.world_sound_environment_acoustics_summary),
+        checked = cfg.environmentAcousticsEnabled,
+        onCheckedChange = { on -> host.setAudio { it.copy(environmentAcousticsEnabled = on) } },
+        modifier = Modifier.testTag("sound_environment_acoustics_switch"),
+    )
     SoundScreenBeatHapticsControls(host)
     SoundRadarModeSelector(
         selectedMode = cfg.soundRadarMode,
