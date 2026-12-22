@@ -188,7 +188,7 @@ class ReflowAndOverflowUiTest {
             // 2: Shared adaptive compact nav bar primitives (2 overloads)
             "ShellChromePrimitives.kt" to 2,
             // 2: Custom WorldToolSafetyPill and WorldToolMoreLinkPill strips
-            "WorldScreen.kt" to 2,
+            "WorldToolsMenuSheet.kt" to 2,
             // 1: Shared ThemedSegmentedSubViewBar scroll-mode primitive
             "components/ThemedSegmentedSubViewBar.kt" to 1,
         )
