@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -5815,6 +5816,7 @@ private fun BuildStudioTextureTab(
                 onOpenAssetPicker = onOpenAssetPicker,
                 onStatus = onStatus,
                 onSceneVersionRefresh = { sceneVersion = session.scene.version },
+                onClose = onClose,
             )
         }
 
@@ -6253,6 +6255,24 @@ private fun BuildStudioLegacyTextureCard(
 }
 
 @Composable
+private fun BuildStudioPbrCapabilityBanner(message: String) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.errorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().testTag("build_pbr_cap_unavailable"),
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onErrorContainer,
+            modifier = Modifier.padding(10.dp).linkpointPoliteStatus(),
+        )
+    }
+}
+
+@Composable
 private fun BuildStudioPbrSection(
     host: ViewerHost,
     liveObject: SimObject,
@@ -6266,6 +6286,7 @@ private fun BuildStudioPbrSection(
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
     onStatus: (String, Boolean) -> Unit,
     onSceneVersionRefresh: () -> Unit,
+    onClose: () -> Unit,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -6491,21 +6512,18 @@ private fun BuildStudioPbrSection(
         }
     }
 
-    if (!hasModifyCap) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.TILE,
-            containerColor = cs.errorContainer,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().testTag("build_pbr_cap_unavailable"),
-        ) {
-            Text(
-                text = capabilityUnavailableMsg,
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onErrorContainer,
-                modifier = Modifier.padding(10.dp).linkpointPoliteStatus(),
-            )
-        }
-    }
+    if (!hasModifyCap) BuildStudioPbrCapabilityBanner(capabilityUnavailableMsg)
+
+    // On-Device PBR Scanner & Local Preview Card (zero L$, client-only)
+    BuildStudioPbrScannerCard(
+        host = host,
+        liveObject = liveObject,
+        faceIdx = faceIdx,
+        inspectionFaceIdx = inspectionFaceIdx,
+        onStatus = onStatus,
+        onSceneVersionRefresh = onSceneVersionRefresh,
+        onClose = onClose,
+    )
 
     // Base Material Card
     ThemedSurface(
