@@ -51,13 +51,10 @@ import com.google.android.filament.Camera
 import com.google.android.filament.ColorGrading
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
-import com.google.android.filament.IndirectLight
-import com.google.android.filament.LightManager
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
-import com.google.android.filament.Skybox
 import com.google.android.filament.SwapChain
 import com.google.android.filament.Texture
 import com.google.android.filament.ToneMapper
@@ -831,11 +828,7 @@ internal class OfflineBuildStudioRenderer(
     private var camera: Camera? = null
     private var materials: Materials? = null
     private var colorGrading: ColorGrading? = null
-    private var indirectLight: IndirectLight? = null
-    private var skybox: Skybox? = null
-    private var keyLightEntity: Int = 0
-    private var fillLightEntity: Int = 0
-    private var rimLightEntity: Int = 0
+    private val lightingRig = OfflineStudioLightingRig()
 
     private val supportsSrgbTextureUpload: Boolean = runCatching {
         Texture.isTextureFormatSupported(engine, Texture.InternalFormat.SRGB8_A8)
@@ -1137,96 +1130,20 @@ internal class OfflineBuildStudioRenderer(
     }
 
     private fun updateCameraTransform() {
-        val eye = cameraState.eyePosition()
-        val target = cameraState.targetPosition()
-        camera?.lookAt(
-            eye.x.toDouble(),
-            eye.y.toDouble(),
-            eye.z.toDouble(),
-            target.x.toDouble(),
-            target.y.toDouble(),
-            target.z.toDouble(),
-            0.0,
-            0.0,
-            1.0,
+        applyStudioCameraLookAt(
+            camera = camera,
+            eye = cameraState.eyePosition(),
+            target = cameraState.targetPosition(),
         )
     }
 
     private fun applyStudioLighting(preset: DressingRoomLightingPreset) {
-        val sc = scene ?: return
-        destroyLights(sc)
-
-        val em = EntityManager.get()
-        keyLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(preset.keyColor[0], preset.keyColor[1], preset.keyColor[2])
-            .intensity(preset.keyIntensity)
-            .direction(preset.keyDirection[0], preset.keyDirection[1], preset.keyDirection[2])
-            .castShadows(false)
-            .build(engine, keyLightEntity)
-        sc.addEntity(keyLightEntity)
-
-        fillLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(preset.fillColor[0], preset.fillColor[1], preset.fillColor[2])
-            .intensity(preset.fillIntensity)
-            .direction(preset.fillDirection[0], preset.fillDirection[1], preset.fillDirection[2])
-            .castShadows(false)
-            .build(engine, fillLightEntity)
-        sc.addEntity(fillLightEntity)
-
-        rimLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(preset.rimColor[0], preset.rimColor[1], preset.rimColor[2])
-            .intensity(preset.rimIntensity)
-            .direction(preset.rimDirection[0], preset.rimDirection[1], preset.rimDirection[2])
-            .castShadows(false)
-            .build(engine, rimLightEntity)
-        sc.addEntity(rimLightEntity)
-
-        indirectLight = IndirectLight.Builder()
-            .irradiance(1, preset.ambientSh)
-            .intensity(28_000f)
-            .build(engine)
-        sc.indirectLight = indirectLight
-
-        skybox = Skybox.Builder()
-            .color(
-                preset.backdropRgba[0],
-                preset.backdropRgba[1],
-                preset.backdropRgba[2],
-                preset.backdropRgba[3],
-            )
-            .build(engine)
-        sc.skybox = skybox
-
-        materials?.relight(
-            Lighting(
-                lightDir = floatArrayOf(-preset.keyDirection[0], -preset.keyDirection[1], -preset.keyDirection[2]),
-                lightColor = preset.keyColor,
-                ambient = preset.ambientSh,
-            ),
+        lightingRig.apply(
+            engine = engine,
+            scene = scene,
+            materials = materials,
+            preset = preset,
         )
-    }
-
-    private fun destroyLights(sc: Scene) {
-        val em = EntityManager.get()
-        for (entity in intArrayOf(keyLightEntity, fillLightEntity, rimLightEntity)) {
-            if (entity != 0) {
-                sc.remove(entity)
-                engine.destroyEntity(entity)
-                em.destroy(entity)
-            }
-        }
-        keyLightEntity = 0
-        fillLightEntity = 0
-        rimLightEntity = 0
-        sc.indirectLight = null
-        indirectLight?.let { engine.destroyIndirectLight(it) }
-        indirectLight = null
-        sc.skybox = null
-        skybox?.let { engine.destroySkybox(it) }
-        skybox = null
     }
 
     private fun buildFloorGrid() {
@@ -1621,7 +1538,7 @@ internal class OfflineBuildStudioRenderer(
                 clearFloorGrid()
                 textureMetadata.clear()
                 attemptedTextureIds.clear()
-                scene?.let { destroyLights(it) }
+                lightingRig.destroy(engine, scene)
                 view?.colorGrading = null
                 colorGrading?.let { engine.destroyColorGrading(it) }
                 colorGrading = null
@@ -1678,11 +1595,7 @@ internal class OfflineBuildStudioRenderer(
         uploadedTextures.clear()
         textureMetadata.clear()
         attemptedTextureIds.clear()
-        keyLightEntity = 0
-        fillLightEntity = 0
-        rimLightEntity = 0
-        indirectLight = null
-        skybox = null
+        lightingRig.abandonCpuOnly()
         colorGrading = null
         materials = null
         clearCoreHandleReferences()

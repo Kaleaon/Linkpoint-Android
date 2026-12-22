@@ -561,4 +561,42 @@ class OfflineBuildStudioRendererTest {
         assertEquals(listOf("studio-sc-1", "studio-sc-2"), destroyedSwapChains)
         assertFalse(coordinator.hasAnySwapChain)
     }
+
+    @Test
+    fun offlineStudioLightingRigAbandonCpuOnlyResetsHandlesWithoutTouchingNativeResources() {
+        val rig = OfflineStudioLightingRig(
+            keyLightEntity = 101,
+            fillLightEntity = 102,
+            rimLightEntity = 103,
+        )
+        assertEquals(101, rig.keyLightEntity)
+        assertEquals(102, rig.fillLightEntity)
+        assertEquals(103, rig.rimLightEntity)
+        assertNull(rig.indirectLight)
+        assertNull(rig.skybox)
+
+        rig.abandonCpuOnly()
+
+        assertEquals(0, rig.keyLightEntity)
+        assertEquals(0, rig.fillLightEntity)
+        assertEquals(0, rig.rimLightEntity)
+        assertNull(rig.indirectLight)
+        assertNull(rig.skybox)
+
+        // Calling abandonCpuOnly() repeatedly remains a safe no-op.
+        rig.abandonCpuOnly()
+        assertEquals(0, rig.keyLightEntity)
+        assertEquals(0, rig.fillLightEntity)
+        assertEquals(0, rig.rimLightEntity)
+    }
+
+    @Test
+    fun applyStudioCameraLookAtWithNullCameraIsSafeNoOp() {
+        val cameraState = BuildStudioCameraState.reset()
+        applyStudioCameraLookAt(
+            camera = null,
+            eye = cameraState.eyePosition(),
+            target = cameraState.targetPosition(),
+        )
+    }
 }
