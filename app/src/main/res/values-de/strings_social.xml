@@ -608,7 +608,10 @@
     <string name="social_chat_logs_loading">Chatprotokolle werden geladen…</string>
     <string name="social_chat_lure_from">von %1$s</string>
     <string name="social_chat_mention_chip_cd">%1$s erwähnen</string>
-    <string name="social_chat_mention_chip_distance_cd">%1$s erwähnen, %2$d Meter entfernt</string>
+    <plurals name="social_chat_mention_chip_distance_cd">
+        <item quantity="one">%1$s erwähnen, %2$d Meter entfernt</item>
+        <item quantity="other">%1$s erwähnen, %2$d Meter entfernt</item>
+    </plurals>
     <string name="social_chat_mention_distance_short">· %1$d m</string>
     <string name="social_chat_message_actions">Nachrichtenaktionen</string>
     <string name="social_chat_messages">Nachrichten</string>
@@ -1117,6 +1120,13 @@
     <string name="social_profile_copy_name">Namen kopieren</string>
     <string name="social_profile_create_classified_ad">Kleinanzeige erstellen</string>
     <string name="social_profile_current_region">Aktuelle Region: %1$s</string>
+    <string name="social_profile_delete_classified_confirm">Kleinanzeige löschen</string>
+    <string name="social_profile_delete_classified_message">Kleinanzeige \"%1$s\" dauerhaft löschen? Dadurch wird der Eintrag aus deinem Profil und der Suche entfernt. Wöchentliche L$-Gebühren werden nicht erstattet.</string>
+    <string name="social_profile_delete_classified_message_with_fee">Kleinanzeige \"%1$s\" (L$%2$d/Woche) dauerhaft löschen? Dadurch wird der Eintrag aus deinem Profil und der Suche entfernt. Wöchentliche L$-Gebühren werden nicht erstattet.</string>
+    <string name="social_profile_delete_classified_title">Kleinanzeige löschen?</string>
+    <string name="social_profile_delete_pick_confirm">Auswahl löschen</string>
+    <string name="social_profile_delete_pick_message">Auswahl \"%1$s\" dauerhaft löschen? Sie wird aus deinem Profil entfernt und kann nicht rückgängig gemacht werden.</string>
+    <string name="social_profile_delete_pick_title">Auswahl löschen?</string>
     <string name="social_profile_display_name_cooldown_hint">Mit Second Life können Sie Ihren Anzeigenamen einmal alle 7 Tage ändern.</string>
     <string name="social_profile_display_name_cooldown_until">Nächste Änderung verfügbar nach %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Bearbeiten des Anzeigenamens</string>

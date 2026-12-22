@@ -1391,6 +1391,7 @@ internal class InventoryUiState(
     var attachPickerItem by mutableStateOf<InventoryItem?>(null)
     var outfitNotice by mutableStateOf<String?>(null)
     var showAssetUpload by mutableStateOf(false)
+    var launchBulkPickerOnOpen by mutableStateOf(false)
 
     fun showOutfitNotice(message: String) {
         outfitNotice = message
