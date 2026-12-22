@@ -1,0 +1,471 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.world.SnapshotCapture
+import app.linkpoint.viewer.world.VideoResolution
+import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
+import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
+import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
+import app.linkpoint.viewer.world.shared.ViewportGizmoKind
+import kotlin.math.roundToInt
+
+@Composable
+internal fun WorldScreenState.WorldToolAndSessionEffects() {
+    LaunchedEffect(renderer, selectedPick, buildStudioTarget, buildMultiSelectedIds, quickBuyTarget, sharedMediaTarget) {
+        val ids = LinkedHashSet<Long>()
+        selectedPick?.obj?.localId?.let { ids += it }
+        buildStudioTarget?.first?.obj?.localId?.let { ids += it }
+        ids += buildMultiSelectedIds
+        quickBuyTarget?.obj?.localId?.let { ids += it }
+        sharedMediaTarget?.hit?.obj?.localId?.let { ids += it }
+        renderer.selectedLocalIds = ids
+    }
+    val gizmoPropsMap by host.session.objectProperties.collectAsStateWithLifecycle()
+    LaunchedEffect(
+        renderer,
+        activeTool,
+        gizmoMode,
+        gizmoCoordFrame,
+        gizmoSnapEnabled,
+        buildStudioTarget,
+        buildMultiSelectMode,
+        buildMultiSelectedIds,
+        buildEditLinkedMode,
+        poserSelectedGroup,
+        poserSelectedBone,
+        avatarPoseState,
+        gizmoPropsMap,
+        density.density,
+    ) {
+        val selectedBuildIds = when {
+            buildMultiSelectMode && buildMultiSelectedIds.isNotEmpty() -> buildMultiSelectedIds
+            buildStudioTarget?.first?.obj != null -> listOf(buildStudioTarget!!.first!!.obj.localId)
+            else -> emptyList()
+        }
+        val primaryBuildObj = buildStudioTarget?.first?.obj
+        val primaryFullId = primaryBuildObj?.fullId
+        val isBuildLocked = if (primaryFullId != null) {
+            ObjectPermissionsLogic.isObjectLocked(gizmoPropsMap[primaryFullId]?.ownerMask ?: 0L)
+        } else {
+            false
+        }
+        val kind = when (activeTool) {
+            ActiveWorldTool.BUILD_STUDIO -> ViewportGizmoKind.BUILD_STUDIO
+            ActiveWorldTool.POSER -> ViewportGizmoKind.AVATAR_POSER
+            else -> ViewportGizmoKind.NONE
+        }
+        renderer.configureGizmo(
+            ViewportGizmoConfig(
+                kind = kind,
+                mode = gizmoMode,
+                coordFrame = gizmoCoordFrame,
+                snapEnabled = gizmoSnapEnabled,
+                isObjectLocked = isBuildLocked,
+                buildEditLinkedMode = buildEditLinkedMode,
+                buildMultiSelectMode = buildMultiSelectMode,
+                selectedLocalIds = selectedBuildIds,
+                poserGroup = poserSelectedGroup,
+                selectedBoneName = poserSelectedBone,
+                avatarPoseState = avatarPoseState,
+                density = density.density,
+            ),
+        )
+    }
+    DisposableEffect(renderer, host) {
+        renderer.setGizmoCallbacks(
+            ViewportGizmoCallbacks(
+                onBuildTransformApply = { updates, isFinal, beforePositions ->
+                    if (host.session.state.value == ConnectionState.CONNECTED && updates.isNotEmpty()) {
+                        if (updates.size == 1) {
+                            val u = updates.first()
+                            host.session.editObjectTransform(
+                                localId = u.localId,
+                                position = u.position,
+                                rotationXyz = u.rotation?.toPackedXyz(),
+                                scale = u.scale,
+                            )
+                        } else {
+                            host.session.editObjectTransformsBatch(
+                                updates.map { u ->
+                                    app.linkpoint.core.net.Messages.ObjectTransformUpdate(
+                                        localId = u.localId,
+                                        position = u.position,
+                                        rotationXyz = u.rotation?.toPackedXyz(),
+                                        scale = u.scale,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    if (isFinal && beforePositions.isNotEmpty()) {
+                        val afterPositions = updates.mapNotNull { u ->
+                            u.position?.let { u.localId to it }
+                        }.toMap()
+                        if (afterPositions.isNotEmpty()) {
+                            buildBatchPositionHistory.record(
+                                BuildBatchPositionTransition(
+                                    label = "Gizmo",
+                                    beforePositions = beforePositions,
+                                    afterPositions = afterPositions,
+                                ),
+                            )
+                        }
+                    }
+                    buildExternalTransformSyncRevision += 1
+                },
+                onPoserSelectBone = { boneName ->
+                    poserSelectedBone = boneName
+                },
+                onPoserBoneDrag = { boneName, rotation, isFinal ->
+                    host.setAvatarPoseBone(boneName, rotation.clamped())
+                    if (isFinal) {
+                        host.commitAvatarPoseEdit()
+                    }
+                },
+                onHapticEvent = { event ->
+                    val _ = host.worldHaptics.dispatch(event)
+                },
+            ),
+        )
+        onDispose {
+            renderer.setGizmoCallbacks(null)
+        }
+    }
+    LaunchedEffect(worldSubView) {
+        when (worldSubView) {
+            "gfx" -> activeTool = ActiveWorldTool.QUICK_PREFS
+
+            "cam" -> if (activeTool == ActiveWorldTool.QUICK_PREFS) {
+                activeTool = ActiveWorldTool.NONE
+            }
+        }
+    }
+    LaunchedEffect(activeTool) {
+        if (previousActiveTool == ActiveWorldTool.PLACES && activeTool != ActiveWorldTool.PLACES) {
+            host.closePlacesDrawer()
+        }
+        if (activeTool != ActiveWorldTool.PLACES) {
+            placesDestinationsExpanded = false
+        }
+        previousActiveTool = activeTool
+        host.reportWorldTool(activeTool.name)
+        if (activeTool == ActiveWorldTool.NONE &&
+            host.subViews.activeSubView(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_WORLD) == "gfx"
+        ) {
+            host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_WORLD, "cam")
+        }
+    }
+    LaunchedEffect(isSplitCockpitDocked) {
+        if (isSplitCockpitDocked && activeTool == ActiveWorldTool.VOICE_MIXER) {
+            activeTool = ActiveWorldTool.NONE
+        }
+    }
+    LaunchedEffect(renderer, sitCamera) {
+        val cfg = sitCamera
+        if (cfg != null) {
+            renderer.cameraRig.applySitCamera(
+                eyeOffset = cfg.cameraEyeOffset,
+                atOffset = cfg.cameraAtOffset,
+                forceMouselook = cfg.forceMouselook,
+                targetId = cfg.targetId,
+            )
+        } else {
+            renderer.cameraRig.clearSitCamera()
+        }
+    }
+    LaunchedEffect(renderer, followCam) {
+        renderer.cameraRig.applyFollowCam(followCam)
+    }
+    LaunchedEffect(renderer, cameraConstraintPlane) {
+        renderer.cameraRig.applyCameraConstraint(cameraConstraintPlane)
+    }
+    LaunchedEffect(renderer, disableCameraConstraints) {
+        renderer.cameraRig.setDisableCameraConstraints(disableCameraConstraints)
+    }
+    LaunchedEffect(deviceTier, batterySaver) {
+        val clampedFormat = SnapshotCapture.clampFormatForDevice(selectedSnapshotFormat, deviceTier, batterySaver)
+        if (clampedFormat != selectedSnapshotFormat) {
+            selectedSnapshotFormat = clampedFormat
+        }
+        val clampedSnapshot = SnapshotCapture.clampResolutionForTier(selectedSnapshotResolution, deviceTier)
+        if (clampedSnapshot != selectedSnapshotResolution) {
+            selectedSnapshotResolution = clampedSnapshot
+        }
+        val clampedCustomSize = SnapshotCapture.clampCustomSizeForTier(customSnapshotSize, deviceTier)
+        if (clampedCustomSize != customSnapshotSize) {
+            customSnapshotSize = clampedCustomSize
+        }
+        val clampedVideo = VideoResolution.clampForTier(selectedVideoResolution, deviceTier)
+        if (clampedVideo != selectedVideoResolution) {
+            selectedVideoResolution = clampedVideo
+        }
+    }
+    WorldVideoRecordingSideEffects(
+        videoRecordingStateFlow = renderer.videoRecordingState,
+        context = ctx,
+        isFreezeFrameEnabled = { freezeFrameEnabled },
+        onDisableFreezeFrame = { setFreezeFrameEnabled(false) },
+        getCaptureStatus = { captureStatus },
+        onCaptureStatusChange = { captureStatus = it },
+        onHaptic = performHaptic,
+    )
+    LaunchedEffect(renderer) {
+        renderer.freezeFrameEnabled = freezeFrameEnabled
+    }
+    LaunchedEffect(activeTeleport) {
+        if (activeTeleport != null && freezeFrameEnabled) {
+            setFreezeFrameEnabled(false)
+        }
+    }
+    DisposableEffect(snapshotPreviewBitmap) {
+        val current = snapshotPreviewBitmap
+        onDispose {
+            if (current != null && !current.isRecycled) {
+                current.recycle()
+            }
+        }
+    }
+    RecycleBitmapOnDispose(snapshotPreviewBeforeBitmap)
+    LaunchedEffect(connectionState) {
+        if (connectionState == ConnectionState.DISCONNECTED) {
+            detachedSessionHuds = emptyList()
+        }
+    }
+    LaunchedEffect(renderer, hudOverlayLayout) {
+        renderer.setGlobalHudLayout(
+            globalScale = hudOverlayLayout.globalScale,
+            paddingH = hudOverlayLayout.horizontalPadding,
+            paddingTop = hudOverlayLayout.topPadding,
+            paddingBottom = hudOverlayLayout.bottomPadding,
+        )
+        hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+    }
+    LaunchedEffect(activeTool) {
+        if (activeTool != prevActiveTool) {
+            if (activeTool != ActiveWorldTool.NONE) {
+                performUiAudio(UiInteractionSound.DRAWER_OPEN)
+            } else if (prevActiveTool != ActiveWorldTool.NONE) {
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+            }
+        }
+        if (activeTool != ActiveWorldTool.NONE) {
+            val _ = runCatching { activeDrawerFocusRequester.requestFocus() }
+        } else if (prevActiveTool != ActiveWorldTool.NONE && !showSnapshotPreview) {
+            val restoreTarget = lastToolTriggerFocus ?: toolsMenuTriggerFocusRequester
+            val _ = runCatching { restoreTarget.requestFocus() }
+        }
+        prevActiveTool = activeTool
+    }
+    LaunchedEffect(camControlsExpanded) {
+        if (camControlsExpanded != prevCamControlsExpanded) {
+            if (camControlsExpanded) {
+                performUiAudio(UiInteractionSound.DRAWER_OPEN)
+            } else {
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+            }
+        }
+        if (camControlsExpanded) {
+            val _ = runCatching { activeDrawerFocusRequester.requestFocus() }
+        } else if (prevCamControlsExpanded && activeTool == ActiveWorldTool.NONE && !showSnapshotPreview) {
+            val restoreTarget = lastToolTriggerFocus ?: toolsMenuTriggerFocusRequester
+            val _ = runCatching { restoreTarget.requestFocus() }
+        }
+        prevCamControlsExpanded = camControlsExpanded
+    }
+    LaunchedEffect(activeTool, camControlsExpanded) {
+        if (activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT || camControlsExpanded) {
+            dockedDetent = DockedViewportDetent.EXPANDED
+            lastNonPeekDetent = DockedViewportDetent.EXPANDED
+            dockedDragDeltaPx = 0f
+            isDockedDragging = false
+        }
+    }
+    LaunchedEffect(isActive) {
+        if (wasActiveForPlaces && !isActive && activeTool == ActiveWorldTool.PLACES) {
+            activeTool = ActiveWorldTool.NONE
+            host.closePlacesDrawer()
+        }
+        wasActiveForPlaces = isActive
+    }
+
+    LaunchedEffect(isActive, placesDrawerOpen) {
+        if (isActive) {
+            if (placesDrawerOpen && activeTool != ActiveWorldTool.PLACES) {
+                openTool(ActiveWorldTool.PLACES)
+            } else if (!placesDrawerOpen && activeTool == ActiveWorldTool.PLACES) {
+                activeTool = ActiveWorldTool.NONE
+            }
+        }
+    }
+
+    LaunchedEffect(mcpWorldToolReq) {
+        val req = mcpWorldToolReq ?: return@LaunchedEffect
+        when (req.second.uppercase()) {
+            "GESTURES" -> onOpenMoreDestination("GESTURES")
+
+            "AREA_SEARCH" -> onOpenMoreDestination("AREA_SEARCH")
+
+            "MCP_CENTER", "MCP_AGENT" -> onOpenMoreDestination("MCP_AGENT")
+
+            "DIAGNOSTICS" -> onOpenMoreDestination("DIAGNOSTICS")
+
+            else -> ActiveWorldTool.entries.firstOrNull { it.name.equals(req.second, ignoreCase = true) }?.let { target ->
+                openTool(target)
+            }
+        }
+        host.consumeWorldToolNavigation(req.first)
+    }
+
+    LaunchedEffect(pendingBuildStudioEdit) {
+        val req = pendingBuildStudioEdit ?: return@LaunchedEffect
+        val liveObj = host.session.scene.get(req.localId)
+        if (liveObj != null) {
+            sharedMediaTarget = null
+            quickBuyTarget = null
+            buildEditLinkedMode = false
+            selectBuildStudioObject(liveObj, tab = req.initialTab)
+            openTool(ActiveWorldTool.BUILD_STUDIO)
+        }
+        host.consumeBuildStudioEdit(req.requestId)
+    }
+
+    LaunchedEffect(zenMode) {
+        if (zenMode) {
+            camControlsExpanded = false
+            activeTool = ActiveWorldTool.NONE
+            hudMenuOpen = false
+            selectedPick = null
+            sharedMediaTarget = null
+            quickBuyTarget = null
+            hudEditLayoutMode = false
+            hud2dEditLayoutMode = false
+            active2dDragGuide = null
+            hudPanExpanded = false
+            diagnosticPickMode = false
+            chatMiniFeedExpanded = false
+            quickTouchBanner = null
+            clearSnapshotPreview()
+            movementPadRevealed = false
+            touchFirePressed = false
+        }
+    }
+    LaunchedEffect(currentRegion?.regionId, currentRegion?.handle) {
+        val previous = lastRegionIdentity
+        val currentIdentity = regionIdentity
+        if (currentIdentity != null) {
+            val regionChanged = previous != null && (
+                previous.second != currentIdentity.second ||
+                    (previous.first != null && currentIdentity.first != null && previous.first != currentIdentity.first)
+                )
+            if (regionChanged) {
+                if (freezeFrameEnabled) {
+                    setFreezeFrameEnabled(false)
+                }
+                selectedPick = null
+                sharedMediaTarget = null
+                host.session.clearObjectMediaFocus()
+                quickBuyTarget = null
+                buildStudioTarget = null
+                buildMultiSelectMode = false
+                buildMultiSelectedIds = emptyList()
+                buildEditLinkedMode = false
+                quickTouchBanner = null
+                if (activeTool == ActiveWorldTool.BUILD_STUDIO) {
+                    activeTool = ActiveWorldTool.NONE
+                }
+            }
+            lastRegionIdentity = currentIdentity
+        }
+    }
+    LaunchedEffect(connectionState) {
+        if (connectionState == ConnectionState.DISCONNECTED || connectionState == ConnectionState.LOGGING_OUT) {
+            applyOverlayState(WorldHudOverlayState(), nextPick = null)
+            buildStudioTarget = null
+            selectedScriptDebugObjectId = null
+            buildMultiSelectMode = false
+            buildMultiSelectedIds = emptyList()
+            buildEditLinkedMode = false
+            sharedMediaTarget = null
+            host.session.clearObjectMediaFocus()
+            quickBuyTarget = null
+            quickTouchBanner = null
+            hudPanExpanded = false
+            clearSnapshotPreview()
+            captureStatus = null
+            if (freezeFrameEnabled) {
+                setFreezeFrameEnabled(false)
+            }
+            movementPadRevealed = false
+            lastRegionIdentity = null
+        }
+    }
+    AccessibleAutoDismissEffect(
+        key = captureStatus,
+        active = !captureStatus.isNullOrBlank() && !capturingPhoto && !capturing360,
+        baseTimeoutMs = 4_000L,
+        containsText = true,
+        containsControls = true,
+        onDismiss = { captureStatus = null },
+    )
+    LaunchedEffect(renderer, rlvaEnabled, rlvaRestrictions, camMode, showHudsInMouselook) {
+        if (!canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
+            if (activeTool == ActiveWorldTool.EEP_EDITOR) {
+                activeTool = ActiveWorldTool.NONE
+            }
+        }
+        val rlvaAllowsHud = !rlvaEnabled || host.session.rlva.canShowHud()
+        val canShowHuds = SharedHudControlCoordinator.canShowHuds(
+            rlvaCanShowHud = rlvaAllowsHud,
+            cameraMode = camMode,
+            showHudsInMouselook = showHudsInMouselook,
+        )
+        if (!canShowHuds) {
+            hudEditLayoutMode = false
+            hudPanExpanded = false
+        }
+        renderer.onHudVisibilityPolicyChanged()
+    }
+    LaunchedEffect(pendingOpenEepEditor, rlvaEnabled, rlvaRestrictions) {
+        if (pendingOpenEepEditor && host.consumePendingOpenEepEditor()) {
+            if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
+                activeTool = ActiveWorldTool.EEP_EDITOR
+            }
+        }
+    }
+
+    LaunchedEffect(renderer, mouselookSelfVisibility, renderDebugFilter) {
+        renderer.updateRenderDebugFilter { current ->
+            current.copy(
+                mouselookSelfVisibility = mouselookSelfVisibility,
+                showScriptedBeacons = renderDebugFilter.showScriptedBeacons,
+                showTouchScriptedBeacons = renderDebugFilter.showTouchScriptedBeacons,
+                showPhysicalBeacons = renderDebugFilter.showPhysicalBeacons,
+                showSoundBeacons = renderDebugFilter.showSoundBeacons,
+                showParticleBeacons = renderDebugFilter.showParticleBeacons,
+                showMediaBeacons = renderDebugFilter.showMediaBeacons,
+                highlightTransparent = renderDebugFilter.highlightTransparent,
+                beaconWidthMeters = renderDebugFilter.beaconWidthMeters,
+                beaconRangeMeters = renderDebugFilter.beaconRangeMeters,
+            )
+        }
+    }
+    LaunchedEffect(renderer, diagnosticPickMode) {
+        renderer.diagnosticPickMode = diagnosticPickMode
+    }
+    LaunchedEffect(renderer, hudEditLayoutMode) {
+        renderer.hudEditLayoutMode = hudEditLayoutMode
+    }
+    LaunchedEffect(developerMode) {
+        if (!developerMode) {
+            diagnosticPickMode = false
+        }
+    }
+}

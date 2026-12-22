@@ -8,7 +8,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,16 +15,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
@@ -81,6 +74,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -88,6 +82,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -1757,6 +1752,7 @@ fun ThemedSurface(
     useDefaultBorder: Boolean = true,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
+    applySurfaceTreatment: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     content: @Composable () -> Unit,
 ) {
@@ -1829,22 +1825,28 @@ fun ThemedSurface(
     ) {
         Box(
             modifier = Modifier
-                .themedSurfaceTreatment(
-                    surfaceTreatment = look.surfaceTreatment,
-                    resolvedContainer = style.containerColor,
-                    isLight = lp.isLight,
-                    colorScheme = cs,
-                    cornerRadius = cornerRadius,
-                    bevelThickness = bevelThicknessFor(look, layout),
-                    glassEnabled = glassEnabled,
-                    useShaderBackdrop = surfacePolicy.useShaderBackdrop,
-                    frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
-                    frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
-                    overlayColor = look.paletteOverlayColor,
-                    overlayOpacity = look.paletteOverlayOpacity,
-                    overlayBlendMode = look.paletteOverlayBlendMode,
-                    isSharpBevel = LookResolver.isSharpBevel(layout),
-                    drawRim = surfacePolicy.surfaceBorder == null,
+                .then(
+                    if (applySurfaceTreatment) {
+                        Modifier.themedSurfaceTreatment(
+                            surfaceTreatment = look.surfaceTreatment,
+                            resolvedContainer = style.containerColor,
+                            isLight = lp.isLight,
+                            colorScheme = cs,
+                            cornerRadius = cornerRadius,
+                            bevelThickness = bevelThicknessFor(look, layout),
+                            glassEnabled = glassEnabled,
+                            useShaderBackdrop = surfacePolicy.useShaderBackdrop,
+                            frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+                            frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
+                            overlayColor = look.paletteOverlayColor,
+                            overlayOpacity = look.paletteOverlayOpacity,
+                            overlayBlendMode = look.paletteOverlayBlendMode,
+                            isSharpBevel = LookResolver.isSharpBevel(layout),
+                            drawRim = surfacePolicy.surfaceBorder == null,
+                        )
+                    } else {
+                        Modifier
+                    },
                 )
                 .then(ruleDecorationModifier)
                 .padding(contentPadding),
@@ -1902,6 +1904,12 @@ fun ThemedCard(
     )
     val accentWidth = look.cardAccentBarWidth
     val resolvedAccentColor = accentBarColor ?: look.cardAccentBarColor
+    val accentOutlineWidth = look.cardAccentOutlineWidth
+    val resolvedAccentOutlineColor = when {
+        accentOutlineWidth <= 0.dp || accentBarColor == null || accentBarColor == Color.Transparent -> Color.Transparent
+        accentBarColor == Color.Unspecified -> look.cardAccentOutlineColor
+        else -> accentBarColor
+    }
     val ruleStyle = resolveThemedCardRuleStyle(
         look = look,
         accentBarColor = accentBarColor,
@@ -1921,6 +1929,22 @@ fun ThemedCard(
                 topLeft = Offset(xOffset, 0f),
                 size = Size(barPx, size.height),
             )
+        }
+        if (accentOutlineWidth > 0.dp && resolvedAccentOutlineColor != Color.Transparent) {
+            val strokePx = accentOutlineWidth.toPx()
+            val halfStroke = strokePx / 2f
+            val insetWidth = (size.width - strokePx).coerceAtLeast(0f)
+            val insetHeight = (size.height - strokePx).coerceAtLeast(0f)
+            if (insetWidth > 0f && insetHeight > 0f) {
+                val radiusPx = (layout.cornerMedium.toPx() - halfStroke).coerceAtLeast(0f)
+                drawRoundRect(
+                    color = resolvedAccentOutlineColor,
+                    topLeft = Offset(halfStroke, halfStroke),
+                    size = Size(insetWidth, insetHeight),
+                    cornerRadius = CornerRadius(radiusPx, radiusPx),
+                    style = Stroke(width = strokePx),
+                )
+            }
         }
         if (topRuleWidth > 0.dp) {
             val rulePx = topRuleWidth.toPx()
@@ -2007,160 +2031,6 @@ fun ThemedCard(
             shadowElevation = surfacePolicy.shadowElevation,
             border = surfacePolicy.surfaceBorder,
             content = body,
-        )
-    }
-}
-
-/**
- * Semantic look-driven content column that enforces the active layout pack's reading
- * [app.linkpoint.viewer.theme.ResolvedLook.measure] (centered max width when non-null, such as
- * Press's 520dp column), [app.linkpoint.viewer.theme.ResolvedLook.spacingUnit] default padding,
- * [app.linkpoint.viewer.theme.ResolvedLook.listSpacing] vertical spacing, and optional tonal
- * [recessed] (`surfaceDim`) or [highlighted] (`surfaceBright`) backdrop.
- */
-@Composable
-fun ThemedContentColumn(
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues? = null,
-    verticalSpacing: Dp? = null,
-    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
-    recessed: Boolean = false,
-    highlighted: Boolean = false,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val look = LocalLinkpointLook.current
-    val resolvedPadding = contentPadding ?: PaddingValues(look.spacingUnit)
-    val resolvedSpacing = verticalSpacing ?: look.listSpacing
-    val maxMeasure = look.measure
-    val backdropModifier = when {
-        highlighted -> Modifier.background(look.highlightedSurface)
-        recessed -> Modifier.background(look.recessedSurface)
-        else -> Modifier
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(backdropModifier),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Column(
-            modifier = Modifier
-                .then(if (maxMeasure != null) Modifier.widthIn(max = maxMeasure) else Modifier)
-                .fillMaxWidth()
-                .padding(resolvedPadding),
-            verticalArrangement = Arrangement.spacedBy(resolvedSpacing),
-            horizontalAlignment = horizontalAlignment,
-            content = content,
-        )
-    }
-}
-
-/**
- * Resolves the effective maximum content width for a responsive screen container by taking the
- * smaller of [maxWidth] and the active layout pack's reading [lookMeasure] (such as Press's
- * `520.dp`) whenever both are specified.
- */
-fun effectiveResponsiveMaxWidth(
-    maxWidth: Dp,
-    lookMeasure: Dp?,
-): Dp = when {
-    lookMeasure != null && maxWidth != Dp.Unspecified -> minOf(maxWidth, lookMeasure)
-    lookMeasure != null -> lookMeasure
-    else -> maxWidth
-}
-
-/**
- * Shared responsive screen container that centers its child on wide viewports and applies
- * `Modifier.widthIn(max = effectiveMaxWidth)` BEFORE `fillMaxWidth()`, honoring both the screen's
- * [maxWidth] cap and `LocalLinkpointLook.current.measure` (e.g. Press `520.dp`).
- */
-@Composable
-fun ResponsiveScreenContainer(
-    modifier: Modifier = Modifier,
-    maxWidth: Dp = 760.dp,
-    fillMaxHeight: Boolean = true,
-    contentPadding: PaddingValues? = null,
-    recessed: Boolean = false,
-    highlighted: Boolean = false,
-    contentModifier: Modifier = Modifier,
-    content: @Composable BoxScope.() -> Unit,
-) {
-    val look = LocalLinkpointLook.current
-    val resolvedContentPadding = contentPadding ?: look.densityTokens.screenContentPadding
-    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = maxWidth, lookMeasure = look.measure)
-    val backdropModifier = when {
-        highlighted -> Modifier.background(look.highlightedSurface)
-        recessed -> Modifier.background(look.recessedSurface)
-        else -> Modifier
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
-            .then(backdropModifier),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Box(
-            modifier = Modifier
-                .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
-                .fillMaxWidth()
-                .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
-                .padding(resolvedContentPadding)
-                .then(contentModifier),
-            content = content,
-        )
-    }
-}
-
-/**
- * Lazy-list counterpart to [ResponsiveScreenContainer] that centers a [LazyColumn] and enforces
- * `Modifier.widthIn(max = effectiveMaxWidth)` BEFORE `fillMaxWidth()`, honoring
- * `LocalLinkpointLook.current.measure`.
- */
-@Composable
-fun ResponsiveLazyColumn(
-    modifier: Modifier = Modifier,
-    listModifier: Modifier = Modifier,
-    maxWidth: Dp = 760.dp,
-    state: LazyListState = rememberLazyListState(),
-    contentPadding: PaddingValues? = null,
-    verticalArrangement: Arrangement.Vertical? = null,
-    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
-    recessed: Boolean = false,
-    highlighted: Boolean = false,
-    content: LazyListScope.() -> Unit,
-) {
-    val look = LocalLinkpointLook.current
-    val densityTokens = look.densityTokens
-    val resolvedContentPadding = contentPadding ?: densityTokens.screenContentPadding
-    val resolvedVerticalArrangement = verticalArrangement ?: Arrangement.spacedBy(densityTokens.listSpacing)
-    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = maxWidth, lookMeasure = look.measure)
-    val backdropModifier = when {
-        highlighted -> Modifier.background(look.highlightedSurface)
-        recessed -> Modifier.background(look.recessedSurface)
-        else -> Modifier
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .fillMaxHeight()
-            .then(backdropModifier),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
-                .fillMaxWidth()
-                .fillMaxHeight()
-                .then(listModifier),
-            state = state,
-            contentPadding = resolvedContentPadding,
-            verticalArrangement = resolvedVerticalArrangement,
-            horizontalAlignment = horizontalAlignment,
-            content = content,
         )
     }
 }

@@ -87,8 +87,15 @@ class AdaptiveSplitCockpitTest {
 
     @Test
     fun splitCockpitEligibilityAndWeightsFollowFoldableAndTabletBreakpoints() {
+        assertFalse(isSplitCockpitEligible(412.dp))
+        assertFalse(isSplitCockpitEligible(599.dp))
         assertFalse(isSplitCockpitEligible(679.dp))
         assertFalse(isSplitCockpitEligible(839.dp))
+        assertFalse(isSplitCockpitEligible(windowWidthDp = 800.dp, windowHeightDp = 360.dp))
+        assertFalse(isSplitCockpitEligible(windowWidthDp = 767.dp, windowHeightDp = 1024.dp))
+        assertFalse(isSplitCockpitEligible(windowWidthDp = 768.dp, windowHeightDp = 899.dp))
+        assertTrue(isSplitCockpitEligible(windowWidthDp = 768.dp, windowHeightDp = 1024.dp))
+        assertTrue(isSplitCockpitEligible(windowWidthDp = 800.dp, windowHeightDp = 1280.dp))
         assertTrue(isSplitCockpitEligible(840.dp))
         assertTrue(isSplitCockpitEligible(900.dp))
         assertTrue(isSplitCockpitEligible(959.dp))
@@ -100,14 +107,17 @@ class AdaptiveSplitCockpitTest {
         assertFalse(isSplitCockpitEligible(800.dp, 360.dp))
         assertFalse(isSplitCockpitEligible(844.dp, 384.dp))
         assertFalse(isSplitCockpitEligible(915.dp, 412.dp))
+        assertFalse(isSplitCockpitEligible(600.dp, 480.dp))
         assertTrue(isSplitCockpitEligible(840.dp, 480.dp))
         assertTrue(isSplitCockpitEligible(1024.dp, 768.dp))
 
-        assertEquals(0.60f to 0.40f, splitCockpitWeights(840.dp))
-        assertEquals(0.60f to 0.40f, splitCockpitWeights(900.dp))
-        assertEquals(0.60f to 0.40f, splitCockpitWeights(959.dp))
-        assertEquals(0.64f to 0.36f, splitCockpitWeights(960.dp))
-        assertEquals(0.64f to 0.36f, splitCockpitWeights(1280.dp))
+        assertEquals(0.56f to 0.44f, splitCockpitWeights(768.dp))
+        assertEquals(0.56f to 0.44f, splitCockpitWeights(800.dp))
+        assertEquals(0.56f to 0.44f, splitCockpitWeights(840.dp))
+        assertEquals(0.56f to 0.44f, splitCockpitWeights(900.dp))
+        assertEquals(0.56f to 0.44f, splitCockpitWeights(959.dp))
+        assertEquals(0.56f to 0.44f, splitCockpitWeights(960.dp))
+        assertEquals(0.56f to 0.44f, splitCockpitWeights(1280.dp))
     }
 
     @Test
@@ -266,8 +276,8 @@ class AdaptiveSplitCockpitTest {
         assertTrue(viewportBlock.contains("splitPaneTab = pane"))
 
         assertTrue(rootSrc.contains("internal fun SubViewBarHost("))
-        assertTrue(rootSrc.contains("isSplitCockpitEligible(effectiveViewportWidthDp, currentWindowHeightDp)"))
-        assertTrue(rootSrc.contains("splitCockpitWeights(effectiveViewportWidthDp)"))
+        assertTrue(rootSrc.contains("isSplitCockpitEligible(currentWindowClass)"))
+        assertTrue(rootSrc.contains("splitCockpitWeights(currentWindowClass)"))
         assertTrue(rootSrc.contains("resolveShellDestinationSelection("))
         assertTrue(rootSrc.contains("dockedDestination ="))
     }
