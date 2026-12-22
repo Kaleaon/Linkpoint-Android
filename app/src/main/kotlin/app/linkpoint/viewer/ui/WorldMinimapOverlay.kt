@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -2388,7 +2387,7 @@ private fun DrawScope.drawPipAltitudeCaret(
 }
 
 @Composable
-private fun MinimapResidentCalloutPill(
+internal fun MinimapResidentCalloutPill(
     pip: MiniMapAvatarPip,
     distanceMeters: Int,
     selfPosZ: Float,
@@ -2408,8 +2407,6 @@ private fun MinimapResidentCalloutPill(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val look = LocalLinkpointLook.current
-    val calloutChrome = rememberMinimapResidentCalloutChrome()
     var markPickerExpanded by remember(pip.id) { mutableStateOf(false) }
     val displayName = MinimapAccessibility.displayNameForPip(
         pip,
@@ -2450,11 +2447,10 @@ private fun MinimapResidentCalloutPill(
     )
     val markLabel = stringResource(R.string.world_minimap_mark)
 
-    Surface(
-        modifier = Modifier.fillMaxWidth().testTag("minimap_resident_callout"),
-        shape = look.tileShape,
-        color = calloutChrome.containerColor,
-        border = calloutChrome.border,
+    ThemedHudSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("minimap_resident_callout"),
     ) {
         Column(
             modifier = Modifier

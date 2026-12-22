@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_eep_lighting_body">カメラの権限がオフになっています。Android の設定を開いてカメラへのアクセスを許可すると、現実の照明から EEP スカイを作成できます。</string>
+    <string name="camera_permission_recovery_eep_lighting_title">EEP 照明一致のためのカメラアクセス</string>
     <string name="camera_permission_recovery_live_face_body">カメラの権限がオフになっています。アバターにライブで表情をストリーミングするには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
     <string name="camera_permission_recovery_live_face_title">ライブ表情トラッキング用のカメラアクセス</string>
     <string name="camera_permission_recovery_passthrough_body">カメラの権限がオフになっています。フォトツールでカメラパススルーを使用するには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
@@ -434,6 +436,14 @@
     <string name="social_alt_switch_biometric_failed">生体認証によるロック解除に失敗しました: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">%1$s としてサインインするため本人確認を行ってください</string>
     <string name="social_alt_switch_biometric_title">保存済みアカウントのロックを解除</string>
+    <string name="social_batch_teleport_adhoc_title">選択したフレンド</string>
+    <plurals name="social_batch_teleport_offline_only_body">
+        <item quantity="other">選択したフレンド%1$d人はオフラインです。代わりにSLURL IMを送信するには下のトグルを有効にしてください。</item>
+    </plurals>
+    <plurals name="social_batch_teleport_offline_skipped_toggle">
+        <item quantity="other">オフラインのフレンド%1$d人をスキップ — 代わりにSLURL IMを送信</item>
+    </plurals>
+    <string name="social_batch_teleport_offline_slurl_hint">現在のリージョンのSLURLを含みます（最大20人の上限内で送信頻度を制限）。</string>
     <string name="social_blocked_list_empty">ブロックされている人やオブジェクトはありません。</string>
     <string name="social_blocked_list_filter_empty">現在のフィルターに一致するブロック項目はありません。</string>
     <string name="social_calendar_error_minutes_required">分単位で長さを入力してください。</string>
@@ -471,7 +481,6 @@
     <string name="social_chat_announce_you_sender">あなた</string>
     <string name="social_chat_auto_replace_banner_summary">「%1$s」→「%2$s」に展開しました</string>
     <string name="social_chat_auto_replace_undo">元に戻す</string>
-    <string name="social_chat_auto_translate_cd">受信メッセージを自動翻訳</string>
     <string name="social_chat_auto_translate_chip">自動翻訳</string>
     <string name="social_chat_auto_translate_pair">自動翻訳: %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">自動翻訳 -&gt; %1$s</string>
@@ -584,6 +593,8 @@
     <string name="social_conference_selected_hint">2人以上の住人を選択してください</string>
     <string name="social_conference_start">カンファレンスを開始</string>
     <string name="social_conference_start_count">カンファレンスを開始 (%1$d)</string>
+    <string name="social_conference_teleport">テレポート</string>
+    <string name="social_conference_teleport_count">テレポート (%1$d)</string>
     <string name="social_confirm_remove_account_action">アカウントを削除</string>
     <string name="social_confirm_remove_account_message">「%1$s」(%2$s)と、このデバイスに保存されているKeystore暗号化されたパスワードを削除します。</string>
     <string name="social_confirm_remove_account_title">保存されたアカウントを削除しますか?</string>
@@ -1231,6 +1242,23 @@
     <string name="social_radar_summary_nearest_here_roles">リージョンレーダー：%1$s、現在地で最寄り%2$s、%3$s</string>
     <string name="social_radar_summary_nearest_roles">リージョンレーダー：%1$s、最寄り%2$s、%3$s</string>
     <string name="social_radar_summary_with_roles">リージョンレーダー：%1$s、%2$s</string>
+    <string name="social_rally_action_conference">カンファレンス</string>
+    <string name="social_rally_action_details">詳細</string>
+    <string name="social_rally_action_dismiss">閉じる</string>
+    <string name="social_rally_action_resend">再送信</string>
+    <string name="social_rally_card_title">テレポート集合</string>
+    <plurals name="social_rally_offline_sent_badge">
+        <item quantity="other">オフラインSLURL %1$d件送信済み</item>
+    </plurals>
+    <string name="social_rally_progress_summary">%1$d / %2$d 到着</string>
+    <string name="social_rally_sheet_message_label">招待: %1$s</string>
+    <string name="social_rally_sheet_region_label">ホストリージョン: %1$s</string>
+    <string name="social_rally_status_accepted">承諾済み</string>
+    <string name="social_rally_status_arrived">到着済み</string>
+    <string name="social_rally_status_declined">辞退</string>
+    <string name="social_rally_status_invited">招待済み</string>
+    <string name="social_rally_status_offline_slurl_sent">オフラインSLURL送信済み</string>
+    <string name="social_rally_status_queued">待機中</string>
     <string name="social_recent_clear">クリア</string>
     <string name="social_recent_clear_confirm_action">最近をクリア</string>
     <string name="social_recent_clear_confirm_message">このデバイスのこのアカウントから、最近出会った住人をすべて削除します。</string>
