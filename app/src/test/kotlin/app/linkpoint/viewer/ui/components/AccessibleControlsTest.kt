@@ -1126,6 +1126,7 @@ class AccessibleControlsTest {
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GroupsActiveTitleBanner.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GroupsListAndDialogsHost.kt",
             ).joinToString("\n") { resolveAppFile(it).readText() }
