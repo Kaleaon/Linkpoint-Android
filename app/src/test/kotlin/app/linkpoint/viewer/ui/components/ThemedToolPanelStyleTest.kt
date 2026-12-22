@@ -14,6 +14,7 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.resolveWinampLoginHeaderColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -148,6 +149,7 @@ class ThemedToolPanelStyleTest {
                     NavChrome.MAC_AQUA -> PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS
                     NavChrome.M3_EXPRESSIVE -> PanelLeadingBadge.M3_PILL
                     NavChrome.PSP_XMB -> PanelLeadingBadge.PSP_DOT
+                    NavChrome.CYBERPUNK -> PanelLeadingBadge.CYBERPUNK_BRACKET
                     else -> PanelLeadingBadge.NONE
                 }
                 assertEquals("${palette.key}×${layout.key} leadingBadge", expectedLeadingBadge, style.leadingBadge)
@@ -471,6 +473,126 @@ class ThemedToolPanelStyleTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun cyberpunkPanelBadgeAndInactiveHudChipMeetWcagContrastAcrossAll64Palettes() {
+        val typo = Typography()
+        val pack = LayoutPacks.CYBERPUNK
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val style = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals(
+                "${palette.key}×cyberpunk must use CYBERPUNK_BRACKET leading badge",
+                PanelLeadingBadge.CYBERPUNK_BRACKET,
+                style.leadingBadge,
+            )
+            val (inactiveFg, inactiveBg) = hudChipColors(
+                active = false,
+                accent = cs.primary,
+                navChrome = NavChrome.CYBERPUNK,
+                colorScheme = cs,
+                extra = extra,
+            )
+            assertEquals(
+                "${palette.key}×cyberpunk inactive chip bg must be surfaceContainerLow",
+                cs.surfaceContainerLow,
+                inactiveBg,
+            )
+            val ratio = ColorContrast.contrastRatio(inactiveFg, inactiveBg)
+            assertTrue(
+                "${palette.key}×cyberpunk inactive HUD chip contrast ${"%.2f".format(ratio)}:1 < 4.5:1",
+                ratio >= ColorContrast.WCAG_AA_TEXT - 0.01,
+            )
+        }
+    }
+
+    @Test
+    fun winampUiSitesMaintainWcagContrastAcrossAll64PalettesAndRawSchemes() {
+        assertEquals(64, Palettes.ALL.size)
+        val typo = Typography()
+        val pack = LayoutPacks.WINAMP
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val builtCs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            // Also exercise raw un-clamped accent tokens to cover custom themes and Compose previews.
+            val rawCs = builtCs.copy(
+                primary = Color(palette.c.getValue("pri")),
+                secondary = Color(palette.c.getValue("sec")),
+            )
+            val schemes = listOf(
+                "${palette.key}(built)" to builtCs,
+                "${palette.key}(raw)" to rawCs,
+            )
+
+            for ((label, cs) in schemes) {
+                val style = panelChromeStyle(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typo,
+                    extra = extra,
+                )
+                val collapsedRatio = ColorContrast.contrastRatio(style.subtitleColor, cs.surfaceContainerHighest)
+                if (collapsedRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$label panel subtitle (collapsed on surfaceContainerHighest): ${"%.2f".format(collapsedRatio)}:1 < 4.5:1"
+                }
+                val expandedRatio = ColorContrast.contrastRatio(style.subtitleColor, style.containerColor)
+                if (expandedRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$label panel subtitle (expanded on containerColor): ${"%.2f".format(expandedRatio)}:1 < 4.5:1"
+                }
+
+                val headerColors = resolveWinampLoginHeaderColors(cs)
+                val deckTitleRatio = ColorContrast.contrastRatio(headerColors.deckTitleColor, cs.surfaceContainerHighest)
+                if (deckTitleRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$label login deck title on surfaceContainerHighest: ${"%.2f".format(deckTitleRatio)}:1 < 4.5:1"
+                }
+                val bitrateRatio = ColorContrast.contrastRatio(headerColors.bitrateColor, cs.surfaceContainerHighest)
+                if (bitrateRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$label login bitrate on surfaceContainerHighest: ${"%.2f".format(bitrateRatio)}:1 < 4.5:1"
+                }
+
+                val checkedSwitchColor = resolveWinampLedSwitchLabelColor(cs, checked = true)
+                val switchRatio = ColorContrast.contrastRatio(checkedSwitchColor, cs.surfaceContainerHighest)
+                if (switchRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$label WINAMP_LED checked label on surfaceContainerHighest: ${"%.2f".format(switchRatio)}:1 < 4.5:1"
+                }
+            }
+
+            // Passing raw tokens must be preserved unchanged.
+            val rawStyle = panelChromeStyle(
+                pack = pack,
+                accentColor = rawCs.primary,
+                colorScheme = rawCs,
+                typography = typo,
+                extra = extra,
+            )
+            val rawSec = rawCs.secondary.copy(alpha = 1f)
+            if (
+                ColorContrast.contrastRatio(rawSec, rawCs.surfaceContainerHighest) >= ColorContrast.WCAG_AA_TEXT &&
+                ColorContrast.contrastRatio(rawSec, rawStyle.containerColor) >= ColorContrast.WCAG_AA_TEXT
+            ) {
+                assertEquals(
+                    "${palette.key} already-passing raw secondary must be preserved for Winamp panel subtitle",
+                    rawSec,
+                    rawStyle.subtitleColor,
+                )
+            }
+        }
+
+        assertTrue(
+            "Winamp UI contrast violations:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
 
     @Test
