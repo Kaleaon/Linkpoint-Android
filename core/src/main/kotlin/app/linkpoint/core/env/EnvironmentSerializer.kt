@@ -194,6 +194,14 @@ object EnvironmentSerializer {
         "rainbow_id" to sky.rainbowId,
         "halo_id" to sky.haloId,
         "reflection_probe_ambiance" to sky.reflectionProbeAmbiance,
+        "sky_version" to sky.skyVersion,
+        "ambient_sky_saturation" to sky.ambientSkySaturation,
+        "sun_brightness" to sky.sunBrightness,
+        "hdr_tonemapper" to sky.hdrTonemapper,
+        "hdr_tonemapper_amount" to sky.hdrTonemapperAmount,
+        "hdr_min" to sky.hdrMin,
+        "hdr_max" to sky.hdrMax,
+        "hdr_offset" to sky.hdrOffset,
     )
 
     fun waterToLlsd(water: Water, name: String = "Linkpoint Water"): Map<String, Any?> = linkedMapOf(
@@ -390,6 +398,14 @@ object EnvironmentSerializer {
             rainbowId = base.rainbowId,
             haloId = base.haloId,
             reflectionProbeAmbiance = base.reflectionProbeAmbiance,
+            skyVersion = base.skyVersion,
+            ambientSkySaturation = base.ambientSkySaturation,
+            sunBrightness = base.sunBrightness,
+            hdrTonemapper = base.hdrTonemapper,
+            hdrTonemapperAmount = base.hdrTonemapperAmount,
+            hdrMin = base.hdrMin,
+            hdrMax = base.hdrMax,
+            hdrOffset = base.hdrOffset,
         )
     }
 }

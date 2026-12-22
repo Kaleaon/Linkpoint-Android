@@ -293,6 +293,8 @@ import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.loadBuildGridSettings
+import app.linkpoint.viewer.data.loadCinematicLook
+import app.linkpoint.viewer.data.loadSavedLookPresets
 import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
@@ -365,6 +367,7 @@ import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
+import app.linkpoint.viewer.voice.createVoiceLiveCaptionController
 import app.linkpoint.viewer.wear.WearCompanionPublisher
 import app.linkpoint.viewer.wear.WearCompanionSnapshotMapper
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
@@ -651,14 +654,6 @@ internal fun hasRetainedLiveChat(
     groupChat.values.any { entries -> entries.any { !it.isHistorical } } ||
     conferenceChat.values.any { it.isNotEmpty() }
 
-/** One sub-view entry inside a screen's CSUB sub-view list. */
-data class SubViewEntry(
-    val id: String,
-    val label: String,
-    val shortLabel: String = label,
-    val code: String = "",
-)
-
 /**
  * Shared sub-view registry (`CSUB`) driving both indented LCARS spine sub-segments
  * and [app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar] across all
@@ -803,7 +798,8 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "recent", label = "Recent", shortLabel = "RECENT", code = "02"),
                 SubViewEntry(id = "worn", label = "Worn", shortLabel = "WORN", code = "03"),
                 SubViewEntry(id = "inbox", label = "Inbox", shortLabel = "INBOX", code = "04"),
-                SubViewEntry(id = "library", label = "Library", shortLabel = "LIB", code = "05"),
+                SubViewEntry(id = "marketplace", label = "Marketplace", shortLabel = "MKT", code = "05"),
+                SubViewEntry(id = "library", label = "Library", shortLabel = "LIB", code = "06"),
             ),
             SCREEN_PROFILE to listOf(
                 SubViewEntry(id = "2nd_life", label = "2nd Life", shortLabel = "2ND LIFE", code = "01"),
@@ -1165,7 +1161,7 @@ class ViewerHost(
     private var parcelAudioRef: ParcelAudioPlayer? = null
     private var backgroundCacheRef: BackgroundAssetCacheEngine? = null
     private var webViewStorageRef: GridWebViewStorageManager? = null
-    private var chatTranslationControllerRef: ChatTranslationController? = null
+    internal var chatTranslationControllerRef: ChatTranslationController? = null
     private var chatLogStoreRef: ChatLogStore? = null
     private var outfitLookbookStoreRef: OutfitLookbookStore? = null
     private var notecardDraftStoreRef: NotecardDraftStore? = null
@@ -1452,7 +1448,7 @@ class ViewerHost(
     private fun localRegionStartQuantityMessage(resId: Int, quantity: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).resources.getQuantityString(resId, quantity, *args)
 
     /** Localized host-level label (notification titles, fallback names). */
-    private fun localizedHostString(resId: Int): String = LocalizedContextProvider.wrap(app).getString(resId)
+    internal fun localizedHostString(resId: Int): String = LocalizedContextProvider.wrap(app).getString(resId)
 
     /** Localized cache-bucket name for cache-operation messages. */
     private fun cacheBucketLabel(bucket: CacheBucket): String = cacheOperationMessage(
@@ -1631,8 +1627,8 @@ class ViewerHost(
     /** Shared appearance draft state hoisted across AppearanceEditorTab and BodyShapeStudioSheet. */
     internal val appearanceDraft = AppearanceDraftController(
         setSessionEditingDirty = session::setAppearanceEditingDirty,
-        setSessionDirtySlots = session::setDirtyAppearanceSlots,
-        getSessionDirtySlots = { session.dirtyAppearanceSlots.value },
+        setSessionDirtyLayers = session::setDirtyAppearanceLayers,
+        getSessionDirtyLayers = { session.dirtyAppearanceLayers.value },
         avatarAppearanceProvider = session.scene::avatarAppearance,
     )
 
@@ -1847,13 +1843,7 @@ class ViewerHost(
     )
 
     /** Opt-in API 33+ on-device live captions and transcript controller for incoming WebRTC voice. */
-    val voiceLiveCaptions = VoiceLiveCaptionController(
-        context = app,
-        voiceEngine = voiceEngine,
-        resolveSpeakerName = { session.knownName(it) },
-        localAgentIdProvider = { session.selfId },
-        initialEnabled = prefs.voiceLiveCaptionsEnabled,
-    )
+    val voiceLiveCaptions: VoiceLiveCaptionController = createVoiceLiveCaptionController()
 
     /** Shared coordinator tracking busy state and inline failure feedback for all voice UI controls. */
     val voiceActionCoordinator = VoiceActionCoordinator()
@@ -1925,7 +1915,7 @@ class ViewerHost(
         scope = scope,
         settings = audioSettings,
         cacheDir = File(app.cacheDir, "ui_sounds"),
-        isAppInForeground = { appInForeground.value },
+        isAppInForeground = { uiAudioSurfaceActive.value },
         isVoiceActive = ::isVoiceOrRingingActive,
         policyGate = systemAudioPolicyGate,
         audioFocusCoordinator = audioFocusCoordinator,
@@ -2069,6 +2059,8 @@ class ViewerHost(
                 regionEnabled = radarAlertRegion.value,
             )
         },
+        isAppInForeground = { appInForeground.value },
+        isConversationOpenInBubble = { backgroundNotifications.isConversationOpenInBubble(it) },
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -3048,6 +3040,31 @@ class ViewerHost(
     /** Manages scoped Wi-Fi and bounded-timeout partial wake locks for session resilience. */
     val powerAndWifiLocks: PowerAndWifiLockManager = PowerAndWifiLockManager.create(app)
 
+    /** Drives bounded AlarmManager wakeup heartbeats while background-paused and online. */
+    internal val backgroundKeepaliveScheduler: BackgroundKeepaliveScheduler = BackgroundKeepaliveScheduler(
+        scope = scope,
+        alarmBackend = AndroidBackgroundKeepaliveAlarmBackend(app),
+        connectionStateProvider = { session.state.value },
+        isAgentPausedProvider = { session.isAgentPaused.value },
+        isOnlineProvider = { networkMonitor.isOnline.value },
+        withWakeLock = { reason, timeoutMs, block ->
+            powerAndWifiLocks.withWakeLock(reason, timeoutMs) {
+                block()
+            }
+        },
+        onHeartbeat = { session.onBackgroundHeartbeat() },
+        wakeAutoReconnect = { autoReconnectController.wakeScheduledBackoff() },
+        elapsedRealtimeMs = SystemClock::elapsedRealtime,
+    )
+
+    internal fun onBackgroundKeepaliveAlarmTriggered(onComplete: () -> Unit = {}) {
+        backgroundKeepaliveScheduler.onAlarmTriggered(onComplete)
+    }
+
+    internal fun cancelBackgroundKeepalive() {
+        backgroundKeepaliveScheduler.cancel()
+    }
+
     /** Shared host-managed monitor for display refresh rate, OS Battery Saver, and thermal throttling. */
     val displayPowerMonitor: DevicePowerDisplayMonitor = DevicePowerDisplayMonitor(app).apply {
         updateAppBatterySaver(prefs.batterySaverEnabled)
@@ -3204,11 +3221,15 @@ class ViewerHost(
     /** Counted UI Activity tracker decoupling session persistence from Activity lifecycles. */
     val lifecycleTracker: SessionLifecycleTracker = SessionLifecycleTracker(
         onTransition = { visible -> onAppForegroundChanged(visible) },
+        onUiAudioSurfaceTransition = { active -> onUiAudioSurfaceChanged(active) },
     )
     val visibleActivityCount: StateFlow<Int> = lifecycleTracker.visibleActivityCount
 
     /** True while at least one UI Activity is started; message notifications post only when false. */
     val appInForeground: StateFlow<Boolean> = lifecycleTracker.appInForeground
+
+    /** True while either full-viewer foreground or at least one floating bubble window is active. */
+    val uiAudioSurfaceActive: StateFlow<Boolean> = lifecycleTracker.uiAudioSurfaceActive
 
     private val autoReconnectController = AutoReconnectController(
         scope = scope,
@@ -3391,6 +3412,12 @@ class ViewerHost(
         lifecycleTracker.onActivityStopped()
     }
 
+    /** Called from BubbleChatActivity.onStart() to enable UI audio without waking 3D foreground state. */
+    fun onBubbleWindowStarted(token: Any) = lifecycleTracker.onBubbleWindowStarted(token)
+
+    /** Called from BubbleChatActivity.onStop() to release UI audio once no bubble or full viewer is active. */
+    fun onBubbleWindowStopped(token: Any) = lifecycleTracker.onBubbleWindowStopped(token)
+
     /** Called from MainActivity.onPictureInPictureModeChanged() to sync PiP UI and AgentPause state. */
     fun setPictureInPictureMode(inPip: Boolean) {
         if (_isInPictureInPictureMode.value != inPip) {
@@ -3490,10 +3517,6 @@ class ViewerHost(
             val _ = scope.launch(Dispatchers.IO) {
                 val _ = offlineOutboxStore.flushPendingPeers()
             }
-            if (!audioSettings.value.spokenReadoutEnabled) {
-                systemAudioPolicyGate.stopObserving()
-            }
-            uiSounds.onAppBackgrounded()
             displayPowerMonitor.stop()
             soundController.cancelStereoPanTest()
             notificationTonePreview.stop()
@@ -3503,8 +3526,6 @@ class ViewerHost(
         if (inForeground) {
             clearForegroundServiceTimeoutState()
             cancelBackgroundWorldTeardown()
-            systemAudioPolicyGate.startObserving()
-            systemAudioPolicyGate.warmUpAsync()
             displayPowerMonitor.start()
             backgroundNotifications.onAppForegrounded()
             if (updatesDelegate.isInitialized()) {
@@ -4422,20 +4443,18 @@ class ViewerHost(
         buildGridSettings.value = next
     }
 
-    /**
-     * Session-scoped inventory clipboard (Copy/Paste/Paste as Link): the
-     * entries from the last Copy, single item or multi-selection; empty
-     * when nothing is copied. Never persisted.
-     */
+    /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
     private val navigationRequestSeq = java.util.concurrent.atomic.AtomicLong(0L)
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
+    val pendingTabReturnPreserve = MutableStateFlow<Long?>(null)
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
     val pendingWearableEdit = MutableStateFlow<PendingWearableEditRequest?>(null)
     val pendingBuildStudioEdit = MutableStateFlow<PendingBuildStudioEditRequest?>(null)
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
+    val pendingMorePush = MutableStateFlow<Long?>(null)
     val activeWorldToolName = MutableStateFlow("NONE")
     val pendingWorldToolNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingHud2dEditLayoutRequest = MutableStateFlow<Long?>(null)
@@ -4450,12 +4469,21 @@ class ViewerHost(
     private var spokenReadoutNoisyReceiver: BroadcastReceiver? = null
     private var spokenReadoutAudioDeviceCallback: AudioDeviceCallback? = null
 
+    private fun onUiAudioSurfaceChanged(active: Boolean) {
+        if (active) {
+            syncSystemAudioPolicyObservation(uiAudioSurfaceActive = true)
+        } else {
+            syncSystemAudioPolicyObservation(uiAudioSurfaceActive = false)
+            uiSounds.onAppBackgrounded()
+        }
+    }
+
     private fun syncSystemAudioPolicyObservation(
-        inForeground: Boolean = appInForeground.value,
+        uiAudioSurfaceActive: Boolean = this.uiAudioSurfaceActive.value,
         spokenReadoutEnabled: Boolean = audioSettings.value.spokenReadoutEnabled,
     ) {
         if (resourcesReleased.get()) return
-        if (inForeground || spokenReadoutEnabled) {
+        if (uiAudioSurfaceActive || spokenReadoutEnabled) {
             systemAudioPolicyGate.startObserving()
             systemAudioPolicyGate.warmUpAsync()
         } else {
@@ -4529,6 +4557,7 @@ class ViewerHost(
 
     private fun releaseResources() {
         if (!resourcesReleased.compareAndSet(false, true)) return
+        val _ = runCatching { backgroundKeepaliveScheduler.stop() }
         val _ = runCatching { unregisterSpokenReadoutOutputListeners() }
         val _ = runCatching { bluetoothAudioMonitor.stop() }
         val _ = runCatching { systemAudioPolicyGate.stopObserving() }
@@ -4590,7 +4619,7 @@ class ViewerHost(
         }
         val _ = scope.launch {
             systemAudioPolicyGate.policyState.collect {
-                spokenReadout.onSystemAudioPolicyChanged()
+                notifySystemAudioPolicyChanged()
             }
         }
         val _ = scope.launch {
@@ -4764,6 +4793,21 @@ class ViewerHost(
             },
         )
         connectivityObserver?.onDozeExit = { dozeExitCoordinator.onDozeExited() }
+        val _ = scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.state,
+                session.isAgentPaused,
+                networkMonitor.isOnline,
+            ) { state, paused, online ->
+                Triple(state, paused, online)
+            }.distinctUntilChanged().collect { (state, paused, online) ->
+                backgroundKeepaliveScheduler.sync(
+                    state = state,
+                    agentPaused = paused,
+                    online = online,
+                )
+            }
+        }
         NetworkHandoverCoordinator(
             scope = scope,
             networkMonitor = networkMonitor,
@@ -6580,11 +6624,6 @@ class ViewerHost(
         session.voice.setPttToggleMode(toggle)
     }
 
-    fun setVoiceLiveCaptionsEnabled(enabled: Boolean) {
-        prefs.voiceLiveCaptionsEnabled = enabled
-        voiceLiveCaptions.setEnabled(enabled)
-    }
-
     fun login(
         grid: Grid,
         name: String,
@@ -7774,6 +7813,7 @@ class ViewerHost(
 
     private fun stopViewerService() {
         clearForegroundServiceTimeoutState()
+        backgroundKeepaliveScheduler.cancel()
         connectivityObserver?.stop()
         powerAndWifiLocks.releaseAll()
         ViewerService.markStopPending()
@@ -8091,6 +8131,8 @@ class ViewerHost(
         clearDiagnosticOverlays()
         paymentTarget.value = null
         profileTarget.value = null
+        pendingTabReturnPreserve.value = null
+        pendingMorePush.value = null
         imTarget.value = null
         inventoryShareTarget.value = null
         pendingChatDropPayload.value = null
@@ -8215,16 +8257,25 @@ class ViewerHost(
         paymentTarget.value = null
     }
 
-    /** Open the full tabbed resident profile dialog for [id]. */
+    /** Open the unified full-screen resident profile for [id]. */
     fun openProfile(id: UUID, name: String) {
         profileTarget.value = id to name.ifBlank { session.knownName(id) ?: "Resident" }
+        notificationDrawerOpen.value = false
+        placesDrawerOpen.value = false
+        val _ = requestAppNavigation(
+            tab = "MORE",
+            moreScreen = "PROFILE",
+            zenMode = false,
+            preserveReturnDestination = true,
+            pushMoreScreen = true,
+        )
     }
 
-    /** Open the signed-in resident's own editable profile dialog. */
+    /** Open the signed-in resident's own unified full-screen profile. */
     fun openOwnProfile() {
         val self = session.selfId ?: return
         val label = session.selfName?.takeIf { it.isNotBlank() } ?: session.knownName(self) ?: "My Profile"
-        profileTarget.value = self to label
+        openProfile(self, label)
     }
 
     fun dismissProfile() {
@@ -9022,7 +9073,6 @@ class ViewerHost(
                 bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Open Friend Profile (${action.friendName})")
                 if (session.state.value == ConnectionState.CONNECTED) {
                     openProfile(action.agentId, action.friendName)
-                    requestAppNavigation(tab = "PEOPLE")
                 } else {
                     pendingShortcutAction.value =
                         PendingShortcutAction.OpenFriendProfile(
@@ -9104,7 +9154,6 @@ class ViewerHost(
 
             is PendingShortcutAction.OpenFriendProfile -> {
                 openProfile(shortcut.agentId, shortcut.friendName)
-                requestAppNavigation(tab = "PEOPLE")
             }
         }
     }
@@ -11396,16 +11445,21 @@ class ViewerHost(
         worldTool: String? = null,
         zenMode: Boolean? = null,
         startupOverlay: String? = null,
+        preserveReturnDestination: Boolean = false,
+        pushMoreScreen: Boolean = false,
     ): Long {
         val stamp = navigationRequestSeq.incrementAndGet()
         if (!tab.isNullOrBlank()) {
             val cleanTab = tab.trim().uppercase()
+            pendingTabReturnPreserve.value = if (preserveReturnDestination) stamp else null
             pendingTabNavigation.value = stamp to cleanTab
         }
         if (clearMoreScreen) {
+            pendingMorePush.value = null
             pendingMoreNavigation.value = stamp to null
         } else if (!moreScreen.isNullOrBlank()) {
             val cleanMore = moreScreen.trim().uppercase()
+            pendingMorePush.value = if (pushMoreScreen) stamp else null
             pendingMoreNavigation.value = stamp to cleanMore
         }
         if (!worldTool.isNullOrBlank()) {
@@ -11433,6 +11487,7 @@ class ViewerHost(
 
     fun consumeTabNavigation(requestId: Long) {
         if (pendingTabNavigation.value?.first == requestId) pendingTabNavigation.value = null
+        if (pendingTabReturnPreserve.value == requestId) pendingTabReturnPreserve.value = null
     }
 
     /**
@@ -11505,6 +11560,7 @@ class ViewerHost(
 
     fun consumeMoreNavigation(requestId: Long) {
         if (pendingMoreNavigation.value?.first == requestId) pendingMoreNavigation.value = null
+        if (pendingMorePush.value == requestId) pendingMorePush.value = null
     }
 
     fun reportWorldTool(toolName: String) {
@@ -15003,73 +15059,6 @@ class ViewerHost(
 }
 
 /**
- * Propagates [appInForeground] changes from [ViewerHost] into [ViewerSession.setForeground].
- * Extracted as an internal top-level helper so pure-JVM tests can verify the exact wiring.
- */
-internal fun bindForegroundLifecycle(
-    scope: CoroutineScope,
-    appInForeground: StateFlow<Boolean>,
-    session: ViewerSession,
-): kotlinx.coroutines.Job = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-    appInForeground.collect { inForeground ->
-        session.setForeground(inForeground)
-    }
-}
-
-/**
- * Returns true when [ViewerHost.login] may eagerly sync [ViewerService] at login start:
- * either the app is in the foreground (safe to call `startForegroundService` on Android 12+)
- * or [ViewerService] is already running (safe to update in place during background auto-reconnect).
- */
-internal fun shouldSyncForegroundServiceAtLoginStart(
-    appInForeground: Boolean,
-    serviceRunning: Boolean,
-): Boolean = appInForeground || serviceRunning
-
-/**
- * Pure teardown decision for [ViewerHost.onForegroundServiceTimeout], extracted so JVM unit tests
- * can verify partial microphone/media timeouts and full-service stop handling deterministically.
- */
-internal data class ForegroundServiceTimeoutActions(
-    val stopVoice: Boolean,
-    val stopMedia: Boolean,
-    val markServiceTimedOut: Boolean,
-)
-
-@SuppressLint("InlinedApi")
-internal fun resolveForegroundServiceTimeoutActions(
-    timedOutFgsTypes: Int,
-    serviceStopped: Boolean,
-    sdkInt: Int = Build.VERSION.SDK_INT,
-): ForegroundServiceTimeoutActions {
-    if (serviceStopped) {
-        return ForegroundServiceTimeoutActions(
-            stopVoice = true,
-            stopMedia = true,
-            markServiceTimedOut = true,
-        )
-    }
-    val micTimedOut = sdkInt >= Build.VERSION_CODES.R &&
-        (timedOutFgsTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) != 0
-    val mediaTimedOut = (timedOutFgsTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) != 0
-    return ForegroundServiceTimeoutActions(
-        stopVoice = micTimedOut,
-        stopMedia = mediaTimedOut,
-        markServiceTimedOut = false,
-    )
-}
-
-/**
- * Returns true when [ViewerHost.syncForegroundService] may invoke `app.startForegroundService`:
- * only when [ViewerService] is not already running and the app is [foregroundEligible].
- * Prevents background `ForegroundServiceStartNotAllowedException` restart loops after an OS timeout.
- */
-internal fun shouldStartForegroundServiceInSync(
-    serviceRunning: Boolean,
-    foregroundEligible: Boolean,
-): Boolean = !serviceRunning && foregroundEligible
-
-/**
  * Returns true when starting or updating [LocalGridService] via `startForegroundService` is safe:
  * below Android 12 (API 31) background foreground-service starts are allowed, and on Android 12+
  * either the app is in the foreground or [LocalGridService] is already running (safe to update in
@@ -15668,52 +15657,3 @@ internal suspend fun runMeteredTrafficPollingScheduler(
             }
         }
 }
-
-/**
- * One-shot cross-screen request to switch to Inventory, resolve [itemId] to its original item
- * (following links), open its parent folder, scroll to it, and briefly highlight it.
- */
-data class PendingInventoryRevealRequest(
-    val requestId: Long,
-    val itemId: UUID,
-    val fallbackName: String? = null,
-)
-
-/**
- * One-shot cross-screen request to switch to the Outfits -> Appearance editor, focus
- * [wearableType], and select layer [itemId] when present.
- */
-data class PendingWearableEditRequest(
-    val requestId: Long,
-    val wearableType: WearableType,
-    val itemId: UUID? = null,
-)
-
-/**
- * One-shot cross-screen request to switch to the World tab, select the live scene object with
- * [localId] in `BuildStudioSheet`, and open it on [initialTab].
- */
-data class PendingBuildStudioEditRequest(
-    val requestId: Long,
-    val localId: Long,
-    val initialTab: BuildStudioTab = BuildStudioTab.OBJECT,
-)
-
-internal fun buildAutomationContextSnapshot(
-    regionName: String? = null,
-    regionHandle: Long? = null,
-    parcelLocalId: Int? = null,
-    parcelName: String? = null,
-    powerState: app.linkpoint.viewer.world.DevicePowerState = app.linkpoint.viewer.world.DevicePowerState(),
-    appInForeground: Boolean = true,
-    gridScope: String? = null,
-): AutomationContextSnapshot = AutomationContextSnapshot(
-    regionName = regionName,
-    regionHandle = regionHandle,
-    parcelLocalId = parcelLocalId,
-    parcelName = parcelName,
-    batterySaverActive = powerState.effectiveBatterySaver,
-    thermalThrottlingActive = powerState.isThermalProtectionActive,
-    appInForeground = appInForeground,
-    gridScope = gridScope,
-)

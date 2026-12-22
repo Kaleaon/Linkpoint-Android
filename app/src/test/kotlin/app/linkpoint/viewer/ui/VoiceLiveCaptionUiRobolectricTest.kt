@@ -31,9 +31,12 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.voice.VoiceCaptionDisplayMode
 import app.linkpoint.viewer.voice.VoiceCaptionError
+import app.linkpoint.viewer.voice.VoiceCaptionModelDownloadPrompt
 import app.linkpoint.viewer.voice.VoiceCaptionSegment
 import app.linkpoint.viewer.voice.VoiceCaptionState
+import app.linkpoint.viewer.voice.VoiceCaptionTranslationStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -515,5 +518,197 @@ class VoiceLiveCaptionUiRobolectricTest {
         }
         composeRule.waitForIdle()
         assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
+    }
+
+    @Test
+    fun mixerSectionShowsTranslationControlsSpokenLanguageAndDisplayModeWhenEnabled() {
+        var translationToggledTo: Boolean? = null
+        var selectedLanguage: String? = "unset"
+        var selectedDisplayMode: VoiceCaptionDisplayMode? = null
+
+        val state = VoiceCaptionState(
+            supported = true,
+            enabled = true,
+            translationEnabled = true,
+            spokenLanguageTag = null,
+            displayMode = VoiceCaptionDisplayMode.BILINGUAL,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                VoiceLiveCaptionsMixerSection(
+                    state = state,
+                    feedbackMessage = null,
+                    onToggleEnabled = {},
+                    onCopyTranscript = {},
+                    onSaveTranscript = {},
+                    onClearTranscript = {},
+                    onToggleTranslation = { translationToggledTo = it },
+                    onSelectSpokenLanguage = { selectedLanguage = it },
+                    onSelectDisplayMode = { selectedDisplayMode = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("voice_live_captions_translate_switch")
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(false, translationToggledTo)
+
+        composeRule.onNodeWithTag("voice_captions_spoken_lang_ja")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals("ja", selectedLanguage)
+
+        composeRule.onNodeWithTag("voice_captions_display_translated_only")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(VoiceCaptionDisplayMode.TRANSLATED_ONLY, selectedDisplayMode)
+    }
+
+    @Test
+    fun overlayRendersBilingualAndTranslatedOnlyModesAndPreservesTouchTargets() {
+        var displayMode by mutableStateOf(VoiceCaptionDisplayMode.BILINGUAL)
+        var toggleTranslationClicks = 0
+        var lastDisplayModeChange: VoiceCaptionDisplayMode? = null
+
+        val translatedSegment = VoiceCaptionSegment(
+            id = 1L,
+            speakerId = UUID.randomUUID(),
+            speakerName = "Alice Linden",
+            text = "おはようございます",
+            timestampMs = 1_000L,
+            isFinal = true,
+            translatedText = "Good morning",
+            sourceLanguage = "ja",
+            targetLanguage = "en",
+            translationStatus = VoiceCaptionTranslationStatus.TRANSLATED,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                VoiceLiveCaptionOverlayContent(
+                    state = VoiceCaptionState(
+                        supported = true,
+                        enabled = true,
+                        active = true,
+                        translationEnabled = true,
+                        spokenLanguageTag = "ja",
+                        displayMode = displayMode,
+                        segments = listOf(translatedSegment),
+                    ),
+                    onCopyTranscript = {},
+                    onSaveTranscript = {},
+                    onHideCaptions = {},
+                    onToggleTranslation = { toggleTranslationClicks++ },
+                    onSelectSpokenLanguage = {},
+                    onSelectDisplayMode = { lastDisplayModeChange = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("voice_captions_translate_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(1, toggleTranslationClicks)
+
+        composeRule.onNodeWithTag("voice_captions_overlay_spoken_lang_chip")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        composeRule.onNodeWithTag("voice_captions_overlay_display_mode_chip")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(VoiceCaptionDisplayMode.TRANSLATED_ONLY, lastDisplayModeChange)
+
+        // Bilingual mode renders both translated line and original line.
+        composeRule.onNodeWithTag("voice_caption_line_1")
+            .assertIsDisplayed()
+            .assertTextEquals("Alice Linden: Good morning")
+        composeRule.onNodeWithTag("voice_caption_original_line_1")
+            .assertIsDisplayed()
+            .assertTextEquals("おはようございます")
+
+        // Translated-only mode hides the original line while keeping translated line.
+        composeRule.runOnIdle { displayMode = VoiceCaptionDisplayMode.TRANSLATED_ONLY }
+        composeRule.onNodeWithTag("voice_caption_line_1")
+            .assertIsDisplayed()
+            .assertTextEquals("Alice Linden: Good morning")
+        composeRule.onNodeWithTag("voice_caption_original_line_1").assertDoesNotExist()
+    }
+
+    @Test
+    fun overlayShowsGovernedModelDownloadBannerAndLowStorageWarningWhileKeepingOriginalCaptions() {
+        var confirmClicks = 0
+        var dismissClicks = 0
+        var lowStorage by mutableStateOf(false)
+
+        val originalSegment = VoiceCaptionSegment(
+            id = 7L,
+            speakerId = UUID.randomUUID(),
+            speakerName = "Bob Builder",
+            text = "Hola desde Second Life",
+            timestampMs = 5_000L,
+            isFinal = true,
+            translationStatus = VoiceCaptionTranslationStatus.MODEL_DOWNLOAD_REQUIRED,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                VoiceLiveCaptionOverlayContent(
+                    state = VoiceCaptionState(
+                        supported = true,
+                        enabled = true,
+                        active = true,
+                        translationEnabled = true,
+                        segments = listOf(originalSegment),
+                        pendingModelDownload = VoiceCaptionModelDownloadPrompt(
+                            segmentId = 7L,
+                            sourceText = "Hola desde Second Life",
+                            sourceLanguage = "es",
+                            targetLanguage = "en",
+                            estimatedSizeMb = 30,
+                            isMeteredConnection = true,
+                            wifiOnlyEnabled = true,
+                            isLowStorage = lowStorage,
+                        ),
+                    ),
+                    onCopyTranscript = {},
+                    onSaveTranscript = {},
+                    onHideCaptions = {},
+                    onConfirmModelDownload = { confirmClicks++ },
+                    onDismissModelDownload = { dismissClicks++ },
+                )
+            }
+        }
+
+        // Original caption stays visible while governed prompt is displayed.
+        composeRule.onNodeWithTag("voice_caption_line_7")
+            .assertIsDisplayed()
+            .assertTextEquals("Bob Builder: Hola desde Second Life")
+        composeRule.onNodeWithTag("voice_captions_model_download_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("voice_captions_model_download_metered").assertIsDisplayed()
+        composeRule.onNodeWithTag("voice_captions_model_download_confirm")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.onNodeWithTag("voice_captions_model_download_dismiss")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(1, confirmClicks)
+        assertEquals(1, dismissClicks)
+
+        // Low-storage warning hides Download action while keeping original caption & Dismiss.
+        composeRule.runOnIdle { lowStorage = true }
+        composeRule.onNodeWithTag("voice_captions_model_download_low_storage").assertIsDisplayed()
+        composeRule.onNodeWithTag("voice_captions_model_download_confirm").assertDoesNotExist()
+        composeRule.onNodeWithTag("voice_captions_model_download_dismiss").assertIsDisplayed()
+        composeRule.onNodeWithTag("voice_caption_line_7").assertIsDisplayed()
     }
 }

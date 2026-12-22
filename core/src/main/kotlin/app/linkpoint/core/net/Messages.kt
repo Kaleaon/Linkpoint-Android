@@ -582,6 +582,13 @@ sealed class Incoming {
     /** AbortXfer (Low 157): simulator aborted an Xfer transfer. */
     data class AbortXfer(val xferId: Long, val result: Int) : Incoming()
 
+    /** InitiateDownload (Low 403): simulator ready for viewer to Xfer-download a file (e.g. RAW terrain). */
+    data class InitiateDownload(
+        val agentId: UUID,
+        val simFilename: String,
+        val viewerFilename: String,
+    ) : Incoming()
+
     /** TransferInfo (Low 154): simulator metadata for a UDP asset transfer (status, size, params). */
     data class TransferInfo(
         val transferId: UUID,
@@ -829,6 +836,9 @@ data class MapItemInfo(
 
 object Messages {
     val NULL_UUID: UUID = UUID(0L, 0L)
+
+    /** `ELLPath::LL_PATH_NONE` (`lldir.h`), used by `RequestXfer` for simulator RAW terrain downloads. */
+    const val XFER_FILE_PATH_NONE = 0
 
     /** `ELLPath::LL_PATH_CACHE` (`lldir.h`), used by `RequestXfer` when fetching mute list files. */
     const val XFER_FILE_PATH_CACHE = 4
@@ -2790,14 +2800,7 @@ object Messages {
         sessionId: UUID,
         targetId: UUID,
         flags: Int,
-    ): Outgoing = Outgoing(
-        Msg.SimWideDeletes,
-        agentData(agentId, sessionId)
-            .uuid(targetId)
-            .u32(flags.toLong() and 0xFFFFFFFFL)
-            .toByteArray(),
-        true,
-    )
+    ): Outgoing = encodeSimWideDeletesMessage(agentId, sessionId, targetId, flags)
 
     /** Apply a terraform brush stroke around [west]..[east], [south]..[north] (`ModifyLand`, Low 124). */
     fun modifyLand(
@@ -5217,6 +5220,12 @@ object Messages {
 
             Msg.AbortXfer -> Incoming.AbortXfer(r.u64(), r.s32())
 
+            Msg.InitiateDownload -> Incoming.InitiateDownload(
+                agentId = r.uuid(),
+                simFilename = r.str1(),
+                viewerFilename = r.str1(),
+            )
+
             Msg.ObjectProperties -> {
                 val n = r.u8()
                 val items = ArrayList<ObjectInspectInfo>(n)
@@ -6424,115 +6433,5 @@ object Messages {
      * [EstateOwnerReply] for `estateupdateinfo`, `setaccess`, `setmanagers`, `setallowedgroups`,
      * and `setbanned`.
      */
-    fun decodeEstateOwnerReply(method: String, params: List<String>): EstateOwnerReply {
-        fun parseUuidOrNull(raw: String?): UUID? {
-            if (raw.isNullOrBlank()) return null
-            return try {
-                UUID.fromString(raw.trim()).takeIf { it != NULL_UUID }
-            } catch (_: IllegalArgumentException) {
-                null
-            }
-        }
-
-        fun extractUuids(values: List<String>): List<UUID> = values.mapNotNull(::parseUuidOrNull).distinct()
-
-        return when (method.lowercase()) {
-            "estateupdateinfo" -> {
-                val estateName = params.getOrNull(0).orEmpty()
-                val estateOwnerId = parseUuidOrNull(params.getOrNull(1))
-                val estateId = params.getOrNull(2)?.trim()?.toLongOrNull() ?: 0L
-                val estateFlags = params.getOrNull(3)?.trim()?.toLongOrNull() ?: 0L
-                val rawSun = params.getOrNull(4)?.trim()?.toFloatOrNull() ?: 0f
-                val sunHour = if (rawSun > 24f) rawSun / 1024f else rawSun
-                val parentEstateId = params.getOrNull(5)?.trim()?.toLongOrNull() ?: 0L
-                val covenantId = parseUuidOrNull(params.getOrNull(6))
-                val covenantTimestamp = params.getOrNull(7)?.trim()?.toLongOrNull() ?: 0L
-                val abuseEmail = params.getOrNull(9).orEmpty()
-                EstateOwnerReply.EstateUpdateInfo(
-                    estateName = estateName,
-                    estateOwnerId = estateOwnerId,
-                    estateId = estateId,
-                    estateFlags = estateFlags,
-                    sunHour = sunHour,
-                    parentEstateId = parentEstateId,
-                    covenantId = covenantId,
-                    covenantTimestamp = covenantTimestamp,
-                    abuseEmail = abuseEmail,
-                )
-            }
-
-            "setaccess" -> {
-                val estateId = params.getOrNull(0)?.trim()?.toLongOrNull() ?: 0L
-                val flags = params.getOrNull(1)?.trim()?.toIntOrNull()
-                val numAllowed = params.getOrNull(2)?.trim()?.toIntOrNull()
-                val numGroups = params.getOrNull(3)?.trim()?.toIntOrNull()
-                val numBanned = params.getOrNull(4)?.trim()?.toIntOrNull()
-                val numManagers = params.getOrNull(5)?.trim()?.toIntOrNull()
-                if (params.size >= 6 && flags != null && numAllowed != null && numGroups != null && numBanned != null && numManagers != null) {
-                    val uuids = extractUuids(params.drop(6))
-                    val hasAllowed = (flags and EstateAccessListFlags.ALLOWED_AGENTS) != 0
-                    val hasGroups = (flags and EstateAccessListFlags.ALLOWED_GROUPS) != 0
-                    val hasBanned = (flags and EstateAccessListFlags.BANNED_AGENTS) != 0
-                    val hasManagers = (flags and EstateAccessListFlags.MANAGERS) != 0
-                    val setBits = listOf(hasAllowed, hasGroups, hasBanned, hasManagers).count { it }
-                    if (setBits == 1) {
-                        EstateOwnerReply.SetAccess(
-                            estateId = estateId,
-                            flags = flags,
-                            allowedAgents = if (hasAllowed) uuids else null,
-                            allowedGroups = if (hasGroups) uuids else null,
-                            bannedAgents = if (hasBanned) uuids else null,
-                            managers = if (hasManagers) uuids else null,
-                        )
-                    } else if (setBits > 1) {
-                        var cursor = 0
-                        fun takeSlice(enabled: Boolean, count: Int): List<UUID>? {
-                            if (!enabled) return null
-                            val end = (cursor + count.coerceAtLeast(0)).coerceAtMost(uuids.size)
-                            val slice = uuids.subList(cursor, end).toList()
-                            cursor = end
-                            return slice
-                        }
-                        EstateOwnerReply.SetAccess(
-                            estateId = estateId,
-                            flags = flags,
-                            allowedAgents = takeSlice(hasAllowed, numAllowed),
-                            allowedGroups = takeSlice(hasGroups, numGroups),
-                            bannedAgents = takeSlice(hasBanned, numBanned),
-                            managers = takeSlice(hasManagers, numManagers),
-                        )
-                    } else {
-                        EstateOwnerReply.SetAccess(
-                            estateId = estateId,
-                            flags = flags,
-                            allowedAgents = uuids,
-                        )
-                    }
-                } else {
-                    EstateOwnerReply.SetAccess(
-                        estateId = estateId,
-                        flags = flags ?: EstateAccessListFlags.ALLOWED_AGENTS,
-                        allowedAgents = extractUuids(params),
-                    )
-                }
-            }
-
-            "setmanagers" -> EstateOwnerReply.SetManagers(
-                estateId = params.getOrNull(0)?.trim()?.toLongOrNull(),
-                managers = extractUuids(params),
-            )
-
-            "setallowedgroups" -> EstateOwnerReply.SetAllowedGroups(
-                estateId = params.getOrNull(0)?.trim()?.toLongOrNull(),
-                allowedGroups = extractUuids(params),
-            )
-
-            "setbanned" -> EstateOwnerReply.SetBanned(
-                estateId = params.getOrNull(0)?.trim()?.toLongOrNull(),
-                bannedAgents = extractUuids(params),
-            )
-
-            else -> EstateOwnerReply.Unknown(method = method, params = params)
-        }
-    }
+    fun decodeEstateOwnerReply(method: String, params: List<String>): EstateOwnerReply = decodeEstateOwnerReplyPayload(method, params)
 }
