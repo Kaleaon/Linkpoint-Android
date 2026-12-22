@@ -1,0 +1,245 @@
+package app.linkpoint.viewer.world.gles
+
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.AdaptiveExposure
+import app.linkpoint.core.scene.BounceLight
+import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.exposureLuminanceProxy
+import app.linkpoint.viewer.world.Lighting
+import app.linkpoint.viewer.world.TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED
+
+internal data class GlesSunShadowPrograms(
+    val depth: GlesProgram? = null,
+    val riggedDepth: GlesProgram? = null,
+    val maskedDepth: GlesProgram? = null,
+    val maskedRiggedDepth: GlesProgram? = null,
+    val depthInstanced: GlesProgram? = null,
+    val maskedDepthInstanced: GlesProgram? = null,
+)
+
+/**
+ * Resolved OpenGL ES runtime capabilities that are gated off on software rasterizers
+ * (SwiftShader/llvmpipe/Android emulators) to prevent synchronous main-thread wedges in
+ * ES 3.0 uber-shader JIT compilation (`terrainEs3FragmentShader`, `litFragmentShader`),
+ * synchronous `compileCore()` during `surfaceCreated`, `glGenerateMipmap(GL_TEXTURE_2D_ARRAY)`,
+ * offscreen HDR/bloom/shadow passes, and eager deferred shader compilation while leaving real
+ * hardware GPUs completely unchanged.
+ */
+internal data class GlesSoftwareRendererCapabilities(
+    val allowGpuMipmapGeneration: Boolean,
+    val allowShadowMaps: Boolean,
+    val allowOffscreenPostProcessing: Boolean,
+    val allowShaderWarmup: Boolean,
+    val maxTerrainArrayDimension: Int,
+    val maxShaderCompilesPerFrame: Int = GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET,
+    val maxTerrainChunksPerFrame: Int = Int.MAX_VALUE,
+    val allowTerrainPbrArrays: Boolean = true,
+    val allowEs3ShaderPipeline: Boolean = true,
+    val allowEagerCoreShaderCompile: Boolean = true,
+) {
+    companion object {
+        val HARDWARE_DEFAULT: GlesSoftwareRendererCapabilities =
+            GlesSoftwareRendererCapabilities(
+                allowGpuMipmapGeneration = true,
+                allowShadowMaps = true,
+                allowOffscreenPostProcessing = true,
+                allowShaderWarmup = true,
+                maxTerrainArrayDimension = Int.MAX_VALUE,
+                maxShaderCompilesPerFrame = GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET,
+                maxTerrainChunksPerFrame = Int.MAX_VALUE,
+                allowTerrainPbrArrays = true,
+                allowEs3ShaderPipeline = true,
+                allowEagerCoreShaderCompile = true,
+            )
+    }
+}
+
+internal fun resolveGlesSoftwareRendererCapabilities(
+    isSoftwareRenderer: Boolean,
+    maxTextureSize: Int,
+): GlesSoftwareRendererCapabilities {
+    val safeMaxTex = maxTextureSize.coerceAtLeast(1)
+    if (!isSoftwareRenderer) {
+        return GlesSoftwareRendererCapabilities(
+            allowGpuMipmapGeneration = true,
+            allowShadowMaps = true,
+            allowOffscreenPostProcessing = true,
+            allowShaderWarmup = true,
+            maxTerrainArrayDimension = safeMaxTex,
+            maxShaderCompilesPerFrame = GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET,
+            maxTerrainChunksPerFrame = Int.MAX_VALUE,
+            allowTerrainPbrArrays = true,
+            allowEs3ShaderPipeline = true,
+            allowEagerCoreShaderCompile = true,
+        )
+    }
+    return GlesSoftwareRendererCapabilities(
+        allowGpuMipmapGeneration = false,
+        allowShadowMaps = false,
+        allowOffscreenPostProcessing = false,
+        allowShaderWarmup = false,
+        maxTerrainArrayDimension = minOf(safeMaxTex, TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED),
+        maxShaderCompilesPerFrame = 1,
+        maxTerrainChunksPerFrame = GlesTerrainChunkUpdater.CONSTRAINED_MAX_CHUNKS_PER_FRAME,
+        allowTerrainPbrArrays = false,
+        allowEs3ShaderPipeline = false,
+        allowEagerCoreShaderCompile = false,
+    )
+}
+
+/**
+ * Pure-Kotlin helper deferring sun shadow shader lookups until [shouldRenderGlesSunShadowMap]
+ * returns `true` so disabled shadow passes never consume per-frame compile budget.
+ */
+internal fun resolveGlesSunShadowPrograms(
+    lib: GlesShaderLibrary,
+    isEs3: Boolean,
+    shadowDetail: Int,
+    batterySaverEnabled: Boolean,
+    sunCascadeReduction: Int = 0,
+    gpuOverloaded: Boolean = false,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): GlesSunShadowPrograms {
+    if (!shouldRenderGlesSunShadowMap(
+            isEs3 = isEs3,
+            shadowDetail = shadowDetail,
+            batterySaverEnabled = batterySaverEnabled,
+            sunCascadeReduction = sunCascadeReduction,
+            gpuOverloaded = gpuOverloaded,
+            deviceTier = deviceTier,
+        )
+    ) {
+        return GlesSunShadowPrograms()
+    }
+    return GlesSunShadowPrograms(
+        depth = lib[GlesShaderProgramId.SHADOW_DEPTH],
+        riggedDepth = lib[GlesShaderProgramId.SHADOW_RIGGED],
+        maskedDepth = lib[GlesShaderProgramId.SHADOW_DEPTH_MASKED],
+        maskedRiggedDepth = lib[GlesShaderProgramId.SHADOW_RIGGED_MASKED],
+        depthInstanced = lib.getInstanced(GlesShaderProgramId.SHADOW_DEPTH),
+        maskedDepthInstanced = lib.getInstanced(GlesShaderProgramId.SHADOW_DEPTH_MASKED),
+    )
+}
+
+/**
+ * Pure-Kotlin helper synchronizing the shared [BounceLight] and [AdaptiveExposure] controllers
+ * onto OpenGL ES [Lighting.ambient] and returning the quantized EV offset for [GlesPostBloomPass].
+ * Mirrors Filament's `WorldRenderer.syncEnvironment()` so both backends respond identically to
+ * `bounceLightLevel` and `adaptiveExposureEnabled`.
+ */
+internal fun syncGlesInteriorLighting(
+    lighting: Lighting,
+    bounceLight: BounceLight,
+    adaptiveExposure: AdaptiveExposure,
+    bounceLightLevel: Int,
+    adaptiveExposureEnabled: Boolean,
+    dtSeconds: Float,
+): Float {
+    val tintedAmbient = bounceLight.update(
+        level = bounceLightLevel,
+        ambient = lighting.ambient,
+        lightColor = lighting.lightColor,
+        skyColor = lighting.sky,
+        dtSeconds = dtSeconds,
+    )
+    lighting.ambient = tintedAmbient
+    return if (adaptiveExposureEnabled) {
+        adaptiveExposure.update(
+            exposureLuminanceProxy(lighting.ambient, lighting.lightColor),
+            dtSeconds,
+        )
+    } else {
+        adaptiveExposure.reset()
+        0f
+    }
+}
+
+/**
+ * Pure-Kotlin helper gating `POST_BLOOM` shader lookup behind ES 3.0 availability, FBO health,
+ * and active optional post-processing (bloom, cinematic grade, SSAO, SSR, or adaptive exposure)
+ * so ES 2.0 and constrained devices never compile it.
+ */
+internal fun resolveGlesOffscreenPostProgram(
+    lib: GlesShaderLibrary,
+    isEs3: Boolean,
+    fboBroken: Boolean = false,
+    bloomEnabled: Boolean,
+    gradeActive: Boolean,
+    allowOptionalPost: Boolean,
+    ssaoActive: Boolean = false,
+    ssrEnabled: Boolean = false,
+    adaptiveExposureActive: Boolean = false,
+    depthTexUnsupported: Boolean = false,
+): GlesProgram? {
+    val depthPostActive = (ssaoActive || ssrEnabled) && !depthTexUnsupported
+    val anyPostActive = bloomEnabled || gradeActive || adaptiveExposureActive || depthPostActive
+    if (!isEs3 || fboBroken || !anyPostActive || !allowOptionalPost) {
+        return null
+    }
+    return lib[GlesShaderProgramId.POST_BLOOM]
+}
+
+/**
+ * Pure-Kotlin gate deciding whether optional OpenGL ES passes (offscreen bloom, depth of field,
+ * sky aurora, god rays, and weather precipitation) may execute on the active power mode,
+ * [DeviceTier], governor budget, and GPU load state.
+ */
+internal fun isGlesOptionalPostAllowed(
+    batterySaverEnabled: Boolean,
+    deviceTier: DeviceTier,
+    allowOptionalPostFx: Boolean = true,
+    gpuOverloaded: Boolean = false,
+): Boolean = !batterySaverEnabled && deviceTier != DeviceTier.CONSTRAINED && allowOptionalPostFx && !gpuOverloaded
+
+/**
+ * Pure-Kotlin gate deciding whether OpenGL ES 3.0 water refraction (pre-water color and depth
+ * snapshot in [GlesPostBloomPass]) may execute on the active context, [DeviceTier],
+ * [AdaptiveFrameGovernor] budget, power mode, and scene debug filter.
+ */
+internal fun shouldUseGlesWaterRefraction(
+    isEs3: Boolean,
+    fboBroken: Boolean,
+    allowOptionalPost: Boolean,
+    deviceTier: DeviceTier,
+    allowWaterRefractionBudget: Boolean,
+    showWater: Boolean,
+    isolatedLocalId: Long?,
+): Boolean = isEs3 &&
+    !fboBroken &&
+    allowOptionalPost &&
+    RenderTierPolicy.forTier(deviceTier).allowWaterRefraction &&
+    allowWaterRefractionBudget &&
+    showWater &&
+    isolatedLocalId == null
+
+internal const val GLES_GOD_RAYS_MIN_STRENGTH: Float = 0.004f
+
+/**
+ * Pure-Kotlin gate deciding whether OpenGL ES screen-space crepuscular god rays may execute
+ * for the active viewport pass. Screen-space overlays must be disabled in 360-degree cubemap
+ * capture and side-by-side stereo preview passes so mono-projected sun coordinates do not
+ * create phantom bursts or binocular mismatch.
+ */
+internal fun shouldDrawGlesGodRays(
+    allowScreenSpaceOverlays: Boolean,
+    showSky: Boolean,
+    studioOverride: Boolean,
+    showGodRays: Boolean,
+    isolatedLocalId: Long?,
+    godRaysStrength: Float,
+    batterySaverEnabled: Boolean,
+    deviceTier: DeviceTier,
+    allowOptionalPostFx: Boolean = true,
+    gpuOverloaded: Boolean = false,
+): Boolean = allowScreenSpaceOverlays &&
+    showSky &&
+    !studioOverride &&
+    showGodRays &&
+    isolatedLocalId == null &&
+    isGlesOptionalPostAllowed(
+        batterySaverEnabled = batterySaverEnabled,
+        deviceTier = deviceTier,
+        allowOptionalPostFx = allowOptionalPostFx,
+        gpuOverloaded = gpuOverloaded,
+    ) &&
+    godRaysStrength > GLES_GOD_RAYS_MIN_STRENGTH

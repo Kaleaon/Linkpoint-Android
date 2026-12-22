@@ -669,7 +669,7 @@ class AssetUploadLogicTest {
             return File("app/$relativePath")
         }
 
-        val meshDialogSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt").readText()
+        val meshDialogSrc = listOf("MeshUploadDialog.kt", "AssetUploadLogic.kt").joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         assertTrue("MeshUploadDialog must request dynamic mesh upload quote", meshDialogSrc.contains("requestMeshUploadQuote("))
         assertTrue("MeshUploadDialog must open AssetUploadFee confirmation modal", meshDialogSrc.contains("PaymentTarget.AssetUploadFee("))
         assertTrue("MeshUploadDialog must pass quoted upload to session", meshDialogSrc.contains("quote = quote"))

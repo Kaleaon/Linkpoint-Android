@@ -29,9 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -61,6 +61,7 @@ import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LcarsPillCap
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.update.UpdateSettingsRow
 
@@ -376,6 +377,16 @@ fun PresetGroupHeaderStrip(
 
             NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> {
                 Box(Modifier.size(width = 3.dp, height = 16.dp).background(groupAccent))
+            }
+
+            NavChrome.MAC_AQUA -> {
+                Box(
+                    Modifier
+                        .size(width = 18.dp, height = 10.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .macAquaGel(base = groupAccent, highlight = lp.specularHighlight, cornerRadius = 999.dp)
+                        .testTag("preset_group_indicator_mac_aqua"),
+                )
             }
 
             NavChrome.CYBERPUNK -> {
