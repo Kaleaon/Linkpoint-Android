@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.chat.ChatTranslationLanguage
 import app.linkpoint.core.chat.LanguagePackDownloadState
 import app.linkpoint.core.chat.SupportedTranslationLanguages
@@ -128,6 +129,8 @@ internal fun ChatTranslationSettingsPanel(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val followsAppLanguage by host.chatTranslationFollowsAppLanguage.collectAsStateWithLifecycle()
     val targetLang by host.chatTranslationTargetLanguage.collectAsState()
     val localAuto by host.chatTranslationLocalAuto.collectAsState()
     val wifiOnly by host.chatTranslationWifiOnly.collectAsState()
@@ -140,7 +143,12 @@ internal fun ChatTranslationSettingsPanel(
         host.chatTranslationController.refreshDownloadedModels()
     }
 
-    val targetDisplayName = SupportedTranslationLanguages.displayNameFor(targetLang)
+    val targetDisplayName = SupportedTranslationLanguages.displayNameFor(targetLang, activeLocale)
+    val targetSummaryLabel = if (followsAppLanguage) {
+        stringResource(R.string.settings_chat_translation_follow_app_language_summary, targetDisplayName)
+    } else {
+        targetDisplayName
+    }
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, presetGroup, cs, lp)
 
     ThemedToolPanel(
@@ -148,7 +156,7 @@ internal fun ChatTranslationSettingsPanel(
         subtitle = pluralStringResource(
             R.plurals.settings_chat_translation_subtitle,
             downloadedModels.size,
-            targetDisplayName,
+            targetSummaryLabel,
             downloadedModels.size,
         ),
         accentColor = panelAccent,
@@ -172,7 +180,7 @@ internal fun ChatTranslationSettingsPanel(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.settings_chat_translation_target_action, targetDisplayName))
+            Text(stringResource(R.string.settings_chat_translation_target_action, targetSummaryLabel))
         }
 
         ThemedSwitchRow(
@@ -212,7 +220,7 @@ internal fun ChatTranslationSettingsPanel(
                         for (code in downloadedModels.sorted()) {
                             ThemedChip(
                                 onClick = { showPackManager = true },
-                                label = { Text(SupportedTranslationLanguages.displayNameFor(code)) },
+                                label = { Text(SupportedTranslationLanguages.displayNameFor(code, activeLocale)) },
                                 selected = true,
                                 modifier = Modifier.testTag("settings_downloaded_pack_chip_$code"),
                             )
@@ -251,6 +259,11 @@ internal fun ChatTranslationSettingsPanel(
                 showLanguagePicker = false
             },
             onDismiss = { showLanguagePicker = false },
+            followsAppLanguage = followsAppLanguage,
+            onSelectFollowAppLanguage = {
+                host.setChatTranslationTargetLanguageFollowApp()
+                showLanguagePicker = false
+            },
         )
     }
 
@@ -272,6 +285,8 @@ internal fun TranslationTargetLanguageSheet(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
     title: String? = null,
+    followsAppLanguage: Boolean = false,
+    onSelectFollowAppLanguage: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
@@ -279,6 +294,18 @@ internal fun TranslationTargetLanguageSheet(
     val filtered = remember(query, activeLocale) {
         filterAndSortTranslationLanguages(query = query, locale = activeLocale)
     }
+    val resolvedAppTargetCode = SupportedTranslationLanguages.normalizeCode(activeLocale.language) ?: "en"
+    val resolvedAppTargetName = SupportedTranslationLanguages.displayNameFor(resolvedAppTargetCode, activeLocale)
+    val followAppLabel = stringResource(
+        R.string.settings_chat_translation_follow_app_language_summary,
+        resolvedAppTargetName,
+    )
+    val trimmedQuery = query.trim().lowercase(activeLocale)
+    val showFollowAppOption = onSelectFollowAppLanguage != null && (
+        trimmedQuery.isEmpty() ||
+            followAppLabel.lowercase(activeLocale).contains(trimmedQuery) ||
+            resolvedAppTargetCode.lowercase(activeLocale).contains(trimmedQuery)
+        )
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -304,8 +331,42 @@ internal fun TranslationTargetLanguageSheet(
                 .selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (showFollowAppOption) {
+                item(key = "__follow_app_language__") {
+                    ThemedButton(
+                        onClick = onSelectFollowAppLanguage,
+                        variant = if (followsAppLanguage) ThemedButtonVariant.TONAL else ThemedButtonVariant.TEXT,
+                        selected = followsAppLanguage,
+                        semanticsRole = Role.RadioButton,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("translation_lang_option_follow_app"),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = followAppLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (followsAppLanguage) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Text(
+                                text = resolvedAppTargetCode.uppercase(activeLocale),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
             items(filtered, key = { it.code }) { lang ->
-                val isSelected = lang.code == selectedCode
+                val isSelected = !followsAppLanguage && lang.code == selectedCode
                 ThemedButton(
                     onClick = { onSelect(lang.code) },
                     variant = if (isSelected) ThemedButtonVariant.TONAL else ThemedButtonVariant.TEXT,

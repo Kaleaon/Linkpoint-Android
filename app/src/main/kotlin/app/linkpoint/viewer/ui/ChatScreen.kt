@@ -3797,8 +3797,9 @@ private fun GroupsChat(
                         KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
                     }
                     val keywordAlertStyle = resolveKeywordAlertStyle(keywordAlertConfig.highlightStyle)
+                    val windowLayoutClass = LocalWindowLayoutClass.current
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                        val isWide = maxWidth >= 600.dp
+                        val isWide = windowLayoutClass.supportsTwoPaneForContainer(maxWidth)
                         val transcriptPane: @Composable (Modifier) -> Unit = { mod ->
                             TranscriptList(
                                 messages = transcriptMessages,

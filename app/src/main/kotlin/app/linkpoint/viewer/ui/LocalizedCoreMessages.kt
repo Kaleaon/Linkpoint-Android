@@ -581,6 +581,18 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     is SessionNoticeReason.SystemFolderCannotEmpty ->
         LocalizedStringSpec(R.string.core_notice_system_folder_cannot_empty, listOf(folderName))
 
+    is SessionNoticeReason.UserFolderProtected ->
+        LocalizedStringSpec(R.string.core_notice_user_folder_protected, listOf(folderName))
+
+    is SessionNoticeReason.AncestorContainsProtectedFolder ->
+        LocalizedStringSpec(
+            R.string.core_notice_ancestor_contains_protected_folder,
+            listOf(folderName, protectedChildName),
+        )
+
+    is SessionNoticeReason.UserFolderCannotEmpty ->
+        LocalizedStringSpec(R.string.core_notice_user_folder_cannot_empty, listOf(folderName))
+
     SessionNoticeReason.CurrentOutfitFoldersProtected ->
         LocalizedStringSpec(R.string.core_notice_cof_folders_protected)
 
