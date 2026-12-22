@@ -1099,13 +1099,18 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.WIN95_INSET -> {
+            val bevelThickness = if (resolved.retroControlBevel.enabled) {
+                resolved.retroControlBevel.thickness
+            } else {
+                2.dp
+            }
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(18.dp)
                     .clip(CircleShape)
                     .background(cs.surface)
-                    .border(1.5.dp, cs.outline, CircleShape)
+                    .circularSunkenBevel(thickness = bevelThickness)
                     .testTag("skin_radio_win95"),
                 contentAlignment = Alignment.Center,
             ) {

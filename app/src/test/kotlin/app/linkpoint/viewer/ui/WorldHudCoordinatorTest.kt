@@ -1752,4 +1752,137 @@ class WorldHudCoordinatorTest {
             ),
         )
     }
+
+    @Test
+    fun perfOverlayWidthCeilingAndTopStartAvailableWidthScaleUpTo140Percent() {
+        assertEquals(270.dp, computePerfOverlayMaxWidthCeiling(0.75f))
+        assertEquals(360.dp, computePerfOverlayMaxWidthCeiling(1.0f))
+        assertEquals(504.dp, computePerfOverlayMaxWidthCeiling(1.40f))
+        // Clamps out-of-range scales safely to 0.75x..1.40x.
+        assertEquals(270.dp, computePerfOverlayMaxWidthCeiling(0.20f))
+        assertEquals(504.dp, computePerfOverlayMaxWidthCeiling(2.50f))
+
+        val wideSmall = computeTopStartAvailableWidth(
+            viewportWidthDp = 1024.dp,
+            topStartEndPadding = 120.dp,
+            perfOverlayScale = 0.75f,
+        )
+        val wideNormal = computeTopStartAvailableWidth(
+            viewportWidthDp = 1024.dp,
+            topStartEndPadding = 120.dp,
+            perfOverlayScale = 1.0f,
+        )
+        val wideLarge = computeTopStartAvailableWidth(
+            viewportWidthDp = 1024.dp,
+            topStartEndPadding = 120.dp,
+            perfOverlayScale = 1.40f,
+        )
+        assertEquals(270.dp, wideSmall)
+        assertEquals(360.dp, wideNormal)
+        assertEquals(504.dp, wideLarge)
+        assertTrue("1.40x perf overlay width ($wideLarge) must exceed 360.dp base cap", wideLarge > HUD_PERF_OVERLAY_MAX_WIDTH)
+
+        // Viewport-capped 360dp phone still respects the remaining horizontal budget.
+        val phoneLarge = computeTopStartAvailableWidth(
+            viewportWidthDp = 360.dp,
+            topStartEndPadding = 64.dp,
+            perfOverlayScale = 1.40f,
+        )
+        assertEquals(288.dp, phoneLarge)
+    }
+
+    @Test
+    fun computePerfOverlayMaxHeightDpBoundsHeightOnShortLandscapePhones() {
+        // 720x360dp landscape phone: capped at 45% of 360dp = 162dp.
+        val landscapeMaxHeight = computePerfOverlayMaxHeightDp(
+            viewportHeightDp = 360.dp,
+            topOffsetDp = 64.dp,
+            bottomClearanceDp = 70.dp,
+        )
+        assertEquals(162.dp, landscapeMaxHeight)
+
+        // When bottom/top clearance leaves less than 45%, remaining clearance wins.
+        val tightRemaining = computePerfOverlayMaxHeightDp(
+            viewportHeightDp = 360.dp,
+            topOffsetDp = 110.dp,
+            bottomClearanceDp = 140.dp,
+        )
+        assertEquals(102.dp, tightRemaining)
+
+        // Extreme tightness preserves the 48dp minimum touch target floor.
+        val extremeTight = computePerfOverlayMaxHeightDp(
+            viewportHeightDp = 360.dp,
+            topOffsetDp = 160.dp,
+            bottomClearanceDp = 190.dp,
+        )
+        assertEquals(HUD_MIN_TOUCH_TARGET, extremeTight)
+    }
+
+    @Test
+    fun computePerfLagTopOffsetDpShiftsBelowTopEndControlsOnNarrow360dpPhoneWhenTopBarHidden() {
+        // 360dp phone with Top Essentials hidden: WorldHudRestoreControls + Zen toggle take ~220dp -> end padding 228dp.
+        val narrowEndPadding = computeHudTopStartEndPadding(measuredTopEndWidth = 220.dp)
+        assertTrue(
+            "360dp phone with hidden top bar and 220dp restore controls must offset PERF_LAG below row one",
+            shouldOffsetPerfLagBelowTopEnd(
+                showTopEssentialsBar = false,
+                viewportWidthDp = 360.dp,
+                topStartEndPadding = narrowEndPadding,
+            ),
+        )
+        // Before first measurement (0dp), falls back to HUD_MIN_TOP_BAR_HEIGHT + extraHudPadTop + 6dp.
+        assertEquals(
+            HUD_MIN_TOP_BAR_HEIGHT + 6.dp,
+            computePerfLagTopOffsetDp(
+                showTopEssentialsBar = false,
+                measuredTopEssentialsHeightDp = 0.dp,
+                measuredTopEndHeightDp = 0.dp,
+                viewportWidthDp = 360.dp,
+                topStartEndPadding = narrowEndPadding,
+            ),
+        )
+        // After measuring Top-End row at 64dp with 8dp extra top padding, clears it by 6dp.
+        assertEquals(
+            78.dp,
+            computePerfLagTopOffsetDp(
+                showTopEssentialsBar = false,
+                measuredTopEssentialsHeightDp = 0.dp,
+                measuredTopEndHeightDp = 72.dp,
+                viewportWidthDp = 360.dp,
+                topStartEndPadding = narrowEndPadding,
+                extraHudPadTop = 8.dp,
+            ),
+        )
+
+        // Wide 720dp landscape phone has ample row-one width (>= 148dp) beside Top-End controls.
+        assertFalse(
+            shouldOffsetPerfLagBelowTopEnd(
+                showTopEssentialsBar = false,
+                viewportWidthDp = 720.dp,
+                topStartEndPadding = narrowEndPadding,
+            ),
+        )
+        assertEquals(
+            8.dp,
+            computePerfLagTopOffsetDp(
+                showTopEssentialsBar = false,
+                measuredTopEssentialsHeightDp = 0.dp,
+                measuredTopEndHeightDp = 64.dp,
+                viewportWidthDp = 720.dp,
+                topStartEndPadding = narrowEndPadding,
+            ),
+        )
+
+        // When Top Essentials bar is visible, PERF_LAG sits below measuredTopEssentialsHeightDp + 6dp.
+        assertEquals(
+            62.dp,
+            computePerfLagTopOffsetDp(
+                showTopEssentialsBar = true,
+                measuredTopEssentialsHeightDp = 56.dp,
+                measuredTopEndHeightDp = 64.dp,
+                viewportWidthDp = 360.dp,
+                topStartEndPadding = narrowEndPadding,
+            ),
+        )
+    }
 }
