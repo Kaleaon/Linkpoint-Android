@@ -2409,6 +2409,7 @@ private fun MinimapResidentCalloutPill(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val calloutChrome = rememberMinimapResidentCalloutChrome()
     var markPickerExpanded by remember(pip.id) { mutableStateOf(false) }
     val displayName = MinimapAccessibility.displayNameForPip(
         pip,
@@ -2450,12 +2451,10 @@ private fun MinimapResidentCalloutPill(
     val markLabel = stringResource(R.string.world_minimap_mark)
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("minimap_resident_callout"),
+        modifier = Modifier.fillMaxWidth().testTag("minimap_resident_callout"),
         shape = look.tileShape,
-        color = cs.surfaceContainerHigh.copy(alpha = 0.90f),
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+        color = calloutChrome.containerColor,
+        border = calloutChrome.border,
     ) {
         Column(
             modifier = Modifier
