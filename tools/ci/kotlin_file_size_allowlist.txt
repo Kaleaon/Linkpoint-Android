@@ -5,7 +5,7 @@
 # Format: <repo-relative-path> <max_lines>
 app/src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt 3713
 app/src/main/kotlin/app/linkpoint/viewer/McpSessionBridgeImpl.kt 2616
-app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt 15896
+app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt 15854
 app/src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt 2518
 app/src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt 4003
 app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt 3399
@@ -31,7 +31,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt 4033
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt 2630
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt 5403
 app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt 2579
-app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt 3107
+app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt 3043
 app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt 2515
 app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt 2948
 app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt 3120
@@ -47,9 +47,9 @@ app/src/main/kotlin/app/linkpoint/viewer/world/ViewportVideoRecorder.kt 2909
 app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt 16433
 app/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt 5091
 app/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesShaderLibrary.kt 4212
-app/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt 8695
-core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt 38572
+app/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt 8639
+core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt 38326
 core/src/main/kotlin/app/linkpoint/core/image/TextureData.kt 3006
 core/src/main/kotlin/app/linkpoint/core/model/Models.kt 6541
-core/src/main/kotlin/app/linkpoint/core/net/Messages.kt 6623
-core/src/main/kotlin/app/linkpoint/core/scene/AvatarRig.kt 3015
+core/src/main/kotlin/app/linkpoint/core/net/Messages.kt 6607
+core/src/main/kotlin/app/linkpoint/core/scene/AvatarRig.kt 2808
