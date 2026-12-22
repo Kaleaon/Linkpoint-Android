@@ -1,0 +1,756 @@
+package app.linkpoint.viewer.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRowScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+
+/**
+ * Shared breakpoints and sizing guarantees for adaptive action bars, composers, card actions,
+ * and coordinate input groups across compact phones and large accessibility font scales.
+ */
+object AdaptiveActionBarDefaults {
+    val COMPACT_WIDTH_THRESHOLD: Dp = 400.dp
+    const val COMPACT_FONT_SCALE_THRESHOLD: Float = 1.3f
+    val MIN_TOUCH_TARGET: Dp = 48.dp
+    val MIN_COMPOSER_INPUT_WIDTH: Dp = 160.dp
+    val TRANSACTIONS_METRICS_FOUR_COLUMN_MIN_WIDTH: Dp = 600.dp
+}
+
+/**
+ * Pure compact-space predicate shared by all adaptive action bar primitives.
+ * Returns `true` when available horizontal space is below [compactWidthThreshold] (`400.dp`)
+ * or when accessibility [fontScale] is at or above [compactFontScaleThreshold] (`1.3f`).
+ */
+fun isCompactActionBarSpace(
+    maxWidth: Dp,
+    fontScale: Float,
+    compactWidthThreshold: Dp = AdaptiveActionBarDefaults.COMPACT_WIDTH_THRESHOLD,
+    compactFontScaleThreshold: Float = AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD,
+): Boolean = maxWidth < compactWidthThreshold || fontScale >= compactFontScaleThreshold
+
+/**
+ * Pure breakpoint predicate for 4-column metric strips such as `TransactionsHeroCard`.
+ * Requires at least `600.dp` width and standard font scale (`< 1.3f`) before expanding from 2x2.
+ */
+fun shouldUseFourColumnMetricStrip(
+    maxWidth: Dp,
+    fontScale: Float,
+    minWidth: Dp = AdaptiveActionBarDefaults.TRANSACTIONS_METRICS_FOUR_COLUMN_MIN_WIDTH,
+    maxFontScaleExclusive: Float = AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD,
+): Boolean = maxWidth >= minWidth && fontScale < maxFontScaleExclusive
+
+/**
+ * Action entry that renders inline on wide viewports and collapses into a [ThemedDropdownMenuItem]
+ * inside a [ThemedDropdownMenu] when compact, preserving localized labels, accessibility
+ * semantics, audio opt-out flags, and UI test tags.
+ */
+data class AdaptiveActionItem(
+    val label: String,
+    val onClick: () -> Unit,
+    val icon: ImageVector? = null,
+    val enabled: Boolean = true,
+    val destructive: Boolean = false,
+    val selected: Boolean? = null,
+    val stateDescription: String? = null,
+    val iconTint: Color? = null,
+    val playInteractionSound: Boolean = true,
+    val testTag: String? = null,
+    val overflowTestTag: String? = null,
+    val inlineContent: (@Composable () -> Unit)? = null,
+)
+
+/**
+ * Card button entry used by [AdaptiveCardActionBar] to render styled [ThemedButton] controls
+ * inline or collapse secondary buttons into a [ThemedDropdownMenu] / stacked rows when compact.
+ */
+data class AdaptiveCardButtonAction(
+    val label: String,
+    val onClick: () -> Unit,
+    val icon: ImageVector? = null,
+    val enabled: Boolean = true,
+    val destructive: Boolean = false,
+    val variant: ThemedButtonVariant = ThemedButtonVariant.PRIMARY,
+    val border: BorderStroke? = null,
+    val colors: ButtonColors? = null,
+    val contentPadding: PaddingValues? = null,
+    val testTag: String? = null,
+    val overflowTestTag: String? = null,
+)
+
+/**
+ * Compact layout strategy for [AdaptiveCardActionBar].
+ */
+enum class AdaptiveCardActionStrategy {
+    /** Keeps the first action inline and collapses remaining actions into a 48dp overflow menu. */
+    OVERFLOW_SECONDARY,
+
+    /** Keeps actions directly clickable by stacking or wrapping buttons onto full-width rows. */
+    STACKED_ROWS,
+}
+
+@Composable
+private fun AdaptiveInlineActionButton(action: AdaptiveActionItem) {
+    val customInline = action.inlineContent
+    if (customInline != null) {
+        customInline()
+        return
+    }
+    val cs = MaterialTheme.colorScheme
+    val resolvedTint = action.iconTint ?: when {
+        !action.enabled -> cs.onSurfaceVariant.copy(alpha = 0.38f)
+        action.destructive -> cs.error
+        action.selected == true -> cs.primary
+        else -> LocalContentColor.current
+    }
+    ThemedIconButton(
+        onClick = action.onClick,
+        enabled = action.enabled,
+        checked = action.selected,
+        playInteractionSound = action.playInteractionSound,
+        modifier = Modifier
+            .defaultMinSize(
+                minWidth = AdaptiveActionBarDefaults.MIN_TOUCH_TARGET,
+                minHeight = AdaptiveActionBarDefaults.MIN_TOUCH_TARGET,
+            )
+            .minimumInteractiveComponentSize()
+            .then(
+                if (action.stateDescription != null) {
+                    Modifier.semantics { stateDescription = action.stateDescription }
+                } else {
+                    Modifier
+                },
+            )
+            .then(if (action.testTag != null) Modifier.testTag(action.testTag) else Modifier),
+    ) {
+        if (action.icon != null) {
+            Icon(
+                imageVector = action.icon,
+                contentDescription = action.label,
+                tint = resolvedTint,
+            )
+        } else {
+            Text(
+                text = action.label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdaptiveOverflowMenuItem(
+    action: AdaptiveActionItem,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val fg = when {
+        !action.enabled -> cs.onSurface.copy(alpha = 0.38f)
+        action.destructive -> cs.error
+        else -> cs.onSurface
+    }
+    val iconFg = action.iconTint ?: when {
+        !action.enabled -> cs.onSurface.copy(alpha = 0.38f)
+        action.destructive -> cs.error
+        action.selected == true -> cs.primary
+        else -> cs.onSurfaceVariant
+    }
+    val resolvedTag = action.overflowTestTag ?: action.testTag
+    ThemedDropdownMenuItem(
+        text = {
+            Text(
+                text = action.label,
+                color = fg,
+            )
+        },
+        leadingIcon = action.icon?.let { vec ->
+            {
+                Icon(
+                    imageVector = vec,
+                    contentDescription = null,
+                    tint = iconFg,
+                )
+            }
+        },
+        trailingIcon = if (action.selected == true) {
+            {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = cs.primary,
+                )
+            }
+        } else {
+            null
+        },
+        enabled = action.enabled,
+        selected = action.selected,
+        stateDescription = action.stateDescription,
+        playInteractionSound = action.playInteractionSound,
+        onClick = {
+            onDismiss()
+            action.onClick()
+        },
+        modifier = Modifier
+            .defaultMinSize(minHeight = AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+            .then(if (resolvedTag != null) Modifier.testTag(resolvedTag) else Modifier),
+    )
+}
+
+/**
+ * Shared adaptive header action bar that keeps [leadingAction] (Back/Close), a weighted [title],
+ * one [primaryAction], and optional [trailingPinnedAction] inline on a single row while collapsing
+ * [secondaryActions] into a [ThemedDropdownMenu] overflow menu when space is compact.
+ */
+@Composable
+fun AdaptiveHeaderActionBar(
+    title: @Composable RowScope.() -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    horizontalSpacing: Dp = 2.dp,
+    compactWidthThreshold: Dp = AdaptiveActionBarDefaults.COMPACT_WIDTH_THRESHOLD,
+    leadingAction: (@Composable () -> Unit)? = null,
+    primaryAction: AdaptiveActionItem? = null,
+    compactPrimaryActionContent: (@Composable () -> Unit)? = null,
+    secondaryActions: List<AdaptiveActionItem> = emptyList(),
+    trailingPinnedAction: (@Composable () -> Unit)? = null,
+    overflowExpanded: Boolean? = null,
+    onOverflowExpandedChange: ((Boolean) -> Unit)? = null,
+    overflowContentDescription: String = stringResource(R.string.tab_more),
+    overflowButtonTestTag: String? = null,
+    overflowMenuTestTag: String? = null,
+    alwaysOverflowActions: (@Composable ColumnScope.(dismiss: () -> Unit) -> Unit)? = null,
+) {
+    var internalExpanded by remember { mutableStateOf(false) }
+    val expanded = overflowExpanded ?: internalExpanded
+    val setExpanded: (Boolean) -> Unit = onOverflowExpandedChange ?: { internalExpanded = it }
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val isCompact = isCompactActionBarSpace(
+            maxWidth = maxWidth,
+            fontScale = LocalDensity.current.fontScale,
+            compactWidthThreshold = compactWidthThreshold,
+        )
+        val collapsedSecondary = if (isCompact) secondaryActions else emptyList()
+        val inlineSecondary = if (isCompact) emptyList() else secondaryActions
+        val showOverflowTrigger = collapsedSecondary.isNotEmpty() || alwaysOverflowActions != null
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+        ) {
+            leadingAction?.invoke()
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                content = title,
+            )
+            if (primaryAction != null) {
+                if (isCompact && compactPrimaryActionContent != null) {
+                    compactPrimaryActionContent()
+                } else {
+                    AdaptiveInlineActionButton(primaryAction)
+                }
+            }
+            for (action in inlineSecondary) {
+                AdaptiveInlineActionButton(action)
+            }
+            if (showOverflowTrigger) {
+                Box {
+                    ThemedIconButton(
+                        onClick = { setExpanded(true) },
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = AdaptiveActionBarDefaults.MIN_TOUCH_TARGET,
+                                minHeight = AdaptiveActionBarDefaults.MIN_TOUCH_TARGET,
+                            )
+                            .minimumInteractiveComponentSize()
+                            .then(
+                                if (overflowButtonTestTag != null) {
+                                    Modifier.testTag(overflowButtonTestTag)
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreVert,
+                            contentDescription = overflowContentDescription,
+                        )
+                    }
+                    ThemedDropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { setExpanded(false) },
+                        modifier = if (overflowMenuTestTag != null) {
+                            Modifier.testTag(overflowMenuTestTag)
+                        } else {
+                            Modifier
+                        },
+                    ) {
+                        for (action in collapsedSecondary) {
+                            AdaptiveOverflowMenuItem(
+                                action = action,
+                                onDismiss = { setExpanded(false) },
+                            )
+                        }
+                        alwaysOverflowActions?.invoke(this) { setExpanded(false) }
+                    }
+                }
+            }
+            trailingPinnedAction?.invoke()
+        }
+    }
+}
+
+/**
+ * Shared adaptive composer / input bar that guarantees the primary text field retains at least
+ * `160.dp` width beside [primarySubmit] on compact phones and large font scales by collapsing
+ * optional leading controls and secondary utility icons into a 48dp [ThemedDropdownMenu] trigger.
+ */
+@Composable
+fun AdaptiveComposerInputBar(
+    input: @Composable RowScope.(isCompact: Boolean) -> Unit,
+    primarySubmit: @Composable (isCompact: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing.coerceAtMost(6.dp),
+    compactWidthThreshold: Dp = AdaptiveActionBarDefaults.COMPACT_WIDTH_THRESHOLD,
+    leadingContent: (@Composable () -> Unit)? = null,
+    leadingOverflowActions: List<AdaptiveActionItem> = emptyList(),
+    secondaryActions: List<AdaptiveActionItem> = emptyList(),
+    leadingSecondaryActions: Boolean = false,
+    overflowContentDescription: String = stringResource(R.string.tab_more),
+    overflowButtonTestTag: String? = null,
+    overflowMenuTestTag: String? = null,
+) {
+    var overflowExpanded by remember { mutableStateOf(false) }
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val isCompact = isCompactActionBarSpace(
+            maxWidth = maxWidth,
+            fontScale = LocalDensity.current.fontScale,
+            compactWidthThreshold = compactWidthThreshold,
+        )
+        val collapsedActions = if (isCompact) {
+            leadingOverflowActions + secondaryActions
+        } else {
+            emptyList()
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+        ) {
+            if (!isCompact) {
+                leadingContent?.invoke()
+                if (leadingSecondaryActions) {
+                    for (action in secondaryActions) {
+                        AdaptiveInlineActionButton(action)
+                    }
+                }
+            } else if (collapsedActions.isNotEmpty() && leadingSecondaryActions) {
+                AdaptiveOverflowTriggerBox(
+                    actions = collapsedActions,
+                    expanded = overflowExpanded,
+                    onExpandedChange = { overflowExpanded = it },
+                    contentDescription = overflowContentDescription,
+                    buttonTestTag = overflowButtonTestTag,
+                    menuTestTag = overflowMenuTestTag,
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .widthIn(min = AdaptiveActionBarDefaults.MIN_COMPOSER_INPUT_WIDTH),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                input(isCompact)
+            }
+
+            if (!isCompact && !leadingSecondaryActions) {
+                for (action in secondaryActions) {
+                    AdaptiveInlineActionButton(action)
+                }
+            } else if (isCompact && collapsedActions.isNotEmpty() && !leadingSecondaryActions) {
+                AdaptiveOverflowTriggerBox(
+                    actions = collapsedActions,
+                    expanded = overflowExpanded,
+                    onExpandedChange = { overflowExpanded = it },
+                    contentDescription = overflowContentDescription,
+                    buttonTestTag = overflowButtonTestTag,
+                    menuTestTag = overflowMenuTestTag,
+                )
+            }
+
+            primarySubmit(isCompact)
+        }
+    }
+}
+
+@Composable
+private fun AdaptiveOverflowTriggerBox(
+    actions: List<AdaptiveActionItem>,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    contentDescription: String,
+    buttonTestTag: String?,
+    menuTestTag: String?,
+) {
+    Box {
+        ThemedIconButton(
+            onClick = { onExpandedChange(true) },
+            modifier = Modifier
+                .defaultMinSize(
+                    minWidth = AdaptiveActionBarDefaults.MIN_TOUCH_TARGET,
+                    minHeight = AdaptiveActionBarDefaults.MIN_TOUCH_TARGET,
+                )
+                .minimumInteractiveComponentSize()
+                .then(if (buttonTestTag != null) Modifier.testTag(buttonTestTag) else Modifier),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = contentDescription,
+            )
+        }
+        ThemedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) },
+            modifier = if (menuTestTag != null) Modifier.testTag(menuTestTag) else Modifier,
+        ) {
+            for (action in actions) {
+                AdaptiveOverflowMenuItem(
+                    action = action,
+                    onDismiss = { onExpandedChange(false) },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Shared adaptive card button bar that renders [actions] in a single equal-weight [Row] on wide
+ * viewports and switches to either a single-row primary + overflow menu
+ * ([AdaptiveCardActionStrategy.OVERFLOW_SECONDARY]) or stacked full-width rows with ellipsized
+ * single-line labels ([AdaptiveCardActionStrategy.STACKED_ROWS]) when compact.
+ */
+@Composable
+fun AdaptiveCardActionBar(
+    actions: List<AdaptiveCardButtonAction>,
+    modifier: Modifier = Modifier,
+    strategy: AdaptiveCardActionStrategy = AdaptiveCardActionStrategy.OVERFLOW_SECONDARY,
+    horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing.coerceAtMost(6.dp),
+    verticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing.coerceAtMost(6.dp),
+    compactWidthThreshold: Dp = AdaptiveActionBarDefaults.COMPACT_WIDTH_THRESHOLD,
+    overflowContentDescription: String = stringResource(R.string.tab_more),
+    overflowButtonTestTag: String? = null,
+    overflowMenuTestTag: String? = null,
+) {
+    if (actions.isEmpty()) return
+    var overflowExpanded by remember { mutableStateOf(false) }
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val fontScale = LocalDensity.current.fontScale
+        val isCompact = isCompactActionBarSpace(
+            maxWidth = maxWidth,
+            fontScale = fontScale,
+            compactWidthThreshold = compactWidthThreshold,
+        )
+
+        if (!isCompact) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (action in actions) {
+                    AdaptiveCardButton(
+                        action = action,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        } else if (strategy == AdaptiveCardActionStrategy.OVERFLOW_SECONDARY && actions.size > 1) {
+            val primary = actions.first()
+            val overflowItems = actions.drop(1).map { btn ->
+                AdaptiveActionItem(
+                    label = btn.label,
+                    onClick = btn.onClick,
+                    icon = btn.icon,
+                    enabled = btn.enabled,
+                    destructive = btn.destructive,
+                    testTag = btn.testTag,
+                    overflowTestTag = btn.overflowTestTag,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AdaptiveCardButton(
+                    action = primary,
+                    modifier = Modifier.weight(1f),
+                )
+                AdaptiveOverflowTriggerBox(
+                    actions = overflowItems,
+                    expanded = overflowExpanded,
+                    onExpandedChange = { overflowExpanded = it },
+                    contentDescription = overflowContentDescription,
+                    buttonTestTag = overflowButtonTestTag,
+                    menuTestTag = overflowMenuTestTag,
+                )
+            }
+        } else {
+            // STACKED_ROWS: at large font scales stack every button full-width; at 1.0x compact width
+            // pair the first two actions on row 1 and place any 3rd+ action on a clean second row.
+            if (fontScale >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD || actions.size <= 1) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+                ) {
+                    for (action in actions) {
+                        AdaptiveCardButton(
+                            action = action,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        for (action in actions.take(2)) {
+                            AdaptiveCardButton(
+                                action = action,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                    for (extraAction in actions.drop(2)) {
+                        AdaptiveCardButton(
+                            action = extraAction,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdaptiveCardButton(
+    action: AdaptiveCardButtonAction,
+    modifier: Modifier = Modifier,
+) {
+    val buttonModifier = modifier
+        .defaultMinSize(minHeight = AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+        .then(if (action.testTag != null) Modifier.testTag(action.testTag) else Modifier)
+    val content: @Composable RowScope.() -> Unit = {
+        if (action.icon != null) {
+            Icon(
+                imageVector = action.icon,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(
+            text = action.label,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    if (action.contentPadding != null) {
+        ThemedButton(
+            onClick = action.onClick,
+            enabled = action.enabled,
+            variant = action.variant,
+            border = action.border,
+            colors = action.colors,
+            contentPadding = action.contentPadding,
+            modifier = buttonModifier,
+            content = content,
+        )
+    } else {
+        ThemedButton(
+            onClick = action.onClick,
+            enabled = action.enabled,
+            variant = action.variant,
+            border = action.border,
+            colors = action.colors,
+            modifier = buttonModifier,
+            content = content,
+        )
+    }
+}
+
+/**
+ * Shared adaptive card/list row pairing a primary [content] slot with trailing [actions].
+ * Renders inline in a single [Row] on wide viewports and stacks [content] above a wrapping
+ * [ThemedFlowActionRow] when compact so titles keep full width and 48dp buttons never clip.
+ */
+@Composable
+fun AdaptiveContentActionRow(
+    content: @Composable RowScope.() -> Unit,
+    actions: @Composable FlowRowScope.() -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
+    verticalSpacing: Dp = (LocalLinkpointLook.current.densityTokens.listSpacing / 2).coerceAtLeast(4.dp),
+    compactActionArrangement: Arrangement.Horizontal = Arrangement.spacedBy(horizontalSpacing),
+    compactWidthThreshold: Dp = AdaptiveActionBarDefaults.COMPACT_WIDTH_THRESHOLD,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val isCompact = isCompactActionBarSpace(
+            maxWidth = maxWidth,
+            fontScale = LocalDensity.current.fontScale,
+            compactWidthThreshold = compactWidthThreshold,
+        )
+        if (!isCompact) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = content,
+                )
+                ThemedFlowActionRow(
+                    fillMaxWidth = false,
+                    horizontalSpacing = horizontalSpacing,
+                    verticalSpacing = verticalSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    content = actions,
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = content,
+                )
+                ThemedFlowActionRow(
+                    fillMaxWidth = true,
+                    horizontalSpacing = horizontalSpacing,
+                    verticalSpacing = verticalSpacing,
+                    horizontalArrangement = compactActionArrangement,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    content = actions,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Shared responsive X/Y/Z coordinate input layout that renders all three fields in one [Row] on
+ * wide viewports and switches to a 2+1 layout (`Row(X, Y)` above full-width `Z`) when compact so
+ * 3-digit and 4-digit coordinates remain legible at `360.dp` width and `2.0x` font scale.
+ */
+@Composable
+fun AdaptiveCoordinateInputGroup(
+    xField: @Composable (Modifier) -> Unit,
+    yField: @Composable (Modifier) -> Unit,
+    zField: @Composable (Modifier) -> Unit,
+    modifier: Modifier = Modifier,
+    spacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
+    compactWidthThreshold: Dp = AdaptiveActionBarDefaults.COMPACT_WIDTH_THRESHOLD,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val isCompact = isCompactActionBarSpace(
+            maxWidth = maxWidth,
+            fontScale = LocalDensity.current.fontScale,
+            compactWidthThreshold = compactWidthThreshold,
+        )
+        if (!isCompact) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                xField(Modifier.weight(1f))
+                yField(Modifier.weight(1f))
+                zField(Modifier.weight(1f))
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    xField(Modifier.weight(1f))
+                    yField(Modifier.weight(1f))
+                }
+                zField(Modifier.fillMaxWidth())
+            }
+        }
+    }
+}

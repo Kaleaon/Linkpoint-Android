@@ -298,10 +298,60 @@ internal fun <T> evaluateDrawItemUv(
     }
 }
 
+/**
+ * One draw entry emitted by [GlesDrawListPlanner] for opaque color or sun shadow passes.
+ *
+ * When [isInstanced] is `true` (`items.size in 2..64`), all items share an identical mesh,
+ * shader program, cull state, texture bindings, and material/color/UV uniforms so an ES 3.0
+ * renderer can upload their model matrices into `InstanceUniforms` and issue one
+ * `glDrawElementsInstanced` call. Singletons (`items.size == 1`) stay unbatched.
+ */
+data class GlesInstanceBatch<T>(
+    val programId: GlesShaderProgramId,
+    val items: List<GlesDrawItem<T>>,
+) {
+    val representative: GlesDrawItem<T> get() = items[0]
+    val instanceCount: Int get() = items.size
+    val isInstanced: Boolean get() = items.size >= GlesDrawListPlanner.MIN_INSTANCES_PER_BATCH
+}
+
+/**
+ * Reusable scratch workspace for [GlesDrawListPlanner.planShadowInstanceBatchesInto] so sun shadow
+ * batch planning avoids per-frame array/buffer allocations.
+ */
+internal class GlesShadowBatchScratch<T> {
+    val batches: ArrayList<GlesInstanceBatch<T>> = ArrayList(256)
+    internal val groupMap: LinkedHashMap<Any, ArrayList<GlesDrawItem<T>>> = LinkedHashMap(128)
+    internal val bucketPool: ArrayList<ArrayList<GlesDrawItem<T>>> = ArrayList(128)
+    internal var poolCursor: Int = 0
+
+    fun reset() {
+        batches.clear()
+        for (i in 0 until poolCursor) {
+            bucketPool[i].clear()
+        }
+        poolCursor = 0
+        groupMap.clear()
+    }
+
+    internal fun acquireGroupList(): ArrayList<GlesDrawItem<T>> {
+        if (poolCursor < bucketPool.size) {
+            val list = bucketPool[poolCursor++]
+            list.clear()
+            return list
+        }
+        val list = ArrayList<GlesDrawItem<T>>(8)
+        bucketPool += list
+        poolCursor++
+        return list
+    }
+}
+
 /** Partitioned and sorted draw queues for one frame, following Lumiya's opaque -> alpha passes. */
 data class GlesDrawListBuckets<T>(
     val opaque: List<GlesDrawItem<T>>,
     val transparent: List<GlesDrawItem<T>>,
+    val opaqueBatches: List<GlesInstanceBatch<T>> = emptyList(),
 )
 
 /**
@@ -372,6 +422,9 @@ internal fun <T> filterOpaqueDrawItemsForReflectionPass(
  * - Up to [GlesShaderCatalog.MAX_POINT_LIGHTS] nearest active lights are selected per frame.
  */
 object GlesDrawListPlanner {
+    const val MIN_INSTANCES_PER_BATCH: Int = 2
+    const val MAX_INSTANCES_PER_BATCH: Int = GlesShaderCatalog.MAX_INSTANCES_PER_BATCH
+
     private const val DEPTH_BUCKET_0_MAX_DIST_SQ = 64f // < 8 m
     private const val DEPTH_BUCKET_1_MAX_DIST_SQ = 256f // 8..16 m
     private const val DEPTH_BUCKET_2_MAX_DIST_SQ = 1024f // 16..32 m
@@ -490,7 +543,7 @@ object GlesDrawListPlanner {
         }
 
     fun <T> planDrawLists(items: List<GlesDrawItem<T>>): GlesDrawListBuckets<T> {
-        if (items.isEmpty()) return GlesDrawListBuckets(emptyList(), emptyList())
+        if (items.isEmpty()) return GlesDrawListBuckets(emptyList(), emptyList(), emptyList())
         val opaque = ArrayList<GlesDrawItem<T>>(items.size)
         val transparent = ArrayList<GlesDrawItem<T>>(items.size / 4)
         for (i in items.indices) {
@@ -503,7 +556,359 @@ object GlesDrawListPlanner {
         }
         opaque.sortWith(OPAQUE_COMPARATOR)
         transparent.sortWith(TRANSPARENT_COMPARATOR)
-        return GlesDrawListBuckets(opaque = opaque, transparent = transparent)
+        val opaqueBatches = planOpaqueInstanceBatches(opaque)
+        return GlesDrawListBuckets(opaque = opaque, transparent = transparent, opaqueBatches = opaqueBatches)
+    }
+
+    /**
+     * Returns `true` when [item] is eligible for ES 3.0 static hardware instancing.
+     *
+     * Excludes transparent faces, rigged/skinned faces, avatar loading/reveal silhouettes, and
+     * animated-UV faces so they continue through the existing single-item draw path.
+     */
+    fun <T> isEligibleForStaticInstancing(item: GlesDrawItem<T>): Boolean {
+        if (item.isTransparent || item.isRigged || item.boneMatrices != null || item.isSilhouette || item.textureAnim != null) {
+            return false
+        }
+        val progId = resolveProgramId(item)
+        return progId == GlesShaderProgramId.PRIM_LIT || progId == GlesShaderProgramId.PRIM_UNLIT
+    }
+
+    private fun normalizeZero(v: Float): Float = if (v == 0f) 0f else v
+
+    private data class ColorBatchKey<T>(
+        val programId: GlesShaderProgramId,
+        val mesh: T,
+        val doubleSided: Boolean,
+        val textureGlId: Int,
+        val textureFlipY: Boolean,
+        val textureIsSrgb: Boolean,
+        val colorR: Float,
+        val colorG: Float,
+        val colorB: Float,
+        val colorA: Float,
+        val repeatU: Float,
+        val repeatV: Float,
+        val offsetU: Float,
+        val offsetV: Float,
+        val cosRot: Float,
+        val sinRot: Float,
+        val alphaCutoff: Float,
+        val glow: Float,
+        val fullbright: Boolean,
+        val isPbr: Boolean,
+        val metallic: Float,
+        val roughness: Float,
+        val emissiveR: Float,
+        val emissiveG: Float,
+        val emissiveB: Float,
+        val emissiveMask: Boolean,
+        val normalScale: Float,
+        val occlusionStrength: Float,
+        val ior: Float,
+        val specularFactor: Float,
+        val specularColorR: Float,
+        val specularColorG: Float,
+        val specularColorB: Float,
+        val hasNormalMap: Boolean,
+        val normalTexGlId: Int,
+        val normalTexFlipY: Boolean,
+        val hasMrMap: Boolean,
+        val mrTexGlId: Int,
+        val mrTexFlipY: Boolean,
+        val hasEmissiveMap: Boolean,
+        val emissiveTexGlId: Int,
+        val emissiveTexFlipY: Boolean,
+        val emissiveTexIsSrgb: Boolean,
+        val hasOcclusionMap: Boolean,
+        val occlusionTexGlId: Int,
+        val occlusionTexFlipY: Boolean,
+        val baseKhr: TextureTransform?,
+        val normalKhr: TextureTransform?,
+        val mrKhr: TextureTransform?,
+        val emissiveKhr: TextureTransform?,
+        val occlusionKhr: TextureTransform?,
+        val legacyNormalUv: Boolean,
+        val legacySpecularMode: Boolean,
+        val specColorR: Float,
+        val specColorG: Float,
+        val specColorB: Float,
+        val specExp: Float,
+        val envIntensity: Float,
+    )
+
+    private data class UnmaskedShadowBatchKey<T>(
+        val mesh: T,
+        val doubleSided: Boolean,
+    )
+
+    private data class MaskedShadowBatchKey<T>(
+        val mesh: T,
+        val doubleSided: Boolean,
+        val textureGlId: Int,
+        val textureFlipY: Boolean,
+        val colorA: Float,
+        val alphaCutoff: Float,
+        val repeatU: Float,
+        val repeatV: Float,
+        val offsetU: Float,
+        val offsetV: Float,
+        val cosRot: Float,
+        val sinRot: Float,
+        val baseKhr: TextureTransform?,
+    )
+
+    private fun <T> colorBatchKey(
+        programId: GlesShaderProgramId,
+        item: GlesDrawItem<T>,
+    ): ColorBatchKey<T> {
+        val isLit = programId == GlesShaderProgramId.PRIM_LIT
+        return ColorBatchKey(
+            programId = programId,
+            mesh = item.mesh,
+            doubleSided = item.doubleSided,
+            textureGlId = item.textureGlId,
+            textureFlipY = item.textureGlId != 0 && item.textureFlipY,
+            textureIsSrgb = item.textureIsSrgb,
+            colorR = normalizeZero(item.colorR),
+            colorG = normalizeZero(item.colorG),
+            colorB = normalizeZero(item.colorB),
+            colorA = normalizeZero(item.colorA),
+            repeatU = normalizeZero(item.repeatU),
+            repeatV = normalizeZero(item.repeatV),
+            offsetU = normalizeZero(item.offsetU),
+            offsetV = normalizeZero(item.offsetV),
+            cosRot = normalizeZero(item.cosRot),
+            sinRot = normalizeZero(item.sinRot),
+            alphaCutoff = normalizeZero(item.alphaCutoff),
+            glow = normalizeZero(item.glow),
+            fullbright = item.fullbright,
+            isPbr = isLit && item.isPbr,
+            metallic = if (isLit) normalizeZero(item.metallic) else 0f,
+            roughness = if (isLit) normalizeZero(item.roughness) else 0f,
+            emissiveR = if (isLit) normalizeZero(item.emissiveR) else 0f,
+            emissiveG = if (isLit) normalizeZero(item.emissiveG) else 0f,
+            emissiveB = if (isLit) normalizeZero(item.emissiveB) else 0f,
+            emissiveMask = isLit && item.emissiveMask,
+            normalScale = if (isLit) normalizeZero(item.normalScale) else 0f,
+            occlusionStrength = if (isLit) normalizeZero(item.occlusionStrength) else 0f,
+            ior = if (isLit) normalizeZero(item.ior) else 0f,
+            specularFactor = if (isLit) normalizeZero(item.specularFactor) else 0f,
+            specularColorR = if (isLit) normalizeZero(item.specularColorR) else 0f,
+            specularColorG = if (isLit) normalizeZero(item.specularColorG) else 0f,
+            specularColorB = if (isLit) normalizeZero(item.specularColorB) else 0f,
+            hasNormalMap = isLit && item.hasNormalMap,
+            normalTexGlId = if (isLit && item.hasNormalMap) item.normalTexGlId else 0,
+            normalTexFlipY = isLit && item.hasNormalMap && item.normalTexGlId != 0 && item.normalTexFlipY,
+            hasMrMap = isLit && item.hasMrMap,
+            mrTexGlId = if (isLit && item.hasMrMap) item.mrTexGlId else 0,
+            mrTexFlipY = isLit && item.hasMrMap && item.mrTexGlId != 0 && item.mrTexFlipY,
+            hasEmissiveMap = isLit && item.hasEmissiveMap,
+            emissiveTexGlId = if (isLit && item.hasEmissiveMap) item.emissiveTexGlId else 0,
+            emissiveTexFlipY = isLit && item.hasEmissiveMap && item.emissiveTexGlId != 0 && item.emissiveTexFlipY,
+            emissiveTexIsSrgb = isLit && item.hasEmissiveMap && item.emissiveTexIsSrgb,
+            hasOcclusionMap = isLit && item.hasOcclusionMap,
+            occlusionTexGlId = if (isLit && item.hasOcclusionMap) item.occlusionTexGlId else 0,
+            occlusionTexFlipY = isLit && item.hasOcclusionMap && item.occlusionTexGlId != 0 && item.occlusionTexFlipY,
+            baseKhr = if (isLit) item.baseKhr else null,
+            normalKhr = if (isLit) item.normalKhr else null,
+            mrKhr = if (isLit) item.mrKhr else null,
+            emissiveKhr = if (isLit) item.emissiveKhr else null,
+            occlusionKhr = if (isLit) item.occlusionKhr else null,
+            legacyNormalUv = isLit && item.legacyNormalUv,
+            legacySpecularMode = isLit && item.legacySpecularMode,
+            specColorR = if (isLit && item.legacySpecularMode) normalizeZero(item.specColorR) else 0f,
+            specColorG = if (isLit && item.legacySpecularMode) normalizeZero(item.specColorG) else 0f,
+            specColorB = if (isLit && item.legacySpecularMode) normalizeZero(item.specColorB) else 0f,
+            specExp = if (isLit && item.legacySpecularMode) normalizeZero(item.specExp) else 0f,
+            envIntensity = if (isLit && item.legacySpecularMode) normalizeZero(item.envIntensity) else 0f,
+        )
+    }
+
+    private fun <T> emitChunkedBatches(
+        programId: GlesShaderProgramId,
+        group: List<GlesDrawItem<T>>,
+        maxInstancesPerBatch: Int,
+        outBatches: MutableList<GlesInstanceBatch<T>>,
+    ) {
+        val total = group.size
+        if (total == 0) return
+        if (total <= maxInstancesPerBatch) {
+            outBatches += GlesInstanceBatch(programId = programId, items = group)
+            return
+        }
+        var offset = 0
+        while (offset < total) {
+            val end = minOf(offset + maxInstancesPerBatch, total)
+            outBatches += GlesInstanceBatch(programId = programId, items = group.subList(offset, end))
+            offset = end
+        }
+    }
+
+    /**
+     * Groups already-sorted [opaqueItems] into ES 3.0 static instancing batches of 2..[maxInstancesPerBatch]
+     * items while preserving coarse front-to-back depth buckets, alpha-masking order, and shader
+     * program grouping. Ineligible items (rigged, silhouette, transparent, animated-UV) and
+     * singletons stay unbatched (`items.size == 1`).
+     */
+    fun <T> planOpaqueInstanceBatches(
+        opaqueItems: List<GlesDrawItem<T>>,
+        maxInstancesPerBatch: Int = MAX_INSTANCES_PER_BATCH,
+    ): List<GlesInstanceBatch<T>> {
+        if (opaqueItems.isEmpty()) return ArrayList(0)
+        val cap = maxInstancesPerBatch.coerceIn(MIN_INSTANCES_PER_BATCH, MAX_INSTANCES_PER_BATCH)
+        val result = ArrayList<GlesInstanceBatch<T>>(opaqueItems.size)
+        val bandGroups = LinkedHashMap<ColorBatchKey<T>, ArrayList<GlesDrawItem<T>>>()
+        var bandProgramId: GlesShaderProgramId? = null
+        var bandMasked = false
+        var bandDepthBucket = -1
+
+        fun flushBand() {
+            val progId = bandProgramId ?: return
+            if (bandGroups.isEmpty()) return
+            for (group in bandGroups.values) {
+                emitChunkedBatches(progId, group, cap, result)
+            }
+            bandGroups.clear()
+        }
+
+        for (i in opaqueItems.indices) {
+            val item = opaqueItems[i]
+            val progId = resolveProgramId(item)
+            if (!isEligibleForStaticInstancing(item)) {
+                flushBand()
+                bandProgramId = null
+                result += GlesInstanceBatch(programId = progId, items = listOf(item))
+                continue
+            }
+            val masked = item.alphaCutoff > 0f
+            val depthBucket = quantizeOpaqueDepthBucket(item.distSq)
+            if (bandProgramId != progId || bandMasked != masked || bandDepthBucket != depthBucket) {
+                flushBand()
+                bandProgramId = progId
+                bandMasked = masked
+                bandDepthBucket = depthBucket
+            }
+            val key = colorBatchKey(progId, item)
+            val list = bandGroups.getOrPut(key) { ArrayList(4) }
+            list += item
+        }
+        flushBand()
+        return result
+    }
+
+    /**
+     * Groups directional sun shadow casters into ES 3.0 static instancing batches of
+     * 2..[maxInstancesPerBatch] items for `SHADOW_DEPTH` and `SHADOW_DEPTH_MASKED`.
+     * Rigged, silhouette, transparent, animated-UV, and singleton casters stay unbatched.
+     */
+    fun <T> planShadowInstanceBatches(
+        shadowCasters: List<GlesDrawItem<T>>,
+        riggedAvailable: Boolean = true,
+        maskedStaticAvailable: Boolean = true,
+        maskedRiggedAvailable: Boolean = true,
+        maxInstancesPerBatch: Int = MAX_INSTANCES_PER_BATCH,
+    ): List<GlesInstanceBatch<T>> {
+        if (shadowCasters.isEmpty()) return emptyList()
+        val scratch = GlesShadowBatchScratch<T>()
+        planShadowInstanceBatchesInto(
+            shadowCasters = shadowCasters,
+            riggedAvailable = riggedAvailable,
+            maskedStaticAvailable = maskedStaticAvailable,
+            maskedRiggedAvailable = maskedRiggedAvailable,
+            scratch = scratch,
+            maxInstancesPerBatch = maxInstancesPerBatch,
+        )
+        return scratch.batches.toList()
+    }
+
+    /**
+     * Allocation-reusing variant of [planShadowInstanceBatches] backed by [scratch] for use inside
+     * `GlesEnvironmentPasses.renderSunShadowMap`.
+     */
+    internal fun <T> planShadowInstanceBatchesInto(
+        shadowCasters: List<GlesDrawItem<T>>,
+        riggedAvailable: Boolean = true,
+        maskedStaticAvailable: Boolean = true,
+        maskedRiggedAvailable: Boolean = true,
+        scratch: GlesShadowBatchScratch<T>,
+        maxInstancesPerBatch: Int = MAX_INSTANCES_PER_BATCH,
+    ) {
+        scratch.reset()
+        if (shadowCasters.isEmpty()) return
+        val cap = maxInstancesPerBatch.coerceIn(MIN_INSTANCES_PER_BATCH, MAX_INSTANCES_PER_BATCH)
+        val outBatches = scratch.batches
+        val groups = scratch.groupMap
+        var activeProgramId: GlesShaderProgramId? = null
+
+        fun flushActiveProgram() {
+            val progId = activeProgramId ?: return
+            if (groups.isEmpty()) return
+            for (group in groups.values) {
+                emitChunkedBatches(progId, group, cap, outBatches)
+            }
+            groups.clear()
+        }
+
+        for (i in shadowCasters.indices) {
+            val item = shadowCasters[i]
+            val selectedId =
+                resolveShadowProgramId(
+                    item = item,
+                    riggedAvailable = riggedAvailable,
+                    maskedStaticAvailable = maskedStaticAvailable,
+                    maskedRiggedAvailable = maskedRiggedAvailable,
+                )
+            val eligibleStatic =
+                !item.isTransparent &&
+                    !item.isRigged &&
+                    item.boneMatrices == null &&
+                    !item.isSilhouette &&
+                    item.textureAnim == null &&
+                    (selectedId == GlesShaderProgramId.SHADOW_DEPTH || selectedId == GlesShaderProgramId.SHADOW_DEPTH_MASKED)
+            if (!eligibleStatic) {
+                flushActiveProgram()
+                activeProgramId = null
+                val single = scratch.acquireGroupList()
+                single += item
+                outBatches += GlesInstanceBatch(programId = selectedId, items = single)
+                continue
+            }
+            if (activeProgramId != selectedId) {
+                flushActiveProgram()
+                activeProgramId = selectedId
+            }
+            val key: Any =
+                if (selectedId == GlesShaderProgramId.SHADOW_DEPTH_MASKED) {
+                    MaskedShadowBatchKey(
+                        mesh = item.mesh,
+                        doubleSided = item.doubleSided,
+                        textureGlId = item.textureGlId,
+                        textureFlipY = item.textureGlId != 0 && item.textureFlipY,
+                        colorA = normalizeZero(item.colorA),
+                        alphaCutoff = normalizeZero(item.alphaCutoff),
+                        repeatU = normalizeZero(item.repeatU),
+                        repeatV = normalizeZero(item.repeatV),
+                        offsetU = normalizeZero(item.offsetU),
+                        offsetV = normalizeZero(item.offsetV),
+                        cosRot = normalizeZero(item.cosRot),
+                        sinRot = normalizeZero(item.sinRot),
+                        baseKhr = item.baseKhr,
+                    )
+                } else {
+                    UnmaskedShadowBatchKey(
+                        mesh = item.mesh,
+                        doubleSided = item.doubleSided,
+                    )
+                }
+            var list = groups[key]
+            if (list == null) {
+                list = scratch.acquireGroupList()
+                groups[key] = list
+            }
+            list += item
+        }
+        flushActiveProgram()
     }
 
     internal fun <T> sortOpaqueInPlace(items: MutableList<GlesDrawItem<T>>) {
@@ -1031,6 +1436,7 @@ class RetainedGlesDrawCache<T>(
     private var cachedBuckets: GlesDrawListBuckets<T>? = null
     private var cachedOpaque: MutableList<GlesDrawItem<T>>? = null
     private var cachedTransparent: MutableList<GlesDrawItem<T>>? = null
+    private var cachedOpaqueBatches: MutableList<GlesInstanceBatch<T>>? = null
     private val referencedTextureIdCounts = HashMap<Int, Int>()
     private val referencedTextureUuids = HashSet<UUID>()
     private var lastSceneVersion: Long = -1L
@@ -1116,6 +1522,7 @@ class RetainedGlesDrawCache<T>(
         cachedOpaque?.let { opaque ->
             if (rebindOrClearDrawItemsTexture(opaque, oldGlId, replacement, whiteTextureId, replacementFlipY, replacementIsSrgb)) {
                 matched = true
+                refreshOpaqueBatchesInPlace(opaque)
             }
         }
         cachedTransparent?.let { transparent ->
@@ -1275,6 +1682,9 @@ class RetainedGlesDrawCache<T>(
             }
         }
 
+        if (oldOpaqueCount > 0 || newOpaque.isNotEmpty()) {
+            refreshOpaqueBatchesInPlace(opaque)
+        }
         objectPatchCount++
         return true
     }
@@ -1316,6 +1726,7 @@ class RetainedGlesDrawCache<T>(
         }
         var requiresFullRebuild = false
         var opaqueSortKeyChanged = false
+        var opaqueUpdated = false
         var movedToTransparent = false
 
         if (transparent != null && transparent.isNotEmpty()) {
@@ -1343,6 +1754,7 @@ class RetainedGlesDrawCache<T>(
                 )
             if (res.requiresFullRebuild) requiresFullRebuild = true
             if (res.opaqueSortKeyChanged) opaqueSortKeyChanged = true
+            if (res.updatedCount > 0) opaqueUpdated = true
             if (res.bucketChanged) {
                 if (transparent != null) {
                     var writeIdx = 0
@@ -1373,6 +1785,9 @@ class RetainedGlesDrawCache<T>(
         }
         if (opaqueSortKeyChanged && opaque != null && opaque.isNotEmpty()) {
             GlesDrawListPlanner.sortOpaqueInPlace(opaque)
+        }
+        if (opaque != null && (opaqueSortKeyChanged || movedToTransparent || opaqueUpdated)) {
+            refreshOpaqueBatchesInPlace(opaque)
         }
         return requiresFullRebuild
     }
@@ -1446,6 +1861,7 @@ class RetainedGlesDrawCache<T>(
                 if (opaque != null && opaque.isNotEmpty()) {
                     updateDistancesInPlace(opaque, camX, camY, camZ)
                     GlesDrawListPlanner.sortOpaqueInPlace(opaque)
+                    refreshOpaqueBatchesInPlace(opaque)
                     opaqueResortCount++
                     resorted = true
                 }
@@ -1474,6 +1890,7 @@ class RetainedGlesDrawCache<T>(
         cachedBuckets = planned
         cachedOpaque = planned.opaque as? MutableList<GlesDrawItem<T>>
         cachedTransparent = planned.transparent as? MutableList<GlesDrawItem<T>>
+        cachedOpaqueBatches = planned.opaqueBatches as? MutableList<GlesInstanceBatch<T>>
         rebuildReferencedTextureIds(planned)
         lastSceneVersion = sceneVersion
         lastGlowOn = glowOn
@@ -1493,10 +1910,19 @@ class RetainedGlesDrawCache<T>(
         return planned
     }
 
+    private fun refreshOpaqueBatchesInPlace(opaque: List<GlesDrawItem<T>>) {
+        val batches = cachedOpaqueBatches
+        if (batches != null) {
+            batches.clear()
+            val _ = batches.addAll(GlesDrawListPlanner.planOpaqueInstanceBatches(opaque))
+        }
+    }
+
     fun clear() {
         cachedBuckets = null
         cachedOpaque = null
         cachedTransparent = null
+        cachedOpaqueBatches = null
         referencedTextureIdCounts.clear()
         referencedTextureUuids.clear()
         lastSceneVersion = -1L
