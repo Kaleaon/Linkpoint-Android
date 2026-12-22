@@ -54,6 +54,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
@@ -613,8 +614,8 @@ class BuildStudioMediaComposeRobolectricTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "w320dp-h891dp")
     fun narrow320DpAnd2xFontScaleWrapSummaryActionsWithoutOverlap() {
+        RuntimeEnvironment.setQualifiers("w320dp-h891dp")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val obj = SimObject(
             localId = 107L,

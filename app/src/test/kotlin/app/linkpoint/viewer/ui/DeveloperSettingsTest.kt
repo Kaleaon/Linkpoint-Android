@@ -295,7 +295,7 @@ class DeveloperSettingsTest {
         // Accessibility & touch targets
         assertTrue(devScreenSrc.contains("48.dp"))
         assertTrue(devScreenSrc.contains("contentDescription"))
-        assertTrue(perfOverlaySrc.contains("48.dp"))
+        assertTrue(perfOverlaySrc.contains("HUD_MIN_TOUCH_TARGET"))
         assertTrue(perfOverlaySrc.contains("contentDescription"))
 
         // Required toggles & controls on DeveloperSettingsScreen

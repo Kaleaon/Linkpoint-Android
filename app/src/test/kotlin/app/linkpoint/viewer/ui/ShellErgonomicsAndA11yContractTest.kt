@@ -539,21 +539,18 @@ class ShellErgonomicsAndA11yContractTest {
         // Wide-screen rails: all custom rails use ScrollableShellRail, and M3 NavigationRails scroll vertically.
         val customRailShells =
             allShellBodies.filterNot { (sig, _) ->
-                sig.contains("PolishedGlassShell") || sig.contains("M3ExpressiveShell")
+                sig.contains("M3ExpressiveShell")
             }
         for ((sig, body) in customRailShells) {
             if (body.contains("_rail")) {
                 assertTrue("$sig wide rail must use ScrollableShellRail", body.contains("ScrollableShellRail("))
             }
         }
-        for (m3Sig in listOf("private fun PolishedGlassShell(", "internal fun M3ExpressiveShell(")) {
-            val src = if (m3Sig.startsWith("private")) rootSrc else designPackSrc
-            val body = sliceFunction(src, m3Sig)
-            assertTrue(
-                "$m3Sig NavigationRail must scroll vertically",
-                body.contains(".verticalScroll(rememberScrollState())"),
-            )
-        }
+        val m3Body = sliceFunction(designPackSrc, "internal fun M3ExpressiveShell(")
+        assertTrue(
+            "internal fun M3ExpressiveShell( NavigationRail must scroll vertically",
+            m3Body.contains(".verticalScroll(rememberScrollState())"),
+        )
 
         // Verify zero hardcoded Color(0x...) and zero CircularProgressIndicator in CanonicalPackShells, DesignPackShells & ClassicAppShells.
         val shellFiles =
@@ -689,12 +686,14 @@ class ShellErgonomicsAndA11yContractTest {
         val skeuoBody = sliceFunction(canonicalPackSrc, "internal fun SkeuomorphShell(")
         assertTrue(
             "SkeuomorphShell must use DecoratedScrollableShellRail with inner safeStartRailPadding(), " +
-                "applySurfaceTreatment = true, and bevel3DFrame polarity on ShellTabSurface items",
+                "applySurfaceTreatment = true, and roundedTactileBevel polarity on ShellTabSurface items",
             "DecoratedScrollableShellRail(" in skeuoBody &&
                 "applySystemBarPadding = true" in skeuoBody &&
                 ".safeStartRailPadding()" !in skeuoBody &&
                 "applySystemBarPadding = false" !in skeuoBody &&
-                "bevel3DFrame(raised = !active" in skeuoBody &&
+                "roundedTactileBevel(" in skeuoBody &&
+                "raised = !active" in skeuoBody &&
+                "bevel3DFrame(" !in skeuoBody &&
                 "applySurfaceTreatment = true" in skeuoBody,
         )
         val orbitalBody = sliceFunction(rootSrc, "private fun OrbitalHudShell(")
@@ -705,7 +704,7 @@ class ShellErgonomicsAndA11yContractTest {
             "OrbitalHudShell, PolishedGlassShell, PspXmbShell, and MacAquaShell must route chrome through shared surface-treatment containers",
             "DecoratedScrollableShellRail(" in orbitalBody &&
                 "applySurfaceTreatment = true" in orbitalBody &&
-                "themedChromeSurfaceDecoration(" in polishedBody &&
+                "DecoratedScrollableShellRail(" in polishedBody &&
                 "applySurfaceTreatment = true" in polishedBody &&
                 "applySurfaceTreatment = true" in pspXmbBody &&
                 "DecoratedScrollableShellRail(" in macAquaBody &&
@@ -856,9 +855,10 @@ class ShellErgonomicsAndA11yContractTest {
         //     unreachable chromeBorder fallbacks, while DecoratedChromeSurface suppresses shader rim when border != null.
         val decoratedChromeBody = sliceFunction(primitivesSrc, "private fun DecoratedChromeSurface(")
         assertTrue(
-            "DecoratedChromeSurface must forward cornerRadius and suppress shader rim when border != null",
-            "cornerRadius = cornerRadius" in decoratedChromeBody &&
-                "drawRim = border == null" in decoratedChromeBody,
+            "DecoratedChromeSurface must forward cornerRadius, clamp RectangleShape to 0.dp, and suppress shader rim when border != null or rectangular",
+            "val resolvedCornerRadius = if (isRectangularEdgeChrome) 0.dp else cornerRadius" in decoratedChromeBody &&
+                "cornerRadius = resolvedCornerRadius" in decoratedChromeBody &&
+                "drawRim = border == null && !isRectangularEdgeChrome" in decoratedChromeBody,
         )
         assertTrue(
             "OrbitalHudShell must pass capsule cornerRadius and unified WCAG primary accent border",
@@ -913,6 +913,32 @@ class ShellErgonomicsAndA11yContractTest {
             "TerminalWireframeShell must apply toolbarHeightDp to ShellTopBarFrame",
             Regex("""ShellTopBarFrame\([\s\S]*?\.heightIn\(min\s*=\s*packGeometry\.toolbarHeightDp\.dp\)""")
                 .find(terminalBody) != null,
+        )
+
+        // 13. BrutalistShell omits four-sided borders on ShellBottomBarContainer and compact ShellTabSurface,
+        //     renders a single top ThemedHorizontalDivider, uses spacingUnit header padding, and uses dockBarHeight.
+        val brutalistBody = sliceFunction(canonicalPackSrc, "internal fun BrutalistShell(")
+        val brutalistBottomBar = brutalistBody.substringAfter("bottomBar = {")
+        assertNull(
+            "BrutalistShell ShellBottomBarContainer must omit four-sided border =",
+            Regex("""ShellBottomBarContainer\s*\([^)]*\bborder\s*=""").find(brutalistBottomBar),
+        )
+        assertNull(
+            "BrutalistShell compact ShellTabSurface must omit four-sided border =",
+            Regex("""ShellTabSurface\s*\([^)]*\bborder\s*=""").find(brutalistBottomBar),
+        )
+        assertTrue(
+            "BrutalistShell bottom bar must draw a single top ThemedHorizontalDivider",
+            "ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.outline)" in brutalistBottomBar,
+        )
+        assertTrue(
+            "BrutalistShell header must use spacingUnit padding",
+            "Modifier.padding(horizontal = spacingUnit, vertical = spacingUnit)" in brutalistBody,
+        )
+        assertTrue(
+            "BrutalistShell tabs must use dockBarHeight instead of hardcoded 52.dp",
+            "defaultMinSize(minHeight = dockBarHeight)" in brutalistBody &&
+                "defaultMinSize(minHeight = 52.dp)" !in brutalistBody,
         )
         assertTrue(
             "TerminalWireframeShell must uppercase the bracketed header title when uppercaseHeaders is true",

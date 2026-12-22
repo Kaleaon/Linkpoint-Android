@@ -46,6 +46,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -95,6 +96,7 @@ fun LanguagePickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = sheetTitle,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val effectiveMaxWidth = effectiveResponsiveMaxWidth(640.dp, LocalLinkpointLook.current.measure)
         Column(

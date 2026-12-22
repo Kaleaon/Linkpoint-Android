@@ -16,10 +16,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -57,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
@@ -161,6 +160,7 @@ fun AppearanceBottomSheet(
     val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
     val uiEffects by host.uiEffectsState.collectAsState()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsState()
+    val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
     var family by remember { mutableStateOf(PaletteFamily.ALL) }
     var activeTab by rememberSaveable { mutableStateOf(ThemeStudioTab.CUSTOMIZE) }
     val activePalette = Palettes.byKey(paletteKey)
@@ -372,7 +372,7 @@ fun AppearanceBottomSheet(
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 val sheetPad = activeLayout.spacingUnit.coerceIn(10.dp, 18.dp)
-                val sheetGap = activeLayout.look.gap.coerceIn(8.dp, 14.dp)
+                val sheetGap = activeLayout.look.gap.coerceIn(8.dp, 16.dp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -662,6 +662,30 @@ fun AppearanceBottomSheet(
                                             modifier = Modifier
                                                 .padding(horizontal = 8.dp)
                                                 .testTag("appearance_large_type_switch"),
+                                        )
+                                    }
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.TILE,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        ThemedSwitchRow(
+                                            title = stringResource(R.string.settings_desktop_floaters_title),
+                                            summary = stringResource(
+                                                if (desktopFloatersEnabled) {
+                                                    R.string.settings_desktop_floaters_summary_on
+                                                } else {
+                                                    R.string.settings_desktop_floaters_summary_off
+                                                },
+                                            ),
+                                            checked = desktopFloatersEnabled,
+                                            onCheckedChange = {
+                                                performHaptic(HapticEffect.CHIP_TAP)
+                                                host.setDesktopFloatersEnabled(it)
+                                            },
+                                            modifier = Modifier
+                                                .padding(horizontal = 8.dp)
+                                                .testTag("appearance_desktop_floaters_switch"),
                                         )
                                     }
                                 }
@@ -966,6 +990,7 @@ internal fun previewCardUsesShaderBackdrop(previewCardChrome: PreviewCardChrome)
     PreviewCardChrome.LIQUID_GLASS,
     PreviewCardChrome.FRUTIGER_AERO_GLOSS,
     PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+    PreviewCardChrome.PSP_XMB_FROSTED,
     -> true
 
     PreviewCardChrome.BEVEL_3D,
@@ -995,11 +1020,31 @@ internal fun previewCardContainerColor(
 /**
  * Returns `true` when [LiveDesignPreviewCard] must draw the preview card's backdrop decoration
  * inside `Surface` content so `Surface`'s `previewShape` clips full-bounds geometry (such as
- * `MAC_AQUA`'s horizontal pinstripes) to the card's rounded corners.
+ * `MAC_AQUA`'s horizontal pinstripes or `PSP_XMB`'s silk wave ribbons) to the card's rounded
+ * corners.
  */
 internal fun previewCardAppliesBackdropInsideSurfaceClip(
     previewCardChrome: PreviewCardChrome,
-): Boolean = previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE
+): Boolean = when (previewCardChrome) {
+    PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+    PreviewCardChrome.PSP_XMB_FROSTED,
+    -> true
+
+    PreviewCardChrome.LIQUID_GLASS,
+    PreviewCardChrome.BEVEL_3D,
+    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
+    PreviewCardChrome.SWISS_HAIRLINE,
+    PreviewCardChrome.ART_DECO_STEPPED,
+    PreviewCardChrome.BRUTALIST_FRAME,
+    PreviewCardChrome.SKEUOMORPH_TACTILE,
+    PreviewCardChrome.CYBERPUNK_CHAMFER,
+    PreviewCardChrome.STARGATE_COMMAND,
+    PreviewCardChrome.LCARS_CAP,
+    PreviewCardChrome.CRT_TERMINAL,
+    PreviewCardChrome.METRO_FLAT,
+    PreviewCardChrome.STANDARD,
+    -> false
+}
 
 internal fun previewCardBorder(
     previewLook: ResolvedLook,
@@ -1032,6 +1077,9 @@ internal fun previewCardBorder(
         previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.85f), width = previewLook.controlBorderWidth)
 
     PreviewCardChrome.MAC_AQUA_PINSTRIPE -> previewLook.borderStroke(previewLook.controlBorder, width = 1.dp)
+
+    PreviewCardChrome.PSP_XMB_FROSTED ->
+        previewLook.borderStroke(colorScheme.outlineVariant.copy(alpha = 0.55f), width = 1.dp)
 
     PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
         previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.65f), width = activeLayout.borderWidth.coerceAtLeast(1.dp))
@@ -1125,6 +1173,7 @@ private fun LiveDesignPreviewCard(
         }
 
         PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+        PreviewCardChrome.PSP_XMB_FROSTED,
         PreviewCardChrome.BRUTALIST_FRAME,
         PreviewCardChrome.SKEUOMORPH_TACTILE,
         PreviewCardChrome.CYBERPUNK_CHAMFER,
@@ -1172,13 +1221,19 @@ private fun LiveDesignPreviewCard(
                     tonalElevation = cardElevation,
                     modifier = cardModifier.testTag("appearance_live_preview_card"),
                 ) {
-                    val clippedBackdropModifier = if (previewCardAppliesBackdropInsideSurfaceClip(previewLook.previewCardChrome)) {
+                    val clippedBackdropModifier = if (
+                        previewCardAppliesBackdropInsideSurfaceClip(previewLook.previewCardChrome) &&
+                        previewLook.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE
+                    ) {
                         Modifier.macAquaPinstripe()
                     } else {
                         Modifier
                     }
                     Box(modifier = Modifier.fillMaxWidth().then(clippedBackdropModifier)) {
-                        if (chrome == NavChrome.PSP_XMB) {
+                        if (
+                            previewCardAppliesBackdropInsideSurfaceClip(previewLook.previewCardChrome) &&
+                            previewLook.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED
+                        ) {
                             XmbSilkWaveBackdrop(modifier = Modifier.matchParentSize())
                         }
                         if (topRuleWidth > 0.dp && !useEditorialInkRules) {
@@ -1196,7 +1251,7 @@ private fun LiveDesignPreviewCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(previewPad),
-                            verticalArrangement = Arrangement.spacedBy(activeLayout.look.gap.coerceIn(6.dp, 12.dp)),
+                            verticalArrangement = Arrangement.spacedBy(activeLayout.look.gap.coerceIn(6.dp, 16.dp)),
                         ) {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.CARD,
@@ -1455,10 +1510,9 @@ private fun FeaturedDesignCombosStrip(
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ThemedSectionTitle(stringResource(R.string.settings_appearance_featured_combos_title))
-        Row(
+        FocusableHorizontalStrip(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .testTag("appearance_featured_combos"),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1485,6 +1539,7 @@ private fun FeaturedDesignCombosStrip(
                     },
                     useDefaultBorder = !isArtDecoStepped,
                     modifier = Modifier
+                        .stripFocusableItem()
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(shape)
                         .then(
@@ -2378,10 +2433,10 @@ internal fun LayoutWireframePreview(
             }
 
             NavChrome.PSP_XMB -> {
-                // Flowing sine ribbon backdrop + horizontal floating icon cross-bar
+                // Flowing sine ribbon backdrop + top 5-dot pivot axis + bottom thumb crossbar dock
                 val wave = Path().apply {
-                    moveTo(2f, h * 0.65f)
-                    cubicTo(w * 0.35f, h * 0.35f, w * 0.65f, h * 0.85f, w - 2f, h * 0.50f)
+                    moveTo(2f, h * 0.60f)
+                    cubicTo(w * 0.35f, h * 0.32f, w * 0.65f, h * 0.78f, w - 2f, h * 0.48f)
                 }
                 drawPath(path = wave, color = accent.copy(alpha = 0.65f), style = Stroke(width = 2f))
                 for (i in 0..4) {
@@ -2391,6 +2446,18 @@ internal fun LayoutWireframePreview(
                         center = Offset(7f + i * ((w - 14f) / 4f), 9f),
                     )
                 }
+                drawRoundRect(
+                    color = muted.copy(alpha = 0.55f),
+                    topLeft = Offset(3f, h - 7f),
+                    size = Size(w - 6f, 5f),
+                    cornerRadius = CornerRadius(3f, 3f),
+                )
+                drawRoundRect(
+                    color = accent,
+                    topLeft = Offset(w * 0.36f, h - 6f),
+                    size = Size(w * 0.28f, 3f),
+                    cornerRadius = CornerRadius(2f, 2f),
+                )
             }
 
             NavChrome.MAC_AQUA -> {

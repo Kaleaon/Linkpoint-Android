@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,6 +50,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -174,6 +174,7 @@ fun MyEnvironmentsPickerSheet(
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.my_environments_title),
         modifier = Modifier.testTag("my_environments_picker_sheet"),
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
         Column(
             modifier = Modifier
@@ -279,7 +280,7 @@ fun MyEnvironmentsPickerSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 360.dp)
+                        .weight(1f, fill = false)
                         .testTag("my_environments_list"),
                 ) {
                     items(visibleItems, key = { it.id.toString() }) { item ->

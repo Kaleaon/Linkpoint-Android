@@ -33,6 +33,9 @@ source-scraping unit tests under app/src/test/kotlin/:
      shrinking allowlist in tools/ci/collect_as_state_allowlist.txt, exceeding
      an allowlisted file's site budget, or leaving stale zero-count allowlist
      entries behind.
+ 11. ThemedBottomSheet(...) calls under app/src/main/kotlin/ missing an
+     explicit archetype argument (preventing unmapped full-width tablet bottom
+     sheets).
 """
 
 from __future__ import annotations
@@ -177,6 +180,9 @@ _SCAFFOLD_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])Scaffold\s*\(")
 _CONTENT_WINDOW_INSETS_ARG_RE = re.compile(r"\bcontentWindowInsets\s*=")
 
 _COLLECT_AS_STATE_CALL_RE = re.compile(r"\.\s*collectAsState\s*\(")
+
+_THEMED_BOTTOM_SHEET_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])ThemedBottomSheet\s*\(")
+_ARCHETYPE_ARG_RE = re.compile(r"\barchetype\s*=")
 
 def mask_kotlin_strings_and_comments(source: str) -> str:
     """Replace comments and string/char literals with spaces while preserving line numbers and indices."""
@@ -575,12 +581,47 @@ def find_stale_collect_as_state_allowlist_entries(
     return violations
 
 
+def find_themed_bottom_sheet_archetype_violations(source: str, repo_rel_path: str) -> list[str]:
+    """Find ThemedBottomSheet(...) calls missing an explicit archetype argument."""
+    masked = mask_kotlin_strings_and_comments(source)
+    violations: list[str] = []
+    n = len(masked)
+    search_from = 0
+
+    while search_from < n:
+        match = _THEMED_BOTTOM_SHEET_CALL_RE.search(masked, search_from)
+        if match is None:
+            break
+        search_from = match.end()
+        prefix_start = max(0, match.start() - 12)
+        if _DECL_PREFIX_RE.search(masked[prefix_start : match.start()]) is not None:
+            continue
+
+        open_paren_idx = match.end() - 1
+        call_end = _skip_balanced_parens(masked, open_paren_idx)
+        args = (
+            masked[open_paren_idx + 1 : call_end - 1]
+            if call_end > open_paren_idx
+            else masked[open_paren_idx + 1 :]
+        )
+        top_level_args = _strip_nested_groups(args)
+        if _ARCHETYPE_ARG_RE.search(top_level_args) is None:
+            line = source.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{repo_rel_path}:{line}: "
+                f"ThemedBottomSheet(...) must explicitly set archetype "
+                f"(e.g. AdaptiveSheetArchetype.WORLD_HUD_DRAWER, CONTENT_READER, or CREATIVE_STUDIO)"
+            )
+
+    return violations
+
+
 def check_repo(
     repo_root: Path,
     *,
     collect_as_state_allowlist: Mapping[str, int] | None = None,
 ) -> tuple[list[str], int, int]:
-    """Run all ten static Kotlin source invariants.
+    """Run all eleven static Kotlin source invariants.
 
     Returns (violations, ui_files_scanned, main_files_scanned).
     """
@@ -636,6 +677,7 @@ def check_repo(
         violations.extend(find_android10_version_code_violations(source, rel_repo))
         violations.extend(find_dialog_properties_insets_violations(source, rel_repo))
         violations.extend(find_scaffold_insets_violations(source, rel_repo))
+        violations.extend(find_themed_bottom_sheet_archetype_violations(source, rel_repo))
         collect_violations, collect_count = find_collect_as_state_violations(
             source, rel_repo, effective_allowlist
         )
@@ -672,7 +714,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 10 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 11 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0
