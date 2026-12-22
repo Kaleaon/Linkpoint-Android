@@ -1306,9 +1306,7 @@ class ViewerHost(
                 id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
                 purgePriority = 5,
                 bytesUsedProvider = { bugReporter.totalReportsDirBytes() },
-                reclaimer = { bytesToFree ->
-                    bugReporter.reclaimBytes(bytesToFree)
-                },
+                reclaimer = bugReporter::reclaimBytes,
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
@@ -1371,6 +1369,7 @@ class ViewerHost(
                 perGridBytesProvider = { trackJournalStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
+            LocalGridRuntime.studioProjectStorageContributor(app.filesDir) { prefs.deviceTierDefaults },
         ),
         onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
         initialExternalLocation = effectiveInitialExternal,
@@ -4448,9 +4447,7 @@ class ViewerHost(
     val buildTransformClipboard = MutableStateFlow(BuildTransformClipboard())
     val buildGridSettings = MutableStateFlow(prefs.loadBuildGridSettings())
 
-    fun updateBuildGridSettings(
-        transform: (app.linkpoint.core.scene.BuildGridSettings) -> app.linkpoint.core.scene.BuildGridSettings,
-    ) {
+    fun updateBuildGridSettings(transform: (app.linkpoint.core.scene.BuildGridSettings) -> app.linkpoint.core.scene.BuildGridSettings) {
         val next = transform(buildGridSettings.value).sanitized()
         if (next == buildGridSettings.value) return
         prefs.saveBuildGridSettings(next)

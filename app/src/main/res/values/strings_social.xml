@@ -513,7 +513,6 @@
     <string name="social_chat_announce_you_sender">You</string>
     <string name="social_chat_auto_replace_banner_summary">Expanded “%1$s” → “%2$s”</string>
     <string name="social_chat_auto_replace_undo">Undo</string>
-    <string name="social_chat_auto_translate_cd">Auto-translate incoming messages</string>
     <string name="social_chat_auto_translate_chip">Auto-translate</string>
     <string name="social_chat_auto_translate_pair">Auto-translate: %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">Auto-translate -&gt; %1$s</string>
