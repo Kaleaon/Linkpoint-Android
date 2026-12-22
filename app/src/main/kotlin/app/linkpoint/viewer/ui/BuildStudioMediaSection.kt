@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -48,7 +47,9 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -462,7 +463,6 @@ private fun MediaErrorBanner(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioMediaSummaryCard(
     inspectedEntry: MediaEntry?,
@@ -500,7 +500,7 @@ private fun BuildStudioMediaSummaryCard(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(MaterialTheme.shapes.small)
-                        .background(cs.primaryContainer.copy(alpha = 0.18f))
+                        .background(cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f))
                         .border(1.dp, cs.primaryContainer.copy(alpha = 0.45f), MaterialTheme.shapes.small),
                 ) {
                     Icon(
@@ -588,7 +588,6 @@ private fun BuildStudioMediaSummaryCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioMediaGeneralControls(
     host: ViewerHost,
@@ -777,7 +776,6 @@ private fun BuildStudioMediaGeneralControls(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioMediaPermissionsAccordion(
     expanded: Boolean,
@@ -1087,7 +1085,6 @@ private fun BuildStudioMediaRemoveConfirmDialog(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MediaPermissionBitmaskRow(
     mask: Int,
