@@ -865,6 +865,9 @@
     <string name="settings_controls_subtitle_haptics_off">触覚フィードバック無効 · %1$s SL操作</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
+    <string name="settings_desktop_floaters_summary_off">幅1440dp以上の画面で2ペイン分割コックピットを使用します</string>
+    <string name="settings_desktop_floaters_summary_on">幅1440dp以上の画面で3Dワールド上に重ねられるフローティングツールウィンドウを表示します</string>
+    <string name="settings_desktop_floaters_title">デスクトップフローター</string>
     <string name="settings_dev_activate_3d_hud">3D 診断 HUD を有効化</string>
     <string name="settings_dev_activate_file_log_export">ダウンロードへのログファイル出力を有効化</string>
     <string name="settings_dev_activate_perf_overlay">パフォーマンスモニターオーバーレイを有効化</string>

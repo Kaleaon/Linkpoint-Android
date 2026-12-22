@@ -331,6 +331,9 @@ fun ThemedDialog(
     topAccentBarHeight: Dp? = null,
     topAccentBarTestTag: String? = null,
     leadingHeaderContent: (@Composable () -> Unit)? = null,
+    softKeyLeft: app.linkpoint.viewer.ui.SoftKeyAction? = null,
+    softKeyCenter: app.linkpoint.viewer.ui.SoftKeyAction? = null,
+    softKeyRight: app.linkpoint.viewer.ui.SoftKeyAction? = null,
     dismissButton: (@Composable RowScope.() -> Unit)? = null,
     confirmButton: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -372,6 +375,9 @@ fun ThemedDialog(
         headerFocusRequester = headerFocusRequester,
         restoreFocusRequester = restoreFocusRequester,
         focusKey = focusKey,
+        softKeyLeft = softKeyLeft,
+        softKeyCenter = softKeyCenter,
+        softKeyRight = softKeyRight,
         dismissButton = dismissButton,
         confirmButton = confirmButton,
         content = content,
@@ -414,6 +420,9 @@ internal fun ThemedDialog(
     headerFocusRequester: FocusRequester = remember { FocusRequester() },
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,
+    softKeyLeft: app.linkpoint.viewer.ui.SoftKeyAction? = null,
+    softKeyCenter: app.linkpoint.viewer.ui.SoftKeyAction? = null,
+    softKeyRight: app.linkpoint.viewer.ui.SoftKeyAction? = null,
     dismissButton: (@Composable RowScope.() -> Unit)? = null,
     confirmButton: (@Composable RowScope.() -> Unit)? = null,
     content: (@Composable ColumnScope.() -> Unit)? = null,
@@ -452,12 +461,27 @@ internal fun ThemedDialog(
     val resolvedShape = shape ?: tokens.dialogShape
     val resolvedSurfaceColor = if (containerColor != Color.Unspecified) containerColor else tokens.surfaceColor
     val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else tokens.contentColor
+    val softKeyRegistry = app.linkpoint.viewer.ui.LocalSoftKeyRegistry.current
+    val defaultDialogCloseLabel = stringResource(R.string.shell_soft_key_close)
+    val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
+        app.linkpoint.viewer.ui.SoftKeyAction(
+            label = defaultDialogCloseLabel,
+            onInvoke = handleDismiss,
+        )
+    } else {
+        null
+    }
 
     RegisterBackdropBlurOverlay()
     Dialog(
         onDismissRequest = handleDismiss,
         properties = properties,
     ) {
+        app.linkpoint.viewer.ui.RegisterSoftKeys(
+            left = softKeyLeft,
+            center = softKeyCenter,
+            right = resolvedSoftKeyRight,
+        )
         SyncDialogWindowSystemBars()
         ProvideModalTransitionAudioScope(transitionAudio) {
             NonModalPanelFocusEffect(
@@ -527,7 +551,9 @@ internal fun ThemedDialog(
                     )
                     .accessibleOverlayPane(paneTitleText)
                     .onPreviewKeyEvent { keyEvent ->
-                        if (
+                        if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                            true
+                        } else if (
                             shouldRouteOverlayEscapeToDismissHandler(
                                 keyEvent.key,
                                 keyEvent.type,

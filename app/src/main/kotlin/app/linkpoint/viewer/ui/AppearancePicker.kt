@@ -16,10 +16,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -57,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
@@ -161,6 +160,7 @@ fun AppearanceBottomSheet(
     val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
     val uiEffects by host.uiEffectsState.collectAsState()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsState()
+    val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
     var family by remember { mutableStateOf(PaletteFamily.ALL) }
     var activeTab by rememberSaveable { mutableStateOf(ThemeStudioTab.CUSTOMIZE) }
     val activePalette = Palettes.byKey(paletteKey)
@@ -662,6 +662,30 @@ fun AppearanceBottomSheet(
                                             modifier = Modifier
                                                 .padding(horizontal = 8.dp)
                                                 .testTag("appearance_large_type_switch"),
+                                        )
+                                    }
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.TILE,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        ThemedSwitchRow(
+                                            title = stringResource(R.string.settings_desktop_floaters_title),
+                                            summary = stringResource(
+                                                if (desktopFloatersEnabled) {
+                                                    R.string.settings_desktop_floaters_summary_on
+                                                } else {
+                                                    R.string.settings_desktop_floaters_summary_off
+                                                },
+                                            ),
+                                            checked = desktopFloatersEnabled,
+                                            onCheckedChange = {
+                                                performHaptic(HapticEffect.CHIP_TAP)
+                                                host.setDesktopFloatersEnabled(it)
+                                            },
+                                            modifier = Modifier
+                                                .padding(horizontal = 8.dp)
+                                                .testTag("appearance_desktop_floaters_switch"),
                                         )
                                     }
                                 }
@@ -1455,10 +1479,9 @@ private fun FeaturedDesignCombosStrip(
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ThemedSectionTitle(stringResource(R.string.settings_appearance_featured_combos_title))
-        Row(
+        FocusableHorizontalStrip(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .testTag("appearance_featured_combos"),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1485,6 +1508,7 @@ private fun FeaturedDesignCombosStrip(
                     },
                     useDefaultBorder = !isArtDecoStepped,
                     modifier = Modifier
+                        .stripFocusableItem()
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(shape)
                         .then(

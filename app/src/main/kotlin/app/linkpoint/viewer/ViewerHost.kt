@@ -313,8 +313,11 @@ import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.land.LandWatchdogController
 import app.linkpoint.viewer.layout.LayoutPackStateController
+import app.linkpoint.viewer.layout.LpDockSlot
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
 import app.linkpoint.viewer.media.MediaPlayerFactory
@@ -355,6 +358,7 @@ import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.PlacesUiLogic
+import app.linkpoint.viewer.ui.SoftKeyHost
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.VoiceActionCoordinator
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -3027,6 +3031,9 @@ class ViewerHost(
     /** Active per-pack [LpLayoutState] managed by [LpLayoutPackSwitcher] and persisted via `mergeSave`. */
     val layoutState: StateFlow<LpLayoutState> = layoutPackController.layoutState
 
+    /** Set of panel IDs currently rolled up (shaded) to their titlebar strip in desktop floaters mode. */
+    val shadedLayoutPanels: StateFlow<Set<String>> = layoutPackController.shadedPanels
+
     /** Dynamic-sky IBL flag (design §6): on by default; Settings → Graphics toggles it. */
     val dynamicSkyIbl = MutableStateFlow(prefs.dynamicSkyIbl)
 
@@ -4510,6 +4517,16 @@ class ViewerHost(
     /** Developer Mode switch gating the floating 3D Render Diagnostics Inspector on WorldScreen. */
     val developerModeEnabled = MutableStateFlow(prefs.developerModeEnabled)
 
+    /** Developer toggle forcing keypad / flip-phone navigation and soft-key bar on touch devices. */
+    val keypadModeOverrideEnabled = MutableStateFlow(prefs.keypadModeOverrideEnabled)
+
+    /** App-wide LIFO soft-key host coordinating screen and modal soft-key hints & hardware dispatch. */
+    val softKeyHost = SoftKeyHost(
+        isInterceptBlocked = {
+            worldInput.textInputFocused || worldInput.captureListener != null
+        },
+    )
+
     /** Performance Monitor overlay toggle on WorldScreen. */
     val performanceMonitorEnabled = MutableStateFlow(prefs.performanceMonitorEnabled)
 
@@ -4667,6 +4684,7 @@ class ViewerHost(
 
     /** Semantic Large Type typography scale across all layout packs. */
     val largeTypeEnabled = MutableStateFlow(prefs.largeTypeEnabled)
+    val desktopFloatersEnabled = MutableStateFlow(prefs.desktopFloatersEnabled)
 
     /** Debug builds only: a tab to switch to (set by an intent extra). */
     val debugTab = MutableStateFlow<String?>(null)
@@ -9991,6 +10009,43 @@ class ViewerHost(
         layoutPackController.setPanelVisible(panelId, visible)
     }
 
+    fun updateLayoutViewport(widthDp: Int, heightDp: Int) {
+        layoutPackController.updateViewport(LpViewport(widthDp = widthDp, heightDp = heightDp))
+    }
+
+    fun floatLayoutPanel(panelId: String, rect: LpRect? = null) {
+        layoutPackController.floatPanel(panelId, rect)
+    }
+
+    fun focusLayoutPanel(panelId: String) {
+        layoutPackController.focusPanel(panelId)
+    }
+
+    fun minimiseLayoutPanel(panelId: String) {
+        layoutPackController.minimisePanel(panelId)
+    }
+
+    fun unminimiseLayoutPanel(panelId: String) {
+        layoutPackController.unminimisePanel(panelId)
+    }
+
+    fun closeLayoutPanel(panelId: String) {
+        layoutPackController.closePanel(panelId)
+    }
+
+    fun dockLayoutPanel(panelId: String, slot: LpDockSlot) {
+        layoutPackController.dockPanel(panelId, slot)
+    }
+
+    fun toggleLayoutPanelShaded(panelId: String) {
+        layoutPackController.togglePanelShaded(panelId)
+    }
+
+    fun setDesktopFloatersEnabled(enabled: Boolean) {
+        prefs.desktopFloatersEnabled = enabled
+        desktopFloatersEnabled.value = enabled
+    }
+
     fun setCrtEffectsEnabled(enabled: Boolean) {
         prefs.crtEffectsEnabled = enabled
         crtEffectsEnabled.value = enabled
@@ -12821,6 +12876,12 @@ class ViewerHost(
         prefs.developerModeEnabled = enabled
         developerModeEnabled.value = enabled
         bugReporter.recordBreadcrumb("settings", "3D diagnostic HUD ${if (enabled) "enabled" else "disabled"}")
+    }
+
+    fun setKeypadModeOverrideEnabled(enabled: Boolean) {
+        prefs.keypadModeOverrideEnabled = enabled
+        keypadModeOverrideEnabled.value = enabled
+        bugReporter.recordBreadcrumb("settings", "Keypad mode override ${if (enabled) "enabled" else "disabled"}")
     }
 
     fun setPerformanceMonitorEnabled(enabled: Boolean) {
