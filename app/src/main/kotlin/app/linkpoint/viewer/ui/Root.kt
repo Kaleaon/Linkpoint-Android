@@ -3542,7 +3542,6 @@ private fun TerminalWireframeShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     Row(Modifier.fillMaxSize().background(cs.background)) {
@@ -3616,12 +3615,20 @@ private fun TerminalWireframeShell(
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
-                    modifier = Modifier.background(cs.surface),
+                    modifier =
+                    Modifier
+                        .background(cs.surface)
+                        .heightIn(min = packGeometry.toolbarHeightDp.dp),
                 ) {
                     ShellHeaderRow(
                         state = state,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        titleText = "[ ${state.title} ]",
+                        titleText =
+                        if (state.layout.uppercaseHeaders) {
+                            "[ ${state.title.uppercase()} ]"
+                        } else {
+                            "[ ${state.title} ]"
+                        },
                         subtitleText =
                         if (state.subtitle.isNotBlank()) {
                             stringResource(R.string.shell_root_uid, state.subtitle.uppercase())
@@ -3638,7 +3645,6 @@ private fun TerminalWireframeShell(
                 ShellBottomBarContainer(
                     minHeight = dockBarHeight,
                     color = cs.surface,
-                    border = chromeBorder,
                     modifier = Modifier.testTag("shell_terminal_bar"),
                 ) {
                     ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))

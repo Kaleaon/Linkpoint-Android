@@ -787,6 +787,33 @@ class ShellErgonomicsAndA11yContractTest {
                 "look.borderStroke(accentBorderColor, width = chromeRuleWidth)" in orbitalBody &&
                 "chromeBorder ?:" !in orbitalBody,
         )
+
+        // 11. TerminalWireframeShell omits border = chromeBorder on ShellBottomBarContainer (rendering only the
+        //     single top ThemedHorizontalDivider), enforces toolbarHeightDp on ShellTopBarFrame, and uppercases
+        //     the bracketed header title when state.layout.uppercaseHeaders is enabled.
+        val terminalBody = sliceFunction(rootSrc, "private fun TerminalWireframeShell(")
+        assertFalse(
+            "TerminalWireframeShell must omit border = chromeBorder on ShellBottomBarContainer",
+            "border = chromeBorder" in terminalBody,
+        )
+        assertNull(
+            "TerminalWireframeShell ShellBottomBarContainer must not set a four-sided border",
+            Regex("""ShellBottomBarContainer\([\s\S]*?border\s*=""").find(terminalBody),
+        )
+        assertTrue(
+            "TerminalWireframeShell must keep ThemedHorizontalDivider as the single top border",
+            "ThemedHorizontalDivider(" in terminalBody,
+        )
+        assertTrue(
+            "TerminalWireframeShell must apply toolbarHeightDp to ShellTopBarFrame",
+            Regex("""ShellTopBarFrame\([\s\S]*?\.heightIn\(min\s*=\s*packGeometry\.toolbarHeightDp\.dp\)""")
+                .find(terminalBody) != null,
+        )
+        assertTrue(
+            "TerminalWireframeShell must uppercase the bracketed header title when uppercaseHeaders is true",
+            "state.layout.uppercaseHeaders" in terminalBody &&
+                "\"[ \${state.title.uppercase()} ]\"" in terminalBody,
+        )
     }
 
     @Test
