@@ -74,6 +74,7 @@ import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -95,6 +96,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -106,6 +108,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
@@ -145,6 +148,7 @@ import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -154,6 +158,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
@@ -539,6 +544,7 @@ fun MoreScreen(
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
         val look = LocalLinkpointLook.current
+        val glassEnabled = LocalGlassEffectsEnabled.current
         val navChrome = layout.navChrome
         val presence by host.session.presenceConfig.collectAsState()
         val unreadNotifications by host.session.unreadNotificationCount.collectAsState()
@@ -558,32 +564,21 @@ fun MoreScreen(
             }
         }
 
-        val glassEnabled = LocalGlassEffectsEnabled.current
         val isFrostedPreviewChrome = look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS
         val useFrostedPreviewCard = isFrostedPreviewChrome && glassEnabled
         val profileShape = look.cardShape
         val tileShape = look.tileShape
         val sectionShape = look.cardShape
-        val profileSurfaceColor = when {
-            useFrostedPreviewCard -> Color.Transparent
-            isFrostedPreviewChrome -> look.cardSurface.copy(alpha = 1f)
-            else -> look.cardSurface
-        }
-        val tileSurfaceColor = when {
-            useFrostedPreviewCard -> Color.Transparent
-            isFrostedPreviewChrome -> look.tileSurface.copy(alpha = 1f)
-            else -> look.tileSurface
-        }
+        val hubChrome = resolveMoreHubChromeConfig(
+            layout = layout,
+            look = look,
+            glassEnabled = glassEnabled,
+        )
+        val profileSurfaceColor = hubChrome.profileSurfaceColor
+        val tileSurfaceColor = hubChrome.tileSurfaceColor
         val sectionSurfaceColor = look.sectionSurface
-        val cardBorder =
-            if (
-                useFrostedPreviewCard ||
-                look.previewCardChrome == PreviewCardChrome.BEVEL_3D
-            ) {
-                null
-            } else {
-                look.cardBorder
-            }
+        val cardBorder = hubChrome.sectionCardBorder
+        val profileAndTileBorder = hubChrome.profileAndTileBorder
 
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -625,10 +620,14 @@ fun MoreScreen(
                         }
 
                         PreviewCardChrome.FRUTIGER_AERO_GLOSS -> {
-                            Modifier.frutigerAeroGloss(
-                                cornerRadius = 14.dp,
-                                tint = cs.surfaceContainerHigh,
-                            )
+                            if (hubChrome.useAeroProfileGloss) {
+                                Modifier.frutigerAeroGloss(
+                                    cornerRadius = hubChrome.profileGlossCornerRadius,
+                                    tint = cs.surfaceContainerHigh,
+                                )
+                            } else {
+                                Modifier
+                            }
                         }
 
                         PreviewCardChrome.MAC_AQUA_PINSTRIPE -> {
@@ -675,7 +674,7 @@ fun MoreScreen(
                 Surface(
                     shape = profileShape,
                     color = profileSurfaceColor,
-                    border = cardBorder,
+                    border = profileAndTileBorder,
                     tonalElevation = profileElevation,
                     modifier =
                     Modifier
@@ -838,10 +837,14 @@ fun MoreScreen(
                                             }
 
                                             navChrome == NavChrome.FRUTIGER_AERO -> {
-                                                Modifier.frutigerAeroGloss(
-                                                    cornerRadius = 12.dp,
-                                                    tint = cs.surfaceContainerHigh,
-                                                )
+                                                if (hubChrome.useAeroTileGloss) {
+                                                    Modifier.frutigerAeroGloss(
+                                                        cornerRadius = hubChrome.tileGlossCornerRadius,
+                                                        tint = cs.surfaceContainerHigh,
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                }
                                             }
 
                                             else -> {
@@ -851,7 +854,7 @@ fun MoreScreen(
                                     Surface(
                                         shape = tileShape,
                                         color = tileSurfaceColor,
-                                        border = cardBorder,
+                                        border = profileAndTileBorder,
                                         modifier =
                                         Modifier
                                             .weight(1f)
@@ -873,11 +876,10 @@ fun MoreScreen(
                                                 modifier = Modifier
                                                     .size(36.dp)
                                                     .clip(
-                                                        when (navChrome) {
-                                                            NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> MaterialTheme.shapes.medium
-                                                            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
-                                                            else -> MaterialTheme.shapes.small
-                                                        },
+                                                        resolveMoreQuickTileIconBadgeShape(
+                                                            navChrome = navChrome,
+                                                            shapes = MaterialTheme.shapes,
+                                                        ),
                                                     )
                                                     .background(
                                                         if (navChrome == NavChrome.PIP_BOY) {
@@ -1357,4 +1359,62 @@ fun CacheScreen(
         }
         storageAndCacheSettingsItems(host = host, mode = cacheSectionMode)
     }
+}
+
+internal data class MoreHubChromeConfig(
+    val profileSurfaceColor: Color,
+    val tileSurfaceColor: Color,
+    val profileAndTileBorder: BorderStroke?,
+    val sectionCardBorder: BorderStroke?,
+    val useAeroProfileGloss: Boolean,
+    val useAeroTileGloss: Boolean,
+    val profileGlossCornerRadius: Dp,
+    val tileGlossCornerRadius: Dp,
+)
+
+internal fun resolveMoreHubChromeConfig(
+    layout: LayoutPack,
+    look: ResolvedLook,
+    glassEnabled: Boolean,
+): MoreHubChromeConfig {
+    val navChrome = layout.navChrome
+    val isFrostedPreviewChrome = look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS
+    val useFrostedPreviewCard = isFrostedPreviewChrome && glassEnabled
+    val aeroGlossActive = navChrome == NavChrome.FRUTIGER_AERO && glassEnabled
+    val sectionCardBorder =
+        if (
+            useFrostedPreviewCard ||
+            look.previewCardChrome == PreviewCardChrome.BEVEL_3D
+        ) {
+            null
+        } else {
+            look.cardBorder
+        }
+    return MoreHubChromeConfig(
+        profileSurfaceColor = when {
+            useFrostedPreviewCard || aeroGlossActive -> Color.Transparent
+            isFrostedPreviewChrome -> look.cardSurface.copy(alpha = 1f)
+            else -> look.cardSurface
+        },
+        tileSurfaceColor = when {
+            useFrostedPreviewCard || aeroGlossActive -> Color.Transparent
+            isFrostedPreviewChrome -> look.tileSurface.copy(alpha = 1f)
+            else -> look.tileSurface
+        },
+        profileAndTileBorder = if (aeroGlossActive) null else sectionCardBorder,
+        sectionCardBorder = sectionCardBorder,
+        useAeroProfileGloss = look.previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS && glassEnabled,
+        useAeroTileGloss = aeroGlossActive,
+        profileGlossCornerRadius = layout.cornerMedium,
+        tileGlossCornerRadius = layout.cornerMedium,
+    )
+}
+
+internal fun resolveMoreQuickTileIconBadgeShape(
+    navChrome: NavChrome,
+    shapes: Shapes,
+): Shape = when (navChrome) {
+    NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.FRUTIGER_AERO -> shapes.medium
+    NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
+    else -> shapes.small
 }
