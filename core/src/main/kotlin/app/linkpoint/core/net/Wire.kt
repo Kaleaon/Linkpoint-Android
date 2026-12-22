@@ -192,6 +192,9 @@ object Msg {
     val ObjectDeGrab = low(119)
     val ModifyLand = low(124)
 
+    /** SimWideDeletes: Low 129, NotTrusted, Unencoded (message_template.msg). Sim-wide object return/deletion for a target resident. */
+    val SimWideDeletes = low(129)
+
     /** ScriptAnswerYes: Low 132, NotTrusted, Unencoded (message_template.msg). Replies to a ScriptQuestion permission prompt. */
     val ScriptAnswerYes = low(132)
 

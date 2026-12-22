@@ -180,6 +180,12 @@ if [ -f "wear/build.gradle.kts" ]; then
         :wear:lintRelease
     )
 fi
+if [ -f "macrobenchmark/build.gradle.kts" ]; then
+    PRECOMMIT_GRADLE_TASKS+=(
+        :macrobenchmark:checkBenchmarkAarMetadata
+        :macrobenchmark:assembleBenchmark
+    )
+fi
 PRECOMMIT_GRADLE_ARGS=(
     "${PRECOMMIT_GRADLE_TASKS[@]}"
     --dependency-verification=strict

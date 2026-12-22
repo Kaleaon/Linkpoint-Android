@@ -682,7 +682,7 @@ fun OutfitLookbookSheet(
                                         CrystalLoader(
                                             modifier = Modifier
                                                 .size(16.dp)
-                                                .linkpointPoliteStatus("Updating ${folder.name}…")
+                                                .linkpointPoliteStatus(stringResource(R.string.outfits_updating_folder_status, folder.name))
                                                 .testTag("lookbook_outfit_busy_${folder.id}"),
                                             variant = CrystalLoaderVariant.Inline,
                                             contentDescription = null,
