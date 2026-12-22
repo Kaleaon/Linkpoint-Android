@@ -547,7 +547,6 @@ private fun Main(
     SyncPersistedZenMode(host = host, zenMode = zenMode, onZenModeSync = { zenMode = it })
     val region by session.region.collectAsStateWithLifecycle()
     val balance by session.balance.collectAsStateWithLifecycle()
-    val profileTarget by host.profileTarget.collectAsStateWithLifecycle()
     val inventoryShareTarget by host.inventoryShareTarget.collectAsStateWithLifecycle()
     val abuseReportTarget by host.abuseReportTarget.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
@@ -604,6 +603,12 @@ private fun Main(
         NavDestination.fromRouteName(req.second)?.let { target ->
             if (target == NavDestination.RADAR) {
                 host.peopleHubTab.value = PeopleHubTab.NEARBY
+            }
+            if (target == NavDestination.MORE &&
+                destination != NavDestination.MORE &&
+                host.pendingTabReturnPreserve.value == req.first
+            ) {
+                returnDestination = destination
             }
             if (target != NavDestination.MORE) {
                 host.pendingMoreNavigation.value
@@ -798,7 +803,6 @@ private fun Main(
                 val currentPostureForKeys = LocalWindowPosture.current
                 val hasOpenModal = showAppearanceSheet ||
                     showBalanceDialog ||
-                    profileTarget != null ||
                     inventoryShareTarget != null ||
                     abuseReportTarget != null ||
                     teleportSession != null
@@ -1147,7 +1151,6 @@ private fun Main(
         if (!isInPictureInPictureMode) {
             RootModalDialogs(
                 host = host,
-                profileTarget = profileTarget,
                 abuseReportTarget = abuseReportTarget,
                 inventoryShareTarget = inventoryShareTarget,
             )
@@ -1295,18 +1298,9 @@ private fun RootAutoPilotChipOverlay(
 @Composable
 private fun RootModalDialogs(
     host: ViewerHost,
-    profileTarget: Pair<java.util.UUID, String>?,
     abuseReportTarget: ViewerHost.AbuseReportTarget?,
     inventoryShareTarget: ViewerHost.InventoryShareTarget?,
 ) {
-    profileTarget?.let { (id, name) ->
-        ProfileDialog(
-            host = host,
-            id = id,
-            name = name,
-            onDismiss = host::dismissProfile,
-        )
-    }
     abuseReportTarget?.let { target ->
         ReportAbuseDialog(
             host = host,
@@ -3773,6 +3767,7 @@ private fun LcarsSplitFrameShell(
             "12-SYS",
         )
 
+    val isWorldMode = state.selectedDestination == NavDestination.WORLD
     val showCompactBottomBar = !state.isWide && !imeVisible
     Scaffold(
         containerColor = cs.background,
@@ -3808,7 +3803,7 @@ private fun LcarsSplitFrameShell(
                         selectedItem = state.selectedDestination.compactSelection(),
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                            vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
+                            vertical = if (isWorldMode) 2.dp else (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
@@ -3816,12 +3811,16 @@ private fun LcarsSplitFrameShell(
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
                         val badgeCount = state.badgeCount(dest)
-                        val pillBg = if (active) cs.primaryContainer else cs.surfaceContainerHigh
-                        val pillFg = if (active) {
-                            ColorContrast.bestOnColor(pillBg, cs.onPrimaryContainer, cs.scrim, ColorContrast.WCAG_AA_TEXT)
-                        } else {
-                            ColorContrast.bestOnColor(pillBg, cs.onSurface, cs.onSurfaceVariant, ColorContrast.WCAG_AA_TEXT)
-                        }
+                        val blockIndex = NavDestination.COMPACT_ITEMS.indexOf(dest).coerceAtLeast(0)
+                        val pillBg = if (active) cs.onBackground else blockColors[blockIndex % blockColors.size]
+                        val preferredPillFg = if (active) cs.background else blockOnColors[blockIndex % blockOnColors.size]
+                        val pillFg =
+                            ColorContrast.bestOnColor(
+                                container = pillBg,
+                                preferred = preferredPillFg,
+                                alternate = cs.scrim,
+                                minRatio = ColorContrast.WCAG_AA_TEXT,
+                            )
                         Column(
                             modifier =
                             itemModifier
@@ -3881,62 +3880,107 @@ private fun LcarsSplitFrameShell(
                     // Top LCARS authentic swept concave-inner-radius elbow bar
                     LcarsElbowHeader(
                         spineWidth = spineWidth,
-                        barHeight = lcars.sweepBarHeight,
-                        outerRadius = lcars.elbowOuterRadius,
-                        innerRadius = lcars.elbowInnerRadius,
+                        barHeight = if (isWorldMode) 12.dp else lcars.sweepBarHeight,
+                        outerRadius = if (isWorldMode) 20.dp else lcars.elbowOuterRadius,
+                        innerRadius = if (isWorldMode) 12.dp else lcars.elbowInnerRadius,
                         gap = panelGap,
                         elbowOverhang = lcars.elbowOverhang,
-                        minHeight = lcars.wideHeaderMinHeight,
+                        minHeight = if (isWorldMode) packGeometry.toolbarHeightDp.dp else lcars.wideHeaderMinHeight,
                         elbowLabel = stringResource(R.string.shell_root_lcars_47),
                         accentBlockWidth = lcars.sweepAccentBlockWidth,
                         endCapWidth = lcars.sweepEndCapWidth,
                         endCapShape = look.navIndicatorShape,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                        showSweepBar = !isWorldMode,
+                        modifier = Modifier.padding(
+                            horizontal = if (isWorldMode) 2.dp else 4.dp,
+                            vertical = if (isWorldMode) 0.dp else 2.dp,
+                        ),
                     ) {
                         ShellHeaderRow(
                             state = state,
                             modifier = Modifier.padding(start = 4.dp),
                             titleText = state.title.uppercase(),
-                            subtitleText = state.subtitle.uppercase(),
+                            subtitleText = if (isWorldMode) "" else state.subtitle.uppercase(),
                             titleStyle = MaterialTheme.typography.titleSmall,
                             titleColor = cs.primary,
-                            titleFontWeight = FontWeight.Black,
+                            titleFontWeight = FontWeight.Bold,
                             titleLetterSpacing = 1.2.sp,
                             subtitleColor = cs.secondary,
                         )
                     }
                 } else {
-                    // Compact LCARS concave elbow header + sweep bar (no side rail on phones)
-                    LcarsElbowHeader(
-                        spineWidth = lcars.compactSpineWidth,
-                        barHeight = lcars.compactSweepBarHeight,
-                        outerRadius = lcars.compactElbowOuterRadius,
-                        innerRadius = lcars.compactElbowInnerRadius,
-                        gap = panelGap,
-                        elbowOverhang = lcars.compactElbowInnerRadius,
-                        minHeight = lcars.compactHeaderMinHeight,
-                        elbowLabel = stringResource(R.string.shell_root_lcars_47),
-                        accentBlockWidth = lcars.sweepAccentBlockWidth,
-                        endCapWidth = lcars.sweepEndCapWidth,
-                        endCapShape = look.navIndicatorShape,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    ) {
+                    val compactHeaderContent: @Composable () -> Unit = {
                         ShellHeaderRow(
                             state = state,
-                            modifier = Modifier.padding(horizontal = 4.dp),
+                            modifier = Modifier.padding(horizontal = if (isWorldMode) 0.dp else 4.dp),
                             titleText = state.title.uppercase(),
-                            subtitleText = state.subtitle.uppercase(),
+                            subtitleText = if (isWorldMode) "" else state.subtitle.uppercase(),
                             titleStyle = MaterialTheme.typography.titleSmall,
                             titleColor = cs.primary,
-                            titleFontWeight = FontWeight.Black,
+                            titleFontWeight = FontWeight.Bold,
                             titleLetterSpacing = 1.2.sp,
                             subtitleColor = cs.secondary,
+                            leadingContent =
+                            if (isWorldMode) {
+                                {
+                                    Box(
+                                        modifier =
+                                        Modifier
+                                            .clip(
+                                                RoundedCornerShape(
+                                                    topStart = layout.cornerMedium,
+                                                    bottomStart = layout.cornerMedium,
+                                                ),
+                                            ).background(cs.primary)
+                                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.shell_root_lcars_47),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.8.sp,
+                                            color = cs.onPrimary,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(panelGap))
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                    if (isWorldMode) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 0.dp),
+                        ) {
+                            compactHeaderContent()
+                        }
+                    } else {
+                        // Compact LCARS concave elbow header + sweep bar (no side rail on phones)
+                        LcarsElbowHeader(
+                            spineWidth = lcars.compactSpineWidth,
+                            barHeight = lcars.compactSweepBarHeight,
+                            outerRadius = lcars.compactElbowOuterRadius,
+                            innerRadius = lcars.compactElbowInnerRadius,
+                            gap = panelGap,
+                            elbowOverhang = lcars.compactElbowInnerRadius,
+                            minHeight = lcars.compactHeaderMinHeight,
+                            elbowLabel = stringResource(R.string.shell_root_lcars_47),
+                            accentBlockWidth = lcars.sweepAccentBlockWidth,
+                            endCapWidth = lcars.sweepEndCapWidth,
+                            endCapShape = look.navIndicatorShape,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            headerContent = compactHeaderContent,
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(panelGap))
+            Spacer(Modifier.height(if (isWorldMode) panelGap / 2 else panelGap))
 
             // Split-frame body on wide screens; full-width viewport on compact phones
             val railHostedSubViewKey: String? = if (state.isWide) {
@@ -3966,7 +4010,17 @@ private fun LcarsSplitFrameShell(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(start = 4.dp, end = 4.dp, bottom = if (state.isWide) 4.dp else 2.dp),
+                    .padding(
+                        start = if (isWorldMode) 2.dp else 4.dp,
+                        end = if (isWorldMode) 2.dp else 4.dp,
+                        bottom = if (isWorldMode) {
+                            0.dp
+                        } else if (state.isWide) {
+                            4.dp
+                        } else {
+                            2.dp
+                        },
+                    ),
             ) {
                 if (state.isWide) {
                     ScrollableShellRail(
@@ -4027,7 +4081,7 @@ private fun LcarsSplitFrameShell(
                                 Text(
                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Black,
+                                    fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.8.sp,
                                     color = fg,
                                     maxLines = 2,
@@ -4089,7 +4143,7 @@ private fun LcarsSplitFrameShell(
                                                 Text(
                                                     text = entry.shortLabel.uppercase(),
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Black,
+                                                    fontWeight = FontWeight.SemiBold,
                                                     color = segFg,
                                                     maxLines = 2,
                                                     softWrap = true,
@@ -4125,7 +4179,7 @@ private fun LcarsSplitFrameShell(
                             Text(
                                 text = stringResource(R.string.shell_root_47_ok),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Black,
+                                fontWeight = FontWeight.SemiBold,
                                 color = cs.onTertiary,
                             )
                         }
