@@ -144,7 +144,7 @@ class PredictiveBackTest {
         val migratedFiles = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/WorldEngineLifecycleEffects.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
