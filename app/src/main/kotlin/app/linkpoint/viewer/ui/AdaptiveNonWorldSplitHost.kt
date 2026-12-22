@@ -148,9 +148,9 @@ internal fun isSwitchableSecondaryPaneVisible(
  * Resolves the active split mode for non-world destinations.
  *
  * Tabletop-posture foldables activate a vertical hinge-aligned split; book-posture foldables
- * (including `600..839.dp`) and wide flat viewports (`>= 840.dp` wide and `>= 480.dp` tall)
- * activate the horizontal split. Compact-height landscape phones (`< 480.dp` tall), narrow phone
- * layouts (`< 600.dp`), and flat portrait layouts below `840.dp` remain single-pane.
+ * activate a horizontal hinge-aligned split; flat unfolded foldables and tablets (`>= 600.dp`
+ * wide and `>= 480.dp` tall) activate the horizontal split. Compact-height landscape phones
+ * (`< 480.dp` tall) and narrow phone layouts (`< 600.dp`) remain single-pane.
  */
 internal fun resolveNonWorldSplitMode(
     availWidthDp: Float,

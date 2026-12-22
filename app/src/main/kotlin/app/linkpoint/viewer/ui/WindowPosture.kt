@@ -11,11 +11,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import androidx.window.layout.WindowLayoutInfo
-import app.linkpoint.viewer.layout.LpLayoutModel
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -98,8 +98,11 @@ data class ModalSafePanePx(
     val bottomPx: Float get() = topPx + heightPx
 }
 
-internal const val TWO_PANE_MIN_WIDTH_DP = 600f
-internal const val WIDE_SPLIT_MIN_WIDTH_DP = 840f
+internal const val MEDIUM_WIDTH_BREAKPOINT_DP = 600f
+internal val MEDIUM_WIDTH_BREAKPOINT: Dp = MEDIUM_WIDTH_BREAKPOINT_DP.dp
+internal const val TWO_PANE_MIN_WIDTH_DP = MEDIUM_WIDTH_BREAKPOINT_DP
+internal const val WIDE_SPLIT_MIN_WIDTH_DP = MEDIUM_WIDTH_BREAKPOINT_DP
+internal const val BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP = 840f
 internal const val DESKTOP_FLOATERS_MIN_WIDTH_DP = 1440f
 internal const val COMPACT_HEIGHT_MIN_DP = 480f
 internal const val COMPACT_MIN_CREASE_GAP_DP = 8f
@@ -249,17 +252,17 @@ internal fun resolveMinHingeGapDp(posture: WindowPostureState): Float = if (post
 /**
  * Resolves whether `LinkpointNavChromeShell` should render a wide left navigation rail.
  *
- * Flat viewports and tabletop foldables switch to the wide rail at [LpLayoutModel.NARROW_BREAKPOINT_DP]
- * (720dp). Book-posture foldables below [WIDE_SPLIT_MIN_WIDTH_DP] (840dp) stay in compact bottom
- * navigation so the leading split pane keeps the full left half beside the vertical hinge.
+ * Flat viewports and tabletop foldables switch to the wide rail at [MEDIUM_WIDTH_BREAKPOINT_DP]
+ * (600dp). Book-posture foldables below [BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP] (840dp) stay in compact
+ * bottom navigation so the leading split pane keeps the full left half beside the vertical hinge.
  */
 internal fun shouldUseWideNavChrome(
     availWidthDp: Float,
     posture: WindowPostureState,
-): Boolean = if (posture.isBook && availWidthDp < WIDE_SPLIT_MIN_WIDTH_DP) {
+): Boolean = if (posture.isBook && availWidthDp < BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP) {
     false
 } else {
-    availWidthDp >= LpLayoutModel.NARROW_BREAKPOINT_DP
+    availWidthDp >= MEDIUM_WIDTH_BREAKPOINT_DP
 }
 
 /**
@@ -269,8 +272,8 @@ internal fun shouldUseWideNavChrome(
  * Separating tabletop and book postures take precedence regardless of flat-screen thresholds.
  * On flat viewports with `availHeightDp >= 480dp`, widths `>= 1440dp` route to
  * [SplitCockpitMode.DESKTOP_FLOATERS] when [desktopFloatersEnabled] is true; otherwise widths
- * `>= 840dp` activate [SplitCockpitMode.WIDE_HORIZONTAL], keeping compact-height landscape
- * phones single-pane.
+ * `>= 600dp` ([WIDE_SPLIT_MIN_WIDTH_DP]) activate [SplitCockpitMode.WIDE_HORIZONTAL], keeping
+ * compact-height landscape phones single-pane.
  */
 internal fun resolveSplitCockpitMode(
     availWidthDp: Float,
