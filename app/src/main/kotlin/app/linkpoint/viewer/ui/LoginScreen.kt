@@ -3485,12 +3485,15 @@ private fun LoginResponsiveLayout(
         if (layout.navChrome == NavChrome.PSP_XMB) {
             XmbSilkWaveBackdrop(modifier = Modifier.fillMaxSize())
         }
-        val splitMode = resolveSplitCockpitMode(
-            availWidthDp = maxWidth.value,
+        val loginWindowClass = classifyLinkpointWindowClass(
+            widthDp = maxWidth.value,
+            heightDp = windowHeightDp,
             posture = posture,
-            availHeightDp = windowHeightDp,
+            fontScale = density.fontScale,
+            largeTypeEnabled = LocalLargeTypeEnabled.current,
         )
-        val wideLayout = splitMode == SplitCockpitMode.WIDE_HORIZONTAL
+        val splitMode = loginWindowClass.splitMode
+        val wideLayout = loginWindowClass.allowLoginSplit && splitMode == SplitCockpitMode.WIDE_HORIZONTAL
         val effectiveScale = effectiveFontScale(density.fontScale, LocalLargeTypeEnabled.current)
         val wrapTopBar = effectiveScale >= 1.3f || maxWidth < 480.dp
         val wideContentMaxWidth = effectiveResponsiveMaxWidth(

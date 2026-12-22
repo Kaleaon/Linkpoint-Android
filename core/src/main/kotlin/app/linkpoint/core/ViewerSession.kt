@@ -23,6 +23,7 @@ import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
 import app.linkpoint.core.group.GroupAdminController
 import app.linkpoint.core.group.GroupLandAccountingController
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.inventory.AisCapabilityUnavailableException
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpException
@@ -16938,13 +16939,18 @@ class ViewerSession(
         )
         for ((bakeIdx, cachedTexId) in lastBakedTextures) {
             val slot = AvatarTextureSlots.bakedIndexToSlot(bakeIdx) ?: continue
-            if (cachedTexId == Messages.NULL_UUID || AvatarTextureSlots.isUnsetTexture(cachedTexId)) continue
+            if (cachedTexId == Messages.NULL_UUID ||
+                AvatarTextureSlots.isUnsetTexture(cachedTexId) ||
+                LocalTextureRegistry.isLocalTextureId(cachedTexId)
+            ) {
+                continue
+            }
             val currentTexId = if (slot in te.explicitFaces) te.face(slot).textureId else null
             if (currentTexId != cachedTexId) {
                 te = te.withFace(slot, FaceAppearance(cachedTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f))
             }
         }
-        return te
+        return LocalTextureRegistry.sanitizeAvatarTextureEntry(te)
     }
 
     private fun sendAgentSetAppearance(visualParams: ByteArray? = null) {
@@ -16958,19 +16964,22 @@ class ViewerSession(
         }
         val size = selfAvatarBoundingSize(params)
         val existingTe = appearance?.textures
+        val hasSyntheticExistingTe = existingTe != null && LocalTextureRegistry.containsSyntheticUuid(existingTe)
         val hasNewCachedBake = lastBakedTextures.any { (bakeIdx, cachedTexId) ->
             val slot = AvatarTextureSlots.bakedIndexToSlot(bakeIdx) ?: return@any false
             cachedTexId != Messages.NULL_UUID &&
                 !AvatarTextureSlots.isUnsetTexture(cachedTexId) &&
+                !LocalTextureRegistry.isLocalTextureId(cachedTexId) &&
                 (existingTe == null || slot !in existingTe.explicitFaces || existingTe.face(slot).textureId != cachedTexId)
         }
-        val teBytes = if (!hasNewCachedBake && appearance?.textureEntryBytes?.isNotEmpty() == true) {
+        val teBytes = if (!hasSyntheticExistingTe && !hasNewCachedBake && appearance?.textureEntryBytes?.isNotEmpty() == true) {
             appearance.textureEntryBytes
         } else {
             buildAppearanceTextureEntry().serialize()
         }
         val wearableData = lastBakeCacheHashes.entries
             .sortedBy { it.key }
+            .filterNot { (_, cacheId) -> LocalTextureRegistry.isLocalTextureId(cacheId) }
             .map { (bakedIndex, cacheId) -> bakedIndex to cacheId }
         val serial = appearanceSerial.getAndIncrement()
         c.send(
@@ -29505,13 +29514,44 @@ class ViewerSession(
     }
 
     /**
+     * Bind a client-only Local Texture preview to one of the user's own Bakes on Mesh channels
+     * ([bakedSlot]) without mutating server-baked UUIDs or transmitting any simulator packets.
+     */
+    fun applyLocalBomOverride(
+        bakedSlot: Int,
+        localTextureId: UUID,
+    ): Boolean {
+        val bound = localTextures.bindBomChannel(bakedSlot, localTextureId)
+        if (bound) {
+            scene.notifyAppearanceRevision()
+        }
+        return bound
+    }
+
+    /**
+     * Clear a client-only Bakes on Mesh preview override on [bakedSlot] so the user's avatar
+     * reverts immediately to the server-baked texture without sending any simulator packets.
+     */
+    fun clearLocalBomOverride(bakedSlot: Int): Boolean {
+        val removed = localTextures.unbindBomChannel(bakedSlot)
+        if (removed) {
+            scene.notifyAppearanceRevision()
+        }
+        return removed
+    }
+
+    /**
      * Remove a registered Local Texture and restore all prim faces referencing it back to their
      * original server texture UUIDs locally (no simulator packets sent).
      */
     fun removeLocalTexture(localTextureId: UUID) {
+        val hadBom = localTextures.bomBindingsForTexture(localTextureId).isNotEmpty()
         val restores = localTextures.removeTexture(localTextureId)
         val _ = studioLocalAssets?.removeTexture(localTextureId)
         restoreLocalTextureFaces(restores)
+        if (hadBom) {
+            scene.notifyAppearanceRevision()
+        }
     }
 
     /**
@@ -29524,6 +29564,9 @@ class ViewerSession(
         val result = localTextures.trimMemory(aggressive = aggressive)
         restoreLocalTextureFaces(result.faceRestores)
         restoreLocalPbrFaces(result.pbrFaceRestores)
+        if (result.clearedBomSlots.isNotEmpty()) {
+            scene.notifyAppearanceRevision()
+        }
         val studioResult = studioLocalAssets?.trimMemory(aggressive = aggressive)
         return if (studioResult == null || studioResult.evictedTextureIds.isEmpty()) {
             result.evictedTextureIds
@@ -29692,7 +29735,14 @@ class ViewerSession(
     fun clearLocalTextureBindings(): Set<UUID> = localTextures.clearFaceBindings()
 
     /** Clear all session-scoped local textures and return their synthetic UUIDs for GPU eviction. */
-    fun clearLocalTextures(): Set<UUID> = localTextures.clear()
+    fun clearLocalTextures(): Set<UUID> {
+        val hadBom = localTextures.activeBomBindings.value.isNotEmpty()
+        val cleared = localTextures.clear()
+        if (hadBom) {
+            scene.notifyAppearanceRevision()
+        }
+        return cleared
+    }
 
     /**
      * Enable, update, or clear an object's point light (`ObjectExtraParams`, Low 99,

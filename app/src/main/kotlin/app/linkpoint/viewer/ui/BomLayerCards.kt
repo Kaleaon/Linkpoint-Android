@@ -12,6 +12,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
@@ -37,7 +39,11 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import java.util.UUID
 
 @Composable
-internal fun BomChannelInspectorCard(diag: BomChannelDiagnostic) {
+internal fun BomChannelInspectorCard(
+    diag: BomChannelDiagnostic,
+    onSketchChannel: (() -> Unit)? = null,
+    onClearLocalPreview: (() -> Unit)? = null,
+) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     Surface(
@@ -71,6 +77,14 @@ internal fun BomChannelInspectorCard(diag: BomChannelDiagnostic) {
                     color = if (diag.isHiddenClassic) cs.primary else cs.onSurfaceVariant,
                 )
             }
+            if (diag.hasLocalPreview) {
+                Text(
+                    text = stringResource(R.string.bom_layer_channel_local_preview_active),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.primary,
+                    modifier = Modifier.testTag("bom_channel_local_preview_badge"),
+                )
+            }
             Text(
                 text = diag.resolvedTextureId?.let {
                     stringResource(R.string.bom_layer_channel_baked_texture, it.toString().take(8))
@@ -93,6 +107,29 @@ internal fun BomChannelInspectorCard(diag: BomChannelDiagnostic) {
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurface,
             )
+            if (onSketchChannel != null || (diag.hasLocalPreview && onClearLocalPreview != null)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (onSketchChannel != null) {
+                        ThemedHudChip(
+                            label = stringResource(R.string.bom_layer_sketch_channel_action, diag.spec.shortLabel),
+                            icon = Icons.Filled.Brush,
+                            onClick = onSketchChannel,
+                            modifier = Modifier.testTag("bom_channel_sketch_button"),
+                        )
+                    }
+                    if (diag.hasLocalPreview && onClearLocalPreview != null) {
+                        ThemedHudChip(
+                            label = stringResource(R.string.bom_layer_channel_clear_local_preview),
+                            icon = Icons.Filled.Close,
+                            onClick = onClearLocalPreview,
+                            modifier = Modifier.testTag("bom_channel_clear_preview_button"),
+                        )
+                    }
+                }
+            }
         }
     }
 }

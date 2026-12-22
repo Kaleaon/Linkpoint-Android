@@ -21,9 +21,9 @@ internal val HUD_MIN_BOTTOM_BAR_HEIGHT: Dp = 62.dp
 internal val HUD_HIDDEN_BOTTOM_CLEARANCE: Dp = 16.dp
 internal val HUD_MIN_TOP_END_WIDTH: Dp = 56.dp
 internal val HUD_MIN_TOP_BANNER_HEIGHT: Dp = 48.dp
-internal val HUD_COMPACT_PHONE_MAX_WIDTH: Dp = 600.dp
-internal val HUD_TABLET_MIN_WIDTH: Dp = 800.dp
-internal val HUD_DESKTOP_MIN_WIDTH: Dp = 840.dp
+internal val HUD_COMPACT_PHONE_MAX_WIDTH: Dp = COMPACT_PHONE_MAX_WIDTH_DP.dp
+internal val HUD_TABLET_MIN_WIDTH: Dp = TABLET_HUD_MIN_WIDTH_DP.dp
+internal val HUD_DESKTOP_MIN_WIDTH: Dp = WIDE_SPLIT_MIN_WIDTH_DP.dp
 internal val HUD_SHORT_VIEWPORT_MAX_HEIGHT: Dp = 480.dp
 internal val HUD_NARROW_ACTION_STACK_MAX_WIDTH: Dp = 430.dp
 internal val HUD_COMPACT_MINIMAP_MAX_WIDTH: Dp = 420.dp
@@ -765,10 +765,10 @@ internal fun computeMinimapAndBannerClearance(
         autoHideWhenIdle = autoHideWhenIdle,
         movementPadRevealed = movementPadRevealed,
         joystickDiameterDp = joystickDiameterDp,
-        isTabletViewport = isTabletHudViewport(
-            viewportWidthDp = viewportWidthDp,
-            viewportHeightDp = viewportMaxHeightDp,
-        ),
+        isTabletViewport = classifyLinkpointWindowClass(
+            widthDp = viewportWidthDp.value,
+            heightDp = viewportMaxHeightDp.value,
+        ).useTabletHud,
     )
     val fallbackRightBottomHeight = if (camFlyOnTrailingEdge) {
         48.dp
@@ -1452,11 +1452,12 @@ object WorldHudSlotLayout {
         val normalizedLayout = layoutSettings.normalized()
         val extraH = normalizedLayout.overlayExtraHorizontalInsetDp.toFloat()
         val extraBottom = normalizedLayout.overlayExtraBottomInsetDp.toFloat()
-        val isCompactPhone = viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH.value
-        val isTabletViewport = isTabletHudViewport(
-            viewportWidthDp = viewportWidthDp.dp,
-            viewportHeightDp = viewportHeightDp.dp,
+        val hudWindowClass = classifyLinkpointWindowClass(
+            widthDp = viewportWidthDp,
+            heightDp = viewportHeightDp,
         )
+        val isCompactPhone = hudWindowClass.isCompactPhone
+        val isTabletViewport = hudWindowClass.useTabletHud
         val compactActionRows = viewportWidthDp < HUD_NARROW_ACTION_STACK_MAX_WIDTH.value
         val slots = resolve(placement)
         val edgePadding = 12f + extraH
@@ -1714,10 +1715,10 @@ object WorldHudSlotLayout {
             isNarrowToolbar = bottom.compactActionRows,
             useDpad = false,
             autoHideWhenIdle = false,
-            isTabletViewport = isTabletHudViewport(
-                viewportWidthDp = viewportWidthDp.dp,
-                viewportHeightDp = viewportHeightDp.dp,
-            ),
+            isTabletViewport = classifyLinkpointWindowClass(
+                widthDp = viewportWidthDp,
+                heightDp = viewportHeightDp,
+            ).useTabletHud,
         )
         val toolbarArea = toolbarWidth * toolbarHeight
         val actionClusterArea = bottom.actionClusterBounds.width * bottom.actionClusterBounds.height
