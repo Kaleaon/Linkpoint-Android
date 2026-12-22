@@ -141,6 +141,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "tools/opensim/live.py",
             "tools/opensim/report_junit.py",
             "tools/ci/opensim_workload_baseline.json",
+            "tools/ci/opensim_live_latency_baseline.json",
             "tools/ci/report_benchmarks.py",
             "tools/ci/report_junit.py",
             "tools/ci/detect_ci_changes.py",
@@ -1015,12 +1016,17 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 )
 
     def test_opensim_workload_baseline_and_report_benchmarks_trigger_opensim(self) -> None:
-        baseline_flags = detector.classify_changed_files(["tools/ci/opensim_workload_baseline.json"])
-        self.assertTrue(baseline_flags["opensim"], baseline_flags)
-        self.assertTrue(baseline_flags["ci_helpers"], baseline_flags)
-        self.assertFalse(baseline_flags["app_instrumentation"], baseline_flags)
-        self.assertFalse(baseline_flags["core"], baseline_flags)
-        self.assertFalse(baseline_flags["app"], baseline_flags)
+        for baseline_path in (
+            "tools/ci/opensim_workload_baseline.json",
+            "tools/ci/opensim_live_latency_baseline.json",
+        ):
+            with self.subTest(baseline_path=baseline_path):
+                baseline_flags = detector.classify_changed_files([baseline_path])
+                self.assertTrue(baseline_flags["opensim"], baseline_flags)
+                self.assertTrue(baseline_flags["ci_helpers"], baseline_flags)
+                self.assertFalse(baseline_flags["app_instrumentation"], baseline_flags)
+                self.assertFalse(baseline_flags["core"], baseline_flags)
+                self.assertFalse(baseline_flags["app"], baseline_flags)
 
         reporter_flags = detector.classify_changed_files(["tools/ci/report_benchmarks.py"])
         self.assertTrue(reporter_flags["opensim"], reporter_flags)
@@ -3038,9 +3044,13 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     release_lint_step = step
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
+        # app-macrobenchmark invokes Gradle twice; benchmarks has pass 1 plus a conditional single-pass p95-only confirmation rerun.
+        expected_no_daemon_counts = {
+            "app-macrobenchmark": 2,
+            "benchmarks": 2,
+        }
         for job_id, count in gradle_no_daemon_by_job.items():
-            # benchmarks has pass 1 plus a conditional single-pass p95-only confirmation rerun.
-            expected_count = 2 if job_id == "benchmarks" else 1
+            expected_count = expected_no_daemon_counts.get(job_id, 1)
             self.assertEqual(
                 count,
                 expected_count,
