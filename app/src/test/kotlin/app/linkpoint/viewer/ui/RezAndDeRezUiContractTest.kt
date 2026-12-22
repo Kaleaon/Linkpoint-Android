@@ -79,6 +79,7 @@ class RezAndDeRezUiContractTest {
     fun inventoryActionBottomSheetExposesRezInWorldForObjectsAndLinks() {
         val infoSrc = listOf(
             "app/linkpoint/viewer/ui/InfoScreens.kt",
+            "app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
             "app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt",
         ).joinToString("\n", transform = ::readAppSource)
 

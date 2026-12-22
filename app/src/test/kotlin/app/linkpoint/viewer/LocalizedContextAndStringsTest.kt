@@ -969,6 +969,7 @@ class LocalizedContextAndStringsTest {
             "ui/WorldActionSheet.kt",
             "ui/OutfitsAppearanceScreen.kt",
             "ui/InfoScreens.kt",
+            "ui/InventoryActionBottomSheet.kt",
             "ui/ProfileExtrasDialog.kt",
             "ui/MapScreen.kt",
             "ui/MapScreenDialogs.kt",

@@ -2257,8 +2257,12 @@ class InventoryActionLogicTest {
             File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
             File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
         )
-        val infoSrc = candidates.firstOrNull { it.exists() }?.readText()
-            ?: error("Could not locate InfoScreens.kt")
+        val infoSrc = (candidates.firstOrNull { it.exists() }?.readText()
+            ?: error("Could not locate InfoScreens.kt")) + (listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt"),
+        ).firstOrNull { it.exists() }?.readText()
+            ?: error("Could not locate InventoryActionBottomSheet.kt"))
         val sheetSrc = infoSrc.substringAfter("private fun InventoryActionBottomSheet(")
 
         assertTrue("Action sheet must gate active item actions on caps.canUseItemActions", sheetSrc.contains("if (caps.canUseItemActions)"))
@@ -2531,8 +2535,12 @@ class InventoryActionLogicTest {
             File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
             File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
         )
-        val infoSrc = candidates.firstOrNull { it.exists() }?.readText()
-            ?: error("Could not locate InfoScreens.kt")
+        val infoSrc = (candidates.firstOrNull { it.exists() }?.readText()
+            ?: error("Could not locate InfoScreens.kt")) + (listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt"),
+        ).firstOrNull { it.exists() }?.readText()
+            ?: error("Could not locate InventoryActionBottomSheet.kt"))
         val openLinkedBlock = infoSrc.substringAfter("InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER -> {")
             .substringBefore("InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR")
         assertTrue("OPEN_LINKED_FOLDER must clear active filters", openLinkedBlock.contains("clearSearchAndFilters()"))
