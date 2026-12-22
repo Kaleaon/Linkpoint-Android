@@ -23,6 +23,7 @@ class AdaptiveSplitCockpitTest {
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
                 File(file.parentFile, "WorldHudTopOverlay.kt"),
                 File(file.parentFile, "WorldToolAndSessionEffects.kt"),
+                File(file.parentFile, "WorldInputHandlerEffects.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(
