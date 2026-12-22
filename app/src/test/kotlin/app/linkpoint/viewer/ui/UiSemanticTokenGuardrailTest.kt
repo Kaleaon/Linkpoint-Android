@@ -296,6 +296,7 @@ class UiSemanticTokenGuardrailTest {
         "McpHudOverlays.kt",
         "MeshUploadDialog.kt",
         "MyEnvironmentsPickerSheet.kt",
+        "NotificationAlertsPanel.kt",
         "NotificationsAndConnectionSettingsSection.kt",
         "ObjectBuySheet.kt",
         "OutfitBomDialogs.kt",
