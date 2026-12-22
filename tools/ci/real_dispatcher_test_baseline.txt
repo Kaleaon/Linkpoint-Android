@@ -68,7 +68,7 @@ app/src/test/kotlin/app/linkpoint/viewer/world/GlesLegacyBumpCacheLifecycleTest.
 app/src/test/kotlin/app/linkpoint/viewer/world/GlesSrgbAndAnisotropyTest.kt 2
 app/src/test/kotlin/app/linkpoint/viewer/world/GlesTextureCompressionTest.kt 7
 app/src/test/kotlin/app/linkpoint/viewer/world/LuminanceBumpAsyncBindingTest.kt 2
-app/src/test/kotlin/app/linkpoint/viewer/world/MeshFetcherNonBlockingIntegrationTest.kt 7
+app/src/test/kotlin/app/linkpoint/viewer/world/MeshFetcherNonBlockingIntegrationTest.kt 5
 app/src/test/kotlin/app/linkpoint/viewer/world/NativeJ2kDecoderCoalescingTest.kt 2
 app/src/test/kotlin/app/linkpoint/viewer/world/PlanetRendererOptimizationTest.kt 3
 app/src/test/kotlin/app/linkpoint/viewer/world/RenderMemoryBudgetTest.kt 1
@@ -81,7 +81,7 @@ app/src/test/kotlin/app/linkpoint/viewer/world/TextureMemoryTierProbeTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/world/TextureUsageRoutingTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/world/TierFilteredMaterialLoadingTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/world/ViewportVideoRecorderTest.kt 1
-app/src/test/kotlin/app/linkpoint/viewer/world/shared/LocalTextureRendererResolutionTest.kt 3
+app/src/test/kotlin/app/linkpoint/viewer/world/shared/LocalTextureRendererResolutionTest.kt 2
 app/src/test/kotlin/app/linkpoint/viewer/world/shared/SharedTextureCacheCoordinatorTest.kt 51
 core/src/test/kotlin/app/linkpoint/core/AbuseReportTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/AccountMaturitySessionTest.kt 3
@@ -154,7 +154,7 @@ core/src/test/kotlin/app/linkpoint/core/InventoryLibraryTest.kt 4
 core/src/test/kotlin/app/linkpoint/core/InventoryLinkResolutionTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/InventoryLiveMergeTest.kt 6
 core/src/test/kotlin/app/linkpoint/core/InventoryMediaPreviewCoreTest.kt 3
-core/src/test/kotlin/app/linkpoint/core/InventoryPushAndFetchRefreshTest.kt 9
+core/src/test/kotlin/app/linkpoint/core/InventoryPushAndFetchRefreshTest.kt 8
 core/src/test/kotlin/app/linkpoint/core/InventoryScriptAndWearableCreationTest.kt 5
 core/src/test/kotlin/app/linkpoint/core/InventoryStreamingAndShoppingTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/KickUserDisconnectOrderingTest.kt 1
@@ -288,4 +288,4 @@ core/src/test/kotlin/app/linkpoint/core/voice/IncomingVoiceCallTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/voice/VoiceActionResultTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/voice/VoiceCallSignalingTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/voice/VoiceControllerBehaviorTest.kt 5
-core/src/test/kotlin/app/linkpoint/core/voice/VoiceSessionTest.kt 31
+core/src/test/kotlin/app/linkpoint/core/voice/VoiceSessionTest.kt 30
