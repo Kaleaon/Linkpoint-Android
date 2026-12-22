@@ -589,6 +589,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">앱 전용 외부 저장소에 캐시 저장</string>
     <string name="settings_cache_shared_appsearch_index_label">레거시 검색 인덱스</string>
     <string name="settings_cache_shared_bug_reports_label">진단 버그 리포트</string>
+    <string name="settings_cache_shared_build_studio_projects_label">빌드 스튜디오 프로젝트</string>
     <string name="settings_cache_shared_chat_logs_label">레거시 채팅 기록</string>
     <string name="settings_cache_shared_filamat_cache_label">컴파일된 셰이더 머티리얼</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 거래 원장</string>
@@ -1564,6 +1565,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">마우스룩에서 머리, 눈, 머리 부위 부착물만 숨기고 몸체와 손에 든 부착물은 표시합니다.</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">마우스룩에서 아바타 몸체와 모든 부착물을 표시합니다.</string>
     <string name="settings_mouselook_self_visibility_title">마우스룩 내 아바타 표시</string>
+    <string name="settings_music_beat_haptics_intensity_label">비트 햅틱 강도</string>
+    <string name="settings_music_beat_haptics_intensity_summary">휴대전화 또는 블루투스 게임패드의 저음 리듬 진동 세기를 조절합니다</string>
+    <string name="settings_music_beat_haptics_summary_off">꺼짐 — 구획 음악 스트림이 리듬 진동을 발생시키지 않습니다</string>
+    <string name="settings_music_beat_haptics_summary_on">켜짐 — 포그라운드에서 재생 중인 구획 음악의 저음 비트에 맞춰 진동합니다</string>
+    <string name="settings_music_beat_haptics_title">비트 반응형 음악 햅틱</string>
     <string name="settings_notification_channel_shortcut">Android 채널 설정 (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">알림 설정</string>
     <string name="settings_notifications_allow_button">알림 허용</string>
@@ -2004,7 +2010,7 @@
     <string name="settings_search_keywords_chat_ai">채팅 ai 요약 스마트 답장 aicore 온디바이스</string>
     <string name="settings_search_keywords_chat_translation">채팅 번역 오프라인 언어 팩</string>
     <string name="settings_search_keywords_connection">연결 재연결 와이파이 배터리 백그라운드 네트워크</string>
-    <string name="settings_search_keywords_controls">조작 입력 게임패드 컨트롤러 키보드 햅틱 진동 동작 줄이기 큰 글꼴 받아쓰기 타이핑 입력 애니메이션 표시기 typing animation indicator</string>
+    <string name="settings_search_keywords_controls">조작 입력 게임패드 컨트롤러 키보드 햅틱 진동 동작 줄이기 큰 글꼴 받아쓰기 타이핑 입력 애니메이션 표시기</string>
     <string name="settings_search_keywords_diagnostics">개발자 진단 버그 보고서 로그 충돌 성능 모니터</string>
     <string name="settings_search_keywords_display_name">표시 이름 사용자 이름 레거시 아바타 형식</string>
     <string name="settings_search_keywords_graphics">그래픽 품질 프레임 그리기 거리 그림자 절전 배터리 메모리</string>

@@ -23,8 +23,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -133,6 +137,51 @@ val LocalCrtEffectsEnabled = staticCompositionLocalOf { true }
 
 /** Whether Liquid Glass AGSL refractive shaders, frosted blur, and animated silk-wave effects are enabled. */
 val LocalGlassEffectsEnabled = staticCompositionLocalOf { true }
+
+/**
+ * Whether live API 31+ `RenderEffect` 2D Compose backdrop blur is allowed by [UiEffectsPolicy]
+ * (`LocalGlassEffectsEnabled == true`, [DeviceHardwareTier.STANDARD], and
+ * `UiEffectsState.powerOrThermalSuspended == false`).
+ */
+val LocalBackdropBlurEnabled = staticCompositionLocalOf { true }
+
+/**
+ * Reference-counted coordinator tracking active modal dialogs, bottom sheets, and Compose
+ * overlays so underlying 2D Compose container layers can apply gated API 31+ backdrop blur
+ * without touching or reading back `WorldSurfaceView`.
+ */
+@Stable
+class BackdropBlurController {
+    private var activeOverlayCount by mutableIntStateOf(0)
+
+    val hasActiveOverlay: Boolean
+        get() = activeOverlayCount > 0
+
+    fun increment() {
+        activeOverlayCount += 1
+    }
+
+    fun decrement() {
+        activeOverlayCount = (activeOverlayCount - 1).coerceAtLeast(0)
+    }
+}
+
+/** Shared [BackdropBlurController] provided by [LinkpointTheme] for 2D modal/overlay backdrops. */
+val LocalBackdropBlurController = staticCompositionLocalOf<BackdropBlurController?> { null }
+
+/**
+ * Registers an active modal dialog, sheet, or Compose overlay with [LocalBackdropBlurController]
+ * while composed, automatically decrementing on disposal.
+ */
+@Composable
+internal fun RegisterBackdropBlurOverlay(enabled: Boolean = true) {
+    val controller = LocalBackdropBlurController.current ?: return
+    if (!enabled) return
+    DisposableEffect(controller) {
+        controller.increment()
+        onDispose { controller.decrement() }
+    }
+}
 
 /** Whether continuous decorative animations (silk wave, EQ visualizer, skeleton shimmer) are allowed by power/tier policy. */
 val LocalDecorativeMotionAllowed = staticCompositionLocalOf { true }
@@ -882,9 +931,20 @@ fun LinkpointTheme(
     val extra = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key, scheme) {
         buildLinkpointExtraColors(effectivePalette, layout, scheme)
     }
-    val resolvedLook = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key) {
-        LookResolver.resolve(layout, scheme, extra)
+    val resolvedLook = remember(effectivePalette.key, effectivePalette.c, effectivePalette.effects, customTheme, layout.key) {
+        LookResolver.resolve(layout, scheme, extra, effectivePalette.effects)
     }
+    val effectiveGlassEffectsEnabled = if (uiEffectsState != null) {
+        glassEffectsEnabled && uiEffectsState.glassEffectsEnabled
+    } else {
+        glassEffectsEnabled
+    }
+    val effectiveBackdropBlurEnabled = if (uiEffectsState != null) {
+        effectiveGlassEffectsEnabled && uiEffectsState.backdropBlurAllowed
+    } else {
+        glassEffectsEnabled
+    }
+    val backdropBlurController = remember { BackdropBlurController() }
     val reducedMotion = rememberReducedMotionEnabled()
     val effectivePowerSuspended = uiEffectsState?.powerOrThermalSuspended ?: false
     val expressiveAllowed = if (uiEffectsState != null) {
@@ -947,7 +1007,9 @@ fun LinkpointTheme(
         LocalLinkpointMotion provides resolvedMotion,
         LocalFocusRingShape provides resolvedLook.tileShape,
         LocalCrtEffectsEnabled provides crtEffectsEnabled,
-        LocalGlassEffectsEnabled provides glassEffectsEnabled,
+        LocalGlassEffectsEnabled provides effectiveGlassEffectsEnabled,
+        LocalBackdropBlurEnabled provides effectiveBackdropBlurEnabled,
+        LocalBackdropBlurController provides backdropBlurController,
         LocalDecorativeMotionAllowed provides decorativeMotionAllowed,
         LocalLargeTypeEnabled provides largeTypeEnabled,
     ) {

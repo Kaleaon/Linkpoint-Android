@@ -301,7 +301,17 @@ data class UiEffectsState(
     val glassPausedByPowerPolicy: Boolean,
     val expressiveMotionEnabled: Boolean = false,
     val expressiveMotionDowngraded: Boolean = false,
-)
+    val hardwareTier: DeviceHardwareTier = DeviceHardwareTier.STANDARD,
+) {
+    /**
+     * True when live API 31+ `RenderEffect` 2D Compose backdrop blur is permitted by user
+     * preferences, hardware tier ([DeviceHardwareTier.STANDARD]), and live power/thermal policy.
+     */
+    val backdropBlurAllowed: Boolean
+        get() = glassEffectsEnabled &&
+            hardwareTier == DeviceHardwareTier.STANDARD &&
+            !powerOrThermalSuspended
+}
 
 /**
  * Pure, unit-testable policy that resolves effective UI effects flags without mutating
@@ -313,6 +323,41 @@ object UiEffectsPolicy {
      * [DeviceHardwareTier.CONSTRAINED] even when [ActivityManager.isLowRamDevice] is false.
      */
     const val LOW_MEMORY_CLASS_MB = 128
+
+    /** Minimum Android API level (Android 12 / API 31) required for `RenderEffect.createBlurEffect`. */
+    const val MIN_BACKDROP_BLUR_API = 31
+
+    /**
+     * Pure-Kotlin gating check for API 31+ 2D Compose `RenderEffect` backdrop blur passes.
+     * Enforces API 31+, [SurfaceTreatment.FROSTED], active glass effects, [DeviceHardwareTier.STANDARD],
+     * no active power/thermal throttling, and a positive blur radius.
+     */
+    fun isBackdropBlurEligible(
+        sdkInt: Int,
+        surfaceTreatment: SurfaceTreatment,
+        glassEffectsEnabled: Boolean,
+        hardwareTier: DeviceHardwareTier = DeviceHardwareTier.STANDARD,
+        powerOrThermalSuspended: Boolean = false,
+        blurRadius: Float = 0f,
+    ): Boolean = sdkInt >= MIN_BACKDROP_BLUR_API &&
+        surfaceTreatment == SurfaceTreatment.FROSTED &&
+        glassEffectsEnabled &&
+        hardwareTier == DeviceHardwareTier.STANDARD &&
+        !powerOrThermalSuspended &&
+        blurRadius > 0f
+
+    /** Convenience overload checking pre-resolved [backdropBlurAllowed] alongside API level and treatment. */
+    fun isBackdropBlurEligible(
+        sdkInt: Int,
+        surfaceTreatment: SurfaceTreatment,
+        glassEffectsEnabled: Boolean,
+        backdropBlurAllowed: Boolean,
+        blurRadius: Float,
+    ): Boolean = sdkInt >= MIN_BACKDROP_BLUR_API &&
+        surfaceTreatment == SurfaceTreatment.FROSTED &&
+        glassEffectsEnabled &&
+        backdropBlurAllowed &&
+        blurRadius > 0f
 
     /** Pure hardware-tier classifier suitable for unit tests and startup detection. */
     fun classifyHardwareTier(
@@ -392,6 +437,7 @@ object UiEffectsPolicy {
             glassPausedByPowerPolicy = desiredGlass && suspended,
             expressiveMotionEnabled = expressiveMotionEnabled,
             expressiveMotionDowngraded = expressiveRequested && !expressiveMotionEnabled,
+            hardwareTier = hardwareTier,
         )
     }
 
