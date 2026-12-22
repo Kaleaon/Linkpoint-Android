@@ -3,6 +3,7 @@ package app.linkpoint.viewer.theme
 import android.content.SharedPreferences
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.ui.components.WinampEqMath
 import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.DevicePowerState
 import org.junit.Assert.assertEquals
@@ -345,6 +346,105 @@ class UiEffectsPolicyTest {
         val picker = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt")
         assertTrue("AppearancePicker must display CRT paused note", picker.contains("appearance_crt_paused_note"))
         assertTrue("AppearancePicker must display Glass paused note", picker.contains("appearance_glass_paused_note"))
+    }
+
+    @Test
+    fun winampEqProceduralWaveMatchesSeamlesslyAtZeroAndTwoPiAcrossAllBands() {
+        for (band in 0 until WinampEqMath.MAX_BANDS) {
+            val atStart = WinampEqMath.proceduralBandLevel(bandIndex = band, phase = 0f)
+            val atEnd = WinampEqMath.proceduralBandLevel(
+                bandIndex = band,
+                phase = WinampEqMath.FULL_CYCLE_RADIANS,
+            )
+            assertEquals(
+                "Band $band must match seamlessly at 0 and 2*PI",
+                atStart,
+                atEnd,
+                1e-4f,
+            )
+            assertTrue("Band $band level must stay in 0.16..1.0", atStart in 0.16f..1f)
+        }
+    }
+
+    @Test
+    fun winampEqBandCountRetainsFourteenBarsAndClampsBounds() {
+        assertEquals(3, WinampEqMath.clampBandCount(0))
+        assertEquals(3, WinampEqMath.clampBandCount(2))
+        assertEquals(8, WinampEqMath.clampBandCount(8))
+        assertEquals(12, WinampEqMath.clampBandCount(12))
+        assertEquals(14, WinampEqMath.clampBandCount(14))
+        assertEquals(16, WinampEqMath.clampBandCount(16))
+        assertEquals(16, WinampEqMath.clampBandCount(24))
+    }
+
+    @Test
+    fun winampEqResolveBandLevelClampsSanitizesAndFallsBackCleanly() {
+        val emptyFallback = WinampEqMath.resolveBandLevel(
+            bandIndex = 0,
+            phase = WinampEqMath.STATIC_PHASE,
+            levels = floatArrayOf(),
+        )
+        val nullFallback = WinampEqMath.resolveBandLevel(
+            bandIndex = 0,
+            phase = WinampEqMath.STATIC_PHASE,
+            levels = null,
+        )
+        assertEquals(nullFallback, emptyFallback, 1e-6f)
+
+        val liveLevels = floatArrayOf(
+            -0.5f,
+            0.42f,
+            1.75f,
+            Float.NaN,
+            Float.POSITIVE_INFINITY,
+            Float.NEGATIVE_INFINITY,
+        )
+        assertEquals(0f, WinampEqMath.resolveBandLevel(0, 0f, liveLevels), 1e-6f)
+        assertEquals(0.42f, WinampEqMath.resolveBandLevel(1, 0f, liveLevels), 1e-6f)
+        assertEquals(1f, WinampEqMath.resolveBandLevel(2, 0f, liveLevels), 1e-6f)
+        assertEquals(0f, WinampEqMath.resolveBandLevel(3, 0f, liveLevels), 1e-6f)
+        assertEquals(1f, WinampEqMath.resolveBandLevel(4, 0f, liveLevels), 1e-6f)
+        assertEquals(0f, WinampEqMath.resolveBandLevel(5, 0f, liveLevels), 1e-6f)
+        // Shorter levels array falls back cleanly to 0f for out-of-bounds bands
+        assertEquals(0f, WinampEqMath.resolveBandLevel(13, 0f, liveLevels), 1e-6f)
+    }
+
+    @Test
+    fun winampEqPeakHoldRisesDecaysAcrossWraparoundAndFreezesWhenStatic() {
+        // Rising to a new high immediately snaps peak up
+        val risen = WinampEqMath.updatePeak(
+            previousPeak = 0.25f,
+            currentLevel = 0.90f,
+            phaseDelta = 0.1f,
+            shouldAnimate = true,
+        )
+        assertEquals(0.90f, risen, 1e-6f)
+
+        // When signal drops, peak decays gradually rather than snapping down
+        val decayed = WinampEqMath.updatePeak(
+            previousPeak = risen,
+            currentLevel = 0.10f,
+            phaseDelta = 0.5f,
+            shouldAnimate = true,
+        )
+        assertTrue("Decayed peak should stay above dropped level", decayed > 0.10f && decayed < risen)
+        assertEquals(0.90f - 0.5f * WinampEqMath.PEAK_DECAY_PER_RADIAN, decayed, 1e-5f)
+
+        // Wraparound phase delta across 2*PI -> 0 remains small and positive
+        val wrapDelta = WinampEqMath.computePhaseDelta(
+            previousPhase = WinampEqMath.FULL_CYCLE_RADIANS - 0.12f,
+            currentPhase = 0.08f,
+        )
+        assertEquals(0.20f, wrapDelta, 1e-4f)
+
+        // When motion is disabled, peak freezes to current static level without decay
+        val frozen = WinampEqMath.updatePeak(
+            previousPeak = 0.95f,
+            currentLevel = 0.35f,
+            phaseDelta = 1.0f,
+            shouldAnimate = false,
+        )
+        assertEquals(0.35f, frozen, 1e-6f)
     }
 
     private class InMemorySharedPreferences : SharedPreferences {
