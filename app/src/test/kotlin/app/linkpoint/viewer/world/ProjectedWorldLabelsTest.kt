@@ -359,6 +359,7 @@ class ProjectedWorldLabelsTest {
         val gles = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         val coordinator = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedProjectedWorldLabelCoordinator.kt")
         val screen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportSurface.kt") +
             "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportLabelsAndReticle.kt") +
             "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreenStateHost.kt")
         val quickPrefs = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt")

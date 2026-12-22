@@ -1183,12 +1183,30 @@
         <item quantity="other">%1$d prims materializados.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">Selecione um arquivo PrimForge Studio (.pfs) salvo para verificar as permissões do terreno e taxas de envio.</string>
+    <string name="world_build_rez_studio_plan_error_open_file">Não foi possível abrir o arquivo selecionado.</string>
+    <string name="world_build_rez_studio_plan_failed_blocked_by_session">A materialização do prim \"%1$s\" foi bloqueada pela sessão do visualizador.</string>
+    <string name="world_build_rez_studio_plan_failed_object_update_timeout">Tempo esgotado aguardando ObjectUpdate do simulador para \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Falha ao materializar (%2$s). %1$d prim já foi materializado no mundo.</item>
         <item quantity="many">Falha ao materializar (%2$s). %1$d prims já foram materializados no mundo.</item>
         <item quantity="other">Falha ao materializar (%2$s). %1$d prims já foram materializados no mundo.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_failed_unexpected">Falha ao materializar o plano de estúdio.</string>
     <string name="world_build_rez_studio_plan_here">Materializar plano de estúdio aqui</string>
+    <string name="world_build_rez_studio_plan_interrupted_after_prim">Desconectado após materializar o prim \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_after_prims">
+        <item quantity="one">Desconectado após materializar %1$d de %2$d prim.</item>
+        <item quantity="many">Desconectado após materializar %1$d de %2$d prims.</item>
+        <item quantity="other">Desconectado após materializar %1$d de %2$d prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_awaiting_object_update">Desconectado enquanto aguardava ObjectUpdate do simulador para \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
+        <item quantity="one">Desconectado antes de vincular %1$d prim materializado.</item>
+        <item quantity="many">Desconectado antes de vincular %1$d prims materializados.</item>
+        <item quantity="other">Desconectado antes de vincular %1$d prims materializados.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Desconectado antes do envio da textura %1$d de %2$d.</string>
+    <string name="world_build_rez_studio_plan_interrupted_connection_lost">Conexão perdida durante a materialização.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Conexão perdida (%2$s). %1$d prim já foi materializado no mundo. Exclua os prims parciais antes de tentar novamente.</item>
         <item quantity="many">Conexão perdida (%2$s). %1$d prims já foram materializados no mundo. Exclua os prims parciais antes de tentar novamente.</item>
@@ -1201,6 +1219,15 @@
         <item quantity="other">%1$d texturas locais referenciadas</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Terreno: %1$s</string>
+    <string name="world_build_rez_studio_plan_parse_empty_file">O arquivo do plano de estúdio está vazio.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_json">JSON inválido no plano de estúdio .pfs.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">Uma entrada de textura local não possui um UUID localTextureId válido.</string>
+    <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
+        <item quantity="one">O índice do prim raiz %1$d está fora do intervalo para %2$d prim.</item>
+        <item quantity="many">O índice do prim raiz %1$d está fora do intervalo para %2$d prims.</item>
+        <item quantity="other">O índice do prim raiz %1$d está fora do intervalo para %2$d prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parse_unsupported_version">Versão de esquema .pfs não suportada %1$d (esperada %2$d).</string>
     <string name="world_build_rez_studio_plan_permission_allowed">Criação de objetos: Permitida</string>
     <string name="world_build_rez_studio_plan_permission_denied">Criação de objetos: Negada</string>
     <string name="world_build_rez_studio_plan_phase_linking">Vinculando conjunto: %1$s</string>
