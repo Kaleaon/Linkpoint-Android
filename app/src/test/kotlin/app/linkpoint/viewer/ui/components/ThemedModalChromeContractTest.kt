@@ -262,7 +262,11 @@ class ThemedModalChromeContractTest {
                 }
 
                 CardStyle.RULE, CardStyle.QUIET -> {
-                    assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
+                    if (pack.isSharpCorners) {
+                        assertEquals("${pack.key} (sharp RULE/QUIET) must use RectangleShape", RectangleShape, shape)
+                    } else {
+                        assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
+                    }
                     val expectedHandle = if (pack.isSharpCorners) {
                         SheetDragHandleStyle.SHARP_BAR
                     } else {

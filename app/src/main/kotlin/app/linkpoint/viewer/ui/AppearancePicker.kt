@@ -587,7 +587,7 @@ fun AppearanceBottomSheet(
                                     LiveDesignPreviewCard(
                                         activeLayout = activeLayout,
                                         activePalette = activePalette,
-                                        crtEffectsEnabled = crtEffectsEnabled && !uiEffects.crtPausedByPowerPolicy,
+                                        crtEffectsEnabled = uiEffects.crtEffectsEnabled,
                                         glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
                                         crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
                                         glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
@@ -631,7 +631,7 @@ fun AppearanceBottomSheet(
                                     LiveDesignPreviewCard(
                                         activeLayout = activeLayout,
                                         activePalette = activePalette,
-                                        crtEffectsEnabled = crtEffectsEnabled && !uiEffects.crtPausedByPowerPolicy,
+                                        crtEffectsEnabled = uiEffects.crtEffectsEnabled,
                                         glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
                                         crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
                                         glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
