@@ -102,7 +102,7 @@ class SceneStore(
         val attachItemId: java.util.UUID,
     )
 
-    private val objects = ConcurrentHashMap<Long, SimObject>()
+    internal val objects = ConcurrentHashMap<Long, SimObject>()
     private val fullIdToLocalId = ConcurrentHashMap<java.util.UUID, Long>()
     private val attachItemToLocalId = ConcurrentHashMap<AttachItemKey, Long>()
     private val avatarIds = ConcurrentHashMap.newKeySet<Long>()
@@ -114,7 +114,7 @@ class SceneStore(
     private val animeshIds = ConcurrentHashMap.newKeySet<Long>()
     private val soundIds = ConcurrentHashMap.newKeySet<Long>()
     private val hoverTextIds = ConcurrentHashMap.newKeySet<Long>()
-    private val childrenByParent = ConcurrentHashMap<Long, MutableSet<Long>>()
+    internal val childrenByParent = ConcurrentHashMap<Long, MutableSet<Long>>()
     private val worldSpatialIndex = SpatialOctree()
     private val dirtyMediaLocalIds = ConcurrentHashMap.newKeySet<Long>()
     private val dirtyWaterLocalIds = ConcurrentHashMap.newKeySet<Long>()
@@ -1802,7 +1802,7 @@ class SceneStore(
         return out
     }
 
-    private fun collectLinksetSubtree(root: SimObject, out: MutableList<SimObject>) {
+    internal fun collectLinksetSubtree(root: SimObject, out: MutableList<SimObject>) {
         val visited = HashSet<Long>()
         if (!visited.add(root.localId)) return
         out += root
