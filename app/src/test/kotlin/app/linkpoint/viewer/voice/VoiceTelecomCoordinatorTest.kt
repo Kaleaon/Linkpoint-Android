@@ -221,7 +221,7 @@ class VoiceTelecomCoordinatorTest {
         override fun abandonRingtoneFocus(token: Long) = Unit
         override fun requestTonePreviewFocus(token: Long, onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         override fun abandonTonePreviewFocus(token: Long) = Unit
-        override fun requestUiChimeFocus(token: Long): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        override fun requestUiChimeFocus(token: Long, onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         override fun abandonUiChimeFocus(token: Long) = Unit
         override fun requestMediaFocus(token: Long, onFocusChange: (Int) -> Unit): Int {
             mediaRequests++

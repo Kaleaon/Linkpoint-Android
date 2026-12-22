@@ -160,6 +160,24 @@
       "median": 0.075028,
       "p95": 0.101259
     },
+    "ChatScreenIncrementalIngestBenchmarkTest::chat_unrelated_filter_1000_scoped": {
+      "suite": "ChatScreenIncrementalIngestBenchmarkTest",
+      "metric": "chat_unrelated_filter_1000_scoped",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 15,
+      "median": 3.2867,
+      "p95": 7.90374
+    },
+    "ChatScreenIncrementalIngestBenchmarkTest::group_chat_ingest_4000_incremental": {
+      "suite": "ChatScreenIncrementalIngestBenchmarkTest",
+      "metric": "group_chat_ingest_4000_incremental",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 41,
+      "median": 0.025154,
+      "p95": 0.053295
+    },
     "EepEnvironmentPipelineBenchmarkTest::dynamic_cubemap_level0_64px": {
       "suite": "EepEnvironmentPipelineBenchmarkTest",
       "metric": "dynamic_cubemap_level0_64px",

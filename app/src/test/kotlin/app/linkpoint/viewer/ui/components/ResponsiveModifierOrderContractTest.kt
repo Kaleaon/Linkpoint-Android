@@ -212,7 +212,9 @@ class ResponsiveModifierOrderContractTest {
             isSeparating = true,
         )
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(412f, WindowPostureState.FLAT))
-        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(720f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(599.9f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(600f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(720f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(840f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(844f, WindowPostureState.FLAT, 384f))
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(915f, WindowPostureState.FLAT, 412f))

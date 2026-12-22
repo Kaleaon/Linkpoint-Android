@@ -122,9 +122,15 @@ class WindowPostureTest {
     }
 
     @Test
-    fun resolveSplitCockpitMode_preserves840dpRuleForFlatAndEnablesPosturesBelow840dp() {
+    fun resolveSplitCockpitMode_usesOrientationAwareRulesForFlatAndEnablesPosturesBelow840dp() {
         assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(412f, WindowPostureState.FLAT))
-        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(839.9f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(599.9f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(600f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(720f, WindowPostureState.FLAT))
+        assertEquals(
+            SplitCockpitMode.WIDE_HORIZONTAL,
+            resolveSplitCockpitMode(768f, WindowPostureState.FLAT, availHeightDp = 1024f),
+        )
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(840f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(1200f, WindowPostureState.FLAT))
 
@@ -269,14 +275,22 @@ class WindowPostureTest {
             SplitCockpitMode.WIDE_HORIZONTAL,
             resolveSplitCockpitMode(1440f, WindowPostureState.FLAT, desktopFloatersEnabled = false),
         )
-        // Below 1440dp stays WIDE_HORIZONTAL even when desktopFloatersEnabled is true.
+        // Below 1440dp stays WIDE_HORIZONTAL down to 840dp even when desktopFloatersEnabled is true.
         assertEquals(
             SplitCockpitMode.WIDE_HORIZONTAL,
             resolveSplitCockpitMode(1439.9f, WindowPostureState.FLAT, desktopFloatersEnabled = true),
         )
         assertEquals(
+            SplitCockpitMode.WIDE_HORIZONTAL,
+            resolveSplitCockpitMode(840f, WindowPostureState.FLAT, desktopFloatersEnabled = true),
+        )
+        assertEquals(
             SplitCockpitMode.NONE,
             resolveSplitCockpitMode(839.9f, WindowPostureState.FLAT, desktopFloatersEnabled = true),
+        )
+        assertEquals(
+            SplitCockpitMode.NONE,
+            resolveSplitCockpitMode(599.9f, WindowPostureState.FLAT, desktopFloatersEnabled = true),
         )
         // Flat >= 1440dp with desktopFloatersEnabled routes to DESKTOP_FLOATERS.
         assertEquals(
@@ -353,6 +367,12 @@ class WindowPostureTest {
             assertFalse("Expected no wide split for ${width}x$height", landscapePhone.supportsWideSplit)
             assertFalse("Expected no side sheet for ${width}x$height", landscapePhone.supportsSideSheet)
         }
+
+        val narrowPortrait = classifyWindowLayout(599f, 480f, WindowPostureState.FLAT)
+        assertFalse(narrowPortrait.isCompactHeight)
+        assertFalse(narrowPortrait.supportsTwoPane)
+        assertFalse(narrowPortrait.supportsWideSplit)
+        assertFalse(narrowPortrait.supportsSideSheet)
 
         val smallTablet = classifyWindowLayout(600f, 480f, WindowPostureState.FLAT)
         assertFalse(smallTablet.isCompactHeight)

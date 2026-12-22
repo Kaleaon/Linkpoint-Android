@@ -87,6 +87,8 @@ class AdaptiveSplitCockpitTest {
 
     @Test
     fun splitCockpitEligibilityAndWeightsFollowFoldableAndTabletBreakpoints() {
+        assertFalse(isSplitCockpitEligible(412.dp))
+        assertFalse(isSplitCockpitEligible(599.dp))
         assertFalse(isSplitCockpitEligible(679.dp))
         assertFalse(isSplitCockpitEligible(839.dp))
         assertFalse(isSplitCockpitEligible(windowWidthDp = 800.dp, windowHeightDp = 360.dp))
@@ -105,6 +107,7 @@ class AdaptiveSplitCockpitTest {
         assertFalse(isSplitCockpitEligible(800.dp, 360.dp))
         assertFalse(isSplitCockpitEligible(844.dp, 384.dp))
         assertFalse(isSplitCockpitEligible(915.dp, 412.dp))
+        assertFalse(isSplitCockpitEligible(600.dp, 480.dp))
         assertTrue(isSplitCockpitEligible(840.dp, 480.dp))
         assertTrue(isSplitCockpitEligible(1024.dp, 768.dp))
 

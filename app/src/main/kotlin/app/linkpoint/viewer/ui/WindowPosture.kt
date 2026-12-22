@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
@@ -97,8 +98,10 @@ data class ModalSafePanePx(
     val bottomPx: Float get() = topPx + heightPx
 }
 
-internal const val COMPACT_PHONE_MAX_WIDTH_DP = 600f
-internal const val TWO_PANE_MIN_WIDTH_DP = 600f
+internal const val MEDIUM_WIDTH_BREAKPOINT_DP = 600f
+internal val MEDIUM_WIDTH_BREAKPOINT: Dp = MEDIUM_WIDTH_BREAKPOINT_DP.dp
+internal const val COMPACT_PHONE_MAX_WIDTH_DP = MEDIUM_WIDTH_BREAKPOINT_DP
+internal const val TWO_PANE_MIN_WIDTH_DP = MEDIUM_WIDTH_BREAKPOINT_DP
 internal const val WIDE_RAIL_MIN_WIDTH_DP = LpLayoutModel.NARROW_BREAKPOINT_DP.toFloat()
 internal const val PORTRAIT_TABLET_SPLIT_MIN_WIDTH_DP = 768f
 internal const val PORTRAIT_TABLET_SPLIT_MIN_HEIGHT_DP = 900f
