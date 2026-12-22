@@ -353,4 +353,110 @@ class McpSessionBridgeWireStatusTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun renderStatsResourceDelegatesToAttachedWorldRenderEngineCaptureSceneDiagnostics() {
+        val (host, bridge) = newBridgeWithHost()
+        val liveSnapshot = app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot(
+            timestampMs = 1_735_000_000_000L,
+            regionName = "LiveRendererRegion",
+            waterHeight = 20.0f,
+            cameraEye = app.linkpoint.core.scene.Vec3(100f, 110f, 35f),
+            cameraLookAt = app.linkpoint.core.scene.Vec3(120f, 130f, 32f),
+            cameraMode = "ORBIT",
+            fovDegrees = 55.0f,
+            drawDistanceMeters = 192.0f,
+            drawnCount = 42,
+            inSightTotalCount = 60,
+            regionObjectCount = 120,
+            avatarsCount = 3,
+            attachmentsCount = 8,
+            particlesCount = 15,
+            lightsCount = 4,
+            skyEnabled = true,
+            cloudsActive = true,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            filter = app.linkpoint.core.diagnostics.RenderDebugFilter(),
+            pipelineTelemetry = app.linkpoint.core.diagnostics.RenderPipelineTelemetry(
+                backendLabel = "GLES 3.0",
+                postProcessingEnabled = true,
+                toneMapping = "ACES",
+                bloomEnabled = true,
+                bloomStrength = 0.25f,
+                bloomLevels = 4,
+                bloomHighlightClamp = 6f,
+                viewFogEnabled = true,
+                viewFogIblColor = false,
+                dynamicResolutionEnabled = false,
+                maxRenderScalePercent = 100,
+                auroraSkyActive = true,
+                godRaysActive = false,
+                godRaysStrength = 0f,
+                refractionPassActive = false,
+                shaderVariantsWarmed = 11,
+                shaderVariantsScheduled = 14,
+            ),
+            gpuTextureEvictions = 9L,
+            gpuTextureEvictedBytes = 4_194_304L,
+            materialStatuses = emptyList(),
+            objects = emptyList(),
+        )
+
+        val engine = java.lang.reflect.Proxy.newProxyInstance(
+            app.linkpoint.viewer.world.WorldRenderEngine::class.java.classLoader,
+            arrayOf(app.linkpoint.viewer.world.WorldRenderEngine::class.java),
+        ) { _, method, _ ->
+            when (method.name) {
+                "captureSceneDiagnostics" -> liveSnapshot
+
+                "getSupportsExternalPresentationDisplay" -> false
+
+                "selfComplexityReport" -> null
+
+                "setOnSelfComplexityUpdated" -> Unit
+
+                "toString" -> "FakeWorldRenderEngine"
+
+                "hashCode" -> 0
+
+                "equals" -> false
+
+                else -> when (method.returnType) {
+                    java.lang.Boolean.TYPE -> false
+                    java.lang.Integer.TYPE -> 0
+                    java.lang.Long.TYPE -> 0L
+                    java.lang.Float.TYPE -> 0f
+                    java.lang.Double.TYPE -> 0.0
+                    else -> null
+                }
+            }
+        } as app.linkpoint.viewer.world.WorldRenderEngine
+
+        host.registerActiveWorldRenderEngine(engine)
+        try {
+            val result = runBlocking { bridge.readResource("linkpoint://app/render-stats") }
+            assertFalse("Expected live render-stats resource to succeed", result.isError)
+            val json = Json.parseToJsonElement(result.text).jsonObject
+
+            assertEquals("LiveRendererRegion", json["regionName"]?.jsonPrimitive?.content)
+            val camera = json["camera"]?.jsonObject ?: error("Expected camera object in render-stats JSON")
+            assertEquals(55.0, camera["fovDegrees"]?.jsonPrimitive?.double ?: -1.0, 1e-3)
+            val env = json["environment"]?.jsonObject ?: error("Expected environment object in render-stats JSON")
+            assertEquals(true, env["skyEnabled"]?.jsonPrimitive?.boolean)
+            assertEquals(true, env["terrainActive"]?.jsonPrimitive?.boolean)
+            assertEquals(true, env["waterActive"]?.jsonPrimitive?.boolean)
+            assertEquals(9, json["gpuTextureEvictions"]?.jsonPrimitive?.int)
+            assertEquals(4_194_304, json["gpuTextureEvictedBytes"]?.jsonPrimitive?.int)
+
+            val pipeline = json["pipeline"]?.jsonObject
+                ?: error("Expected live pipeline object from active WorldRenderEngine")
+            assertEquals("GLES 3.0", pipeline["backendLabel"]?.jsonPrimitive?.content)
+            assertEquals(11, pipeline["shaderVariantsWarmed"]?.jsonPrimitive?.int)
+            assertEquals(14, pipeline["shaderVariantsScheduled"]?.jsonPrimitive?.int)
+        } finally {
+            host.unregisterActiveWorldRenderEngine(engine)
+        }
+    }
 }

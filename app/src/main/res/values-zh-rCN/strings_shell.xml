@@ -990,6 +990,12 @@
         <item quantity="other">已存报告 %1$d 份 · %2$s</item>
     </plurals>
     <string name="shell_dev_file_log_export_title">文件日志导出</string>
+    <string name="shell_dev_keypad_mode_active_subtitle">强制使用紧凑底部标签导航和 SoftKeyBar</string>
+    <string name="shell_dev_keypad_mode_disabled_summary">已禁用 — 自动遵循硬件触摸屏、方向键和 12 键键盘配置。</string>
+    <string name="shell_dev_keypad_mode_enabled_summary">已启用 — 模拟无触摸屏翻盖手机，强制显示紧凑底部标签和底部软键提示。</string>
+    <string name="shell_dev_keypad_mode_inactive_subtitle">自动硬件检测</string>
+    <string name="shell_dev_keypad_mode_switch_title">强制按键 / 翻盖手机模式</string>
+    <string name="shell_dev_keypad_mode_title">按键 / 翻盖手机预览</string>
     <string name="shell_dev_manual_export">手动导出</string>
     <string name="shell_dev_overlays_logging_subtitle">启用 3D 场景诊断、文件日志导出与实时性能遥测</string>
     <string name="shell_dev_overlays_logging_title">开发者浮层与日志</string>
@@ -1413,6 +1419,10 @@
     <string name="shell_slurl_webview_preview_load_failed">无法加载网页预览</string>
     <string name="shell_slurl_webview_preview_unavailable">网页预览不可用</string>
     <string name="shell_slurl_webview_renderer_closed">网页预览渲染器已关闭 — 点按重新加载或在浏览器中打开。</string>
+    <string name="shell_soft_key_back">返回</string>
+    <string name="shell_soft_key_close">关闭</string>
+    <string name="shell_soft_key_options">选项</string>
+    <string name="shell_soft_key_select">选择</string>
     <string name="shell_split_cockpit_pane_search">搜索</string>
     <string name="shell_split_cockpit_pane_sound">声音</string>
     <string name="shell_split_cockpit_pane_voice">语音</string>
