@@ -76,6 +76,7 @@ class UdpAssetUploadAndWearableSaveTest {
         includeNewFileCap: Boolean = false,
         shapeOwnerMask: Long = InventoryItem.PERM_ALL,
         onNewFileUpload: ((ByteArray) -> Pair<UUID, UUID>)? = null,
+        onUploadBakedTexture: (() -> Unit)? = null,
     ): Http = object : Http {
         override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
             url.contains("bodypart_id=") -> HttpResponse(
@@ -101,6 +102,9 @@ class UdpAssetUploadAndWearableSaveTest {
                 )
                 if (includeNewFileCap) {
                     caps["NewFileAgentInventory"] = "https://sim.test/new-file"
+                }
+                if (onUploadBakedTexture != null) {
+                    caps["UploadBakedTexture"] = "https://sim.test/upload-baked"
                 }
                 HttpResponse(200, Llsd.toXml(caps).toByteArray())
             }
@@ -170,6 +174,27 @@ class UdpAssetUploadAndWearableSaveTest {
                             "new_asset" to newAssetId,
                         ),
                     ).toByteArray(),
+                )
+            }
+
+            "https://sim.test/upload-baked" -> {
+                onUploadBakedTexture?.invoke()
+                HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "state" to "upload",
+                            "uploader" to "https://sim.test/upload-baked-data",
+                        ),
+                    ).toByteArray(),
+                )
+            }
+
+            "https://sim.test/upload-baked-data" -> {
+                onUploadBakedTexture?.invoke()
+                HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("state" to "complete", "new_asset" to UUID.randomUUID())).toByteArray(),
                 )
             }
 
@@ -673,6 +698,7 @@ class UdpAssetUploadAndWearableSaveTest {
             val newCapItemId = UUID.fromString("dddddddd-0000-4000-8000-000000000001")
             val newCapAssetId = UUID.fromString("dddddddd-0000-4000-8000-000000000002")
             var newFileUploaded = false
+            var uploadBakedTextureCalls = 0
             val session = ViewerSession(
                 http = buildNonSsaHttp(
                     includeNewFileCap = true,
@@ -680,6 +706,7 @@ class UdpAssetUploadAndWearableSaveTest {
                         newFileUploaded = true
                         newCapItemId to newCapAssetId
                     },
+                    onUploadBakedTexture = { uploadBakedTextureCalls++ },
                 ),
                 scope = scope,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
@@ -723,18 +750,28 @@ class UdpAssetUploadAndWearableSaveTest {
                     }
                 }
 
-                fun parseAgentSetAppearanceWearableData(body: ByteArray): List<Pair<Int, UUID>> {
+                data class ParsedAgentSetAppearance(
+                    val size: FloatArray,
+                    val wearableData: List<Pair<Int, UUID>>,
+                    val visualParams: ByteArray,
+                )
+
+                fun parseAgentSetAppearance(body: ByteArray): ParsedAgentSetAppearance {
                     val r = WireReader(body)
                     val _ = r.uuid() // AgentID
                     val _ = r.uuid() // SessionID
                     val _ = r.u32() // SerialNum
-                    val _ = r.vec3() // Size
+                    val size = r.vec3() // Size
                     val wCount = r.u8()
-                    return List(wCount) {
+                    val wearableData = List(wCount) {
                         val cacheId = r.uuid()
                         val texIdx = r.u8()
                         texIdx to cacheId
                     }
+                    val _ = r.bin2() // TextureEntry
+                    val pCount = r.u8()
+                    val visualParams = ByteArray(pCount) { r.u8().toByte() }
+                    return ParsedAgentSetAppearance(size, wearableData, visualParams)
                 }
 
                 try {
@@ -796,16 +833,31 @@ class UdpAssetUploadAndWearableSaveTest {
                         session.wornWearables.value,
                         inPlacePersisted,
                     )
-                    val inPlaceWearableData = parseAgentSetAppearanceWearableData(inPlacePkts[setAppIdx].second)
+                    val inPlaceApp = parseAgentSetAppearance(inPlacePkts[setAppIdx].second)
                     assertEquals(
-                        "In-place AgentSetAppearance must carry fresh legacy bake cache hashes",
+                        "In-place AgentSetAppearance must carry expected legacy bake cache hashes",
                         expectedInPlaceHashes,
-                        inPlaceWearableData,
+                        inPlaceApp.wearableData,
                     )
-                    assertFalse(
-                        "Modified shape visualParams must invalidate default cache hashes",
-                        inPlaceWearableData == defaultHashes,
+                    assertEquals(
+                        "Modified shape visualParams must keep all legacy bake cache hashes unchanged",
+                        defaultHashes,
+                        inPlaceApp.wearableData,
                     )
+                    assertEquals(
+                        "In-place shape save with simulator cache hits must perform zero UploadBakedTexture calls",
+                        0,
+                        uploadBakedTextureCalls,
+                    )
+                    assertArrayEquals(
+                        "In-place AgentSetAppearance must transmit updated shape visualParams",
+                        inPlacePersisted,
+                        inPlaceApp.visualParams,
+                    )
+                    val expectedInPlaceSize = VisualParams.computeAvatarSize(inPlacePersisted)
+                    assertEquals(expectedInPlaceSize.x, inPlaceApp.size[0], 1e-4f)
+                    assertEquals(expectedInPlaceSize.y, inPlaceApp.size[1], 1e-4f)
+                    assertEquals(expectedInPlaceSize.z, inPlaceApp.size[2], 1e-4f)
 
                     // 2. Non-SSA saveAsNew = true: must persist new wearable via UDP CreateInventoryItem + AssetUploadRequest + UpdateInventoryItem, NEVER NewFileAgentInventory, then legacy bake with fresh hashes.
                     val uploadsBefore = sim.packets.count { it.first == Msg.AssetUploadRequest }
@@ -913,16 +965,31 @@ class UdpAssetUploadAndWearableSaveTest {
                         session.wornWearables.value,
                         copyPersisted,
                     )
-                    val copyWearableData = parseAgentSetAppearanceWearableData(copyPkts[copySetAppIdx].second)
+                    val copyApp = parseAgentSetAppearance(copyPkts[copySetAppIdx].second)
                     assertEquals(
-                        "Copy AgentSetAppearance must carry fresh legacy bake cache hashes",
+                        "Copy AgentSetAppearance must carry expected legacy bake cache hashes",
                         expectedCopyHashes,
-                        copyWearableData,
+                        copyApp.wearableData,
                     )
-                    assertFalse(
-                        "Copy shape save with different visualParams must emit updated cache hashes",
-                        copyWearableData == inPlaceWearableData,
+                    assertEquals(
+                        "Copy shape save with different shape visualParams must keep all legacy bake cache hashes unchanged",
+                        inPlaceApp.wearableData,
+                        copyApp.wearableData,
                     )
+                    assertEquals(
+                        "Copy shape save with simulator cache hits must perform zero UploadBakedTexture calls",
+                        0,
+                        uploadBakedTextureCalls,
+                    )
+                    assertArrayEquals(
+                        "Copy AgentSetAppearance must transmit updated shape visualParams",
+                        copyPersisted,
+                        copyApp.visualParams,
+                    )
+                    val expectedCopySize = VisualParams.computeAvatarSize(copyPersisted)
+                    assertEquals(expectedCopySize.x, copyApp.size[0], 1e-4f)
+                    assertEquals(expectedCopySize.y, copyApp.size[1], 1e-4f)
+                    assertEquals(expectedCopySize.z, copyApp.size[2], 1e-4f)
                 } finally {
                     cachedResponder.cancel()
                 }

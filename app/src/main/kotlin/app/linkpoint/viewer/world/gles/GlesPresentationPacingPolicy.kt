@@ -2,7 +2,10 @@ package app.linkpoint.viewer.world.gles
 
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.DisplayPowerTelemetry
+import app.linkpoint.viewer.world.RenderPerformanceHintController
 import app.linkpoint.viewer.world.VSyncDecision
+import app.linkpoint.viewer.world.shared.FramePacingTelemetry
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlin.math.abs
 
 /**
@@ -132,4 +135,95 @@ internal class GlesPresentationPacingPolicy {
             return leadNs.coerceIn(refreshPeriodNs / 2L, refreshPeriodNs * 3L)
         }
     }
+}
+
+/**
+ * Records a completed GLES frame in [framePacing], forwards timing/resource metrics to
+ * [frameTelemetry], and reports actual CPU/GPU work durations to ADPF via
+ * [performanceHintController].
+ */
+internal fun reportGlesFramePacingAndAdpf(
+    framePacing: SharedFramePacingCoordinator,
+    frameTelemetry: FramePacingTelemetry,
+    performanceHintController: RenderPerformanceHintController,
+    frameTimeNanos: Long,
+    workStartNanos: Long,
+    workNanos: Long,
+    swapWaitNanos: Long,
+    measuredGpuExecutionNanos: Long,
+    batterySaverEnabled: Boolean,
+    telemetry: DisplayPowerTelemetry,
+    capturingCubemap: Boolean,
+    decision: VSyncDecision,
+    appliedSwapInterval: Int,
+    syncNanos: Long,
+    avatarSkinNanos: Long,
+    uiNanos: Long,
+    drawCalls: Int,
+    triangleCount: Int,
+    textureBytes: Long,
+    geometryBytes: Long,
+    shadowBufferBytes: Long,
+): SharedFramePacingCoordinator.FrameCompletionResult {
+    val frameResult = framePacing.recordRenderedFrame(
+        frameTimeNanos = frameTimeNanos,
+        workNanos = workNanos,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalPressure = telemetry.powerState.thermalPressure,
+        capturingCubemap = capturingCubemap,
+        targetFps = decision.targetFps,
+        displayRefreshHz = decision.displayRefreshHz,
+        swapInterval = appliedSwapInterval.coerceAtLeast(1),
+        gpuExecutionNanos = measuredGpuExecutionNanos,
+        swapWaitNanos = swapWaitNanos,
+    )
+    frameTelemetry.recordRenderLoopFrame(
+        frameDurationNanos = frameResult.effectiveFrameDurationNanos,
+        deadlineMissed = frameResult.deadlineMissed,
+        syncNanos = syncNanos,
+        avatarSkinNanos = avatarSkinNanos,
+        uiNanos = uiNanos,
+        swapNanos = swapWaitNanos,
+        drawCalls = drawCalls,
+        triangleCount = triangleCount,
+        textureBytes = textureBytes,
+        geometryBytes = geometryBytes,
+        shadowBufferBytes = shadowBufferBytes,
+        cpuWorkNanos = frameResult.adpfCpuDurationNanos,
+        gpuWaitNanos = frameResult.adpfGpuDurationNanos,
+    )
+    performanceHintController.reportActualWorkDuration(
+        totalDurationNanos = frameResult.adpfTotalDurationNanos,
+        cpuDurationNanos = frameResult.adpfCpuDurationNanos,
+        gpuDurationNanos = frameResult.adpfGpuDurationNanos,
+        workPeriodStartTimestampNanos = workStartNanos,
+        targetFps = decision.targetFps,
+    )
+    return frameResult
+}
+
+/**
+ * Records a skipped frame in [FramePacingTelemetry] when an OpenGL ES window surface operation
+ * (`makeCurrentWindowStatus` or `swapBuffersStatus`) returns [GlesEglStatus.SURFACE_ERROR] or
+ * [GlesEglStatus.NOT_READY], keeping OpenGL ES jank accounting in parity with Filament's skipped
+ * `beginFrame` path.
+ *
+ * Returns `true` when a skipped frame was recorded.
+ */
+internal fun recordGlesSurfaceErrorSkippedFrame(
+    status: GlesEglStatus,
+    frameTelemetry: FramePacingTelemetry,
+    targetFps: Float,
+    workNanos: Long = 0L,
+): Boolean {
+    if (status != GlesEglStatus.SURFACE_ERROR && status != GlesEglStatus.NOT_READY) {
+        return false
+    }
+    val safeFps = if (targetFps.isFinite()) targetFps.coerceIn(24f, 144f) else 60f
+    val targetFrameIntervalNanos = (1_000_000_000.0 / safeFps).toLong()
+    frameTelemetry.recordSkippedFrame(
+        targetFrameIntervalNanos = targetFrameIntervalNanos,
+        workNanos = workNanos,
+    )
+    return true
 }

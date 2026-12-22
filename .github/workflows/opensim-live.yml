@@ -140,6 +140,28 @@ jobs:
         if: steps.decision.outputs.run_opensim == 'true'
         run: test -x gradlew
 
+      - name: Restore big real-world OAR archive and index from cache
+        id: restore-big-oar
+        if: steps.decision.outputs.run_opensim == 'true' && steps.decision.outputs.big_oar == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz
+            ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz.ids
+          key: opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-
+            opensim-big-oar-furniture-vault-497ff7cb-with-ids
+            opensim-big-oar-furniture-vault-497ff7cb
+
+      - name: Preflight big real-world OAR source
+        id: check-big-oar-source
+        if: steps.decision.outputs.run_opensim == 'true' && steps.decision.outputs.big_oar == 'true'
+        env:
+          OPENSIM_BIG_OAR_MIRROR_URLS: ${{ vars.OPENSIM_BIG_OAR_MIRROR_URLS }}
+          OPENSIM_BIG_OAR_PART_URLS: ${{ vars.OPENSIM_BIG_OAR_PART_URLS }}
+        run: python3 tools/opensim/live.py --check-big-oar-source
+
       # Matches ci.yml / publish.yml: Gradle and JVM unit tests run on JDK 21+
       # while compiled :core and :mockgrid bytecode targets Java 17.
       - name: Set up JDK 21
@@ -176,26 +198,13 @@ jobs:
         if: steps.decision.outputs.run_opensim == 'true'
         run: python3 -m unittest discover -s tools/opensim
 
-      - name: Restore big real-world OAR archive and index from cache
-        id: restore-big-oar
-        if: steps.decision.outputs.run_opensim == 'true' && steps.decision.outputs.big_oar == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz
-            ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz.ids
-          key: opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-
-            opensim-big-oar-furniture-vault-497ff7cb-with-ids
-            opensim-big-oar-furniture-vault-497ff7cb
-
       - name: Prepare big real-world OAR archive
         id: prepare-big-oar
         if: steps.decision.outputs.run_opensim == 'true' && steps.decision.outputs.big_oar == 'true'
         timeout-minutes: 45
         env:
           OPENSIM_BIG_OAR_MIRROR_URLS: ${{ vars.OPENSIM_BIG_OAR_MIRROR_URLS }}
+          OPENSIM_BIG_OAR_PART_URLS: ${{ vars.OPENSIM_BIG_OAR_PART_URLS }}
           CACHE_MATCHED_KEY: ${{ steps.restore-big-oar.outputs.cache-matched-key }}
         run: |
           set -euo pipefail
@@ -237,6 +246,7 @@ jobs:
         env:
           BIG_OAR: ${{ steps.decision.outputs.big_oar }}
           OPENSIM_BIG_OAR_MIRROR_URLS: ${{ vars.OPENSIM_BIG_OAR_MIRROR_URLS }}
+          OPENSIM_BIG_OAR_PART_URLS: ${{ vars.OPENSIM_BIG_OAR_PART_URLS }}
           OPENSIM_BUDGET_MODE: strict
         run: |
           BUDGET_FLAGS=()
@@ -528,7 +538,8 @@ jobs:
             --title "OpenSim Workload Benchmark (sparse-baseline)" \
             --results-dir build/opensim-workload-reports/sparse-baseline.json \
             --baseline tools/ci/opensim_workload_baseline.json \
-            --suite sparse-baseline
+            --suite sparse-baseline \
+            --min-samples 1
 
       - name: Upload PR workload benchmark JSON report
         if: always()
