@@ -28,9 +28,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TravelExplore
@@ -2291,35 +2289,14 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                 }
             }
             if (friendRecord == null) {
-                ThemedButton(
-                    enabled = isConnected && !isFriendOfferSent,
-                    onClick = {
-                        val res = runCatching { host.session.sendFriendRequest(id) }
-                        if (res.isSuccess) {
-                            setStatus(context.getString(R.string.social_profile_status_sent_friend_request, resolvedTitle))
-                        } else {
-                            setStatus(res.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_send_friend_request), isError = true)
-                        }
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_add_friend_btn"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(
-                        if (isFriendOfferSent) Icons.Filled.Schedule else Icons.Filled.PersonAdd,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        stringResource(
-                            if (isFriendOfferSent) {
-                                R.string.commerce_grid_search_badge_offered
-                            } else {
-                                R.string.social_profile_extras_add_friend
-                            },
-                        ),
-                    )
-                }
+                ProfileAddFriendActionButton(
+                    host = host,
+                    id = id,
+                    isConnected = isConnected,
+                    isFriendOfferSent = isFriendOfferSent,
+                    resolvedTitle = resolvedTitle,
+                    setStatus = { msg, err -> setStatus(msg, isError = err) },
+                )
             } else {
                 ThemedButton(
                     enabled = isConnected && canLocateFriendOnMap(friendRecord, host.session.selfId),
