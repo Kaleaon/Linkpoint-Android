@@ -1386,6 +1386,45 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
+    fun polishedGlassShell_switchesFromDockToRailAtUnified600dpShellBreakpoint() {
+        assertEquals(600.dp, MEDIUM_WIDTH_BREAKPOINT)
+
+        var viewportWidthDp by mutableStateOf(599.dp)
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.key == "polished" }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                BoxWithConstraints(Modifier.size(width = viewportWidthDp, height = 800.dp)) {
+                    val isWide = maxWidth >= MEDIUM_WIDTH_BREAKPOINT
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            isWide = isWide,
+                            selected = NavDestination.WORLD,
+                            onSelect = {},
+                        ),
+                    ) {
+                        Text("Polished 600dp shell breakpoint body")
+                    }
+                }
+            }
+        }
+
+        // Below 600.dp: compact floating bottom dock, no wide rail.
+        val _ = composeRule.onNodeWithTag("shell_polished_dock").assertExists()
+        composeRule.onNodeWithTag("shell_polished_rail").assertDoesNotExist()
+
+        // At 600.dp: wide NavigationRail active.
+        composeRule.runOnUiThread {
+            viewportWidthDp = 600.dp
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_polished_rail").assertExists()
+        composeRule.onNodeWithTag("shell_polished_dock").assertDoesNotExist()
+    }
+
+    @Test
     fun chamferedShells_cyberpunkAndStargatePreserveTouchTargetsAndChamferIndicatorShape() {
         val cases = listOf(
             Triple(NavChrome.CYBERPUNK, "shell_cyberpunk_bar", "shell_cyberpunk_rail"),

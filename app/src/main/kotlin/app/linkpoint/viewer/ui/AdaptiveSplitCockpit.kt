@@ -79,10 +79,10 @@ import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 
-internal val SPLIT_COCKPIT_MIN_WIDTH_DP: Dp = 840.dp
+internal val SPLIT_COCKPIT_MIN_WIDTH_DP: Dp = MEDIUM_WIDTH_BREAKPOINT
 internal val SPLIT_COCKPIT_WIDE_WIDTH_DP: Dp = 960.dp
 
-/** Switchable docked supporting pane tabs for Tablets & Foldables (>= 840dp). */
+/** Switchable docked supporting pane tabs for Tablets & Foldables (>= 600dp). */
 enum class SplitCockpitPane(@param:StringRes val labelRes: Int, val icon: ImageVector) {
     CHAT(R.string.tab_chat, Icons.AutoMirrored.Filled.Chat),
     PEOPLE(R.string.tab_people, Icons.Filled.People),
@@ -103,7 +103,7 @@ internal val COCKPIT_ONLY_TOOLS: List<SplitCockpitPane> = listOf(
     SplitCockpitPane.SOUND,
 )
 
-/** Evaluates split-cockpit eligibility using viewport width (`>= 840.dp`) and window height (`>= 480.dp`). */
+/** Evaluates split-cockpit eligibility using viewport width (`>= 600.dp`) and window height (`>= 480.dp`). */
 internal fun isSplitCockpitEligible(
     windowWidthDp: Dp,
     windowHeightDp: Dp = COMPACT_HEIGHT_MIN_DP.dp,
@@ -111,7 +111,7 @@ internal fun isSplitCockpitEligible(
 
 /**
  * Returns `(worldWeight, dockedPaneWeight)` for the split cockpit:
- * - `0.60f / 0.40f` for foldables (`840.dp` to `959.dp`)
+ * - `0.60f / 0.40f` for foldables and medium tablets (`600.dp` to `959.dp`)
  * - `0.64f / 0.36f` for wide tablets (`>= 960.dp`)
  */
 internal fun splitCockpitWeights(windowWidthDp: Dp): Pair<Float, Float> = if (windowWidthDp >= SPLIT_COCKPIT_WIDE_WIDTH_DP) {

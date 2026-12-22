@@ -122,9 +122,11 @@ class WindowPostureTest {
     }
 
     @Test
-    fun resolveSplitCockpitMode_preserves840dpRuleForFlatAndEnablesPosturesBelow840dp() {
+    fun resolveSplitCockpitMode_uses600dpRuleForFlatAndEnablesPosturesBelow600dp() {
         assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(412f, WindowPostureState.FLAT))
-        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(839.9f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(599.9f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(600f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(720f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(840f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(1200f, WindowPostureState.FLAT))
 
@@ -193,10 +195,16 @@ class WindowPostureTest {
             assertFalse("Expected no side sheet for ${width}x$height", landscapePhone.supportsSideSheet)
         }
 
+        val narrowPortrait = classifyWindowLayout(599f, 480f, WindowPostureState.FLAT)
+        assertFalse(narrowPortrait.isCompactHeight)
+        assertFalse(narrowPortrait.supportsTwoPane)
+        assertFalse(narrowPortrait.supportsWideSplit)
+        assertFalse(narrowPortrait.supportsSideSheet)
+
         val smallTablet = classifyWindowLayout(600f, 480f, WindowPostureState.FLAT)
         assertFalse(smallTablet.isCompactHeight)
         assertTrue(smallTablet.supportsTwoPane)
-        assertFalse(smallTablet.supportsWideSplit)
+        assertTrue(smallTablet.supportsWideSplit)
         assertTrue(smallTablet.supportsSideSheet)
 
         val wideTablet = classifyWindowLayout(840f, 480f, WindowPostureState.FLAT)

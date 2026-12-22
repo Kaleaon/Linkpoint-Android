@@ -73,7 +73,7 @@ import org.robolectric.annotation.Config
  *    viewport.
  * 2. `NotecardReaderSheet` and `AppearancePicker` adapt across `412.dp`, `720.dp`, and `1024.dp`
  *    breakpoints.
- * 3. `NonWorldSplitHost` renders a 56/44 split on `>= 840.dp` flat viewports and foldable `BOOK`
+ * 3. `NonWorldSplitHost` renders a 56/44 split on `>= 600.dp` flat viewports and foldable `BOOK`
  *    postures, hosting detail panes on detail destinations and a switchable Radar/Map pane on
  *    other destinations.
  */
@@ -1191,6 +1191,121 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun nonWorldSplitHostTransitionsLiveAcrossFlatBookTabletopAndBackToFlat() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
+            isSeparating = true,
+        )
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460),
+            isSeparating = true,
+        )
+        var activePosture by mutableStateOf(WindowPostureState.FLAT)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides activePosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val currentPosture = LocalWindowPosture.current
+                    val splitMode = resolveNonWorldSplitMode(720f, currentPosture)
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.INVENTORY,
+                        splitMode = splitMode,
+                        posture = currentPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 720f,
+                        containerHeightPx = 900f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                    ) {
+                        Text("Inventory Live Posture Transition")
+                    }
+                }
+            }
+        }
+        fun settle() {
+            repeat(4) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+        }
+
+        // 1. Initial FLAT (720dp): horizontal split without hinge spacer
+        settle()
+        assertTrue(
+            "Expected no hinge spacer in FLAT posture",
+            composeRule.onAllNodesWithTag("posture_hinge_spacer", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isEmpty(),
+        )
+        val flatPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val flatSecondary = composeRule.onNodeWithTag("non_world_split_secondary_pane", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("Expected positive FLAT primary/secondary widths", flatPrimary.width.value > 0f && flatSecondary.width.value > 0f)
+        assertTrue(
+            "Expected FLAT primary left of secondary (primary=$flatPrimary, secondary=$flatSecondary)",
+            flatPrimary.right.value <= flatSecondary.left.value + 2.5f,
+        )
+        val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
+
+        // 2. Fold into BOOK posture: vertical hinge spacer separates left/right panes
+        composeRule.runOnUiThread { activePosture = bookPosture }
+        settle()
+        val bookPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val bookHinge = composeRule.onNodeWithTag("posture_hinge_spacer", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val bookSecondary = composeRule.onNodeWithTag("non_world_split_secondary_pane", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected BOOK primary left of hinge (primary=$bookPrimary, hinge=$bookHinge)",
+            bookPrimary.right.value <= bookHinge.left.value + 1.5f,
+        )
+        assertTrue(
+            "Expected BOOK secondary right of hinge (secondary=$bookSecondary, hinge=$bookHinge)",
+            bookSecondary.left.value >= bookHinge.right.value - 1.5f,
+        )
+        val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
+
+        // 3. Rotate/bend into TABLETOP posture: horizontal hinge spacer separates top/bottom panes
+        composeRule.runOnUiThread { activePosture = tabletopPosture }
+        settle()
+        val tabletopPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val tabletopHinge = composeRule.onNodeWithTag("posture_hinge_spacer", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val tabletopSecondary = composeRule.onNodeWithTag("non_world_split_secondary_pane", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected TABLETOP primary above hinge (primary=$tabletopPrimary, hinge=$tabletopHinge)",
+            tabletopPrimary.bottom.value <= tabletopHinge.top.value + 1.5f,
+        )
+        assertTrue(
+            "Expected TABLETOP secondary below hinge (secondary=$tabletopSecondary, hinge=$tabletopHinge)",
+            tabletopSecondary.top.value >= tabletopHinge.bottom.value - 1.5f,
+        )
+        val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
+
+        // 4. Unfold back to FLAT posture: hinge spacer removed, horizontal split restored
+        composeRule.runOnUiThread { activePosture = WindowPostureState.FLAT }
+        settle()
+        assertTrue(
+            "Expected hinge spacer to be removed after unfolding back to FLAT",
+            composeRule.onAllNodesWithTag("posture_hinge_spacer", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isEmpty(),
+        )
+        val unfoldedPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val unfoldedSecondary = composeRule.onNodeWithTag("non_world_split_secondary_pane", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected unfolded FLAT panes side-by-side (primary=$unfoldedPrimary, secondary=$unfoldedSecondary)",
+            unfoldedPrimary.width.value > 0f &&
+                unfoldedSecondary.width.value > 0f &&
+                unfoldedPrimary.right.value <= unfoldedSecondary.left.value + 2.5f,
+        )
+        val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
+    }
+
+    @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun pressMeasureConstrainsAssetBlacklistScreenTo520dpOn1024dpViewport() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -1894,6 +2009,74 @@ class ResponsiveLayoutsComposeRobolectricTest {
         assertTrue(
             "Expected login_form_card (${formBounds.top.value}dp) to sit below TABLETOP hinge (${hingeBounds.bottom.value}dp)",
             formBounds.top.value >= hingeBounds.bottom.value - 1f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun loginScreenTransitionsLiveAcrossFlatBookTabletopAndBackToFlatAt720dp() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
+            isSeparating = true,
+        )
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460),
+            isSeparating = true,
+        )
+        var activePosture by mutableStateOf(WindowPostureState.FLAT)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides activePosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LoginScreen(host = app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. 720dp FLAT: wide horizontal split with readable side-by-side panes
+        val _ = composeRule.onNodeWithTag("login_wide_content").assertExists()
+        assertTrue(
+            "Expected compact sign-in tab to be absent at 720dp flat wide split",
+            composeRule.onAllNodesWithTag("login_pane_signin").fetchSemanticsNodes().isEmpty(),
+        )
+        val flatForm = composeRule.onNodeWithTag("login_form_card").getBoundsInRoot()
+        val flatSplash = composeRule.onNodeWithTag("grid_splash_panel").getBoundsInRoot()
+        assertTrue(
+            "Expected readable 720dp FLAT panes (form=${flatForm.width}, splash=${flatSplash.width})",
+            flatForm.width.value >= 240f &&
+                flatSplash.width.value >= 240f &&
+                flatForm.right.value <= flatSplash.left.value + 1f,
+        )
+
+        // 2. Fold into BOOK posture
+        composeRule.runOnUiThread { activePosture = bookPosture }
+        composeRule.waitForIdle()
+        val bookHinge = composeRule.onNodeWithTag("posture_hinge_spacer").assertExists().getBoundsInRoot()
+        val bookForm = composeRule.onNodeWithTag("login_form_card").assertExists().getBoundsInRoot()
+        val bookSplash = composeRule.onNodeWithTag("grid_splash_panel").assertExists().getBoundsInRoot()
+        assertTrue(bookForm.right.value <= bookHinge.left.value + 1f)
+        assertTrue(bookSplash.left.value >= bookHinge.right.value - 1f)
+
+        // 3. Bend into TABLETOP posture
+        composeRule.runOnUiThread { activePosture = tabletopPosture }
+        composeRule.waitForIdle()
+        val tabletopHinge = composeRule.onNodeWithTag("posture_hinge_spacer").assertExists().getBoundsInRoot()
+        val tabletopSplash = composeRule.onNodeWithTag("grid_splash_panel").assertExists().getBoundsInRoot()
+        val tabletopForm = composeRule.onNodeWithTag("login_form_card").assertExists().getBoundsInRoot()
+        assertTrue(tabletopSplash.bottom.value <= tabletopHinge.top.value + 1f)
+        assertTrue(tabletopForm.top.value >= tabletopHinge.bottom.value - 1f)
+
+        // 4. Unfold back to 720dp FLAT
+        composeRule.runOnUiThread { activePosture = WindowPostureState.FLAT }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("login_wide_content").assertExists()
+        assertTrue(
+            "Expected no posture_hinge_spacer after unfolding back to FLAT",
+            composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty(),
         )
     }
 

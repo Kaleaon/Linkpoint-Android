@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
@@ -90,8 +91,10 @@ data class ModalSafePanePx(
     val bottomPx: Float get() = topPx + heightPx
 }
 
-internal const val TWO_PANE_MIN_WIDTH_DP = 600f
-internal const val WIDE_SPLIT_MIN_WIDTH_DP = 840f
+internal const val MEDIUM_WIDTH_BREAKPOINT_DP = 600f
+internal val MEDIUM_WIDTH_BREAKPOINT: Dp = MEDIUM_WIDTH_BREAKPOINT_DP.dp
+internal const val TWO_PANE_MIN_WIDTH_DP = MEDIUM_WIDTH_BREAKPOINT_DP
+internal const val WIDE_SPLIT_MIN_WIDTH_DP = MEDIUM_WIDTH_BREAKPOINT_DP
 internal const val COMPACT_HEIGHT_MIN_DP = 480f
 internal const val DEFAULT_MIN_CREASE_GAP_DP = 16f
 internal const val DEFAULT_MIN_PANE_SIZE_DP = 120f
@@ -202,8 +205,9 @@ internal fun classifyWindowLayoutInfo(layoutInfo: WindowLayoutInfo): WindowPostu
  * current [WindowPostureState].
  *
  * Non-foldable devices and flat unfolded devices activate `WIDE_HORIZONTAL` only when both
- * `availWidthDp >= 840dp` and `availHeightDp >= 480dp`, keeping landscape phones single-pane.
- * Separating tabletop and book postures activate split mode regardless of flat-screen thresholds.
+ * `availWidthDp >= 600dp` ([WIDE_SPLIT_MIN_WIDTH_DP]) and `availHeightDp >= 480dp`, keeping
+ * landscape phones single-pane. Separating tabletop and book postures activate split mode
+ * regardless of flat-screen thresholds.
  */
 internal fun resolveSplitCockpitMode(
     availWidthDp: Float,
