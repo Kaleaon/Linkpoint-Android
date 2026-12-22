@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.GroupChatEntry
@@ -62,6 +63,8 @@ class ForegroundAlertRouter(
     private val experiencePermissions: StateFlow<List<ExperiencePermissionPrompt>> = MutableStateFlow(emptyList()),
     private val onSpokenAlert: (SpokenAlertEvent) -> Unit = {},
     private val shouldSpeakRadarPresence: (RadarPresenceEvent) -> Boolean = shouldPlayRadarPresenceSound,
+    private val isAppInForeground: () -> Boolean = { true },
+    private val isConversationOpenInBubble: (String) -> Boolean = { false },
 ) {
     private val started = AtomicBoolean(false)
 
@@ -92,8 +95,16 @@ class ForegroundAlertRouter(
         dispatch(AlertEventClassifier.classifyPresentedNotification(record))
     }
 
-    private fun dispatch(classification: AlertClassification?) {
+    private fun dispatch(
+        classification: AlertClassification?,
+        bubbleConversationKey: String? = null,
+    ) {
         if (classification == null) return
+        if (!isAppInForeground()) {
+            if (bubbleConversationKey == null || !isConversationOpenInBubble(bubbleConversationKey)) {
+                return
+            }
+        }
         if (PrivacyShieldPolicy.shouldSuppressAlertSound(classification.soundEffect, isPrivacyShieldActive())) {
             return
         }
@@ -129,7 +140,12 @@ class ForegroundAlertRouter(
                     if (entry.id <= lastSoundedChatId) continue
                     lastSoundedChatId = entry.id
                     val classification = AlertEventClassifier.classifyChat(entry, keywordMatcher = keywordMatcherProvider())
-                    dispatch(classification)
+                    val bubbleKey = if (entry.kind == ChatKind.IM) {
+                        (entry.fromId ?: entry.sessionId)?.let(BackgroundNotificationManager::privateImKey)
+                    } else {
+                        null
+                    }
+                    dispatch(classification, bubbleConversationKey = bubbleKey)
                     if (classification != null) {
                         onSpokenAlert(SpokenAlertEvent.Chat(entry = entry, classification = classification))
                     }
@@ -165,7 +181,10 @@ class ForegroundAlertRouter(
                         lastId = entry.id
                         if (isGroupMuted(gid)) continue
                         val classification = AlertEventClassifier.classifyGroupChat(entry, keywordMatcher = keywordMatcherProvider())
-                        dispatch(classification)
+                        dispatch(
+                            classification,
+                            bubbleConversationKey = BackgroundNotificationManager.groupChatKey(gid),
+                        )
                         if (classification != null) {
                             onSpokenAlert(SpokenAlertEvent.GroupChat(entry = entry, classification = classification))
                         }
@@ -207,7 +226,10 @@ class ForegroundAlertRouter(
                         if (entry.id <= lastId) continue
                         lastId = entry.id
                         val classification = AlertEventClassifier.classifyConferenceChat(entry, keywordMatcher = keywordMatcherProvider())
-                        dispatch(classification)
+                        dispatch(
+                            classification,
+                            bubbleConversationKey = BackgroundNotificationManager.conferenceChatKey(sid),
+                        )
                         if (classification != null) {
                             onSpokenAlert(SpokenAlertEvent.ConferenceChat(entry = entry, classification = classification))
                         }
@@ -385,7 +407,10 @@ class ForegroundAlertRouter(
                 for (notice in notices) {
                     if (seenNoticeIds.add(notice.id)) {
                         if (isGroupMuted(notice.groupId)) continue
-                        dispatch(AlertEventClassifier.classifyGroupNotice(notice))
+                        dispatch(
+                            AlertEventClassifier.classifyGroupNotice(notice),
+                            bubbleConversationKey = BackgroundNotificationManager.groupChatKey(notice.groupId),
+                        )
                     }
                 }
             }
