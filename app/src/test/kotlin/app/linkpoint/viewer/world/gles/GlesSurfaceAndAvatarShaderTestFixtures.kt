@@ -36,6 +36,10 @@ internal object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtur
         "uProjCount",
         "uProjMap0",
         "uProjMap1",
+        "uIblEnvMap",
+        "uBrdfLut",
+        "uIblSh",
+        "uIblParams",
         "uWaterClipZ",
     )
 

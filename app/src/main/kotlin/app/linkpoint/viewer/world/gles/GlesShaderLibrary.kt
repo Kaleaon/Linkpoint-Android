@@ -906,6 +906,7 @@ object GlesShaderCatalog {
             ${d.header}
             ${d.fragPrecisionPreamble("            ")}
             precision mediump sampler2DArray;
+            precision mediump samplerCube;
             ${d.vIn} ${d.highp} vec3 vWorldPos;
             ${d.vIn} vec3 vNormal;
             ${d.vIn} vec2 vUv;
@@ -973,12 +974,14 @@ object GlesShaderCatalog {
             uniform highp vec4 uShadowParams;
             uniform float uLinearOutput;
             ${spotProjectorDeclsSnippet("            ")}
+            ${GlesSkyIblShaderSnippets.iblUniformsDeclsSnippet("            ")}
             ${d.outDecl}
             ${acesFilmSnippet("            ")}
             ${srgbToLinearSnippet("            ")}
             ${linearToSrgbSnippet("            ")}
             ${sampleShadowPcfSnippet("            ")}
             ${evalPbrLightF0Snippet("            ")}
+            ${GlesSkyIblShaderSnippets.evalShIrradianceSnippet("            ")}
             ${spotProjectorCommonHelpersSnippet("            ")}
             ${spotProjectorPbrHelperSnippet("            ")}
             ${applyWaterFogSnippet(d.highp, "            ", linearSpace = true)}
@@ -1451,8 +1454,7 @@ object GlesShaderCatalog {
                 float ndv = max(dot(n, viewDir), 0.0);
                 vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
                 vec3 fogLin = srgbToLinear(uFogColor);
-                vec3 envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * ambEnv;
-                vec3 envSpec = Fenv * mix(uAmbientColor, fogLin, 0.45) * (1.0 - roughness * 0.7) * ao;
+                ${GlesSkyIblShaderSnippets.iblEnvDiffuseSpecSnippet("                ")}
                 for (int i = 0; i < $MAX_POINT_LIGHTS; i++) {
                     if (i >= uLightCount) break;
                     highp vec3 toLight = uLightPosRange[i].xyz - vWorldPos;
@@ -2849,6 +2851,7 @@ object GlesShaderCatalog {
         return """
             ${d.header}
             ${d.fragPrecisionPreamble("            ")}
+            precision mediump samplerCube;
             ${d.vIn} ${d.highp} vec3 vWorldPos;
             ${d.vIn} vec3 vNormal;
             ${d.vIn} vec2 vUv;
@@ -2891,6 +2894,7 @@ object GlesShaderCatalog {
             uniform vec4 uKhrOcclusionXform;
             uniform vec2 uKhrOcclusionRot;
             ${spotProjectorDeclsSnippet("            ")}
+            ${GlesSkyIblShaderSnippets.iblUniformsDeclsSnippet("            ")}
             ${d.outDecl}
 
             ${acesFilmSnippet("            ")}
@@ -2927,6 +2931,8 @@ object GlesShaderCatalog {
             ${sampleShadowPcfSnippet("            ")}
 
             ${evalPbrLightF0Snippet("            ")}
+
+            ${GlesSkyIblShaderSnippets.evalShIrradianceSnippet("            ")}
 
             vec3 evalPbrLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness) {
                 return evalPbrLightF0(N, V, L, radiance, albedo, metallic, roughness, mix(vec3(0.04), albedo, metallic));
@@ -3046,23 +3052,7 @@ object GlesShaderCatalog {
                     vec3 ambEnv = uAmbientColor * mix(0.68, 1.18, hemi) * ao;
                     float ndv = max(dot(n, viewDir), 0.0);
                     vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
-                    vec3 envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * ambEnv;
-                    vec3 reflDir = reflect(-viewDir, n);
-                    float reflUp = clamp(reflDir.z, -1.0, 1.0);
-                    vec3 skyHorizon = mix(fogLin, uAmbientColor, 0.35);
-                    vec3 skyZenith = max(uAmbientColor * 1.45, fogLin * 0.75);
-                    vec3 groundBounce = uAmbientColor * 0.42;
-                    float skyT = pow(clamp(reflUp, 0.0, 1.0), 0.55);
-                    float groundT = clamp(-reflUp, 0.0, 1.0);
-                    vec3 sharpEnv = mix(skyHorizon, skyZenith, skyT);
-                    sharpEnv = mix(sharpEnv, groundBounce, smoothstep(0.0, 0.65, groundT));
-                    float sunSpecDot = max(dot(reflDir, lDir), 0.0);
-                    float sunPower = mix(96.0, 4.0, roughness * roughness);
-                    float sunSheenWeight = (1.0 - roughness * 0.85) * (0.28 * shadow + 0.06);
-                    vec3 sunSheen = uLightColor * (pow(sunSpecDot, sunPower) * sunSheenWeight);
-                    vec3 roughEnv = mix(uAmbientColor, skyHorizon, 0.5);
-                    vec3 envColor = mix(sharpEnv, roughEnv, roughness * roughness) + sunSheen;
-                    vec3 envSpec = Fenv * envColor * (1.0 - roughness * 0.55) * ao;
+                    ${GlesSkyIblShaderSnippets.iblEnvDiffuseSpecSnippet("                    ")}
                     vec3 pbrLin = envDiff + envSpec + direct;
                     lit = mix(pbrLin, albedoLin, clamp(uFullbright, 0.0, 1.0)) + emissive + albedoLin * (uGlow * (0.85 + uBloomStrength * 0.55));
                 } else {

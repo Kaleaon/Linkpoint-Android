@@ -217,6 +217,7 @@ internal fun ProfileScreen(
     val avatarNames by host.session.avatarNames.collectAsStateWithLifecycle()
     val avatarGroupsMap by host.session.avatarGroups.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
+    val outgoingFriendRequests by host.session.outgoingFriendRequests.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val nearby by host.session.nearby.collectAsStateWithLifecycle()
     val shareFeedbackEvent by host.inventoryShareFeedback.collectAsStateWithLifecycle()
@@ -227,6 +228,9 @@ internal fun ProfileScreen(
     val isConnected = connectionState == ConnectionState.CONNECTED
     val friendRecord = remember(friends, activeTargetId) {
         activeTargetId?.let { tid -> friends.firstOrNull { it.id == tid } }
+    }
+    val isFriendOfferSent = remember(outgoingFriendRequests, activeTargetId) {
+        activeTargetId != null && activeTargetId in outgoingFriendRequests
     }
     val isBlocked = remember(mutedIds, activeTargetId) {
         activeTargetId != null && activeTargetId in mutedIds
@@ -427,6 +431,7 @@ internal fun ProfileScreen(
                     isOnline = isOnline,
                     isBlocked = isBlocked,
                     friendRecord = friendRecord,
+                    isFriendOfferSent = isFriendOfferSent,
                     canLocateFriend = friendRecord != null && canLocateFriendOnMap(friendRecord, resolvedSelfId),
                     canInventoryShare = activeTargetId != null && activeTargetId != Messages.NULL_UUID,
                     overflowExpanded = overflowExpanded,
@@ -879,6 +884,7 @@ private fun ProfileActionBar(
     isOnline: Boolean,
     isBlocked: Boolean,
     friendRecord: Friend?,
+    isFriendOfferSent: Boolean,
     canLocateFriend: Boolean,
     canInventoryShare: Boolean,
     overflowExpanded: Boolean,
@@ -970,11 +976,21 @@ private fun ProfileActionBar(
                 if (!isOwnProfile) {
                     if (friendRecord == null) {
                         ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.social_profile_extras_add_friend)) },
+                            text = {
+                                Text(
+                                    stringResource(
+                                        if (isFriendOfferSent) {
+                                            R.string.commerce_grid_search_badge_offered
+                                        } else {
+                                            R.string.social_profile_extras_add_friend
+                                        },
+                                    ),
+                                )
+                            },
                             leadingIcon = {
                                 Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                             },
-                            enabled = isConnected && canShareProfile,
+                            enabled = isConnected && canShareProfile && !isFriendOfferSent,
                             onClick = onAddFriend,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)

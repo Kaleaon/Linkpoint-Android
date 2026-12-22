@@ -112,7 +112,55 @@ class SocialTest {
     @Test fun socialActionsNeedAConnection() {
         val s = ViewerSession(noHttp, CoroutineScope(Dispatchers.Default), endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         assertThrows(IllegalStateException::class.java) { s.sendFriendRequest(UUID.randomUUID()) }
+        assertTrue(s.outgoingFriendRequests.value.isEmpty())
         assertThrows(IllegalStateException::class.java) { s.offerTeleport(UUID.randomUUID()) }
+    }
+
+    @Test fun outgoingFriendRequestsTrackSendAcceptDeclineAndSessionReset() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim))
+
+            val acceptedPeer = UUID.randomUUID()
+            val declinedPeer = UUID.randomUUID()
+            val pendingPeer = UUID.randomUUID()
+
+            // Self-befriending throws without mutating outgoingFriendRequests
+            assertThrows(IllegalArgumentException::class.java) { s.sendFriendRequest(sim.agent) }
+            assertTrue(s.outgoingFriendRequests.value.isEmpty())
+
+            // Sending friend requests records each target UUID
+            s.sendFriendRequest(acceptedPeer)
+            s.sendFriendRequest(declinedPeer)
+            s.sendFriendRequest(pendingPeer)
+            assertEquals(setOf(acceptedPeer, declinedPeer, pendingPeer), s.outgoingFriendRequests.value)
+
+            // Acceptance removes peer from outgoingFriendRequests and adds them to friends
+            im(sim, acceptedPeer, "Accepted Pal", ImDialog.FRIENDSHIP_ACCEPTED, "")
+            val _ = s.friends.awaitState(what = "accepted friend added") { list -> list.any { it.id == acceptedPeer } }
+            val _ = s.outgoingFriendRequests.awaitState(what = "accepted peer removed from outgoing") { acceptedPeer !in it }
+            assertEquals(setOf(declinedPeer, pendingPeer), s.outgoingFriendRequests.value)
+
+            // Decline removes peer from outgoingFriendRequests without adding them to friends
+            im(sim, declinedPeer, "Declined Pal", ImDialog.FRIENDSHIP_DECLINED, "")
+            val _ = s.outgoingFriendRequests.awaitState(what = "declined peer removed from outgoing") { declinedPeer !in it }
+            assertEquals(setOf(pendingPeer), s.outgoingFriendRequests.value)
+            assertFalse(s.friends.value.any { it.id == declinedPeer })
+
+            // Logout / session reset clears remaining outgoing friend requests
+            s.logout()
+            assertTrue(s.outgoingFriendRequests.value.isEmpty())
+
+            // Login cleanup clears any residual outgoing offers before entering the new session
+            s._outgoingFriendRequests.value = setOf(pendingPeer)
+            assertTrue(pendingPeer in s.outgoingFriendRequests.value)
+            s.connect(login(sim))
+            assertTrue(s.outgoingFriendRequests.value.isEmpty())
+
+            s.logout()
+            sc.cancel()
+        }
     }
 }
 

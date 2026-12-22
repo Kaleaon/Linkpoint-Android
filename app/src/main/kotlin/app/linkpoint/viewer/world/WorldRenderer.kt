@@ -1973,10 +1973,14 @@ class WorldRenderer(
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
     private val riggedCompactedActiveJoints = HashMap<RiggedMeshCacheKey, IntArray>()
+    private val riggedCompactedJointBounds = HashMap<RiggedMeshCacheKey, MeshSkinner.JointBounds>()
     private val riggedMeshCache = BoundedGpuGeometryCache<RiggedMeshCacheKey, GpuFace>(
         maxEntries = memoryBudgetProfile.gpuRiggedMeshCacheEntries,
         maxEstimatedBytes = memoryBudgetProfile.gpuRiggedMeshCacheBytes,
-        onEvictKey = { val _ = riggedCompactedActiveJoints.remove(it) },
+        onEvictKey = { key ->
+            val _ = riggedCompactedActiveJoints.remove(key)
+            val _ = riggedCompactedJointBounds.remove(key)
+        },
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
     private val sculptCache = BoundedGpuGeometryCache<SharedGeometryKey.Sculpt, GpuFace>(
@@ -6812,6 +6816,7 @@ class WorldRenderer(
                             if (builtFaces.isNotEmpty()) {
                                 riggedMeshCache[cacheKey] = builtFaces
                                 riggedCompactedActiveJoints[cacheKey] = compactedAvatar.activeJointIndices
+                                riggedCompactedJointBounds[cacheKey] = AvatarBodyMesh.COMPACTED_JOINT_BOUNDS
                             }
                             activeJoints = compactedAvatar.activeJointIndices
                             builtFaces
@@ -7529,8 +7534,13 @@ class WorldRenderer(
     }
 
     /** True when [decoded] can run on Filament's hardware GPU skinning path. */
-    private fun canUseGpuSkinning(o: SimObject, decoded: LlMesh.Decoded, ownerAvatar: SimObject?): Boolean {
-        val boneCount = decoded.skin?.jointNames?.size ?: 0
+    private fun canUseGpuSkinning(
+        o: SimObject,
+        decoded: LlMesh.Decoded,
+        ownerAvatar: SimObject?,
+        boneCountOverride: Int? = null,
+    ): Boolean {
+        val boneCount = boneCountOverride ?: decoded.skin?.jointNames?.size ?: 0
         val allFacesRigged = decoded.faces.isNotEmpty() && decoded.faces.all { it.isRigged }
         val ownerAppearance = ownerAvatar?.let { session.scene.avatarAppearance(it.fullId) }
         var anyFaceRequiresCpu = false
@@ -7921,84 +7931,52 @@ class WorldRenderer(
                 return null
             }
             val skin = decoded.skin!!
-            var useGpu = canUseGpuSkinning(o, decoded, if (isAnimesh) null else ownerAvatar)
-            val poseOwnerId = if (isAnimesh) animeshRoot.localId else ownerAvatar!!.localId
-            val fallbackScaleZ = if (isAnimesh) animeshRoot.scale.z else ownerAvatar!!.scale.z
-            val compacted = if (useGpu) {
-                MeshSkinner.compactMeshJoints(
-                    faces = decoded.faces,
-                    skinJointCount = skin.jointNames.size,
-                    maxBones = SharedBoneStagingBuffer.MAX_GPU_BONES,
-                )
+            val compacted = if (gpuSkinningEnabled && gpuSkinningSupported && o.localId !in cpuSkinRequiredIds && decoded.faces.isNotEmpty() && decoded.faces.all { it.isRigged }) {
+                MeshSkinner.compactMeshJoints(decoded.faces, skin.jointNames.size, SharedBoneStagingBuffer.MAX_GPU_BONES)
             } else {
                 null
             }
-            if (useGpu && compacted == null && skin.jointNames.size !in 1..SharedBoneStagingBuffer.MAX_GPU_BONES) {
-                useGpu = false
-            }
-            var activeJoints: IntArray? = null
-            val faces = (
-                if (useGpu && compacted != null) {
-                    val maxIdx = (compacted.boneCount - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
-                    val cacheKey = RiggedMeshCacheKey(
-                        assetId = assetId,
-                        lod = lod,
-                        maxBoneIndex = maxIdx,
-                        maxBonesLimit = SharedBoneStagingBuffer.MAX_GPU_BONES,
-                        meshLevelCompacted = true,
-                    )
-                    val cachedFaces = riggedMeshCache[cacheKey]
-                    val cachedJoints = riggedCompactedActiveJoints[cacheKey]
-                    if (cachedFaces != null && cachedJoints != null) {
-                        activeJoints = cachedJoints
-                        cachedFaces
+            val effectiveBoneCount = compacted?.boneCount ?: skin.jointNames.size
+            val useGpu = canUseGpuSkinning(o, decoded, if (isAnimesh) null else ownerAvatar, boneCountOverride = effectiveBoneCount)
+            val poseOwnerId = if (isAnimesh) animeshRoot.localId else ownerAvatar!!.localId
+            val fallbackScaleZ = if (isAnimesh) animeshRoot.scale.z else ownerAvatar!!.scale.z
+            val activeJointIndices: IntArray?
+            val jointBounds: MeshSkinner.JointBounds?
+            val faces = if (useGpu) {
+                val isCompacted = compacted != null
+                val maxIdx = (effectiveBoneCount - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
+                val cacheKey = RiggedMeshCacheKey(assetId, lod, maxIdx, SharedBoneStagingBuffer.MAX_GPU_BONES, meshLevelCompacted = isCompacted)
+                val cachedFaces = riggedMeshCache[cacheKey]
+                val cachedActiveJoints = riggedCompactedActiveJoints[cacheKey]
+                if (cachedFaces != null && (!isCompacted || cachedActiveJoints != null)) {
+                    activeJointIndices = if (isCompacted) cachedActiveJoints else null
+                    jointBounds = if (isCompacted) {
+                        riggedCompactedJointBounds[cacheKey]
+                            ?: decoded.jointBounds?.let { jb -> MeshSkinner.remapJointBounds(jb, cachedActiveJoints!!).also { riggedCompactedJointBounds[cacheKey] = it } }
                     } else {
-                        val uploaded = avatarRenderer.buildGpuSkinnedFaces(
-                            faces = compacted.faces,
-                            boneCount = compacted.boneCount,
-                            assetId = assetId,
-                            lod = lod,
-                            meshLevelCompacted = true,
-                        )
-                        if (uploaded != null && uploaded.isNotEmpty()) {
-                            riggedMeshCache[cacheKey] = uploaded
-                            riggedCompactedActiveJoints[cacheKey] = compacted.activeJointIndices
-                        }
-                        activeJoints = compacted.activeJointIndices
-                        uploaded
+                        decoded.jointBounds
                     }
-                } else if (useGpu) {
-                    val maxIdx = (skin.jointNames.size - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
-                    val cacheKey = RiggedMeshCacheKey(
-                        assetId = assetId,
-                        lod = lod,
-                        maxBoneIndex = maxIdx,
-                        maxBonesLimit = SharedBoneStagingBuffer.MAX_GPU_BONES,
-                        meshLevelCompacted = false,
-                    )
-                    riggedMeshCache.getOrPut(cacheKey) {
-                        avatarRenderer.buildGpuSkinnedFaces(
-                            faces = decoded.faces,
-                            boneCount = skin.jointNames.size,
-                            assetId = assetId,
-                            lod = lod,
-                            meshLevelCompacted = false,
-                        )
-                    }
+                    cachedFaces
                 } else {
-                    avatarRenderer.buildRiggedFaces(poseOwnerId, isAnimesh, decoded, fallbackScaleZ)
+                    activeJointIndices = compacted?.activeJointIndices
+                    val remappedBounds = if (compacted != null) decoded.jointBounds?.let { MeshSkinner.remapJointBounds(it, compacted.activeJointIndices) } else decoded.jointBounds
+                    jointBounds = remappedBounds
+                    avatarRenderer.buildGpuSkinnedFaces(compacted?.faces ?: decoded.faces, effectiveBoneCount, assetId, lod, meshLevelCompacted = isCompacted)?.also { uploaded ->
+                        if (uploaded.isNotEmpty()) {
+                            riggedMeshCache[cacheKey] = uploaded
+                            if (compacted != null) {
+                                riggedCompactedActiveJoints[cacheKey] = compacted.activeJointIndices
+                                if (remappedBounds != null) riggedCompactedJointBounds[cacheKey] = remappedBounds
+                            }
+                        }
+                    }
                 }
-                ) ?: return null
-            val boneCount = when {
-                !useGpu -> 0
-                activeJoints != null -> activeJoints.size
-                else -> skin.jointNames.size
-            }
-            val jointBounds = if (useGpu && activeJoints != null) {
-                decoded.jointBounds?.let { MeshSkinner.remapJointBounds(it, activeJoints) }
             } else {
-                decoded.jointBounds
-            }
+                activeJointIndices = null
+                jointBounds = decoded.jointBounds
+                avatarRenderer.buildRiggedFaces(poseOwnerId, isAnimesh, decoded, fallbackScaleZ)
+            } ?: return null
+            val boneCount = if (useGpu) effectiveBoneCount else 0
             val hasInitialBounds = useGpu &&
                 avatarRenderer.evaluateInitialRiggedBounds(
                     ownerAvatarLocalId = ownerAvatar?.localId,
@@ -8008,7 +7986,7 @@ class WorldRenderer(
                     skin = skin,
                     jointBounds = jointBounds,
                     outBounds = initialPosedBoundsScratch,
-                    activeJointIndices = activeJoints,
+                    activeJointIndices = activeJointIndices,
                 )
             val built = buildDrawn(
                 o, sig, faces,
@@ -8023,7 +8001,7 @@ class WorldRenderer(
                 cpuSkinningFaces = if (useGpu) null else decoded.faces,
                 isGpuSkinned = useGpu,
                 boneCount = boneCount,
-                activeJointIndices = activeJoints,
+                activeJointIndices = activeJointIndices,
                 castShadows = castShadows,
                 isBodyAttachment = isBodyAttachment,
                 isSelfAttachment = if (isBodyAttachment) isSelfAttachment else false,
@@ -14655,6 +14633,8 @@ class WorldRenderer(
                 foliageCache.destroyAll { it.destroy(engine) }
                 meshCache.destroyAll { it.destroy(engine) }
                 riggedMeshCache.destroyAll { it.destroy(engine) }
+                riggedCompactedActiveJoints.clear()
+                riggedCompactedJointBounds.clear()
                 sculptCache.destroyAll { it.destroy(engine) }
                 destroyParticleBatches(touchTextures = false)
                 particleStepCoordinator.clear()
