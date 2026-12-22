@@ -750,5 +750,68 @@ internal class GlesSkyIblManager(
         const val LIT_BRDF_LUT_TEXTURE_UNIT: Int = 8
         const val TERRAIN_ENV_MAP_TEXTURE_UNIT: Int = 8
         const val TERRAIN_BRDF_LUT_TEXTURE_UNIT: Int = 9
+
+        fun bindTerrainOrReset(
+            skyIbl: GlesSkyIblManager?,
+            program: GlesProgram,
+            iblAmbiance: Float,
+        ) {
+            if (skyIbl != null) {
+                skyIbl.bindToProgram(
+                    program = program,
+                    envMapUnit = TERRAIN_ENV_MAP_TEXTURE_UNIT,
+                    brdfLutUnit = TERRAIN_BRDF_LUT_TEXTURE_UNIT,
+                    ambiance = iblAmbiance,
+                )
+            } else {
+                val maxMipLoc = program.uniform("uIblMaxMip")
+                if (maxMipLoc >= 0) GLES20.glUniform1f(maxMipLoc, 0f)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            }
+        }
     }
+}
+
+/** Shared GLES 3.0 Sky IBL GLSL snippets used by [GlesShaderCatalog]. */
+internal object GlesSkyIblShaders {
+    const val DECLS: String = """
+            uniform mediump samplerCube uIblEnvMap;
+            uniform mediump sampler2D uBrdfLut;
+            uniform vec3 uIblSh[9];
+            uniform float uIblMaxMip;
+            uniform float uIblIntensity;
+            uniform float uIblAmbiance;
+            """
+
+    const val EVAL_DIFFUSE_SH: String = """
+            vec3 evalIblDiffuseSh(vec3 n) {
+                vec3 irrad = uIblSh[0]
+                    + uIblSh[1] * n.y
+                    + uIblSh[2] * n.z
+                    + uIblSh[3] * n.x
+                    + uIblSh[4] * (n.x * n.y)
+                    + uIblSh[5] * (n.y * n.z)
+                    + uIblSh[6] * (3.0 * n.z * n.z - 1.0)
+                    + uIblSh[7] * (n.x * n.z)
+                    + uIblSh[8] * (n.x * n.x - n.y * n.y);
+                return max(irrad, vec3(0.0));
+            }
+            """
+
+    const val EVAL_ENV_PBR: String = """
+            float iblWeight = uIblIntensity * uIblAmbiance;
+            vec3 reflDir = reflect(-viewDir, n);
+            vec3 envDiff;
+            vec3 envSpec;
+            if (uIblMaxMip > 0.0) {
+                vec3 shDiffuse = evalIblDiffuseSh(n) * iblWeight;
+                envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * shDiffuse * ao;
+                vec3 prefiltered = textureLod(uIblEnvMap, reflDir, roughness * uIblMaxMip).rgb;
+                vec2 brdf = texture(uBrdfLut, vec2(clamp(ndv, 0.0, 1.0), clamp(roughness, 0.0, 1.0))).rg;
+                envSpec = prefiltered * (F0 * brdf.x + vec3(brdf.y)) * iblWeight * ao;
+            } else {
+                envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * ambEnv;
+                envSpec = vec3(0.0);
+            }
+            """
 }

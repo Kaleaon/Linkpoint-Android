@@ -287,35 +287,9 @@ object GlesShaderCatalog {
         indent,
     )
 
-    private fun skyIblDeclsSnippet(indent: String): String = indentBlock(
-        """
-            uniform mediump samplerCube uIblEnvMap;
-            uniform mediump sampler2D uBrdfLut;
-            uniform vec3 uIblSh[9];
-            uniform float uIblMaxMip;
-            uniform float uIblIntensity;
-            uniform float uIblAmbiance;
-            """,
-        indent,
-    )
+    private fun skyIblDeclsSnippet(indent: String): String = indentBlock(GlesSkyIblShaders.DECLS, indent)
 
-    private fun evalIblDiffuseShSnippet(indent: String): String = indentBlock(
-        """
-            vec3 evalIblDiffuseSh(vec3 n) {
-                vec3 irrad = uIblSh[0]
-                    + uIblSh[1] * n.y
-                    + uIblSh[2] * n.z
-                    + uIblSh[3] * n.x
-                    + uIblSh[4] * (n.x * n.y)
-                    + uIblSh[5] * (n.y * n.z)
-                    + uIblSh[6] * (3.0 * n.z * n.z - 1.0)
-                    + uIblSh[7] * (n.x * n.z)
-                    + uIblSh[8] * (n.x * n.x - n.y * n.y);
-                return max(irrad, vec3(0.0));
-            }
-            """,
-        indent,
-    )
+    private fun evalIblDiffuseShSnippet(indent: String): String = indentBlock(GlesSkyIblShaders.EVAL_DIFFUSE_SH, indent)
 
     private fun spotProjectorDiffuseHelperSnippet(indent: String): String = indentBlock(
         """
@@ -1637,20 +1611,7 @@ object GlesShaderCatalog {
                 float ndv = max(dot(n, viewDir), 0.0);
                 vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
                 vec3 fogLin = srgbToLinear(uFogColor);
-                float iblWeight = uIblIntensity * uIblAmbiance;
-                vec3 reflDir = reflect(-viewDir, n);
-                vec3 envDiff;
-                vec3 envSpec;
-                if (uIblMaxMip > 0.0) {
-                    vec3 shDiffuse = evalIblDiffuseSh(n) * iblWeight;
-                    envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * shDiffuse * ao;
-                    vec3 prefiltered = textureLod(uIblEnvMap, reflDir, roughness * uIblMaxMip).rgb;
-                    vec2 brdf = texture(uBrdfLut, vec2(clamp(ndv, 0.0, 1.0), clamp(roughness, 0.0, 1.0))).rg;
-                    envSpec = prefiltered * (F0 * brdf.x + vec3(brdf.y)) * iblWeight * ao;
-                } else {
-                    envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * ambEnv;
-                    envSpec = vec3(0.0);
-                }
+                ${indentBlock(GlesSkyIblShaders.EVAL_ENV_PBR, "                ")}
                 vec3 accum = vec3(0.0);
                 ${blinnPhongPointLightsSnippet(d.highp, "                ")}
                 vec3 localLights = albedoLin * accum + evalSpotProjectorsDiffuse(vWorldPos, n, albedoLin);
@@ -1724,12 +1685,14 @@ object GlesShaderCatalog {
             uniform float uFogHeightFalloff;
             uniform vec3 uFogInscatterColor;
             uniform ${d.highp} float uWaterHeight;
+            uniform ${d.highp} float uWaterClipZ;
             uniform vec3 uWaterFogColor;
             uniform float uWaterFogDensity;
             uniform float uWaterFogKS;
             uniform ${d.highp} vec3 uCameraPos;
             ${applyWaterFogSnippet(d.highp, "            ", linearSpace = false)}
             void main() {
+                if (vWorldPos.z < uWaterClipZ) discard;
                 float value = clamp(${d.texFn}(uComposition, vUv).r * 3.0, 0.0, 3.0);
                 float base = min(floor(value), 2.0);
                 float f = value - base;
@@ -1738,7 +1701,6 @@ object GlesShaderCatalog {
                 bool sampleUpper = f > layerWeightEps;
                 f = !sampleUpper ? 0.0 : (!sampleLower ? 1.0 : f);
                 vec2 tuv = vUv * uTileScale;
-
                 vec3 lower = vec3(0.0);
                 vec3 upper = vec3(0.0);
                 vec3 lowerEmissive = vec3(0.0);
@@ -2297,14 +2259,13 @@ object GlesShaderCatalog {
                     highp vec2 screenUv = clamp(gl_FragCoord.xy * uViewportNearFar.xy, vec2(0.002), vec2(0.998));
                     vec3 reflCol = analyticSky;
                     if (uWaterPassFlags.z > 0.5) {
-                        vec2 reflUv = clamp(screenUv + n.xy * 0.038, vec2(0.002), vec2(0.998));
+                        vec2 reflUv = clamp(screenUv + (mat3(uViewMatrix) * vec3(n.xy, 0.0)).xy * 0.038, vec2(0.002), vec2(0.998));
                         vec3 planarRaw = texture(uPlanarReflectionMap, reflUv).rgb;
                         vec3 planarLin = (uLinearOutput > 0.5) ? max(planarRaw, vec3(0.0)) : srgbToLinear(planarRaw);
                         float edgeDist = min(min(screenUv.x, 1.0 - screenUv.x), min(screenUv.y, 1.0 - screenUv.y));
                         float edgeFade = smoothstep(0.0, 0.06, edgeDist);
                         reflCol = mix(analyticSky, planarLin, edgeFade);
                     }
-
                     float terrainShoreFade = 1.0;
                     if (uUseTerrainHeight > 0.5 && vWorldPos.x >= 0.0 && vWorldPos.x <= 256.0 && vWorldPos.y >= 0.0 && vWorldPos.y <= 256.0) {
                         float terrainZ = uTerrainHeightRange.x + texture(uTerrainHeightMap, vWorldPos.xy * (1.0 / 256.0)).r * uTerrainHeightRange.y;
@@ -3427,20 +3388,7 @@ object GlesShaderCatalog {
                     vec3 ambEnv = uAmbientColor * mix(0.68, 1.18, hemi) * ao;
                     float ndv = max(dot(n, viewDir), 0.0);
                     vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
-                    float iblWeight = uIblIntensity * uIblAmbiance;
-                    vec3 reflDir = reflect(-viewDir, n);
-                    vec3 envDiff;
-                    vec3 envSpec;
-                    if (uIblMaxMip > 0.0) {
-                        vec3 shDiffuse = evalIblDiffuseSh(n) * iblWeight;
-                        envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * shDiffuse * ao;
-                        vec3 prefiltered = textureLod(uIblEnvMap, reflDir, roughness * uIblMaxMip).rgb;
-                        vec2 brdf = texture(uBrdfLut, vec2(clamp(ndv, 0.0, 1.0), clamp(roughness, 0.0, 1.0))).rg;
-                        envSpec = prefiltered * (F0 * brdf.x + vec3(brdf.y)) * iblWeight * ao;
-                    } else {
-                        envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * ambEnv;
-                        envSpec = vec3(0.0);
-                    }
+                    ${indentBlock(GlesSkyIblShaders.EVAL_ENV_PBR, "                    ")}
                     vec3 pbrLin = envDiff + envSpec + direct;
                     lit = mix(pbrLin, albedoLin, clamp(uFullbright, 0.0, 1.0)) + emissive + albedoLin * (uGlow * (0.85 + uBloomStrength * 0.55));
                 } else {
