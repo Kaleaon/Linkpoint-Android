@@ -4,6 +4,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.J2kException
@@ -46,6 +47,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.util.UUID
+import kotlin.math.PI
 import kotlin.math.sqrt
 
 class OfflineDressingRoomRendererTest {
@@ -1721,4 +1723,132 @@ class OfflineDressingRoomRendererTest {
         assertTrue(maxOfflineGpuTexturesForTier(DeviceTier.STANDARD) < maxOfflineGpuTexturesForTier(DeviceTier.HIGH_END))
     }
 
+    @Test
+    fun studioPointLightRigPositionsFillAndRimOppositeDirectionsAndScalesLuminousPower() {
+        val expectedRadius = STUDIO_POINT_LIGHT_RADIUS_METERS
+        val expectedScale = (4.0 * PI * expectedRadius.toDouble() * expectedRadius.toDouble()).toFloat()
+        val centerZ = DressingRoomCameraState.DEFAULT_TARGET_Z
+
+        for (preset in DressingRoomLightingPreset.entries) {
+            val rig = resolveStudioPointLightRig(preset)
+
+            fun assertLightMatches(
+                label: String,
+                spec: StudioPointLightSpec,
+                dir: FloatArray,
+                color: FloatArray,
+                targetLux: Float,
+            ) {
+                // Vector from avatar center to light must be opposite light ray direction at fixed radius.
+                val dx = spec.position.x
+                val dy = spec.position.y
+                val dz = spec.position.z - centerZ
+                val dist = sqrt(dx * dx + dy * dy + dz * dz)
+                assertEquals("$label distance from avatar center", expectedRadius, dist, 1e-3f)
+                assertEquals("$label x opposite direction", -dir[0] * expectedRadius, dx, 1e-3f)
+                assertEquals("$label y opposite direction", -dir[1] * expectedRadius, dy, 1e-3f)
+                assertEquals("$label z opposite direction", -dir[2] * expectedRadius, dz, 1e-3f)
+
+                assertEquals("$label colorR", color[0], spec.colorR, 1e-5f)
+                assertEquals("$label colorG", color[1], spec.colorG, 1e-5f)
+                assertEquals("$label colorB", color[2], spec.colorB, 1e-5f)
+
+                assertTrue("$label intensityLumens must be finite", spec.intensityLumens.isFinite())
+                assertEquals("$label luminous power matches 4*pi*r^2*lux", targetLux * expectedScale, spec.intensityLumens, 1f)
+                assertTrue("$label falloff must exceed rig radius", spec.falloffMeters > expectedRadius)
+                assertEquals("$label default falloff", STUDIO_POINT_LIGHT_FALLOFF_METERS, spec.falloffMeters, 1e-4f)
+            }
+
+            assertLightMatches("${preset.name}.fill", rig.fillLight, preset.fillDirection, preset.fillColor, preset.fillIntensity)
+            assertLightMatches("${preset.name}.rim", rig.rimLight, preset.rimDirection, preset.rimColor, preset.rimIntensity)
+        }
+
+        val customRig = resolveStudioPointLightRig(
+            preset = DressingRoomLightingPreset.SOFT_STUDIO,
+            centerZ = 1.0f,
+            rigRadiusMeters = 2.0f,
+            falloffMeters = 12.0f,
+        )
+        val customScale = (4.0 * PI * 4.0).toFloat()
+        assertEquals(
+            DressingRoomLightingPreset.SOFT_STUDIO.fillIntensity * customScale,
+            customRig.fillLight.intensityLumens,
+            1f,
+        )
+        assertEquals(12.0f, customRig.fillLight.falloffMeters, 1e-4f)
+    }
+
+    @Test
+    fun studioReflectionsCubemapOutputsFiniteNonZeroTexelsAcrossAllFacesAndMipLevels() {
+        val expectedLevels = DynamicCubemap.levelsFor(STUDIO_REFLECTIONS_CUBEMAP_SIZE)
+
+        for (preset in DressingRoomLightingPreset.entries) {
+            val cubemap = generateStudioReflectionsCubemap(preset)
+            assertEquals(STUDIO_REFLECTIONS_CUBEMAP_SIZE, cubemap.size)
+            assertEquals(expectedLevels, cubemap.levels)
+
+            var mip0PeakLuma = 0f
+            var coarsestPeakLuma = 0f
+            var maxKeyAlignedLuma = 0f
+            var minKeyOppositeLuma = Float.MAX_VALUE
+            val keyTowardX = -preset.keyDirection[0]
+            val keyTowardY = -preset.keyDirection[1]
+            val keyTowardZ = -preset.keyDirection[2]
+
+            for (level in 0 until cubemap.levels) {
+                val s = cubemap.levelSize(level)
+                val packedLevel = cubemap.levelBuffer(level)
+                assertEquals(DynamicCubemap.FACE_COUNT * s * s * 4, packedLevel.remaining())
+
+                for (face in 0 until DynamicCubemap.FACE_COUNT) {
+                    for (y in 0 until s) {
+                        for (x in 0 until s) {
+                            val rgb = cubemap.unpackTexel(level, face, x, y)
+                            assertTrue("${preset.name} L$level F$face ($x,$y) R finite & >0", rgb[0].isFinite() && rgb[0] > 0f)
+                            assertTrue("${preset.name} L$level F$face ($x,$y) G finite & >0", rgb[1].isFinite() && rgb[1] > 0f)
+                            assertTrue("${preset.name} L$level F$face ($x,$y) B finite & >0", rgb[2].isFinite() && rgb[2] > 0f)
+
+                            val luma = 0.2126f * rgb[0] + 0.7152f * rgb[1] + 0.0722f * rgb[2]
+                            if (level == 0) {
+                                if (luma > mip0PeakLuma) mip0PeakLuma = luma
+                                val dir = cubemap.texelDirection(face, x, y)
+                                val dotKey = (dir[0] * keyTowardX + dir[1] * keyTowardY + dir[2] * keyTowardZ).toFloat()
+                                if (dotKey > 0.9f && luma > maxKeyAlignedLuma) maxKeyAlignedLuma = luma
+                                if (dotKey < -0.9f && luma < minKeyOppositeLuma) minKeyOppositeLuma = luma
+                            }
+                            if (level == cubemap.levels - 1 && luma > coarsestPeakLuma) {
+                                coarsestPeakLuma = luma
+                            }
+                        }
+                    }
+                }
+            }
+
+            assertTrue(
+                "${preset.name} mip 0 should have a stronger highlight toward -keyDirection ($maxKeyAlignedLuma) than opposite ($minKeyOppositeLuma)",
+                maxKeyAlignedLuma > minKeyOppositeLuma * 1.5f,
+            )
+            assertTrue(
+                "${preset.name} coarsest mip peak ($coarsestPeakLuma) should soften relative to mip 0 peak ($mip0PeakLuma)",
+                coarsestPeakLuma < mip0PeakLuma,
+            )
+
+            // Verify RGBA8 fallback packing produces exact contiguous 6-face buffers with opaque alpha and non-zero RGB.
+            for (level in 0 until cubemap.levels) {
+                val s = cubemap.levelSize(level)
+                val rgba = packStudioCubemapLevelRgba8(cubemap, level)
+                assertEquals(DynamicCubemap.FACE_COUNT * s * s * 4, rgba.remaining())
+                var nonZeroChannels = 0
+                while (rgba.hasRemaining()) {
+                    val r = rgba.get().toInt() and 0xFF
+                    val g = rgba.get().toInt() and 0xFF
+                    val b = rgba.get().toInt() and 0xFF
+                    val a = rgba.get().toInt() and 0xFF
+                    assertEquals(255, a)
+                    if (r > 0 || g > 0 || b > 0) nonZeroChannels++
+                }
+                assertEquals(DynamicCubemap.FACE_COUNT * s * s, nonZeroChannels)
+            }
+        }
+    }
 }

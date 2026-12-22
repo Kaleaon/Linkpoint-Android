@@ -16,6 +16,7 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TextureData
@@ -207,8 +208,9 @@ internal enum class DressingRoomPosePreset(val poserPresetId: String?) {
 }
 
 /**
- * Three-point studio lighting presets (key, fill, rim directional lights + ambient SH + backdrop)
- * for inspecting outfits offline without live region EEP data.
+ * Three-point studio lighting presets (directional key light + point fill/rim lights + ambient SH +
+ * prefiltered studio reflections cubemap + backdrop) for inspecting outfits offline without live
+ * region EEP data.
  */
 internal enum class DressingRoomLightingPreset(
     val keyDirection: FloatArray,
@@ -277,10 +279,7 @@ internal enum class DressingRoomLightingPreset(
     ),
 }
 
-private fun normalizeStudioVec(x: Float, y: Float, z: Float): FloatArray {
-    val len = sqrt(x * x + y * y + z * z).coerceAtLeast(1e-6f)
-    return floatArrayOf(x / len, y / len, z / len)
-}
+private fun normalizeStudioVec(x: Float, y: Float, z: Float): FloatArray = normalizeStudioLightVec(x, y, z)
 
 /**
  * Audit summary of cached vs. missing/evicted disk assets for an [OutfitAppearanceSnapshot].
@@ -1351,6 +1350,7 @@ internal class OfflineDressingRoomRenderer(
     private var materials: Materials? = null
     private var colorGrading: ColorGrading? = null
     private var indirectLight: IndirectLight? = null
+    private var reflectionsCubemap: Texture? = null
     private var skybox: Skybox? = null
     private var keyLightEntity: Int = 0
     private var fillLightEntity: Int = 0
@@ -1823,28 +1823,36 @@ internal class OfflineDressingRoomRenderer(
             .build(engine, keyLightEntity)
         sc.addEntity(keyLightEntity)
 
+        val rig = resolveStudioPointLightRig(preset)
         fillLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(preset.fillColor[0], preset.fillColor[1], preset.fillColor[2])
-            .intensity(preset.fillIntensity)
-            .direction(preset.fillDirection[0], preset.fillDirection[1], preset.fillDirection[2])
+        LightManager.Builder(LightManager.Type.POINT)
+            .position(rig.fillLight.position.x, rig.fillLight.position.y, rig.fillLight.position.z)
+            .color(rig.fillLight.colorR, rig.fillLight.colorG, rig.fillLight.colorB)
+            .intensity(rig.fillLight.intensityLumens)
+            .falloff(rig.fillLight.falloffMeters)
             .castShadows(false)
             .build(engine, fillLightEntity)
         sc.addEntity(fillLightEntity)
 
         rimLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(preset.rimColor[0], preset.rimColor[1], preset.rimColor[2])
-            .intensity(preset.rimIntensity)
-            .direction(preset.rimDirection[0], preset.rimDirection[1], preset.rimDirection[2])
+        LightManager.Builder(LightManager.Type.POINT)
+            .position(rig.rimLight.position.x, rig.rimLight.position.y, rig.rimLight.position.z)
+            .color(rig.rimLight.colorR, rig.rimLight.colorG, rig.rimLight.colorB)
+            .intensity(rig.rimLight.intensityLumens)
+            .falloff(rig.rimLight.falloffMeters)
             .castShadows(false)
             .build(engine, rimLightEntity)
         sc.addEntity(rimLightEntity)
 
-        indirectLight = IndirectLight.Builder()
+        reflectionsCubemap = buildStudioReflectionsTexture(preset)
+        val indirectBuilder = IndirectLight.Builder()
             .irradiance(1, preset.ambientSh)
-            .intensity(28_000f)
-            .build(engine)
+            .intensity(STUDIO_INDIRECT_LIGHT_INTENSITY)
+            .let { builder ->
+                val cubemap = reflectionsCubemap
+                if (cubemap != null) builder.reflections(cubemap) else builder
+            }
+        indirectLight = indirectBuilder.build(engine)
         sc.indirectLight = indirectLight
 
         skybox = Skybox.Builder()
@@ -1866,6 +1874,80 @@ internal class OfflineDressingRoomRenderer(
         )
     }
 
+    private fun buildStudioReflectionsTexture(preset: DressingRoomLightingPreset): Texture? {
+        val cubemap = generateStudioReflectionsCubemap(preset)
+        val supportsR11G11B10 = runCatching {
+            Texture.isTextureFormatSupported(engine, Texture.InternalFormat.R11F_G11F_B10F)
+        }.getOrDefault(false)
+
+        if (supportsR11G11B10) {
+            val hdrTexture = buildStudioReflectionsTextureWithFormat(
+                cubemap = cubemap,
+                internalFormat = Texture.InternalFormat.R11F_G11F_B10F,
+                uploadFormat = Texture.Format.RGB,
+                uploadType = Texture.Type.UINT_10F_11F_11F_REV,
+                packLevel = { level -> cubemap.levelBuffer(level) },
+            )
+            if (hdrTexture != null) return hdrTexture
+        }
+
+        val rgbaTexture = buildStudioReflectionsTextureWithFormat(
+            cubemap = cubemap,
+            internalFormat = Texture.InternalFormat.RGBA8,
+            uploadFormat = Texture.Format.RGBA,
+            uploadType = Texture.Type.UBYTE,
+            packLevel = { level -> packStudioCubemapLevelRgba8(cubemap, level) },
+        )
+        if (rgbaTexture == null) {
+            Log.w(TAG, "Failed to create studio reflections cubemap for ${preset.name}; continuing without specular IBL")
+        }
+        return rgbaTexture
+    }
+
+    private fun buildStudioReflectionsTextureWithFormat(
+        cubemap: DynamicCubemap.Cubemap,
+        internalFormat: Texture.InternalFormat,
+        uploadFormat: Texture.Format,
+        uploadType: Texture.Type,
+        packLevel: (Int) -> ByteBuffer,
+    ): Texture? {
+        val texture = try {
+            Texture.Builder()
+                .width(cubemap.size)
+                .height(cubemap.size)
+                .levels(cubemap.levels)
+                .sampler(Texture.Sampler.SAMPLER_CUBEMAP)
+                .format(internalFormat)
+                .usage(Texture.Usage.DEFAULT)
+                .build(engine)
+        } catch (_: Exception) {
+            return null
+        }
+        try {
+            for (level in 0 until cubemap.levels) {
+                val levelSize = cubemap.levelSize(level)
+                val buf = packLevel(level)
+                texture.uploadImage(
+                    engine,
+                    level,
+                    0,
+                    0,
+                    0,
+                    levelSize,
+                    levelSize,
+                    DynamicCubemap.FACE_COUNT,
+                    buf,
+                    uploadFormat,
+                    uploadType,
+                )
+            }
+            return texture
+        } catch (_: Exception) {
+            val _ = runCatching { engine.destroyTexture(texture) }
+            return null
+        }
+    }
+
     private fun destroyLights(sc: Scene) {
         val em = EntityManager.get()
         for (entity in intArrayOf(keyLightEntity, fillLightEntity, rimLightEntity)) {
@@ -1881,6 +1963,8 @@ internal class OfflineDressingRoomRenderer(
         sc.indirectLight = null
         indirectLight?.let { engine.destroyIndirectLight(it) }
         indirectLight = null
+        reflectionsCubemap?.let { engine.destroyTexture(it) }
+        reflectionsCubemap = null
         sc.skybox = null
         skybox?.let { engine.destroySkybox(it) }
         skybox = null
@@ -2363,6 +2447,7 @@ internal class OfflineDressingRoomRenderer(
         fillLightEntity = 0
         rimLightEntity = 0
         indirectLight = null
+        reflectionsCubemap = null
         skybox = null
         colorGrading = null
         materials = null
