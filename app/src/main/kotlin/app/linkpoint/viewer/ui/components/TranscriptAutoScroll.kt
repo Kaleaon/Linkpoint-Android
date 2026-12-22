@@ -8,11 +8,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
@@ -32,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -41,11 +46,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -476,6 +483,39 @@ fun TranscriptJumpToBottomPill(
                 }
             }
         }
+    }
+}
+
+/**
+ * Anchors [TranscriptJumpToBottomPill] to `Alignment.BottomEnd` inside a horizontally centered
+ * container constrained by [readingMeasure] (defaults to [LocalLinkpointLook.current.measure]) so
+ * the floating pill tracks the reading column edge on wide viewports.
+ */
+@Composable
+fun BoxScope.TranscriptJumpToBottomOverlay(
+    visible: Boolean,
+    unreadBelowCount: Int,
+    onClick: () -> Unit,
+    readingMeasure: Dp? = LocalLinkpointLook.current.measure,
+    compact: Boolean = false,
+    testTag: String = "transcript_jump_to_bottom_pill",
+) {
+    Box(
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .then(if (readingMeasure != null) Modifier.widthIn(max = readingMeasure) else Modifier)
+            .fillMaxWidth(),
+    ) {
+        TranscriptJumpToBottomPill(
+            visible = visible,
+            unreadBelowCount = unreadBelowCount,
+            onClick = onClick,
+            compact = compact,
+            testTag = testTag,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 12.dp),
+        )
     }
 }
 

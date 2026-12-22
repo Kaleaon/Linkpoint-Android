@@ -1652,6 +1652,7 @@ class WorldRenderer(
         val appliedMr = arrayOfNulls<UUID>(faces.size)
         val appliedOcclusion = arrayOfNulls<UUID>(faces.size)
         val appliedEmissive = arrayOfNulls<UUID>(faces.size)
+        val appliedSpecular = arrayOfNulls<UUID>(faces.size)
 
         /** Pending replacement texture UUIDs per face requested while the previous texture stays bound. */
         val desiredBase = arrayOfNulls<UUID>(faces.size)
@@ -1659,6 +1660,7 @@ class WorldRenderer(
         val desiredMr = arrayOfNulls<UUID>(faces.size)
         val desiredOcclusion = arrayOfNulls<UUID>(faces.size)
         val desiredEmissive = arrayOfNulls<UUID>(faces.size)
+        val desiredSpecular = arrayOfNulls<UUID>(faces.size)
 
         /** True when face `i` currently binds a predictive low-res preview mipmap awaiting full-res promotion. */
         val appliedPreview = BooleanArray(faces.size)
@@ -7160,6 +7162,8 @@ class WorldRenderer(
         uploaded = uploaded,
         appliedOcclusion = d.appliedOcclusion,
         desiredOcclusion = d.desiredOcclusion,
+        appliedSpecular = d.appliedSpecular,
+        desiredSpecular = d.desiredSpecular,
     )
 
     private fun schedulePredictiveTexturePreloadAsync(nowNanos: Long) = predictivePreloadCoordinator.scheduleAsync(
@@ -9338,6 +9342,7 @@ class WorldRenderer(
         isBom: Boolean = false,
         legacyMaterial: LegacyMaterial? = null,
         occlusionTex: GpuTexture? = null,
+        specularTex: GpuTexture? = null,
         fallbackLuminanceBumpTex: GpuTexture? = null,
         priorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
         distanceSq: Float = 0f,
@@ -9478,10 +9483,12 @@ class WorldRenderer(
         }
         val occlusionKhr = occlusionTex?.let { resolved?.transforms?.get(TextureSlot.OCCLUSION) }
         val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
+        val specularKhr = specularTex?.let { resolved?.transforms?.get(TextureSlot.SPECULAR) }
         val normalMapIsRg8 = (normalTex?.pixelFormat == TexturePixelFormat.RG8) ||
             (normalTex == null && fallbackLegacyBump?.isRg8 == true)
         val baseTextureRequiresShaderSrgbDecode = tex?.requiresShaderSrgbDecode == true
         val emissiveTextureRequiresShaderSrgbDecode = emissiveTex?.requiresShaderSrgbDecode == true
+        val specularTextureRequiresShaderSrgbDecode = specularTex?.requiresShaderSrgbDecode == true
         val doubleSided = resolveFaceDoubleSided(hud, effectivePbr.doubleSided)
         return when (shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
@@ -9502,6 +9509,9 @@ class WorldRenderer(
                     isolationKey = isolationKey,
                     occlusionTexture = occlusionTex?.texture,
                     occlusionKhr = occlusionKhr,
+                    specularTexture = specularTex?.texture,
+                    specularKhr = specularKhr,
+                    specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
                 ) to "prim_lit_mask"
 
             WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
@@ -9537,6 +9547,9 @@ class WorldRenderer(
                         isolationKey = isolationKey,
                         occlusionTexture = occlusionTex?.texture,
                         occlusionKhr = occlusionKhr,
+                        specularTexture = specularTex?.texture,
+                        specularKhr = specularKhr,
+                        specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
                     ) to "prim_lit"
                 }
 
@@ -9556,6 +9569,9 @@ class WorldRenderer(
                     occlusionTexture = occlusionTex?.texture,
                     occlusionKhr = occlusionKhr,
                     allowTwoPassBlend = allowTwoPassBlend,
+                    specularTexture = specularTex?.texture,
+                    specularKhr = specularKhr,
+                    specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
                 ) to Materials.selectLitBlendMaterialName(
                     doubleSided = effectivePbr.doubleSided,
                     allowTwoPassBlend = allowTwoPassBlend,
@@ -10006,6 +10022,14 @@ class WorldRenderer(
                 } else {
                     null
                 }
+                val specularId = if (allowSecondaryMaps) {
+                    AvatarAppearanceResolver.resolveSecondaryTexture(
+                        effectiveSlotTexture(pbr, TextureSlot.SPECULAR, null),
+                        hasOwnerAvatar = false,
+                    )
+                } else {
+                    null
+                }
                 val initialBaseColorSpace = baseColorSpaceForFace(
                     hud = false,
                     fullbright = app?.fullbright == true,
@@ -10100,14 +10124,25 @@ class WorldRenderer(
                         targetDim = secondaryTargetMaxDimension,
                     )
                 }
+                if (specularId != null) {
+                    referencedTextures += specularId
+                    val _ = fetchSpecularSecondaryTexture(
+                        id = specularId,
+                        prioritize = false,
+                        prioTier = prioTier,
+                        distMeters = distMeters,
+                        targetDim = secondaryTargetMaxDimension,
+                    )
+                }
                 val liveTex = if (effectiveId != null) gpuTextures.peekResident(effectiveId, baseColorSpace) else null
                 val liveNormalTex = if (normalId != null) gpuTextures.peekResident(normalId, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL, allowCompactRgb565 = false) else null
                 val liveMrTex = if (mrId != null) gpuTextures.peekResident(mrId, TextureColorSpace.LINEAR, allowCompactRgb565 = false) else null
                 val liveOcclusionTex = if (occlusionId != null) gpuTextures.peekResident(occlusionId, TextureColorSpace.LINEAR, allowCompactRgb565 = false) else null
                 val liveEmissiveTex = if (emissiveId != null) gpuTextures.peekResident(emissiveId, TextureColorSpace.SRGB) else null
+                val liveSpecularTex = if (specularId != null) gpuTextures.peekResident(specularId, TextureColorSpace.SRGB, allowCompactRgb565 = false) else null
                 if (liveTex?.isPreviewMip == true || liveNormalTex?.isPreviewMip == true ||
                     liveMrTex?.isPreviewMip == true || liveOcclusionTex?.isPreviewMip == true ||
-                    liveEmissiveTex?.isPreviewMip == true
+                    liveEmissiveTex?.isPreviewMip == true || liveSpecularTex?.isPreviewMip == true
                 ) {
                     hasPreviewMip = true
                 }
@@ -10122,6 +10157,7 @@ class WorldRenderer(
                     emissiveTex = liveEmissiveTex,
                     legacyMaterial = legacyMat,
                     occlusionTex = liveOcclusionTex,
+                    specularTex = liveSpecularTex,
                     allowSecondaryMaps = allowSecondaryMaps,
                 )
                 mi = resolvedPair.first
@@ -10846,6 +10882,8 @@ class WorldRenderer(
                     d.appliedOcclusion[i] = null
                     touchIfUnbound(d.appliedEmissive[i], null)
                     d.appliedEmissive[i] = null
+                    touchIfUnbound(d.appliedSpecular[i], null)
+                    d.appliedSpecular[i] = null
                     d.appliedAllowSecondaryMaps[i] = false
                     d.pbrFp[i] = Int.MIN_VALUE
                     d.appliedShaderPath[i] = "hidden_water_prim"
@@ -10882,6 +10920,7 @@ class WorldRenderer(
             val rawMrId = resolveEffectiveMrOrSpecTextureId(pbr, legacyMat, mediaId, hud = hud)
             val rawOcclusionId = effectiveSlotTexture(pbr, TextureSlot.OCCLUSION, mediaId)
             val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
+            val rawSpecularId = effectiveSlotTexture(pbr, TextureSlot.SPECULAR, null)
 
             val resolvedBase = AvatarAppearanceResolver.resolveFaceTexture(
                 id = rawEffectiveId,
@@ -10912,7 +10951,8 @@ class WorldRenderer(
                 d.appliedLuminanceBump[i] != null ||
                 d.appliedMr[i] != null ||
                 d.appliedOcclusion[i] != null ||
-                d.appliedEmissive[i] != null
+                d.appliedEmissive[i] != null ||
+                d.appliedSpecular[i] != null
             val allowSecondaryMaps = tierPolicy.allowSecondaryMaterialMaps &&
                 budgetSnapshot.allowSecondaryMaterialMaps &&
                 tierPolicy.allowsSecondaryMapsAtDistance(distMeters, currentlyBound = hadSecondaryBound)
@@ -10952,6 +10992,16 @@ class WorldRenderer(
             } else {
                 AvatarAppearanceResolver.resolveSecondaryTexture(
                     id = rawEmissiveId,
+                    hasOwnerAvatar = ownerAvatar != null,
+                    state = ownerAppearance,
+                    avatarObjectTextures = ownerAvatar?.textures,
+                )
+            }
+            val specularId = if (!allowSecondaryMaps) {
+                null
+            } else {
+                AvatarAppearanceResolver.resolveSecondaryTexture(
+                    id = rawSpecularId,
                     hasOwnerAvatar = ownerAvatar != null,
                     state = ownerAppearance,
                     avatarObjectTextures = ownerAvatar?.textures,
@@ -11001,6 +11051,7 @@ class WorldRenderer(
                 d.appliedMr[i] == mrId &&
                 d.appliedOcclusion[i] == occlusionId &&
                 d.appliedEmissive[i] == emissiveId &&
+                d.appliedSpecular[i] == specularId &&
                 d.appliedAllowSecondaryMaps[i] == allowSecondaryMaps &&
                 d.pbrFp[i] == fp &&
                 !d.appliedPreview[i] && !d.appliedPbrPreview[i] &&
@@ -11013,6 +11064,7 @@ class WorldRenderer(
                 d.desiredMr[i] = null
                 d.desiredOcclusion[i] = null
                 d.desiredEmissive[i] = null
+                d.desiredSpecular[i] = null
                 continue
             }
 
@@ -11055,10 +11107,13 @@ class WorldRenderer(
                 d.appliedOcclusion[i] = occlusionId
                 touchIfUnbound(d.appliedEmissive[i], emissiveId)
                 d.appliedEmissive[i] = emissiveId
+                touchIfUnbound(d.appliedSpecular[i], specularId)
+                d.appliedSpecular[i] = specularId
                 d.desiredNormal[i] = null
                 d.desiredMr[i] = null
                 d.desiredOcclusion[i] = null
                 d.desiredEmissive[i] = null
+                d.desiredSpecular[i] = null
                 d.appliedPreview[i] = false
                 d.appliedPbrPreview[i] = false
                 d.pbrFp[i] = fp
@@ -11185,6 +11240,7 @@ class WorldRenderer(
                 d.desiredMr[i] = if (mrId != null && mrId != d.appliedMr[i]) mrId else null
                 d.desiredOcclusion[i] = if (occlusionId != null && occlusionId != d.appliedOcclusion[i]) occlusionId else null
                 d.desiredEmissive[i] = pendingDesiredTextureId(emissiveId, isEmissiveMedia, isPending = emissiveId != d.appliedEmissive[i])
+                d.desiredSpecular[i] = if (specularId != null && specularId != d.appliedSpecular[i]) specularId else null
                 continue // still downloading; retry next sync
             }
             val texHidden = WorldRenderOptimization.shouldHideTransparentFace(
@@ -11247,11 +11303,19 @@ class WorldRenderer(
                 distMeters = distMeters,
                 targetDim = emissiveTargetDim,
             )
+            val specularTex = fetchSpecularSecondaryTexture(
+                id = specularId,
+                prioritize = prioritize,
+                prioTier = prioTier,
+                distMeters = distMeters,
+                targetDim = secondaryTargetDim,
+            )
             val baseIsPreview = tex?.isPreviewMip == true
             val pbrIsPreview = (normalTex?.isPreviewMip == true) ||
                 (mrTex?.isPreviewMip == true) ||
                 (occlusionTex?.isPreviewMip == true) ||
-                (emissiveTex?.isPreviewMip == true)
+                (emissiveTex?.isPreviewMip == true) ||
+                (specularTex?.isPreviewMip == true)
             val blendTierChanged = WorldRenderOptimization.shouldRebindForBlendTierChange(
                 appliedLitBlendAllowed = d.appliedLitBlendAllowed[i],
                 allowLitBlend = allowLitBlend,
@@ -11288,6 +11352,7 @@ class WorldRenderer(
                 d.appliedMr[i] == mrId &&
                 d.appliedOcclusion[i] == occlusionId &&
                 d.appliedEmissive[i] == emissiveId &&
+                d.appliedSpecular[i] == specularId &&
                 d.appliedAllowSecondaryMaps[i] == allowSecondaryMaps &&
                 d.pbrFp[i] == fp &&
                 d.appliedPreview[i] == baseIsPreview && d.appliedPbrPreview[i] == pbrIsPreview &&
@@ -11306,6 +11371,7 @@ class WorldRenderer(
                 d.desiredMr[i] = if (mrId != null && mrTex == null) mrId else null
                 d.desiredOcclusion[i] = if (occlusionId != null && occlusionTex == null) occlusionId else null
                 d.desiredEmissive[i] = pendingDesiredTextureId(emissiveId, isEmissiveMedia, isPending = emissiveTex == null)
+                d.desiredSpecular[i] = if (specularId != null && specularTex == null) specularId else null
                 continue
             }
             if (texHidden || isRiggedDisplayGated) {
@@ -11346,10 +11412,13 @@ class WorldRenderer(
                 d.appliedOcclusion[i] = occlusionId
                 touchIfUnbound(d.appliedEmissive[i], emissiveId)
                 d.appliedEmissive[i] = emissiveId
+                touchIfUnbound(d.appliedSpecular[i], specularId)
+                d.appliedSpecular[i] = specularId
                 d.desiredNormal[i] = null
                 d.desiredMr[i] = null
                 d.desiredOcclusion[i] = null
                 d.desiredEmissive[i] = null
+                d.desiredSpecular[i] = null
                 d.appliedPreview[i] = baseIsPreview
                 d.appliedPbrPreview[i] = pbrIsPreview
                 d.pbrFp[i] = fp
@@ -11384,6 +11453,7 @@ class WorldRenderer(
             } else {
                 gpuTextures.peekResident(emissiveId, TextureColorSpace.SRGB)
             }
+            val liveSpecularTex = if (specularId != null) gpuTextures.peekResident(specularId, TextureColorSpace.SRGB, allowCompactRgb565 = false) else null
             if (effectiveId != null && liveTex == null) {
                 d.desiredBase[i] = pendingDesiredTextureId(effectiveId, isBaseMedia, isPending = true)
                 d.desiredNormal[i] = if (normalId != null && liveNormalTex == null) {
@@ -11396,6 +11466,7 @@ class WorldRenderer(
                 d.desiredMr[i] = if (mrId != null && liveMrTex == null) mrId else null
                 d.desiredOcclusion[i] = if (occlusionId != null && liveOcclusionTex == null) occlusionId else null
                 d.desiredEmissive[i] = pendingDesiredTextureId(emissiveId, isEmissiveMedia, isPending = liveEmissiveTex == null)
+                d.desiredSpecular[i] = if (specularId != null && liveSpecularTex == null) specularId else null
                 continue
             }
             val applyHighlight = WorldRenderOptimization.shouldHighlightTransparentFace(
@@ -11439,6 +11510,7 @@ class WorldRenderer(
                     isBom = isBom,
                     legacyMaterial = legacyMat,
                     occlusionTex = liveOcclusionTex,
+                    specularTex = liveSpecularTex,
                     fallbackLuminanceBumpTex = liveLuminanceBumpTex,
                     priorityTier = prioTier,
                     distanceSq = distMeters * distMeters,
@@ -11490,11 +11562,19 @@ class WorldRenderer(
             } else {
                 d.desiredEmissive[i] = pendingDesiredTextureId(emissiveId, isEmissiveMedia, isPending = true)
             }
+            if (specularId == null || liveSpecularTex != null) {
+                touchIfUnbound(d.appliedSpecular[i], specularId)
+                d.appliedSpecular[i] = specularId
+                d.desiredSpecular[i] = null
+            } else {
+                d.desiredSpecular[i] = specularId
+            }
             d.appliedPreview[i] = liveTex?.isPreviewMip == true
             d.appliedPbrPreview[i] = (liveNormalTex?.isPreviewMip == true) ||
                 (liveMrTex?.isPreviewMip == true) ||
                 (liveOcclusionTex?.isPreviewMip == true) ||
-                (liveEmissiveTex?.isPreviewMip == true)
+                (liveEmissiveTex?.isPreviewMip == true) ||
+                (liveSpecularTex?.isPreviewMip == true)
             d.pbrFp[i] = fp
             d.appliedShaderPath[i] = shaderLabel
             if (!hud && shaderLabel == "prim_mirror") {
@@ -11663,6 +11743,35 @@ class WorldRenderer(
         },
     )
 
+    private fun fetchSpecularSecondaryTexture(
+        id: UUID?,
+        prioritize: Boolean,
+        prioTier: Int,
+        distMeters: Float,
+        targetDim: Int,
+    ): GpuTexture? {
+        if (id == null) return null
+        val res = gpuTextures.get(
+            id = id,
+            highPriority = prioritize,
+            targetMaxDimension = targetDim,
+            colorSpace = TextureColorSpace.SRGB,
+            allowCompactRgb565 = false,
+        )
+        if (res == null || res.isPreviewMip) {
+            gpuTextures.enqueuePriority(
+                id = id,
+                priorityTier = prioTier,
+                distanceSq = distMeters * distMeters,
+                targetMaxDimension = targetDim,
+                highPriority = prioritize,
+                colorSpace = TextureColorSpace.SRGB,
+                allowCompactRgb565 = false,
+            )
+        }
+        return res
+    }
+
     /**
      * Resolve and bind the four Second Life baked texture slots (`HEAD`, `UPPER`, `LOWER`, `EYES`)
      * on the classic system avatar body, honouring BoM classic-slot auto-hiding, `IMG_INVISIBLE`,
@@ -11705,6 +11814,7 @@ class WorldRenderer(
                         d.desiredMr[i] = null
                         d.desiredOcclusion[i] = null
                         d.desiredEmissive[i] = null
+                        d.desiredSpecular[i] = null
                         d.appliedHidden[i] = false
                         d.appliedPreview[i] = false
                         d.pbrFp[i] = -2
@@ -12082,6 +12192,7 @@ class WorldRenderer(
         for (id in d.appliedMr) if (id != null) gpuTextures.touch(id)
         for (id in d.appliedOcclusion) if (id != null) gpuTextures.touch(id)
         for (id in d.appliedEmissive) if (id != null) gpuTextures.touch(id)
+        for (id in d.appliedSpecular) if (id != null) gpuTextures.touch(id)
     }
 
     internal fun destroyDrawn(d: Drawn) {
@@ -13492,6 +13603,11 @@ class WorldRenderer(
                     d.appliedPbrPreview[i] = false
                     drawnCleared = true
                 }
+                if (d.appliedSpecular[i] == textureId) {
+                    d.appliedSpecular[i] = null
+                    d.appliedPbrPreview[i] = false
+                    drawnCleared = true
+                }
             }
             if (drawnCleared) {
                 d.staticSingletonSynced = false
@@ -13989,6 +14105,7 @@ class WorldRenderer(
             for (id in d.appliedMr) if (id != null) active += id
             for (id in d.appliedOcclusion) if (id != null) active += id
             for (id in d.appliedEmissive) if (id != null) active += id
+            for (id in d.appliedSpecular) if (id != null) active += id
         }
         staticInstancePool.collectActiveTextures(active)
         hudRenderer.collectActiveTextures(active)
