@@ -1018,6 +1018,8 @@
     <string name="settings_estate_admin_terrain_download_raw">Descargar RAW</string>
     <string name="settings_estate_admin_terrain_edit_slot_cd">Editar %1$s</string>
     <string name="settings_estate_admin_terrain_elevation_ranges">Rangos de elevación</string>
+    <string name="settings_estate_admin_terrain_error_read_selected_file">No se pudo leer el archivo seleccionado.</string>
+    <string name="settings_estate_admin_terrain_error_write_selected_file">No se pudo escribir en el archivo seleccionado.</string>
     <string name="settings_estate_admin_terrain_ground_surfaces">Superficies del suelo</string>
     <string name="settings_estate_admin_terrain_lower_limit">Límite de bajada (m)</string>
     <string name="settings_estate_admin_terrain_material_picker_empty">No se encontraron materiales PBR en el inventario.</string>
@@ -1061,6 +1063,17 @@
     <string name="settings_estate_admin_terrain_uv_transform">Transformación UV</string>
     <string name="settings_estate_admin_terrain_water_and_limits">Agua y límites de terraformación</string>
     <string name="settings_estate_admin_terrain_water_height">Altura del agua (m)</string>
+    <string name="settings_estate_admin_terrain_xfer_download_init_timeout">Se agotó el tiempo de espera para que el simulador iniciara la descarga de terreno RAW.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">Se agotó el tiempo de espera al recibir paquetes de transferencia de terreno RAW del simulador.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">La descarga de terreno RAW superó el tamaño máximo permitido.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">La descarga de terreno RAW superó el tamaño máximo permitido (%1$d bytes).</string>
+    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">El archivo de terreno RAW debe tener exactamente %1$d bytes (se recibieron %2$d bytes).</string>
+    <string name="settings_estate_admin_terrain_xfer_session_disconnected">La sesión se desconectó durante la transferencia de terreno RAW.</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">El simulador canceló la descarga de terreno RAW (código %1$d).</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">El simulador canceló la subida de terreno RAW (código %1$d).</string>
+    <string name="settings_estate_admin_terrain_xfer_truncated_header_packet">El paquete de cabecera de la transferencia de terreno RAW estaba truncado.</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_packet_stalled">La subida de terreno RAW se detuvo esperando la confirmación del paquete %1$d.</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_timeout">Se agotó el tiempo de espera al subir el archivo de terreno RAW al simulador.</string>
     <string name="settings_estate_admin_tp_home_all">Teletransportar a todos a casa</string>
     <string name="settings_estate_admin_tp_home_resident">Teletransportar residente a casa</string>
     <string name="settings_estate_tools_abandon_land">Abandonar terreno</string>
