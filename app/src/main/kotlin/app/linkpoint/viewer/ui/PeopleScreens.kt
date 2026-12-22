@@ -873,15 +873,15 @@ enum class PeopleHubTab(@param:androidx.annotation.StringRes val labelRes: Int) 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PeopleHubScreen(host: ViewerHost) {
-    val friends by host.session.friends.collectAsState()
-    val nearby by host.session.nearby.collectAsState()
-    val groups by host.session.groups.collectAsState()
-    val recentPeople by host.session.recentPeople.collectAsState()
-    val offers by host.session.offers.collectAsState()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val groups by host.session.groups.collectAsStateWithLifecycle()
+    val recentPeople by host.session.recentPeople.collectAsStateWithLifecycle()
+    val offers by host.session.offers.collectAsStateWithLifecycle()
     val pendingFriendOfferCount = remember(offers) { offers.count { it is PendingOffer.Friend } }
-    val unreadNotices by host.session.unreadNoticeCount.collectAsState()
-    val autoPilot by host.session.autoPilot.collectAsState()
-    val requestedSubTab by host.peopleHubTab.collectAsState()
+    val unreadNotices by host.session.unreadNoticeCount.collectAsStateWithLifecycle()
+    val autoPilot by host.session.autoPilot.collectAsStateWithLifecycle()
+    val requestedSubTab by host.peopleHubTab.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(PeopleHubTab.FRIENDS) }
 
     LaunchedEffect(requestedSubTab) {
@@ -974,17 +974,17 @@ fun PeopleHubScreen(host: ViewerHost) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FriendsScreen(host: ViewerHost) {
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val friends by host.session.friends.collectAsState()
-    val offers by host.session.offers.collectAsState()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val offers by host.session.offers.collectAsStateWithLifecycle()
     val pendingFriendOffers = remember(offers) { offers.filterIsInstance<PendingOffer.Friend>() }
-    val contacts by host.contacts.collectAsState()
-    val contactSetState by host.contactSetState.collectAsState()
-    val mutedIds by host.session.mutedIds.collectAsState()
+    val contacts by host.contacts.collectAsStateWithLifecycle()
+    val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
+    val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     var selectedFriendId by remember { mutableStateOf<UUID?>(null) }
     var selectedSetId by remember { mutableStateOf<String?>(null) }
     var showSetsManager by remember { mutableStateOf(false) }
@@ -995,7 +995,7 @@ fun FriendsScreen(host: ViewerHost) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var sortOrder by rememberSaveable { mutableStateOf(FriendSortOrder.STATUS) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activePeopleSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_PEOPLE] ?: "all"
     var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmRemoveFriend by remember { mutableStateOf<Friend?>(null) }
@@ -1626,7 +1626,6 @@ private fun PendingFriendRequestsBanner(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FriendListCard(
     friend: Friend,
@@ -1870,7 +1869,6 @@ private fun FriendListCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FriendDetailSheetContent(
     host: ViewerHost,
@@ -1903,7 +1901,7 @@ private fun FriendDetailSheetContent(
     }
     var pendingFriendTp by remember(friend.id) { mutableStateOf<PendingTeleportPrompt?>(null) }
     var friendShareFeedback by remember(friend.id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
-    val shareFeedbackEvent by host.inventoryShareFeedback.collectAsState()
+    val shareFeedbackEvent by host.inventoryShareFeedback.collectAsStateWithLifecycle()
     var lastShareFeedbackSeq by remember(friend.id) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
     LaunchedEffect(shareFeedbackEvent, friend.id) {
         val fb = shareFeedbackEvent
@@ -2291,12 +2289,12 @@ internal fun RadarScreenContent(
 ) {
     val uiState = remember { RadarUiState() }
     with(uiState) {
-        val rawNearby by host.session.nearby.collectAsState()
-        val friends by host.session.friends.collectAsState()
-        val contactSetState by host.contactSetState.collectAsState()
-        val avatarMarkColors by host.avatarMarkColors.collectAsState()
-        val knownNames by host.session.knownNames.collectAsState()
-        val subViewSelections by host.subViews.activeSubViews.collectAsState()
+        val rawNearby by host.session.nearby.collectAsStateWithLifecycle()
+        val friends by host.session.friends.collectAsStateWithLifecycle()
+        val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
+        val avatarMarkColors by host.avatarMarkColors.collectAsStateWithLifecycle()
+        val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+        val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
         val activeRadarSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_RADAR] ?: "avatar"
         val isObjectMode = activeRadarSubView == "object"
         val nearby = rawNearby
@@ -2325,24 +2323,24 @@ internal fun RadarScreenContent(
                 }
             }
         }
-        val mutedIds by host.session.mutedIds.collectAsState()
-        val sessionState by host.session.state.collectAsState()
+        val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+        val sessionState by host.session.state.collectAsStateWithLifecycle()
         val isConnected = sessionState == ConnectionState.CONNECTED
-        val autoPilot by host.session.autoPilot.collectAsState()
-        val activeBeacon by host.activeBeacon.collectAsState()
-        val parcel by host.session.parcel.collectAsState()
-        val region by host.session.region.collectAsState()
-        val groups by host.session.groups.collectAsState()
-        val estateCovenant by host.session.estateCovenant.collectAsState()
-        val parcelBannedList by host.session.parcelBannedList.collectAsState()
+        val autoPilot by host.session.autoPilot.collectAsStateWithLifecycle()
+        val activeBeacon by host.activeBeacon.collectAsStateWithLifecycle()
+        val parcel by host.session.parcel.collectAsStateWithLifecycle()
+        val region by host.session.region.collectAsStateWithLifecycle()
+        val groups by host.session.groups.collectAsStateWithLifecycle()
+        val estateCovenant by host.session.estateCovenant.collectAsStateWithLifecycle()
+        val parcelBannedList by host.session.parcelBannedList.collectAsStateWithLifecycle()
         val canModerateLand = remember(parcel, groups, estateCovenant) {
             host.session.canManageParcel(parcel)
         }
         val canManageEstate = remember(region, host.session.selfId) {
             host.session.canManageEstate(region)
         }
-        val rlvaEnabled by host.rlvaEnabled.collectAsState()
-        val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+        val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+        val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
         val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
             rlvaEnabled && !host.session.rlva.canShowNames()
         }
@@ -2373,13 +2371,13 @@ internal fun RadarScreenContent(
         var objectSort by rememberSaveable { mutableStateOf(RadarObjectSort.DISTANCE) }
         var lastObjectMode by rememberSaveable { mutableStateOf(isObjectMode) }
         var portraitPlotExpanded by rememberSaveable { mutableStateOf(true) }
-        val radarAlertChatRange by host.radarAlertChatRange.collectAsState()
-        val radarAlertDrawDistance by host.radarAlertDrawDistance.collectAsState()
-        val radarAlertRegion by host.radarAlertRegion.collectAsState()
-        val radarAlertLocalChat by host.radarAlertLocalChat.collectAsState()
-        val radarAlertToast by host.radarAlertToast.collectAsState()
-        val radarAlertSound by host.radarAlertSound.collectAsState()
-        val notifyRadarAlerts by host.notifyRadarAlerts.collectAsState()
+        val radarAlertChatRange by host.radarAlertChatRange.collectAsStateWithLifecycle()
+        val radarAlertDrawDistance by host.radarAlertDrawDistance.collectAsStateWithLifecycle()
+        val radarAlertRegion by host.radarAlertRegion.collectAsStateWithLifecycle()
+        val radarAlertLocalChat by host.radarAlertLocalChat.collectAsStateWithLifecycle()
+        val radarAlertToast by host.radarAlertToast.collectAsStateWithLifecycle()
+        val radarAlertSound by host.radarAlertSound.collectAsStateWithLifecycle()
+        val notifyRadarAlerts by host.notifyRadarAlerts.collectAsStateWithLifecycle()
         val nearbyComplexity by host.nearbyAvatarComplexity.collectAsStateWithLifecycle()
         val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
         val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
@@ -2923,7 +2921,7 @@ private fun RadarPlotPanel(
         if (onRadarPlotRecompose != null) {
             onRadarPlotRecompose()
         }
-        val agentPos by host.session.agentPosition.collectAsState()
+        val agentPos by host.session.agentPosition.collectAsStateWithLifecycle()
         val selfPosArray = remember(agentPos) {
             agentPos?.let { floatArrayOf(it.x, it.y, it.z) }
         }
@@ -3181,7 +3179,7 @@ private fun RadarPlotCanvas(
     val primary = cs.primary
     val secondary = cs.secondary
     val tertiary = cs.tertiary
-    val primaryContainer = cs.primaryContainer
+    val subtlePrimaryTint = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.10f)
     val outline = cs.outlineVariant
     val reticleStroke = lp.trackOutline
     val okColor = lp.ok
@@ -3482,7 +3480,7 @@ private fun RadarPlotCanvas(
 
                 NavChrome.M3_EXPRESSIVE -> {
                     drawCircle(
-                        color = primaryContainer.copy(alpha = 0.10f),
+                        color = subtlePrimaryTint,
                         radius = shoutRadius,
                         center = scopeCenter,
                     )
@@ -3741,7 +3739,6 @@ private fun RadarPlotCanvas(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RadarNearbyFilterHeader(
     host: ViewerHost,
@@ -4226,7 +4223,6 @@ private fun RadarNearbyFilterHeader(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColumnScope.RadarObjectListSection(
     host: ViewerHost,
@@ -4390,17 +4386,13 @@ private fun ColumnScope.RadarObjectListSection(
                                 modifier = Modifier
                                     .testTag("radar_object_row_${obj.localId}")
                                     .semantics { selected = isSelectedObj }
-                                    .semantics {
-                                        customActions = listOf(
-                                            CustomAccessibilityAction(toggleObjModLabel) {
-                                                selectedObjectLocalId = obj.localId
-                                                moderationObjectLocalId = if (isObjModerationOpen) null else obj.localId
-                                                true
-                                            },
-                                        )
-                                    }
                                     .audioCombinedClickable(
                                         role = Role.Button,
+                                        onClickLabel = stringResource(
+                                            R.string.social_radar_action_select_target,
+                                            displayName,
+                                        ),
+                                        onLongClickLabel = toggleObjModLabel,
                                         onClick = {
                                             if (selectedObjectLocalId == obj.localId) {
                                                 selectedObjectLocalId = null
@@ -4754,7 +4746,6 @@ private fun ColumnScope.RadarAvatarListSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RadarAvatarCard(
     host: ViewerHost,
@@ -4902,7 +4893,6 @@ private fun RadarAvatarCard(
                             )
                             val showComplexityControls = complexityReport != null && a.id != host.session.selfId
                             if (isFriend || blocked || resolvedSet.sets.isNotEmpty() || showComplexityControls) {
-                                @OptIn(ExperimentalLayoutApi::class)
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -4997,19 +4987,13 @@ private fun RadarAvatarCard(
                     modifier = Modifier
                         .testTag("radar_row_${a.id}")
                         .semantics { selected = isSelected }
-                        .semantics {
-                            if (!conferenceSelectMode) {
-                                customActions = listOf(
-                                    CustomAccessibilityAction(toggleAvatarModLabel) {
-                                        selectedAvatarId = a.id
-                                        moderationAvatarId = if (isModerationOpen) null else a.id
-                                        true
-                                    },
-                                )
-                            }
-                        }
                         .audioCombinedClickable(
                             role = Role.Button,
+                            onClickLabel = stringResource(
+                                R.string.social_radar_action_select_target,
+                                residentDisplayName,
+                            ),
+                            onLongClickLabel = if (!conferenceSelectMode) toggleAvatarModLabel else null,
                             onClick = {
                                 if (conferenceSelectMode) {
                                     if (a.id != host.session.selfId) {
@@ -5026,11 +5010,13 @@ private fun RadarAvatarCard(
                                     selectedAvatarId = a.id
                                 }
                             },
-                            onLongClick = {
-                                if (!conferenceSelectMode) {
+                            onLongClick = if (!conferenceSelectMode) {
+                                {
                                     selectedAvatarId = a.id
                                     moderationAvatarId = if (isModerationOpen) null else a.id
                                 }
+                            } else {
+                                null
                             },
                         ),
                 )
@@ -5326,7 +5312,6 @@ private fun RadarAvatarCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RadarAvatarModerationPanel(
     host: ViewerHost,
@@ -5842,7 +5827,6 @@ private fun RadarMarkerIcon(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RadarShapeLegend(
     friendColor: Color,
@@ -5921,7 +5905,7 @@ private fun RadarModerationBar(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val barBg = cs.errorContainer.copy(alpha = 0.22f)
+    val barBg = cs.subtleContainerTint(ContainerTone.ERROR)
     val headerColor = ColorContrast.ensureMinContrast(
         fg = cs.error,
         bg = cs.surfaceContainerLow,

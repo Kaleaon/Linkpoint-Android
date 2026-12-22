@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -255,7 +254,6 @@ internal fun isHeavyAttachmentComplexity(
  * layout: total ARC score, limit pill badge, ceiling/triangle subtitle, and horizontal ceiling
  * progress bar with overrun marker.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SelfAvatarComplexitySummaryCard(
     report: AvatarComplexityReport?,
@@ -298,7 +296,6 @@ internal fun SelfAvatarComplexitySummaryCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SelfAvatarComplexityMetricsContent(
     report: AvatarComplexityReport,
@@ -467,7 +464,6 @@ internal fun RadarAvatarArcBadge(
  * severity and immediate `Auto`, `Always Render`, `JellyDoll`, and temporary derender actions
  * without requiring expanding a collapsed accordion.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AvatarComplexityTriageSection(
     report: AvatarComplexityReport,

@@ -174,6 +174,7 @@ fun ProjectedWorldLabelOverlay(
             val maxPillWidthPx = minOf(260.dp.toPx(), safeWidth).coerceAtLeast(48f)
             val maxTextWidthPx = (maxPillWidthPx - padH * 2f).roundToInt().coerceAtLeast(16)
             val maxHoverCornerPx = 16.dp.toPx()
+            val maxNameplateCornerPx = 18.dp.toPx()
             val bubbleCornerPx = 12.dp.toPx()
             val bubblePadH = 12.dp.toPx()
             val bubblePadV = 8.dp.toPx()
@@ -390,7 +391,8 @@ fun ProjectedWorldLabelOverlay(
                         .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
                     val top = (label.screenY - pillH)
                         .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
-                    val corner = CornerRadius(minOf(pillH * 0.5f, 18.dp.toPx()), minOf(pillH * 0.5f, 18.dp.toPx()))
+                    val cornerRadiusPx = minOf(pillH * 0.5f, maxNameplateCornerPx)
+                    val corner = CornerRadius(cornerRadiusPx, cornerRadiusPx)
                     val activeBorderColor = arcColors?.badgeBorderColor ?: pillBorderColor
                     val activeBorderWidth = if (arcColors != null) xrayBorderWidth else borderWidth
 

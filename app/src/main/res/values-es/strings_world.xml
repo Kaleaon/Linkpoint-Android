@@ -558,6 +558,7 @@
         <item quantity="other">No llegó ningún objeto a \"%1$s\" (0 de %2$d verificados). Revisa tu inventario o vuelve a desempaquetar.</item>
     </plurals>
     <string name="unpack_not_connected">No conectado a una región.</string>
+    <string name="unpack_not_owner">No tienes permiso para desempaquetar \"%1$s\".</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="one">Solo se verificó %1$d de %2$d objeto en \"%3$s\" antes del tiempo de espera. El objeto permaneció en el mundo.</item>
         <item quantity="many">Solo se verificaron %1$d de %2$d objetos en \"%3$s\" antes del tiempo de espera. El objeto permaneció en el mundo.</item>
@@ -1104,6 +1105,7 @@
     <string name="world_build_edit_kind_shape">Forma</string>
     <string name="world_build_edit_kind_texture">Textura</string>
     <string name="world_build_edit_kind_transform">Transformación</string>
+    <string name="world_build_move_to_inventory_cd">Mover elemento al inventario</string>
     <string name="world_build_redo_kind_applied">Edición de %1$s rehecha</string>
     <string name="world_build_redo_kind_cd">Rehacer %1$s</string>
     <string name="world_build_refresh_contents_cd">Actualizar contenidos</string>
@@ -1584,6 +1586,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">UUID de textura normal no válido</string>
     <string name="world_build_studio_status_invalid_texture_uuid">UUID de textura no válido. %1$s</string>
     <string name="world_build_studio_status_moved_item">Movido %1$s</string>
+    <string name="world_build_studio_status_moved_to_inventory">Movido %1$s al inventario</string>
     <string name="world_build_studio_status_multi_select_off">Selección múltiple desactivada</string>
     <string name="world_build_studio_status_multi_select_on">Selección múltiple activada: toca prims en la vista (el último tocado es la raíz)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID del objeto no disponible</string>
@@ -1817,8 +1820,11 @@
     <string name="world_gesture_editor_error_capability_unavailable">Esta región no admite la carga de gestos.</string>
     <string name="world_gesture_editor_error_create_timeout">Tiempo de espera agotado al esperar a que el simulador cree el gesto \"%1$s\". Inténtalo de nuevo.</string>
     <string name="world_gesture_editor_error_gestures_disabled">Los gestos están desactivados. Activa los gestos para transmitir la vista previa en vivo.</string>
+    <string name="world_gesture_editor_error_in_trash">Restaura este gesto de la Papelera antes de editarlo.</string>
+    <string name="world_gesture_editor_error_invalid_asset_id">La región devolvió un ID de recurso de gesto no válido.</string>
     <string name="world_gesture_editor_error_library_folder">No se pueden crear gestos dentro de la Biblioteca.</string>
     <string name="world_gesture_editor_error_library_readonly">Los gestos de la Biblioteca son de solo lectura. Copia el gesto a tu inventario antes de editarlo.</string>
+    <string name="world_gesture_editor_error_link_not_loaded">El elemento original de este gesto enlazado aún no se ha cargado.</string>
     <string name="world_gesture_editor_error_load_animations">No se pudo cargar la carpeta de Animaciones.</string>
     <string name="world_gesture_editor_error_load_metadata">No se pudieron cargar los metadatos de inventario de \"%1$s\".</string>
     <string name="world_gesture_editor_error_load_sounds">No se pudo cargar la carpeta de Sonidos.</string>
@@ -1827,6 +1833,7 @@
     <string name="world_gesture_editor_error_preview_failed">No se pudo previsualizar el gesto.</string>
     <string name="world_gesture_editor_error_save_failed">Error al guardar el gesto.</string>
     <string name="world_gesture_editor_error_save_state">Error al guardar el gesto (%1$s).</string>
+    <string name="world_gesture_editor_error_trash_folder">No se pueden crear gestos dentro de la Papelera.</string>
     <string name="world_gesture_editor_error_update_request_http">Error en la solicitud de actualización del gesto (HTTP %1$d).</string>
     <string name="world_gesture_editor_error_upload_denied">Carga de gesto rechazada por la región.</string>
     <string name="world_gesture_editor_error_upload_denied_detail">Carga de gesto rechazada por la región: %1$s</string>
@@ -2636,6 +2643,7 @@
     <string name="world_phototools_quality_ssao_label">Oclusión ambiental (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Boosts reflexiones para instantáneas (requiere el Sky dinámico IBL)</string>
     <string name="world_phototools_quality_ssr_title">Reflexiones de pantalla (SSR)</string>
+    <string name="world_phototools_quality_thermal_note">SSAO, TAA y SSR están en pausa mientras la protección térmica está activa.</string>
     <string name="world_phototools_reset_cam">Restablecer cámara</string>
     <string name="world_phototools_reset_look">Restablecer estilo</string>
     <string name="world_phototools_saturation_label">Saturación</string>
@@ -2870,6 +2878,8 @@
     <string name="world_poser_section_quick_presets">Preajustes rápidos de pose</string>
     <string name="world_posture_controls_cd">Controles de postura</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · escala %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s no está en venta</string>
+    <string name="world_quick_buy_sale_details_failed">No se pudieron cargar los detalles de venta de %1$s</string>
     <string name="world_quick_prefs_always_run">Correr siempre</string>
     <string name="world_quick_prefs_audio_camera">Cámara</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>

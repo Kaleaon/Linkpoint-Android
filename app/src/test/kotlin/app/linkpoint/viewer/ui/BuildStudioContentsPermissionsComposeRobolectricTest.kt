@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
@@ -23,6 +24,7 @@ import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TaskItemCopyResult
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -281,6 +283,96 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("contents_edit_script")
             .assertIsEnabled()
             .assertTextEquals("Inspect")
+    }
+
+    @Test
+    fun noCopyTaskItemUsesMoveContentDescriptionAndMovedStatusMessage() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val objId = UUID.randomUUID()
+        val selected = SimObject(localId = 85L, fullId = objId)
+        val ownedInfo = ObjectInspectInfo(
+            objectId = objId,
+            ownerId = null,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        val noCopyItem = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = objId,
+            assetId = UUID.randomUUID(),
+            name = "Unique Trophy",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            ownerMask = ObjectPermissionsLogic.PERM_TRANSFER,
+        )
+        val copyableItem = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = objId,
+            assetId = UUID.randomUUID(),
+            name = "Copyable Note",
+            description = "",
+            assetType = 7,
+            invType = 7,
+            ownerMask = ObjectPermissionsLogic.PERM_COPY,
+        )
+        val items = listOf(noCopyItem, copyableItem)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    BuildStudioContentsTab(
+                        host = app.host,
+                        selectedObject = selected,
+                        inspectInfo = ownedInfo,
+                        items = items,
+                        loadState = TaskInventoryLoadState.Loaded(items),
+                        scriptStatusMap = emptyMap(),
+                        isConnected = true,
+                        disconnectedMsg = "Disconnected",
+                    )
+                }
+            }
+        }
+
+        val copyButtons = composeRule.onAllNodesWithTag("contents_copy_item")
+        assertEquals(2, copyButtons.fetchSemanticsNodes().size)
+        val _ = copyButtons[0].assertContentDescriptionEquals(
+            app.getString(R.string.world_build_move_to_inventory_cd),
+        )
+        val _ = copyButtons[1].assertContentDescriptionEquals(
+            app.getString(R.string.world_build_copy_to_inventory_cd),
+        )
+
+        var lastStatus: Pair<String, Boolean>? = null
+        handleTaskItemCopyOutcome(
+            outcome = TaskItemCopyResult.Verified(
+                itemName = "Unique Trophy",
+                destFolderId = UUID.randomUUID(),
+                wasMoved = true,
+            ),
+            itemName = "Unique Trophy",
+            context = app,
+            onStatus = { msg, isErr -> lastStatus = msg to isErr },
+        )
+        assertEquals(
+            app.getString(R.string.world_build_studio_status_moved_to_inventory, "Unique Trophy") to false,
+            lastStatus,
+        )
+
+        handleTaskItemCopyOutcome(
+            outcome = TaskItemCopyResult.Verified(
+                itemName = "Copyable Note",
+                destFolderId = UUID.randomUUID(),
+                wasMoved = false,
+            ),
+            itemName = "Copyable Note",
+            context = app,
+            onStatus = { msg, isErr -> lastStatus = msg to isErr },
+        )
+        assertEquals(
+            app.getString(R.string.world_build_studio_status_copied_to_inventory, "Copyable Note") to false,
+            lastStatus,
+        )
     }
 
     @Test
