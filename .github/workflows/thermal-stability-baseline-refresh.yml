@@ -63,6 +63,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
+          cache-read-only: true
           gradle-home-cache-excludes: caches/build-cache-1
 
       - name: Restore shared Gradle build cache (app-instrumentation)
@@ -70,10 +71,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-
-            gradle-build-cache-v2-${{ runner.os }}-app-test-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Restore Gradle configuration cache (app-instrumentation)
@@ -93,6 +93,7 @@ jobs:
             ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
 
       - name: Run canonical thermal stability instrumentation suite
+        id: thermal-stability-tests
         timeout-minutes: 55
         run: >-
           ./gradlew
@@ -144,13 +145,6 @@ jobs:
             app/build/outputs/managed_device_android_test_additional_output/**/thermal-stability-*.txt
           if-no-files-found: ignore
 
-      - name: Save shared Gradle build cache (app-instrumentation)
-        if: always() && !cancelled() && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-${{ github.sha }}-${{ github.run_attempt }}
-
       - name: Save Gradle configuration cache (app-instrumentation)
         if: success() && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -159,7 +153,7 @@ jobs:
           key: gradle-config-cache-v2-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
 
       - name: Save ccache (app-instrumentation)
-        if: success() && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        if: success() && steps.thermal-stability-tests.outcome == 'success' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache

@@ -2675,9 +2675,9 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             if str(step.get("uses") or "").startswith("gradle/actions/setup-gradle@")
         ]
         self.assertEqual(len(gradle_steps), 1)
-        self.assertEqual(
+        self.assertIs(
             gradle_steps[0].get("with", {}).get("cache-read-only"),
-            "${{ github.event_name == 'pull_request' }}",
+            True,
         )
 
     def _run_opensim_workload_select_step(self, env_overrides: dict[str, str]) -> dict[str, str]:
