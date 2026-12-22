@@ -466,7 +466,7 @@ internal fun panelChromeStyle(
         else -> colorScheme.onSurfaceVariant
     }
     val bodyPad = pack.spacingUnit.coerceIn(8.dp, 16.dp)
-    val bodyGap = if (resolved.look.gap <= 0.dp) 0.dp else resolved.look.gap.coerceIn(6.dp, 16.dp)
+    val bodyGap = if (resolved.look.gap <= 0.dp) 0.dp else resolved.look.gap.coerceIn(4.dp, 16.dp)
     val resolvedDivider = resolveThemedDividerStyle(
         look = resolved,
         style = when (divider) {
@@ -1056,7 +1056,17 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             )
         }
 
-        ChromeSurfaceDecorationKind.BEVEL -> bevel3DFrame(raised = true, thickness = 2.dp)
+        ChromeSurfaceDecorationKind.BEVEL -> if (LookResolver.isSharpBevel(pack)) {
+            bevel3DFrame(raised = true, thickness = 2.dp)
+        } else {
+            val bevelCornerRadius = cornerRadius ?: pack.cornerLarge
+            roundedTactileBevel(
+                cornerRadius = bevelCornerRadius,
+                bottomCornerRadius = bottomCornerRadius ?: bevelCornerRadius,
+                raised = true,
+                drawRim = drawRim,
+            )
+        }
 
         ChromeSurfaceDecorationKind.STANDARD -> this
     }
@@ -1288,6 +1298,7 @@ fun ThemedHudSurface(
         containerColorOverride = containerColorOverride,
         rimBorderColor = borderPolicy.rimBorderColor,
         rimBorderWidth = borderPolicy.rimBorderWidth,
+        drawRim = borderPolicy.surfaceBorder == null,
         glassEnabled = glassEnabled,
     )
 
@@ -1444,6 +1455,7 @@ fun ThemedToolPanel(
         accentColor = accentColor,
         colorScheme = cs,
         glassAlpha = 0.82f,
+        drawRim = style.border == null,
         glassEnabled = glassEnabled,
     )
 
