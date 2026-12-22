@@ -490,6 +490,7 @@ private fun VisualLensActionChip(
                 is PairingPayload.Slurl -> payload.rawUrl
                 is PairingPayload.McpClient -> payload.endpointUrl
                 is PairingPayload.RoutineTrigger -> payload.routineId
+                is PairingPayload.HopTour -> payload.tour.name
             }
             Triple(
                 stringResource(R.string.visual_lens_action_open_pairing, detail.take(32)),

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +30,6 @@ import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -80,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -939,10 +938,10 @@ private fun BodyShapeStatusBanner(
             } else {
                 stringResource(R.string.settings_outfits_appearance_shape_baking)
             }
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = cs.surfaceContainerLow,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerLow,
+                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_sync_progress_banner"),
@@ -972,10 +971,10 @@ private fun BodyShapeStatusBanner(
         syncState is AppearanceSyncState.Failed || activeError != null -> {
             val errorText = activeError ?: failedSyncMessage.orEmpty()
             val requiresSaveAsNew = (syncState as? AppearanceSyncState.Failed)?.requiresSaveAsNew == true
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = cs.subtleContainerTint(ContainerTone.ERROR),
-                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                borderColor = cs.error.copy(alpha = 0.55f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_sync_error_banner"),
@@ -1030,10 +1029,10 @@ private fun BodyShapeStatusBanner(
 
         !isConnected -> {
             val disconnectedMessage = stringResource(R.string.settings_outfits_appearance_shape_disconnected)
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = cs.subtleContainerTint(ContainerTone.ERROR),
-                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                borderColor = cs.error.copy(alpha = 0.45f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_disconnected_banner"),
@@ -1065,10 +1064,10 @@ private fun BodyShapeStatusBanner(
 
         syncState is AppearanceSyncState.Succeeded -> {
             val successMessage = syncState.formatLocalized()
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = cs.surfaceContainerLow,
-                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerLow,
+                borderColor = cs.primary.copy(alpha = 0.45f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_sync_success_banner"),
