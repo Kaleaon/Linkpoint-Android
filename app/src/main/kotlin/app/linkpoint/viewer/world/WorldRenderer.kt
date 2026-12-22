@@ -9217,7 +9217,7 @@ class WorldRenderer(
     }
 
     private fun avatarFallbackAppearance(faceIndex: Int): FaceAppearance = when (faceIndex) {
-        AvatarBodyMesh.FACE_HEAD_LOWER, AvatarBodyMesh.FACE_HEAD_UPPER -> AVATAR_HEAD_FALLBACK
+        AvatarBodyMesh.FACE_HEAD -> AVATAR_HEAD_FALLBACK
         AvatarBodyMesh.FACE_UPPER -> AVATAR_UPPER_FALLBACK
         AvatarBodyMesh.FACE_LOWER -> AVATAR_LOWER_FALLBACK
         AvatarBodyMesh.FACE_EYES -> AVATAR_EYES_FALLBACK
