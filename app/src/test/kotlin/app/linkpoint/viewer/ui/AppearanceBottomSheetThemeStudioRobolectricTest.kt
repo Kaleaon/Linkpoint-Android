@@ -2,12 +2,15 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -16,6 +19,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -36,7 +40,10 @@ import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ThemeValidationError
 import org.junit.Assert.assertEquals
@@ -648,5 +655,66 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("settings_appearance_crt_badge").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("CRT OFF").assertIsDisplayed()
+    }
+
+    @Test
+    fun macAquaWireframeUsesRoundedCornersSemanticTrafficLightsAndRendersInLayoutsTab() {
+        assertEquals(CornerRadius(9f, 9f), wireframeOuterCornerRadius(NavChrome.MAC_AQUA))
+        assertEquals(
+            wireframeOuterCornerRadius(NavChrome.M3_EXPRESSIVE),
+            wireframeOuterCornerRadius(NavChrome.MAC_AQUA),
+        )
+        assertEquals(
+            wireframeOuterCornerRadius(NavChrome.SKEUOMORPH),
+            wireframeOuterCornerRadius(NavChrome.MAC_AQUA),
+        )
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setPalette("aqua_pinstripe")
+        app.host.setLayout(LayoutPacks.DEFAULT.key)
+        app.host.resetCustomTheme()
+
+        var capturedScheme: ColorScheme? = null
+        var capturedLinkpointColors: LinkpointColors? = null
+
+        composeRule.setContent {
+            val paletteKey by app.host.palette.collectAsState()
+            val layoutKey by app.host.layout.collectAsState()
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(layoutKey),
+            ) {
+                capturedScheme = MaterialTheme.colorScheme
+                capturedLinkpointColors = LocalLinkpoint.current
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        val cs = requireNotNull(capturedScheme)
+        val lp = requireNotNull(capturedLinkpointColors)
+        assertEquals(
+            listOf(cs.error, lp.warn, lp.ok),
+            macAquaWireframeTrafficLightColors(cs, lp),
+        )
+
+        // Switch to Layouts tab and verify the Mac OS Aqua layout pack tile renders and selects cleanly
+        val _ = composeRule.onNodeWithTag("appearance_tab_layouts")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_tab_layouts").assertIsSelected()
+
+        val _ = composeRule.onNode(hasScrollToNodeAction())
+            .performScrollToNode(hasTestTag("appearance_layout_packs_recessed_container"))
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("layout_pack_mac_aqua")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals(LayoutPacks.MAC_AQUA.key, app.host.layout.value)
+        val _ = composeRule.onNodeWithTag("layout_pack_mac_aqua").assertIsSelected()
     }
 }
