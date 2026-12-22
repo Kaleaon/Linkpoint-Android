@@ -159,8 +159,10 @@ enum class InventoryTab {
     RECENT,
     WORN,
     INBOX,
+    MARKETPLACE,
     LIBRARY,
 }
+
 enum class InventoryAssetFilter(
     val label: String,
     val assetTypes: Set<Int>,
@@ -1167,7 +1169,8 @@ object InventoryActionLogic {
 
     /**
      * Resolves the target system folder UUID to eagerly fetch for [tab] (`INBOX` -> Received Items,
-     * `WORN` -> Current Outfit), or `null` for tabs without a dedicated eager-load folder.
+     * `WORN` -> Current Outfit, `MARKETPLACE` -> Marketplace Listings), or `null` for tabs without
+     * a dedicated eager-load folder.
      */
     fun eagerLoadTargetFolderId(
         state: InventoryState,
@@ -1175,6 +1178,7 @@ object InventoryActionLogic {
     ): UUID? = when (tab) {
         InventoryTab.INBOX -> state.receivedItemsFolderId()
         InventoryTab.WORN -> state.currentOutfitFolderId()
+        InventoryTab.MARKETPLACE -> state.marketplaceListingsFolderId()
         else -> null
     }
 
@@ -1192,6 +1196,7 @@ object InventoryActionLogic {
             InventoryTab.ALL -> allTabFolderId
             InventoryTab.INBOX -> state.receivedItemsFolderId()
             InventoryTab.WORN -> state.currentOutfitFolderId()
+            InventoryTab.MARKETPLACE -> state.marketplaceListingsFolderId()
             InventoryTab.RECENT -> null
             InventoryTab.LIBRARY -> allTabFolderId?.takeIf { state.libraryRootId != null && state.isLibraryFolder(it) }
         }
@@ -1226,6 +1231,7 @@ object InventoryActionLogic {
             InventoryTab.ALL,
             InventoryTab.INBOX,
             InventoryTab.WORN,
+            InventoryTab.MARKETPLACE,
             InventoryTab.LIBRARY,
             -> actionFolderId
 
@@ -1892,6 +1898,10 @@ object InventoryActionLogic {
                         unloadedFolderCount = unloadedCount,
                     )
                 }
+            }
+
+            InventoryTab.MARKETPLACE -> MarketplaceListingsLogic.visibleMarketplaceEntries(state, trimmed, unloadedCount, locale) {
+                matchesFilters(state, it, preparedQuery, filter, selectedAssetTypes, knownNames)
             }
 
             InventoryTab.LIBRARY -> {
@@ -2716,33 +2726,4 @@ object InventoryActionLogic {
             wornWearable = wornWearable,
         )
     }
-}
-
-enum class SavedOutfitItemPrimaryAction {
-    ADD,
-    WEAR,
-    TAKE_OFF,
-    DETACH,
-    NONE,
-}
-
-data class SavedOutfitItemActionState(
-    val resolvedName: String,
-    val typeLabel: String,
-    val isWorn: Boolean,
-    val isAttachment: Boolean,
-    val isWearable: Boolean,
-    val isMandatoryBodyPart: Boolean,
-    val supportsLayering: Boolean,
-    val primaryAction: SavedOutfitItemPrimaryAction,
-    val canAdd: Boolean,
-    val canWearReplace: Boolean,
-    val canTakeOffOrDetach: Boolean,
-    val canRemoveFromOutfit: Boolean,
-    val isTargetInTrash: Boolean = false,
-    val canEditWearable: Boolean = false,
-    val wornWearable: WornWearable? = null,
-) {
-    val hasOverflowActions: Boolean
-        get() = canAdd || canWearReplace || isWorn || canEditWearable || canRemoveFromOutfit
 }

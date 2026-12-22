@@ -4,6 +4,8 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.AuroraRenderSettings
+import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.Sky
 import kotlin.math.abs
 import kotlin.math.pow
 
@@ -454,14 +456,101 @@ object FilamentRenderPolicy {
         ToneMapperCurve.LINEAR -> "LINEAR"
     }
 
+    /** Default SLVP v2 sun illuminance reference in lux (`LLSettingsSky::DEFAULT_SUN_BRIGHTNESS`). */
+    const val DEFAULT_SUN_BRIGHTNESS_LUX = Env.DEFAULT_SUN_BRIGHTNESS
+
+    /** Safe photometric multiplier bounds for EEP v2 directional sun scaling relative to base intensity. */
+    const val MIN_SUN_BRIGHTNESS_SCALE = 0.0f
+    const val MAX_SUN_BRIGHTNESS_SCALE = 8.0f
+
+    /**
+     * Resolved continuous EEP v2 camera exposure bounds and EV offset applied via `Camera.setExposure`
+     * without triggering 3D `ColorGrading` LUT rebuilds.
+     */
+    data class EepCameraExposureBounds(
+        val active: Boolean,
+        val minEv: Float = AdaptiveExposure.MIN_EV,
+        val maxEv: Float = AdaptiveExposure.MAX_EV,
+        val offsetEv: Float = 0f,
+    )
+
+    /**
+     * Resolve Filament directional sun light intensity from an EEP [sky], normalized against
+     * [DEFAULT_SUN_BRIGHTNESS_LUX] (`130000.0` lux) and [baseSunIntensity], optionally boosted by
+     * [lightningBoost]. Preserves [baseSunIntensity] unchanged for EEP v1 skies (`skyVersion < 2`).
+     */
+    fun resolveSunLightIntensity(
+        sky: Sky,
+        baseSunIntensity: Float,
+        lightningBoost: Float = 0f,
+        maxIntensity: Float = 240_000f,
+    ): Float {
+        val safeBase = if (baseSunIntensity.isFinite() && baseSunIntensity > 0f) baseSunIntensity else 0f
+        val scale = if (sky.skyVersion >= 2 && sky.sunBrightness.isFinite()) {
+            (sky.sunBrightness / DEFAULT_SUN_BRIGHTNESS_LUX)
+                .toFloat()
+                .coerceIn(MIN_SUN_BRIGHTNESS_SCALE, MAX_SUN_BRIGHTNESS_SCALE)
+        } else {
+            1.0f
+        }
+        val safeBoost = if (lightningBoost.isFinite() && lightningBoost > 0f) lightningBoost else 0f
+        val safeMax = if (maxIntensity.isFinite() && maxIntensity > 0f) maxIntensity else 240_000f
+        return (safeBase * scale * (1f + safeBoost)).coerceIn(0f, safeMax)
+    }
+
+    /**
+     * Resolve sanitized EEP v2 camera exposure bounds (`hdr_min`, `hdr_max`, `hdr_offset`).
+     * Returns an inactive default when [sky] is null, v1 (`skyVersion < 2`), or when a user
+     * Phototools exposure override is active.
+     */
+    fun resolveEepCameraExposureBounds(
+        sky: Sky?,
+        phototoolsExposureOverrideActive: Boolean = false,
+    ): EepCameraExposureBounds {
+        if (sky == null || sky.skyVersion < 2 || phototoolsExposureOverrideActive) {
+            return EepCameraExposureBounds(active = false)
+        }
+        val minEv = if (sky.hdrMin.isFinite()) {
+            sky.hdrMin.toFloat().coerceIn(AdaptiveExposure.ABSOLUTE_MIN_EV, AdaptiveExposure.ABSOLUTE_MAX_EV)
+        } else {
+            AdaptiveExposure.MIN_EV
+        }
+        val rawMaxEv = if (sky.hdrMax.isFinite()) {
+            sky.hdrMax.toFloat().coerceIn(AdaptiveExposure.ABSOLUTE_MIN_EV, AdaptiveExposure.ABSOLUTE_MAX_EV)
+        } else {
+            AdaptiveExposure.MAX_EV
+        }
+        val maxEv = maxOf(minEv, rawMaxEv)
+        val offsetEv = if (sky.hdrOffset.isFinite()) {
+            sky.hdrOffset.toFloat().coerceIn(AdaptiveExposure.ABSOLUTE_MIN_EV, AdaptiveExposure.ABSOLUTE_MAX_EV)
+        } else {
+            0f
+        }
+        return EepCameraExposureBounds(
+            active = true,
+            minEv = minEv,
+            maxEv = maxEv,
+            offsetEv = offsetEv,
+        )
+    }
+
+    /** Convenience overload deriving Phototools exposure override state from [look]. */
+    fun resolveEepCameraExposureBounds(
+        sky: Sky?,
+        look: CinematicLookSettings,
+    ): EepCameraExposureBounds = resolveEepCameraExposureBounds(sky, CinematicLook.hasPhototoolsExposureOverride(look))
+
     /**
      * Resolve Filament `Camera.setExposure(aperture, shutterSpeed, sensitivity)` parameters for
-     * dynamic adaptive exposure without mutating [ResolvedCinematicGrade].
+     * dynamic adaptive exposure and optional EEP v2 exposure bounds without mutating
+     * [ResolvedCinematicGrade].
      *
-     * - When [adaptiveExposureEnabled] is `false`, [adaptiveExposureEv] is ignored (`0f`) and
-     *   [FilamentCameraExposurePlan.exposureMultiplier] is `1.0f`.
+     * - When [adaptiveExposureEnabled] is `false` and [eepExposureBounds] is inactive,
+     *   [adaptiveExposureEv] is ignored (`0f`) and [FilamentCameraExposurePlan.exposureMultiplier]
+     *   is `1.0f`.
      * - When [adaptiveExposureEnabled] is `true`, [adaptiveExposureEv] is sanitized and clamped to
-     *   `[AdaptiveExposure.MIN_EV, AdaptiveExposure.MAX_EV]` (`-1.2f..1.0f`), producing
+     *   the active EV bounds (`[AdaptiveExposure.MIN_EV, AdaptiveExposure.MAX_EV]` by default or
+     *   `[eepExposureBounds.minEv, eepExposureBounds.maxEv]` for EEP v2 skies), producing
      *   `exposureMultiplier = 2^ev`.
      * - `aperture` stays fixed to [dofApertureFStop] when [dofEnabled] is `true`, or
      *   [DEFAULT_CAMERA_APERTURE_FSTOP] (`1.0f`) otherwise, so Depth of Field Circle of Confusion
@@ -476,16 +565,20 @@ object FilamentRenderPolicy {
         adaptiveExposureEv: Float,
         dofEnabled: Boolean = false,
         dofApertureFStop: Float = DEFAULT_CAMERA_APERTURE_FSTOP,
+        eepExposureBounds: EepCameraExposureBounds? = null,
     ): FilamentCameraExposurePlan {
         val aperture = if (dofEnabled && dofApertureFStop.isFinite()) {
             dofApertureFStop.coerceIn(1.4f, 16.0f)
         } else {
             DEFAULT_CAMERA_APERTURE_FSTOP
         }.coerceIn(MIN_CAMERA_APERTURE_FSTOP, MAX_CAMERA_APERTURE_FSTOP)
-        val clampedEv = if (adaptiveExposureEnabled && adaptiveExposureEv.isFinite()) {
-            adaptiveExposureEv.coerceIn(AdaptiveExposure.MIN_EV, AdaptiveExposure.MAX_EV)
-        } else {
-            0f
+        val eepActive = eepExposureBounds?.active == true
+        val minEv = if (eepActive) eepExposureBounds.minEv else AdaptiveExposure.MIN_EV
+        val maxEv = if (eepActive) maxOf(minEv, eepExposureBounds.maxEv) else AdaptiveExposure.MAX_EV
+        val clampedEv = when {
+            adaptiveExposureEnabled && adaptiveExposureEv.isFinite() -> adaptiveExposureEv.coerceIn(minEv, maxEv)
+            eepActive && eepExposureBounds.offsetEv.isFinite() -> eepExposureBounds.offsetEv.coerceIn(minEv, maxEv)
+            else -> 0f
         }
         val exposureMultiplier = 2.0.pow(clampedEv.toDouble()).toFloat()
         val baselineSensitivity = BASELINE_CAMERA_SENSITIVITY_ISO * aperture * aperture
