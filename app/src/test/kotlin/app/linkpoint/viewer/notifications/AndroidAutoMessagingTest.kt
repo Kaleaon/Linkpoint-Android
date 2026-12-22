@@ -11,6 +11,7 @@ import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
@@ -21,9 +22,11 @@ import app.linkpoint.viewer.BackgroundNotificationStrings
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.UnreadConversationSnapshot
 import app.linkpoint.viewer.UnreadLine
 import app.linkpoint.viewer.UnreadSummarySnapshot
+import app.linkpoint.viewer.ViewerHost
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -495,5 +498,192 @@ class AndroidAutoMessagingTest {
 
         manager.onDirectReplyBlocked(request)
         assertEquals(listOf(request), blockedRequests)
+    }
+
+    @Test
+    fun receiverDismissesStaleMarkAsReadNotificationWhenHostIsNull() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertNull("Precondition: ViewerHost must start uninitialized", app.hostOrNull)
+
+        val peerId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val accountId = UUID.randomUUID()
+        val staleNotificationId = 7120
+        val staleScope = ChatSessionScope.ofOrNull("agni", accountId)
+
+        val poster = AndroidBackgroundNotificationPoster(
+            context = context,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+            isChatBubblesEnabled = { false },
+            sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
+            sessionScopeProvider = { staleScope },
+        )
+        poster.postConversation(
+            UnreadConversationSnapshot(
+                conversationKey = BackgroundNotificationManager.privateImKey(peerId),
+                notificationId = staleNotificationId,
+                baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
+                title = "Alice",
+                deepLink = NotificationDeepLink(
+                    destination = NotificationDestination.PRIVATE_IM,
+                    targetId = peerId,
+                    displayName = "Alice",
+                ),
+                totalUnreadCount = 1,
+                inboxLines = listOf("Are you still online?"),
+                latestLine = "Are you still online?",
+                latestTimestampMs = 60_000L,
+                messages = listOf(UnreadLine(text = "Are you still online?", timestampMs = 60_000L, senderName = "Alice")),
+                replyPeerId = peerId,
+                replySessionId = sessionId,
+            ),
+        )
+        assertNotNull(
+            "Precondition: stale notification should be posted before mark-as-read broadcast",
+            shadowOf(notificationManager).getNotification(staleNotificationId),
+        )
+
+        val intent = ChatDirectReply.createMarkAsReadIntent(
+            context = app,
+            target = DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = sessionId, peerName = "Alice"),
+            notificationId = staleNotificationId,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+            gridKey = "agni",
+            accountId = accountId,
+        )
+        ChatDirectReplyReceiver().onReceive(app, intent)
+
+        assertNull(
+            "Stale mark-as-read broadcast with null host must cancel the notification",
+            shadowOf(notificationManager).getNotification(staleNotificationId),
+        )
+        assertNull(
+            "Handling stale mark-as-read must not initialize ViewerHost",
+            app.hostOrNull,
+        )
+    }
+
+    @Test
+    fun receiverDismissesStaleMarkAsReadNotificationWhenSessionScopeMismatchesWithoutTouchingActiveSession() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val activeAccountId = UUID.randomUUID()
+        val staleAccountId = UUID.randomUUID()
+        val peerId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val staleNotificationId = 7121
+
+        host.prefs.gridKey = "agni"
+        setAgentId(host, activeAccountId)
+        sessionStateFlow(host).value = ConnectionState.CONNECTED
+        assertEquals(ChatSessionScope("agni", activeAccountId), host.activeDirectReplySessionScope())
+
+        // Seed active session unread state and tracked notification for the same peer/session.
+        seedUnreadImCount(host, sessionId, count = 1)
+        host.backgroundNotifications.onIncomingChatEntry(
+            ChatEntry(
+                id = 101L,
+                kind = ChatKind.IM,
+                fromId = peerId,
+                fromName = "Alice",
+                text = "Active session message",
+                sessionId = sessionId,
+                timestampMs = 70_000L,
+            ),
+        )
+        val activeKey = BackgroundNotificationManager.privateImKey(peerId)
+        val activeNotificationId = notificationManager.activeNotifications
+            .firstOrNull { sbn ->
+                sbn.id != staleNotificationId &&
+                    (
+                        sbn.notification.extras.getString(NotificationCompat.EXTRA_TITLE) == "Alice" ||
+                            NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(sbn.notification)
+                                ?.conversationTitle?.toString() == "Alice"
+                        )
+            }
+            ?.id
+        assertNotNull("Precondition: active session notification should be posted", activeNotificationId)
+
+        // Post a separate stale notification from a previous grid/account session.
+        val stalePoster = AndroidBackgroundNotificationPoster(
+            context = context,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+            isChatBubblesEnabled = { false },
+            sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
+            sessionScopeProvider = { ChatSessionScope.ofOrNull("aditi", staleAccountId) },
+        )
+        stalePoster.postConversation(
+            UnreadConversationSnapshot(
+                conversationKey = activeKey,
+                notificationId = staleNotificationId,
+                baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
+                title = "Alice",
+                deepLink = NotificationDeepLink(
+                    destination = NotificationDestination.PRIVATE_IM,
+                    targetId = peerId,
+                    displayName = "Alice",
+                ),
+                totalUnreadCount = 1,
+                inboxLines = listOf("Old grid message"),
+                latestLine = "Old grid message",
+                latestTimestampMs = 65_000L,
+                messages = listOf(UnreadLine(text = "Old grid message", timestampMs = 65_000L, senderName = "Alice")),
+                replyPeerId = peerId,
+                replySessionId = sessionId,
+            ),
+        )
+        assertNotNull(
+            "Precondition: stale notification should be posted before mark-as-read broadcast",
+            shadowOf(notificationManager).getNotification(staleNotificationId),
+        )
+
+        val staleIntent = ChatDirectReply.createMarkAsReadIntent(
+            context = app,
+            target = DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = sessionId, peerName = "Alice"),
+            notificationId = staleNotificationId,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+            gridKey = "aditi",
+            accountId = staleAccountId,
+        )
+        ChatDirectReplyReceiver().onReceive(app, staleIntent)
+
+        assertNull(
+            "Stale mark-as-read broadcast with mismatched scope must cancel the stale notification",
+            shadowOf(notificationManager).getNotification(staleNotificationId),
+        )
+        assertNotNull(
+            "Active session notification must remain intact when stale mark-as-read is dismissed",
+            shadowOf(notificationManager).getNotification(activeNotificationId!!),
+        )
+        assertEquals(
+            "Active session unread IM count must remain untouched",
+            1,
+            host.session.unreadImCounts.value[sessionId],
+        )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun sessionStateFlow(host: ViewerHost): MutableStateFlow<ConnectionState> {
+        val field = host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+        return field.get(host.session) as MutableStateFlow<ConnectionState>
+    }
+
+    private fun setAgentId(host: ViewerHost, agentId: UUID?) {
+        host.session.javaClass.getDeclaredField("agentIdBacking").apply {
+            isAccessible = true
+            set(host.session, agentId)
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun seedUnreadImCount(host: ViewerHost, sessionId: UUID, count: Int) {
+        val backingField = host.session.javaClass.getDeclaredField("unreadImCountsBacking").apply { isAccessible = true }
+        val backing = backingField.get(host.session) as MutableMap<UUID, Int>
+        backing[sessionId] = count
+        val flowField = host.session.javaClass.getDeclaredField("_unreadImCounts").apply { isAccessible = true }
+        val flow = flowField.get(host.session) as MutableStateFlow<Map<UUID, Int>>
+        flow.value = LinkedHashMap(backing)
     }
 }
