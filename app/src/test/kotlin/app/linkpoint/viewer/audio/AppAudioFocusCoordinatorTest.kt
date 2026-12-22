@@ -45,7 +45,8 @@ class AppAudioFocusCoordinatorTest {
         val activeDictationTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val activeTonePreviewTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val activeSpokenReadoutTokens = LinkedHashMap<Long, (Int) -> Unit>()
-        val activeUiChimeTokens = LinkedHashSet<Long>()
+        val activeUiChimeTokens = LinkedHashMap<Long, (Int) -> Unit>()
+        val uiChimeFocusChangeListeners = mutableListOf<(Int) -> Unit>()
         val activeMediaTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val abandonedVoiceTokens = mutableListOf<Long>()
         val abandonedRingtoneTokens = mutableListOf<Long>()
@@ -185,19 +186,23 @@ class AppAudioFocusCoordinatorTest {
             }
         }
 
-        override fun requestUiChimeFocus(token: Long): Int {
+        override fun requestUiChimeFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int {
             uiChimeRequestCount++
             callLog += "requestUiChime"
             onUiChimeRequest?.invoke(token)
+            uiChimeFocusChangeListeners += onFocusChange
             if (nextUiChimeResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-                val _ = activeUiChimeTokens.add(token)
+                val _ = activeUiChimeTokens.put(token, onFocusChange)
             }
             return nextUiChimeResult
         }
 
         override fun abandonUiChimeFocus(token: Long) {
             abandonedUiChimeTokens += token
-            if (activeUiChimeTokens.remove(token)) {
+            if (activeUiChimeTokens.remove(token) != null) {
                 uiChimeAbandonCount++
                 callLog += "abandonUiChime"
             }
@@ -240,6 +245,14 @@ class AppAudioFocusCoordinatorTest {
 
         fun dispatchAudioBecomingNoisy() {
             onAudioBecomingNoisyCallback?.invoke()
+        }
+
+        fun dispatchUiChimeFocusChange(change: Int) {
+            activeUiChimeTokens.values.lastOrNull()?.invoke(change)
+        }
+
+        fun dispatchUiChimeFocusChangeAt(index: Int, change: Int) {
+            uiChimeFocusChangeListeners[index].invoke(change)
         }
 
         fun dispatchVoiceFocusChange(change: Int) {
@@ -2668,6 +2681,272 @@ class AppAudioFocusCoordinatorTest {
         assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
         assertFalse(coordinator.isMediaFocusHeld)
         assertEquals(1, bridge.mediaRequestCount)
+    }
+
+    @Test
+    fun uiChimeStopCallbackInvokedOutsideLockOnAllHigherPriorityPreemptions() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        var stopCount = 0
+        var sawClearedStateInsideCallback = false
+        var crossThreadQuerySucceeded = false
+        val stopCallback: () -> Unit = {
+            stopCount++
+            sawClearedStateInsideCallback = !coordinator.isUiChimeFocusHeld && coordinator.activeUiChimeLeases == 0
+            // Verify coordinator.lock is NOT held by querying from another thread.
+            var queried = false
+            val t = Thread {
+                val _ = coordinator.isUiChimeFocusHeld
+                queried = true
+            }
+            t.start()
+            t.join(2_000L)
+            crossThreadQuerySucceeded = queried && !t.isAlive
+        }
+        coordinator.registerUiChimeStopCallback(stopCallback)
+
+        // Idle UI_CHIME lane must not invoke stop callback on higher-lane request.
+        val idleVoiceOwner = Any()
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestVoiceFocus(idleVoiceOwner) {})
+        assertEquals(0, stopCount)
+        coordinator.abandonVoiceFocus(idleVoiceOwner)
+
+        fun verifyPreemptedBy(
+            label: String,
+            coMixedWithMedia: Boolean,
+            preempt: () -> Unit,
+            release: () -> Unit,
+        ) {
+            if (coMixedWithMedia) {
+                assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+            }
+            val lease = coordinator.acquireUiChimeLease()
+            assertTrue("Expected UI chime lease before $label", lease != null)
+            if (coMixedWithMedia) {
+                // Parcel media co-mixing stays at full volume.
+                assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+                assertFalse(coordinator.isUiChimeExternalFocusHeld)
+            } else {
+                assertTrue(coordinator.isUiChimeExternalFocusHeld)
+            }
+            val beforeStops = stopCount
+            sawClearedStateInsideCallback = false
+            crossThreadQuerySucceeded = false
+
+            preempt()
+
+            assertEquals("Expected stop callback for $label (coMix=$coMixedWithMedia)", beforeStops + 1, stopCount)
+            assertTrue("Expected cleared UI chime state in callback for $label", sawClearedStateInsideCallback)
+            assertTrue("Expected callback invoked outside lock for $label", crossThreadQuerySucceeded)
+            assertFalse(coordinator.isUiChimeFocusHeld)
+            assertEquals(0, coordinator.activeUiChimeLeases)
+
+            release()
+            coordinator.releaseUiChimeLease(lease!!)
+            if (coMixedWithMedia) {
+                val _ = coordinator.setMediaPlaybackWanted(false)
+            }
+        }
+
+        for (coMix in listOf(false, true)) {
+            val voiceOwner = Any()
+            verifyPreemptedBy(
+                label = "VOICE",
+                coMixedWithMedia = coMix,
+                preempt = {
+                    assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestVoiceFocus(voiceOwner) {})
+                },
+                release = { coordinator.abandonVoiceFocus(voiceOwner) },
+            )
+
+            verifyPreemptedBy(
+                label = "TELECOM_VOICE",
+                coMixedWithMedia = coMix,
+                preempt = { coordinator.setTelecomVoiceActive(true) },
+                release = { coordinator.setTelecomVoiceActive(false) },
+            )
+
+            val ringtoneOwner = Any()
+            verifyPreemptedBy(
+                label = "RINGTONE",
+                coMixedWithMedia = coMix,
+                preempt = {
+                    assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestRingtoneFocus(ringtoneOwner) {})
+                },
+                release = { coordinator.abandonRingtoneFocus(ringtoneOwner) },
+            )
+
+            val micOwner = Any()
+            verifyPreemptedBy(
+                label = "MIC_CAPTURE",
+                coMixedWithMedia = coMix,
+                preempt = {
+                    assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestMicCaptureFocus(micOwner) {})
+                },
+                release = { coordinator.abandonMicCaptureFocus(micOwner) },
+            )
+
+            val dictationOwner = Any()
+            verifyPreemptedBy(
+                label = "DICTATION",
+                coMixedWithMedia = coMix,
+                preempt = {
+                    assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestDictationFocus(dictationOwner) {})
+                },
+                release = { coordinator.abandonDictationFocus(dictationOwner) },
+            )
+
+            val tonePreviewOwner = Any()
+            verifyPreemptedBy(
+                label = "TONE_PREVIEW",
+                coMixedWithMedia = coMix,
+                preempt = {
+                    assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestTonePreviewFocus(tonePreviewOwner) {})
+                },
+                release = { coordinator.abandonTonePreviewFocus(tonePreviewOwner) },
+            )
+
+            val spokenOwner = Any()
+            verifyPreemptedBy(
+                label = "SPOKEN_READOUT",
+                coMixedWithMedia = coMix,
+                preempt = {
+                    assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestSpokenReadoutFocus(spokenOwner) {})
+                },
+                release = { coordinator.abandonSpokenReadoutFocus(spokenOwner) },
+            )
+        }
+
+        // Unregistering stops further callbacks.
+        coordinator.unregisterUiChimeStopCallback(stopCallback)
+        val lease = coordinator.acquireUiChimeLease()
+        assertTrue(lease != null)
+        val voiceOwner = Any()
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestVoiceFocus(voiceOwner) {})
+        assertEquals(14, stopCount)
+        coordinator.abandonVoiceFocus(voiceOwner)
+        coordinator.releaseUiChimeLease(lease!!)
+    }
+
+    @Test
+    fun externalUiChimeFocusLossClearsLeasesInvokesStopCallbackAndIgnoresStaleGenerations() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        var stopCount = 0
+        coordinator.registerUiChimeStopCallback { stopCount++ }
+
+        val lease1 = coordinator.acquireUiChimeLease()
+        assertTrue(lease1 != null)
+        assertTrue(coordinator.isUiChimeExternalFocusHeld)
+        assertTrue(bridge.isNoisyReceiverRegistered)
+        assertEquals(1, bridge.uiChimeRequestCount)
+
+        // AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK is ignored for UI chimes.
+        bridge.dispatchUiChimeFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertEquals(0, stopCount)
+        assertTrue(coordinator.isUiChimeExternalFocusHeld)
+        assertEquals(0, bridge.uiChimeAbandonCount)
+
+        // External AUDIOFOCUS_LOSS clears leases, abandons OS token, unregisters noisy receiver, and invokes stop callback.
+        bridge.dispatchUiChimeFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        assertEquals(1, stopCount)
+        assertFalse(coordinator.isUiChimeFocusHeld)
+        assertEquals(0, coordinator.activeUiChimeLeases)
+        assertEquals(1, bridge.uiChimeAbandonCount)
+        assertFalse(bridge.isNoisyReceiverRegistered)
+
+        // Late release of old lease is idempotent.
+        coordinator.releaseUiChimeLease(lease1!!)
+        assertEquals(1, bridge.uiChimeAbandonCount)
+
+        // Acquire a new UI chime lease (generation 2).
+        val lease2 = coordinator.acquireUiChimeLease()
+        assertTrue(lease2 != null)
+        assertTrue(coordinator.isUiChimeExternalFocusHeld)
+        assertTrue(bridge.isNoisyReceiverRegistered)
+        assertEquals(2, bridge.uiChimeRequestCount)
+
+        // Stale-generation callback from generation 1 must be ignored.
+        bridge.dispatchUiChimeFocusChangeAt(0, AudioManager.AUDIOFOCUS_LOSS)
+        assertEquals(1, stopCount)
+        assertTrue(coordinator.isUiChimeExternalFocusHeld)
+        assertEquals(1, coordinator.activeUiChimeLeases)
+        assertEquals(1, bridge.uiChimeAbandonCount)
+        assertTrue(bridge.isNoisyReceiverRegistered)
+
+        // Active generation AUDIOFOCUS_LOSS_TRANSIENT stops active chime cleanly.
+        bridge.dispatchUiChimeFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(2, stopCount)
+        assertFalse(coordinator.isUiChimeFocusHeld)
+        assertEquals(0, coordinator.activeUiChimeLeases)
+        assertEquals(2, bridge.uiChimeAbandonCount)
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        coordinator.releaseUiChimeLease(lease2!!)
+    }
+
+    @Test
+    fun noisyReceiverTracksExternalAndCoMixedUiChimeLeasesAndStopsOnDisconnect() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        var stopCount = 0
+        coordinator.registerUiChimeStopCallback { stopCount++ }
+
+        assertFalse(bridge.isNoisyReceiverRegistered)
+
+        // External UI chime leases keep noisy receiver active until the final lease releases.
+        val lease1 = coordinator.acquireUiChimeLease()
+        assertTrue(lease1 != null)
+        assertTrue(bridge.isNoisyReceiverRegistered)
+        val lease2 = coordinator.acquireUiChimeLease()
+        assertTrue(lease2 != null)
+        assertEquals(2, coordinator.activeUiChimeLeases)
+        coordinator.releaseUiChimeLease(lease1!!)
+        assertTrue(bridge.isNoisyReceiverRegistered)
+        coordinator.releaseUiChimeLease(lease2!!)
+        assertFalse(bridge.isNoisyReceiverRegistered)
+
+        // abandonUiChimeFocus() unregisters the noisy receiver.
+        val lease3 = coordinator.acquireUiChimeLease()
+        assertTrue(lease3 != null)
+        assertTrue(bridge.isNoisyReceiverRegistered)
+        coordinator.abandonUiChimeFocus()
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        coordinator.releaseUiChimeLease(lease3!!)
+
+        // Noisy disconnect while external UI chime lease is active stops chime and unregisters receiver.
+        val lease4 = coordinator.acquireUiChimeLease()
+        assertTrue(lease4 != null)
+        assertTrue(bridge.isNoisyReceiverRegistered)
+        bridge.dispatchAudioBecomingNoisy()
+        assertEquals(1, stopCount)
+        assertFalse(coordinator.isUiChimeFocusHeld)
+        assertEquals(0, coordinator.activeUiChimeLeases)
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        coordinator.releaseUiChimeLease(lease4!!)
+
+        // Co-mixed UI chime lease (parcel media active) registers noisy receiver and preserves GAINED media.
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        val coMixLease = coordinator.acquireUiChimeLease()
+        assertTrue(coMixLease != null)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertTrue(bridge.isNoisyReceiverRegistered)
+
+        // Releasing co-mixed lease unregisters noisy receiver while parcel media stays GAINED.
+        coordinator.releaseUiChimeLease(coMixLease!!)
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+
+        // Noisy disconnect while co-mixed pauses parcel media AND stops the UI chime.
+        val coMixLease2 = coordinator.acquireUiChimeLease()
+        assertTrue(coMixLease2 != null)
+        assertTrue(bridge.isNoisyReceiverRegistered)
+        bridge.dispatchAudioBecomingNoisy()
+        assertEquals(2, stopCount)
+        assertFalse(coordinator.isUiChimeFocusHeld)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        coordinator.releaseUiChimeLease(coMixLease2!!)
     }
 
     @Test
