@@ -1551,6 +1551,7 @@ internal class PlanetMaterials(
             setFloat("uKhrSpecularRotation", identityKhr.rotation)
             setTexture2d("uSpecularMap", fallbackTexture2d)
             setFloat("uUseProjector", 0f)
+            setFloat("uUseProjector1", 0f)
             ProjectorShadowBindingLogic.applyShadowParams(
                 shadowTexture = null,
                 fallbackTexture = fallbackTexture2d,
@@ -1558,6 +1559,7 @@ internal class PlanetMaterials(
                 caps = shadowParamCaps,
                 delta = ProjectorShadowBindingLogic.ShadowUpdateDelta.INITIALIZE,
                 setFloat = setFloat,
+                setFloat4 = setFloat4,
                 setMat4 = setMat4,
                 setTexture = setShadowTexture2d,
             )

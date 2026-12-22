@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +53,12 @@ internal fun SharedCachePurgeActionRow(
     clearCurrentGridTestTag: String = "settings_cache_clear_current_grid",
     clearAllGridsTestTag: String = "settings_cache_clear_all",
 ) {
+    val cs = MaterialTheme.colorScheme
+    val destructiveColors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error)
+    val destructiveBorder = BorderStroke(
+        1.dp,
+        if (enabled) cs.error else cs.error.copy(alpha = 0.38f),
+    )
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -58,6 +66,8 @@ internal fun SharedCachePurgeActionRow(
         ThemedButton(
             onClick = onClearCurrentGrid,
             enabled = enabled,
+            colors = destructiveColors,
+            border = destructiveBorder,
             modifier =
             Modifier
                 .weight(1f)
@@ -72,6 +82,8 @@ internal fun SharedCachePurgeActionRow(
         ThemedButton(
             onClick = onClearAllGrids,
             enabled = enabled,
+            colors = destructiveColors,
+            border = destructiveBorder,
             modifier =
             Modifier
                 .weight(1f)
