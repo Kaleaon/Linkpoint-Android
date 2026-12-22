@@ -5031,6 +5031,9 @@ internal fun BoxScope.WorldCamFlyActionCluster(
     val hostWindowView = LocalView.current
     val performHaptic = rememberHapticPerformer()
     val resolvedActionChipMinHeight = actionChipMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val hudIconButtonSize = Modifier
+        .size(resolvedActionChipMinHeight)
+        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
     Column(
         (
             if (useExternalPlacement) {
@@ -5075,10 +5078,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                             containerColor = cs.surface.copy(alpha = 0.86f),
                             contentColor = cs.onSurface,
                         ),
-                        modifier = Modifier
-                            .size(resolvedActionChipMinHeight)
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                            .testTag("world_hud_pan_up"),
+                        modifier = hudIconButtonSize.testTag("world_hud_pan_up"),
                     ) {
                         Icon(
                             Icons.Filled.KeyboardArrowUp,
@@ -5098,10 +5098,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 containerColor = cs.surface.copy(alpha = 0.86f),
                                 contentColor = cs.onSurface,
                             ),
-                            modifier = Modifier
-                                .size(resolvedActionChipMinHeight)
-                                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                                .testTag("world_hud_pan_left"),
+                            modifier = hudIconButtonSize.testTag("world_hud_pan_left"),
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Filled.KeyboardArrowLeft,
@@ -5117,10 +5114,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 containerColor = cs.surface.copy(alpha = 0.86f),
                                 contentColor = cs.onSurface,
                             ),
-                            modifier = Modifier
-                                .size(resolvedActionChipMinHeight)
-                                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                                .testTag("world_hud_pan_down"),
+                            modifier = hudIconButtonSize.testTag("world_hud_pan_down"),
                         ) {
                             Icon(
                                 Icons.Filled.KeyboardArrowDown,
@@ -5136,10 +5130,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 containerColor = cs.surface.copy(alpha = 0.86f),
                                 contentColor = cs.onSurface,
                             ),
-                            modifier = Modifier
-                                .size(resolvedActionChipMinHeight)
-                                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                                .testTag("world_hud_pan_right"),
+                            modifier = hudIconButtonSize.testTag("world_hud_pan_right"),
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -5159,10 +5150,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         containerColor = if (hudPanExpanded || hudEditLayoutMode) cs.primaryContainer else cs.surface.copy(alpha = 0.82f),
                         contentColor = if (hudPanExpanded || hudEditLayoutMode) cs.onPrimaryContainer else cs.onSurface,
                     ),
-                    modifier = Modifier
-                        .size(resolvedActionChipMinHeight)
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .testTag("world_hud_pan_toggle"),
+                    modifier = hudIconButtonSize.testTag("world_hud_pan_toggle"),
                 ) {
                     Icon(
                         Icons.Filled.ControlCamera,
@@ -5180,10 +5168,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         containerColor = cs.surface.copy(alpha = 0.82f),
                         contentColor = cs.onSurface,
                     ),
-                    modifier = Modifier
-                        .size(resolvedActionChipMinHeight)
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .testTag("world_hud_scale_down"),
+                    modifier = hudIconButtonSize.testTag("world_hud_scale_down"),
                 ) {
                     Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.world_hud_scale_decrease_cd))
                 }
@@ -5198,10 +5183,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         containerColor = cs.surface.copy(alpha = 0.82f),
                         contentColor = cs.onSurface,
                     ),
-                    modifier = Modifier
-                        .size(resolvedActionChipMinHeight)
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .testTag("world_hud_scale_up"),
+                    modifier = hudIconButtonSize.testTag("world_hud_scale_up"),
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.world_hud_scale_increase_cd))
                 }
@@ -5216,10 +5198,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         containerColor = cs.surface.copy(alpha = 0.82f),
                         contentColor = cs.onSurface,
                     ),
-                    modifier = Modifier
-                        .size(resolvedActionChipMinHeight)
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .testTag("world_hud_reset_layout"),
+                    modifier = hudIconButtonSize.testTag("world_hud_reset_layout"),
                 ) {
                     Icon(Icons.Filled.CenterFocusWeak, contentDescription = stringResource(R.string.world_hud_scale_reset_cd))
                 }
