@@ -370,6 +370,7 @@
     <string name="core_notice_teleport_failed">Teleport failed</string>
     <string name="core_notice_teleport_failed_detail">Teleport failed: %1$s</string>
     <string name="core_notice_teleport_timed_out">Teleport timed out</string>
+    <string name="core_notice_temp_attachment_cannot_drop">Temporary attachments cannot be dropped onto land.</string>
     <string name="core_notice_trash_folder_cannot_remove">Cannot remove outfits while they are in Trash.</string>
     <string name="core_notice_trash_folder_cannot_update">Cannot update an outfit while it is in Trash.</string>
     <string name="core_notice_trash_folder_cannot_wear">Cannot wear an outfit while it is in Trash.</string>
