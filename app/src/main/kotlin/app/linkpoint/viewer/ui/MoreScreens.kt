@@ -1401,7 +1401,7 @@ fun CacheScreen(
     modifier: Modifier = Modifier,
 ) {
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
-    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_CACHE] ?: "prefs"
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_CACHE] ?: "cache"
     val cacheSectionMode = if (activeSubView == "prefs") {
         CacheSectionMode.PREFS
     } else {
