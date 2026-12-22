@@ -229,6 +229,7 @@ fun LcarsElbowHeader(
     endCapWidth: Dp = LocalLinkpointLook.current.lcars.sweepEndCapWidth,
     endCapShape: Shape = LocalLinkpointLook.current.navIndicatorShape,
     showSweepBar: Boolean = true,
+    showLeadingElbow: Boolean = true,
     headerContent: (@Composable () -> Unit)? = null,
 ) {
     Row(
@@ -238,38 +239,40 @@ fun LcarsElbowHeader(
             .height(IntrinsicSize.Min),
         verticalAlignment = if (showSweepBar) Alignment.Top else Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .width(spineWidth + elbowOverhang)
-                .fillMaxHeight(),
-        ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val elbowPath = buildLcarsElbowPath(
-                    widthPx = size.width,
-                    heightPx = size.height,
-                    spineWidthPx = spineWidth.toPx(),
-                    barHeightPx = barHeight.toPx(),
-                    outerRadiusPx = outerRadius.toPx(),
-                    innerRadiusPx = innerRadius.toPx(),
-                )
-                drawPath(elbowPath, color = elbowColor)
+        if (showLeadingElbow) {
+            Box(
+                modifier = Modifier
+                    .width(spineWidth + elbowOverhang)
+                    .fillMaxHeight(),
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val elbowPath = buildLcarsElbowPath(
+                        widthPx = size.width,
+                        heightPx = size.height,
+                        spineWidthPx = spineWidth.toPx(),
+                        barHeightPx = barHeight.toPx(),
+                        outerRadiusPx = outerRadius.toPx(),
+                        innerRadiusPx = innerRadius.toPx(),
+                    )
+                    drawPath(elbowPath, color = elbowColor)
+                }
+                if (!elbowLabel.isNullOrEmpty()) {
+                    Text(
+                        text = elbowLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        color = elbowLabelColor,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .width(spineWidth)
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                    )
+                }
             }
-            if (!elbowLabel.isNullOrEmpty()) {
-                Text(
-                    text = elbowLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
-                    color = elbowLabelColor,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .width(spineWidth)
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                )
-            }
+            Spacer(Modifier.width(gap))
         }
-        Spacer(Modifier.width(gap))
         Column(
             modifier = Modifier
                 .weight(1f)

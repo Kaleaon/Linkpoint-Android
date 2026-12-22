@@ -94,6 +94,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         onSelect: (NavDestination) -> Unit,
         isCompactHeight: Boolean = false,
         viewportWidthDp: Dp? = null,
+        isUltraCompactWidth: Boolean = false,
         subtitle: String = "Welcome Island · 128,128",
         onOpenBalance: () -> Unit = {},
         onOpenMyProfile: () -> Unit = {},
@@ -106,6 +107,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         isWide = isWide,
         isCompactHeight = isCompactHeight,
         viewportWidthDp = viewportWidthDp,
+        isUltraCompactWidth = isUltraCompactWidth,
         snack = SnackbarHostState(),
         host = testHost(),
         onOpenBalance = onOpenBalance,
@@ -843,6 +845,64 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
+    fun ruleAndRailShell_uses104dpRailLeadingTopBarRuleAndSingleOwnerBottomBarRule() {
+        var isWide by mutableStateOf(true)
+        var selected by mutableStateOf(NavDestination.CHAT)
+        val ruleRailLayout = LayoutPacks.ALL.first { it.key == "rule_rail" }
+
+        composeRule.setContent {
+            val viewportWidth = if (isWide) 840.dp else 390.dp
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = ruleRailLayout) {
+                Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LEFT_RAIL,
+                        state = makeState(
+                            isWide = isWide,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Rule and Rail body")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        // Wide rail matches calibrated 104.dp width.
+        val railBounds = composeRule.onNodeWithTag("shell_rule_rail_rail").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Art Deco rule_rail width ${railBounds.width} should match 104.dp contract",
+            railBounds.width >= 103.dp && railBounds.width <= 105.dp,
+        )
+
+        // TopBar DOUBLE_EDITORIAL rule is placed at the leading edge above ShellHeaderRow.
+        val topDividerBounds = composeRule.onNodeWithTag("shell_rule_rail_top_divider").getUnclippedBoundsInRoot()
+        val headerRowBounds = composeRule.onNodeWithTag("shell_rule_rail_header_row").getUnclippedBoundsInRoot()
+        assertTrue(
+            "TopBar DOUBLE_EDITORIAL divider (${topDividerBounds.top}..${topDividerBounds.bottom}) " +
+                "must render above ShellHeaderRow (${headerRowBounds.top}..${headerRowBounds.bottom})",
+            topDividerBounds.top < headerRowBounds.top &&
+                topDividerBounds.bottom <= headerRowBounds.top + 0.5.dp,
+        )
+
+        // Compact bottom bar renders its single-owner DOUBLE_EDITORIAL top divider cleanly at the top edge.
+        composeRule.runOnUiThread {
+            isWide = false
+        }
+        composeRule.waitForIdle()
+
+        val bottomBarBounds = composeRule.onNodeWithTag("shell_rule_rail_bar").getUnclippedBoundsInRoot()
+        val bottomDividerBounds = composeRule.onNodeWithTag("shell_rule_rail_bottom_divider").getUnclippedBoundsInRoot()
+        assertTrue(
+            "BottomBar DOUBLE_EDITORIAL divider (${bottomDividerBounds.top}) must sit at top of bottom bar (${bottomBarBounds.top})",
+            bottomDividerBounds.top >= bottomBarBounds.top - 0.5.dp &&
+                bottomDividerBounds.top <= bottomBarBounds.top + 1.dp,
+        )
+    }
+
+    @Test
     fun polishedGlassShell_compactDockHas12dpFloatingMarginsAndPillTouchTargets() {
         val viewportWidth = 360.dp
         val viewportHeight = 640.dp
@@ -1517,6 +1577,45 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
+    fun polishedGlassShell_switchesFromDockToRailAtUnified600dpShellBreakpoint() {
+        assertEquals(600.dp, MEDIUM_WIDTH_BREAKPOINT)
+
+        var viewportWidthDp by mutableStateOf(599.dp)
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.key == "polished" }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                BoxWithConstraints(Modifier.size(width = viewportWidthDp, height = 800.dp)) {
+                    val isWide = maxWidth >= MEDIUM_WIDTH_BREAKPOINT
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            isWide = isWide,
+                            selected = NavDestination.WORLD,
+                            onSelect = {},
+                        ),
+                    ) {
+                        Text("Polished 600dp shell breakpoint body")
+                    }
+                }
+            }
+        }
+
+        // Below 600.dp: compact floating bottom dock, no wide rail.
+        val _ = composeRule.onNodeWithTag("shell_polished_dock").assertExists()
+        composeRule.onNodeWithTag("shell_polished_rail").assertDoesNotExist()
+
+        // At 600.dp: wide NavigationRail active.
+        composeRule.runOnUiThread {
+            viewportWidthDp = 600.dp
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_polished_rail").assertExists()
+        composeRule.onNodeWithTag("shell_polished_dock").assertDoesNotExist()
+    }
+
+    @Test
     fun chamferedShells_cyberpunkAndStargatePreserveTouchTargetsAndChamferIndicatorShape() {
         val cases = listOf(
             Triple(NavChrome.CYBERPUNK, "shell_cyberpunk_bar", "shell_cyberpunk_rail"),
@@ -1809,6 +1908,199 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithText("[ LOCAL CHAT ]").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("shell_terminal_rail").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun ultraCompact320x533dp_lcarsAndWinampShellsPreserveTitleWidthAndFoldBalanceIntoOverflow() {
+        assertTrue(
+            "533.dp flip-phone height must activate isCompactHeight",
+            533.dp < SHELL_COMPACT_HEIGHT_BREAKPOINT,
+        )
+        assertTrue(
+            "320.dp flip-phone width must activate isUltraCompactWidth",
+            320.dp < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT,
+        )
+        assertTrue("320dp must fold balance pill into overflow", shouldFoldBalanceIntoOverflow(320))
+        assertTrue("359dp must fold balance pill into overflow", shouldFoldBalanceIntoOverflow(359))
+        assertTrue("360dp must keep balance pill inline", !shouldFoldBalanceIntoOverflow(360))
+
+        val cases = listOf(NavChrome.LCARS_SPLIT_FRAME, NavChrome.WINAMP_CLASSIC)
+        var activeChrome by mutableStateOf(cases.first())
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.navChrome == activeChrome }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val isCompactHeight = maxHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
+                    val isUltraCompactWidth = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
+                    LinkpointNavChromeShell(
+                        navChrome = activeChrome,
+                        state = makeState(
+                            isWide = maxWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp,
+                            isCompactHeight = isCompactHeight,
+                            isUltraCompactWidth = isUltraCompactWidth,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Flip phone body")
+                    }
+                }
+            }
+        }
+
+        for (chrome in cases) {
+            composeRule.runOnUiThread {
+                activeChrome = chrome
+                selected = NavDestination.CHAT
+            }
+            composeRule.waitForIdle()
+
+            // Inline balance pill is folded into overflow menu at 320dp.
+            composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+            val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+            val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+            assertTrue("$chrome mute button width ${muteBounds.width} >= 48.dp", muteBounds.width >= 47.5.dp)
+            assertTrue("$chrome mute button height ${muteBounds.height} >= 48.dp", muteBounds.height >= 47.5.dp)
+            assertTrue("$chrome overflow button width ${moreBounds.width} >= 48.dp", moreBounds.width >= 47.5.dp)
+            assertTrue("$chrome overflow button height ${moreBounds.height} >= 48.dp", moreBounds.height >= 47.5.dp)
+            assertTrue(
+                "$chrome overflow button right (${moreBounds.right}) must fit within 320.dp",
+                moreBounds.right <= 321.dp,
+            )
+
+            // Screen title slot retains >= 120.dp horizontal width without overlapping inline actions.
+            val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
+            assertTrue(
+                "$chrome title slot width ${titleSlotBounds.width} must be >= 120.dp at 320dp",
+                titleSlotBounds.width >= 120.dp,
+            )
+            assertTrue(
+                "$chrome title slot right (${titleSlotBounds.right}) must not clip into mute button (${muteBounds.left})",
+                titleSlotBounds.right <= muteBounds.left + 1.dp,
+            )
+
+            // Opening overflow menu exposes the folded balance action.
+            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
+            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun ultraCompact320x533dp_metroPivotShellUsesSingleCompactBottomTabBarUnder112dpChrome() {
+        kotlinx.coroutines.runBlocking {
+            testHost().errorRecoveryManager.setOnlineStatus(true)
+        }
+        var selected by mutableStateOf(NavDestination.CHAT)
+        var topOsInset = 0.dp
+        var bottomOsInset = 0.dp
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.navChrome == NavChrome.TOP_PIVOT }
+            val density = LocalDensity.current
+            val chromeInsets = safeAreaChromeInsets()
+            topOsInset = with(density) { chromeInsets.getTop(this).toDp() }
+            bottomOsInset = with(density) { chromeInsets.getBottom(this).toDp() }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val isCompactHeight = maxHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
+                    val isUltraCompactWidth = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.TOP_PIVOT,
+                        state = makeState(
+                            isWide = maxWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp,
+                            isCompactHeight = isCompactHeight,
+                            isUltraCompactWidth = isUltraCompactWidth,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("metro_ultra_compact_body")) {
+                            Text("Metro flip body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        kotlinx.coroutines.runBlocking {
+            testHost().errorRecoveryManager.setOnlineStatus(true)
+        }
+        composeRule.waitForIdle()
+
+        // Panorama overflow trigger is replaced by single compact bottom-tab bar.
+        composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
+        composeRule.onNodeWithTag("metro_appbar_more_button").assertDoesNotExist()
+        val topBarBounds = composeRule.onNodeWithTag("shell_metro_pivot").getUnclippedBoundsInRoot()
+        val bottomBarBounds = composeRule.onNodeWithTag("shell_metro_appbar").getUnclippedBoundsInRoot()
+        val topChromeHeight = topBarBounds.height - topOsInset
+        val bottomChromeHeight = bottomBarBounds.height - bottomOsInset
+        val combinedChromeHeight = topChromeHeight + bottomChromeHeight
+        assertTrue(
+            "Metro ultra-compact combined chrome height $combinedChromeHeight (top=$topChromeHeight, bottom=$bottomChromeHeight, topOs=$topOsInset, bottomOs=$bottomOsInset) must be < 112.dp",
+            combinedChromeHeight < 112.dp,
+        )
+
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+            val bounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue("Metro compact tab ${dest.testTagKey} width ${bounds.width} >= 48.dp", bounds.width >= 47.5.dp)
+            assertTrue("Metro compact tab ${dest.testTagKey} height ${bounds.height} >= 48.dp", bounds.height >= 47.5.dp)
+        }
+
+        val _ = composeRule
+            .onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MAP, selected)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun moreScreen_quickTilesUseSingleColumnBelow360dpAndTwoColumnsAt360dp() {
+        var viewportWidth by mutableStateOf(320.dp)
+        val quickTiles = MoreScreen.entries.filter { it.isQuickTile }
+        assertTrue("Expected at least 2 quick tiles in MoreScreen", quickTiles.size >= 2)
+        val firstTileTag = "more_item_${quickTiles[0].name.lowercase()}"
+        val secondTileTag = "more_item_${quickTiles[1].name.lowercase()}"
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.size(width = viewportWidth, height = 533.dp)) {
+                    MoreScreen(host = testHost())
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // At 320dp: single column — second tile stacks below first tile with full width.
+        val firstNarrow = composeRule.onNodeWithTag(firstTileTag).getUnclippedBoundsInRoot()
+        val secondNarrow = composeRule.onNodeWithTag(secondTileTag).getUnclippedBoundsInRoot()
+        assertTrue(
+            "At 320dp quick_tiles must stack in 1 column (first=$firstNarrow, second=$secondNarrow)",
+            secondNarrow.top >= firstNarrow.bottom - 1.dp,
+        )
+        assertTrue(
+            "At 320dp quick_tiles must span full content width (firstWidth=${firstNarrow.width})",
+            firstNarrow.width >= 260.dp,
+        )
+
+        // At 360dp: 2 columns — first and second tiles sit side-by-side on the same row.
+        composeRule.runOnUiThread { viewportWidth = 360.dp }
+        composeRule.waitForIdle()
+
+        val firstStandard = composeRule.onNodeWithTag(firstTileTag).getUnclippedBoundsInRoot()
+        val secondStandard = composeRule.onNodeWithTag(secondTileTag).getUnclippedBoundsInRoot()
+        assertTrue(
+            "At 360dp quick_tiles must render in 2 columns (first=$firstStandard, second=$secondStandard)",
+            secondStandard.left >= firstStandard.right - 1.dp && kotlin.math.abs(secondStandard.top.value - firstStandard.top.value) <= 2f,
+        )
     }
 
     @Test
