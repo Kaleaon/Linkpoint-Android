@@ -85,7 +85,6 @@ import app.linkpoint.core.login.LoginFailureReason
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginTransportException
 import app.linkpoint.core.login.LoginValidationException
-import app.linkpoint.core.mcp.AutomationContextSnapshot
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationRuleEngine
 import app.linkpoint.core.mcp.BuiltInRoutines
@@ -159,6 +158,7 @@ import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraSnapAngle
+import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.FaceCaptureFrame
@@ -4494,9 +4494,7 @@ class ViewerHost(
                     glesMinor = minor,
                     filamentApiPreference = filamentGraphicsApi.value,
                     vulkanCapability = capability,
-                    vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                        prefs.vulkanAutoFallbackFingerprint,
-                    ),
+                    vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
                 )
             }
         },
@@ -4794,6 +4792,9 @@ class ViewerHost(
 
     /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops. */
     val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
+
+    /** Ephemeral live A/B comparison state (press-and-hold bypass, split-wipe, pinned reference A). Never persisted. */
+    val cinematicLookComparison = MutableStateFlow(CinematicLookComparisonState.DEFAULT)
     val savedLookPresets = MutableStateFlow(prefs.loadSavedLookPresets())
 
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
@@ -12126,9 +12127,7 @@ class ViewerHost(
             glesMinor = cur.detectedGlesMinor,
             filamentApiPreference = filamentGraphicsApi.value,
             vulkanCapability = cur.vulkanCapability,
-            vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                prefs.vulkanAutoFallbackFingerprint,
-            ),
+            vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
         )
     }
 
@@ -12145,9 +12144,7 @@ class ViewerHost(
             glesMinor = cur.detectedGlesMinor,
             filamentApiPreference = api,
             vulkanCapability = cur.vulkanCapability,
-            vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                prefs.vulkanAutoFallbackFingerprint,
-            ),
+            vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
         )
     }
 
@@ -12188,9 +12185,7 @@ class ViewerHost(
                 glesMajor = major,
                 glesMinor = minor,
                 vulkanCapability = vulkanCapability,
-                vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                    prefs.vulkanAutoFallbackFingerprint,
-                ),
+                vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
             )
         }
         val probedRenderer = vulkanCapability.gpuRenderer.trim()
@@ -12430,9 +12425,7 @@ class ViewerHost(
                 glesMinor = cur.detectedGlesMinor,
                 filamentApiPreference = filamentGraphicsApi.value,
                 vulkanCapability = cur.vulkanCapability,
-                vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                    prefs.vulkanAutoFallbackFingerprint,
-                ),
+                vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
             ).copy(noticeDismissed = true)
         } else if (!cur.noticeDismissed) {
             renderBackendStatus.value = cur.copy(noticeDismissed = true)
@@ -13314,6 +13307,9 @@ class ViewerHost(
 
     /** Returns the active 3D renderer's current camera eye position in region coordinates, or `null` if unavailable. */
     fun currentCameraEyePosition(): Vec3? = activeRenderEngineRegistry.currentCameraEyePosition()
+
+    /** Returns the active mounted [WorldRenderEngine] if any, for live diagnostics capture. */
+    internal fun currentActiveWorldRenderEngine(): WorldRenderEngine? = _activeWorldRenderEngine.value ?: (activeRenderEngineRegistry.current() as? WorldRenderEngine)
 
     /**
      * Release evictable decoded asset buffers from JVM heap under Android memory pressure.
