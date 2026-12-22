@@ -5,6 +5,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -41,8 +42,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +64,7 @@ import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.shouldScrollCompactNavBar
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 internal val SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP: Dp = 360.dp
 
@@ -86,15 +90,20 @@ internal fun segmentedSubViewLetterSpacing(
     segStyle: SegStyle,
     uppercaseLabels: Boolean,
     headerLetterSpacing: Float,
-): TextUnit = when (segStyle) {
-    SegStyle.PIVOT -> (-0.25).sp
+    isCompactMetroPivot: Boolean = false,
+): TextUnit = if (isCompactMetroPivot) {
+    0.sp
+} else {
+    when (segStyle) {
+        SegStyle.PIVOT -> (-0.25).sp
 
-    SegStyle.FILL -> if (uppercaseLabels) 0.8.sp else 0.sp
+        SegStyle.FILL -> if (uppercaseLabels) 0.8.sp else 0.sp
 
-    SegStyle.TEXT -> when {
-        uppercaseLabels -> 0.8.sp
-        headerLetterSpacing != 0f -> headerLetterSpacing.sp
-        else -> 0.sp
+        SegStyle.TEXT -> when {
+            uppercaseLabels -> 0.8.sp
+            headerLetterSpacing != 0f -> headerLetterSpacing.sp
+            else -> 0.sp
+        }
     }
 }
 
@@ -125,7 +134,9 @@ fun ThemedSegmentedSubViewBar(
     compact: Boolean = false,
     rowTestTag: String? = null,
     enabledProvider: (SubViewEntry) -> Boolean = { true },
-    labelProvider: @Composable (SubViewEntry) -> String = { it.label },
+    labelProvider: @Composable (SubViewEntry) -> String = { entry ->
+        entry.labelRes?.let { stringResource(it) } ?: entry.label
+    },
     badgeCountProvider: (SubViewEntry) -> Int = { 0 },
     badgeTagProvider: (SubViewEntry) -> String? = { null },
     testTagProvider: (SubViewEntry) -> String = { "subview_tab_${it.id}" },
@@ -137,7 +148,9 @@ fun ThemedSegmentedSubViewBar(
     val layout = LocalLinkpointLayout.current
 
     val segStyle = look.look.seg
+    val isCompactMetroPivot = segStyle == SegStyle.PIVOT && look.navChrome == NavChrome.TOP_PIVOT
     val segShape = look.segShape
+    val isRetroBevel = look.usesRetroBevelChrome()
     val activeContainer = look.segActiveContainer
     val activeContent = look.segActiveContent
     val inactiveContainer = look.segInactiveContainer
@@ -149,7 +162,12 @@ fun ThemedSegmentedSubViewBar(
         SegStyle.PIVOT, SegStyle.TEXT -> Color.Transparent
     }
     val containerBorder = when (segStyle) {
-        SegStyle.FILL -> look.cardBorder ?: BorderStroke(look.controlBorderWidth, dividerColor)
+        SegStyle.FILL -> if (isRetroBevel) {
+            null
+        } else {
+            look.cardBorder ?: BorderStroke(look.controlBorderWidth, dividerColor)
+        }
+
         SegStyle.PIVOT, SegStyle.TEXT -> null
     }
     val containerShape = when (segStyle) {
@@ -166,18 +184,26 @@ fun ThemedSegmentedSubViewBar(
             SegStyle.TEXT -> densityTokens.listSpacing
         }
     }
-    val outerVerticalPadding = if (compact) {
-        0.dp
-    } else {
-        when (segStyle) {
-            SegStyle.FILL -> densityTokens.controlVerticalPadding / 2
-            SegStyle.PIVOT -> densityTokens.controlVerticalPadding / 3
-            SegStyle.TEXT -> 0.dp
-        }
+    val outerVerticalPadding = when {
+        compact || isCompactMetroPivot -> 0.dp
+        segStyle == SegStyle.FILL -> densityTokens.controlVerticalPadding / 2
+        segStyle == SegStyle.PIVOT -> densityTokens.controlVerticalPadding / 3
+        else -> 0.dp
     }
     val containerModifier = modifier
         .fillMaxWidth()
         .padding(horizontal = outerHorizontalPadding, vertical = outerVerticalPadding)
+        .then(
+            if (isRetroBevel && segStyle == SegStyle.FILL) {
+                Modifier.retroBevelChrome(
+                    look = look,
+                    polarity = RetroBevelPolarity.SUNKEN,
+                    doubleBevel = false,
+                )
+            } else {
+                Modifier
+            },
+        )
         .then(
             if (segStyle == SegStyle.TEXT) {
                 Modifier.drawBehind {
@@ -260,12 +286,13 @@ fun ThemedSegmentedSubViewBar(
                             bringIntoViewRequester.bringIntoView()
                         }
                     }
+                    val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
                     val rawLabel = labelProvider(entry)
                     val displayLabel = when (segStyle) {
-                        SegStyle.PIVOT -> rawLabel.lowercase()
+                        SegStyle.PIVOT -> rawLabel.lowercase(currentLocale)
 
                         SegStyle.FILL, SegStyle.TEXT ->
-                            if (look.uppercaseLabels) rawLabel.uppercase() else rawLabel
+                            if (look.uppercaseLabels) rawLabel.uppercase(currentLocale) else rawLabel
                     }
                     val segBg = if (selected) {
                         if (enabled) activeContainer else activeContainer.copy(alpha = 0.38f)
@@ -296,7 +323,7 @@ fun ThemedSegmentedSubViewBar(
 
                         SegStyle.PIVOT -> if (selected) {
                             Modifier.drawBehind {
-                                val barPx = 3.dp.toPx()
+                                val barPx = if (isCompactMetroPivot) 2.dp.toPx() else 3.dp.toPx()
                                 drawRect(
                                     color = underlineColor,
                                     topLeft = Offset(0f, size.height - barPx),
@@ -321,36 +348,45 @@ fun ThemedSegmentedSubViewBar(
                         }
                     }
 
-                    val textStyle = when (segStyle) {
-                        SegStyle.PIVOT -> if (compact) {
-                            MaterialTheme.typography.titleMedium
-                        } else {
-                            MaterialTheme.typography.headlineSmall
-                        }
-
-                        SegStyle.FILL, SegStyle.TEXT -> MaterialTheme.typography.labelMedium
+                    val textStyle = when {
+                        isCompactMetroPivot -> MaterialTheme.typography.titleSmall
+                        segStyle == SegStyle.PIVOT && compact -> MaterialTheme.typography.titleMedium
+                        segStyle == SegStyle.PIVOT -> MaterialTheme.typography.headlineSmall
+                        else -> MaterialTheme.typography.labelMedium
                     }
-                    val textWeight = when (segStyle) {
-                        SegStyle.PIVOT -> if (selected) FontWeight.Normal else FontWeight.Light
-                        SegStyle.FILL, SegStyle.TEXT -> if (selected) FontWeight.Bold else FontWeight.Medium
+                    val textWeight = when {
+                        isCompactMetroPivot -> if (selected) FontWeight.SemiBold else FontWeight.Normal
+                        segStyle == SegStyle.PIVOT -> if (selected) FontWeight.Normal else FontWeight.Light
+                        else -> if (selected) FontWeight.Bold else FontWeight.Medium
                     }
                     val textLetterSpacing = segmentedSubViewLetterSpacing(
                         segStyle = segStyle,
                         uppercaseLabels = look.uppercaseLabels,
                         headerLetterSpacing = look.headerLetterSpacing,
+                        isCompactMetroPivot = isCompactMetroPivot,
                     )
                     val horizontalItemPad = when (segStyle) {
                         SegStyle.PIVOT -> densityTokens.listSpacing / 2
                         SegStyle.FILL, SegStyle.TEXT -> densityTokens.menuItemHorizontalPadding
                     }
-                    val verticalItemPad = if (compact) {
-                        densityTokens.controlVerticalPadding / 2
-                    } else {
-                        densityTokens.controlVerticalPadding
+                    val verticalItemPad = when {
+                        isCompactMetroPivot -> (densityTokens.controlVerticalPadding / 2).coerceAtLeast(2.dp)
+                        compact -> densityTokens.controlVerticalPadding / 2
+                        else -> densityTokens.controlVerticalPadding
                     }
 
                     val badgeCount = badgeCountProvider(entry)
                     val badgeTag = badgeTagProvider(entry)
+                    val segmentInteractionSource = remember { MutableInteractionSource() }
+                    val isSegmentPressed = if (isRetroBevel) {
+                        segmentInteractionSource.collectIsPressedAsState().value
+                    } else {
+                        false
+                    }
+                    val segmentBevelPolarity = resolveRetroBevelPolarity(
+                        selectedOrChecked = selected,
+                        pressed = isSegmentPressed,
+                    )
                     val useAeroSegmentGloss = segStyle == SegStyle.FILL &&
                         selected &&
                         look.navChrome == NavChrome.FRUTIGER_AERO
@@ -368,9 +404,16 @@ fun ThemedSegmentedSubViewBar(
                                         Modifier.background(segBg)
                                     },
                                 )
+                                .retroBevelChrome(
+                                    look = look,
+                                    polarity = segmentBevelPolarity,
+                                    doubleBevel = false,
+                                )
                                 .then(underlineModifier)
                                 .audioSelectable(
                                     selected = selected,
+                                    interactionSource = segmentInteractionSource,
+                                    indication = LocalIndication.current,
                                     enabled = enabled,
                                     role = Role.Tab,
                                     sound = UiInteractionSound.TAB_SWITCH,
@@ -378,7 +421,11 @@ fun ThemedSegmentedSubViewBar(
                                 )
                                 .padding(horizontal = horizontalItemPad, vertical = verticalItemPad)
                                 .testTag(testTagProvider(entry)),
-                            contentAlignment = if (segStyle == SegStyle.PIVOT) Alignment.BottomStart else Alignment.Center,
+                            contentAlignment = when {
+                                isCompactMetroPivot -> Alignment.CenterStart
+                                segStyle == SegStyle.PIVOT -> Alignment.BottomStart
+                                else -> Alignment.Center
+                            },
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,

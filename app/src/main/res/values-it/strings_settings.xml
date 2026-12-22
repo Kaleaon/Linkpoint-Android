@@ -1035,7 +1035,11 @@
     <string name="settings_estate_admin_terrain_status_download_failed">Download terreno RAW non riuscito: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">Terreno RAW salvato (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">Download terreno RAW (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">Dimensione file RAW non valida (%1$d byte). Attesi %2$d byte per una regione 256×256.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="one">Dimensione file RAW non valida (%1$d byte). Attesi %2$d byte per una regione 256×256.</item>
+        <item quantity="many">Dimensione file RAW non valida (%1$d byte). Attesi %2$d byte per una regione 256×256.</item>
+        <item quantity="other">Dimensione file RAW non valida (%1$d byte). Attesi %2$d byte per una regione 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Impossibile aggiornare i materiali PBR tramite ModifyRegion.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">Caricamento terreno RAW non riuscito: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Terreno RAW caricato (%1$s)</string>
@@ -1821,7 +1825,11 @@
     <string name="settings_outfits_group_clothing_layers">Abbigliamento e livelli</string>
     <string name="settings_outfits_hero_active_badge">ATTIVO</string>
     <string name="settings_outfits_hero_custom_look">Look personalizzato</string>
-    <string name="settings_outfits_hero_hud_count">%1$d HUD</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="one">%1$d HUD</item>
+        <item quantity="many">%1$d HUD</item>
+        <item quantity="other">%1$d HUD</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">Reimposta scheletro</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Reimposta scheletro e posa dell\'avatar</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Scheletro e posa dell\'avatar reimpostati.</string>
@@ -2098,7 +2106,7 @@
     <string name="settings_search_keywords_chat_ai">chat ia riepilogo risposte rapide aicore locale</string>
     <string name="settings_search_keywords_chat_translation">chat traduzione traduci offline pacchetto lingua</string>
     <string name="settings_search_keywords_connection">connessione riconnessione wifi batteria sfondo rete connettività</string>
-    <string name="settings_search_keywords_controls">controlli ingresso gamepad tastiera aptica vibrazione riduci movimento testo grande dettatura digitazione scrittura animazione indicatore typing animation indicator</string>
+    <string name="settings_search_keywords_controls">controlli ingresso gamepad tastiera aptica vibrazione riduci movimento testo grande dettatura digitazione scrittura animazione indicatore</string>
     <string name="settings_search_keywords_diagnostics">sviluppatore diagnostica errore segnalazione registri arresto prestazioni monitor</string>
     <string name="settings_search_keywords_display_name">nome visualizzato nome utente storico avatar formato</string>
     <string name="settings_search_keywords_graphics">grafica qualità fotogrammi distanza ombre dettaglio risparmio batteria memoria</string>
