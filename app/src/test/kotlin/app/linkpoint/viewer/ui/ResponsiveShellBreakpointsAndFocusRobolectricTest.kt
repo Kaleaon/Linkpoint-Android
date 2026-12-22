@@ -842,6 +842,64 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
+    fun ruleAndRailShell_uses104dpRailLeadingTopBarRuleAndSingleOwnerBottomBarRule() {
+        var isWide by mutableStateOf(true)
+        var selected by mutableStateOf(NavDestination.CHAT)
+        val ruleRailLayout = LayoutPacks.ALL.first { it.key == "rule_rail" }
+
+        composeRule.setContent {
+            val viewportWidth = if (isWide) 840.dp else 390.dp
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = ruleRailLayout) {
+                Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LEFT_RAIL,
+                        state = makeState(
+                            isWide = isWide,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Rule and Rail body")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        // Wide rail matches calibrated 104.dp width.
+        val railBounds = composeRule.onNodeWithTag("shell_rule_rail_rail").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Art Deco rule_rail width ${railBounds.width} should match 104.dp contract",
+            railBounds.width >= 103.dp && railBounds.width <= 105.dp,
+        )
+
+        // TopBar DOUBLE_EDITORIAL rule is placed at the leading edge above ShellHeaderRow.
+        val topDividerBounds = composeRule.onNodeWithTag("shell_rule_rail_top_divider").getUnclippedBoundsInRoot()
+        val headerRowBounds = composeRule.onNodeWithTag("shell_rule_rail_header_row").getUnclippedBoundsInRoot()
+        assertTrue(
+            "TopBar DOUBLE_EDITORIAL divider (${topDividerBounds.top}..${topDividerBounds.bottom}) " +
+                "must render above ShellHeaderRow (${headerRowBounds.top}..${headerRowBounds.bottom})",
+            topDividerBounds.top < headerRowBounds.top &&
+                topDividerBounds.bottom <= headerRowBounds.top + 0.5.dp,
+        )
+
+        // Compact bottom bar renders its single-owner DOUBLE_EDITORIAL top divider cleanly at the top edge.
+        composeRule.runOnUiThread {
+            isWide = false
+        }
+        composeRule.waitForIdle()
+
+        val bottomBarBounds = composeRule.onNodeWithTag("shell_rule_rail_bar").getUnclippedBoundsInRoot()
+        val bottomDividerBounds = composeRule.onNodeWithTag("shell_rule_rail_bottom_divider").getUnclippedBoundsInRoot()
+        assertTrue(
+            "BottomBar DOUBLE_EDITORIAL divider (${bottomDividerBounds.top}) must sit at top of bottom bar (${bottomBarBounds.top})",
+            bottomDividerBounds.top >= bottomBarBounds.top - 0.5.dp &&
+                bottomDividerBounds.top <= bottomBarBounds.top + 1.dp,
+        )
+    }
+
+    @Test
     fun polishedGlassShell_compactDockHas12dpFloatingMarginsAndPillTouchTargets() {
         val viewportWidth = 360.dp
         val viewportHeight = 640.dp

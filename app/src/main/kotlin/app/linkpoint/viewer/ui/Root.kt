@@ -4818,17 +4818,21 @@ private fun RuleAndRailShell(
                     host = state.host,
                     modifier = Modifier.background(cs.surface),
                 ) {
-                    ShellHeaderRow(
-                        state = state,
-                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                        subtitleText = state.subtitle.uppercase(),
-                        titleStyle = MaterialTheme.typography.titleSmall,
-                    )
-                    // Signature double hairline architectural stepped rule with metallic gold highlights
+                    // Signature leading double hairline architectural stepped rule with metallic gold highlights
                     ArtDecoRuleHeaderDivider(
+                        modifier = Modifier.testTag("shell_rule_rail_top_divider"),
                         metallic = LocalLinkpoint.current.metallic,
                         fallbackAccent = cs.primary,
                         showSteppedTicks = true,
+                    )
+                    ShellHeaderRow(
+                        state = state,
+                        modifier =
+                        Modifier
+                            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
+                            .testTag("shell_rule_rail_header_row"),
+                        subtitleText = state.subtitle.uppercase(),
+                        titleStyle = MaterialTheme.typography.titleSmall,
                     )
                 }
             },
@@ -4837,9 +4841,11 @@ private fun RuleAndRailShell(
                     minHeight = dockBarHeight,
                     color = cs.surfaceContainerLow,
                     border = chromeBorder,
+                    topDividerStyle = ThemedDividerStyle.DOUBLE_EDITORIAL,
                     modifier = Modifier.testTag("shell_rule_rail_bar"),
                 ) {
                     ThemedHorizontalDivider(
+                        modifier = Modifier.testTag("shell_rule_rail_bottom_divider"),
                         thickness = chromeRuleWidth,
                         color = cs.primary,
                         style = ThemedDividerStyle.DOUBLE_EDITORIAL,
