@@ -188,6 +188,10 @@ internal class ViewerHostSettingsBackupController(
             host.worldHaptics.cancelAll()
         }
         host.autoSendDictatedChat.value = prefs.autoSendDictatedChat
+        host.playTypingAnimation.value = prefs.playTypingAnimation
+        host.sendLocalTypingIndicators.value = prefs.sendLocalTypingIndicators
+        host.sendImTypingIndicators.value = prefs.sendImTypingIndicators
+        host.syncTypingSettingsToSession()
         host.chatBarCommandLineEnabled.value = prefs.chatBarCommandLineEnabled
         host.chatAllowMuPose.value = prefs.chatAllowMuPose
         host.chatAutoCloseOoc.value = prefs.chatAutoCloseOoc
