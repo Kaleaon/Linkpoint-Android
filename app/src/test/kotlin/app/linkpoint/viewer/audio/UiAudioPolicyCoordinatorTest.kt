@@ -104,7 +104,10 @@ class UiAudioPolicyCoordinatorTest {
             }
         }
 
-        override fun requestUiChimeFocus(token: Long): Int {
+        override fun requestUiChimeFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int {
             focusRequestCount++
             if (throwOnRequestFocus) error("requestAudioFocus failed")
             if (nextFocusResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
@@ -1364,5 +1367,44 @@ class UiAudioPolicyCoordinatorTest {
         val lease = policyCoordinator.acquireFocusLease(UiSoundEffect.IM_RECEIVED, 0.7f)
         assertNotNull(lease)
         policyCoordinator.releaseFocusLease(lease!!)
+    }
+
+    @Test
+    fun registerAndUnregisterStopCallbackDelegatesToAudioFocusCoordinator() {
+        val bridge = FakeSystemAudioBridge()
+        val focusCoordinator = AppAudioFocusCoordinator(bridge)
+        val policyCoordinator = createCoordinator(
+            bridge = bridge,
+            audioFocusCoordinator = focusCoordinator,
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+
+        var stopCount = 0
+        val onStop: () -> Unit = { stopCount++ }
+        policyCoordinator.registerStopCallback(onStop)
+
+        val lease1 = policyCoordinator.acquireFocusLease(UiSoundEffect.IM_RECEIVED, 0.7f)
+        assertNotNull(lease1)
+        val spokenOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            focusCoordinator.requestSpokenReadoutFocus(spokenOwner) {},
+        )
+        assertEquals(1, stopCount)
+        focusCoordinator.abandonSpokenReadoutFocus(spokenOwner)
+        policyCoordinator.releaseFocusLease(lease1!!)
+
+        policyCoordinator.unregisterStopCallback(onStop)
+        val lease2 = policyCoordinator.acquireFocusLease(UiSoundEffect.IM_RECEIVED, 0.7f)
+        assertNotNull(lease2)
+        val previewOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            focusCoordinator.requestTonePreviewFocus(previewOwner) {},
+        )
+        assertEquals(1, stopCount)
+        focusCoordinator.abandonTonePreviewFocus(previewOwner)
+        policyCoordinator.releaseFocusLease(lease2!!)
     }
 }
