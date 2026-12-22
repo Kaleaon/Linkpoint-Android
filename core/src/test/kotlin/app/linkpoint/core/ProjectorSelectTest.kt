@@ -5,7 +5,11 @@ import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.ProjectorCandidate
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.intersectsAnyProjectorInfluenceSphere
+import app.linkpoint.core.scene.intersectsProjectorInfluenceSphere
+import app.linkpoint.core.scene.resolveMaxBoundProjectors
 import app.linkpoint.core.scene.selectBoundProjector
+import app.linkpoint.core.scene.selectBoundProjectors
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.UUID
@@ -103,5 +107,45 @@ class ProjectorSelectTest {
         assertEquals(15f, out.size, 1e-5f)
         assertEquals(2f, out.focus, 1e-5f)
         assertEquals(0.25f, out.ambiance, 1e-5f)
+    }
+
+    @Test fun `selectBoundProjectors selects up to two resident textured spots and leaves third as fallback`() {
+        val texC = UUID(0xCCCC0000L, 3L)
+        val out = selectBoundProjectors(
+            candidates = listOf(
+                candidate(1L, true, texA),
+                candidate(2L, true, texB),
+                candidate(3L, true, texC),
+            ),
+            maxProjectors = 2,
+        ) { widthFor ->
+            when (widthFor) {
+                texA -> 256
+                texB -> 128
+                else -> 64
+            }
+        }
+        assertEquals(2, out.size)
+        assertEquals(1L, out[0].localId)
+        assertEquals(2L, out[1].localId)
+        assertEquals(8f, out[0].projLod, 1e-5f)
+        assertEquals(7f, out[1].projLod, 1e-5f)
+    }
+
+    @Test fun `resolveMaxBoundProjectors caps at one on constrained tier overload or battery saver`() {
+        assertEquals(2, resolveMaxBoundProjectors(DeviceTier.STANDARD, gpuOverloaded = false, batterySaverEnabled = false))
+        assertEquals(2, resolveMaxBoundProjectors(DeviceTier.HIGH_END, gpuOverloaded = false, batterySaverEnabled = false))
+        assertEquals(1, resolveMaxBoundProjectors(DeviceTier.CONSTRAINED, gpuOverloaded = false, batterySaverEnabled = false))
+        assertEquals(1, resolveMaxBoundProjectors(DeviceTier.HIGH_END, gpuOverloaded = true, batterySaverEnabled = false))
+        assertEquals(1, resolveMaxBoundProjectors(DeviceTier.STANDARD, gpuOverloaded = false, batterySaverEnabled = true))
+    }
+
+    @Test fun `projector influence sphere filters in-range vs out-of-range renderables`() {
+        val proj = selectBoundProjector(listOf(candidate(1L, true, texA))) { 256 }!!
+        // Center is (0, 0, -3) with size = 15.
+        assertTrue(intersectsProjectorInfluenceSphere(0f, 0f, -5f, 1f, proj))
+        assertFalse(intersectsProjectorInfluenceSphere(100f, 0f, -3f, 1f, proj))
+        assertTrue(intersectsAnyProjectorInfluenceSphere(0f, 14f, -3f, 2f, listOf(proj)))
+        assertFalse(intersectsAnyProjectorInfluenceSphere(0f, 0f, -3f, 1f, emptyList()))
     }
 }

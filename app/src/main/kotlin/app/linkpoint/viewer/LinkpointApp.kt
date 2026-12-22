@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import android.annotation.SuppressLint
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.Context
@@ -125,7 +126,10 @@ open class LinkpointApp : Application() {
         super.onCreate()
         CoreTrace.bridge = object : TraceBridge {
             override fun isEnabled(): Boolean = Trace.isEnabled()
+
+            @SuppressLint("UnclosedTrace")
             override fun beginSection(label: String) = Trace.beginSection(label)
+
             override fun endSection() = Trace.endSection()
         }
         DiagnosticsTrace.beginSection = { label -> Trace.beginSection(label) }
