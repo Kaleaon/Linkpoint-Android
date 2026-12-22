@@ -4813,10 +4813,11 @@ class ViewerSession(
     /** Objects of the current region, kept up to date from the simulator's object messages. */
     val scene = SceneStore()
 
-    /** Session-scoped client-only Local Textures (Firestorm parity) for zero-L$ prim preview. */
+    /** Session-scoped client-only Local Textures & PBR Materials (Firestorm parity) for zero-L$ prim preview. */
     val localTextures = app.linkpoint.core.image.LocalTextureRegistry.forDeviceTier(
         deviceTier = deviceTier,
         onEvictedFaces = ::restoreLocalTextureFaces,
+        onEvictedPbrFaces = ::restoreLocalPbrFaces,
     )
 
     /** Terrain heights of the current region, filled in as LayerData arrives. */
@@ -28795,7 +28796,98 @@ class ViewerSession(
     fun trimLocalTextures(aggressive: Boolean): List<UUID> {
         val result = localTextures.trimMemory(aggressive = aggressive)
         restoreLocalTextureFaces(result.faceRestores)
+        restoreLocalPbrFaces(result.pbrFaceRestores)
         return result.evictedTextureIds
+    }
+
+    /**
+     * Apply a client-only Local PBR Material preview to [localId] on [faceIdx] (or all faces when
+     * `faceIdx < 0`) strictly inside [scene] without emitting any simulator packet.
+     */
+    fun applyLocalPbrMaterialOverride(
+        localId: Long,
+        faceIdx: Int,
+        localMaterialId: UUID,
+    ): Boolean {
+        val obj = scene.get(localId) ?: return false
+        if (localTextures.getPbrMaterial(localMaterialId) == null) return false
+        val faceCount = obj.resolvedFaceCount().coerceAtLeast(1)
+        val targetFaces = if (faceIdx < 0) (0 until faceCount).toList() else listOf(faceIdx)
+        val existingOverrides = scene.overridesFor(localId)
+        val currentIds = obj.materialIds
+        val neededSize = maxOf(currentIds.size, (targetFaces.maxOrNull() ?: 0) + 1)
+        val updatedIds = MutableList(neededSize) { idx ->
+            currentIds.getOrNull(idx) ?: Llsd.NIL_UUID
+        }
+        var boundAny = false
+        for (f in targetFaces) {
+            val origId = currentIds.getOrNull(f)?.takeUnless { it == Llsd.NIL_UUID }
+            val origOverride = existingOverrides?.get(f)
+            if (localTextures.bindPbrFace(localId, f, localMaterialId, origId, origOverride)) {
+                updatedIds[f] = localMaterialId
+                scene.setLocalFaceOverride(localId, f, null)
+                boundAny = true
+            }
+        }
+        if (!boundAny) return false
+        scene.updateObjectLocal(localId) { it.copy(materialIds = updatedIds) }
+        return true
+    }
+
+    /**
+     * Revert a client-only Local PBR Material preview on [localId] ([faceIdx], or all faces when
+     * `faceIdx < 0`) back to its original server material UUID and override strictly locally.
+     */
+    fun clearLocalPbrMaterialOverride(localId: Long, faceIdx: Int) {
+        val obj = scene.get(localId) ?: return
+        val faceCount = obj.resolvedFaceCount().coerceAtLeast(1)
+        val targetFaces = if (faceIdx < 0) (0 until faceCount).toList() else listOf(faceIdx)
+        val restores = ArrayList<app.linkpoint.core.image.LocalPbrFaceRestore>()
+        for (f in targetFaces) {
+            localTextures.unbindPbrFace(localId, f)?.let { val _ = restores.add(it) }
+        }
+        restoreLocalPbrFaces(restores)
+    }
+
+    /**
+     * Remove a registered Local PBR Material and its component textures, restoring all prim faces
+     * referencing it back to their original server PBR materials locally (zero simulator traffic).
+     * Returns the removed synthetic texture UUIDs for GPU eviction.
+     */
+    fun removeLocalPbrMaterial(localMaterialId: UUID): List<UUID> {
+        val (removedTexIds, restores) = localTextures.removePbrMaterial(localMaterialId)
+        restoreLocalPbrFaces(restores)
+        return removedTexIds
+    }
+
+    /**
+     * Promote [localMaterialId] to a confirmed [serverMaterialAssetId], removing the local entry
+     * and restoring/returning the bound faces so the caller can commit the real server material.
+     */
+    fun promoteLocalPbrMaterialToServerAsset(
+        localMaterialId: UUID,
+        serverMaterialAssetId: UUID,
+    ): Pair<List<UUID>, List<app.linkpoint.core.image.LocalPbrFacePromotion>> = localTextures.promotePbrMaterial(localMaterialId, serverMaterialAssetId)
+
+    private fun restoreLocalPbrFaces(restores: List<app.linkpoint.core.image.LocalPbrFaceRestore>) {
+        if (restores.isEmpty()) return
+        val byObject = restores.groupBy { it.localId }
+        for ((objLocalId, faceRestores) in byObject) {
+            val obj = scene.get(objLocalId) ?: continue
+            val currentIds = obj.materialIds
+            val maxFace = faceRestores.maxOf { it.faceIndex }
+            val updatedIds = MutableList(maxOf(currentIds.size, maxFace + 1)) { idx ->
+                currentIds.getOrNull(idx) ?: Llsd.NIL_UUID
+            }
+            for (restore in faceRestores) {
+                if (restore.faceIndex >= 0) {
+                    updatedIds[restore.faceIndex] = restore.originalServerMaterialId ?: Llsd.NIL_UUID
+                    scene.setLocalFaceOverride(objLocalId, restore.faceIndex, restore.originalServerOverride)
+                }
+            }
+            val trimmed = updatedIds.dropLastWhile { it == Llsd.NIL_UUID }
+            scene.updateObjectLocal(objLocalId) { it.copy(materialIds = trimmed) }
+        }
     }
 
     private fun restoreLocalTextureFaces(restores: List<app.linkpoint.core.image.LocalTextureFaceRestore>) {
@@ -31790,6 +31882,9 @@ class ViewerSession(
      * server echoes the change back through the inbound 0x4175 / 0x80 paths.
      */
     fun queueFaceMaterialModify(objectId: UUID, side: Int, material: GltfMaterial): Boolean {
+        if (app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid(material)) {
+            return false
+        }
         requireConnected()
         return materialWriter.queueModify(objectId, side, material.toGltfJson())
     }
@@ -31800,6 +31895,9 @@ class ViewerSession(
      * viewer's blank form). False when the update is invalid — nothing is queued.
      */
     fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean {
+        if (app.linkpoint.core.image.LocalTextureRegistry.isLocalTextureId(assetId)) {
+            return false
+        }
         requireConnected()
         return materialWriter.queueApply(objectId, side, assetId)
     }
@@ -31839,6 +31937,9 @@ class ViewerSession(
      * when no valid sides are provided, or when the flush fails.
      */
     suspend fun commitFacesMaterialEdit(objectId: UUID, sides: Collection<Int>, material: GltfMaterial): Boolean {
+        if (app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid(material)) {
+            return false
+        }
         requireConnected()
         if (materialEditInFlight) return false
         val validSides = sides.asSequence().filter { it >= 0 }.distinct().toList()
