@@ -86,6 +86,9 @@ class WorldChatBarTest {
                     file,
                     File(file.parentFile, "WorldScreenStateHost.kt"),
                     File(file.parentFile, "WorldOverlaySheetHost.kt"),
+                    File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
+                    File(file.parentFile, "WorldViewportFocus.kt"),
+                    File(file.parentFile, "WorldDockedOverlayBand.kt"),
                 )
 
                 else -> listOf(file)
