@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -130,10 +128,9 @@ fun QuickRoutinesSection(
             }
         }
 
-        Row(
+        FocusableHorizontalStrip(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .testTag("quick_routines_carousel"),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -144,6 +141,7 @@ fun QuickRoutinesSection(
                     isRunning = isThisRunning,
                     enabled = !isAnyRunning && !killSwitchEngaged,
                     onClick = { previewRoutine = routine },
+                    modifier = Modifier.stripFocusableItem(),
                 )
             }
         }

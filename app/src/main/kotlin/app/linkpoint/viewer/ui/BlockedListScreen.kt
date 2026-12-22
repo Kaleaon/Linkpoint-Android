@@ -385,11 +385,14 @@ internal fun BlockedListScreen(host: ViewerHost) {
         contentModifier = Modifier.testTag("blocked_list_screen_content"),
         contentPadding = PaddingValues(0.dp),
     ) {
-        Column(Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("blocked_list_lazy_column"),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(key = "blocked_summary_card") {
                 BlockedSummaryCard(
                     totalCount = totalCount,
                     residentCount = residentCount,
@@ -398,6 +401,8 @@ internal fun BlockedListScreen(host: ViewerHost) {
                     ctaLabelRes = primaryCtaLabelRes,
                     onAddClick = { showAddDialog = true },
                 )
+            }
+            item(key = "blocked_search_input") {
                 ThemedTextField(
                     value = search,
                     onValueChange = { search = it },
@@ -427,77 +432,78 @@ internal fun BlockedListScreen(host: ViewerHost) {
                     modifier = Modifier.fillMaxWidth().testTag("blocked_search_input"),
                 )
             }
-            ThemedHorizontalDivider()
+            item(key = "blocked_header_divider") {
+                ThemedHorizontalDivider()
+            }
             if (filteredMutes.isEmpty() && filteredSounds.isEmpty()) {
-                LinkpointStateBlock(
-                    message = if (entries.isEmpty() && soundRows.isEmpty()) {
-                        stringResource(R.string.social_blocked_list_empty)
-                    } else {
-                        stringResource(R.string.social_blocked_list_filter_empty)
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                item(key = "blocked_empty_state") {
+                    LinkpointStateBlock(
+                        message = if (entries.isEmpty() && soundRows.isEmpty()) {
+                            stringResource(R.string.social_blocked_list_empty)
+                        } else {
+                            stringResource(R.string.social_blocked_list_filter_empty)
+                        },
+                        scrollable = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                    )
+                }
             } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(
-                        filteredMutes,
-                        key = { e -> "mute:${e.type.code}:${e.id}:${e.name}" },
-                    ) { entry ->
-                        val displayName =
-                            entry.name.ifBlank {
-                                host.session.knownName(entry.id) ?: "—"
+                items(
+                    filteredMutes,
+                    key = { e -> "mute:${e.type.code}:${e.id}:${e.name}" },
+                ) { entry ->
+                    val displayName =
+                        entry.name.ifBlank {
+                            host.session.knownName(entry.id) ?: "—"
+                        }
+                    MuteEntryCard(
+                        entry = entry,
+                        displayName = displayName,
+                        onCopyUuid = onCopyUuid,
+                        onUnblock = { host.session.unmuteEntry(entry) },
+                        onToggleFlag = { flag ->
+                            host.session.muteEntity(
+                                id = entry.id,
+                                name = entry.name,
+                                isObject = entry.type == MuteType.OBJECT,
+                                flags = toggleMutePropertyFlag(entry.flags, flag),
+                                muteType = entry.type,
+                            )
+                        },
+                    )
+                }
+                items(
+                    filteredSounds,
+                    key = { row -> "sound:${if (row.isPermanent) "perm" else "temp"}:${row.entry.id}" },
+                ) { row ->
+                    val entry = row.entry
+                    val displayName =
+                        entry.name.ifBlank {
+                            host.session.knownName(entry.id) ?: "—"
+                        }
+                    val isPreviewing = previewingSoundId == entry.id
+                    BlockedSoundCard(
+                        row = row,
+                        displayName = displayName,
+                        isPreviewing = isPreviewing,
+                        onCopyUuid = onCopyUuid,
+                        onTogglePreview = {
+                            if (isPreviewing) {
+                                host.inventorySoundPreview.stop()
+                            } else {
+                                host.sounds.request(entry.id)
+                                val _ = host.inventorySoundPreview.play(entry.id)
                             }
-                        MuteEntryCard(
-                            entry = entry,
-                            displayName = displayName,
-                            onCopyUuid = onCopyUuid,
-                            onUnblock = { host.session.unmuteEntry(entry) },
-                            onToggleFlag = { flag ->
-                                host.session.muteEntity(
-                                    id = entry.id,
-                                    name = entry.name,
-                                    isObject = entry.type == MuteType.OBJECT,
-                                    flags = toggleMutePropertyFlag(entry.flags, flag),
-                                    muteType = entry.type,
-                                )
-                            },
-                        )
-                    }
-                    items(
-                        filteredSounds,
-                        key = { row -> "sound:${if (row.isPermanent) "perm" else "temp"}:${row.entry.id}" },
-                    ) { row ->
-                        val entry = row.entry
-                        val displayName =
-                            entry.name.ifBlank {
-                                host.session.knownName(entry.id) ?: "—"
+                        },
+                        onUnmute = {
+                            if (isPreviewing) {
+                                host.inventorySoundPreview.stop()
                             }
-                        val isPreviewing = previewingSoundId == entry.id
-                        BlockedSoundCard(
-                            row = row,
-                            displayName = displayName,
-                            isPreviewing = isPreviewing,
-                            onCopyUuid = onCopyUuid,
-                            onTogglePreview = {
-                                if (isPreviewing) {
-                                    host.inventorySoundPreview.stop()
-                                } else {
-                                    host.sounds.request(entry.id)
-                                    val _ = host.inventorySoundPreview.play(entry.id)
-                                }
-                            },
-                            onUnmute = {
-                                if (isPreviewing) {
-                                    host.inventorySoundPreview.stop()
-                                }
-                                val _ = host.removeFromAssetBlacklist(entry.id)
-                            },
-                        )
-                    }
+                            val _ = host.removeFromAssetBlacklist(entry.id)
+                        },
+                    )
                 }
             }
         }
@@ -868,6 +874,7 @@ private fun BlockedSoundCard(
                         ),
                     variant = if (isPreviewing) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
                     playInteractionSound = false,
+                    selected = isPreviewing,
                 ) {
                     Icon(
                         imageVector = if (isPreviewing) Icons.Filled.Stop else Icons.Filled.PlayArrow,

@@ -467,4 +467,27 @@ class GlesShaderWarmupPolicyTest {
             assertEquals(listOf(GlesShaderProgramId.POST_BLOOM), compiled)
         }
     }
+
+    @Test
+    fun `library tracks warmedVariantCount and scheduledWarmupCount across core and deferred warmup`() {
+        val (lib, _) = createTrackingLibrary(preferEs3 = true, deviceTier = DeviceTier.STANDARD, shadowDetail = 1)
+        val expectedScheduled = GlesShaderLibrary.CORE_PROGRAMS.size +
+            GlesShaderWarmupPolicy.resolve(
+                preferEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                shadowDetail = 1,
+            ).selectDeferredWarmupPrograms().size
+
+        assertEquals(0, lib.warmedVariantCount)
+        assertEquals(expectedScheduled, lib.scheduledWarmupCount)
+
+        lib.compileCore()
+        assertEquals(GlesShaderLibrary.CORE_PROGRAMS.size, lib.warmedVariantCount)
+        assertEquals(expectedScheduled, lib.scheduledWarmupCount)
+
+        val frames = drainWarmup(lib)
+        assertTrue("Expected deferred warmup to run across at least 1 frame", frames > 0)
+        assertEquals(expectedScheduled, lib.warmedVariantCount)
+        assertEquals(expectedScheduled, lib.scheduledWarmupCount)
+    }
 }

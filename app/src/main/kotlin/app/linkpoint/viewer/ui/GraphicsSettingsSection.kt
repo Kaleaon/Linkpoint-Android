@@ -1366,8 +1366,10 @@ private fun RenderEngineStatusCard(
             )
             val fallbackReason = renderBackendStatus.fallbackReason
             val autoSelectionReason = renderBackendStatus.autoSelectionReason
+            val isVulkanAutoLatched = autoSelectionReason == VulkanAutoSelectionReason.RuntimeCrashLatched ||
+                autoSelectionReason is VulkanAutoSelectionReason.InitFailureLatched
             val reasonText = when {
-                autoSelectionReason == VulkanAutoSelectionReason.RuntimeCrashLatched ->
+                isVulkanAutoLatched ->
                     autoSelectionReason.formatLocalized()
 
                 renderBackendStatus.fallbackOccurred && fallbackReason != null ->
@@ -1386,7 +1388,7 @@ private fun RenderEngineStatusCard(
                 )
             }
             val canRetryRenderer = renderBackendStatus.crashRecoveryReverted ||
-                autoSelectionReason == VulkanAutoSelectionReason.RuntimeCrashLatched ||
+                isVulkanAutoLatched ||
                 (renderBackendStatus.fallbackOccurred && renderBackendStatus.activeBackend == RenderEngineBackend.OPENGL_ES)
             val canDismissNotice = renderBackendStatus.crashRecoveryReverted ||
                 (renderBackendStatus.fallbackOccurred && !renderBackendStatus.noticeDismissed)
@@ -1394,7 +1396,7 @@ private fun RenderEngineStatusCard(
                 ThemedFlowActionRow(horizontalSpacing = 8.dp) {
                     if (canRetryRenderer) {
                         val retryLabelRes = if (
-                            autoSelectionReason == VulkanAutoSelectionReason.RuntimeCrashLatched ||
+                            isVulkanAutoLatched ||
                             (renderBackendStatus.crashRecoveryReverted && renderBackendStatus.requestedFilamentApi == FilamentGraphicsApi.VULKAN)
                         ) {
                             R.string.render_fallback_retry_vulkan

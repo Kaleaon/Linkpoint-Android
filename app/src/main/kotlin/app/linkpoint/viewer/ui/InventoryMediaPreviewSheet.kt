@@ -57,6 +57,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
@@ -356,6 +357,7 @@ internal fun InventoryMediaPreviewSheet(
         sheetState = sheetState,
         paneTitleText = sheetPaneTitle,
         modifier = Modifier.testTag("inventory_media_preview_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         InventoryMediaPreviewSheetContent(
             title = item.name,
