@@ -1,0 +1,221 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.world.shared.GizmoCoordFrame
+import kotlinx.coroutines.flow.StateFlow
+
+@Composable
+internal fun WorldScreenState.WorldViewportLabelsAndReticle(
+    boxScope: BoxScope,
+) {
+    with(boxScope) {
+        // Projected 2D hover text & avatar nameplate overlay: strictly above WorldSurfaceView
+        // and beneath the RLVa vision-sphere scrim, center reticle, and HUD controls.
+        ProjectedWorldLabelOverlay(
+            labelsFlow = renderer.projectedWorldLabels,
+            visible = !zenMode &&
+                !capturing360 &&
+                (effectiveShowHoverText || effectiveShowAvatarNameplates || effectiveShowChatBubbles || complexityXRayEnabled),
+            allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
+            allowChatBubbles = effectiveShowChatBubbles,
+            chatBubbleOpacity = chatBubbleOpacity,
+            complexityXRayEnabled = complexityXRayEnabled,
+            onSelectXRayAvatar = { label ->
+                resolveXRayAvatarPickHit(host.session.scene, label)?.let { openPick(it, preferRadial = false) }
+            },
+        )
+
+        ProjectedLookAtCrosshairOverlay(
+            crosshairsFlow = renderer.projectedLookAtCrosshairs,
+            visible = !zenMode && !capturing360 && showLookAtCrosshairs,
+            allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
+            showLines = showLookAtLines,
+        )
+
+        ProjectedScriptErrorOverlay(
+            badgesFlow = renderer.projectedScriptErrorBadges,
+            visible = !zenMode && !capturing360,
+            onSelectObject = { objectId ->
+                selectedScriptDebugObjectId = objectId
+                host.session.markScriptDebugRead(objectId)
+                openTool(ActiveWorldTool.SCRIPT_DEBUG)
+            },
+        )
+
+        ViewportHoverTooltipOverlay(
+            hoveredTargetFlow = renderer.hoveredWorldTarget,
+            visible = !zenMode && !capturing360 && !anyOverlayOpen && !pointerCaptured,
+        )
+
+        StylusHoverReticleOverlay(
+            hoverState = dragAndStylusState.stylusHoverState,
+            visible = !zenMode && !capturing360 && !anyOverlayOpen,
+        )
+
+        ViewportGizmoOverlay(
+            stateFlow = renderer.projectedGizmoState,
+            visible = !zenMode && !capturing360 && !anyOverlayOpen &&
+                (activeTool == ActiveWorldTool.BUILD_STUDIO || activeTool == ActiveWorldTool.POSER),
+            onModeChange = { gizmoMode = it },
+            onCoordFrameToggle = {
+                gizmoCoordFrame = if (gizmoCoordFrame == GizmoCoordFrame.WORLD) {
+                    GizmoCoordFrame.LOCAL
+                } else {
+                    GizmoCoordFrame.WORLD
+                }
+            },
+            onSnapToggle = { gizmoSnapEnabled = !gizmoSnapEnabled },
+            topHudClearance = hudTopClearance,
+        )
+
+        dragAndStylusState.activeWorldDropPreview?.let { preview ->
+            CockpitDropZoneOverlay(
+                accepted = preview !is WorldDropAction.Rejected,
+                label = preview.label.asString(),
+                icon = preview.overlayIcon(),
+                testTag = "world_drag_drop_overlay",
+            )
+        }
+
+        // RLVa @setsphere vision-sphere vignette drawn over the 3D viewport and strictly beneath HUD / emergency controls.
+        if (rlvaEnabled && rlvaVisionSphere.active) {
+            val sphereAlpha = rlvaVisionSphere.computeOverlayAlpha(renderer.cameraRig.distance)
+            val tintColor = Color(
+                red = rlvaVisionSphere.tintRed.coerceIn(0f, 1f),
+                green = rlvaVisionSphere.tintGreen.coerceIn(0f, 1f),
+                blue = rlvaVisionSphere.tintBlue.coerceIn(0f, 1f),
+            )
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("rlva_vision_sphere_overlay"),
+            ) {
+                val maxRadius = maxOf(size.width, size.height) * 0.75f
+                val centerAlpha = (sphereAlpha * 0.45f).coerceIn(0f, 0.85f)
+                val edgeAlpha = maxOf(sphereAlpha, 0.25f).coerceIn(0f, 0.94f)
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            tintColor.copy(alpha = centerAlpha),
+                            tintColor.copy(alpha = edgeAlpha),
+                        ),
+                        center = Offset(size.width * 0.5f, size.height * 0.5f),
+                        radius = maxRadius.coerceAtLeast(1f),
+                    ),
+                )
+            }
+        }
+
+        // Non-destructive Phototools viewfinder composition guides and live aspect-frame mask
+        // drawn above WorldSurfaceView so PixelCopy captures never burn guides into saved images.
+        PhototoolsCompositionOverlay(
+            visible = activeTool == ActiveWorldTool.PHOTOTOOLS && !capturing360,
+            guideMode = compositionGuideMode,
+            showAspectFrameMask = showAspectFrameMask,
+            resolution = selectedSnapshotResolution,
+            customSnapshotSize = customSnapshotSize,
+            deviceTier = deviceTier,
+        )
+
+        WorldViewportLookCompareHost(this@WorldViewportLabelsAndReticle)
+
+        // Dual-ring center reticle crosshair in Mouselook or when using a game controller
+        // (outer reticleHalo + inner primary ring holds >= 3.0:1 over both sunlit and dark 3D scenes).
+        WorldCenterReticle(
+            capturing360 = capturing360,
+            isMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK,
+            hardwareActiveFlow = host.worldInput.hardwareActive,
+        )
+
+        MouselookRecaptureHint(
+            visible = !capturing360 &&
+                !zenMode &&
+                !anyOverlayOpen &&
+                mouselookRecapturePromptVisible &&
+                !pointerCaptured &&
+                camMode == CameraMode.MOUSELOOK,
+        )
+    }
+}
+
+@Composable
+private fun BoxScope.WorldCenterReticle(
+    capturing360: Boolean,
+    isMouselook: Boolean,
+    hardwareActiveFlow: StateFlow<Boolean>,
+) {
+    val hardwareActive by hardwareActiveFlow.collectAsStateWithLifecycle()
+    if (!capturing360 && (isMouselook || hardwareActive)) {
+        val cs = MaterialTheme.colorScheme
+        val lp = LocalLinkpoint.current
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(20.dp)
+                .border(2.dp, lp.reticleHalo, CircleShape)
+                .testTag("world_mouselook_reticle"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .border(1.5.dp, cs.primary, CircleShape),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.MouselookRecaptureHint(
+    visible: Boolean,
+) {
+    if (!visible) return
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = look.badgeShape,
+        containerColor = look.viewportOverlaySurface,
+        contentColor = cs.onSurface,
+        border = look.viewportOverlayBorder,
+        useDefaultBorder = false,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier
+            .align(Alignment.Center)
+            .padding(top = 64.dp)
+            .testTag("world_mouselook_recapture_hint"),
+    ) {
+        Text(
+            text = stringResource(R.string.world_mouselook_click_to_recapture),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurface,
+        )
+    }
+}
