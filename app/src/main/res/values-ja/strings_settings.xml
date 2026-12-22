@@ -589,6 +589,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">App-Private 外部ストレージのキャッシュを保管</string>
     <string name="settings_cache_shared_appsearch_index_label">レガシー検索インデックス</string>
     <string name="settings_cache_shared_bug_reports_label">診断バグレポート</string>
+    <string name="settings_cache_shared_build_studio_projects_label">ビルドスタジオプロジェクト</string>
     <string name="settings_cache_shared_chat_logs_label">レガシーチャット履歴</string>
     <string name="settings_cache_shared_filamat_cache_label">コンパイル済みシェーダーマテリアル</string>
     <string name="settings_cache_shared_linden_ledger_label">L$取引台帳</string>
@@ -684,6 +685,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">オン — ローカルチャットで周囲の住人に入力状態を送信します</string>
     <string name="settings_chat_send_local_typing_indicators_title">ローカルチャットの入力状態を送信</string>
     <string name="settings_chat_translation_downloaded_packs_header">ダウンロード済みのオフラインパック</string>
+    <string name="settings_chat_translation_follow_app_language_summary">アプリの言語に合わせる (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">受信した外国語のローカルチャットを端末内で自動的にインライン翻訳します</string>
     <string name="settings_chat_translation_local_auto_title">ローカルチャットを自動翻訳</string>
     <string name="settings_chat_translation_manage_packs_action">オフライン言語パックを管理</string>
@@ -863,6 +865,9 @@
     <string name="settings_controls_subtitle_haptics_off">触覚フィードバック無効 · %1$s SL操作</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
+    <string name="settings_desktop_floaters_summary_off">幅1440dp以上の画面で2ペイン分割コックピットを使用します</string>
+    <string name="settings_desktop_floaters_summary_on">幅1440dp以上の画面で3Dワールド上に重ねられるフローティングツールウィンドウを表示します</string>
+    <string name="settings_desktop_floaters_title">デスクトップフローター</string>
     <string name="settings_dev_activate_3d_hud">3D 診断 HUD を有効化</string>
     <string name="settings_dev_activate_file_log_export">ダウンロードへのログファイル出力を有効化</string>
     <string name="settings_dev_activate_perf_overlay">パフォーマンスモニターオーバーレイを有効化</string>
@@ -990,7 +995,9 @@
     <string name="settings_estate_admin_terrain_status_download_failed">RAW 地形のダウンロードに失敗しました: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">RAW 地形を保存しました (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">RAW 地形をダウンロード中 (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">RAW ファイルサイズが無効です (%1$d バイト)。256×256 リージョンでは %2$d バイトが必要です。</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="other">RAW ファイルサイズが無効です (%1$d バイト)。256×256 リージョンでは %2$d バイトが必要です。</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">ModifyRegion による PBR 地形マテリアルの更新に失敗しました。</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW 地形のアップロードに失敗しました: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW 地形をアップロードしました (%1$s)</string>
@@ -1564,6 +1571,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">マウスルック中に頭部・目・頭部装着物を非表示にし、体や手に持った装着物は表示したままにします。</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">マウスルック中にアバター本体とすべての装着物を表示します。</string>
     <string name="settings_mouselook_self_visibility_title">マウスルック時の自分の表示</string>
+    <string name="settings_music_beat_haptics_intensity_label">ビートハプティクス強度</string>
+    <string name="settings_music_beat_haptics_intensity_summary">スマートフォンや Bluetooth ゲームパッドの低音リズム振動の強さを調整します</string>
+    <string name="settings_music_beat_haptics_summary_off">オフ — パーセル音楽ストリームでビート振動を発生させません</string>
+    <string name="settings_music_beat_haptics_summary_on">オン — フォアグラウンド再生中にパーセル音楽の低音ビートに合わせて振動します</string>
+    <string name="settings_music_beat_haptics_title">ビート連動ミュージックハプティクス</string>
     <string name="settings_notification_channel_shortcut">Android チャンネル設定 (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">通知設定</string>
     <string name="settings_notifications_allow_button">通知を許可</string>
@@ -1733,7 +1745,9 @@
     <string name="settings_outfits_group_clothing_layers">衣装とレイヤー</string>
     <string name="settings_outfits_hero_active_badge">使用中</string>
     <string name="settings_outfits_hero_custom_look">カスタムスタイル</string>
-    <string name="settings_outfits_hero_hud_count">HUD %1$d個</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="other">HUD %1$d個</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">スケルトン初期化</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">アバターのスケルトンとポーズを初期化</string>
     <string name="settings_outfits_hero_reset_skeleton_status">アバターのスケルトンとポーズを初期化しました。</string>
@@ -2004,7 +2018,7 @@
     <string name="settings_search_keywords_chat_ai">チャット ai 要約 スマートリプライ aicore 端末内</string>
     <string name="settings_search_keywords_chat_translation">チャット 翻訳 オフライン 言語パック</string>
     <string name="settings_search_keywords_connection">接続 再接続 バッテリー バックグラウンド ネットワーク 無線</string>
-    <string name="settings_search_keywords_controls">操作 入力 ゲームパッド コントローラー キーボード 触覚 振動 視差効果 大きな文字 音声入力 タイピング 入力 アニメーション インジケーター typing animation indicator</string>
+    <string name="settings_search_keywords_controls">操作 入力 ゲームパッド コントローラー キーボード 触覚 振動 視差効果 大きな文字 音声入力 タイピング 入力 アニメーション インジケーター</string>
     <string name="settings_search_keywords_diagnostics">開発者 診断 バグ 不具合 レポート ログ クラッシュ パフォーマンス モニター</string>
     <string name="settings_search_keywords_display_name">表示名 ユーザー名 レガシー アバター 形式</string>
     <string name="settings_search_keywords_graphics">グラフィック 品質 描画距離 影 シャドウ 省電力 バッテリー メモリ アンチエイリアス</string>
@@ -2069,6 +2083,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">ゴールド、シルバー、ブロンズ、プラチナと深いジュエルトーン</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">高コントラストのテレメトリ、蛍光体、ネオンのダークテーマ</string>
     <string name="settings_settings_theme_style_v">%1$s・v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">RLVaで制限されていない限り、マウスルック中も装着中のHUDを表示・操作可能にします。</string>
+    <string name="settings_show_huds_in_mouselook_title">マウスルック時にHUDを表示</string>
     <string name="settings_sound_3d_ambient">3D オブジェクトと環境音</string>
     <string name="settings_sound_music_stream_summary">Media3 エンジン · SHOUTcast、Icecast、MP3、AAC+、Ogg、HLS、.pls/.m3u 対応</string>
     <string name="settings_sound_music_stream_title">音楽ストリーム</string>
@@ -2078,6 +2094,13 @@
     <string name="settings_tactile_haptic_feedback">触覚ハプティックフィードバック</string>
     <string name="settings_tactile_haptics_disabled_summary">無効 — 3Dビューや設定操作での振動フィードバックなし</string>
     <string name="settings_tactile_haptics_enabled_summary">有効 — 3D選択、HUDタップ、移動操作、設定トグルに明瞭な触覚フィードバックを提供 (システム設定に準拠)</string>
+    <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_subtitle">艶やかな濡れガラスの光沢、オーロラの輝き、Vista/7 風の発光ドック</string>
+    <string name="settings_theme_palette_aero_aurora_name">Aero オーロラグラス</string>
+    <string name="settings_theme_palette_aero_aurora_note">Aero オーロラ、深夜ガラスに映える Vista/7 風オーロラシアンと若葉のハイライト</string>
+    <string name="settings_theme_palette_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_palette_aero_note">Frutiger Aero、空と自然、ライト基調</string>
     <string name="settings_world_haptics_intensity_label">ワールド触覚の強さ</string>
     <string name="settings_world_haptics_intensity_summary">ワールドイベント時の端末波形とBluetoothゲームパッド振動の強さを調整します</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">オフ — ワールドイベント振動は強度スライダーとおやすみモードに従います</string>

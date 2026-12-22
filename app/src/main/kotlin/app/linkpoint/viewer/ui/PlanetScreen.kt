@@ -40,14 +40,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -378,7 +377,9 @@ fun PlanetScreen(
         inputController.setFly(fly)
     }
 
+    val latestIsInPip by rememberUpdatedState(isInPip)
     val latestShowLeaveConfirm by rememberUpdatedState(showLeaveConfirm)
+    val primaryHudFocusRequester = remember { FocusRequester() }
 
     fun requestViewportFocus(clearComposeFocus: Boolean = false) {
         if (clearComposeFocus) {
@@ -393,6 +394,21 @@ fun PlanetScreen(
             if (sv.isAttachedToWindow && sv.isVisible && !hudControlFocused && !latestShowLeaveConfirm) {
                 sv.requestFocus()
             }
+        }
+    }
+
+    fun releaseViewportFocusToHud() {
+        host.worldInput.clearHeld()
+        inputController.releaseHeldAxes()
+        hudControlFocused = true
+        host.worldInput.viewportFocused = false
+        val focusedPrimary = runCatching {
+            primaryHudFocusRequester.requestFocus()
+            true
+        }.onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
+        if (!focusedPrimary) {
+            val _ = runCatching { focusManager.moveFocus(FocusDirection.Next) }
+                .onFailure { if (it is CancellationException) throw it }
         }
     }
 
@@ -413,7 +429,17 @@ fun PlanetScreen(
                 )
             }
             planetBackPreviewState.onCompleted()
-            requestLeaveConfirm()
+            if (shouldReleasePlanetViewportFocusOnBack(
+                    isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                    hudControlFocused = hudControlFocused,
+                    showLeaveConfirm = showLeaveConfirm,
+                    textInputFocused = host.worldInput.textInputFocused,
+                )
+            ) {
+                releaseViewportFocusToHud()
+            } else {
+                requestLeaveConfirm()
+            }
         } catch (e: CancellationException) {
             planetBackPreviewState.onCancelled(reducedMotion = planetReducedMotion)
             throw e
@@ -491,6 +517,14 @@ fun PlanetScreen(
             .collect { (axes, config) ->
                 inputController.updateHardwareInput(axes, config)
             }
+    }
+
+    LaunchedEffect(host.worldInput) {
+        host.worldInput.viewportFocusEscapeRequests.collect {
+            if (!latestIsInPip && !latestShowLeaveConfirm && !hudControlFocused && !host.worldInput.textInputFocused) {
+                releaseViewportFocusToHud()
+            }
+        }
     }
 
     LaunchedEffect(host.worldInput, inputController) {
@@ -663,10 +697,10 @@ fun PlanetScreen(
                         }
                     }
                     .onPreviewKeyEvent { keyEvent ->
-                        if (keyEvent.type == KeyEventType.KeyDown &&
-                            keyEvent.key == Key.Escape &&
+                        if (isHudReturnToViewportKey(keyEvent) &&
                             hudControlFocused &&
-                            !showLeaveConfirm
+                            !showLeaveConfirm &&
+                            !host.worldInput.textInputFocused
                         ) {
                             requestViewportFocus(clearComposeFocus = true)
                             true
@@ -677,48 +711,62 @@ fun PlanetScreen(
                     .onFocusChanged { hudControlFocused = it.hasFocus },
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                ThemedHudSurface(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Public,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = session.params.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = subtitleText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        ThemedButton(
-                            onClick = { requestLeaveConfirm() },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    ThemedHudSurface(modifier = Modifier.fillMaxWidth()) {
+                        Row(
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("planet_leave"),
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = stringResource(R.string.planet_action_leave),
-                                maxLines = 1,
-                                softWrap = false,
+                            Icon(
+                                imageVector = Icons.Filled.Public,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
                             )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = session.params.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = subtitleText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            ThemedButton(
+                                onClick = { requestLeaveConfirm() },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .focusRequester(primaryHudFocusRequester)
+                                    .testTag("planet_leave"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.planet_action_leave),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
                         }
+                    }
+                    if (inputModeManager.inputMode != InputMode.Touch && !showLeaveConfirm) {
+                        ViewportFocusModeHintPill(
+                            hudFocused = hudControlFocused,
+                            modifier = Modifier
+                                .padding(top = 6.dp)
+                                .testTag("planet_viewport_focus_mode_hint"),
+                        )
                     }
                 }
 
@@ -1069,7 +1117,7 @@ private fun PlanetHoldAction(
         stateDescription = stateDesc,
         shape = shape,
         border = border,
-        tonalElevation = look.cardElevation,
+        tonalElevation = look.cardTonalElevation,
         pointerInputKey = tag,
         modifier = modifier.testTag(tag),
     ) {
@@ -1180,3 +1228,10 @@ private fun PlanetViewportSurface(
         )
     }
 }
+
+internal fun shouldReleasePlanetViewportFocusOnBack(
+    isTouchMode: Boolean,
+    hudControlFocused: Boolean,
+    showLeaveConfirm: Boolean,
+    textInputFocused: Boolean,
+): Boolean = !isTouchMode && !hudControlFocused && !showLeaveConfirm && !textInputFocused

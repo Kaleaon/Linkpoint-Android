@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for tools/ci/report_benchmarks.py."""
 
+import contextlib
 import io
 import json
 import os
@@ -298,7 +299,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                 "metric": "tiny_op",
                 "unit": "ms",
                 "direction": "lower_is_better",
-                "sampleCount": 10,
+                "sampleCount": 15,
                 "median": 0.03,
                 "p95": 0.04,
             }
@@ -313,7 +314,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                     "metric": "tiny_op",
                     "unit": "ms",
                     "direction": "lower_is_better",
-                    "sampleCount": 10,
+                    "sampleCount": 15,
                     "median": 0.01,
                     "p95": 0.02,
                     "minDeltaAbs": 0.05,
@@ -542,7 +543,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                     "metric": "op",
                     "unit": "ms",
                     "direction": "lower_is_better",
-                    "sampleCount": 10,
+                    "sampleCount": 15,
                     "median": 10.0,
                     "p95": 12.0,
                 }
@@ -555,7 +556,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                 "metric": "op",
                 "unit": "ms",
                 "direction": "lower_is_better",
-                "sampleCount": 10,
+                "sampleCount": 15,
                 "median": 10.0,
                 "p95": 12.0,
             }
@@ -580,7 +581,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                 "metric": "op",
                 "unit": "ms",
                 "direction": "lower_is_better",
-                "sampleCount": 10,
+                "sampleCount": 15,
                 "median": 10.0,
                 "p95": 12.0,
             }
@@ -596,7 +597,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                         "metric": "op",
                         "unit": "ms",
                         "direction": "lower_is_better",
-                        "sampleCount": 10,
+                        "sampleCount": 15,
                         "median": 10.0,
                         "p95": 12.0,
                     }
@@ -656,7 +657,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                             "metric": "metric_a",
                             "unit": "ms",
                             "direction": "lower_is_better",
-                            "sampleCount": 9,
+                            "sampleCount": 15,
                             "median": 10.0,
                             "p95": 11.0,
                             "hardThresholdPct": 200.0,
@@ -673,7 +674,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                             "metric": "metric_a",
                             "unit": "ms",
                             "direction": "lower_is_better",
-                            "sampleCount": 9,
+                            "sampleCount": 15,
                             "median": 12.345,
                             "p95": 14.0,
                         }
@@ -681,14 +682,22 @@ class ReportBenchmarksTest(unittest.TestCase):
                 ),
             )
 
-            rc = report_benchmarks.main([
-                "--results-dir", report_dir,
-                "--baseline", old_baseline,
-                "--write-baseline", new_baseline,
-                "--no-fail-on-regression",
-                "--summary-file", summary_path,
-            ])
+            stdout_buf, stderr_buf = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+                rc = report_benchmarks.main([
+                    "--results-dir", report_dir,
+                    "--baseline", old_baseline,
+                    "--write-baseline", new_baseline,
+                    "--no-fail-on-regression",
+                    "--summary-file", summary_path,
+                ])
             self.assertEqual(rc, 0)
+            self.assertEqual(stderr_buf.getvalue(), "")
+            self.assertNotIn("::error", stdout_buf.getvalue())
+            if report_benchmarks._is_ci_environment():
+                self.assertIn("::warning title=benchmark_baseline::", stdout_buf.getvalue())
+            else:
+                self.assertEqual(stdout_buf.getvalue(), "")
             with open(new_baseline, encoding="utf-8") as fh:
                 refreshed = json.load(fh)
             self.assertEqual(refreshed["defaults"]["softThresholdPct"], 30.0)
@@ -753,14 +762,22 @@ class ReportBenchmarksTest(unittest.TestCase):
                 ),
             )
 
-            rc = report_benchmarks.main([
-                "--results-dir", report_dir,
-                "--baseline", old_baseline,
-                "--write-baseline", new_baseline,
-                "--no-fail-on-regression",
-                "--summary-file", summary_path,
-            ])
+            stdout_buf, stderr_buf = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+                rc = report_benchmarks.main([
+                    "--results-dir", report_dir,
+                    "--baseline", old_baseline,
+                    "--write-baseline", new_baseline,
+                    "--no-fail-on-regression",
+                    "--summary-file", summary_path,
+                ])
             self.assertEqual(rc, 0)
+            self.assertEqual(stderr_buf.getvalue(), "")
+            self.assertNotIn("::error", stdout_buf.getvalue())
+            if report_benchmarks._is_ci_environment():
+                self.assertIn("::warning title=benchmark_baseline::", stdout_buf.getvalue())
+            else:
+                self.assertEqual(stdout_buf.getvalue(), "")
             with open(new_baseline, encoding="utf-8") as fh:
                 refreshed = json.load(fh)
             self.assertEqual(refreshed["defaults"]["p95SoftThresholdPct"], 40.0)
@@ -1489,7 +1506,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                     "metric": "metric_a",
                     "unit": "ms",
                     "direction": "lower_is_better",
-                    "sampleCount": 5,
+                    "sampleCount": 15,
                     "median": 10.0,
                     "p95": 12.0,
                 }
@@ -1501,7 +1518,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                 "metric": "metric_a",
                 "unit": "ms",
                 "direction": "lower_is_better",
-                "sampleCount": 5,
+                "sampleCount": 15,
                 "median": 10.0,
                 "p95": 12.0,
             }
@@ -1795,7 +1812,8 @@ class ReportBenchmarksTest(unittest.TestCase):
             ),
             5.0,
         )
-        # Opt-out preserves uncapped explicit override
+        # Opt-out is still bounded by MAX_UNCAPPED_NOISE_FLOOR_REL_CAP (300% of baseline)
+        # so small-median metrics cannot hide 400% regressions
         self.assertAlmostEqual(
             report_benchmarks.resolve_noise_floor(
                 2.0,
@@ -1804,7 +1822,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                 min_delta_rel_cap=0.15,
                 allow_uncapped=True,
             ),
-            8.0,
+            6.0,
         )
         # min_delta_rel_cap == 0 disables relative capping
         self.assertAlmostEqual(
@@ -2521,6 +2539,521 @@ jobs:
         self.assertEqual(baseline["defaults"]["p95SoftThresholdPct"], 50.0)
         self.assertEqual(baseline["defaults"]["p95HardThresholdPct"], 75.0)
         self.assertEqual(baseline["defaults"]["minSamples"], 15)
+        self.assertEqual(baseline["defaults"]["maxP95ToMedianRatio"], 4.0)
+
+    def test_validate_baseline_rejects_bimodal_spread_ratio_and_supports_opt_out(self) -> None:
+        base_commit = {"sha": "bafe9badf29ab64d635da8c22f3a71fd60d666f1", "ref": "main"}
+        valid_doc = {
+            "schemaVersion": 1,
+            "commit": base_commit,
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "p95SoftThresholdPct": 50.0,
+                "p95HardThresholdPct": 75.0,
+                "minDeltaAbs": 0.05,
+                "minSamples": 15,
+                "maxP95ToMedianRatio": 4.0,
+            },
+            "benchmarks": {
+                "SuiteA::unimodal": {
+                    "suite": "SuiteA",
+                    "metric": "unimodal",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 1.0,
+                    "p95": 3.5,
+                }
+            },
+        }
+        self.assertIs(report_benchmarks.validate_baseline_document(valid_doc, require_commit=True), valid_doc)
+
+        # Bimodal entry (> 4.0x) must fail validation and CLI --validate-baseline.
+        bimodal_doc = json.loads(json.dumps(valid_doc))
+        bimodal_doc["benchmarks"]["SuiteA::unimodal"]["p95"] = 4.5
+        with self.assertRaisesRegex(ValueError, r"bimodal/noisy p95-to-median spread ratio \(4\.50x"):
+            report_benchmarks.validate_baseline_document(bimodal_doc, require_commit=True)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(baseline_path, bimodal_doc)
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc = report_benchmarks.main(["--validate-baseline", baseline_path])
+            self.assertEqual(rc, 1)
+            self.assertIn("bimodal/noisy p95-to-median spread ratio", stderr_buf.getvalue())
+
+        # Per-metric maxP95ToMedianRatio override allows justified higher bound.
+        override_doc = json.loads(json.dumps(bimodal_doc))
+        override_doc["benchmarks"]["SuiteA::unimodal"]["maxP95ToMedianRatio"] = 5.0
+        self.assertIs(report_benchmarks.validate_baseline_document(override_doc, require_commit=True), override_doc)
+
+        # Explicit allowBimodalSpread opt-out allows bimodal entry.
+        opt_out_doc = json.loads(json.dumps(bimodal_doc))
+        opt_out_doc["benchmarks"]["SuiteA::unimodal"]["allowBimodalSpread"] = True
+        self.assertIs(report_benchmarks.validate_baseline_document(opt_out_doc, require_commit=True), opt_out_doc)
+
+        # Invalid maxP95ToMedianRatio (<= 1.0) or non-bool allowBimodalSpread must fail.
+        bad_default = json.loads(json.dumps(valid_doc))
+        bad_default["defaults"]["maxP95ToMedianRatio"] = 1.0
+        with self.assertRaisesRegex(ValueError, r"defaults\.maxP95ToMedianRatio .* must be > 1\.0"):
+            report_benchmarks.validate_baseline_document(bad_default, require_commit=True)
+
+        bad_opt_out = json.loads(json.dumps(valid_doc))
+        bad_opt_out["benchmarks"]["SuiteA::unimodal"]["allowBimodalSpread"] = "yes"
+        with self.assertRaisesRegex(ValueError, r"allowBimodalSpread must be a boolean"):
+            report_benchmarks.validate_baseline_document(bad_opt_out, require_commit=True)
+
+    def test_compare_against_baseline_warns_on_bimodal_spread_and_preserves_setting_on_write(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "commit": {"sha": "0123456789abcdef0123456789abcdef01234567", "ref": "main"},
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "p95SoftThresholdPct": 50.0,
+                "p95HardThresholdPct": 75.0,
+                "minDeltaAbs": 0.05,
+                "minSamples": 15,
+                "maxP95ToMedianRatio": 4.0,
+            },
+            "benchmarks": {
+                "SuiteA::tight": {
+                    "suite": "SuiteA",
+                    "metric": "tight",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 1.0,
+                    "p95": 1.5,
+                },
+                "SuiteA::opted_out": {
+                    "suite": "SuiteA",
+                    "metric": "opted_out",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 1.0,
+                    "p95": 6.0,
+                    "allowBimodalSpread": True,
+                },
+            },
+        }
+        records = {
+            "SuiteA::tight": {
+                "key": "SuiteA::tight",
+                "suite": "SuiteA",
+                "metric": "tight",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 30,
+                "median": 0.3,
+                "p95": 1.5,  # 5.0x spread while p95 itself didn't regress
+            },
+            "SuiteA::opted_out": {
+                "key": "SuiteA::opted_out",
+                "suite": "SuiteA",
+                "metric": "opted_out",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 30,
+                "median": 1.0,
+                "p95": 6.0,
+            },
+            "SuiteA::brand_new_bimodal": {
+                "key": "SuiteA::brand_new_bimodal",
+                "suite": "SuiteA",
+                "metric": "brand_new_bimodal",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 30,
+                "median": 0.5,
+                "p95": 5.0,  # 10.0x spread on new metric
+            },
+        }
+        comp = report_benchmarks.compare_against_baseline(records, baseline, in_ci=False)
+        self.assertEqual(comp["failures"], [])
+        bimodal_warnings = [w for w in comp["warnings"] if w["kind"] == "bimodal_spread"]
+        self.assertEqual(
+            sorted(w["key"] for w in bimodal_warnings),
+            ["SuiteA::brand_new_bimodal", "SuiteA::tight"],
+        )
+        rows_by_key = {row["key"]: row for row in comp["rows"]}
+        self.assertEqual(rows_by_key["SuiteA::tight"]["status"], report_benchmarks.STATUS_WARN)
+        self.assertEqual(rows_by_key["SuiteA::opted_out"]["status"], report_benchmarks.STATUS_OK)
+        self.assertEqual(rows_by_key["SuiteA::brand_new_bimodal"]["status"], report_benchmarks.STATUS_WARN)
+
+        md = report_benchmarks.render_markdown(comp, [], 1)
+        self.assertIn("max p95/median spread `4.00x`", md)
+
+        # build_baseline_document preserves defaults.maxP95ToMedianRatio and per-metric allowBimodalSpread.
+        refreshed = report_benchmarks.build_baseline_document(records, existing_baseline=baseline)
+        self.assertEqual(refreshed["defaults"]["maxP95ToMedianRatio"], 4.0)
+        self.assertEqual(refreshed["defaults"]["minSamples"], 15)
+        self.assertTrue(refreshed["benchmarks"]["SuiteA::opted_out"]["allowBimodalSpread"])
+
+    def test_load_baseline_and_cli_reject_duplicate_json_keys(self) -> None:
+        dup_json = """
+        {
+          "schemaVersion": 1,
+          "commit": {"sha": "0123456789abcdef0123456789abcdef01234567", "ref": "main"},
+          "defaults": {
+            "softThresholdPct": 30.0,
+            "hardThresholdPct": 75.0,
+            "minDeltaAbs": 1.0,
+            "minSamples": 5
+          },
+          "benchmarks": {
+            "SuiteA::metric_a": {
+              "suite": "SuiteA",
+              "metric": "metric_a",
+              "unit": "ms",
+              "direction": "lower_is_better",
+              "sampleCount": 5,
+              "median": 10.0,
+              "p95": 12.0
+            },
+            "SuiteA::metric_a": {
+              "suite": "SuiteA",
+              "metric": "metric_a",
+              "unit": "ms",
+              "direction": "lower_is_better",
+              "sampleCount": 5,
+              "median": 20.0,
+              "p95": 24.0
+            }
+          }
+        }
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_path = os.path.join(tmp, "dup_baseline.json")
+            with open(bad_path, "w", encoding="utf-8") as fh:
+                fh.write(dup_json)
+            with self.assertRaises(ValueError) as ctx:
+                report_benchmarks.load_baseline(bad_path, require_commit=True)
+            self.assertIn("Duplicate JSON key", str(ctx.exception))
+            self.assertIn("SuiteA::metric_a", str(ctx.exception))
+
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc = report_benchmarks.main(["--validate-baseline", bad_path])
+            self.assertEqual(rc, 1)
+            self.assertIn("Duplicate JSON key", stderr_buf.getvalue())
+
+    def test_checked_in_macrobenchmark_baseline_strict_invariants(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "macrobenchmark_baseline.json")
+        baseline = report_benchmarks.load_baseline(baseline_path, require_commit=True)
+        assert baseline is not None
+        defaults = baseline["defaults"]
+        self.assertLess(defaults["hardThresholdPct"], 90.0)
+        self.assertLess(defaults["p95HardThresholdPct"], 140.0)
+        for key, entry in baseline["benchmarks"].items():
+            self.assertFalse(
+                entry.get("allowUncappedNoiseFloor", False),
+                f"{key} must not set allowUncappedNoiseFloor=true",
+            )
+        gles_dense = baseline["benchmarks"][
+            "FrameTimingBenchmark::viewportGlesDensePbrFrameTiming.frameDurationCpuMs.P50"
+        ]
+        self.assertEqual(gles_dense.get("tier"), "pr")
+
+    def test_bounded_noise_floor_cap_prevents_400_pct_regression_hiding(self) -> None:
+        # Even if allowUncappedNoiseFloor is true, a 400% regression on a small-median metric is caught.
+        records = {
+            "FrameTimingBenchmark::loginScreenFrameTiming.frameOverrunMs.P50": {
+                "key": "FrameTimingBenchmark::loginScreenFrameTiming.frameOverrunMs.P50",
+                "suite": "FrameTimingBenchmark",
+                "metric": "loginScreenFrameTiming.frameOverrunMs.P50",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 120,
+                "median": 10.0,  # +400% vs 2.0
+                "p95": 28.0,
+            }
+        }
+        baseline = {
+            "schemaVersion": 1,
+            "commit": {"sha": "0123456789abcdef0123456789abcdef01234567", "ref": "main"},
+            "defaults": {"softThresholdPct": 30.0, "hardThresholdPct": 75.0, "minDeltaAbs": 10.0},
+            "benchmarks": {
+                "FrameTimingBenchmark::loginScreenFrameTiming.frameOverrunMs.P50": {
+                    "suite": "FrameTimingBenchmark",
+                    "metric": "loginScreenFrameTiming.frameOverrunMs.P50",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 120,
+                    "median": 2.0,
+                    "p95": 28.0,
+                    "minDeltaAbs": 9.0,
+                    "allowUncappedNoiseFloor": True,
+                }
+            },
+        }
+        comp = report_benchmarks.compare_against_baseline(records, baseline)
+        self.assertEqual(len(comp["failures"]), 1)
+        self.assertEqual(comp["failures"][0]["kind"], "regression")
+
+    def test_cpu_only_fallback_requires_renderer_trace_metrics_on_viewport_benchmarks(self) -> None:
+        def _payload(*, name: str, include_renderer_traces: bool, cpu_fallback: bool) -> dict:
+            sampled: dict[str, object] = {
+                "frameDurationCpuMs": {
+                    "P50": 50.0,
+                    "P95": 90.0,
+                    "P99": 120.0,
+                    "runs": [[45.0, 50.0, 90.0, 120.0]] * 5,
+                },
+                "frameOverrunMs": {
+                    "P50": 33.3,
+                    "P95": 73.3,
+                    "P99": 103.3,
+                    "runs": [[28.3, 33.3, 73.3, 103.3]] * 5,
+                },
+            }
+            if include_renderer_traces:
+                sampled["rendererFrameDurationMs"] = {
+                    "P50": 42.0,
+                    "P95": 80.0,
+                    "P99": 105.0,
+                    "runs": [[38.0, 42.0, 80.0, 105.0]] * 5,
+                }
+                sampled["rendererRenderDurationMs"] = {
+                    "P50": 30.0,
+                    "P95": 60.0,
+                    "P99": 80.0,
+                    "runs": [[26.0, 30.0, 60.0, 80.0]] * 5,
+                }
+                sampled["rendererGpuSubmitSwapDurationMs"] = {
+                    "P50": 10.0,
+                    "P95": 18.0,
+                    "P99": 25.0,
+                    "runs": [[8.0, 10.0, 18.0, 25.0]] * 5,
+                }
+            fallback_val = 1.0 if cpu_fallback else 0.0
+            gpu_val = 0.0 if cpu_fallback else 1.0
+            return {
+                "benchmarks": [
+                    {
+                        "name": name,
+                        "className": "app.linkpoint.macrobenchmark.FrameTimingBenchmark",
+                        "repeatIterations": 5,
+                        "metrics": {
+                            "frameTimingCpuFallback": {
+                                "minimum": fallback_val,
+                                "median": fallback_val,
+                                "maximum": fallback_val,
+                                "runs": [fallback_val] * 5,
+                            },
+                            "frameTimingGpuBacked": {
+                                "minimum": gpu_val,
+                                "median": gpu_val,
+                                "maximum": gpu_val,
+                                "runs": [gpu_val] * 5,
+                            },
+                        },
+                        "sampledMetrics": sampled,
+                    }
+                ]
+            }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1) Viewport benchmark in cpu_only_fallback WITHOUT renderer traces -> FAIL
+            missing_dir = os.path.join(tmp, "missing_traces")
+            _write_json(
+                os.path.join(missing_dir, "benchmarkData.json"),
+                _payload(name="viewportGlesDensePbrFrameTiming", include_renderer_traces=False, cpu_fallback=True),
+            )
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_missing = report_benchmarks.main([
+                    "--results-dir", missing_dir,
+                    "--summary-file", os.path.join(tmp, "missing.md"),
+                ])
+            self.assertEqual(rc_missing, 1)
+
+            # 2) Viewport benchmark in cpu_only_fallback WITH renderer traces -> PASS
+            present_dir = os.path.join(tmp, "present_traces")
+            _write_json(
+                os.path.join(present_dir, "benchmarkData.json"),
+                _payload(name="viewportGlesDensePbrFrameTiming", include_renderer_traces=True, cpu_fallback=True),
+            )
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_present = report_benchmarks.main([
+                    "--results-dir", present_dir,
+                    "--summary-file", os.path.join(tmp, "present.md"),
+                ])
+            self.assertEqual(rc_present, 0)
+
+            # 3) Non-viewport login benchmark in cpu_only_fallback without renderer traces -> PASS
+            login_dir = os.path.join(tmp, "login_only")
+            _write_json(
+                os.path.join(login_dir, "benchmarkData.json"),
+                _payload(name="loginScreenFrameTiming", include_renderer_traces=False, cpu_fallback=True),
+            )
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_login = report_benchmarks.main([
+                    "--results-dir", login_dir,
+                    "--summary-file", os.path.join(tmp, "login.md"),
+                ])
+            self.assertEqual(rc_login, 0)
+
+            # 4) --require-gpu-backed rejects cpu_only_fallback even when renderer traces are present
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_gpu_fail = report_benchmarks.main([
+                    "--results-dir", present_dir,
+                    "--require-gpu-backed",
+                    "--summary-file", os.path.join(tmp, "gpu_fail.md"),
+                ])
+            self.assertEqual(rc_gpu_fail, 1)
+
+            # 5) --require-gpu-backed passes when SurfaceFlinger FrameTimeline is active
+            gpu_dir = os.path.join(tmp, "gpu_backed")
+            _write_json(
+                os.path.join(gpu_dir, "benchmarkData.json"),
+                _payload(name="viewportGlesDensePbrFrameTiming", include_renderer_traces=False, cpu_fallback=False),
+            )
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_gpu_pass = report_benchmarks.main([
+                    "--results-dir", gpu_dir,
+                    "--require-gpu-backed",
+                    "--summary-file", os.path.join(tmp, "gpu_pass.md"),
+                ])
+            self.assertEqual(rc_gpu_pass, 0)
+
+    def test_fail_on_new_blocks_unbaselined_metrics_and_skips_p95_rerun(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "commit": {"sha": "d3ba3f165de8c285d478855f0c44e4a6cd09665f", "ref": "main"},
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "p95SoftThresholdPct": 50.0,
+                "p95HardThresholdPct": 75.0,
+                "minDeltaAbs": 0.05,
+                "minSamples": 15,
+            },
+            "benchmarks": {
+                "J2kDecoderBenchmarkTest::decode_128x128_rgba_full": {
+                    "suite": "J2kDecoderBenchmarkTest",
+                    "metric": "decode_128x128_rgba_full",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 15,
+                    "median": 30.0,
+                    "p95": 36.0,
+                }
+            },
+        }
+        report = _suite_envelope(
+            "J2kDecoderBenchmarkTest",
+            [
+                {
+                    "metric": "decode_128x128_rgba_full",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 15,
+                    "median": 30.5,
+                    "p95": 36.5,
+                },
+                {
+                    "metric": "decode_1024x1024_rgba_full",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 15,
+                    "median": 512.0,
+                    "p95": 540.0,
+                },
+            ],
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            results_dir = os.path.join(tmp, "results")
+            os.makedirs(results_dir)
+            report_path = os.path.join(results_dir, "J2kDecoderBenchmarkTest.json")
+            rerun_path = os.path.join(tmp, "p95_rerun.txt")
+            summary_path = os.path.join(tmp, "summary.md")
+            _write_json(baseline_path, baseline)
+            _write_json(report_path, report)
+
+            # Default behavior (without --fail-on-new) keeps STATUS_NEW non-failing.
+            stdout_default = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_default):
+                rc_default = report_benchmarks.main([
+                    "--results-dir", results_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc_default, 0)
+
+            # With --fail-on-new, the unbaselined metric fails hard and does not trigger a p95 rerun.
+            stdout_strict = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_strict):
+                rc_strict = report_benchmarks.main([
+                    "--results-dir", results_dir,
+                    "--baseline", baseline_path,
+                    "--fail-on-new",
+                    "--write-p95-rerun-suites", rerun_path,
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc_strict, 1)
+            self.assertIn(
+                "::error title=J2kDecoderBenchmarkTest%3A%3Adecode_1024x1024_rgba_full::",
+                stdout_strict.getvalue(),
+            )
+            self.assertIn(
+                "Unbaselined benchmark metric J2kDecoderBenchmarkTest::decode_1024x1024_rgba_full",
+                stdout_strict.getvalue(),
+            )
+            with open(rerun_path, encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), "")
+
+            # Once the metric is added to the baseline, --fail-on-new exits 0.
+            baseline["benchmarks"]["J2kDecoderBenchmarkTest::decode_1024x1024_rgba_full"] = {
+                "suite": "J2kDecoderBenchmarkTest",
+                "metric": "decode_1024x1024_rgba_full",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 15,
+                "median": 510.0,
+                "p95": 545.0,
+            }
+            _write_json(baseline_path, baseline)
+            stdout_ok = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_ok):
+                rc_ok = report_benchmarks.main([
+                    "--results-dir", results_dir,
+                    "--baseline", baseline_path,
+                    "--fail-on-new",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc_ok, 0)
+
+    def test_fail_on_new_keeps_fail_status_when_samples_are_also_insufficient(self) -> None:
+        records = {
+            "SuiteX::new_metric": {
+                "suite": "SuiteX",
+                "metric": "new_metric",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 3,
+                "median": 12.0,
+                "p95": 15.0,
+            }
+        }
+        baseline = {
+            "schemaVersion": 1,
+            "defaults": {"minSamples": 15},
+            "benchmarks": {},
+        }
+        comparison = report_benchmarks.compare_against_baseline(
+            records,
+            baseline,
+            in_ci=False,
+            fail_on_new=True,
+        )
+        self.assertEqual(len(comparison["rows"]), 1)
+        self.assertEqual(comparison["rows"][0]["status"], report_benchmarks.STATUS_FAIL)
+        self.assertEqual([f["kind"] for f in comparison["failures"]], ["unbaselined"])
+        self.assertEqual([w["kind"] for w in comparison["warnings"]], ["insufficient_samples"])
 
 
 if __name__ == "__main__":

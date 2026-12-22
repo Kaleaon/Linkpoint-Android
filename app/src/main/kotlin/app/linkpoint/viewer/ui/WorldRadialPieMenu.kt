@@ -7,7 +7,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -79,6 +79,7 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -93,6 +94,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -681,13 +683,12 @@ internal fun WorldRadialPieMenuContent(
             .focusRequester(containerFocusRequester)
             .linkpointFocusable()
             .onKeyEvent { event ->
+                if (shouldDismissOverlayOnKeyEvent(event.key, event.type, canDismiss = true)) {
+                    handleDismiss()
+                    return@onKeyEvent true
+                }
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (event.key) {
-                    Key.Escape -> {
-                        handleDismiss()
-                        true
-                    }
-
                     Key.DirectionRight, Key.DirectionDown -> {
                         focusedIndex = nextRadialSliceIndex(focusedIndex, +1, slices)
                         true
@@ -698,7 +699,7 @@ internal fun WorldRadialPieMenuContent(
                         true
                     }
 
-                    Key.Enter, Key.NumPadEnter, Key.Spacebar -> {
+                    Key.Enter, Key.NumPadEnter, Key.Spacebar, Key.DirectionCenter -> {
                         val activeSlice = slices.getOrNull(focusedIndex)
                         if (activeSlice != null && activeSlice.enabled) {
                             onSelectAction(activeSlice.action)
@@ -749,8 +750,6 @@ internal fun WorldRadialPieMenuContent(
                     role = Role.Button
                 }
                 .audioClickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
                     role = Role.Button,
                     sound = null,
                     onClick = handleDismiss,
@@ -882,55 +881,54 @@ internal fun WorldRadialPieMenuContent(
                     slice.label
                 }
 
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .offset {
-                            IntOffset(
-                                x = (labelCenterX - sliceTargetPx * 0.5f).roundToInt(),
-                                y = (labelCenterY - sliceTargetPx * 0.5f).roundToInt(),
+                CompositionLocalProvider(LocalFocusRingShape provides CircleShape) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .offset {
+                                IntOffset(
+                                    x = (labelCenterX - sliceTargetPx * 0.5f).roundToInt(),
+                                    y = (labelCenterY - sliceTargetPx * 0.5f).roundToInt(),
+                                )
+                            }
+                            .size(geometry.sliceTargetDp)
+                            .onFocusChanged { focusState ->
+                                if (focusState.isFocused && slice.enabled) {
+                                    focusedIndex = i
+                                }
+                            }
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = sliceCd
+                                role = Role.Button
+                                if (!slice.enabled) {
+                                    disabled()
+                                }
+                                slice.stateDescription?.let { stateDescription = it }
+                            }
+                            .audioClickable(
+                                enabled = slice.enabled,
+                                onClickLabel = slice.label,
+                                role = Role.Button,
+                                sound = null,
+                                onClick = {
+                                    focusedIndex = i
+                                    onSelectAction(slice.action)
+                                },
                             )
-                        }
-                        .size(geometry.sliceTargetDp)
-                        .onFocusChanged { focusState ->
-                            if (focusState.isFocused && slice.enabled) {
-                                focusedIndex = i
-                            }
-                        }
-                        .linkpointFocusable(shape = CircleShape)
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = sliceCd
-                            role = Role.Button
-                            if (!slice.enabled) {
-                                disabled()
-                            }
-                            slice.stateDescription?.let { stateDescription = it }
-                        }
-                        .audioClickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            enabled = slice.enabled,
-                            onClickLabel = slice.label,
-                            role = Role.Button,
-                            sound = null,
-                            onClick = {
-                                focusedIndex = i
-                                onSelectAction(slice.action)
-                            },
+                            .testTag("world_radial_slice_${slice.action.name.lowercase()}"),
+                    ) {
+                        Text(
+                            text = slice.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.4.sp,
+                            ),
+                            color = labelColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
                         )
-                        .testTag("world_radial_slice_${slice.action.name.lowercase()}"),
-                ) {
-                    Text(
-                        text = slice.label,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.4.sp,
-                        ),
-                        color = labelColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
+                    }
                 }
             }
 

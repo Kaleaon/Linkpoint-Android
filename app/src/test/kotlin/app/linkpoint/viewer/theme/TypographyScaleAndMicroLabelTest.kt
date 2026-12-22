@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.material3.Typography
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.ui.SettingsThemeStyle
 import app.linkpoint.viewer.ui.components.shouldScrollSegmentedSubViewBar
 import app.linkpoint.viewer.ui.computeAdaptiveRailWidth
@@ -62,6 +64,116 @@ class TypographyScaleAndMicroLabelTest {
             assertEquals("${pack.key} default bodyLarge", 16.sp, defaultType.bodyLarge.fontSize)
             assertEquals(pack.displayFontFamily, defaultType.headlineMedium.fontFamily)
             assertEquals(pack.bodyFontFamily, defaultType.bodyMedium.fontFamily)
+        }
+    }
+
+    @Test
+    fun terminalDefaultTypographyUsesTightLineHeightsWithinBounds() {
+        val base = Typography()
+        val terminal = LayoutPacks.typographyFor(LayoutPacks.TERMINAL, largeTypeEnabled = false)
+
+        val roles = listOf(
+            Triple("displayLarge", base.displayLarge, terminal.displayLarge),
+            Triple("displayMedium", base.displayMedium, terminal.displayMedium),
+            Triple("displaySmall", base.displaySmall, terminal.displaySmall),
+            Triple("headlineLarge", base.headlineLarge, terminal.headlineLarge),
+            Triple("headlineMedium", base.headlineMedium, terminal.headlineMedium),
+            Triple("headlineSmall", base.headlineSmall, terminal.headlineSmall),
+            Triple("titleLarge", base.titleLarge, terminal.titleLarge),
+            Triple("titleMedium", base.titleMedium, terminal.titleMedium),
+            Triple("titleSmall", base.titleSmall, terminal.titleSmall),
+            Triple("bodyLarge", base.bodyLarge, terminal.bodyLarge),
+            Triple("bodyMedium", base.bodyMedium, terminal.bodyMedium),
+            Triple("bodySmall", base.bodySmall, terminal.bodySmall),
+            Triple("labelLarge", base.labelLarge, terminal.labelLarge),
+            Triple("labelMedium", base.labelMedium, terminal.labelMedium),
+            Triple("labelSmall", base.labelSmall, terminal.labelSmall),
+        )
+
+        val minMetadataDp = LpLayoutModel.geometryFor(LayoutPacks.TERMINAL.key).minMetadataDp
+        for ((name, baseStyle, terminalStyle) in roles) {
+            val expectedFontSize = clampMetadataFontSize(baseStyle.fontSize, minMetadataDp)
+            assertEquals(
+                "Terminal default $name fontSize must match Material 3 baseline clamped to minMetadataDp",
+                expectedFontSize,
+                terminalStyle.fontSize,
+            )
+            val ratio = terminalStyle.lineHeight.value / terminalStyle.fontSize.value
+            assertTrue(
+                "Terminal default $name lineHeight/fontSize ratio ($ratio) must be in 1.20..1.30",
+                ratio in 1.20f..1.30f,
+            )
+        }
+
+        // Explicit dense values for key Terminal roles (labelSmall is clamped from 11/14.sp to minMetadataDp=12).
+        assertEquals(16.sp, terminal.bodyLarge.fontSize)
+        assertEquals(20.sp, terminal.bodyLarge.lineHeight)
+        assertEquals(14.sp, terminal.bodyMedium.fontSize)
+        assertEquals(18.sp, terminal.bodyMedium.lineHeight)
+        assertEquals(12.sp, terminal.bodySmall.fontSize)
+        assertEquals(15.sp, terminal.bodySmall.lineHeight)
+        assertEquals(14.sp, terminal.titleSmall.fontSize)
+        assertEquals(18.sp, terminal.titleSmall.lineHeight)
+        assertEquals(12.sp, terminal.labelSmall.fontSize)
+        assertEquals(
+            clampMetadataLineHeight(11.sp, 14.sp, minMetadataDp).value,
+            terminal.labelSmall.lineHeight.value,
+            0.0001f,
+        )
+    }
+
+    @Test
+    fun terminalLargeTypeOverridesTightLineHeightsWithStandardAccessibilityScale() {
+        val terminalLarge = LayoutPacks.typographyFor(LayoutPacks.TERMINAL, largeTypeEnabled = true)
+        val referenceLarge = LayoutPacks.typographyFor(LayoutPacks.POLISHED, largeTypeEnabled = true)
+
+        val pairs = listOf(
+            Triple("displayLarge", referenceLarge.displayLarge, terminalLarge.displayLarge),
+            Triple("displayMedium", referenceLarge.displayMedium, terminalLarge.displayMedium),
+            Triple("displaySmall", referenceLarge.displaySmall, terminalLarge.displaySmall),
+            Triple("headlineLarge", referenceLarge.headlineLarge, terminalLarge.headlineLarge),
+            Triple("headlineMedium", referenceLarge.headlineMedium, terminalLarge.headlineMedium),
+            Triple("headlineSmall", referenceLarge.headlineSmall, terminalLarge.headlineSmall),
+            Triple("titleLarge", referenceLarge.titleLarge, terminalLarge.titleLarge),
+            Triple("titleMedium", referenceLarge.titleMedium, terminalLarge.titleMedium),
+            Triple("titleSmall", referenceLarge.titleSmall, terminalLarge.titleSmall),
+            Triple("bodyLarge", referenceLarge.bodyLarge, terminalLarge.bodyLarge),
+            Triple("bodyMedium", referenceLarge.bodyMedium, terminalLarge.bodyMedium),
+            Triple("bodySmall", referenceLarge.bodySmall, terminalLarge.bodySmall),
+            Triple("labelLarge", referenceLarge.labelLarge, terminalLarge.labelLarge),
+            Triple("labelMedium", referenceLarge.labelMedium, terminalLarge.labelMedium),
+            Triple("labelSmall", referenceLarge.labelSmall, terminalLarge.labelSmall),
+        )
+
+        for ((name, expected, actual) in pairs) {
+            assertEquals("Terminal Large Type $name fontSize", expected.fontSize, actual.fontSize)
+            assertEquals("Terminal Large Type $name lineHeight", expected.lineHeight, actual.lineHeight)
+        }
+    }
+
+    @Test
+    fun nonTerminalLayoutPacksPreserveMaterial3DefaultLineHeights() {
+        val base = Typography()
+        val nonTerminalPacks = LayoutPacks.ALL.filter { it.navChrome != NavChrome.BOTTOM_TERMINAL }
+        assertEquals("Expected 20 non-Terminal layout packs", 20, nonTerminalPacks.size)
+
+        for (pack in nonTerminalPacks) {
+            val defaultType = LayoutPacks.typographyFor(pack, largeTypeEnabled = false)
+            assertEquals("${pack.key} displayLarge lineHeight", base.displayLarge.lineHeight, defaultType.displayLarge.lineHeight)
+            assertEquals("${pack.key} displayMedium lineHeight", base.displayMedium.lineHeight, defaultType.displayMedium.lineHeight)
+            assertEquals("${pack.key} displaySmall lineHeight", base.displaySmall.lineHeight, defaultType.displaySmall.lineHeight)
+            assertEquals("${pack.key} headlineLarge lineHeight", base.headlineLarge.lineHeight, defaultType.headlineLarge.lineHeight)
+            assertEquals("${pack.key} headlineMedium lineHeight", base.headlineMedium.lineHeight, defaultType.headlineMedium.lineHeight)
+            assertEquals("${pack.key} headlineSmall lineHeight", base.headlineSmall.lineHeight, defaultType.headlineSmall.lineHeight)
+            assertEquals("${pack.key} titleLarge lineHeight", base.titleLarge.lineHeight, defaultType.titleLarge.lineHeight)
+            assertEquals("${pack.key} titleMedium lineHeight", base.titleMedium.lineHeight, defaultType.titleMedium.lineHeight)
+            assertEquals("${pack.key} titleSmall lineHeight", base.titleSmall.lineHeight, defaultType.titleSmall.lineHeight)
+            assertEquals("${pack.key} bodyLarge lineHeight", base.bodyLarge.lineHeight, defaultType.bodyLarge.lineHeight)
+            assertEquals("${pack.key} bodyMedium lineHeight", base.bodyMedium.lineHeight, defaultType.bodyMedium.lineHeight)
+            assertEquals("${pack.key} bodySmall lineHeight", base.bodySmall.lineHeight, defaultType.bodySmall.lineHeight)
+            assertEquals("${pack.key} labelLarge lineHeight", base.labelLarge.lineHeight, defaultType.labelLarge.lineHeight)
+            assertEquals("${pack.key} labelMedium lineHeight", base.labelMedium.lineHeight, defaultType.labelMedium.lineHeight)
+            assertEquals("${pack.key} labelSmall lineHeight", base.labelSmall.lineHeight, defaultType.labelSmall.lineHeight)
         }
     }
 
@@ -249,5 +361,91 @@ class TypographyScaleAndMicroLabelTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun typographyForAppliesHeaderLetterSpacingToDisplayAndLabelRolesWithNeutralBody() {
+        val base = Typography()
+        for (largeTypeEnabled in listOf(false, true)) {
+            for (pack in LayoutPacks.ALL) {
+                val typo = LayoutPacks.typographyFor(pack, largeTypeEnabled = largeTypeEnabled)
+                val expectedTracking = pack.headerLetterSpacing.sp
+                val expectedLabelSmallTracking = pack.headerLetterSpacing
+                    .coerceAtMost(LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING)
+                    .sp
+                val tag = "${pack.key} (largeType=$largeTypeEnabled)"
+
+                // Headline and title roles always reflect pack.headerLetterSpacing.
+                assertEquals("$tag headlineLarge", expectedTracking, typo.headlineLarge.letterSpacing)
+                assertEquals("$tag headlineMedium", expectedTracking, typo.headlineMedium.letterSpacing)
+                assertEquals("$tag headlineSmall", expectedTracking, typo.headlineSmall.letterSpacing)
+                assertEquals("$tag titleLarge", expectedTracking, typo.titleLarge.letterSpacing)
+                assertEquals("$tag titleMedium", expectedTracking, typo.titleMedium.letterSpacing)
+                assertEquals("$tag titleSmall", expectedTracking, typo.titleSmall.letterSpacing)
+
+                // Display and label roles apply pack tracking when headerLetterSpacing > 0, with labelSmall capped.
+                if (pack.headerLetterSpacing > 0f) {
+                    assertEquals("$tag displayLarge", expectedTracking, typo.displayLarge.letterSpacing)
+                    assertEquals("$tag displayMedium", expectedTracking, typo.displayMedium.letterSpacing)
+                    assertEquals("$tag displaySmall", expectedTracking, typo.displaySmall.letterSpacing)
+                    assertEquals("$tag labelLarge", expectedTracking, typo.labelLarge.letterSpacing)
+                    assertEquals("$tag labelMedium", expectedTracking, typo.labelMedium.letterSpacing)
+                    assertEquals("$tag labelSmall", expectedLabelSmallTracking, typo.labelSmall.letterSpacing)
+                } else {
+                    assertEquals("$tag displayLarge", base.displayLarge.letterSpacing, typo.displayLarge.letterSpacing)
+                    assertEquals("$tag displayMedium", base.displayMedium.letterSpacing, typo.displayMedium.letterSpacing)
+                    assertEquals("$tag displaySmall", base.displaySmall.letterSpacing, typo.displaySmall.letterSpacing)
+                    assertEquals("$tag labelLarge", base.labelLarge.letterSpacing, typo.labelLarge.letterSpacing)
+                    assertEquals("$tag labelMedium", base.labelMedium.letterSpacing, typo.labelMedium.letterSpacing)
+                    assertEquals("$tag labelSmall", base.labelSmall.letterSpacing, typo.labelSmall.letterSpacing)
+                }
+
+                // Body roles always remain at neutral Material 3 tracking for readability.
+                assertEquals("$tag bodyLarge", base.bodyLarge.letterSpacing, typo.bodyLarge.letterSpacing)
+                assertEquals("$tag bodyMedium", base.bodyMedium.letterSpacing, typo.bodyMedium.letterSpacing)
+                assertEquals("$tag bodySmall", base.bodySmall.letterSpacing, typo.bodySmall.letterSpacing)
+            }
+        }
+
+        // Explicit verification for Art Deco (rule_rail, headerLetterSpacing = 1.4f).
+        val artDeco = LayoutPacks.RULE_RAIL
+        val artDecoTypo = LayoutPacks.typographyFor(artDeco, largeTypeEnabled = false)
+        assertEquals(1.4.sp, artDecoTypo.displayLarge.letterSpacing)
+        assertEquals(1.4.sp, artDecoTypo.headlineLarge.letterSpacing)
+        assertEquals(1.4.sp, artDecoTypo.titleLarge.letterSpacing)
+        assertEquals(1.4.sp, artDecoTypo.labelLarge.letterSpacing)
+        assertEquals(1.4.sp, artDecoTypo.labelMedium.letterSpacing)
+        assertEquals(LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING.sp, artDecoTypo.labelSmall.letterSpacing)
+        assertEquals(base.bodyMedium.letterSpacing, artDecoTypo.bodyMedium.letterSpacing)
+    }
+
+    @Test
+    fun headerLetterSpacingResolvesOnResolvedLookAndSwissUsesBundledInter() {
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            assertEquals(
+                "${pack.key} ResolvedLook.headerLetterSpacing",
+                pack.headerLetterSpacing,
+                look.headerLetterSpacing,
+                0.0001f,
+            )
+        }
+
+        val swiss = CanonicalLayoutPacks.SWISS
+        assertEquals(PackFontRegistry.INTER, swiss.displayFontFamily)
+        assertEquals(PackFontRegistry.INTER, swiss.bodyFontFamily)
+        assertFalse(swiss.uppercaseHeaders)
+        assertEquals(0.2f, swiss.headerLetterSpacing, 0.0001f)
+
+        val swissLook = LookResolver.resolve(
+            layout = swiss,
+            colorScheme = buildLinkpointColorScheme(palette, swiss),
+            extra = buildLinkpointExtraColors(palette, swiss),
+        )
+        assertFalse(swissLook.uppercaseLabels)
+        assertEquals(0.2f, swissLook.headerLetterSpacing, 0.0001f)
     }
 }

@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -58,6 +56,7 @@ import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -212,7 +211,9 @@ internal fun rememberShapeXmlTransferState(
                     exportXmlOverride(xmlPayload)
                     onStatusMessage(ctx.getString(R.string.settings_outfits_appearance_xml_export_success))
                 } else {
-                    exportXmlLauncher.launch(BodyShapeEditorLogic.defaultExportFileName(baseShapeName))
+                    val _ = exportXmlLauncher.safeLaunch(BodyShapeEditorLogic.defaultExportFileName(baseShapeName)) {
+                        xmlError = ctx.getString(R.string.picker_file_unavailable)
+                    }
                 }
             }
         },
@@ -223,7 +224,9 @@ internal fun rememberShapeXmlTransferState(
                 if (importXmlOverride != null) {
                     importXmlOverride(::handleImportedXmlBytes)
                 } else {
-                    importXmlLauncher.launch(arrayOf("application/xml", "text/xml", "*/*"))
+                    val _ = importXmlLauncher.safeLaunch(arrayOf("application/xml", "text/xml", "*/*")) {
+                        xmlError = ctx.getString(R.string.picker_file_unavailable)
+                    }
                 }
             }
         },
@@ -297,6 +300,7 @@ internal fun ShapeXmlImportPreviewSheet(
         closeTestTag = "shape_import_preview_close",
         closeContentDescription = stringResource(R.string.settings_outfits_appearance_xml_import_close_cd),
         modifier = Modifier.testTag("shape_import_preview_sheet"),
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -305,7 +309,7 @@ internal fun ShapeXmlImportPreviewSheet(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 460.dp)
+                    .weight(1f, fill = false)
                     .testTag("shape_import_preview_list"),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -325,19 +329,18 @@ internal fun ShapeXmlImportPreviewSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .background(cs.surfaceContainerHigh, MaterialTheme.shapes.small)
-                                    .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.small),
-                                contentAlignment = Alignment.Center,
+                            ThemedSurface(
+                                containerColor = cs.surfaceContainerHigh,
+                                modifier = Modifier.size(40.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Description,
-                                    contentDescription = null,
-                                    tint = cs.primary,
-                                    modifier = Modifier.size(22.dp),
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Description,
+                                        contentDescription = null,
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
                             }
                             Column(
                                 modifier = Modifier.weight(1f),
@@ -516,6 +519,13 @@ internal fun ShapeXmlImportPreviewSheet(
                                         modifier = Modifier
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .testTag("shape_import_cat_toggle_$category"),
+                                        stateDescription = stringResource(
+                                            if (isExpanded) {
+                                                R.string.world_action_accordion_expanded
+                                            } else {
+                                                R.string.world_action_accordion_collapsed
+                                            },
+                                        ),
                                     ) {
                                         Icon(
                                             imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,

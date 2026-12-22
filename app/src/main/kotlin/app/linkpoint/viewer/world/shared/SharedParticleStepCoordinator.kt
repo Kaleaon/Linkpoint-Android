@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.GriefGuardCoordinator
+import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.ParticleEmitter
 import app.linkpoint.core.scene.ParticleParams
@@ -17,6 +18,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import java.util.UUID
+import kotlin.math.sqrt
 
 /**
  * Output of a single CPU particle stepping and budgeting pass produced by
@@ -54,7 +56,7 @@ class SharedParticleStepCoordinator(
     /**
      * Filter, step, and budget all scene particle emitters for the current frame.
      *
-     * Sprites are packed by `(textureId, emissive)` into [outBatches] (cleared at the start of
+     * Sprites are packed by `(textureId, blendMode)` into [outBatches] (cleared at the start of
      * every call while retaining pooled buffers). Cached emitters not seen during the pass —
      * including when particles are disabled or [maxParticles] is `<= 0` — are always pruned.
      */
@@ -84,6 +86,9 @@ class SharedParticleStepCoordinator(
         outBatches: ParticleBatchSet = ParticleBatchSet(),
         onSpritesEmitted: ((textureId: UUID, distSq: Float) -> Unit)? = null,
         griefGuard: GriefGuardCoordinator? = null,
+        mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
+        isHeadRiggedMesh: (UUID) -> Boolean = { false },
+        wind: Vec3 = Vec3.ZERO,
     ): ParticleStepResult {
         outBatches.clear()
         seen.clear()
@@ -94,6 +99,23 @@ class SharedParticleStepCoordinator(
         var totalBudgeted = 0
         val derenderedIds = assetBlacklist.objectAndAvatarIds
         val blacklistedTexIds = assetBlacklist.textureIds
+        val resolvedSelfLocalId = ownLocalId ?: selfUuid?.let { scene.findByFullId(it)?.takeIf { av -> av.isAvatar }?.localId }
+        val selfVisibility = if (mouselookSelfVisibility != null &&
+            mouselookSelfVisibility.isMouselook == isMouselook &&
+            mouselookSelfVisibility.visibility == filter.mouselookSelfVisibility &&
+            mouselookSelfVisibility.selfLocalId == resolvedSelfLocalId
+        ) {
+            mouselookSelfVisibility
+        } else {
+            MouselookSelfVisibilitySnapshot.resolve(
+                scene = scene,
+                isMouselook = isMouselook,
+                visibility = filter.mouselookSelfVisibility,
+                selfLocalId = resolvedSelfLocalId,
+                selfAvatarId = selfUuid,
+                isHeadRiggedMesh = isHeadRiggedMesh,
+            )
+        }
 
         if ((filter.showParticles || isolatedId != null) && maxParticles > 0) {
             for (o in scene.particleObjects()) {
@@ -122,13 +144,33 @@ class SharedParticleStepCoordinator(
                     scene.worldTransform(o) ?: continue
                 }
 
-                val dx = wt.first.x - camX
-                val dy = wt.first.y - camY
-                val dz = wt.first.z - camZ
-                val d2 = dx * dx + dy * dy + dz * dz
+                val resolvedTarget = if (p.targetPos || p.targetLinear) {
+                    resolveTargetPosition(
+                        targetId = p.targetId,
+                        sourceObj = o,
+                        sourceOrigin = wt.first,
+                        scene = scene,
+                        attachmentWorldTransform = attachmentWorldTransform,
+                    )
+                } else {
+                    null
+                }
+
+                val d2 = if (resolvedTarget != null) {
+                    segmentPointDistSq(camX, camY, camZ, wt.first, resolvedTarget)
+                } else {
+                    val dx = wt.first.x - camX
+                    val dy = wt.first.y - camY
+                    val dz = wt.first.z - camZ
+                    dx * dx + dy * dy + dz * dz
+                }
                 val isMeshObj = o.sculpt?.kind == SculptKind.MESH
                 val isSculptObj = o.sculpt?.kind == SculptKind.SCULPT
                 val isPrimObj = !o.isAvatar && o.sculpt == null
+
+                val isRiggedHeadAtt = isSelfAtt &&
+                    attachRoot != null &&
+                    selfVisibility.isHeadRiggedAttachmentRoot(attachRoot.localId)
 
                 if (!WorldRenderOptimization.shouldEmitParticles(
                         localId = o.localId,
@@ -143,6 +185,7 @@ class SharedParticleStepCoordinator(
                         distSq = d2,
                         maxDistanceMeters = maxParticleDist,
                         attachmentPoint = attachRoot?.attachmentPoint ?: 0,
+                        isRiggedHeadAttachment = isRiggedHeadAtt,
                     )
                 ) {
                     continue
@@ -151,13 +194,22 @@ class SharedParticleStepCoordinator(
                 if (isolatedId != o.localId &&
                     !isSelfAtt &&
                     frustumCuller != null &&
-                    d2 > NEAR_FRUSTUM_GUARD_DIST_SQ &&
-                    !frustumCuller.intersectsSphere(
-                        wt.first,
-                        SharedWorldPickingSupport.meshRadius(o).coerceAtLeast(MIN_FRUSTUM_RADIUS),
-                    )
+                    d2 > NEAR_FRUSTUM_GUARD_DIST_SQ
                 ) {
-                    continue
+                    val baseRadius = SharedWorldPickingSupport.meshRadius(o).coerceAtLeast(MIN_FRUSTUM_RADIUS)
+                    val visible = if (resolvedTarget != null) {
+                        val midX = (wt.first.x + resolvedTarget.x) * 0.5f
+                        val midY = (wt.first.y + resolvedTarget.y) * 0.5f
+                        val midZ = (wt.first.z + resolvedTarget.z) * 0.5f
+                        val spanDx = resolvedTarget.x - wt.first.x
+                        val spanDy = resolvedTarget.y - wt.first.y
+                        val spanDz = resolvedTarget.z - wt.first.z
+                        val cullRadius = 0.5f * sqrt(spanDx * spanDx + spanDy * spanDy + spanDz * spanDz) + baseRadius
+                        frustumCuller.intersectsSphere(Vec3(midX, midY, midZ), cullRadius)
+                    } else {
+                        frustumCuller.intersectsSphere(wt.first, baseRadius)
+                    }
+                    if (!visible) continue
                 }
 
                 seen += o.localId
@@ -170,7 +222,7 @@ class SharedParticleStepCoordinator(
 
                 if (divisor <= 1 || d2 <= FAR_STEP_DIVISOR_DIST_SQ || (particleStepCounter + o.localId) % divisor == 0L) {
                     val effectiveDt = if (divisor > 1 && d2 > FAR_STEP_DIVISOR_DIST_SQ) dt * divisor else dt
-                    cached.emitter.step(effectiveDt, wt.first, wt.second)
+                    cached.emitter.step(effectiveDt, wt.first, wt.second, targetPos = resolvedTarget, wind = wind)
                 }
 
                 if (totalBudgeted >= maxParticles) continue
@@ -195,7 +247,7 @@ class SharedParticleStepCoordinator(
 
                 val remaining = maxParticles - totalBudgeted
                 val toPack = minOf(liveCount, remaining)
-                val batch = outBatches.getOrCreate(p.textureId, p.emissive, expectedAdditionalSprites = toPack)
+                val batch = outBatches.getOrCreate(p.textureId, p.blendMode, expectedAdditionalSprites = toPack)
                 val written = cached.emitter.packSprites(batch, toPack)
                 totalBudgeted += written
                 if (written > 0) {
@@ -216,10 +268,63 @@ class SharedParticleStepCoordinator(
         particleStepCounter = 0L
     }
 
+    private fun resolveTargetPosition(
+        targetId: UUID,
+        sourceObj: SimObject,
+        sourceOrigin: Vec3,
+        scene: SceneStore,
+        attachmentWorldTransform: (
+            ownerAvatar: SimObject,
+            avatarPos: Vec3,
+            avatarRot: Quat,
+            attachRoot: SimObject,
+            obj: SimObject,
+        ) -> Pair<Vec3, Quat>?,
+    ): Vec3 {
+        if (targetId == ZERO_UUID || targetId == sourceObj.fullId) return sourceOrigin
+        val targetObj = scene.findByFullId(targetId) ?: return sourceOrigin
+        if (!targetObj.isAvatar) {
+            val targetAttachRoot = scene.attachmentRoot(targetObj)
+            if (targetAttachRoot != null) {
+                val targetOwnerAvatar = scene.get(targetAttachRoot.parentId)?.takeIf { it.isAvatar }
+                    ?: return sourceOrigin
+                val avWt = scene.worldTransform(targetOwnerAvatar) ?: return sourceOrigin
+                return (attachmentWorldTransform(targetOwnerAvatar, avWt.first, avWt.second, targetAttachRoot, targetObj) ?: avWt).first
+            }
+        }
+        return scene.worldTransform(targetObj)?.first ?: sourceOrigin
+    }
+
+    private fun segmentPointDistSq(
+        px: Float,
+        py: Float,
+        pz: Float,
+        a: Vec3,
+        b: Vec3,
+    ): Float {
+        val abx = b.x - a.x
+        val aby = b.y - a.y
+        val abz = b.z - a.z
+        val apx = px - a.x
+        val apy = py - a.y
+        val apz = pz - a.z
+        val abLenSq = abx * abx + aby * aby + abz * abz
+        val t = if (abLenSq > 1e-6f) {
+            ((apx * abx + apy * aby + apz * abz) / abLenSq).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        val cx = a.x + abx * t - px
+        val cy = a.y + aby * t - py
+        val cz = a.z + abz * t - pz
+        return cx * cx + cy * cy + cz * cz
+    }
+
     companion object {
         const val PARTICLE_DISTANCE = 96f
         const val NEAR_FRUSTUM_GUARD_DIST_SQ = 64f
         const val FAR_STEP_DIVISOR_DIST_SQ = 256f
         const val MIN_FRUSTUM_RADIUS = 2f
+        private val ZERO_UUID = UUID(0L, 0L)
     }
 }

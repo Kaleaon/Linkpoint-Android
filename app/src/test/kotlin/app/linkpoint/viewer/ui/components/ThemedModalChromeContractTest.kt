@@ -5,8 +5,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -200,6 +203,16 @@ class ThemedModalChromeContractTest {
                     ColorContrast.WCAG_AA_TEXT,
                 )
 
+                val isBeveled = pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
+                if (isBeveled || treatment == SurfaceTreatment.FROSTED || pack.look.card == CardStyle.TONAL) {
+                    assertNull(
+                        "$tag ($treatment) modal must suppress outer Surface border for bevel, frosted rim, or borderless tonal hierarchy",
+                        tokens.border,
+                    )
+                } else {
+                    assertNotNull("$tag ($treatment) modal must retain outer Surface border", tokens.border)
+                }
+
                 // WCAG 2.2 AA non-text UI component contrast >= 3.0:1
                 assertMinContrast(
                     "$tag borderColor vs surface",
@@ -262,10 +275,13 @@ class ThemedModalChromeContractTest {
                 }
 
                 CardStyle.RULE, CardStyle.QUIET -> {
-                    if (pack.isSharpCorners) {
-                        assertEquals("${pack.key} (sharp RULE/QUIET) must use RectangleShape", RectangleShape, shape)
+                    val leadingShape = sheetLeadingEdgeShapeFor(pack)
+                    if (pack.cornerMedium == 0.dp) {
+                        assertEquals("${pack.key} (0dp ${pack.look.card}) must use RectangleShape", RectangleShape, shape)
+                        assertEquals("${pack.key} (0dp ${pack.look.card}) leading edge must use RectangleShape", RectangleShape, leadingShape)
                     } else {
-                        assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
+                        assertTrue("${pack.key} (rounded ${pack.look.card}) must use RoundedCornerShape", shape is RoundedCornerShape)
+                        assertTrue("${pack.key} (rounded ${pack.look.card}) leading edge must use RoundedCornerShape", leadingShape is RoundedCornerShape)
                     }
                     val expectedHandle = if (pack.isSharpCorners) {
                         SheetDragHandleStyle.SHARP_BAR
@@ -591,6 +607,24 @@ class ThemedModalChromeContractTest {
         assertTrue(pipBoyModal.dialogShape is RoundedCornerShape)
         assertTrue(sheetTopShapeFor(LayoutPacks.PIP_BOY) is RoundedCornerShape)
         assertEquals(SheetDragHandleStyle.TERMINAL_RULE, sheetDragHandleStyleFor(LayoutPacks.PIP_BOY))
+
+        val swissCs = buildLinkpointColorScheme(palette, LayoutPacks.SWISS)
+        val swissExtra = buildLinkpointExtraColors(palette, LayoutPacks.SWISS)
+        val swissPanel = panelChromeStyle(LayoutPacks.SWISS, swissCs.primary, swissCs, typography, swissExtra)
+        assertEquals(RectangleShape, swissPanel.shape)
+        assertEquals(4.dp, swissPanel.topStripHeight)
+        assertEquals(PanelDividerStyle.SINGLE, swissPanel.divider)
+
+        val swissModal = modalChromeTokens(LayoutPacks.SWISS, swissCs.primary, swissCs, typography, swissExtra)
+        assertEquals(RectangleShape, swissModal.dialogShape)
+        assertEquals(4.dp, swissModal.panelStyle.topStripHeight)
+        assertEquals(PanelDividerStyle.SINGLE, swissModal.panelStyle.divider)
+        assertEquals(RectangleShape, sheetTopShapeFor(LayoutPacks.SWISS))
+        assertEquals(RectangleShape, sheetLeadingEdgeShapeFor(LayoutPacks.SWISS))
+        assertEquals(SheetDragHandleStyle.SHARP_BAR, sheetDragHandleStyleFor(LayoutPacks.SWISS))
+
+        assertTrue(sheetTopShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
+        assertTrue(sheetLeadingEdgeShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
     }
 
     @Test
@@ -662,7 +696,6 @@ class ThemedModalChromeContractTest {
         "AreaSearchPanel.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 2),
         "AvatarComplexityComponents.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
         "AvatarHealthSheet.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 3),
-        "BlockedListScreen.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
         "BodyShapeStudio.kt" to RawChromeBudget(rawSurface = 4, hardcodedBorderStroke = 4),
         "BomLayerCards.kt" to RawChromeBudget(rawSurface = 6, hardcodedBorderStroke = 4),
         "BomLayerManagerTab.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
@@ -738,16 +771,14 @@ class ThemedModalChromeContractTest {
         "WorldActionSheet.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
         "WorldMapLandmarksPanel.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "WorldMapSimInfoCard.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 1),
-        "WorldMinimapOverlay.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 2),
+        "WorldMinimapOverlay.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
         "WorldRadialPieMenu.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 2),
-        "WorldTouchCockpit.kt" to RawChromeBudget(rawSurface = 4, hardcodedBorderStroke = 0),
         "WornHudPanel.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
         "components/AccessibleControls.kt" to RawChromeBudget(rawSurface = 8, hardcodedBorderStroke = 9),
         "components/KeywordAlertBadge.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "components/ParcelAudioBar.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
         "components/SafeListItem.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
         "components/TeleportHistoryDropdown.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 2),
-        "components/ThemedSegmentedSubViewBar.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
         "components/TranscriptSearch.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
         "crystal/TeleportModalSheet.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
         "lens/VisualLensCropOverlay.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
@@ -979,10 +1010,8 @@ class ThemedModalChromeContractTest {
             assertTrue("$tag cardShape must be RoundedCornerShape", resolved.cardShape is RoundedCornerShape)
             assertTrue("$tag panelShape must be RoundedCornerShape", resolved.panelShape is RoundedCornerShape)
 
-            // Subtle translucent tonal panel border (not an opaque boxed 1dp outline)
-            val panelBorder = resolved.panelBorder
-            assertNotNull("$tag tonal panelBorder should provide subtle separation", panelBorder)
-            assertEquals("$tag panelBorder width should be 1.dp", 1.dp, panelBorder!!.width)
+            // Borderless tonal panels rely on container hierarchy instead of hairline borders
+            assertNull("$tag CardStyle.TONAL panelBorder must be null", resolved.panelBorder)
             assertEquals(
                 "$tag panelSurface must use tonal surfaceContainerHigh at 0.96 alpha",
                 scheme.surfaceContainerHigh.copy(alpha = 0.96f),
@@ -1002,7 +1031,7 @@ class ThemedModalChromeContractTest {
             assertTrue("$tag dialogShape must be RoundedCornerShape", modalTokens.dialogShape is RoundedCornerShape)
             assertEquals("$tag modal opaqueSurfaceRef must match tonal surfaceContainerHigh", scheme.surfaceContainerHigh, modalTokens.opaqueSurfaceRef)
             assertEquals("$tag modal surfaceColor must match opaqueSurfaceRef", modalTokens.opaqueSurfaceRef, modalTokens.surfaceColor)
-            assertNotNull("$tag modal border must be resolved for WCAG AA chrome contrast", modalTokens.border)
+            assertNull("$tag CardStyle.TONAL modal border must be null", modalTokens.border)
             assertMinContrast("$tag modal borderColor vs surface", modalTokens.borderColor, modalTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
             assertMinContrast("$tag modal dragHandleColor vs surface", modalTokens.dragHandleColor, modalTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
 
@@ -1048,6 +1077,143 @@ class ThemedModalChromeContractTest {
                 scheme.onSurfaceVariant,
                 scheme.surfaceContainer,
                 ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+    }
+
+    @Test
+    fun brutalistFlatChromeAndTerminalPipBoyOrnamentsAreExplicitlySeparated() {
+        val typography = Typography()
+
+        for (palette in Palettes.ALL) {
+            // Brutalist: flat raw box without Terminal ornaments
+            val brutalistCs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+            val brutalistExtra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST)
+            val brutalistLook = LookResolver.resolve(LayoutPacks.BRUTALIST, brutalistCs, brutalistExtra)
+            val brutalistPanel = panelChromeStyle(
+                pack = LayoutPacks.BRUTALIST,
+                accentColor = brutalistCs.primary,
+                colorScheme = brutalistCs,
+                typography = typography,
+                extra = brutalistExtra,
+                resolvedLook = brutalistLook,
+            )
+            val brutalistModal = modalChromeTokens(
+                pack = LayoutPacks.BRUTALIST,
+                accentColor = brutalistCs.primary,
+                colorScheme = brutalistCs,
+                typography = typography,
+                extra = brutalistExtra,
+                resolvedLook = brutalistLook,
+            )
+
+            assertEquals(ChromeProfile.BRUTALIST, brutalistLook.chromeProfile)
+            assertEquals(RectangleShape, brutalistPanel.shape)
+            assertEquals(ShadowPolicy.NONE, brutalistPanel.shadowPolicy)
+            assertFalse(brutalistPanel.elevatedChrome)
+            assertEquals(brutalistLook.panelBorder, brutalistPanel.border)
+            assertEquals(1.dp, brutalistPanel.border?.width)
+            assertEquals(1f, (brutalistPanel.border?.brush as? SolidColor)?.value?.alpha ?: 0f, 0.001f)
+            assertEquals(Color.Transparent, brutalistPanel.headerBackground)
+            assertEquals(0.0.sp, brutalistPanel.titleStyle.letterSpacing)
+            assertEquals("INVENTORY", brutalistPanel.formatTitle("Inventory"))
+            assertEquals("Region status", brutalistPanel.formatSubtitle("Region status"))
+            assertEquals(PanelSubtitlePlacement.IN_HEADER, brutalistPanel.subtitlePlacement)
+            assertEquals(brutalistCs.onSurfaceVariant, brutalistPanel.closeIconTint)
+
+            assertEquals(RectangleShape, brutalistModal.dialogShape)
+            assertEquals(1.dp, brutalistModal.borderWidth)
+            assertEquals(
+                ColorContrast.ensureMinContrast(
+                    brutalistCs.outlineVariant,
+                    brutalistModal.opaqueSurfaceRef,
+                    ColorContrast.WCAG_AA_CHROME,
+                ),
+                brutalistModal.borderColor,
+            )
+            assertEquals(
+                ColorContrast.ensureMinContrast(
+                    brutalistCs.outline,
+                    brutalistModal.opaqueSurfaceRef,
+                    ColorContrast.WCAG_AA_CHROME,
+                ),
+                brutalistModal.dragHandleColor,
+            )
+
+            // Terminal & Pip-Boy: retain brackets, prompt/slash subtitles, pack tracking, 0.14f wash, and accent borders/handles
+            for (pack in listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+                val panel = panelChromeStyle(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = look,
+                )
+                val modal = modalChromeTokens(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = look,
+                )
+
+                assertEquals(ChromeProfile.TERMINAL_CRT, look.chromeProfile)
+                assertEquals(cs.primary.copy(alpha = 0.78f), (panel.border?.brush as? SolidColor)?.value)
+                assertEquals(cs.primary.copy(alpha = 0.14f), panel.headerBackground)
+                assertEquals(pack.headerLetterSpacing.sp, panel.titleStyle.letterSpacing)
+                assertEquals("[ INVENTORY ]", panel.formatTitle("Inventory"))
+                val expectedSubtitle = if (pack == LayoutPacks.TERMINAL) "> Region status" else "// Region status"
+                assertEquals(expectedSubtitle, panel.formatSubtitle("Region status"))
+                assertEquals(PanelSubtitlePlacement.BELOW_HEADER, panel.subtitlePlacement)
+                assertEquals(look.headerForeground, panel.closeIconTint)
+                assertEquals(
+                    ColorContrast.ensureMinContrast(cs.primary, modal.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME),
+                    modal.borderColor,
+                )
+                assertEquals(
+                    ColorContrast.ensureMinContrast(cs.primary, modal.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME),
+                    modal.dragHandleColor,
+                )
+            }
+
+            // Compact Dock: STANDARD box profile without Terminal ornaments
+            val compactCs = buildLinkpointColorScheme(palette, LayoutPacks.COMPACT)
+            val compactExtra = buildLinkpointExtraColors(palette, LayoutPacks.COMPACT)
+            val compactLook = LookResolver.resolve(LayoutPacks.COMPACT, compactCs, compactExtra)
+            val compactPanel = panelChromeStyle(
+                pack = LayoutPacks.COMPACT,
+                accentColor = compactCs.primary,
+                colorScheme = compactCs,
+                typography = typography,
+                extra = compactExtra,
+                resolvedLook = compactLook,
+            )
+            val compactModal = modalChromeTokens(
+                pack = LayoutPacks.COMPACT,
+                accentColor = compactCs.primary,
+                colorScheme = compactCs,
+                typography = typography,
+                extra = compactExtra,
+                resolvedLook = compactLook,
+            )
+
+            assertEquals(ChromeProfile.STANDARD, compactLook.chromeProfile)
+            assertEquals(Color.Transparent, compactPanel.headerBackground)
+            assertEquals("Inventory", compactPanel.formatTitle("Inventory"))
+            assertEquals("Region status", compactPanel.formatSubtitle("Region status"))
+            assertEquals(PanelSubtitlePlacement.IN_HEADER, compactPanel.subtitlePlacement)
+            assertEquals(
+                ColorContrast.ensureMinContrast(compactCs.outlineVariant, compactModal.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME),
+                compactModal.borderColor,
+            )
+            assertEquals(
+                ColorContrast.ensureMinContrast(compactCs.outline, compactModal.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME),
+                compactModal.dragHandleColor,
             )
         }
     }

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,12 +32,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -47,6 +52,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CheckboxControlStyle
@@ -58,6 +65,52 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
+
+internal data class XmbSwitchColors(
+    val trackLine: Color,
+    val thumbFill: Color,
+    val thumbBorder: Color,
+)
+
+internal data class XmbCheckboxColors(
+    val boxFill: Color,
+    val border: Color,
+    val checkTint: Color,
+)
+
+internal data class XmbRadioColors(
+    val ringBorder: Color,
+    val dotFill: Color,
+)
+
+internal data class XmbSliderOrbColors(
+    val fill: Color,
+    val border: Color,
+)
+
+internal fun resolveXmbSwitchColors(resolved: ResolvedLook, checked: Boolean): XmbSwitchColors = XmbSwitchColors(
+    trackLine = if (checked) resolved.controlTrackOn else resolved.controlBorder,
+    thumbFill = if (checked) resolved.controlTrackOn else resolved.controlTrackOff,
+    thumbBorder = if (checked) resolved.controlThumbOn else resolved.controlBorder,
+)
+
+internal fun resolveXmbCheckboxColors(resolved: ResolvedLook, checked: Boolean): XmbCheckboxColors = XmbCheckboxColors(
+    boxFill = if (checked) resolved.controlTrackOn else Color.Transparent,
+    border = if (checked) resolved.controlTrackOn else resolved.controlBorder,
+    checkTint = resolved.controlThumbOn,
+)
+
+internal fun resolveXmbRadioColors(resolved: ResolvedLook, selected: Boolean): XmbRadioColors = XmbRadioColors(
+    ringBorder = if (selected) resolved.controlTrackOn else resolved.controlBorder,
+    dotFill = resolved.controlTrackOn,
+)
+
+internal fun resolveXmbSliderOrbColors(resolved: ResolvedLook): XmbSliderOrbColors = XmbSliderOrbColors(
+    fill = resolved.controlTrackOn,
+    border = resolved.controlThumbOn,
+)
+
+internal fun resolveRoundedSliderTrackHeight(thumbStyle: SliderThumbStyle): Dp = if (thumbStyle == SliderThumbStyle.XMB_ORB) 5.dp else 8.dp
 
 internal fun resolveWinampLedSwitchLabelColor(
     colorScheme: ColorScheme,
@@ -88,6 +141,9 @@ fun SkinSwitchIndicator(
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val stateTokens = remember(resolved, cs, lp.trackFill) {
+        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
+    }
     val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.switchStyle) {
@@ -101,9 +157,13 @@ fun SkinSwitchIndicator(
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(resolved.controlTrackShape)
                     .background(fill)
-                    .border(1.5.dp, if (checked) cs.primary else cs.primary.copy(alpha = 0.55f), RoundedCornerShape(2.dp))
+                    .border(
+                        resolved.controlBorderWidth,
+                        if (checked) cs.primary else stateTokens.switchUncheckedAccentBorderColor,
+                        resolved.controlTrackShape,
+                    )
                     .padding(horizontal = 8.dp, vertical = 4.dp)
                     .testTag("skin_switch_terminal"),
                 contentAlignment = Alignment.Center,
@@ -262,7 +322,7 @@ fun SkinSwitchIndicator(
                     modifier = Modifier
                         .size(7.dp)
                         .clip(CircleShape)
-                        .background(if (checked) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
+                        .background(if (checked) cs.primary else stateTokens.switchUncheckedLedIndicatorColor),
                 )
                 Text(
                     text = stringResource(
@@ -315,7 +375,7 @@ fun SkinSwitchIndicator(
                             Modifier
                                 .clip(pillShape)
                                 .background(cs.surfaceContainerHighest.copy(alpha = 0.78f))
-                                .border(1.dp, cs.outlineVariant.copy(alpha = 0.65f), pillShape)
+                                .border(1.dp, stateTokens.switchUncheckedOutlineColor, pillShape)
                         },
                     )
                     .padding(3.dp)
@@ -339,7 +399,47 @@ fun SkinSwitchIndicator(
             }
         }
 
+        SwitchControlStyle.AERO_GLOSS -> {
+            val aeroShape = RoundedCornerShape(12.dp)
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 48.dp, height = 26.dp)
+                    .then(
+                        if (checked) {
+                            Modifier.frutigerAeroGloss(tint = cs.primary, cornerRadius = 12.dp)
+                        } else {
+                            Modifier.frutigerAeroGloss(
+                                tint = cs.surfaceContainerHighest.copy(alpha = 0.78f),
+                                cornerRadius = 12.dp,
+                            )
+                        },
+                    )
+                    .clip(aeroShape)
+                    .padding(3.dp)
+                    .testTag("skin_switch_aero"),
+            ) {
+                val thumbShape = RoundedCornerShape(50)
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(20.dp)
+                        .clip(thumbShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    lp.specularHighlight,
+                                    cs.surfaceContainerHigh,
+                                ),
+                            ),
+                        )
+                        .border(0.75.dp, lp.specularHighlight.copy(alpha = 0.7f), thumbShape),
+                )
+            }
+        }
+
         SwitchControlStyle.XMB_LINE -> {
+            val colors = resolveXmbSwitchColors(resolved, checked)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -351,15 +451,15 @@ fun SkinSwitchIndicator(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(2.dp)
-                        .background(if (checked) cs.primary else cs.outlineVariant.copy(alpha = 0.6f)),
+                        .background(colors.trackLine),
                 )
                 Box(
                     modifier = Modifier
                         .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
                         .size(14.dp)
                         .clip(CircleShape)
-                        .background(if (checked) cs.primary else cs.surfaceContainerHighest)
-                        .border(1.5.dp, lp.specularHighlight.copy(alpha = if (checked) 0.9f else 0.45f), CircleShape),
+                        .background(colors.thumbFill)
+                        .border(1.5.dp, colors.thumbBorder, CircleShape),
                 )
             }
         }
@@ -398,7 +498,7 @@ fun SkinSwitchIndicator(
                     .size(width = 46.dp, height = 24.dp)
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
-                    .border(resolved.controlBorderWidth, resolved.controlBorder, resolved.controlTrackShape)
+                    .border(resolveBrutalistControlBorderWidth(resolved), resolved.controlBorder, resolved.controlTrackShape)
                     .padding(2.dp)
                     .testTag("skin_switch_brutalist"),
             ) {
@@ -414,29 +514,41 @@ fun SkinSwitchIndicator(
         }
 
         SwitchControlStyle.SKEUOMORPH_GROOVE -> {
-            // Tactile rounded switch with recessed groove and raised circular thumb
+            // Tactile rounded switch with top-lit recessed groove and raised circular thumb
             val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val recessedLighting = resolveSkeuomorphRecessedLighting(
+                isLight = lp.isLight,
+                scrim = cs.scrim,
+                specularHighlight = lp.specularHighlight,
+            )
+            val thumbOffsetX by animateDpAsState(
+                targetValue = if (checked) 24.dp else 0.dp,
+                animationSpec = tween(durationMillis = 160),
+                label = "skeuomorph_switch_thumb_offset",
+            )
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 50.dp, height = 28.dp)
                     .clip(resolved.controlTrackShape)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                trackBg.copy(alpha = 0.85f),
-                                trackBg,
-                            ),
-                        ),
-                    )
+                    .background(trackBg)
+                    .background(skeuomorphRecessedWellBrush(recessedLighting))
                     .border(1.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
                     .padding(3.dp)
                     .testTag("skin_switch_skeuomorph"),
             ) {
                 Box(
                     modifier = Modifier
-                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .align(Alignment.CenterStart)
+                        .offset { IntOffset(thumbOffsetX.roundToPx(), 0) }
                         .size(20.dp)
+                        .shadow(
+                            elevation = if (enabled) 2.5.dp else 0.5.dp,
+                            shape = resolved.controlThumbShape,
+                            ambientColor = cs.scrim,
+                            spotColor = cs.scrim,
+                            clip = false,
+                        )
                         .clip(resolved.controlThumbShape)
                         .background(
                             Brush.verticalGradient(
@@ -446,20 +558,22 @@ fun SkinSwitchIndicator(
                                 ),
                             ),
                         )
-                        .border(1.dp, resolved.controlBorder.copy(alpha = 0.7f), resolved.controlThumbShape),
+                        .border(1.dp, resolved.controlBorder.copy(alpha = 0.7f), resolved.controlThumbShape)
+                        .testTag("skin_switch_skeuomorph_thumb"),
                 )
             }
         }
 
         SwitchControlStyle.CYBERPUNK_HUD -> {
             // Cyberpunk HUD chamfered wireframe switch
+            val switchColors = resolveCyberpunkSwitchColors(resolved, checked)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 48.dp, height = 24.dp)
                     .clip(resolved.controlTrackShape)
-                    .background(if (checked) cs.primaryContainer else cs.surfaceContainerLowest)
-                    .border(1.25.dp, if (checked) cs.primary else resolved.controlBorder, resolved.controlTrackShape)
+                    .background(switchColors.track)
+                    .border(1.25.dp, switchColors.border, resolved.controlTrackShape)
                     .padding(3.dp)
                     .testTag("skin_switch_cyberpunk"),
             ) {
@@ -468,7 +582,7 @@ fun SkinSwitchIndicator(
                         .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
                         .size(width = 18.dp, height = 16.dp)
                         .clip(resolved.controlThumbShape)
-                        .background(if (checked) cs.primary else cs.secondary),
+                        .background(switchColors.thumb),
                 )
             }
         }
@@ -621,6 +735,21 @@ fun SkinSwitchIndicator(
     }
 }
 
+internal data class CyberpunkSwitchColors(
+    val track: Color,
+    val thumb: Color,
+    val border: Color,
+)
+
+internal fun resolveCyberpunkSwitchColors(
+    resolved: ResolvedLook,
+    checked: Boolean,
+): CyberpunkSwitchColors = CyberpunkSwitchColors(
+    track = if (checked) resolved.controlTrackOn else resolved.controlTrackOff,
+    thumb = if (checked) resolved.controlThumbOn else resolved.controlThumbOff,
+    border = if (checked) resolved.controlTrackOn else resolved.controlBorder,
+)
+
 /**
  * Resolves the diamond stroke color for Art Deco checkbox and radio indicators.
  * Uses [activeColor] when checked/selected and [ResolvedLook.controlBorder] when inactive.
@@ -643,6 +772,7 @@ fun SkinCheckboxIndicator(
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.checkboxStyle) {
@@ -651,9 +781,9 @@ fun SkinCheckboxIndicator(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(resolved.checkboxShape)
                     .background(if (checked) cs.primary else cs.background)
-                    .border(1.5.dp, cs.primary, RoundedCornerShape(2.dp))
+                    .border(resolved.controlBorderWidth, cs.primary, resolved.checkboxShape)
                     .testTag("skin_checkbox_terminal"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -776,6 +906,31 @@ fun SkinCheckboxIndicator(
             }
         }
 
+        CheckboxControlStyle.AERO_GLOSS -> {
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(21.dp)
+                    .then(
+                        if (checked) {
+                            Modifier.frutigerAeroGloss(tint = cs.primary, cornerRadius = 6.dp)
+                        } else {
+                            Modifier.frutigerAeroGloss(
+                                tint = cs.surfaceContainerHighest.copy(alpha = 0.72f),
+                                cornerRadius = 6.dp,
+                            )
+                        },
+                    )
+                    .clip(RoundedCornerShape(6.dp))
+                    .testTag("skin_checkbox_aero"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (checked) {
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(14.dp))
+                }
+            }
+        }
+
         CheckboxControlStyle.ART_DECO_DIAMOND -> {
             // Art Deco geometric rotated diamond checkbox with upright non-color check mark
             val borderColor = artDecoDiamondBorderColor(checked, cs.primary, resolved)
@@ -807,18 +962,24 @@ fun SkinCheckboxIndicator(
         }
 
         CheckboxControlStyle.XMB_GLOW -> {
+            val colors = resolveXmbCheckboxColors(resolved, checked)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(RoundedCornerShape(5.dp))
-                    .background(if (checked) cs.primary.copy(alpha = 0.25f) else Color.Transparent)
-                    .border(1.5.dp, if (checked) cs.primary else cs.outlineVariant, RoundedCornerShape(5.dp))
+                    .background(colors.boxFill)
+                    .border(1.5.dp, colors.border, RoundedCornerShape(5.dp))
                     .testTag("skin_checkbox_xmb"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = cs.primary, modifier = Modifier.size(14.dp))
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = colors.checkTint,
+                        modifier = Modifier.size(14.dp),
+                    )
                 }
             }
         }
@@ -847,13 +1008,13 @@ fun SkinCheckboxIndicator(
         }
 
         CheckboxControlStyle.BRUTALIST_BLOCK -> {
-            // Raw brutalist 0dp block with heavy 2dp border
+            // Raw brutalist 0dp block with sharp 1dp border
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .background(if (checked) resolved.controlTrackOn else Color.Transparent, RectangleShape)
-                    .border(resolved.controlBorderWidth.coerceAtLeast(2.dp), resolved.controlBorder, RectangleShape)
+                    .border(resolveBrutalistControlBorderWidth(resolved), resolved.controlBorder, RectangleShape)
                     .testTag("skin_checkbox_brutalist"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -869,29 +1030,21 @@ fun SkinCheckboxIndicator(
         }
 
         CheckboxControlStyle.SKEUOMORPH_WELL -> {
-            // Tactile rounded inset well with recessed vertical gradient & beveled rim
+            // Tactile rounded inset well with top-lit recessed shadow and bottom catchlight
             val wellShape = resolved.checkboxShape
-            val wellBrush = if (checked) {
-                Brush.verticalGradient(
-                    listOf(
-                        resolved.controlTrackOn.copy(alpha = 0.88f),
-                        resolved.controlTrackOn,
-                    ),
-                )
-            } else {
-                Brush.verticalGradient(
-                    listOf(
-                        cs.surfaceContainerHigh,
-                        cs.surfaceContainerLowest,
-                    ),
-                )
-            }
+            val wellBaseFill = if (checked) resolved.controlTrackOn else cs.surfaceContainerLowest
+            val recessedLighting = resolveSkeuomorphRecessedLighting(
+                isLight = lp.isLight,
+                scrim = cs.scrim,
+                specularHighlight = lp.specularHighlight,
+            )
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(wellShape)
-                    .background(wellBrush)
+                    .background(wellBaseFill)
+                    .background(skeuomorphRecessedWellBrush(recessedLighting))
                     .border(1.5.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, wellShape)
                     .testTag("skin_checkbox_skeuomorph"),
                 contentAlignment = Alignment.Center,
@@ -1035,6 +1188,10 @@ fun SkinRadioIndicator(
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val stateTokens = remember(resolved, cs, lp.trackFill) {
+        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
+    }
     val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.radioStyle) {
@@ -1044,7 +1201,11 @@ fun SkinRadioIndicator(
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(CircleShape)
-                    .border(1.5.dp, if (selected) cs.primary else cs.primary.copy(alpha = 0.55f), CircleShape)
+                    .border(
+                        resolved.controlBorderWidth,
+                        if (selected) cs.primary else stateTokens.radioUnselectedAccentBorderColor,
+                        CircleShape,
+                    )
                     .testTag("skin_radio_terminal"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1139,14 +1300,18 @@ fun SkinRadioIndicator(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(18.dp)
-                    .clip(CircleShape)
+                    .bevel3DFrame(raised = false, thickness = 1.dp)
                     .background(cs.background)
-                    .border(1.5.dp, cs.outlineVariant, CircleShape)
                     .testTag("skin_radio_winamp"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(cs.primary))
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(cs.primary),
+                    )
                 }
             }
         }
@@ -1171,6 +1336,32 @@ fun SkinRadioIndicator(
             ) {
                 if (selected) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(cs.onPrimary))
+                }
+            }
+        }
+
+        RadioControlStyle.AERO_GLOSS -> {
+            val radioShape = RoundedCornerShape(50)
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(20.dp)
+                    .then(
+                        if (selected) {
+                            Modifier.frutigerAeroGloss(tint = cs.primary, cornerRadius = 10.dp)
+                        } else {
+                            Modifier.frutigerAeroGloss(
+                                tint = cs.surfaceContainerHighest.copy(alpha = 0.75f),
+                                cornerRadius = 10.dp,
+                            )
+                        },
+                    )
+                    .clip(radioShape)
+                    .testTag("skin_radio_aero"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Box(Modifier.size(7.dp).clip(radioShape).background(cs.onPrimary))
                 }
             }
         }
@@ -1202,17 +1393,18 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.XMB_RING -> {
+            val colors = resolveXmbRadioColors(resolved, selected)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(CircleShape)
-                    .border(1.5.dp, if (selected) cs.primary else cs.outlineVariant, CircleShape)
+                    .border(1.5.dp, colors.ringBorder, CircleShape)
                     .testTag("skin_radio_xmb"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(cs.primary))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(colors.dotFill))
                 }
             }
         }
@@ -1238,12 +1430,12 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.BRUTALIST_SQUARE -> {
-            // Raw brutalist 0dp heavy-bordered square frame with solid inner block
+            // Raw brutalist 0dp sharp 1dp-bordered square frame with solid inner block
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
-                    .border(resolved.controlBorderWidth.coerceAtLeast(2.dp), resolved.controlBorder, RectangleShape)
+                    .border(resolveBrutalistControlBorderWidth(resolved), resolved.controlBorder, RectangleShape)
                     .testTag("skin_radio_brutalist"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1258,20 +1450,25 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.SKEUOMORPH_WELL -> {
-            // Tactile recessed circular well with raised glossy inner pip
-            val wellBrush = Brush.verticalGradient(
-                listOf(
-                    cs.surfaceContainerHigh,
-                    cs.surfaceContainerLowest,
-                ),
+            // Tactile recessed circular well with directional inset bevel and raised glossy inner pip
+            val recessedLighting = resolveSkeuomorphRecessedLighting(
+                isLight = lp.isLight,
+                scrim = cs.scrim,
+                specularHighlight = lp.specularHighlight,
             )
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(CircleShape)
-                    .background(wellBrush)
-                    .border(1.5.dp, if (selected) resolved.controlTrackOn else resolved.controlBorder, CircleShape)
+                    .background(cs.surfaceContainerLowest)
+                    .background(skeuomorphRecessedWellBrush(recessedLighting))
+                    .circularSunkenBevel(thickness = 1.5.dp)
+                    .border(
+                        1.dp,
+                        if (selected) resolved.controlTrackOn else resolved.controlBorder.copy(alpha = 0.65f),
+                        CircleShape,
+                    )
                     .testTag("skin_radio_skeuomorph"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1480,10 +1677,10 @@ fun SkinSlider(
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val chamferPath = remember { Path() }
-    val chamferInactiveStrokeColor = remember(resolved.controlBorder, lp.trackFill) {
-        resolveChamferedSliderInactiveStrokeColor(resolved.controlBorder, lp.trackFill)
+    val stateTokens = remember(resolved, cs, lp.trackFill) {
+        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
     }
+    val chamferPath = remember { Path() }
 
     val sliderRipple = remember { ripple() }
     CompositionLocalProvider(LocalIndication provides sliderRipple) {
@@ -1500,7 +1697,7 @@ fun SkinSlider(
                 Box(modifier = Modifier.themedEnabledState(enabled)) {
                     when (profile.sliderThumbStyle) {
                         SliderThumbStyle.TERMINAL_BLOCK -> {
-                            val shape = RoundedCornerShape(1.dp)
+                            val shape = resolved.controlThumbShape
                             Box(
                                 modifier = Modifier
                                     .size(width = 12.dp, height = 20.dp)
@@ -1578,23 +1775,21 @@ fun SkinSlider(
                                     .size(20.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
                                     .clip(CircleShape)
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(lp.specularHighlight, cs.primaryContainer),
-                                        ),
-                                    )
-                                    .border(1.dp, cs.primary.copy(alpha = 0.85f), CircleShape),
+                                    .macAquaGel(tint = cs.primaryContainer, cornerRadius = 10.dp)
+                                    .border(1.dp, cs.primary.copy(alpha = 0.85f), CircleShape)
+                                    .testTag("skin_slider_thumb_aqua"),
                             )
                         }
 
                         SliderThumbStyle.XMB_ORB -> {
+                            val colors = resolveXmbSliderOrbColors(resolved)
                             Box(
                                 modifier = Modifier
                                     .size(16.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
                                     .clip(CircleShape)
-                                    .background(cs.primary)
-                                    .border(1.5.dp, lp.specularHighlight.copy(alpha = 0.9f), CircleShape),
+                                    .background(colors.fill)
+                                    .border(1.5.dp, colors.border, CircleShape),
                             )
                         }
 
@@ -1652,7 +1847,7 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .clip(resolved.controlThumbShape)
                                     .background(resolved.controlTrackOn)
-                                    .border(resolved.controlBorderWidth, resolved.controlBorder, resolved.controlThumbShape),
+                                    .border(resolveBrutalistControlBorderWidth(resolved), resolved.controlBorder, resolved.controlThumbShape),
                             )
                         }
 
@@ -1661,13 +1856,21 @@ fun SkinSlider(
                                 modifier = Modifier
                                     .size(20.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .shadow(
+                                        elevation = if (enabled) 3.dp else 0.5.dp,
+                                        shape = resolved.controlThumbShape,
+                                        ambientColor = cs.scrim,
+                                        spotColor = cs.scrim,
+                                        clip = false,
+                                    )
                                     .clip(resolved.controlThumbShape)
                                     .background(
                                         Brush.verticalGradient(
                                             listOf(lp.specularHighlight, cs.surfaceContainerHigh),
                                         ),
                                     )
-                                    .border(1.25.dp, resolved.controlTrackOn, resolved.controlThumbShape),
+                                    .border(1.25.dp, resolved.controlTrackOn, resolved.controlThumbShape)
+                                    .testTag("skin_slider_thumb_skeuomorph"),
                             )
                         }
 
@@ -1811,8 +2014,6 @@ fun SkinSlider(
                         SliderTrackStyle.SHARP -> {
                             val h = if (profile.sliderThumbStyle == SliderThumbStyle.BRUTALIST_BLOCK) {
                                 8.dp.toPx()
-                            } else if (profile.sliderThumbStyle == SliderThumbStyle.XMB_ORB) {
-                                5.dp.toPx()
                             } else {
                                 6.dp.toPx()
                             }
@@ -1828,21 +2029,60 @@ fun SkinSlider(
                                 topLeft = Offset(0f, centerY - h / 2f + if (insetFill) 1f else 0f),
                                 size = Size(size.width * frac, (h - if (insetFill) 2f else 0f).coerceAtLeast(1f)),
                             )
-                            drawRect(
-                                color = if (profile.sliderThumbStyle == SliderThumbStyle.BRUTALIST_BLOCK) {
-                                    resolved.controlBorder
-                                } else {
-                                    lp.trackOutline
-                                },
-                                topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
-                                size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
-                                style = Stroke(width = strokePx),
-                            )
+                            if (insetFill) {
+                                val top = centerY - h / 2f
+                                val bottom = top + h
+                                val halfStroke = strokePx / 2f
+                                val rightX = (size.width - halfStroke).coerceAtLeast(halfStroke)
+                                val darkEdge = cs.scrim.copy(alpha = 0.58f)
+                                val lightEdge = lp.specularHighlight.copy(alpha = 0.72f)
+                                // Sunken 3D beveled groove: dark top and left edges, light bottom and right edges
+                                drawLine(
+                                    color = darkEdge,
+                                    start = Offset(0f, top + halfStroke),
+                                    end = Offset(size.width, top + halfStroke),
+                                    strokeWidth = strokePx,
+                                )
+                                drawLine(
+                                    color = darkEdge,
+                                    start = Offset(halfStroke, top),
+                                    end = Offset(halfStroke, bottom),
+                                    strokeWidth = strokePx,
+                                )
+                                drawLine(
+                                    color = lightEdge,
+                                    start = Offset(0f, bottom - halfStroke),
+                                    end = Offset(size.width, bottom - halfStroke),
+                                    strokeWidth = strokePx,
+                                )
+                                drawLine(
+                                    color = lightEdge,
+                                    start = Offset(rightX, top),
+                                    end = Offset(rightX, bottom),
+                                    strokeWidth = strokePx,
+                                )
+                            } else {
+                                drawRect(
+                                    color = if (profile.sliderThumbStyle == SliderThumbStyle.BRUTALIST_BLOCK) {
+                                        resolved.controlBorder
+                                    } else {
+                                        lp.trackOutline
+                                    },
+                                    topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
+                                    size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
+                                    style = Stroke(width = strokePx),
+                                )
+                            }
                         }
 
                         SliderTrackStyle.TACTILE_GROOVE -> {
                             val h = 9.dp.toPx()
                             val r = CornerRadius(h / 2f, h / 2f)
+                            val grooveLighting = resolveSkeuomorphRecessedLighting(
+                                isLight = lp.isLight,
+                                scrim = cs.scrim,
+                                specularHighlight = lp.specularHighlight,
+                            )
                             drawRoundRect(
                                 color = lp.trackFill,
                                 topLeft = Offset(0f, centerY - h / 2f),
@@ -1855,13 +2095,23 @@ fun SkinSlider(
                                 size = Size((size.width * frac).coerceAtLeast(0f), h),
                                 cornerRadius = r,
                             )
-                            // Soft top inner highlight rim for tactile depth
-                            drawLine(
-                                color = lp.specularHighlight.copy(alpha = 0.25f),
-                                start = Offset(h / 2f, centerY - h / 2f + strokePx),
-                                end = Offset((size.width - h / 2f).coerceAtLeast(h / 2f), centerY - h / 2f + strokePx),
-                                strokeWidth = strokePx,
-                            )
+                            // Top-lit recessed groove: dark top inner shadow + subtle bottom catchlight
+                            if (size.width > h) {
+                                val startX = h / 2f
+                                val endX = size.width - h / 2f
+                                drawLine(
+                                    color = grooveLighting.topShadowColor,
+                                    start = Offset(startX, centerY - h / 2f + strokePx),
+                                    end = Offset(endX, centerY - h / 2f + strokePx),
+                                    strokeWidth = strokePx,
+                                )
+                                drawLine(
+                                    color = grooveLighting.bottomCatchlightColor,
+                                    start = Offset(startX, centerY + h / 2f - strokePx),
+                                    end = Offset(endX, centerY + h / 2f - strokePx),
+                                    strokeWidth = strokePx,
+                                )
+                            }
                             drawRoundRect(
                                 color = lp.trackOutline,
                                 topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
@@ -1899,14 +2149,14 @@ fun SkinSlider(
                                 )
                                 drawPath(
                                     path = chamferPath,
-                                    color = if (i < filled) cs.primary else chamferInactiveStrokeColor,
+                                    color = if (i < filled) cs.primary else stateTokens.sliderUnfilledSegmentBorderColor,
                                     style = Stroke(width = strokePx),
                                 )
                             }
                         }
 
                         SliderTrackStyle.ROUNDED -> {
-                            val h = 8.dp.toPx()
+                            val h = resolveRoundedSliderTrackHeight(profile.sliderThumbStyle).toPx()
                             val r = CornerRadius(h / 2f, h / 2f)
                             drawRoundRect(
                                 color = lp.trackFill,
@@ -1941,8 +2191,32 @@ internal data class HairlineSliderTrackColors(
     val endTickColor: Color,
 )
 
+internal fun resolveBrutalistControlBorderWidth(resolved: ResolvedLook): Dp = resolved.controlBorderWidth
+
 internal fun resolveHairlineSliderTrackColors(look: ResolvedLook): HairlineSliderTrackColors = HairlineSliderTrackColors(
     trackColor = look.controlBorder,
     activeTrackColor = look.controlTrackOn,
     endTickColor = look.controlBorder,
+)
+
+internal data class SkeuomorphRecessedLighting(
+    val topShadowColor: Color,
+    val bottomCatchlightColor: Color,
+)
+
+internal fun resolveSkeuomorphRecessedLighting(
+    isLight: Boolean,
+    scrim: Color,
+    specularHighlight: Color,
+): SkeuomorphRecessedLighting = SkeuomorphRecessedLighting(
+    topShadowColor = scrim.copy(alpha = if (isLight) 0.26f else 0.38f),
+    bottomCatchlightColor = specularHighlight.copy(alpha = if (isLight) 0.24f else 0.18f),
+)
+
+private fun skeuomorphRecessedWellBrush(lighting: SkeuomorphRecessedLighting): Brush = Brush.verticalGradient(
+    colorStops = arrayOf(
+        0.0f to lighting.topShadowColor,
+        0.48f to Color.Transparent,
+        1.0f to lighting.bottomCatchlightColor,
+    ),
 )

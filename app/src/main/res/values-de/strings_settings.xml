@@ -605,6 +605,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">Speichern von Caches im App-Private External Storage</string>
     <string name="settings_cache_shared_appsearch_index_label">Älterer Suchindex</string>
     <string name="settings_cache_shared_bug_reports_label">Diagnose-Fehlerberichte</string>
+    <string name="settings_cache_shared_build_studio_projects_label">Build-Studio-Projekte</string>
     <string name="settings_cache_shared_chat_logs_label">Ältere Chat-Protokolle</string>
     <string name="settings_cache_shared_filamat_cache_label">Kompilierte Shader-Materialien</string>
     <string name="settings_cache_shared_linden_ledger_label">L$-Transaktionsbuch</string>
@@ -703,6 +704,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Aktiviert — Tippstatus im lokalen Chat an nahe Bewohner senden</string>
     <string name="settings_chat_send_local_typing_indicators_title">Tippstatus im lokalen Chat senden</string>
     <string name="settings_chat_translation_downloaded_packs_header">Heruntergeladene Offline-Pakete</string>
+    <string name="settings_chat_translation_follow_app_language_summary">App-Sprache folgen (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Eingehende fremdsprachige Chatnachrichten in der Nähe automatisch direkt auf dem Gerät übersetzen</string>
     <string name="settings_chat_translation_local_auto_title">Lokalen Chat automatisch übersetzen</string>
     <string name="settings_chat_translation_manage_packs_action">Offline-Sprachpakete verwalten</string>
@@ -883,6 +885,9 @@
     <string name="settings_controls_subtitle_haptics_off">Taktile Haptik aus · %1$s SL-Steuerung</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
+    <string name="settings_desktop_floaters_summary_off">Zweigeteiltes Cockpit auf Bildschirmen ab 1440dp Breite verwenden</string>
+    <string name="settings_desktop_floaters_summary_on">Überlappende schwebende Werkzeugfenster über der 3D-Welt ab 1440dp Breite anzeigen</string>
+    <string name="settings_desktop_floaters_title">Desktop-Fenster</string>
     <string name="settings_dev_activate_3d_hud">3D-Diagnose-HUD aktivieren</string>
     <string name="settings_dev_activate_file_log_export">Datei-Log-Export in Downloads aktivieren</string>
     <string name="settings_dev_activate_perf_overlay">Leistungsmonitor-Overlay aktivieren</string>
@@ -1012,7 +1017,10 @@
     <string name="settings_estate_admin_terrain_status_download_failed">RAW-Geländedownload fehlgeschlagen: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">RAW-Gelände gespeichert (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">RAW-Gelände wird heruntergeladen (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">Ungültige RAW-Dateigröße (%1$d Bytes). Erwartet: %2$d Bytes für eine 256×256-Region.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="one">Ungültige RAW-Dateigröße (%1$d Byte). Erwartet: %2$d Bytes für eine 256×256-Region.</item>
+        <item quantity="other">Ungültige RAW-Dateigröße (%1$d Bytes). Erwartet: %2$d Bytes für eine 256×256-Region.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">PBR-Geländematerialien konnten über ModifyRegion nicht aktualisiert werden.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW-Gelände-Upload fehlgeschlagen: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW-Gelände hochgeladen (%1$s)</string>
@@ -1602,6 +1610,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">Blendet Kopf, Augen und Kopfanhänge aus, während Körper und gehaltene Anhänge im Mouselook sichtbar bleiben.</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">Zeigt deinen gesamten Avatar-Körper und alle Anhänge im Mouselook an.</string>
     <string name="settings_mouselook_self_visibility_title">Eigene Sichtbarkeit im Mouselook</string>
+    <string name="settings_music_beat_haptics_intensity_label">Intensität der Rhythmus-Haptik</string>
+    <string name="settings_music_beat_haptics_intensity_summary">Skaliert die Stärke rhythmischer Bassimpulse auf Smartphone oder Bluetooth-Gamepad</string>
+    <string name="settings_music_beat_haptics_summary_off">Aus — Parzellen-Musikstreams lösen keine rhythmischen Vibrationen aus</string>
+    <string name="settings_music_beat_haptics_summary_on">Aktiviert — Bassimpulse von Live-Parzellenmusik pulsieren im Vordergrund auf Smartphone oder Gamepad</string>
+    <string name="settings_music_beat_haptics_title">Rhythmus-Haptik für Musik</string>
     <string name="settings_notification_channel_shortcut">Android-Kanaleinstellungen (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Einstellungen für Mitteilungen</string>
     <string name="settings_notifications_allow_button">Benachrichtigungen zulassen</string>
@@ -1774,7 +1787,10 @@
     <string name="settings_outfits_group_clothing_layers">Kleidung &amp; Ebenen</string>
     <string name="settings_outfits_hero_active_badge">AKTIV</string>
     <string name="settings_outfits_hero_custom_look">Eigener Look</string>
-    <string name="settings_outfits_hero_hud_count">%1$d HUDs</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="one">%1$d HUD</item>
+        <item quantity="other">%1$d HUDs</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">Skelett zurücksetzen</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Avatarskelett und Pose zurücksetzen</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Avatarskelett und Pose wurden zurückgesetzt.</string>
@@ -2048,7 +2064,7 @@
     <string name="settings_search_keywords_chat_ai">chat ki zusammenfassung smart reply aicore lokal</string>
     <string name="settings_search_keywords_chat_translation">chat übersetzung übersetzen offline sprachpaket</string>
     <string name="settings_search_keywords_connection">verbindung neu verbinden wlan akku hintergrund netzwerk konnektivität</string>
-    <string name="settings_search_keywords_controls">steuerung eingabe gamepad controller tastatur haptik vibration bewegung reduzieren große schrift diktat tippen animation anzeige typing indicator</string>
+    <string name="settings_search_keywords_controls">steuerung eingabe gamepad controller tastatur haptik vibration bewegung reduzieren große schrift diktat tippen animation anzeige</string>
     <string name="settings_search_keywords_diagnostics">entwickler diagnose fehler bericht protokolle absturz leistung überwachung</string>
     <string name="settings_search_keywords_display_name">anzeigename benutzername alt avatar format</string>
     <string name="settings_search_keywords_graphics">grafik qualität bildrate sichtweite schatten detailstufe akkusparmodus speicher kantenglättung</string>
@@ -2114,6 +2130,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Tiefe Juwelentöne mit Gold, Silber, Bronze und Platin</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Kontrastreiche Telemetrie-, Phosphor- und Neon-Dunkelthemen</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">Getragene HUD-Anhänge im Mouselook sichtbar und interaktiv halten, sofern RLVa sie nicht blockiert.</string>
+    <string name="settings_show_huds_in_mouselook_title">HUDs im Mouselook anzeigen</string>
     <string name="settings_sound_3d_ambient">3D-Objekt- &amp; Umgebungsgeräusche</string>
     <string name="settings_sound_music_stream_summary">Media3-Engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS &amp; .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Musik-Stream</string>
@@ -2123,6 +2141,13 @@
     <string name="settings_tactile_haptic_feedback">Taktiles haptisches Feedback</string>
     <string name="settings_tactile_haptics_disabled_summary">Deaktiviert — kein Vibrationsfeedback für 3D-Ansicht oder Einstellungen</string>
     <string name="settings_tactile_haptics_enabled_summary">Aktiviert — klares Tastfeedback für 3D-Objekte, HUD, Bewegungssteuerung und Schalter (folgt System-Haptik)</string>
+    <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_subtitle">Glänzender Nassglas-Schimmer, Polarlicht-Glühen &amp; leuchtendes Vista/7-Dock</string>
+    <string name="settings_theme_palette_aero_aurora_name">Aero-Aurora-Glas</string>
+    <string name="settings_theme_palette_aero_aurora_note">Aero-Aurora, leuchtendes Vista/7-Aurora-Cyan und Frühlingsblatt-Akzente über Mitternachtsglas</string>
+    <string name="settings_theme_palette_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_palette_aero_note">Frutiger Aero, Himmel und Natur, hell betont</string>
     <string name="settings_world_haptics_intensity_label">Intensität der Welthaptik</string>
     <string name="settings_world_haptics_intensity_summary">Skaliert die Stärke der Telefon-Wellenformen und des Bluetooth-Gamepad-Rumbles</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Aus — Weltereignis-Vibrationen folgen dem Intensitätsregler und Bitte nicht stören</string>

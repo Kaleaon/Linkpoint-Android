@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,7 +36,6 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Delete
@@ -58,7 +55,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Storage
@@ -145,7 +141,7 @@ import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.family
-import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -162,7 +158,6 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
@@ -552,6 +547,18 @@ internal fun defaultSettingsPanelExpandedState(
     descriptors: List<SettingsPanelDescriptor> = SETTINGS_PANEL_DESCRIPTORS,
 ): Map<String, Boolean> = descriptors.associate { it.key to it.defaultExpanded }
 
+internal fun isSettingsPanelExpanded(
+    descriptor: SettingsPanelDescriptor,
+    selectedCategory: SettingsPanelCategory?,
+    searchQuery: String,
+    manualOverrides: Map<String, Boolean>,
+): Boolean {
+    if (!descriptor.collapsible) return true
+    manualOverrides[descriptor.key]?.let { return it }
+    if (selectedCategory != null || searchQuery.isNotBlank()) return true
+    return descriptor.defaultExpanded
+}
+
 /**
  * Advanced-panel subtitle (RLVa state). Kept outside [SettingsScreen] so
  * its composable-size ceiling holds, like [settingsPanelSearchText].
@@ -746,6 +753,7 @@ internal fun SettingsScreen(
     val worldHapticsQuietMode by host.worldHapticsQuietMode.collectAsStateWithLifecycle()
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsStateWithLifecycle()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
+    val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsStateWithLifecycle()
     val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsStateWithLifecycle()
@@ -834,11 +842,11 @@ internal fun SettingsScreen(
             SettingsPanelCategory.entries.firstOrNull { it.name == name }
         }
     }
-    var expandedPanels by rememberSaveable(
+    var manualExpandedOverrides by rememberSaveable(
         stateSaver = listSaver(
             save = { map -> map.entries.map { (k, v) -> "$k=${if (v) "1" else "0"}" } },
             restore = { saved ->
-                defaultSettingsPanelExpandedState().toMutableMap().apply {
+                buildMap {
                     for (entry in saved) {
                         val idx = entry.lastIndexOf('=')
                         if (idx > 0) {
@@ -849,13 +857,18 @@ internal fun SettingsScreen(
             },
         ),
     ) {
-        mutableStateOf(defaultSettingsPanelExpandedState())
+        mutableStateOf(emptyMap<String, Boolean>())
     }
-    fun isPanelExpanded(descriptor: SettingsPanelDescriptor): Boolean = if (!descriptor.collapsible) true else expandedPanels[descriptor.key] ?: descriptor.defaultExpanded
+    fun isPanelExpanded(descriptor: SettingsPanelDescriptor): Boolean = isSettingsPanelExpanded(
+        descriptor = descriptor,
+        selectedCategory = selectedCategory,
+        searchQuery = searchQuery,
+        manualOverrides = manualExpandedOverrides,
+    )
     fun togglePanelExpanded(descriptor: SettingsPanelDescriptor) {
         if (!descriptor.collapsible) return
         val currentlyExpanded = isPanelExpanded(descriptor)
-        expandedPanels = expandedPanels + (descriptor.key to !currentlyExpanded)
+        manualExpandedOverrides = manualExpandedOverrides + (descriptor.key to !currentlyExpanded)
     }
 
     val activeConfiguration = LocalConfiguration.current
@@ -889,7 +902,7 @@ internal fun SettingsScreen(
     val advancedSubtitle = settingsAdvancedSubtitle(rlvaEnabled, rlvaRestrictions.size)
     val diagnosticsSubtitle = settingsDiagnosticsSubtitle(autoCapture, reportCount.size)
     val (panelSubtitles, panelCategories) = settingsPanelSearchText(
-        brandSubtitle = "${activeLayout.name} · ${activePalette.name} · ${stringResource(activeGroup.labelRes)}",
+        brandSubtitle = "${activeLayout.localizedName()} · ${activePalette.localizedName()} · ${stringResource(activeGroup.labelRes)}",
         graphicsLabel = graphicsLabel,
         lovenseSubtitle = lovenseSubtitle,
         advancedSubtitle = advancedSubtitle,
@@ -926,7 +939,7 @@ internal fun SettingsScreen(
         }
         searchQuery = ""
         selectedCategoryName = null
-        expandedPanels = (if (needsRecompose) defaultSettingsPanelExpandedState() else expandedPanels) + (targetKey to true)
+        manualExpandedOverrides = mapOf(targetKey to true)
         if (needsRecompose) {
             snapshotFlow {
                 val currentSubView = host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_SETTINGS] ?: "prefs"
@@ -964,24 +977,14 @@ internal fun SettingsScreen(
                 SettingsSearchAndCategoryHeader(
                     searchQuery = searchQuery,
                     onSearchQueryChange = { nextQuery ->
-                        val prevTrimmed = searchQuery.trim()
-                        searchQuery = nextQuery
-                        if (nextQuery.trim() != prevTrimmed) {
-                            val matching = filterSettingsPanels(
-                                descriptors = categoryDescriptors,
-                                query = nextQuery,
-                                titleProvider = { panelTitles[it.key].orEmpty() },
-                                subtitleProvider = { panelSubtitles[it.key].orEmpty() },
-                                keywordsProvider = { panelKeywords[it.key].orEmpty() },
-                                categoryProvider = { panelCategories[it.key].orEmpty() },
-                                locale = activeLocale,
-                            )
-                            expandedPanels = settingsPanelExpandedStateForFilter(selectedCategory, nextQuery, matching)
+                        if (nextQuery != searchQuery) {
+                            searchQuery = nextQuery
+                            manualExpandedOverrides = emptyMap()
                         }
                     },
                     onClearSearch = {
                         searchQuery = ""
-                        expandedPanels = settingsPanelExpandedStateForFilter(selectedCategory, "", categoryDescriptors)
+                        manualExpandedOverrides = emptyMap()
                         val expectedCount = categoryDescriptors.size
                         settingsScrollScope.launch {
                             snapshotFlow { settingsListState.layoutInfo.totalItemsCount }.first { it >= expectedCount }
@@ -991,18 +994,11 @@ internal fun SettingsScreen(
                     selectedCategory = selectedCategory,
                     onSelectCategory = { nextCategory ->
                         selectedCategoryName = nextCategory?.name
-                        val nextCategoryDescriptors = filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, nextCategory)
-                        val matching = filterSettingsPanels(
-                            descriptors = nextCategoryDescriptors,
-                            query = searchQuery,
-                            titleProvider = { panelTitles[it.key].orEmpty() },
-                            subtitleProvider = { panelSubtitles[it.key].orEmpty() },
-                            keywordsProvider = { panelKeywords[it.key].orEmpty() },
-                            categoryProvider = { panelCategories[it.key].orEmpty() },
-                            locale = activeLocale,
-                        )
-                        expandedPanels = settingsPanelExpandedStateForFilter(nextCategory, searchQuery, matching)
-                        settingsScrollScope.launch { settingsListState.scrollToItem(0) }
+                        manualExpandedOverrides = emptyMap()
+                        settingsScrollScope.launch {
+                            withFrameNanos { }
+                            settingsListState.scrollToItem(0)
+                        }
                     },
                 )
             }
@@ -1028,7 +1024,7 @@ internal fun SettingsScreen(
                             onAction = {
                                 searchQuery = ""
                                 selectedCategoryName = null
-                                expandedPanels = defaultSettingsPanelExpandedState()
+                                manualExpandedOverrides = emptyMap()
                                 settingsScrollScope.launch {
                                     snapshotFlow { settingsListState.layoutInfo.totalItemsCount }
                                         .first { it >= SETTINGS_PANEL_DESCRIPTORS.size }
@@ -1286,47 +1282,13 @@ internal fun SettingsScreen(
                                         enabled = hapticsEnabled,
                                         modifier = Modifier.testTag("settings_world_haptics_toggle"),
                                     )
-                                    ThemedSwitchRow(
-                                        title = stringResource(R.string.settings_gamepad_rumble_title),
-                                        summary =
-                                        stringResource(
-                                            if (gamepadRumbleEnabled) {
-                                                R.string.settings_gamepad_rumble_summary_on
-                                            } else {
-                                                R.string.settings_gamepad_rumble_summary_off
-                                            },
-                                        ),
-                                        checked = gamepadRumbleEnabled,
-                                        onCheckedChange = { enabled -> host.setGamepadRumbleEnabled(enabled) },
-                                        enabled = hapticsEnabled && worldHapticsEnabled,
-                                        modifier = Modifier.testTag("settings_gamepad_rumble_toggle"),
-                                    )
-                                    ThemedLabeledSlider(
-                                        label = stringResource(R.string.settings_world_haptics_intensity_label),
-                                        value = worldHapticsIntensity,
-                                        onValueChange = { host.setWorldHapticsIntensity(it) },
-                                        sliderModifier = Modifier.testTag("settings_world_haptics_intensity_slider"),
-                                        valueRange = 0f..1f,
-                                        steps = 9,
-                                        unit = SliderValueUnit.PERCENT,
-                                        valueFormatter = { v -> "${(v * 100f).roundToInt()}%" },
-                                        summary = stringResource(R.string.settings_world_haptics_intensity_summary),
-                                        enabled = hapticsEnabled && worldHapticsEnabled && !worldHapticsQuietMode,
-                                    )
-                                    ThemedSwitchRow(
-                                        title = stringResource(R.string.settings_world_haptics_quiet_mode_title),
-                                        summary =
-                                        stringResource(
-                                            if (worldHapticsQuietMode) {
-                                                R.string.settings_world_haptics_quiet_mode_summary_on
-                                            } else {
-                                                R.string.settings_world_haptics_quiet_mode_summary_off
-                                            },
-                                        ),
-                                        checked = worldHapticsQuietMode,
-                                        onCheckedChange = { enabled -> host.setWorldHapticsQuietMode(enabled) },
-                                        enabled = hapticsEnabled && worldHapticsEnabled,
-                                        modifier = Modifier.testTag("settings_world_haptics_quiet_mode_toggle"),
+                                    WorldAndBeatHapticsSettingsControls(
+                                        host = host,
+                                        hapticsEnabled = hapticsEnabled,
+                                        worldHapticsEnabled = worldHapticsEnabled,
+                                        gamepadRumbleEnabled = gamepadRumbleEnabled,
+                                        worldHapticsIntensity = worldHapticsIntensity,
+                                        worldHapticsQuietMode = worldHapticsQuietMode,
                                     )
                                     ThemedSwitchRow(
                                         title = stringResource(R.string.settings_large_type_title),
@@ -1341,6 +1303,20 @@ internal fun SettingsScreen(
                                         checked = largeTypeEnabled,
                                         onCheckedChange = { enabled -> host.setLargeTypeEnabled(enabled) },
                                         modifier = Modifier.testTag("settings_large_type_toggle"),
+                                    )
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.settings_desktop_floaters_title),
+                                        summary =
+                                        stringResource(
+                                            if (desktopFloatersEnabled) {
+                                                R.string.settings_desktop_floaters_summary_on
+                                            } else {
+                                                R.string.settings_desktop_floaters_summary_off
+                                            },
+                                        ),
+                                        checked = desktopFloatersEnabled,
+                                        onCheckedChange = { enabled -> host.setDesktopFloatersEnabled(enabled) },
+                                        modifier = Modifier.testTag("settings_desktop_floaters_toggle"),
                                     )
                                     ThemedSwitchRow(
                                         title = stringResource(R.string.settings_reduce_motion),

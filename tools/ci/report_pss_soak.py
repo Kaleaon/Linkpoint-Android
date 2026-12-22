@@ -22,6 +22,11 @@ import os
 import sys
 from typing import Any
 
+_CI_DIR = os.path.dirname(os.path.abspath(__file__))
+if _CI_DIR not in sys.path:
+    sys.path.insert(0, _CI_DIR)
+from strict_json import load_json_strict
+
 DEFAULT_SOFT_THRESHOLD_PCT = 20.0
 DEFAULT_HARD_THRESHOLD_PCT = 50.0
 SCHEMA_VERSION = 1
@@ -321,6 +326,55 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
                 f"Baseline {source!r} defaults.minDeltaAbs[{metric_key!r}] must be a non-negative finite number"
             )
 
+    metric_thresholds = defaults.get("metricThresholds")
+    if metric_thresholds is not None:
+        if not isinstance(metric_thresholds, dict):
+            raise ValueError(f"Baseline {source!r} defaults.metricThresholds must be a JSON object")
+        allowed_keys = {"softThresholdPct", "hardThresholdPct"}
+        for metric_key, raw_override in metric_thresholds.items():
+            if not isinstance(metric_key, str) or not metric_key.strip():
+                raise ValueError(
+                    f"Baseline {source!r} defaults.metricThresholds has invalid metric key {metric_key!r}"
+                )
+            if not isinstance(raw_override, dict):
+                raise ValueError(
+                    f"Baseline {source!r} defaults.metricThresholds[{metric_key!r}] must be a JSON object"
+                )
+            unknown_keys = sorted(set(raw_override.keys()) - allowed_keys)
+            if unknown_keys:
+                raise ValueError(
+                    f"Baseline {source!r} defaults.metricThresholds[{metric_key!r}] has unknown keys: {unknown_keys}"
+                )
+            m_soft = soft
+            m_hard = hard
+            if "softThresholdPct" in raw_override:
+                m_soft = _require_finite_number(
+                    raw_override,
+                    "softThresholdPct",
+                    f"Baseline {source!r} defaults.metricThresholds[{metric_key!r}]",
+                )
+                if m_soft < 0.0:
+                    raise ValueError(
+                        f"Baseline {source!r} defaults.metricThresholds[{metric_key!r}].softThresholdPct "
+                        f"must be non-negative (got {m_soft!r})"
+                    )
+            if "hardThresholdPct" in raw_override:
+                m_hard = _require_finite_number(
+                    raw_override,
+                    "hardThresholdPct",
+                    f"Baseline {source!r} defaults.metricThresholds[{metric_key!r}]",
+                )
+                if m_hard < 0.0:
+                    raise ValueError(
+                        f"Baseline {source!r} defaults.metricThresholds[{metric_key!r}].hardThresholdPct "
+                        f"must be non-negative (got {m_hard!r})"
+                    )
+            if m_soft > m_hard:
+                raise ValueError(
+                    f"Baseline {source!r} defaults.metricThresholds[{metric_key!r}].softThresholdPct ({m_soft}) "
+                    f"must be <= hardThresholdPct ({m_hard})"
+                )
+
     backends = data.get("backends")
     if not isinstance(backends, dict) or not backends:
         raise ValueError(f"Baseline file {source!r} must contain a non-empty 'backends' mapping")
@@ -344,8 +398,7 @@ def load_baseline(baseline_path: str | None) -> dict[str, Any] | None:
         return None
     if not os.path.isfile(baseline_path):
         raise FileNotFoundError(f"Baseline file not found: {baseline_path}")
-    with open(baseline_path, encoding="utf-8") as fh:
-        data = json.load(fh)
+    data = load_json_strict(baseline_path)
     return validate_baseline_document(data, source=baseline_path)
 
 
@@ -383,7 +436,28 @@ def compare_against_baseline(
         else float(defaults.get("hardThresholdPct", DEFAULT_HARD_THRESHOLD_PCT))
     )
     default_min_abs_map = defaults.get("minDeltaAbs", {}) if isinstance(defaults.get("minDeltaAbs"), dict) else {}
+    metric_thresholds_raw = (
+        defaults.get("metricThresholds", {})
+        if isinstance(defaults.get("metricThresholds"), dict)
+        else {}
+    )
     baseline_backends = baseline.get("backends", {}) if isinstance(baseline, dict) else {}
+
+    def _thresholds_for_metric(metric_key: str) -> tuple[float, float]:
+        override = metric_thresholds_raw.get(metric_key)
+        if not isinstance(override, dict):
+            override = {}
+        m_soft = (
+            float(soft_threshold_pct)
+            if soft_threshold_pct is not None
+            else float(override.get("softThresholdPct", default_soft))
+        )
+        m_hard = (
+            float(hard_threshold_pct)
+            if hard_threshold_pct is not None
+            else float(override.get("hardThresholdPct", default_hard))
+        )
+        return m_soft, m_hard
 
     rows: list[dict[str, Any]] = []
     warnings: list[dict[str, str]] = []
@@ -414,6 +488,7 @@ def compare_against_baseline(
                 ):
                     continue
                 base_val = float(base_val_raw)
+                metric_soft, metric_hard = _thresholds_for_metric(metric_key)
                 rows.append({
                     "key": f"{expected_backend}::{metric_key}",
                     "backend": expected_backend,
@@ -425,8 +500,8 @@ def compare_against_baseline(
                     "deltaPct": None,
                     "regressionPct": None,
                     "status": STATUS_MISSING,
-                    "softThresholdPct": default_soft,
-                    "hardThresholdPct": default_hard,
+                    "softThresholdPct": metric_soft,
+                    "hardThresholdPct": metric_hard,
                 })
 
     for report_id in sorted(reports.keys()):
@@ -452,6 +527,7 @@ def compare_against_baseline(
                 and isinstance(base_val_raw, (int, float))
             )
             key = f"{report_id}::{metric_key}"
+            metric_soft, metric_hard = _thresholds_for_metric(metric_key)
 
             if metric_key not in report["metrics"]:
                 if has_base_val:
@@ -467,8 +543,8 @@ def compare_against_baseline(
                         "deltaPct": None,
                         "regressionPct": None,
                         "status": STATUS_MISSING,
-                        "softThresholdPct": default_soft,
-                        "hardThresholdPct": default_hard,
+                        "softThresholdPct": metric_soft,
+                        "hardThresholdPct": metric_hard,
                     })
                     failures.append({
                         "key": key,
@@ -494,8 +570,8 @@ def compare_against_baseline(
                     "deltaPct": None,
                     "regressionPct": None,
                     "status": STATUS_NEW,
-                    "softThresholdPct": default_soft,
-                    "hardThresholdPct": default_hard,
+                    "softThresholdPct": metric_soft,
+                    "hardThresholdPct": metric_hard,
                 })
                 continue
 
@@ -512,7 +588,7 @@ def compare_against_baseline(
 
             if abs_diff < min_abs:
                 status = STATUS_OK
-            elif regression_pct >= default_hard:
+            elif regression_pct >= metric_hard:
                 status = STATUS_FAIL
                 failures.append({
                     "key": key,
@@ -520,10 +596,10 @@ def compare_against_baseline(
                     "message": (
                         f"Hard PSS soak regression in {key}: actual={_fmt_num(actual, unit)} "
                         f"vs baseline={_fmt_num(base_val, unit)} "
-                        f"({regression_pct:+.1f}% regression, hard threshold={default_hard:.1f}%)."
+                        f"({regression_pct:+.1f}% regression, hard threshold={metric_hard:.1f}%)."
                     ),
                 })
-            elif regression_pct >= default_soft:
+            elif regression_pct >= metric_soft:
                 status = STATUS_WARN
                 warnings.append({
                     "key": key,
@@ -531,10 +607,10 @@ def compare_against_baseline(
                     "message": (
                         f"Soft PSS soak regression in {key}: actual={_fmt_num(actual, unit)} "
                         f"vs baseline={_fmt_num(base_val, unit)} "
-                        f"({regression_pct:+.1f}% regression, soft threshold={default_soft:.1f}%)."
+                        f"({regression_pct:+.1f}% regression, soft threshold={metric_soft:.1f}%)."
                     ),
                 })
-            elif regression_pct <= -default_soft:
+            elif regression_pct <= -metric_soft:
                 status = STATUS_IMPROVED
             else:
                 status = STATUS_OK
@@ -550,9 +626,18 @@ def compare_against_baseline(
                 "deltaPct": raw_delta_pct,
                 "regressionPct": regression_pct,
                 "status": status,
-                "softThresholdPct": default_soft,
-                "hardThresholdPct": default_hard,
+                "softThresholdPct": metric_soft,
+                "hardThresholdPct": metric_hard,
             })
+
+    resolved_metric_thresholds: dict[str, dict[str, float]] = {}
+    for metric_key, _, _, _ in METRIC_SPECS:
+        if metric_key in metric_thresholds_raw and isinstance(metric_thresholds_raw[metric_key], dict):
+            m_soft, m_hard = _thresholds_for_metric(metric_key)
+            resolved_metric_thresholds[metric_key] = {
+                "softThresholdPct": m_soft,
+                "hardThresholdPct": m_hard,
+            }
 
     return {
         "rows": rows,
@@ -561,6 +646,7 @@ def compare_against_baseline(
         "defaults": {
             "softThresholdPct": default_soft,
             "hardThresholdPct": default_hard,
+            "metricThresholds": resolved_metric_thresholds,
         },
     }
 
@@ -587,12 +673,29 @@ def build_baseline_document(
         if isinstance(existing_defaults.get("minDeltaAbs"), dict)
         else {}
     )
+    existing_metric_thresholds = (
+        existing_defaults.get("metricThresholds")
+        if isinstance(existing_defaults.get("metricThresholds"), dict)
+        else None
+    )
     existing_backends = existing_baseline.get("backends", {}) if isinstance(existing_baseline, dict) else {}
 
     min_delta_abs = {
         metric_key: float(existing_min_abs.get(metric_key, spec_min_abs))
         for metric_key, _, _, spec_min_abs in METRIC_SPECS
     }
+    metric_thresholds: dict[str, dict[str, float]] = {}
+    if existing_metric_thresholds:
+        for metric_key, override in existing_metric_thresholds.items():
+            if not isinstance(override, dict):
+                continue
+            entry_override: dict[str, float] = {}
+            if "softThresholdPct" in override and isinstance(override["softThresholdPct"], (int, float)) and not isinstance(override["softThresholdPct"], bool):
+                entry_override["softThresholdPct"] = float(override["softThresholdPct"])
+            if "hardThresholdPct" in override and isinstance(override["hardThresholdPct"], (int, float)) and not isinstance(override["hardThresholdPct"], bool):
+                entry_override["hardThresholdPct"] = float(override["hardThresholdPct"])
+            if entry_override:
+                metric_thresholds[str(metric_key)] = entry_override
 
     backends: dict[str, dict[str, float]] = {}
     if isinstance(existing_backends, dict):
@@ -634,6 +737,22 @@ def build_baseline_document(
         or DEFAULT_GPU_MODE
     )
 
+    defaults_doc: dict[str, Any] = {
+        "softThresholdPct": float(
+            soft_threshold_pct
+            if soft_threshold_pct is not None
+            else existing_defaults.get("softThresholdPct", DEFAULT_SOFT_THRESHOLD_PCT)
+        ),
+        "hardThresholdPct": float(
+            hard_threshold_pct
+            if hard_threshold_pct is not None
+            else existing_defaults.get("hardThresholdPct", DEFAULT_HARD_THRESHOLD_PCT)
+        ),
+    }
+    if metric_thresholds:
+        defaults_doc["metricThresholds"] = metric_thresholds
+    defaults_doc["minDeltaAbs"] = min_delta_abs
+
     return {
         "schemaVersion": SCHEMA_VERSION,
         "provenance": {
@@ -642,19 +761,7 @@ def build_baseline_document(
             "deviceProfile": device_profile,
             "gpuMode": gpu_mode,
         },
-        "defaults": {
-            "softThresholdPct": float(
-                soft_threshold_pct
-                if soft_threshold_pct is not None
-                else existing_defaults.get("softThresholdPct", DEFAULT_SOFT_THRESHOLD_PCT)
-            ),
-            "hardThresholdPct": float(
-                hard_threshold_pct
-                if hard_threshold_pct is not None
-                else existing_defaults.get("hardThresholdPct", DEFAULT_HARD_THRESHOLD_PCT)
-            ),
-            "minDeltaAbs": min_delta_abs,
-        },
+        "defaults": defaults_doc,
         "backends": {k: backends[k] for k in sorted(backends.keys())},
     }
 
@@ -710,15 +817,32 @@ def render_markdown(
     title: str = "Multi-Teleport PSS Soak & Trim Report",
     baseline_path: str = "",
     write_baseline_path: str = "",
+    step_outcome: str = "",
 ) -> str:
     rows = comparison["rows"]
     warnings = comparison["warnings"]
     failures = comparison["failures"]
     defaults = comparison["defaults"]
 
+    normalized_outcome = (step_outcome or "").strip().lower()
+    upstream_failed = bool(normalized_outcome) and normalized_outcome != "success"
+
+    display_rows = (
+        [row for row in rows if row.get("status") != STATUS_MISSING]
+        if upstream_failed
+        else rows
+    )
+    display_failures = (
+        [item for item in failures if item.get("kind") != "missing"]
+        if upstream_failed
+        else failures
+    )
+
     lines = [f"## {title}", ""]
 
-    if file_count == 0:
+    if upstream_failed:
+        overall = f"SKIPPED (upstream instrumentation step outcome: {normalized_outcome})"
+    elif file_count == 0:
         overall = "FAILED (no soak JSON reports found)"
     elif parse_errors or failures:
         overall = (
@@ -737,11 +861,62 @@ def render_markdown(
     )
     if baseline_path:
         lines.append(f"**Baseline:** `{baseline_path}`")
-    if write_baseline_path:
+    if write_baseline_path and not upstream_failed:
         lines.append(f"**Refreshed baseline candidate written to:** `{write_baseline_path}`")
     lines.append("")
 
-    if file_count == 0:
+    if upstream_failed:
+        if file_count == 0 or (not reports and not display_rows):
+            lines.append(
+                f"Baseline comparison was skipped because the upstream instrumentation step ended with outcome "
+                f"`{normalized_outcome}` and produced no PSS soak JSON reports."
+            )
+            lines.append("")
+        else:
+            lines.append(
+                f"Baseline comparison was skipped because the upstream instrumentation step ended with outcome "
+                f"`{normalized_outcome}`. Partial PSS soak results collected before failure are listed below "
+                f"(missing baseline backends/metrics omitted):"
+            )
+            lines.append("")
+            if reports:
+                lines.extend([
+                    "### Backend Soak & Trim Evaluation",
+                    "",
+                    "| Report | Regions | Overall | Plateau | TRIM_MEMORY_UI_HIDDEN | TRIM_MEMORY_BACKGROUND | onLowMemory |",
+                    "| :--- | ---: | :--- | :--- | :--- | :--- | :--- |",
+                ])
+                for report_id in sorted(reports.keys()):
+                    rep = reports[report_id]
+                    overall_badge = "PASS" if rep["passed"] else "FAIL"
+                    plateau_status = "PASS" if rep["plateauPassed"] else "FAIL"
+                    ui_hidden = _stage_badge(rep["trimStages"], "TRIM_MEMORY_UI_HIDDEN")
+                    background = _stage_badge(rep["trimStages"], "TRIM_MEMORY_BACKGROUND")
+                    low_mem = _stage_badge(rep["trimStages"], "onLowMemory")
+                    lines.append(
+                        f"| `{report_id}` | {rep['regionCount']} | **{overall_badge}** | **{plateau_status}** "
+                        f"| **{ui_hidden}** | **{background}** | **{low_mem}** |"
+                    )
+                lines.append("")
+
+            if display_rows:
+                lines.extend([
+                    "### Baseline Comparison",
+                    "",
+                    "| Backend | Metric | Baseline | Actual | Delta | Status |",
+                    "| :--- | :--- | ---: | ---: | ---: | :--- |",
+                ])
+                for row in display_rows:
+                    unit = row["unit"]
+                    base_str = _fmt_num(row["baseline"], unit)
+                    actual_str = _fmt_num(row["actual"], unit)
+                    delta_str = f"{row['deltaPct']:+.1f}%" if row["deltaPct"] is not None else "—"
+                    lines.append(
+                        f"| `{row['backend']}` | `{row['metric']}` | {base_str} "
+                        f"| {actual_str} | {delta_str} | **{row['status']}** |"
+                    )
+                lines.append("")
+    elif file_count == 0:
         lines.append("No multi-teleport PSS soak JSON reports were found in the configured report directories.")
         lines.append("")
     else:
@@ -765,14 +940,14 @@ def render_markdown(
                 )
             lines.append("")
 
-        if rows:
+        if display_rows:
             lines.extend([
                 "### Baseline Comparison",
                 "",
                 "| Backend | Metric | Baseline | Actual | Delta | Status |",
                 "| :--- | :--- | ---: | ---: | ---: | :--- |",
             ])
-            for row in rows:
+            for row in display_rows:
                 unit = row["unit"]
                 base_str = _fmt_num(row["baseline"], unit)
                 actual_str = _fmt_num(row["actual"], unit)
@@ -790,10 +965,10 @@ def render_markdown(
             lines.append(f"- `{err['file']}`: {err['message']}")
         lines.append("")
 
-    if failures:
+    if display_failures:
         lines.append("### Blocking Failures")
         lines.append("")
-        for item in failures:
+        for item in display_failures:
             lines.append(f"- **`{item['key']}`**: {item['message']}")
         lines.append("")
 
@@ -882,6 +1057,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Do not exit non-zero on baseline comparison regressions (evaluation failures and parse errors still fail).",
     )
     ap.add_argument(
+        "--step-outcome",
+        default="",
+        help="Optional GitHub Actions step outcome label (e.g. success, failure, skipped).",
+    )
+    ap.add_argument(
         "--summary-file",
         default=os.environ.get("GITHUB_STEP_SUMMARY", ""),
         help="Path to append Markdown summary (defaults to $GITHUB_STEP_SUMMARY).",
@@ -923,7 +1103,10 @@ def main(argv: list[str] | None = None) -> int:
         hard_threshold_pct=args.hard_threshold_pct,
     )
 
-    if args.write_baseline and reports:
+    normalized_step_outcome = (args.step_outcome or "").strip().lower()
+    upstream_failed = bool(normalized_step_outcome) and normalized_step_outcome != "success"
+
+    if args.write_baseline and reports and not upstream_failed:
         out_doc = build_baseline_document(
             reports,
             existing_baseline=baseline_data,
@@ -941,12 +1124,13 @@ def main(argv: list[str] | None = None) -> int:
             json.dump(out_doc, fh, indent=2, sort_keys=False)
             fh.write("\n")
 
-    emit_annotations(
-        comparison["warnings"],
-        comparison["failures"],
-        parse_errors,
-        file_count,
-    )
+    if not upstream_failed:
+        emit_annotations(
+            comparison["warnings"],
+            comparison["failures"],
+            parse_errors,
+            file_count,
+        )
 
     markdown = render_markdown(
         reports,
@@ -955,7 +1139,8 @@ def main(argv: list[str] | None = None) -> int:
         file_count,
         title=args.title,
         baseline_path=args.baseline,
-        write_baseline_path=args.write_baseline,
+        write_baseline_path="" if upstream_failed else args.write_baseline,
+        step_outcome=normalized_step_outcome,
     )
 
     if args.summary_file:
@@ -966,6 +1151,9 @@ def main(argv: list[str] | None = None) -> int:
             fh.write(markdown)
     else:
         print(markdown)
+
+    if upstream_failed:
+        return 0
 
     blocking_failures = [
         item

@@ -486,6 +486,16 @@ class MainActivity :
             }
             if (host.worldInput.onKeyEvent(event)) return@wrapKeyInterceptingWindowCallback true
             if (
+                app.linkpoint.viewer.ui.dispatchSoftKeyIfEligible(
+                    event = event,
+                    softKeyHost = host.softKeyHost,
+                    worldInput = host.worldInput,
+                    currentFocus = currentFocus,
+                )
+            ) {
+                return@wrapKeyInterceptingWindowCallback true
+            }
+            if (
                 host.worldInput.tryConsumeGlobalAction(
                     event = event,
                     targetAction = app.linkpoint.viewer.input.WorldAction.TOGGLE_MASTER_MUTE,
@@ -801,6 +811,7 @@ class MainActivity :
             loginUrl != null
         if (isBenchmarkLaunch) {
             host.updates.setAutoCheckSuppressed(true)
+            host.bugReporter.setCrashPromptSuppressed(true)
         }
         rawBackendExtra?.let { rawBackend ->
             val backend = app.linkpoint.viewer.world.RenderEngineBackend.byKey(rawBackend)

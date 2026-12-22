@@ -40,10 +40,8 @@ import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -85,6 +84,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.DofFocusMode
+import app.linkpoint.core.scene.LiveSplitWipeAvailability
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.StudioBackdropMode
@@ -101,6 +101,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -365,6 +366,8 @@ fun PhototoolsDrawer(
             )
         }
     val offscreenPostEnabled = backendCapability.gradingAndDofEnabled
+    val liveSplitAvailability =
+        rememberPhototoolsLiveSplitAvailability(host, effectiveBatterySaver, thermalProtectionActive, renderBackendStatus)
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val envLockedByRlva =
@@ -524,6 +527,7 @@ fun PhototoolsDrawer(
                         controlCap = controlCap,
                         backendCapability = backendCapability,
                         offscreenPostEnabled = offscreenPostEnabled,
+                        liveSplitAvailability = liveSplitAvailability,
                         lookPresetName = lookPresetName,
                         onLookPresetNameChange = { lookPresetName = it },
                         studioLightThermalCapActive = studioLightThermalCapActive,
@@ -735,6 +739,7 @@ private fun PhototoolsCaptureTabContent(
                 )
             }
         }
+    PoseStandControlCard(host = host, tagPrefix = "phototools", showAutoStandToggle = false)
     // Snapshot & video capture settings
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -830,6 +835,7 @@ private fun PhototoolsEnvironmentTabContent(
     val cinematicLook by host.cinematicLook.collectAsStateWithLifecycle()
     val backendCap = controlCap.backend
     val cs = MaterialTheme.colorScheme
+    var matchResetSignal by remember { mutableIntStateOf(0) }
 
     fun applyCustomSun(
         azimuthDeg: Float,
@@ -849,37 +855,14 @@ private fun PhototoolsEnvironmentTabContent(
         title = stringResource(R.string.world_phototools_section_eep_sky),
         fillMaxWidth = true,
     )
-    ThemedFlowActionRow(
-        horizontalSpacing = 6.dp,
-        verticalSpacing = 6.dp,
-    ) {
-        ThemedHudChip(
-            label = stringResource(R.string.phototools_action_my_environments),
-            icon = Icons.Filled.WbSunny,
-            selected = skyState.activeAssetId != null,
-            enabled = !envLockedByRlva,
-            onClick = { if (!envLockedByRlva) onShowMyEnvironmentsChange(true) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("phototools_my_environments"),
-        )
-        ThemedHudChip(
-            label =
-            stringResource(
-                if (envLockedByRlva) {
-                    R.string.phototools_action_locked_rlva
-                } else {
-                    R.string.phototools_action_full_eep_studio
-                },
-            ),
-            icon = Icons.Filled.Tune,
-            enabled = !envLockedByRlva,
-            onClick = { if (!envLockedByRlva) onOpenEepEditor() },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("phototools_open_eep_studio"),
-        )
-    }
+    PhototoolsEepActionsSection(
+        host = host,
+        hasActiveInventoryPreset = skyState.activeAssetId != null,
+        envLockedByRlva = envLockedByRlva,
+        resetSignal = matchResetSignal,
+        onShowMyEnvironmentsChange = onShowMyEnvironmentsChange,
+        onOpenEepEditor = onOpenEepEditor,
+    )
     if (envLockedByRlva) {
         Text(
             text = stringResource(R.string.world_phototools_sky_env_locked_rlva),
@@ -915,6 +898,7 @@ private fun PhototoolsEnvironmentTabContent(
                 enabled = !envLockedByRlva,
                 onClick = {
                     if (envLockedByRlva) return@ThemedChip
+                    matchResetSignal++
                     when (preset) {
                         "Region" -> {
                             host.setPhototoolsSkyPreset("Region")
@@ -1244,6 +1228,7 @@ private fun PhototoolsLookTabContent(
     controlCap: GraphicsControlCapabilities,
     backendCapability: PhototoolsBackendCapability,
     offscreenPostEnabled: Boolean,
+    liveSplitAvailability: LiveSplitWipeAvailability,
     lookPresetName: String,
     onLookPresetNameChange: (String) -> Unit,
     studioLightThermalCapActive: Boolean,
@@ -1263,6 +1248,7 @@ private fun PhototoolsLookTabContent(
     val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
     val backendCap = controlCap.backend
     val cs = MaterialTheme.colorScheme
+    val currentFilterLabel = stringResource(cinematicLook.lookFilter.labelRes())
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1278,17 +1264,12 @@ private fun PhototoolsLookTabContent(
             )
             backendCap.cinematicLookBadge?.let { BackendCapabilityBadge(it) }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            ThemedHudChip(
-                label = stringResource(R.string.world_phototools_reset_look),
-                icon = Icons.Filled.RestartAlt,
-                onClick = { host.resetCinematicLook() },
-                modifier = Modifier.testTag("phototools_reset_cinematic"),
-            )
-        }
+        PhototoolsLookCompareBarHost(
+            host = host,
+            backendCapability = backendCapability,
+            liveSplitAvailability = liveSplitAvailability,
+            currentFilterLabel = currentFilterLabel,
+        )
     }
     if (!offscreenPostEnabled) {
         val disabledReason =

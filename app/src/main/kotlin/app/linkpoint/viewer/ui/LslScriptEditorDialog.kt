@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -67,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -121,6 +124,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -1297,6 +1301,7 @@ private fun LslScriptEditorDialogContent(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = cs.onSurface,
                                 textAlign = TextAlign.Center,
+                                modifier = Modifier.linkpointHeading(),
                             )
                             Spacer(Modifier.height(8.dp))
                             Text(
@@ -1344,6 +1349,7 @@ private fun LslScriptEditorDialogContent(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = cs.onSurface,
                                 textAlign = TextAlign.Center,
+                                modifier = Modifier.linkpointHeading(),
                             )
                             Spacer(Modifier.height(8.dp))
                             Text(
@@ -1408,6 +1414,19 @@ private fun LslScriptEditorDialogContent(
                                     .background(cs.outlineVariant.copy(alpha = 0.4f)),
                             )
                             val lslSourceCd = stringResource(R.string.world_lsl_source_code_cd)
+                            val editorBringIntoViewRequester = remember { BringIntoViewRequester() }
+                            var editorHasFocus by remember { mutableStateOf(false) }
+                            LaunchedEffect(editorHasFocus, editorValue.selection, textLayoutResult) {
+                                if (!editorHasFocus) return@LaunchedEffect
+                                val layout = textLayoutResult
+                                if (layout != null) {
+                                    val cursorOffset = editorValue.selection.end.coerceIn(0, layout.layoutInput.text.length)
+                                    val cursorRect = layout.getCursorRect(cursorOffset)
+                                    editorBringIntoViewRequester.bringIntoView(cursorRect)
+                                } else {
+                                    editorBringIntoViewRequester.bringIntoView()
+                                }
+                            }
                             BasicTextField(
                                 value = editorValue,
                                 onValueChange = { next ->
@@ -1427,6 +1446,24 @@ private fun LslScriptEditorDialogContent(
                                 modifier = Modifier
                                     .weight(1f)
                                     .horizontalScroll(hScroll)
+                                    .bringIntoViewRequester(editorBringIntoViewRequester)
+                                    .onFocusChanged { focusState ->
+                                        editorHasFocus = focusState.hasFocus
+                                        if (focusState.hasFocus) {
+                                            val _ = scope.launch {
+                                                val layout = textLayoutResult
+                                                if (layout != null) {
+                                                    val cursorOffset = editorValue.selection.end
+                                                        .coerceIn(0, layout.layoutInput.text.length)
+                                                    editorBringIntoViewRequester.bringIntoView(
+                                                        layout.getCursorRect(cursorOffset),
+                                                    )
+                                                } else {
+                                                    editorBringIntoViewRequester.bringIntoView()
+                                                }
+                                            }
+                                        }
+                                    }
                                     .padding(horizontal = 10.dp)
                                     .worldTextInputFocus(host.worldInput)
                                     .semantics {

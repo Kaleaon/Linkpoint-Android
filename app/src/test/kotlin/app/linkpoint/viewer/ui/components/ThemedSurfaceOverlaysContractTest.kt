@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -38,6 +40,9 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.PrivacyShieldScreenshotBanner
 import app.linkpoint.viewer.ui.RegionRestartCountdownBadge
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -432,7 +437,13 @@ class ThemedSurfaceOverlaysContractTest {
                 useDefaultBorder = false,
             )
             assertEquals(tintedStroke, surfaceStyle.border)
-            assertEquals(tintedStroke, surfacePolicy.surfaceBorder)
+            if (look.surfaceTreatment == SurfaceTreatment.FROSTED && surfacePolicy.useShaderBackdrop) {
+                assertEquals(null, surfacePolicy.surfaceBorder)
+                assertEquals(tint, surfacePolicy.frostedRimBorderColor)
+                assertEquals(look.controlBorderWidth, surfacePolicy.frostedRimBorderWidth)
+            } else {
+                assertEquals(tintedStroke, surfacePolicy.surfaceBorder)
+            }
 
             val cardPolicy = resolveThemedCardSurfacePolicy(
                 look = look,
@@ -441,7 +452,13 @@ class ThemedSurfaceOverlaysContractTest {
                 borderColor = tint,
                 useDefaultBorder = false,
             )
-            assertEquals(tintedStroke, cardPolicy.surfaceBorder)
+            if (look.surfaceTreatment == SurfaceTreatment.FROSTED && cardPolicy.useShaderBackdrop) {
+                assertEquals(null, cardPolicy.surfaceBorder)
+                assertEquals(tint, cardPolicy.frostedRimBorderColor)
+                assertEquals(look.controlBorderWidth, cardPolicy.frostedRimBorderWidth)
+            } else {
+                assertEquals(tintedStroke, cardPolicy.surfaceBorder)
+            }
 
             val explicitOverride = look.borderStroke(scheme.error, width = 2.dp)
             val (_, overridePolicy) = resolveThemedSurfacePolicy(
@@ -451,7 +468,352 @@ class ThemedSurfaceOverlaysContractTest {
                 border = explicitOverride,
                 borderColor = tint,
             )
-            assertEquals(explicitOverride, overridePolicy.surfaceBorder)
+            if (look.surfaceTreatment == SurfaceTreatment.FROSTED && overridePolicy.useShaderBackdrop) {
+                assertEquals(null, overridePolicy.surfaceBorder)
+                assertEquals(scheme.error, overridePolicy.frostedRimBorderColor)
+                assertEquals(2.dp, overridePolicy.frostedRimBorderWidth)
+            } else {
+                assertEquals(explicitOverride, overridePolicy.surfaceBorder)
+            }
+
+            val (_, fallbackOverridePolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = false,
+                border = explicitOverride,
+                borderColor = tint,
+            )
+            assertEquals(explicitOverride, fallbackOverridePolicy.surfaceBorder)
+        }
+    }
+
+    @Test
+    fun sharpBevelPacksSuppressFlatBordersWhileSkeuomorphRetainsThemAcrossAll64Palettes() {
+        assertTrue(LookResolver.isSharpBevel(LayoutPacks.WIN95))
+        assertTrue(LookResolver.isSharpBevel(LayoutPacks.WINAMP))
+        assertFalse(LookResolver.isSharpBevel(LayoutPacks.SKEUOMORPH))
+
+        val typography = Typography()
+        for (palette in Palettes.ALL) {
+            for (sharpPack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+                val tag = "${palette.key} x ${sharpPack.key}"
+                val scheme = buildLinkpointColorScheme(palette, sharpPack)
+                val extra = buildLinkpointExtraColors(palette, sharpPack)
+                val look = LookResolver.resolve(sharpPack, scheme, extra)
+
+                assertEquals("$tag surfaceTreatment must stay BEVEL", SurfaceTreatment.BEVEL, look.surfaceTreatment)
+                assertNull("$tag cardBorder must be null for sharp bevel", look.cardBorder)
+                assertNull("$tag panelBorder must be null for sharp bevel", look.panelBorder)
+
+                for (role in ThemedSurfaceRole.entries) {
+                    val (surfaceStyle, surfacePolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = scheme,
+                        glassEnabled = true,
+                        role = role,
+                    )
+                    assertNull("$tag ThemedSurface[$role] style border must be null", surfaceStyle.border)
+                    assertNull("$tag ThemedSurface[$role] policy border must be null", surfacePolicy.surfaceBorder)
+                }
+
+                val cardPolicy = resolveThemedCardSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = true,
+                )
+                assertNull("$tag ThemedCard border must be null", cardPolicy.surfaceBorder)
+
+                val (dropdownStyle, dropdownPolicy) = resolveThemedDropdownSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = true,
+                )
+                assertNull("$tag ThemedDropdownMenu style border must be null", dropdownStyle.border)
+                assertNull("$tag ThemedDropdownMenu policy border must be null", dropdownPolicy.surfaceBorder)
+
+                val modalTokens = modalChromeTokens(
+                    pack = sharpPack,
+                    accentColor = scheme.primary,
+                    colorScheme = scheme,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = look,
+                )
+                assertNull("$tag ThemedDialog border must match panelBorder (null)", modalTokens.border)
+
+                val panelStyle = panelChromeStyle(
+                    pack = sharpPack,
+                    accentColor = scheme.primary,
+                    colorScheme = scheme,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = look,
+                )
+                assertNull("$tag ThemedToolChrome border must match panelBorder (null)", panelStyle.border)
+            }
+
+            val skeuoTag = "${palette.key} x ${LayoutPacks.SKEUOMORPH.key}"
+            val skeuoScheme = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH)
+            val skeuoExtra = buildLinkpointExtraColors(palette, LayoutPacks.SKEUOMORPH)
+            val skeuoLook = LookResolver.resolve(LayoutPacks.SKEUOMORPH, skeuoScheme, skeuoExtra)
+
+            assertEquals("$skeuoTag surfaceTreatment must stay BEVEL", SurfaceTreatment.BEVEL, skeuoLook.surfaceTreatment)
+            assertNotNull("$skeuoTag cardBorder must be non-null", skeuoLook.cardBorder)
+            assertNotNull("$skeuoTag panelBorder must be non-null", skeuoLook.panelBorder)
+            assertEquals("$skeuoTag cardBorder width must be 1.dp", 1.dp, skeuoLook.cardBorder?.width)
+
+            val (_, skeuoSurfacePolicy) = resolveThemedSurfacePolicy(
+                look = skeuoLook,
+                colorScheme = skeuoScheme,
+                glassEnabled = true,
+            )
+            assertEquals("$skeuoTag ThemedSurface must keep cardBorder", skeuoLook.cardBorder, skeuoSurfacePolicy.surfaceBorder)
+
+            val skeuoCardPolicy = resolveThemedCardSurfacePolicy(
+                look = skeuoLook,
+                colorScheme = skeuoScheme,
+                glassEnabled = true,
+            )
+            assertEquals("$skeuoTag ThemedCard must keep cardBorder", skeuoLook.cardBorder, skeuoCardPolicy.surfaceBorder)
+
+            val (_, skeuoDropdownPolicy) = resolveThemedDropdownSurfacePolicy(
+                look = skeuoLook,
+                colorScheme = skeuoScheme,
+                glassEnabled = true,
+            )
+            assertEquals("$skeuoTag ThemedDropdownMenu must keep panelBorder", skeuoLook.panelBorder, skeuoDropdownPolicy.surfaceBorder)
+
+            val skeuoModal = modalChromeTokens(
+                pack = LayoutPacks.SKEUOMORPH,
+                accentColor = skeuoScheme.primary,
+                colorScheme = skeuoScheme,
+                typography = typography,
+                extra = skeuoExtra,
+                resolvedLook = skeuoLook,
+            )
+            assertEquals("$skeuoTag ThemedDialog must match panelBorder", skeuoLook.panelBorder, skeuoModal.border)
+
+            val skeuoPanel = panelChromeStyle(
+                pack = LayoutPacks.SKEUOMORPH,
+                accentColor = skeuoScheme.primary,
+                colorScheme = skeuoScheme,
+                typography = typography,
+                extra = skeuoExtra,
+                resolvedLook = skeuoLook,
+            )
+            assertEquals("$skeuoTag ThemedToolChrome must match panelBorder", skeuoLook.panelBorder, skeuoPanel.border)
+        }
+    }
+
+    @Test
+    fun bevel3DFramePreservesRequestedStrokeWidthAndExplicitDoubleBevel() {
+        val raised2dpElements = mutableListOf<Modifier.Element>()
+        Modifier.bevel3DFrame(raised = true, thickness = 2.dp).foldIn(Unit) { _, element ->
+            raised2dpElements += element
+        }
+        val raised2dp = raised2dpElements.single() as Bevel3DFrameElement
+        assertFalse(raised2dp.sunken)
+        assertFalse(raised2dp.doubleBevel)
+        assertEquals(2.dp, raised2dp.strokeWidth)
+
+        val raised2dpDoubleElements = mutableListOf<Modifier.Element>()
+        Modifier.bevel3DFrame(raised = true, thickness = 2.dp, doubleBevel = true).foldIn(Unit) { _, element ->
+            raised2dpDoubleElements += element
+        }
+        val raised2dpDouble = raised2dpDoubleElements.single() as Bevel3DFrameElement
+        assertFalse(raised2dpDouble.sunken)
+        assertTrue(raised2dpDouble.doubleBevel)
+        assertEquals(2.dp, raised2dpDouble.strokeWidth)
+
+        val sunken15dpElements = mutableListOf<Modifier.Element>()
+        Modifier.bevel3DFrame(raised = false, thickness = 1.5.dp).foldIn(Unit) { _, element ->
+            sunken15dpElements += element
+        }
+        val sunken15dp = sunken15dpElements.single() as Bevel3DFrameElement
+        assertTrue(sunken15dp.sunken)
+        assertFalse(sunken15dp.doubleBevel)
+        assertEquals(1.5.dp, sunken15dp.strokeWidth)
+    }
+
+    @Test
+    fun themedSurfaceTreatmentSkipsGlossyGradientForSharpBevelsAndRetainsItForSkeuomorph() {
+        val palette = Palettes.ALL.first()
+        val win95Scheme = buildLinkpointColorScheme(palette, LayoutPacks.WIN95)
+        val win95Extra = buildLinkpointExtraColors(palette, LayoutPacks.WIN95)
+        val sharpElements = mutableListOf<Modifier.Element>()
+        Modifier.themedSurfaceTreatment(
+            surfaceTreatment = SurfaceTreatment.BEVEL,
+            resolvedContainer = win95Scheme.surfaceContainer,
+            isLight = win95Extra.isLight,
+            colorScheme = win95Scheme,
+            cornerRadius = 0.dp,
+            bevelThickness = 2.dp,
+            glassEnabled = true,
+            useShaderBackdrop = false,
+            isSharpBevel = true,
+        ).foldIn(Unit) { _, element ->
+            sharpElements += element
+        }
+        assertEquals("Sharp bevel must apply only bevel3DFrame without drawBehind sheen", 1, sharpElements.size)
+        val sharpBevel = sharpElements.single() as Bevel3DFrameElement
+        assertFalse(sharpBevel.sunken)
+        assertTrue(sharpBevel.doubleBevel)
+        assertEquals(2.dp, sharpBevel.strokeWidth)
+
+        val skeuoScheme = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH)
+        val skeuoExtra = buildLinkpointExtraColors(palette, LayoutPacks.SKEUOMORPH)
+        val roundedElements = mutableListOf<Modifier.Element>()
+        Modifier.themedSurfaceTreatment(
+            surfaceTreatment = SurfaceTreatment.BEVEL,
+            resolvedContainer = skeuoScheme.surfaceContainer,
+            isLight = skeuoExtra.isLight,
+            colorScheme = skeuoScheme,
+            cornerRadius = 12.dp,
+            bevelThickness = 1.5.dp,
+            glassEnabled = true,
+            useShaderBackdrop = false,
+            isSharpBevel = false,
+        ).foldIn(Unit) { _, element ->
+            roundedElements += element
+        }
+        assertEquals("Rounded Skeuomorph bevel must retain drawBehind sheen plus bevel3DFrame", 2, roundedElements.size)
+        val roundedBevel = roundedElements.filterIsInstance<Bevel3DFrameElement>().single()
+        assertFalse(roundedBevel.sunken)
+        assertFalse(roundedBevel.doubleBevel)
+        assertEquals(1.5.dp, roundedBevel.strokeWidth)
+    }
+
+    @Test
+    fun bevelSurfacesAndDropdownsRenderCleanlyAcrossWin95WinampAndSkeuomorph() {
+        val packs = listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP, LayoutPacks.SKEUOMORPH)
+        val activePack = mutableStateOf(packs.first())
+        val menuExpanded = mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack.value) {
+                Column {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.PANEL,
+                        modifier = Modifier.testTag("bevel_panel_surface"),
+                    ) {
+                        Text("Panel Surface")
+                    }
+                    ThemedCard(
+                        modifier = Modifier.testTag("bevel_card_surface"),
+                    ) {
+                        Text("Card Surface")
+                    }
+                    Box {
+                        ThemedDropdownMenu(
+                            expanded = menuExpanded.value,
+                            onDismissRequest = { menuExpanded.value = false },
+                        ) {
+                            ThemedDropdownMenuItem(
+                                text = { Text("Menu Action") },
+                                onClick = { menuExpanded.value = false },
+                                modifier = Modifier.testTag("bevel_dropdown_item"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        for (pack in packs) {
+            composeRule.runOnIdle {
+                activePack.value = pack
+                menuExpanded.value = true
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("bevel_panel_surface").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("bevel_card_surface").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("bevel_dropdown_item").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun tonalCardStyleZeroesTonalElevationWhilePreservingShadowElevationAndExplicitOverrides() {
+        for (paletteKey in listOf("material_design", "material_design_dark")) {
+            val palette = Palettes.byKey(paletteKey)
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE)
+            val look = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, scheme, extra)
+
+            assertEquals("$paletteKey M3 cardTonalElevation must be 0.dp", 0.dp, look.cardTonalElevation)
+            assertEquals("$paletteKey M3 cardShadowElevation must remain 4.dp", 4.dp, look.cardShadowElevation)
+            assertEquals("$paletteKey M3 cardBorder must remain null", null, look.cardBorder)
+
+            val defaultCardPolicy = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+            )
+            assertEquals("$paletteKey ThemedCard tonalElevation must default to 0.dp", 0.dp, defaultCardPolicy.tonalElevation)
+            assertEquals("$paletteKey ThemedCard shadowElevation must remain 4.dp", 4.dp, defaultCardPolicy.shadowElevation)
+
+            val overrideCardPolicy = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                tonalElevation = 2.dp,
+            )
+            assertEquals("$paletteKey ThemedCard explicit tonalElevation override must apply", 2.dp, overrideCardPolicy.tonalElevation)
+            assertEquals("$paletteKey ThemedCard shadowElevation must remain 4.dp", 4.dp, overrideCardPolicy.shadowElevation)
+
+            for (role in listOf(ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE)) {
+                val (style, policy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = true,
+                    role = role,
+                )
+                assertEquals("$paletteKey [$role] style tonalElevation must be 0.dp", 0.dp, style.tonalElevation)
+                assertEquals("$paletteKey [$role] policy tonalElevation must be 0.dp", 0.dp, policy.tonalElevation)
+                val expectedShadow = when (role) {
+                    ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL -> 4.dp
+                    ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> 0.dp
+                }
+                assertEquals("$paletteKey [$role] policy shadowElevation mismatch", expectedShadow, policy.shadowElevation)
+            }
+
+            // Explicit shadowElevation override must not leak into tonalElevation
+            val (shadowOnlyStyle, shadowOnlyPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                role = ThemedSurfaceRole.CARD,
+                shadowElevation = 2.dp,
+            )
+            assertEquals("$paletteKey shadow-only override must keep style tonalElevation 0.dp", 0.dp, shadowOnlyStyle.tonalElevation)
+            assertEquals("$paletteKey shadow-only override must keep policy tonalElevation 0.dp", 0.dp, shadowOnlyPolicy.tonalElevation)
+            assertEquals("$paletteKey shadow-only override must apply shadowElevation", 2.dp, shadowOnlyPolicy.shadowElevation)
+
+            // Explicit tonalElevation override must be honored
+            val (_, tonalOverridePolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                role = ThemedSurfaceRole.CARD,
+                tonalElevation = 3.dp,
+            )
+            assertEquals("$paletteKey explicit tonalElevation override must apply", 3.dp, tonalOverridePolicy.tonalElevation)
+            assertEquals("$paletteKey explicit tonalElevation override must preserve shadowElevation", 4.dp, tonalOverridePolicy.shadowElevation)
+        }
+
+        // Non-tonal elevated packs must preserve existing tonal == shadow elevation behavior
+        val nonTonalElevatedPacks = listOf(
+            LayoutPacks.POLISHED to 4.dp,
+            LayoutPacks.FRUTIGER_AERO to 4.dp,
+            LayoutPacks.LIQUID_GLASS to 6.dp,
+            LayoutPacks.SKEUOMORPH to 2.dp,
+        )
+        val defaultPalette = Palettes.byKey("ink")
+        for ((pack, expectedElevation) in nonTonalElevatedPacks) {
+            val scheme = buildLinkpointColorScheme(defaultPalette, pack)
+            val extra = buildLinkpointExtraColors(defaultPalette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            assertEquals("${pack.key} cardTonalElevation must remain $expectedElevation", expectedElevation, look.cardTonalElevation)
+            assertEquals("${pack.key} cardShadowElevation must remain $expectedElevation", expectedElevation, look.cardShadowElevation)
         }
     }
 }

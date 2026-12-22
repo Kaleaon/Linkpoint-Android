@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.FlipToFront
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.OpenWith
@@ -27,6 +28,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -40,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -173,15 +180,19 @@ internal fun WornHudPanel(
     canShowHuds: Boolean = true,
     canTouchHud: (HudOption) -> Boolean = { true },
     rlvaRestrictionNotice: String? = null,
+    mouselookHiddenNotice: String? = null,
     canMutateAttachments: Boolean = true,
     mutationBlockedNotice: String? = null,
     reattachAvailability: (HudOption) -> HudReattachAvailability = { option ->
         if (canReattach(option)) HudReattachAvailability.Available else HudReattachAvailability.NotInInventory
     },
+    canDropHud: (HudOption) -> Boolean = { true },
+    onDropHud: (HudOption) -> Unit = {},
     showAllTestTag: String = "world_hud_show_all",
     hideAllTestTag: String = "world_hud_hide_all",
 ) {
     val cs = MaterialTheme.colorScheme
+    var pendingDropHud by remember { mutableStateOf<HudOption?>(null) }
     ThemedToolPanel(
         title = stringResource(R.string.world_hud_panel_title),
         accentColor = cs.primary,
@@ -203,6 +214,17 @@ internal fun WornHudPanel(
                     .fillMaxWidth()
                     .linkpointPoliteStatus()
                     .testTag("world_hud_rlva_notice"),
+            )
+        }
+        if (!mouselookHiddenNotice.isNullOrBlank()) {
+            Text(
+                text = mouselookHiddenNotice,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.secondary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .linkpointPoliteStatus()
+                    .testTag("world_hud_mouselook_notice"),
             )
         }
         if (!mutationBlockedNotice.isNullOrBlank()) {
@@ -428,6 +450,24 @@ internal fun WornHudPanel(
                                     Spacer(Modifier.width(6.dp))
                                     Text(stringResource(R.string.world_hud_action_adjust))
                                 }
+                                if (canDropHud(option)) {
+                                    ThemedButton(
+                                        onClick = { pendingDropHud = option },
+                                        enabled = canMutateAttachments,
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("world_hud_drop_${option.localId}"),
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.ArrowDownward,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(stringResource(R.string.world_hud_action_drop))
+                                    }
+                                }
                                 ThemedButton(
                                     onClick = { onDetachHud(option) },
                                     enabled = canMutateAttachments,
@@ -537,4 +577,61 @@ internal fun WornHudPanel(
             }
         }
     }
+
+    pendingDropHud?.let { target ->
+        DropHudConfirmDialog(
+            hudName = target.label,
+            confirmTestTag = "world_hud_drop_confirm",
+            cancelTestTag = "world_hud_drop_cancel",
+            onConfirm = {
+                pendingDropHud = null
+                onDropHud(target)
+            },
+            onDismiss = { pendingDropHud = null },
+        )
+    }
+}
+
+/** Shared confirmation dialog shown before dropping a worn HUD onto land via `ObjectDrop`. */
+@Composable
+internal fun DropHudConfirmDialog(
+    hudName: String,
+    confirmTestTag: String,
+    cancelTestTag: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ThemedAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.world_hud_drop_confirm_title)) },
+        text = {
+            Text(
+                text = stringResource(
+                    R.string.world_hud_drop_confirm_body,
+                    LocaleFormatters.isolateBidi(hudName),
+                ),
+            )
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = onConfirm,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag(confirmTestTag),
+            ) {
+                Text(stringResource(R.string.world_hud_drop_confirm_action))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag(cancelTestTag),
+            ) {
+                Text(stringResource(R.string.settings_cache_settings_cancel))
+            }
+        },
+    )
 }

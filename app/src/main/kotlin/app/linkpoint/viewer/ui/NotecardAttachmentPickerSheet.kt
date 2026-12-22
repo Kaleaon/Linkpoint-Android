@@ -18,6 +18,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -117,6 +118,7 @@ internal fun NotecardAttachmentPickerSheet(
         sheetState = sheetState,
         paneTitleText = title,
         modifier = modifier.testTag("notecard_attach_picker_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         NotecardAttachmentPickerSheetContent(
             inv = inv,

@@ -1,0 +1,348 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
+import app.linkpoint.viewer.ui.components.linkpointHeading
+
+/**
+ * Material 3 modal bottom sheet listing all user-protected personal inventory folders for the
+ * active account, with live name/path filtering, tap-to-open navigation, and immediate Unprotect.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ProtectedFoldersSheet(
+    inv: InventoryState,
+    onOpenFolder: (InventoryFolder) -> Unit,
+    onUnprotectFolder: (InventoryFolder) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var query by rememberSaveable { mutableStateOf("") }
+    val allProtected = remember(inv) {
+        InventoryActionLogic.filterProtectedFolders(inv, query = "")
+    }
+    val filteredEntries = remember(inv, query) {
+        if (query.isBlank()) {
+            allProtected
+        } else {
+            InventoryActionLogic.filterProtectedFolders(inv, query = query)
+        }
+    }
+
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        paneTitleText = stringResource(R.string.inventory_protected_folders_title),
+        sheetState = sheetState,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        delegateHeaderFocus = true,
+        modifier = Modifier.testTag("protected_folders_sheet"),
+    ) {
+        ProtectedFoldersSheetContent(
+            entries = filteredEntries,
+            totalProtectedCount = allProtected.size,
+            query = query,
+            onQueryChange = { query = it },
+            onOpenFolder = onOpenFolder,
+            onUnprotectFolder = onUnprotectFolder,
+            onDismiss = onDismiss,
+        )
+    }
+}
+
+@Composable
+internal fun ProtectedFoldersSheetContent(
+    entries: List<InventoryActionLogic.ProtectedFolderEntry>,
+    totalProtectedCount: Int,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onOpenFolder: (InventoryFolder) -> Unit,
+    onUnprotectFolder: (InventoryFolder) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val headerFocusRequester = LocalPanelHeaderFocusRequester.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 24.dp),
+    ) {
+        // Sheet header: title, dynamic count subtitle, close button
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.inventory_protected_folders_title),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = if (headerFocusRequester != null) {
+                        Modifier.linkpointFocusableHeader(headerFocusRequester)
+                    } else {
+                        Modifier.linkpointHeading()
+                    },
+                )
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.inventory_protected_folders_count,
+                        entries.size,
+                        entries.size,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .testTag("protected_folders_count"),
+                )
+            }
+            ThemedIconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("protected_folders_close"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.inventory_protected_folders_close_cd),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        // Rounded filter search field
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            shape = CircleShape,
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.inventory_protected_folders_search_placeholder),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            trailingIcon = if (query.isNotEmpty()) {
+                {
+                    ThemedIconButton(
+                        onClick = { onQueryChange("") },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("protected_folders_search_clear"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Clear,
+                            contentDescription = stringResource(R.string.inventory_share_clear_search_cd),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp)
+                .testTag("protected_folders_search_input"),
+        )
+
+        // Protected folders list or empty state
+        if (entries.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 28.dp, horizontal = 8.dp)
+                    .testTag("protected_folders_empty_state"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(
+                        if (totalProtectedCount == 0) {
+                            R.string.inventory_protected_folders_empty
+                        } else {
+                            R.string.inventory_protected_folders_empty_search
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .testTag("protected_folders_list"),
+            ) {
+                itemsIndexed(
+                    items = entries,
+                    key = { _, entry -> entry.folder.id },
+                ) { index, entry ->
+                    if (index > 0) {
+                        ThemedHorizontalDivider()
+                    }
+                    ProtectedFolderRow(
+                        entry = entry,
+                        onOpen = { onOpenFolder(entry.folder) },
+                        onUnprotect = { onUnprotectFolder(entry.folder) },
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.size(16.dp))
+
+        // Bottom helper caption
+        Text(
+            text = stringResource(R.string.inventory_protected_folders_helper),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("protected_folders_helper_caption"),
+        )
+    }
+}
+
+@Composable
+private fun ProtectedFolderRow(
+    entry: InventoryActionLogic.ProtectedFolderEntry,
+    onOpen: () -> Unit,
+    onUnprotect: () -> Unit,
+) {
+    val unprotectCd = stringResource(
+        R.string.inventory_protected_folders_unprotect_cd,
+        LocaleFormatters.isolateBidi(entry.folder.name),
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 64.dp)
+            .audioClickable(role = Role.Button, onClick = onOpen)
+            .padding(vertical = 10.dp)
+            .testTag("protected_folder_row_${entry.folder.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Folder,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = entry.folder.name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (entry.parentPath.isNotBlank()) {
+                Text(
+                    text = entry.parentPath,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        ThemedButton(
+            onClick = onUnprotect,
+            variant = ThemedButtonVariant.TEXT,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .semantics { contentDescription = unprotectCd }
+                .testTag("protected_folder_unprotect_${entry.folder.id}"),
+        ) {
+            Text(
+                text = stringResource(R.string.inventory_protected_folders_unprotect),
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}

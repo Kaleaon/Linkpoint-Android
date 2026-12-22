@@ -370,16 +370,33 @@
     <string name="hud_visibility_show_all_button">すべての HUD を表示</string>
     <string name="hud_visibility_top_bar_summary">音声、ボイス、クイック設定、ツールボタン</string>
     <string name="hud_visibility_top_bar_title">上部エッセンシャルバー</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · 使用中</string>
     <string name="offline_grid_cached_grids_title">キャッシュ済みグリッド</string>
     <string name="outfits_avatar_health_card_subtitle">止まらないアニメーションの停止、スクリプト権限の取り消し、変形したスケルトンの初期化を行います</string>
     <string name="outfits_avatar_health_open_button">開く</string>
     <string name="outfits_remove_folder_failed_fallback">%1$s を外せませんでした</string>
     <string name="outfits_remove_folder_success_fallback">%1$s を外しました</string>
     <string name="phototools_camera_rail_default_name">レール %1$d（%2$d秒）</string>
+    <string name="phototools_clear_reference_a">Aを解除</string>
+    <string name="phototools_clear_reference_a_cd">固定した基準Aを解除</string>
+    <string name="phototools_compare_after_badge">変更後</string>
+    <string name="phototools_compare_before_badge">変更前</string>
+    <string name="phototools_compare_divider_cd">分割比較の仕切り線</string>
+    <string name="phototools_compare_divider_state">変更前 %1$d%%</string>
+    <string name="phototools_compare_hold">比較</string>
+    <string name="phototools_compare_hold_active_state">適用前のルックを表示中</string>
+    <string name="phototools_compare_hold_cd">長押しして元のシーンと比較</string>
+    <string name="phototools_compare_hold_inactive_state">現在のルックを表示中</string>
     <string name="phototools_lens_caption">ビューポート内の看板・ポスター・QRコードを枠で囲み、文字抽出・安全なリンク確認・オフライン翻訳を行います。</string>
     <string name="phototools_lens_capture">ビューポートを枠指定してスキャン</string>
     <string name="phototools_mode_lens">レンズ</string>
+    <string name="phototools_pin_reference_a">Aを固定</string>
+    <string name="phototools_pin_reference_a_cd">現在のルックをA/B比較の基準Aとして固定</string>
+    <string name="phototools_split_compare">分割</string>
+    <string name="phototools_split_compare_cd">ライブ分割比較を切り替え</string>
+    <string name="phototools_split_fallback_battery">バッテリーセーバー中はライブ分割を一時停止します。比較を長押しして確認してください。</string>
+    <string name="phototools_split_fallback_gles">ライブ分割にはFilamentが必要です。比較を長押しして確認してください。</string>
+    <string name="phototools_split_fallback_stereo">ステレオプレビュー中はライブ分割を利用できません。比較を長押しして確認してください。</string>
+    <string name="phototools_split_fallback_thermal">冷却中はライブ分割を一時停止します。比較を長押しして確認してください。</string>
     <string name="planet_action_backward_cd">後退</string>
     <string name="planet_action_fly">飛行</string>
     <string name="planet_action_fly_active">飛行 ✓</string>
@@ -438,6 +455,8 @@
     <string name="render_auto_reason_driver_denylisted">この GPU ドライバー（%1$s）が Vulkan 安定性除外リストに含まれているため、自動モードは OpenGL ES を選択しました。</string>
     <string name="render_auto_reason_driver_denylisted_unknown">この端末の GPU ドライバーが Vulkan 安定性除外リストに含まれているため、自動モードは OpenGL ES を選択しました。</string>
     <string name="render_auto_reason_gpu_unverified">GPU ドライバー名をまだ確認できなかったため、自動モードは OpenGL ES を選択しました。</string>
+    <string name="render_auto_reason_init_failure_latched">この OS とアプリのバージョンで Vulkan の初期化に失敗したため、自動モードは OpenGL ES に切り替えました (%1$s)。再度試すには「Vulkan を再試行」をタップしてください。</string>
+    <string name="render_auto_reason_init_failure_latched_generic">この OS とアプリのバージョンで Vulkan の初期化に失敗したため、自動モードは OpenGL ES に切り替えました。再度試すには「Vulkan を再試行」をタップしてください。</string>
     <string name="render_auto_reason_runtime_crash_latched">この OS ビルドで以前の Vulkan ネイティブクラッシュが検出されたため、自動モードは OpenGL ES に切り替えました。再度試すには「Vulkan を再試行」をタップしてください。</string>
     <string name="render_auto_reason_sdk_too_old">自動 Vulkan には Android API %1$d 以上が必要なため（この端末は API %2$d）、自動モードは OpenGL ES を選択しました。</string>
     <string name="render_auto_reason_vulkan_unavailable">この端末では Vulkan 1.1 以上のハードウェアサポートが利用できないため、自動モードは OpenGL ES を選択しました。</string>
@@ -452,6 +471,8 @@
     <string name="render_fallback_vulkan_init_failed">Filament Vulkanは、このGPU(%1$s)で初期化できませんでした。 FilamentはOpenGL ESに自動的に切り替えます。</string>
     <string name="render_fallback_vulkan_unavailable">Vulkan 1.1+ ハードウェアのサポートは、このデバイスで利用できなくなります。 Filament は自動的に OpenGL ES に切り替えます。</string>
     <string name="render_fallback_vulkan_unsupported">Linkpoint が Vulkan 1.1+ を要求している間、この装置は Vulkan %1$d.%2$d を、報告します。 Filament は OpenGL ES に自動的に転換しました。</string>
+    <string name="snapshot_preview_split_compare_cd">変更前後の分割カーテンを切り替え</string>
+    <string name="snapshot_preview_split_compare_toggle">A/B分割</string>
     <string name="sound_audio_profile_glass_aqua">グラス＆アクア</string>
     <string name="sound_audio_profile_minimal_editorial">ミニマルエディトリアル</string>
     <string name="sound_audio_profile_neutral">ニュートラル</string>
@@ -631,6 +652,11 @@
     <plurals name="world_action_arc_label_jellydoll">
         <item quantity="other">ARC %1$d · 添付 %2$d 件 (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">ジェリードール</string>
+    <string name="world_action_arc_triage_near_limit">上限付近</string>
+    <string name="world_action_arc_triage_over_limit">上限超過</string>
+    <string name="world_action_arc_triage_title">描画複雑度 (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">予算内</string>
     <string name="world_action_attach_blocked_rlva">RLVaにより装着が制限されています</string>
     <string name="world_action_attached_object">%1$s を装着しました</string>
     <string name="world_action_build_chip">ビルド</string>
@@ -639,6 +665,7 @@
     <string name="world_action_creator_fallback">作成者</string>
     <string name="world_action_derender_perm">ダーレンダー(パーマ)</string>
     <string name="world_action_derender_temp">入札者(テンプ)</string>
+    <string name="world_action_drop_desc">ワールドの地面にドロップ</string>
     <string name="world_action_error_request_failed">リクエストに失敗しました</string>
     <string name="world_action_object_blocked">オブジェクトをブロックしました</string>
     <string name="world_action_object_unblocked">オブジェクトのブロックを解除しました</string>
@@ -758,7 +785,9 @@
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD競合（%3$s）</string>
     <string name="world_ao_subtitle_mouselook_paused">マウスルック中は一時停止</string>
     <string name="world_ao_subtitle_no_override">アクティブ · %1$s（オーバーライド未割り当て）</string>
-    <string name="world_ao_subtitle_off">オフ · %1$s（%2$d件のアニメ）</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="other">オフ · %1$s（%2$d件のアニメ）</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">家具への着席中は一時停止</string>
     <string name="world_ao_subtitle_yielded">%1$s に譲歩中</string>
     <string name="world_ao_subtitle_yielded_furniture">スクリプト家具に譲っています</string>
@@ -767,12 +796,10 @@
     <string name="world_ao_transport_off">クライアントAO オフ</string>
     <string name="world_ao_yield_hud_summary">装着中のスクリプト HUD がアバターを動かす際にクライアント AO を一時停止します</string>
     <string name="world_ao_yield_hud_title">装着中の HUD AO に譲る</string>
-    <string name="world_area_search_action_beacon">ビーコン</string>
     <string name="world_area_search_action_clear_beacon">ビーコンを解除</string>
     <string name="world_area_search_action_derez">削除</string>
     <string name="world_area_search_action_deselect">選択解除</string>
     <string name="world_area_search_action_focus">フォーカス</string>
-    <string name="world_area_search_action_inspect">オブジェクトを調査</string>
     <string name="world_area_search_action_inspect_short">調査</string>
     <string name="world_area_search_action_more">その他の操作</string>
     <string name="world_area_search_action_owner_profile">所有者のプロフィール</string>
@@ -868,8 +895,12 @@
     <string name="world_area_search_inspector_subtitle_empty">近くの一覧からオブジェクトを選択して調査</string>
     <string name="world_area_search_land_impact_short">負荷 %1$d</string>
     <string name="world_area_search_lights">ライト</string>
-    <string name="world_area_search_matches_in_region">リージョン内で %1$d 件一致</string>
-    <string name="world_area_search_matches_within">%2$d m 以内で %1$d 件一致</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="other">リージョン内で %1$d 件一致</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="other">%2$d m 以内で %1$d 件一致</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">近隣の対象物や居住者をマッチングしない。</string>
     <string name="world_area_search_object_inspector_title">オブジェクトインスペクター</string>
     <string name="world_area_search_objects">オブジェクト</string>
@@ -1106,7 +1137,6 @@
     <string name="world_build_studio_base_material_load_failed">ベースマテリアルアセットを読み込めませんでした。</string>
     <string name="world_build_studio_blank">パンフレット</string>
     <string name="world_build_studio_blank_texture_name">空白テクスチャ</string>
-    <string name="world_build_studio_blue">青</string>
     <string name="world_build_studio_browse">ブラウザ</string>
     <string name="world_build_studio_bumpiness">凹凸</string>
     <string name="world_build_studio_bumpiness_bark">樹皮</string>
@@ -1128,6 +1158,18 @@
     <string name="world_build_studio_bumpiness_suction">吸盤</string>
     <string name="world_build_studio_bumpiness_weave">織り目</string>
     <string name="world_build_studio_bumpiness_woodgrain">木目</string>
+    <string name="world_build_studio_camera_eyedropper_cd">カメラから色をサンプリング</string>
+    <string name="world_build_studio_camera_eyedropper_freeze">フレーム固定</string>
+    <string name="world_build_studio_camera_eyedropper_grant_permission">カメラを許可</string>
+    <string name="world_build_studio_camera_eyedropper_label">カメラ</string>
+    <string name="world_build_studio_camera_eyedropper_no_hardware">このデバイスではカメラを利用できません。ビューポートスポイトまたはRGBスライダーを使用してください。</string>
+    <string name="world_build_studio_camera_eyedropper_palette_title">主要パレット</string>
+    <string name="world_build_studio_camera_eyedropper_permission_denied">カメラ権限が拒否されました。3Dビューポートからの色取得またはRGBスライダーを使用できます。</string>
+    <string name="world_build_studio_camera_eyedropper_permission_required">カメラからリアルタイムで色をサンプリングするにはカメラ権限が必要です。</string>
+    <string name="world_build_studio_camera_eyedropper_switch_camera">カメラ切替</string>
+    <string name="world_build_studio_camera_eyedropper_title">カメラカラースポイト</string>
+    <string name="world_build_studio_camera_eyedropper_torch">ライト</string>
+    <string name="world_build_studio_camera_eyedropper_unfreeze">ライブ再開</string>
     <string name="world_build_studio_clear_selection">クリア</string>
     <string name="world_build_studio_click_action_buy">購入</string>
     <string name="world_build_studio_click_action_ignore">無視</string>
@@ -1162,6 +1204,9 @@
     <string name="world_build_studio_edit">編集する</string>
     <string name="world_build_studio_edit_linked">リンク部分を編集</string>
     <string name="world_build_studio_edit_permissions">権限の編集</string>
+    <string name="world_build_studio_eyedropper_apply_color">色を適用</string>
+    <string name="world_build_studio_eyedropper_live_readout_desc">取得色 %1$s、赤 %2$d、緑 %3$d、青 %4$d</string>
+    <string name="world_build_studio_eyedropper_swatch_cd">カラースウォッチ %1$s を適用</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_copied_status">面の外観パラメータをコピーしました</string>
     <string name="world_build_studio_face_indexed">面 F%1$d</string>
@@ -1223,8 +1268,8 @@
     <string name="world_build_studio_flag_temporary">一時的</string>
     <string name="world_build_studio_fullbright">明るさ最大</string>
     <string name="world_build_studio_glow">グロー</string>
-    <string name="world_build_studio_green">緑</string>
     <string name="world_build_studio_grid_decimal_precision_label">小数点以下の桁数</string>
+    <string name="world_build_studio_grid_frame_cd">座標系</string>
     <string name="world_build_studio_grid_frame_local">ローカル</string>
     <string name="world_build_studio_grid_frame_reference">参照</string>
     <string name="world_build_studio_grid_frame_title">グリッドと座標系</string>
@@ -1248,6 +1293,7 @@
     <string name="world_build_studio_inspect">調査</string>
     <string name="world_build_studio_invalid_number_error">無効な数値</string>
     <string name="world_build_studio_invalid_uuid_error">有効な 36 文字 UUID を入力するか、インベントリーから選択します。</string>
+    <string name="world_build_studio_legacy_tint_color">ティントカラー</string>
     <string name="world_build_studio_link">リンク集</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="other">%1$d個のプリムをリンクしました（ルート #%2$d）</item>
@@ -1439,7 +1485,6 @@
     <string name="world_build_studio_profile_cut_end">プロファイルカット終了</string>
     <string name="world_build_studio_quick_permissions">迅速な許可</string>
     <string name="world_build_studio_read">フィードバック</string>
-    <string name="world_build_studio_red">赤</string>
     <string name="world_build_studio_region_pos_section">リージョン座標 (m)</string>
     <string name="world_build_studio_region_pos_subtitle">リージョン座標 %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">このオブジェクトのコンテンツから「%1$s」を永久に削除しますか?</string>
@@ -1466,6 +1511,34 @@
     <string name="world_build_studio_script_status_unknown_cd">スクリプトの状態は不明です</string>
     <string name="world_build_studio_script_stop">スクリプトを停止</string>
     <string name="world_build_studio_script_stopped_status">%1$s を停止しました</string>
+    <string name="world_build_studio_scripts_recompile_all">再コンパイル</string>
+    <string name="world_build_studio_scripts_recompile_cancel">キャンセル</string>
+    <plurals name="world_build_studio_scripts_recompile_cancelled_summary">
+        <item quantity="other">キャンセル済み · %2$d 件中 %1$d 件のスクリプトをコンパイル完了</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_close_cd">再コンパイルシートを閉じる</string>
+    <string name="world_build_studio_scripts_recompile_done">完了</string>
+    <string name="world_build_studio_scripts_recompile_percent">%1$d%%</string>
+    <plurals name="world_build_studio_scripts_recompile_progress">
+        <item quantity="other">%2$d 件中 %1$d 件目のスクリプトをコンパイル中…</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_progress_cd">スクリプト再コンパイルの進行状況</string>
+    <string name="world_build_studio_scripts_recompile_start">再コンパイルを開始</string>
+    <string name="world_build_studio_scripts_recompile_status_compiled">コンパイル完了 (%1$s)</string>
+    <string name="world_build_studio_scripts_recompile_status_compiling">コンパイル中…</string>
+    <string name="world_build_studio_scripts_recompile_status_failed">失敗</string>
+    <string name="world_build_studio_scripts_recompile_status_failed_fallback">コンパイルに失敗しました</string>
+    <string name="world_build_studio_scripts_recompile_status_queued">待機中</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_language">スキップ · 対象言語が一致しません</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">スキップ · 変更権限がありません</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_permissions">スキップ · 権限が不足しています</string>
+    <plurals name="world_build_studio_scripts_recompile_subtitle">
+        <item quantity="other">%1$s · スクリプト %2$d 件</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_summary">完了 %1$d · スキップ %2$d · 失敗 %3$d</string>
+    <string name="world_build_studio_scripts_recompile_target_label">対象ランタイム</string>
+    <string name="world_build_studio_scripts_recompile_target_lsl2">レガシー LSL (LSO)</string>
+    <string name="world_build_studio_scripts_recompile_title">スクリプトを再コンパイル</string>
     <string name="world_build_studio_scripts_reset_all">すべてリセット</string>
     <plurals name="world_build_studio_scripts_reset_all_confirm_message">
         <item quantity="other">%2$s 内の %1$d 件のスクリプトをリセットしますか？</item>
@@ -1563,6 +1636,12 @@
     <string name="world_build_studio_twist_begin">ねじり開始</string>
     <string name="world_build_studio_unlocked_status">オブジェクトのロックを解除しました</string>
     <string name="world_build_studio_update_name_description">更新名と説明</string>
+    <string name="world_build_studio_viewport_eyedropper_cd">3Dビューポートから色をサンプリング</string>
+    <string name="world_build_studio_viewport_eyedropper_label">ビューポート</string>
+    <string name="world_build_studio_viewport_eyedropper_unavailable">現在ビューポートのスナップショットを取得できません。</string>
+    <string name="world_build_studio_viewport_loupe_hint">静止したビューポート上をドラッグして色を選び、指を離して適用します。</string>
+    <string name="world_build_studio_viewport_loupe_surface_desc">3Dビューポート色サンプリングキャンバス</string>
+    <string name="world_build_studio_viewport_loupe_title">ビューポートカラースポイト</string>
     <string name="world_build_undo_kind_applied">%1$s の編集を元に戻しました</string>
     <string name="world_build_undo_kind_cd">%1$s を元に戻す</string>
     <string name="world_cam_pitch_down_cd">ピッチカメラダウン</string>
@@ -1708,8 +1787,19 @@
     <string name="world_eep_error_parcel_denied">土地のEEP更新が拒否されました。</string>
     <string name="world_eep_error_region_estate_manager">リージョンEEPの更新にはエステート管理者権限が必要です。</string>
     <string name="world_eep_error_save_settings">設定アセットを保存できませんでした。</string>
+    <string name="world_eep_match_analyzing">解析中…</string>
+    <string name="world_eep_match_camera_capture">光をサンプル</string>
+    <string name="world_eep_match_camera_dialog_title">カメラから空を一致</string>
+    <string name="world_eep_match_camera_hint">空と地平線を写し、「光をサンプル」をタップして17個の EEP スカイ設定を一致させます。</string>
+    <string name="world_eep_match_camera_permission_denied">照明をサンプルするにはカメラ権限が必要です。</string>
+    <string name="world_eep_match_error_unreadable">照明一致用の画像をデコードできませんでした。</string>
+    <string name="world_eep_match_finetune_eep_studio">EEP スタジオで微調整</string>
+    <string name="world_eep_match_from_camera">カメラから一致</string>
+    <string name="world_eep_match_from_photo">写真から一致</string>
+    <string name="world_eep_match_status_applied">一致した EEP スカイ照明を適用しました。</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">大気・雲・IBL</string>
     <string name="world_eep_section_day_cycle_scrubber">デイサイクルモードと時間スライダー</string>
+    <string name="world_eep_section_match_lighting">写真またはカメラから照明を一致</string>
     <string name="world_eep_section_save_settings_asset">環境設定アセットをインベントリに保存</string>
     <string name="world_eep_section_sun_moon_geometry">太陽と月の配置</string>
     <string name="world_eep_section_sunlight_horizon">太陽光と地平線の色</string>
@@ -1739,6 +1829,8 @@
     <string name="world_fire_button_state_firing">フィリング</string>
     <string name="world_fire_button_state_ready">レディー</string>
     <string name="world_fly_parcel_restricted_cd">飛行（区画で飛行が制限されています）</string>
+    <string name="world_focus_mode_hint_hud">HUDモード・メニューで移動</string>
+    <string name="world_focus_mode_hint_move">移動モード・メニュー/戻るでHUD</string>
     <string name="world_gesture_editor_action_create">作成</string>
     <string name="world_gesture_editor_action_preview">プレビュー</string>
     <string name="world_gesture_editor_action_reload">再読み込み</string>
@@ -1939,12 +2031,18 @@
     <string name="world_highlight_transparent_title">透明をハイライト</string>
     <string name="world_hud_action_adjust">調節して下さい</string>
     <string name="world_hud_action_detach">デタッハ</string>
+    <string name="world_hud_action_drop">ドロップ</string>
     <string name="world_hud_action_front">前面へ</string>
     <string name="world_hud_action_front_cd">%1$s を前面に表示</string>
     <string name="world_hud_action_reattach">再装着</string>
     <string name="world_hud_attached_section">装着中</string>
+    <string name="world_hud_complexity_xray_cd">ライブARC複雑度バッジを切り替え</string>
+    <string name="world_hud_complexity_xray_chip">ARC X線</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">取り外し済み</string>
+    <string name="world_hud_drop_confirm_action">HUDをドロップ</string>
+    <string name="world_hud_drop_confirm_body">「%1$s」を地面にドロップしますか？区画で建築が許可されている場合、ワールド内で回収または再装着できます。</string>
+    <string name="world_hud_drop_confirm_title">HUDを地面にドロップしますか？</string>
     <string name="world_hud_empty_attached">現在装着中のHUDはありません</string>
     <string name="world_hud_exit_stereo_chip">ステレオ終了</string>
     <string name="world_hud_front_badge">前面</string>
@@ -1956,6 +2054,7 @@
     <string name="world_hud_live_face_inactive_cd">カメラでライブ表情トラッキングを開始</string>
     <string name="world_hud_live_face_on">ライブ表情 · カメラ</string>
     <string name="world_hud_menu_scale_padding">全体の倍率と余白…</string>
+    <string name="world_hud_mouselook_hidden_notice">マウスルック中は装着中のHUDが非表示になります。マウスルックを終了するか、操作設定で「マウスルック時にHUDを表示」を有効にしてください。</string>
     <string name="world_hud_pan_down_cd">HUD を下に移動</string>
     <string name="world_hud_pan_left_cd">HUDを左に移動</string>
     <string name="world_hud_pan_right_cd">HUDを右に移動</string>
@@ -1978,8 +2077,11 @@
     <string name="world_hud_shown_badge">ショーン</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d 装着</string>
     <string name="world_hud_stats_jelly_dolls_suffix">（%1$d 簡易表示）</string>
-    <string name="world_hud_stats_particles">%1$d パーティクル</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="other">%1$d パーティクル</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · 影</string>
+    <string name="world_hud_status_drop_requested">%1$s のドロップをリクエストしました。</string>
     <string name="world_hud_toggle_cd">%1$sの表示を切り替え</string>
     <string name="world_inspector_action_derender">非表示にする</string>
     <string name="world_inspector_action_reset_scripts">スクリプトをリセット</string>
@@ -2224,6 +2326,7 @@
         <item quantity="other">ミニマップ・北上・%1$d近くの住民</item>
     </plurals>
     <string name="world_map_mini_title">ミニマップ・%1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · ナビゲーション有効</string>
     <string name="world_map_no_regions_found">オンラインでの地域が「%1$s」にマッチしない</string>
     <string name="world_map_offline_water">オフライン/水</string>
     <string name="world_map_offline_water_unavailable">オフライン / 水域 (%1$d, %2$d) — テレポート不可</string>
@@ -2259,6 +2362,7 @@
     <plurals name="world_map_resident_count">
         <item quantity="other">住人%1$d人</item>
     </plurals>
+    <string name="world_map_reticle_cd">マップ選択レティクル</string>
     <string name="world_map_same_region_altitude_hint">現在の高度 (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">SLurl の QR コードをスキャンしてマップの目的地を入力します。</string>
     <string name="world_map_scanned_slurl">スキャン済み SLurl: %1$s</string>
@@ -2469,7 +2573,7 @@
     <string name="world_parcel_section_terraform_brush">地形編集ブラシ (アバター周辺)</string>
     <string name="world_perf_overlay_asset_cache">キャッシュ: RAM %1$s · Disk %2$s · Miss %3$s · Err %4$s (%5$s 実行中)</string>
     <string name="world_perf_overlay_asset_decode">デコード: tex %1$s · mesh %2$s · mat %3$s</string>
-    <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: テクスチャ %1$s · メッシュ %2$s · マテリアル %3$s</string>
     <string name="world_perf_overlay_asset_streamer">ストリーム: %1$s 待機 · %2$s 実行 · %3$s GPU (%4$sMB) · %5$s 失敗</string>
     <string name="world_perf_overlay_hide_cd">パフォーマンスモニターオーバーレイを非表示</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (平均 %3$s, 最大 %4$s)</string>
@@ -3146,8 +3250,11 @@
     <string name="world_tools_teleport_history_title">テレポート履歴</string>
     <string name="world_tools_teleports">テレポート</string>
     <string name="world_tools_world_map">ワールドマップ</string>
+    <string name="world_touch_cockpit_disconnected_state">未接続</string>
     <string name="world_touch_cockpit_exit">シアター終了</string>
     <string name="world_touch_cockpit_exit_cd">シアターモードを終了してこの画面に3Dワールドを戻す</string>
+    <string name="world_touch_cockpit_exit_mouselook">マウスルック終了</string>
+    <string name="world_touch_cockpit_exit_mouselook_cd">マウスルックを終了して三人称カメラに戻る</string>
     <string name="world_touch_cockpit_external_display_fallback">外部ディスプレイ</string>
     <string name="world_touch_cockpit_hud_free_badge">HUDなし投影</string>
     <string name="world_touch_cockpit_hud_visible_badge">HUD投影オン</string>
@@ -3159,6 +3266,7 @@
     <string name="world_touch_cockpit_preset_front">正面</string>
     <string name="world_touch_cockpit_preset_overhead">俯瞰</string>
     <string name="world_touch_cockpit_preset_reset">リセット</string>
+    <string name="world_touch_cockpit_release_keys_active_state">スクリプトが操作を取得中</string>
     <string name="world_touch_cockpit_show_hud">外部HUD</string>
     <string name="world_touch_cockpit_show_hud_cd">装着中のSecond LifeのHUDを外部ディスプレイに表示</string>
     <string name="world_touch_cockpit_tab_chat">チャット</string>
@@ -3316,6 +3424,12 @@
     <string name="world_world_up">アップスカート</string>
     <string name="world_xr_head_track_off">ヘッド トラック: オフ</string>
     <string name="world_xr_head_track_on">ヘッド トラック: オン</string>
+    <string name="world_xray_badge_arc_anon_cd">付近の住人、ARC %1$s、タップして調整</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">付近の住人、ARC %1$s、ジェリードール有効、タップして調整</string>
+    <string name="world_xray_badge_arc_cd">%1$s、ARC %2$s、タップして調整</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s、ARC %2$s、ジェリードール有効、タップして調整</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">Zen 3Dモードに入る</string>
     <string name="world_zen_mode_exit_cd">Zen 3Dモードを終了</string>
 </resources>

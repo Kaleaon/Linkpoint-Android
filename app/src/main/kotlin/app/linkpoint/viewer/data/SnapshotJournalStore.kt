@@ -494,10 +494,11 @@ class SnapshotJournalStore(
      * `<safeGridScope>` or `<safeGridScope>_<accountHash>`).
      */
     fun clearGrid(gridScope: String): Int {
+        if (gridScope.isBlank()) return 0
         val deleted = synchronized(lock) {
+            if (!rootDir.isDirectory) return@synchronized 0
             val safeGrid = sanitizeScope(gridScope)
             val canonicalGrid = GridCacheKey.sanitize(gridScope)
-            if (safeGrid.isEmpty() || !rootDir.isDirectory) return@synchronized 0
             val prefix = "${safeGrid}_"
             var count = 0
             rootDir.listFiles()?.forEach { child ->

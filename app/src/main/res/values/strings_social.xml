@@ -1,4 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_eep_lighting_body">Camera permission is turned off. Open Android Settings to allow camera access so you can sample real-world lighting for your EEP sky.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">Camera access for EEP lighting match</string>
     <string name="camera_permission_recovery_live_face_body">Camera permission is turned off. Open Android Settings to allow camera access so you can stream live facial expressions to your avatar.</string>
     <string name="camera_permission_recovery_live_face_title">Camera access for live face puppeteering</string>
     <string name="camera_permission_recovery_passthrough_body">Camera permission is turned off. Open Android Settings to allow camera access so you can use Camera Passthrough in Phototools.</string>
@@ -231,6 +233,7 @@
     <string name="inventory_action_new_notecard">New Notecard</string>
     <string name="inventory_action_sheet_close_cd">Close %1$s</string>
     <string name="inventory_action_upload_local_asset">Upload local asset</string>
+    <string name="inventory_create_bulk_upload_assets">Bulk Upload Assets</string>
     <string name="inventory_create_menu">Create</string>
     <string name="inventory_create_menu_title">Create in %1$s</string>
     <string name="inventory_create_new_body_parts">New Body Parts</string>
@@ -380,6 +383,8 @@
     <string name="radar_action_freeze">Freeze</string>
     <string name="radar_action_moderation">Moderation</string>
     <string name="radar_action_mute_owner">Mute Owner</string>
+    <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
+    <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d avatar · %2$d in chat range</item>
         <item quantity="other">%1$d avatars · %2$d in chat range</item>
@@ -402,9 +407,14 @@
     <string name="radar_filter_attachments">Attachments</string>
     <string name="radar_filter_chat_range">Chat ≤20m</string>
     <string name="radar_filter_friends">Friends</string>
+    <string name="radar_filter_heavy">Heavy</string>
     <string name="radar_filter_lights">Lights</string>
     <string name="radar_filter_same_altitude">Same Altitude</string>
     <string name="radar_filter_scripted">Scripted</string>
+    <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
+    <string name="radar_jellydoll_toggle_enable_cd">Simplify %1$s as JellyDoll</string>
+    <string name="radar_jellydoll_toggle_restore">Restore</string>
+    <string name="radar_jellydoll_toggle_restore_cd">Restore full rendering for %1$s</string>
     <string name="radar_moderation_avatar_header">MODERATOR — LONG PRESS</string>
     <string name="radar_moderation_no_land_permission">Requires parcel or estate moderation permission</string>
     <string name="radar_moderation_object_header">OBJECT — LONG PRESS</string>
@@ -436,6 +446,7 @@
     <string name="radar_search_objects_placeholder">Search objects…</string>
     <string name="radar_sort_altitude">Altitude</string>
     <string name="radar_sort_chip_label">Sort: %1$s</string>
+    <string name="radar_sort_complexity">Complexity (ARC)</string>
     <string name="radar_sort_distance">Distance</string>
     <string name="radar_sort_friends_first">Friends first</string>
     <string name="radar_sort_name">Name</string>
@@ -459,6 +470,16 @@
     <string name="social_alt_switch_biometric_failed">Biometric unlock failed: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Verify your identity to sign in as %1$s</string>
     <string name="social_alt_switch_biometric_title">Unlock Saved Account</string>
+    <string name="social_batch_teleport_adhoc_title">Selected Friends</string>
+    <plurals name="social_batch_teleport_offline_only_body">
+        <item quantity="one">%1$d selected friend is offline. Enable the toggle below to send a SLURL IM instead.</item>
+        <item quantity="other">%1$d selected friends are offline. Enable the toggle below to send SLURL IMs instead.</item>
+    </plurals>
+    <plurals name="social_batch_teleport_offline_skipped_toggle">
+        <item quantity="one">%1$d offline friend skipped — send SLURL IM instead</item>
+        <item quantity="other">%1$d offline friends skipped — send SLURL IM instead</item>
+    </plurals>
+    <string name="social_batch_teleport_offline_slurl_hint">Includes your current region SLURL (rate-limited within the 20-recipient cap).</string>
     <string name="social_blocked_list_empty">Nobody and nothing is blocked.</string>
     <string name="social_blocked_list_filter_empty">No blocked entries match the current filter.</string>
     <string name="social_calendar_error_minutes_required">Enter a length in minutes.</string>
@@ -501,7 +522,6 @@
     <string name="social_chat_announce_you_sender">You</string>
     <string name="social_chat_auto_replace_banner_summary">Expanded “%1$s” → “%2$s”</string>
     <string name="social_chat_auto_replace_undo">Undo</string>
-    <string name="social_chat_auto_translate_cd">Auto-translate incoming messages</string>
     <string name="social_chat_auto_translate_chip">Auto-translate</string>
     <string name="social_chat_auto_translate_pair">Auto-translate: %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">Auto-translate -&gt; %1$s</string>
@@ -570,7 +590,10 @@
     <string name="social_chat_logs_loading">Loading chat logs…</string>
     <string name="social_chat_lure_from">From %1$s</string>
     <string name="social_chat_mention_chip_cd">Mention %1$s</string>
-    <string name="social_chat_mention_chip_distance_cd" tools:ignore="PluralsCandidate">Mention %1$s, %2$d meters away</string>
+    <plurals name="social_chat_mention_chip_distance_cd">
+        <item quantity="one">Mention %1$s, %2$d meter away</item>
+        <item quantity="other">Mention %1$s, %2$d meters away</item>
+    </plurals>
     <string name="social_chat_mention_distance_short">· %1$dm</string>
     <string name="social_chat_message_actions">Message Actions</string>
     <string name="social_chat_messages">Messages</string>
@@ -616,6 +639,8 @@
     <string name="social_conference_selected_hint">Select 2 or more residents</string>
     <string name="social_conference_start">Start Conference</string>
     <string name="social_conference_start_count">Start Conference (%1$d)</string>
+    <string name="social_conference_teleport">Teleport</string>
+    <string name="social_conference_teleport_count">Teleport (%1$d)</string>
     <string name="social_confirm_remove_account_action">Remove Account</string>
     <string name="social_confirm_remove_account_message">Removes \"%1$s\" (%2$s) and any Keystore-encrypted password stored on this device.</string>
     <string name="social_confirm_remove_account_title">Remove Saved Account?</string>
@@ -1078,6 +1103,13 @@
     <string name="social_profile_copy_name">Copy Name</string>
     <string name="social_profile_create_classified_ad">Create Classified Ad</string>
     <string name="social_profile_current_region">Current region: %1$s</string>
+    <string name="social_profile_delete_classified_confirm">Delete Classified</string>
+    <string name="social_profile_delete_classified_message">Permanently delete classified \"%1$s\"? This removes the listing from your profile and search. Weekly L$ listing fees are not refunded.</string>
+    <string name="social_profile_delete_classified_message_with_fee">Permanently delete classified \"%1$s\" (L$%2$d/week)? This removes the listing from your profile and search. Weekly L$ listing fees are not refunded.</string>
+    <string name="social_profile_delete_classified_title">Delete Classified?</string>
+    <string name="social_profile_delete_pick_confirm">Delete Pick</string>
+    <string name="social_profile_delete_pick_message">Permanently delete pick \"%1$s\"? This removes it from your profile and cannot be undone.</string>
+    <string name="social_profile_delete_pick_title">Delete Pick?</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life allows changing your display name once every 7 days.</string>
     <string name="social_profile_display_name_cooldown_until">Next change available after %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Edit Display Name</string>
@@ -1290,6 +1322,24 @@
     <string name="social_radar_summary_nearest_here_roles">Region radar: %1$s, nearest %2$s at current position, %3$s</string>
     <string name="social_radar_summary_nearest_roles">Region radar: %1$s, nearest %2$s, %3$s</string>
     <string name="social_radar_summary_with_roles">Region radar: %1$s, %2$s</string>
+    <string name="social_rally_action_conference">Conference</string>
+    <string name="social_rally_action_details">Details</string>
+    <string name="social_rally_action_dismiss">Dismiss</string>
+    <string name="social_rally_action_resend">Resend</string>
+    <string name="social_rally_card_title">Teleport Rally</string>
+    <plurals name="social_rally_offline_sent_badge">
+        <item quantity="one">%1$d offline SLURL sent</item>
+        <item quantity="other">%1$d offline SLURLs sent</item>
+    </plurals>
+    <string name="social_rally_progress_summary">%1$d / %2$d arrived</string>
+    <string name="social_rally_sheet_message_label">Invite: %1$s</string>
+    <string name="social_rally_sheet_region_label">Host region: %1$s</string>
+    <string name="social_rally_status_accepted">Accepted</string>
+    <string name="social_rally_status_arrived">Arrived</string>
+    <string name="social_rally_status_declined">Declined</string>
+    <string name="social_rally_status_invited">Invited</string>
+    <string name="social_rally_status_offline_slurl_sent">Offline SLURL Sent</string>
+    <string name="social_rally_status_queued">Queued</string>
     <string name="social_recent_clear">Clear</string>
     <string name="social_recent_clear_confirm_action">Clear Recent</string>
     <string name="social_recent_clear_confirm_message">This removes all recently encountered residents from this account on this device.</string>

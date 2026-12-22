@@ -29,6 +29,7 @@ import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.panelHeaderColors
+import app.linkpoint.viewer.ui.resolveFeaturedComboChipColors
 import app.linkpoint.viewer.ui.resolveLayoutPackTileTypography
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -309,11 +310,11 @@ class ThemeAndLayoutTest {
             "compact" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
             "stargate" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
             "psp_xmb" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
+            "swiss" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
         )
         val expectedSystemBindings = mapOf(
             "liquid_glass" to (FontFamily.SansSerif to FontFamily.SansSerif),
             "m3_expressive" to (FontFamily.SansSerif to FontFamily.SansSerif),
-            "swiss" to (FontFamily.SansSerif to FontFamily.SansSerif),
             "brutalist" to (FontFamily.Monospace to FontFamily.SansSerif),
             "skeuomorph" to (FontFamily.SansSerif to FontFamily.SansSerif),
             "win95" to (FontFamily.SansSerif to FontFamily.SansSerif),
@@ -477,6 +478,11 @@ class ThemeAndLayoutTest {
             assertTrue("Combo ${combo.id} layoutKey '${combo.layoutKey}' not found", combo.layoutKey in layoutKeys)
             assertTrue("Combo ${combo.id} paletteKey '${combo.paletteKey}' not found", combo.paletteKey in paletteKeys)
         }
+        assertTrue(
+            "FEATURED_COMBOS must include a curated Terminal + ink combo",
+            LayoutPacks.FEATURED_COMBOS.any { it.layoutKey == LayoutPacks.TERMINAL.key && it.paletteKey == "ink" },
+        )
+
         val artDecoCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull {
             it.layoutKey == LayoutPacks.RULE_RAIL.key && it.paletteKey == "deco"
         }
@@ -695,7 +701,10 @@ class ThemeAndLayoutTest {
 
                 if (layout.navChrome == NavChrome.LIQUID_GLASS) {
                     val glassStyle = panelChromeStyle(layout, scheme.primary, scheme, Typography(), extra)
-                    assertTrue("$tag LIQUID_GLASS panel must carry a clamped border", glassStyle.border != null)
+                    assertTrue(
+                        "$tag LIQUID_GLASS panel must suppress outer Surface border so frosted rim owns border",
+                        glassStyle.border == null,
+                    )
                 }
 
                 // HUD pills and overlays on opaque hudScrim (>= 4.5:1 text, >= 3.0:1 borders)
@@ -1006,7 +1015,7 @@ class ThemeAndLayoutTest {
             ExpectedLayout(LayoutPacks.SKEUOMORPH, 10, 12, 18, NavIndicatorRadius(8.dp), 12, 1.0, 0.1f, 8, true, null, CornerProfile.ROUNDED, DensityProfile.STANDARD, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.LCARS, 999, 22, 28, NavIndicatorRadius(0.dp, 999.dp, 999.dp, 0.dp), 10, 0.0, 1.5f, 6, true, null, CornerProfile.PILLED, DensityProfile.COMPACT, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.METRO, 0, 0, 0, NavIndicatorRadius(0.dp), 14, 0.0, -0.25f, 2, false, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
-            ExpectedLayout(LayoutPacks.FRUTIGER_AERO, 12, 16, 18, NavIndicatorRadius(12.dp), 14, 1.0, 0.2f, 11, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.FRUTIGER_AERO, 12, 16, 18, NavIndicatorRadius(12.dp), 14, 1.0, 0.96f, 11, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.RULE_RAIL, 0, 0, 0, NavIndicatorRadius(0.dp), 11, 1.0, 1.4f, 0, false, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.PRESS, 2, 3, 6, NavIndicatorRadius(2.dp), 14, 1.0, 0.4f, 0, false, 520, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.LIQUID_GLASS, 14, 18, 22, NavIndicatorRadius(14.dp), 14, 1.0, 0.15f, 12, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.EXPRESSIVE),
@@ -1208,9 +1217,16 @@ class ThemeAndLayoutTest {
             assertEquals("${pack.key} densityProfile", pack.densityProfile, tokens.densityProfile)
             assertEquals(
                 "${pack.key} densityTokens match resolver",
-                LookResolver.densityTokensFor(pack.densityProfile),
+                LookResolver.densityTokensFor(pack),
                 tokens,
             )
+            if (pack.navChrome != NavChrome.SWISS_GRID && pack.navChrome != NavChrome.FRUTIGER_AERO) {
+                assertEquals(
+                    "${pack.key} densityTokens match profile defaults",
+                    LookResolver.densityTokensFor(pack.densityProfile),
+                    tokens,
+                )
+            }
             assertTrue(
                 "${pack.key} must preserve >= 48.dp minimum touch target",
                 tokens.minTouchTarget >= 48.dp,
@@ -1639,18 +1655,18 @@ class ThemeAndLayoutTest {
             )
         }
         assertEquals(12.sp, terminalDefault.labelSmall.fontSize)
-        val expectedRatio = baseline.labelSmall.lineHeight.value / baseline.labelSmall.fontSize.value
+        val expectedRatio = 14f / baseline.labelSmall.fontSize.value
         val actualRatio = terminalDefault.labelSmall.lineHeight.value / terminalDefault.labelSmall.fontSize.value
         assertEquals(expectedRatio, actualRatio, 0.0001f)
         assertTrue(
-            "Clamped labelSmall lineHeight must scale above baseline 16.sp",
-            terminalDefault.labelSmall.lineHeight.value > baseline.labelSmall.lineHeight.value,
+            "Clamped labelSmall lineHeight must scale proportionally above Terminal's tight 14.sp pre-clamp lineHeight",
+            terminalDefault.labelSmall.lineHeight.value > 14f,
         )
-        // Styles already >= 12.sp keep their exact baseline sizes and line heights.
+        // Styles already >= 12.sp keep their exact font sizes and Terminal's tight line heights.
         assertEquals(baseline.labelMedium.fontSize, terminalDefault.labelMedium.fontSize)
-        assertEquals(baseline.labelMedium.lineHeight, terminalDefault.labelMedium.lineHeight)
+        assertEquals(15.sp, terminalDefault.labelMedium.lineHeight)
         assertEquals(baseline.bodySmall.fontSize, terminalDefault.bodySmall.fontSize)
-        assertEquals(baseline.bodySmall.lineHeight, terminalDefault.bodySmall.lineHeight)
+        assertEquals(15.sp, terminalDefault.bodySmall.lineHeight)
 
         // Large Type on Terminal keeps its 14.sp floor and 22.sp lineHeight without lowering or altering styles.
         val terminalLarge = LayoutPacks.typographyFor(LayoutPacks.TERMINAL, largeTypeEnabled = true)
@@ -1780,6 +1796,154 @@ class ThemeAndLayoutTest {
                 ColorContrast.WCAG_AA_TEXT,
             )
         }
+    }
+
+    @Test
+    fun materialDesignPalettesExposeFiveDistinctM3SurfaceContainerTiersWithWcagContrast() {
+        val light = Palettes.byKey("material_design")
+        val lightTiers = listOf(
+            light.surfaceContainerLowest,
+            light.surfaceContainerLow,
+            light.surfaceContainer,
+            light.surfaceContainerHigh,
+            light.surfaceContainerHighest,
+        )
+        assertEquals(
+            listOf(0xFFFFFFFFL, 0xFFF7F2FAL, 0xFFF3EDF7L, 0xFFECE6F0L, 0xFFE6E0E9L),
+            lightTiers,
+        )
+        assertEquals("material_design must have 5 distinct surfaceContainer tiers", 5, lightTiers.toSet().size)
+
+        val dark = Palettes.byKey("material_design_dark")
+        val darkTiers = listOf(
+            dark.surfaceContainerLowest,
+            dark.surfaceContainerLow,
+            dark.surfaceContainer,
+            dark.surfaceContainerHigh,
+            dark.surfaceContainerHighest,
+        )
+        assertEquals(
+            listOf(0xFF0F0D13L, 0xFF1D1B20L, 0xFF211F26L, 0xFF2B2930L, 0xFF36343BL),
+            darkTiers,
+        )
+        assertEquals("material_design_dark must have 5 distinct surfaceContainer tiers", 5, darkTiers.toSet().size)
+
+        for (palette in listOf(light, dark)) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+            val schemeTiers = listOf(
+                "surfaceContainerLowest" to scheme.surfaceContainerLowest,
+                "surfaceContainerLow" to scheme.surfaceContainerLow,
+                "surfaceContainer" to scheme.surfaceContainer,
+                "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+                "surfaceContainerHighest" to scheme.surfaceContainerHighest,
+            )
+            assertEquals(
+                "${palette.key} ColorScheme must preserve 5 distinct surfaceContainer tiers",
+                5,
+                schemeTiers.map { it.second }.toSet().size,
+            )
+            for ((tierName, tierColor) in schemeTiers) {
+                assertContrast(
+                    "${palette.key} onSurface vs $tierName",
+                    scheme.onSurface,
+                    tierColor,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun featuredComboChipColorsMeetWcagAaAcrossAllPalettesAndLayouts() {
+        assertEquals("Expected 64 canonical palettes", 64, Palettes.ALL.size)
+        assertEquals("Expected 21 layout packs", 21, LayoutPacks.ALL.size)
+
+        val regressionPaletteKeys = setOf("amber", "bauhaus", "royals", "lcars_tng")
+        val seenRegressionPalettes = mutableSetOf<String>()
+
+        for (palette in Palettes.ALL) {
+            if (palette.key in regressionPaletteKeys) {
+                val _ = seenRegressionPalettes.add(palette.key)
+            }
+            for (layout in LayoutPacks.ALL) {
+                val tag = "${palette.key} × ${layout.key}"
+                val scheme = buildLinkpointColorScheme(palette, layout)
+
+                val selectedColors = resolveFeaturedComboChipColors(scheme, selected = true)
+                assertEquals(
+                    "$tag selected chip containerColor must use subtleContainerTint(PRIMARY)",
+                    scheme.subtleContainerTint(ContainerTone.PRIMARY),
+                    selectedColors.containerColor,
+                )
+                assertEquals(
+                    "$tag selected chip contentColor must use onSurface",
+                    scheme.onSurface,
+                    selectedColors.contentColor,
+                )
+                assertEquals(
+                    "$tag selected chip labelColor must use primary",
+                    scheme.primary,
+                    selectedColors.labelColor,
+                )
+                assertEquals(
+                    "$tag selected chip borderColor must use primary",
+                    scheme.primary,
+                    selectedColors.borderColor,
+                )
+
+                val unselectedColors = resolveFeaturedComboChipColors(scheme, selected = false)
+                assertEquals(
+                    "$tag unselected chip containerColor must use surfaceContainerLow",
+                    scheme.surfaceContainerLow,
+                    unselectedColors.containerColor,
+                )
+                assertEquals(
+                    "$tag unselected chip contentColor must use onSurface",
+                    scheme.onSurface,
+                    unselectedColors.contentColor,
+                )
+                assertEquals(
+                    "$tag unselected chip labelColor must use onSurface",
+                    scheme.onSurface,
+                    unselectedColors.labelColor,
+                )
+                assertEquals(
+                    "$tag unselected chip borderColor must use outlineVariant",
+                    scheme.outlineVariant,
+                    unselectedColors.borderColor,
+                )
+
+                for ((stateName, chipColors) in listOf("selected" to selectedColors, "unselected" to unselectedColors)) {
+                    val backdrops = listOf(
+                        "surface" to ColorContrast.compositeOver(chipColors.containerColor, scheme.surface),
+                        "surfaceContainerHigh" to ColorContrast.compositeOver(
+                            chipColors.containerColor,
+                            scheme.surfaceContainerHigh,
+                        ),
+                    )
+                    for ((bgName, compositedBg) in backdrops) {
+                        assertContrast(
+                            "$tag $stateName featured combo chip label over $bgName",
+                            chipColors.labelColor,
+                            compositedBg,
+                            ColorContrast.WCAG_AA_TEXT,
+                        )
+                        assertContrast(
+                            "$tag $stateName featured combo chip contentColor over $bgName",
+                            chipColors.contentColor,
+                            compositedBg,
+                            ColorContrast.WCAG_AA_TEXT,
+                        )
+                    }
+                }
+            }
+        }
+
+        assertEquals(
+            "Expected regression palettes to be covered",
+            regressionPaletteKeys,
+            seenRegressionPalettes,
+        )
     }
 
     private fun assertContrast(label: String, fg: Color, bg: Color, minRatio: Double) {

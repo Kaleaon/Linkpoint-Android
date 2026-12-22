@@ -33,18 +33,18 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.SlurlParser
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
+import org.robolectric.RuntimeEnvironment
 
 /**
  * Behavioral Robolectric Compose UI tests verifying the full-bleed portrait map HUD overlays,
@@ -53,11 +53,15 @@ import org.robolectric.annotation.Config
  * bar, and compact floating MiniMapView overlay.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi", application = TestLinkpointApp::class)
 class MapPortraitFullBleedComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Before
+    fun configureViewportQualifiers() {
+        RuntimeEnvironment.setQualifiers("+xhdpi")
+    }
 
     private fun assertPortraitHudFitsWithoutOverlap(
         viewportWidth: Dp,

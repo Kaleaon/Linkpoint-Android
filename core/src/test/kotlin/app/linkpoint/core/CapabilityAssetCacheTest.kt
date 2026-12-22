@@ -1354,13 +1354,14 @@ class CapabilityAssetCacheTest {
             ) { bytes -> bytes.toString(Charsets.UTF_8) }
 
             assertEquals("asset", capCache.request(capId)!!.await().getOrThrow())
-            repeat(10) { assertEquals("asset", capCache.peek(capId)) }
-            assertEquals("peek() must not increment CapabilityAssetCache ramHits", 0L, capCache.telemetrySnapshot().ramHits)
+            repeat(100) { assertEquals("asset", capCache.peek(capId)) }
+            assertEquals("100 peek() calls must not increment CapabilityAssetCache ramHits", 0L, capCache.telemetrySnapshot().ramHits)
             assertEquals("asset", capCache.request(capId)!!.await().getOrThrow())
             assertEquals("request() cache hit must increment CapabilityAssetCache ramHits", 1L, capCache.telemetrySnapshot().ramHits)
 
             // 2. TextureCache (via TextureFetcher)
             val texId = UUID.randomUUID()
+            val mipTexId = UUID.randomUUID()
             val rgb = ByteArray(16 * 16 * 3) { 0x7F }
             val j2kBytes = J2kEncoder.encodeCodestream(rgb, 16, 16, components = 3, levels = 1)
             val texHttp = RecordingHttp { HttpResponse(200, j2kBytes) }
@@ -1371,13 +1372,17 @@ class CapabilityAssetCacheTest {
             )
             val ready = observeFullDeferred(texFetcher, texId, "initial-decode")
             ready.awaitObserved(texFetcher, texId, "initial-decode")
-            repeat(10) {
+            assertTrue(texFetcher.requestMip(mipTexId))
+            scope.awaitIdle(timeoutMs = 5_000L, what = "preview mip decode")
+            assertNotNull("Expected preview mip to be resident after requestMip", texFetcher.peekMip(mipTexId))
+            val ramHitsBeforePeeks = texFetcher.telemetrySnapshot().ramHits
+            repeat(100) {
                 assertNotNull(texFetcher.peek(texId))
-                val _ = texFetcher.peekMip(texId)
+                assertNotNull(texFetcher.peekMip(mipTexId))
             }
-            assertEquals("peek()/peekMip() must not increment TextureCache ramHits", 0L, texFetcher.telemetrySnapshot().ramHits)
+            assertEquals("100 peek()/peekMip() calls must not increment TextureCache ramHits", ramHitsBeforePeeks, texFetcher.telemetrySnapshot().ramHits)
             val _ = texFetcher.request(texId)
-            assertEquals("request() cache hit must increment TextureCache ramHits", 1L, texFetcher.telemetrySnapshot().ramHits)
+            assertEquals("request() cache hit must increment TextureCache ramHits", ramHitsBeforePeeks + 1L, texFetcher.telemetrySnapshot().ramHits)
 
             // 3. SculptFetcher.telemetrySnapshot()
             val sculptId = UUID.randomUUID()
@@ -1873,6 +1878,118 @@ class CapabilityAssetCacheTest {
             assertEquals(2, sculptCalls.get())
             assertEquals(2, settingsCalls.get())
             assertEquals(2, animCalls.get())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun assetTelemetryCountersTrackWindowedHttpErrorRateCoalescedJoinsAndReset() {
+        val clockMs = AtomicLong(10_000L)
+        val counters = app.linkpoint.core.net.AssetTelemetryCounters(clockMs = clockMs::get)
+
+        counters.recordRamHit()
+        counters.recordDiskHit()
+        counters.recordMiss()
+        counters.recordCoalescedJoin()
+        counters.recordCoalescedJoin()
+        // 4 HTTP fetch attempts, 2 of which resulted in HTTP errors -> 50% windowed HTTP error rate.
+        repeat(4) { counters.recordHttpFetchNanos(10_000_000L) }
+        counters.recordHttpError()
+        counters.recordHttpError()
+
+        assertEquals(1L, counters.ramHitCount)
+        assertEquals(1L, counters.diskHitCount)
+        assertEquals(2L, counters.totalCacheHits)
+        assertEquals(1L, counters.missCount)
+        assertEquals(2L, counters.coalescedJoinCount)
+        assertEquals(2f / 3f, counters.overallCacheHitRate!!, 1e-4f)
+
+        val snap = counters.snapshot(pending = 0)
+        assertEquals(2L, snap.coalescedJoins)
+        assertEquals(4L, snap.windowHttpRequests)
+        assertEquals(2L, snap.windowHttpErrors)
+        assertEquals(0.5f, snap.windowHttpErrorRate, 1e-4f)
+        assertEquals(2f / 3f, snap.overallCacheHitRate!!, 1e-4f)
+
+        // Advance past the 10-second sliding window -> windowed HTTP error rate decays to 0.
+        clockMs.set(25_000L)
+        val decayed = counters.snapshot(pending = 0)
+        assertEquals(0L, decayed.windowHttpRequests)
+        assertEquals(0L, decayed.windowHttpErrors)
+        assertEquals(0f, decayed.windowHttpErrorRate, 1e-4f)
+
+        counters.reset()
+        assertEquals(0L, counters.totalCacheHits)
+        assertEquals(0L, counters.missCount)
+        assertEquals(0L, counters.coalescedJoinCount)
+        assertNull(counters.overallCacheHitRate)
+        val cleared = counters.snapshot(pending = 0)
+        assertEquals(0L, cleared.ramHits)
+        assertEquals(0L, cleared.diskHits)
+        assertEquals(0L, cleared.misses)
+        assertEquals(0L, cleared.coalescedJoins)
+        assertEquals(0f, cleared.windowHttpErrorRate, 1e-4f)
+    }
+
+    @Test
+    fun textureFetcherConsolidatesCacheAccountingSeparatesCoalescedJoinsAndResets() = runBlocking {
+        val textureId = UUID.randomUUID()
+        val j2kBytes = J2kEncoder.encodeCodestream(ByteArray(16 * 16 * 3) { 120 }, 16, 16, components = 3, levels = 1)
+        val enteredHttp = CompletableDeferred<Unit>()
+        val releaseHttp = CompletableDeferred<Unit>()
+        val httpCalls = AtomicInteger(0)
+
+        val http = RecordingHttp {
+            val _ = httpCalls.incrementAndGet()
+            val _ = enteredHttp.complete(Unit)
+            releaseHttp.await()
+            HttpResponse(200, j2kBytes)
+        }
+
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val fetcher = TextureFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/GetTexture" },
+            )
+
+            // Two concurrent cold-cache callers for the same UUID & tier: 1 miss + coalesced join, 0 cache hits.
+            assertTrue(fetcher.requestForDistance(textureId, targetMaxDimension = fetcher.maxDimension))
+            withTimeout(5_000L) { enteredHttp.await() }
+            assertTrue(fetcher.requestForDistance(textureId, targetMaxDimension = fetcher.maxDimension))
+            assertEquals("Coalesced join must not be counted as a cache hit", 0L, fetcher.cacheHitCount)
+            assertEquals(1L, fetcher.cacheCoalescedJoinCount)
+
+            val done = observeFullDeferred(fetcher, textureId, "coalesced-cold-fetch")
+            val _ = releaseHttp.complete(Unit)
+            done.awaitObserved(fetcher, textureId, "coalesced-cold-fetch")
+            assertEquals(1, httpCalls.get())
+            assertEquals(1L, fetcher.cacheMissCount)
+            assertEquals(0L, fetcher.cacheHitCount)
+            assertTrue("Expected at least 1 coalesced join", fetcher.cacheCoalescedJoinCount >= 1L)
+            assertEquals(fetcher.cacheCoalescedJoinCount, fetcher.telemetrySnapshot().coalescedJoins)
+
+            // Subsequent awaitTexture on warm RAM cache increments RAM hit and aligns cacheHitRate.
+            val warm = withTimeout(5_000L) { fetcher.awaitTexture(textureId) }
+            assertNotNull(warm)
+            assertEquals(1L, fetcher.cacheHitCount)
+            assertEquals(1L, fetcher.cacheMissCount)
+            assertEquals(0.5f, fetcher.cacheHitRate!!, 1e-4f)
+            assertEquals(fetcher.cacheHitRate!!, fetcher.telemetrySnapshot().overallCacheHitRate!!, 1e-4f)
+
+            // resetCacheTelemetry() must reset both TextureFetcher accessors and telemetrySnapshot().
+            fetcher.resetCacheTelemetry()
+            assertEquals(0L, fetcher.cacheHitCount)
+            assertEquals(0L, fetcher.cacheMissCount)
+            assertEquals(0L, fetcher.cacheCoalescedJoinCount)
+            assertNull(fetcher.cacheHitRate)
+            val resetSnap = fetcher.telemetrySnapshot()
+            assertEquals(0L, resetSnap.ramHits)
+            assertEquals(0L, resetSnap.diskHits)
+            assertEquals(0L, resetSnap.misses)
+            assertEquals(0L, resetSnap.coalescedJoins)
         } finally {
             scope.cancel()
         }

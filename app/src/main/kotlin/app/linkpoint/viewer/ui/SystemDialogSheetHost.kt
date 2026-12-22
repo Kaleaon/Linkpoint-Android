@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +17,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,9 +42,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +60,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -72,6 +80,7 @@ import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ProvideModalTransitionAudioScope
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -80,6 +89,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -89,6 +99,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.roundToInt
 
 /**
  * Pure detector identifying region restart / simulator shutdown estate alerts from
@@ -533,93 +544,171 @@ private fun SystemDialogSheetContainer(
         480.dp
     }
     val accent = accentColorOverride ?: if (isUrgent) cs.primary else cs.secondary
+    val currentOnClose by rememberUpdatedState(onClose)
     val transitionAudio = rememberModalTransitionAudioController(
         lifecycleKey = transitionAudioKey,
     )
+    var isDragging by remember(transitionAudioKey) { mutableStateOf(false) }
+    var dragOffsetPx by remember(transitionAudioKey) { mutableFloatStateOf(0f) }
+    val animatedDragOffsetPx by animateFloatAsState(
+        targetValue = if (isDragging) dragOffsetPx else 0f,
+        label = "system_dialog_drag_offset",
+    )
+    val dismissDistancePx = with(density) { 72.dp.toPx() }
+    val dismissVelocityPxPerSec = DockedViewportDetentMath.FLING_VELOCITY_THRESHOLD_PX_PER_SEC
+    val dragState = rememberDraggableState { delta ->
+        dragOffsetPx = (dragOffsetPx + delta).coerceAtLeast(0f)
+    }
+    val dragHandleCd = stringResource(R.string.system_dialog_close)
 
     ProvideModalTransitionAudioScope(transitionAudio) {
-        ThemedDockedSheetSurface(
-            modifier = modifier
-                .widthIn(max = 560.dp)
-                .fillMaxWidth()
-                .imePadding()
-                .testTag("system_dialog_sheet_host"),
-            accentColor = accent,
-            paneTitleText = categoryLabel,
-            showDragHandle = true,
-            applyNavigationBarsPadding = false,
-            applyImePadding = false,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = maxSheetHeight)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                    .testTag(sheetTestTag),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+        HingeSafeModalFrame(
+            modifier = modifier,
+            paneContentAlignment = Alignment.BottomCenter,
+            fillWindowWhenUnconstrained = false,
+            paneTestTag = "hinge_safe_system_dialog_pane",
+        ) { safePane ->
+            val sheetMaxWidth = if (safePane.isConstrained && safePane.paneWidthDp > 0.dp) {
+                560.dp.coerceAtMost(safePane.paneWidthDp)
+            } else {
+                560.dp
+            }
+            val constrainedMaxHeight = if (
+                safePane.isConstrained &&
+                safePane.postureKind == DevicePostureKind.TABLETOP &&
+                safePane.paneHeightDp > 0.dp
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                maxSheetHeight.coerceAtMost(safePane.paneHeightDp)
+            } else {
+                maxSheetHeight
+            }
+            ThemedDockedSheetSurface(
+                modifier = Modifier
+                    .widthIn(max = sheetMaxWidth)
+                    .fillMaxWidth()
+                    .then(
+                        if (safePane.isConstrained && safePane.paneHeightDp > 0.dp) {
+                            Modifier.heightIn(max = safePane.paneHeightDp)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .imePadding()
+                    .offset { IntOffset(0, animatedDragOffsetPx.roundToInt().coerceAtLeast(0)) }
+                    .testTag("system_dialog_sheet_host"),
+                accentColor = accent,
+                paneTitleText = categoryLabel,
+                showDragHandle = false,
+                applyNavigationBarsPadding = true,
+                applyImePadding = false,
+                dragHandle = { handleStyle, defaultHandleColor ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .draggable(
+                                orientation = Orientation.Vertical,
+                                state = dragState,
+                                onDragStarted = {
+                                    isDragging = true
+                                    dragOffsetPx = 0f
+                                },
+                                onDragStopped = { velocity ->
+                                    val shouldDismiss = dragOffsetPx >= dismissDistancePx ||
+                                        velocity >= dismissVelocityPxPerSec
+                                    isDragging = false
+                                    dragOffsetPx = 0f
+                                    if (shouldDismiss) {
+                                        transitionAudio.emitCloseOnce()
+                                        currentOnClose()
+                                    }
+                                },
+                            )
+                            .semantics {
+                                contentDescription = dragHandleCd
+                            }
+                            .testTag("system_dialog_drag_handle"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ThemedSheetDragHandle(
+                            style = handleStyle,
+                            color = if (isDragging) accent else defaultHandleColor,
+                            secondaryColor = cs.secondary,
+                        )
+                    }
+                },
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = constrainedMaxHeight)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .testTag(sheetTestTag),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f),
                     ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            text = categoryLabel.uppercase(Locale.getDefault()),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                            color = accent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.linkpointHeading(),
-                        )
-                        if (queueSize > 1) {
-                            Surface(
-                                shape = look.badgeShape,
-                                color = cs.surfaceContainerHighest,
-                                contentColor = cs.onSurfaceVariant,
-                                modifier = Modifier.testTag("system_dialog_queue_badge"),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.system_dialog_queue_counter, queueSize),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = categoryLabel.uppercase(Locale.getDefault()),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp,
+                                color = accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.linkpointHeading(),
+                            )
+                            if (queueSize > 1) {
+                                Surface(
+                                    shape = look.badgeShape,
+                                    color = cs.surfaceContainerHighest,
+                                    contentColor = cs.onSurfaceVariant,
+                                    modifier = Modifier.testTag("system_dialog_queue_badge"),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.system_dialog_queue_counter, queueSize),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
                             }
                         }
+                        ThemedButton(
+                            onClick = {
+                                transitionAudio.emitCloseOnce()
+                                onClose()
+                            },
+                            variant = ThemedButtonVariant.TEXT,
+                            playInteractionSound = false,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("system_dialog_close"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.system_dialog_close),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
                     }
-                    ThemedButton(
-                        onClick = {
-                            transitionAudio.emitCloseOnce()
-                            onClose()
-                        },
-                        variant = ThemedButtonVariant.TEXT,
-                        playInteractionSound = false,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("system_dialog_close"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.system_dialog_close),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
+                    content()
                 }
-                content()
             }
         }
     }
