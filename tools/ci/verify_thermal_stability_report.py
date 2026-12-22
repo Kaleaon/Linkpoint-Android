@@ -18,6 +18,7 @@ Uses only the Python standard library. Verifies:
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import glob
 import json
 import math
@@ -26,6 +27,8 @@ import sys
 from typing import Any
 
 SCHEMA_VERSION = 1
+DEFAULT_DEVICE_PROFILE = "pixel6Api34Atd"
+DEFAULT_GPU_MODE = "swiftshader_indirect"
 REPORT_GLOB = "thermal-stability-report-*.json"
 DIAGNOSTICS_GLOB = "thermal-stability-diagnostics-*.json"
 EXPECTED_PHASES = ("nominal", "elevated", "throttling", "recovery")
@@ -101,6 +104,23 @@ def _require_finite_number(mapping: dict[str, Any], key: str, context: str) -> f
     return float(raw)
 
 
+def _require_non_empty_str(container: dict[str, Any], field: str, context: str) -> str:
+    raw = container.get(field)
+    if not isinstance(raw, str) or not raw.strip():
+        raise ValueError(f"{context} must contain a non-empty string '{field}'")
+    return raw.strip()
+
+
+def _validate_utc_timestamp(raw: str, context: str) -> None:
+    if not (raw.endswith("Z") or raw.endswith("+00:00")):
+        raise ValueError(f"{context} field 'timestampUtc' must be an ISO-8601 UTC timestamp (got {raw!r})")
+    normalized = raw[:-1] + "+00:00" if raw.endswith("Z") else raw
+    try:
+        datetime.fromisoformat(normalized)
+    except ValueError as exc:
+        raise ValueError(f"{context} field 'timestampUtc' is not valid ISO-8601 ({raw!r}): {exc}") from exc
+
+
 def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[str, Any]:
     """Strictly validate a thermal stability baseline JSON document and return it."""
     if not isinstance(data, dict):
@@ -112,6 +132,15 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
             f"Baseline file {source!r} has unsupported schemaVersion {schema_version!r} "
             f"(expected {SCHEMA_VERSION})"
         )
+
+    provenance = data.get("provenance")
+    if not isinstance(provenance, dict):
+        raise ValueError(f"Baseline file {source!r} must contain a 'provenance' JSON object")
+    _require_non_empty_str(provenance, "commitSha", f"Baseline {source!r} provenance")
+    ts_utc = _require_non_empty_str(provenance, "timestampUtc", f"Baseline {source!r} provenance")
+    _validate_utc_timestamp(ts_utc, f"Baseline {source!r} provenance")
+    _require_non_empty_str(provenance, "deviceProfile", f"Baseline {source!r} provenance")
+    _require_non_empty_str(provenance, "gpuMode", f"Baseline {source!r} provenance")
 
     defaults = data.get("defaults")
     if not isinstance(defaults, dict):
@@ -343,21 +372,23 @@ def validate_report_payload(
         if "pacingBudgetPassed" in entry and entry.get("pacingBudgetPassed") is not True:
             errors.append(f"{phase_ctx}: pacingBudgetPassed is {entry.get('pacingBudgetPassed')!r}, expected True")
 
-        # Enforce pacing ratio budget from baseline (when present), report limit, or defaults.
-        effective_max_ratio = DEFAULT_PHASE_MAX_PACING_RATIO.get(phase_name)
+        # Enforce pacing ratio budget:
+        # 1. When a baseline supplies maxPacingRatio for this phase, use it as the authoritative
+        #    calibrated limit instead of clamping down to hardware DEFAULT_PHASE_MAX_PACING_RATIO.
+        # 2. When no baseline maxPacingRatio is present, fall back to DEFAULT_PHASE_MAX_PACING_RATIO.
+        # 3. If the report itself declares a stricter positive maxAllowedPacingRatio (for example,
+        #    a physical-device run enforcing 1.25-1.75), honor the stricter limit.
+        base_phase_cfg = baseline_phases.get(phase_name)
+        if isinstance(base_phase_cfg, dict) and _is_finite_number(base_phase_cfg.get("maxPacingRatio")):
+            effective_max_ratio: float | None = float(base_phase_cfg["maxPacingRatio"])
+        else:
+            effective_max_ratio = DEFAULT_PHASE_MAX_PACING_RATIO.get(phase_name)
+
         if metrics["maxAllowedPacingRatio"] is not None and metrics["maxAllowedPacingRatio"] > 0.0:
             effective_max_ratio = (
                 min(effective_max_ratio, metrics["maxAllowedPacingRatio"])
                 if effective_max_ratio is not None
                 else metrics["maxAllowedPacingRatio"]
-            )
-        base_phase_cfg = baseline_phases.get(phase_name)
-        if isinstance(base_phase_cfg, dict) and _is_finite_number(base_phase_cfg.get("maxPacingRatio")):
-            base_ratio = float(base_phase_cfg["maxPacingRatio"])
-            effective_max_ratio = (
-                min(effective_max_ratio, base_ratio)
-                if effective_max_ratio is not None
-                else base_ratio
             )
 
         if (
@@ -731,8 +762,14 @@ def build_baseline_document(
     *,
     soft_threshold_pct: float | None = None,
     hard_threshold_pct: float | None = None,
+    provenance_commit_sha: str | None = None,
+    provenance_timestamp_utc: str | None = None,
+    provenance_device_profile: str | None = None,
+    provenance_gpu_mode: str | None = None,
 ) -> dict[str, Any]:
     existing_defaults = existing_baseline.get("defaults", {}) if isinstance(existing_baseline, dict) else {}
+    existing_provenance_raw = existing_baseline.get("provenance", {}) if isinstance(existing_baseline, dict) else {}
+    existing_provenance = existing_provenance_raw if isinstance(existing_provenance_raw, dict) else {}
     existing_min_abs = (
         existing_defaults.get("minDeltaAbs", {})
         if isinstance(existing_defaults.get("minDeltaAbs"), dict)
@@ -782,8 +819,35 @@ def build_baseline_document(
             }
         backends[backend] = {"phases": phases_out}
 
+    commit_sha = (
+        (provenance_commit_sha or "").strip()
+        or os.environ.get("GITHUB_SHA", "").strip()
+        or str(existing_provenance.get("commitSha") or "").strip()
+        or "unknown"
+    )
+    timestamp_utc = (
+        (provenance_timestamp_utc or "").strip()
+        or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
+    device_profile = (
+        (provenance_device_profile or "").strip()
+        or str(existing_provenance.get("deviceProfile") or "").strip()
+        or DEFAULT_DEVICE_PROFILE
+    )
+    gpu_mode = (
+        (provenance_gpu_mode or "").strip()
+        or str(existing_provenance.get("gpuMode") or "").strip()
+        or DEFAULT_GPU_MODE
+    )
+
     return {
         "schemaVersion": SCHEMA_VERSION,
+        "provenance": {
+            "commitSha": commit_sha,
+            "timestampUtc": timestamp_utc,
+            "deviceProfile": device_profile,
+            "gpuMode": gpu_mode,
+        },
         "defaults": {
             "softThresholdPct": float(
                 soft_threshold_pct
@@ -808,6 +872,7 @@ def verify_directory_with_baseline(
     baseline: dict[str, Any] | None = None,
     soft_threshold_pct: float | None = None,
     hard_threshold_pct: float | None = None,
+    fail_on_regression: bool = True,
 ) -> tuple[list[dict[str, Any]], int, list[str], list[str], dict[str, Any]]:
     errors: list[str] = []
     summaries: list[dict[str, Any]] = []
@@ -847,13 +912,16 @@ def verify_directory_with_baseline(
     )
     warnings = list(comparison["warnings"])
     if comparison["failures"]:
-        errors.extend(comparison["failures"])
-        failed_backends = {
-            row["backend"] for row in comparison["rows"] if row["status"] == STATUS_FAIL
-        }
-        for summary in summaries:
-            if summary["backend"] in failed_backends:
-                summary["passed"] = False
+        if fail_on_regression:
+            errors.extend(comparison["failures"])
+            failed_backends = {
+                row["backend"] for row in comparison["rows"] if row["status"] == STATUS_FAIL
+            }
+            for summary in summaries:
+                if summary["backend"] in failed_backends:
+                    summary["passed"] = False
+        else:
+            warnings.extend(comparison["failures"])
 
     return summaries, len(diag_files), errors, warnings, comparison
 
@@ -976,6 +1044,34 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Override default hard failing regression threshold percentage.",
     )
     parser.add_argument(
+        "--provenance-commit-sha",
+        default="",
+        help="Git commit SHA to record in provenance.commitSha when using --write-baseline.",
+    )
+    parser.add_argument(
+        "--provenance-timestamp-utc",
+        default="",
+        help="ISO-8601 UTC timestamp to record in provenance.timestampUtc when using --write-baseline.",
+    )
+    parser.add_argument(
+        "--provenance-device-profile",
+        default="",
+        help="Managed device profile (e.g. pixel6Api34Atd) to record in provenance.deviceProfile.",
+    )
+    parser.add_argument(
+        "--provenance-gpu-mode",
+        default="",
+        help="Emulator GPU mode (e.g. swiftshader_indirect) to record in provenance.gpuMode.",
+    )
+    parser.add_argument(
+        "--no-fail-on-regression",
+        action="store_true",
+        help=(
+            "Do not exit non-zero on baseline hard-regression failures "
+            "(schema, oscillation, pacing-budget, diagnostics, and parse errors still fail)."
+        ),
+    )
+    parser.add_argument(
         "--summary-file",
         default=os.environ.get("GITHUB_STEP_SUMMARY", ""),
         help="Path to append Markdown summary (defaults to $GITHUB_STEP_SUMMARY).",
@@ -1017,6 +1113,7 @@ def main(argv: list[str] | None = None) -> int:
         baseline=baseline_data,
         soft_threshold_pct=args.soft_threshold_pct,
         hard_threshold_pct=args.hard_threshold_pct,
+        fail_on_regression=not args.no_fail_on_regression,
     )
     errors = baseline_errors + errors
 
@@ -1026,6 +1123,10 @@ def main(argv: list[str] | None = None) -> int:
             existing_baseline=baseline_data,
             soft_threshold_pct=args.soft_threshold_pct,
             hard_threshold_pct=args.hard_threshold_pct,
+            provenance_commit_sha=args.provenance_commit_sha or None,
+            provenance_timestamp_utc=args.provenance_timestamp_utc or None,
+            provenance_device_profile=args.provenance_device_profile or None,
+            provenance_gpu_mode=args.provenance_gpu_mode or None,
         )
         out_parent = os.path.dirname(os.path.abspath(args.write_baseline))
         if out_parent:
