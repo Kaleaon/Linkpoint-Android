@@ -64,6 +64,7 @@ class GridSearchPeopleSocialActionsComposeRobolectricTest {
         seedOutgoingFriendRequests(app.host.session, emptySet())
         seedGridSearchState(app.host.session, GridSearchState())
         app.host.imTarget.value = null
+        app.host.dismissProfile()
         activeCircuit?.close()
         activeCircuit = null
         testScope.cancel()
@@ -285,10 +286,37 @@ class GridSearchPeopleSocialActionsComposeRobolectricTest {
             .assertIsDisplayed()
             .assertContentDescriptionContains(app.getString(R.string.commerce_grid_search_badge_offered))
 
-        // Opening ProfileDialog from the row also reflects Offered on profile_add_friend_btn
+        // Tapping Profile routes to unified ProfileScreen via host.openProfile
         val _ = composeRule.onNodeWithTag("grid_search_people_profile_$strangerId").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("profile_add_friend_btn")
+        assertEquals(strangerId to "Nova Resident", app.host.profileTarget.value)
+    }
+
+    @Test
+    fun profileScreenReflectsPendingOutgoingFriendOfferAsOfferedAndDisabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        configureSession(
+            session = app.host.session,
+            outgoingOffers = setOf(strangerId),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ProfileScreen(
+                    host = app.host,
+                    targetId = strangerId,
+                    targetName = "Nova Resident",
+                    selfIdOverride = selfId,
+                    loadProfile = { null },
+                    loadPicks = { emptyList() },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("profile_overflow_btn").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("profile_menu_add_friend")
             .assertIsDisplayed()
             .assertIsNotEnabled()
             .assertTextContains(app.getString(R.string.commerce_grid_search_badge_offered))
