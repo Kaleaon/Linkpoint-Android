@@ -173,7 +173,11 @@ class SharedHudPassCoordinator(
         return null
     }
 
-    /** Hit-test a single visible HUD [hudRootId] at pixel ([x], [y]) for sustained drag-grab updates. */
+    /**
+     * Hit-test a single visible HUD [hudRootId] at pixel ([x], [y]) for sustained drag-grab updates.
+     * When [targetLocalId] is non-null, only that prim is raycast so closer sibling prims cannot
+     * occlude the grabbed prim during a drag.
+     */
     fun pickHud(
         hudRootId: Long,
         transform: HudLayoutTransform,
@@ -181,6 +185,7 @@ class SharedHudPassCoordinator(
         y: Float,
         viewWidth: Int,
         viewHeight: Int,
+        targetLocalId: Long? = null,
     ): HudPickHit? {
         if (!canShowHudProvider() || viewWidth <= 0 || viewHeight <= 0) return null
         val snap = snapshotFor(hudRootId) ?: return null
@@ -204,6 +209,7 @@ class SharedHudPassCoordinator(
         )
         val liveRoot = scene.get(snap.rootObj.localId) ?: snap.rootObj
         val prims = snap.placements.mapNotNull { p ->
+            if (targetLocalId != null && p.obj.localId != targetLocalId) return@mapNotNull null
             val liveObj = scene.get(p.obj.localId) ?: p.obj
             if (resolveEffectiveHudClickAction(liveObj, scene, fallbackRoot = liveRoot) == ClickAction.IGNORE) {
                 return@mapNotNull null
