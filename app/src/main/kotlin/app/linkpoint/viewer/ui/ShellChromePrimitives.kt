@@ -38,6 +38,9 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,6 +64,7 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.DragAndDropTargetModifierNode
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -75,6 +80,7 @@ import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -88,10 +94,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatUnreadState
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -100,6 +110,7 @@ import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -116,6 +127,9 @@ import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
 import app.linkpoint.viewer.ui.components.usesShaderBackdrop
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -322,52 +336,67 @@ internal fun AdaptiveCompactNavBar(
     ),
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     forceScroll: Boolean = false,
+    overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
     content: @Composable AdaptiveCompactNavBarScope.() -> Unit,
 ) {
     val isScrollable = forceScroll || rememberShouldScrollCompactNavBar()
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
+    val showStartOverflow by remember(scrollState, isScrollable) {
+        derivedStateOf { isScrollable && scrollState.canScrollBackward }
+    }
+    val showEndOverflow by remember(scrollState, isScrollable) {
+        derivedStateOf { isScrollable && scrollState.canScrollForward }
+    }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
-            .padding(contentPadding)
-            .selectableGroup(),
-        horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
-        verticalAlignment = verticalAlignment,
-    ) {
-        val rowScope: RowScope = this
-        val navScope = object : AdaptiveCompactNavBarScope, RowScope by rowScope {
-            override val isScrollable: Boolean = isScrollable
+    Box(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
+                .padding(contentPadding)
+                .selectableGroup(),
+            horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
+            verticalAlignment = verticalAlignment,
+        ) {
+            val rowScope: RowScope = this
+            val navScope = object : AdaptiveCompactNavBarScope, RowScope by rowScope {
+                override val isScrollable: Boolean = isScrollable
 
-            @Composable
-            override fun Modifier.adaptiveItemModifier(
-                selected: Boolean,
-                minScrollItemWidth: Dp,
-            ): Modifier {
-                val bringIntoViewRequester = remember { BringIntoViewRequester() }
-                LaunchedEffect(selected, isScrollable) {
-                    if (isScrollable && selected) {
-                        bringIntoViewRequester.bringIntoView()
-                    }
-                }
-                return if (isScrollable) {
-                    defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
-                        .bringIntoViewRequester(bringIntoViewRequester)
-                        .onFocusChanged { focusState ->
-                            if (focusState.isFocused) {
-                                scope.launch { bringIntoViewRequester.bringIntoView() }
-                            }
+                @Composable
+                override fun Modifier.adaptiveItemModifier(
+                    selected: Boolean,
+                    minScrollItemWidth: Dp,
+                ): Modifier {
+                    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+                    LaunchedEffect(selected, isScrollable) {
+                        if (isScrollable && selected) {
+                            bringIntoViewRequester.bringIntoView()
                         }
-                } else {
-                    with(rowScope) {
-                        weight(1f).defaultMinSize(minHeight = 48.dp)
+                    }
+                    return if (isScrollable) {
+                        defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
+                            .bringIntoViewRequester(bringIntoViewRequester)
+                            .onFocusChanged { focusState ->
+                                if (focusState.isFocused) {
+                                    scope.launch { bringIntoViewRequester.bringIntoView() }
+                                }
+                            }
+                    } else {
+                        with(rowScope) {
+                            weight(1f).defaultMinSize(minHeight = 48.dp)
+                        }
                     }
                 }
             }
+            navScope.content()
         }
-        navScope.content()
+        AdaptiveNavBarOverflowOverlay(
+            showStart = showStartOverflow,
+            showEnd = showEndOverflow,
+            fadeColor = overflowFadeColor,
+            modifier = Modifier.matchParentSize(),
+        )
     }
 }
 
@@ -377,8 +406,9 @@ internal fun AdaptiveCompactNavBar(
  * At default font scale (`<= 1.3f`) on standard viewports (`>= 360.dp`), items occupy equal-width
  * `weight(1f)` slots preserving each shell's exact default layout. When [shouldScrollCompactNavBar]
  * triggers (or [forceScroll] is true), the bar switches to a horizontally scrollable [Row] where
- * tabs size to their intrinsic label width (minimum [minScrollItemWidth] x `48.dp`) and
- * automatically bring the selected or keyboard/TalkBack-focused tab into view.
+ * tabs size to their intrinsic label width (minimum [minScrollItemWidth] x `48.dp`), automatically
+ * bring the selected or keyboard/TalkBack-focused tab into view, and display directional edge fades
+ * with subtle chevron cues whenever content overflows either side.
  */
 @Composable
 internal fun <T> AdaptiveCompactNavBar(
@@ -396,46 +426,123 @@ internal fun <T> AdaptiveCompactNavBar(
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     minScrollItemWidth: Dp = 48.dp,
     forceScroll: Boolean = false,
+    overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
 ) {
     val isScrollable = forceScroll || rememberShouldScrollCompactNavBar()
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
+    val showStartOverflow by remember(scrollState, isScrollable) {
+        derivedStateOf { isScrollable && scrollState.canScrollBackward }
+    }
+    val showEndOverflow by remember(scrollState, isScrollable) {
+        derivedStateOf { isScrollable && scrollState.canScrollForward }
+    }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
-            .padding(contentPadding)
-            .selectableGroup(),
-        horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
-        verticalAlignment = verticalAlignment,
-    ) {
-        leadingContent?.invoke(this)
-        items.forEach { item ->
-            val isSelected = item == selectedItem
-            val bringIntoViewRequester = remember { BringIntoViewRequester() }
-            LaunchedEffect(isSelected, isScrollable) {
-                if (isScrollable && isSelected) {
-                    bringIntoViewRequester.bringIntoView()
-                }
-            }
-            val slotModifier = if (isScrollable) {
-                Modifier
-                    .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
-                    .bringIntoViewRequester(bringIntoViewRequester)
-                    .onFocusChanged { focusState ->
-                        if (focusState.isFocused) {
-                            scope.launch { bringIntoViewRequester.bringIntoView() }
-                        }
+    Box(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
+                .padding(contentPadding)
+                .selectableGroup(),
+            horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
+            verticalAlignment = verticalAlignment,
+        ) {
+            leadingContent?.invoke(this)
+            items.forEach { item ->
+                val isSelected = item == selectedItem
+                val bringIntoViewRequester = remember { BringIntoViewRequester() }
+                LaunchedEffect(isSelected, isScrollable) {
+                    if (isScrollable && isSelected) {
+                        bringIntoViewRequester.bringIntoView()
                     }
-            } else {
-                Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
+                }
+                val slotModifier = if (isScrollable) {
+                    Modifier
+                        .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
+                        .bringIntoViewRequester(bringIntoViewRequester)
+                        .onFocusChanged { focusState ->
+                            if (focusState.isFocused) {
+                                scope.launch { bringIntoViewRequester.bringIntoView() }
+                            }
+                        }
+                } else {
+                    Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                }
+                itemContent(item, slotModifier, isScrollable)
             }
-            itemContent(item, slotModifier, isScrollable)
+        }
+        AdaptiveNavBarOverflowOverlay(
+            showStart = showStartOverflow,
+            showEnd = showEndOverflow,
+            fadeColor = overflowFadeColor,
+            modifier = Modifier.matchParentSize(),
+        )
+    }
+}
+
+@Composable
+private fun AdaptiveNavBarOverflowOverlay(
+    showStart: Boolean,
+    showEnd: Boolean,
+    fadeColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    if (!showStart && !showEnd) return
+    val cs = MaterialTheme.colorScheme
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val chevronTint = cs.primary.copy(alpha = 0.88f)
+    val startColors = listOf(
+        fadeColor.copy(alpha = 0.94f),
+        fadeColor.copy(alpha = 0.58f),
+        Color.Transparent,
+    )
+    val endColors = listOf(
+        Color.Transparent,
+        fadeColor.copy(alpha = 0.58f),
+        fadeColor.copy(alpha = 0.94f),
+    )
+
+    Box(modifier = modifier) {
+        if (showStart) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .width(26.dp)
+                    .background(Brush.horizontalGradient(if (isRtl) endColors else startColors))
+                    .testTag("adaptive_nav_overflow_start"),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = null,
+                    tint = chevronTint,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+        if (showEnd) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .width(26.dp)
+                    .background(Brush.horizontalGradient(if (isRtl) startColors else endColors))
+                    .testTag("adaptive_nav_overflow_end"),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = chevronTint,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }
@@ -613,6 +720,148 @@ internal fun Modifier.shellTabSelectable(
 }
 
 /**
+ * Lightweight HUD telemetry snapshot passed through [ShellChromeState] for shells that display
+ * compact live status readouts (such as the Cyberpunk wide navigation rail).
+ */
+internal data class ShellTelemetrySummary(
+    val fps: Int? = null,
+    val simStatus: String? = null,
+    val regionName: String? = null,
+    val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
+)
+
+/**
+ * Formatted monospace telemetry strings for [CyberpunkShell]'s wide HUD rail.
+ */
+internal data class CyberpunkRailTelemetryDisplay(
+    val fpsLabel: String,
+    val statusLabel: String,
+    val regionLabel: String,
+    val isHealthy: Boolean,
+    val isDegraded: Boolean,
+)
+
+/**
+ * Maps connection state and live [SimTelemetry] into a compact, single-line HUD status token.
+ */
+internal fun resolveShellSimStatus(
+    connectionState: ConnectionState,
+    simTelemetry: SimTelemetry,
+): String = when (connectionState) {
+    ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> "OFFLINE"
+
+    ConnectionState.CONNECTING -> "SYNC"
+
+    ConnectionState.RECONNECTING -> "RETRY"
+
+    ConnectionState.CONNECTED -> {
+        if (!simTelemetry.hasLiveSample) {
+            "ONLINE"
+        } else {
+            val simFps = simTelemetry.simFps
+            val dilation = simTelemetry.timeDilation
+            when {
+                (simFps != null && simFps < 20f) || (dilation != null && dilation < 0.50f) -> "SIM LAG"
+                (simFps != null && simFps >= 35f) && (dilation == null || dilation >= 0.85f) -> "SIM OK"
+                simFps != null || dilation != null -> "SIM WARN"
+                else -> "ONLINE"
+            }
+        }
+    }
+}
+
+/**
+ * Formats an optional [ShellTelemetrySummary] for the narrow Cyberpunk HUD rail with graceful
+ * `"—"` / `"OFFLINE"` fallbacks when disconnected or when render stats are unavailable.
+ */
+internal fun formatCyberpunkRailTelemetry(
+    telemetry: ShellTelemetrySummary?,
+): CyberpunkRailTelemetryDisplay {
+    val connectionState = telemetry?.connectionState ?: ConnectionState.DISCONNECTED
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val fpsValue = telemetry?.fps?.takeIf { it > 0 && isConnected }
+    val fpsLabel = if (fpsValue != null) "FPS $fpsValue" else "FPS —"
+    val explicitStatus = telemetry?.simStatus?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()
+    val statusLabel = explicitStatus ?: when (connectionState) {
+        ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> "OFFLINE"
+        ConnectionState.CONNECTING -> "SYNC"
+        ConnectionState.RECONNECTING -> "RETRY"
+        ConnectionState.CONNECTED -> "ONLINE"
+    }
+    val regionLabel = telemetry?.regionName
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && isConnected }
+        ?.uppercase()
+        ?: "—"
+    val isHealthy = isConnected && (statusLabel == "SIM OK" || statusLabel == "ONLINE")
+    val isDegraded = !isConnected || statusLabel == "SIM LAG" || statusLabel == "OFFLINE" || statusLabel == "RETRY"
+    return CyberpunkRailTelemetryDisplay(
+        fpsLabel = fpsLabel,
+        statusLabel = statusLabel,
+        regionLabel = regionLabel,
+        isHealthy = isHealthy,
+        isDegraded = isDegraded,
+    )
+}
+
+/**
+ * Observes lightweight, distinct-filtered HUD telemetry (integer FPS, coarse sim/connection
+ * status, and region name) only when [enabled] is true so high-frequency render stats never
+ * trigger unnecessary recompositions on non-Cyberpunk shells or narrow viewports.
+ */
+@Composable
+internal fun rememberShellTelemetrySummary(
+    host: ViewerHost,
+    session: ViewerSession,
+    hideLocation: Boolean,
+    enabled: Boolean,
+): ShellTelemetrySummary? {
+    if (!enabled) return null
+    val telemetryFlow = remember(host, session, hideLocation) {
+        combine(
+            host.latestWorldStats
+                .map { stats -> stats.fps.takeIf { it > 0 } }
+                .distinctUntilChanged(),
+            session.state,
+            session.simTelemetry
+                .map { sim ->
+                    Triple(
+                        sim.hasLiveSample,
+                        sim.simFps?.roundToInt(),
+                        sim.timeDilation?.let { (it * 20f).roundToInt() },
+                    )
+                }
+                .distinctUntilChanged(),
+            session.region
+                .map { region -> if (hideLocation) null else region?.name?.takeIf(String::isNotBlank) }
+                .distinctUntilChanged(),
+        ) { fps, connectionState, _, regionName ->
+            val simStatus = resolveShellSimStatus(
+                connectionState = connectionState,
+                simTelemetry = session.simTelemetry.value,
+            )
+            ShellTelemetrySummary(
+                fps = fps,
+                simStatus = simStatus,
+                regionName = regionName,
+                connectionState = connectionState,
+            )
+        }.distinctUntilChanged()
+    }
+    val initialSnapshot = remember(host, session, hideLocation) {
+        val currentState = session.state.value
+        ShellTelemetrySummary(
+            fps = host.latestWorldStats.value.fps.takeIf { it > 0 },
+            simStatus = resolveShellSimStatus(currentState, session.simTelemetry.value),
+            regionName = if (hideLocation) null else session.region.value?.name?.takeIf(String::isNotBlank),
+            connectionState = currentState,
+        )
+    }
+    val summary by telemetryFlow.collectAsStateWithLifecycle(initialValue = initialSnapshot)
+    return summary
+}
+
+/**
  * Shared navigation and chrome state passed from [Main] to all 21 Linkpoint layout-pack shells.
  */
 internal data class ShellChromeState(
@@ -634,6 +883,7 @@ internal data class ShellChromeState(
     val layout: LayoutPack = LayoutPacks.DEFAULT,
     val look: ResolvedLook = LookResolver.default(),
     val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
+    val telemetry: ShellTelemetrySummary? = null,
 ) {
     fun badgeCount(destination: NavDestination): Int = (destinationBadges[destination] ?: 0).coerceAtLeast(0)
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
@@ -870,9 +1120,14 @@ private fun DecoratedChromeSurface(
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
-    val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(pack)
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = glassEnabled)
     val effectiveColor = if (applySurfaceTreatment) {
-        resolveChromeSurfaceContainerColor(pack = pack, fallbackContainerColor = color)
+        resolveChromeSurfaceContainerColor(
+            pack = pack,
+            fallbackContainerColor = color,
+            glassEnabled = glassEnabled,
+        )
     } else {
         color
     }
@@ -889,6 +1144,7 @@ private fun DecoratedChromeSurface(
                     glassAlpha = glassAlpha,
                     cornerRadius = cornerRadius,
                     drawRim = border == null,
+                    glassEnabled = glassEnabled,
                 )
         } else {
             Modifier
@@ -1177,56 +1433,4 @@ internal fun ShellTabSurface(
             content()
         }
     }
-}
-
-/**
- * Global outer-shell Lovense consent banner is suppressed on [NavDestination.WORLD] where
- * [WorldHudBannerQueue] renders a single coordinated top-center banner, while remaining
- * active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
- */
-internal fun shouldShowRootLovenseConsentBanner(
-    isZen: Boolean,
-    destination: NavDestination,
-): Boolean = !isZen && destination != NavDestination.WORLD
-
-/**
- * Global outer-shell Auto-Pilot chip is suppressed on [NavDestination.WORLD] (handled by
- * [WorldHudBannerQueue]), as well as RADAR and FRIENDS where inline navigation strips exist,
- * while remaining active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
- */
-internal fun shouldShowRootAutoPilotChip(
-    isZen: Boolean,
-    destination: NavDestination,
-): Boolean = !isZen &&
-    destination != NavDestination.WORLD &&
-    destination != NavDestination.RADAR &&
-    destination != NavDestination.FRIENDS
-
-/**
- * Global outer-shell [PlacesDrawer] modal overlay is suppressed on [NavDestination.WORLD] where
- * [WorldScreen] hosts [PlacesDrawer] non-modally inside `world_docked_tool_host`, while remaining
- * active as a modal fallback on non-World destinations (MAP, MORE, etc.).
- */
-internal fun shouldShowRootPlacesDrawerOverlay(
-    placesDrawerOpen: Boolean,
-    destination: NavDestination,
-): Boolean = placesDrawerOpen && destination != NavDestination.WORLD
-
-/**
- * Determines whether `worldViewport` should remain composed in `Root`.
- * Unmounts the 3D viewport once the background grace timer expires while [appInForeground] is false
- * and [keepWorldInBackground] is false, so `WorldScreen`'s `DisposableEffect(renderer)` invokes
- * `renderer.destroy()` for both Filament and OpenGL ES backends.
- */
-internal fun shouldMountWorldViewport(
-    isWorldDestination: Boolean,
-    worldVisited: Boolean,
-    keepWorldInBackground: Boolean,
-    appInForeground: Boolean,
-    backgroundWorldTeardownActive: Boolean,
-): Boolean {
-    if (!appInForeground && !keepWorldInBackground && backgroundWorldTeardownActive) {
-        return false
-    }
-    return isWorldDestination || (keepWorldInBackground && worldVisited)
 }
