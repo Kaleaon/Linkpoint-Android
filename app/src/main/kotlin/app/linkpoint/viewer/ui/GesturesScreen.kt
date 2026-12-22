@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,7 +31,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.tools.ActiveGesture
+import app.linkpoint.core.tools.GestureAuthoringError
+import app.linkpoint.core.tools.GestureAuthoringFailure
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -60,6 +64,7 @@ import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 
@@ -98,7 +103,7 @@ fun GesturesScreen(host: ViewerHost) {
     val defaultLocale = Locale.getDefault()
     var inventoryGestures by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
     var hasLoadedGestures by remember { mutableStateOf(false) }
-    LaunchedEffect(inv.items, activeLocaleTags, defaultLocale) {
+    LaunchedEffect(inv.items, inv.folders, inv.libraryRootId, inv.libraryOwnerId, activeLocaleTags, defaultLocale) {
         val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
             queryChanged = false,
             isCrawling = crawlProgress.isCrawling,
@@ -108,8 +113,10 @@ fun GesturesScreen(host: ViewerHost) {
             delay(debounceMs)
         }
         inventoryGestures = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
-            items = inv.items,
+            state = inv,
             assetType = InventoryActionLogic.ASSET_GESTURE,
+            excludeTrash = true,
+            excludeLibrary = true,
             dispatcher = Dispatchers.Default,
             locale = defaultLocale,
         )
@@ -1041,5 +1048,110 @@ private fun GesturesBulkActionBar(
                 Text(stringResource(R.string.world_gestures_bulk_deactivate))
             }
         },
+    )
+}
+
+internal fun GestureAuthoringFailure.formatLocalized(context: Context): String = when (error) {
+    GestureAuthoringError.LINK_TARGET_NOT_LOADED -> context.getString(R.string.world_gesture_editor_error_link_not_loaded)
+
+    GestureAuthoringError.LIBRARY_GESTURE_READ_ONLY -> context.getString(R.string.world_gesture_editor_error_library_readonly)
+
+    GestureAuthoringError.GESTURE_IN_TRASH -> context.getString(R.string.world_gesture_editor_error_in_trash)
+
+    GestureAuthoringError.NO_MODIFY_PERMISSION -> context.getString(
+        R.string.world_gesture_editor_error_no_modify,
+        itemName.orEmpty(),
+    )
+
+    GestureAuthoringError.LIBRARY_FOLDER_READ_ONLY -> context.getString(R.string.world_gesture_editor_error_library_folder)
+
+    GestureAuthoringError.TRASH_FOLDER_READ_ONLY -> context.getString(R.string.world_gesture_editor_error_trash_folder)
+
+    GestureAuthoringError.CAPABILITY_UNAVAILABLE -> context.getString(R.string.world_gesture_editor_error_capability_unavailable)
+
+    GestureAuthoringError.UPDATE_REQUEST_HTTP_ERROR -> context.getString(
+        R.string.world_gesture_editor_error_update_request_http,
+        httpStatus ?: 0,
+    )
+
+    GestureAuthoringError.MALFORMED_UPDATE_RESPONSE -> context.getString(R.string.world_gesture_editor_error_malformed_response)
+
+    GestureAuthoringError.UPLOAD_DENIED_BY_REGION -> {
+        val reason = detail?.takeIf { it.isNotBlank() }
+        if (reason != null) {
+            context.getString(R.string.world_gesture_editor_error_upload_denied_detail, reason)
+        } else {
+            context.getString(R.string.world_gesture_editor_error_upload_denied)
+        }
+    }
+
+    GestureAuthoringError.UPLOAD_HTTP_ERROR -> context.getString(
+        R.string.world_gesture_editor_error_upload_http,
+        httpStatus ?: 0,
+    )
+
+    GestureAuthoringError.SAVE_FAILED_STATE -> context.getString(
+        R.string.world_gesture_editor_error_save_state,
+        detail.orEmpty(),
+    )
+
+    GestureAuthoringError.INVALID_ASSET_ID -> context.getString(R.string.world_gesture_editor_error_invalid_asset_id)
+
+    GestureAuthoringError.CREATE_TIMEOUT -> context.getString(
+        R.string.world_gesture_editor_error_create_timeout,
+        itemName.orEmpty(),
+    )
+}
+
+/**
+ * Projects loaded inventory items matching [assetType] from [state], optionally excluding
+ * Trash items/targets and Library items/targets, deduplicated by [InventoryItem.id] and
+ * sorted by locale collation.
+ */
+fun InventoryActionLogic.projectItemsByAssetType(
+    state: InventoryState,
+    assetType: Int,
+    excludeTrash: Boolean = false,
+    excludeLibrary: Boolean = false,
+    locale: Locale = Locale.getDefault(),
+): List<InventoryItem> {
+    if (state.items.isEmpty()) return emptyList()
+    val trashId = if (excludeTrash) state.trashFolderId() else null
+    val seen = HashSet<UUID>()
+    val matches = ArrayList<InventoryItem>()
+    for ((folderId, folderItems) in state.items) {
+        if (excludeLibrary && state.isLibraryFolder(folderId)) continue
+        if (excludeTrash && ((trashId != null && folderId == trashId) || state.isFolderInTrash(folderId))) continue
+        for (item in folderItems) {
+            if (item.assetType != assetType) continue
+            val resolved = state.resolveItem(item)
+            if (excludeTrash && state.isItemOrTargetInTrash(item, resolved)) continue
+            if (excludeLibrary && (state.isLibraryItem(item) || state.isLibraryItem(resolved))) continue
+            if (seen.add(item.id)) {
+                val _ = matches.add(item)
+            }
+        }
+    }
+    if (matches.size > 1) {
+        matches.sortWith(itemNameComparator(locale = locale))
+    }
+    return matches
+}
+
+/** Runs the [InventoryState]-aware [projectItemsByAssetType] off the main thread on [dispatcher]. */
+suspend fun InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
+    state: InventoryState,
+    assetType: Int,
+    excludeTrash: Boolean = false,
+    excludeLibrary: Boolean = false,
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    locale: Locale = Locale.getDefault(),
+): List<InventoryItem> = withContext(dispatcher) {
+    projectItemsByAssetType(
+        state = state,
+        assetType = assetType,
+        excludeTrash = excludeTrash,
+        excludeLibrary = excludeLibrary,
+        locale = locale,
     )
 }
