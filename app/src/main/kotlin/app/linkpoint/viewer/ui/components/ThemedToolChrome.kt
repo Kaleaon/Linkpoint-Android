@@ -390,6 +390,11 @@ internal fun panelChromeStyle(
 
             pack.navChrome == NavChrome.COMPACT_DOCK || pack.navChrome == NavChrome.MAC_AQUA -> typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
 
+            pack.navChrome == NavChrome.SWISS_GRID -> typography.titleMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = pack.headerLetterSpacing.sp,
+            )
+
             else -> typography.titleMedium
         }
     }

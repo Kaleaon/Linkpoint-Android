@@ -173,6 +173,16 @@ class LayoutPackGeometryContractTest {
     }
 
     @Test
+    fun orbitalPackPreservesCompactFloatingChromeGeometry() {
+        val orbital = LpLayoutModel.geometryFor("orbital")
+        assertEquals("orbital", orbital.packKey)
+        assertEquals(68, orbital.dockRailWidthDp)
+        assertEquals(48, orbital.toolbarHeightDp)
+        assertEquals(48, orbital.dockBarHeightDp)
+        assertEquals(6, orbital.panelGapDp)
+    }
+
+    @Test
     fun deriveGeometryPreservesZeroGapAndClampsPositiveGaps() {
         val zeroGapDescriptor = LpLayoutPackDescriptor(
             key = "synthetic_zero_gap",

@@ -416,6 +416,11 @@ internal fun CalendarScreen(
                 }
             }
 
+            if (host != null) {
+                ThemedHorizontalDivider()
+                LandWatchdogPanel(host = host)
+            }
+
             ThemedHorizontalDivider()
             ThemedSectionTitle(
                 title = stringResource(R.string.event_planner_manual_form_title),

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,45 +50,6 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.delay
-
-/**
- * Header chip matching the approved `Auto-translate: ES -> EN` mockup badge.
- */
-@Composable
-internal fun AutoTranslateHeaderChip(
-    enabled: Boolean,
-    targetLanguage: String,
-    detectedSourceLanguage: String?,
-    onToggle: () -> Unit,
-    testTag: String,
-    modifier: Modifier = Modifier,
-) {
-    val label = when {
-        enabled && !detectedSourceLanguage.isNullOrBlank() && detectedSourceLanguage != targetLanguage ->
-            stringResource(
-                R.string.social_chat_auto_translate_pair,
-                detectedSourceLanguage.uppercase(),
-                targetLanguage.uppercase(),
-            )
-
-        enabled ->
-            stringResource(
-                R.string.social_chat_auto_translate_target,
-                targetLanguage.uppercase(),
-            )
-
-        else ->
-            stringResource(R.string.social_chat_auto_translate_chip)
-    }
-    ThemedHudChip(
-        label = label,
-        icon = Icons.Filled.Translate,
-        checked = enabled,
-        onClick = onToggle,
-        contentDescription = stringResource(R.string.social_chat_auto_translate_cd),
-        modifier = modifier.testTag(testTag),
-    )
-}
 
 /**
  * Inline translation footer rendered inside a chat message bubble, matching the approved

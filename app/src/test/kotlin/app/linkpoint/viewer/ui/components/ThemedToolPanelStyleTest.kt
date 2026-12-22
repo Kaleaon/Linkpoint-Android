@@ -3,7 +3,9 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -473,6 +475,49 @@ class ThemedToolPanelStyleTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun panelChromeStyleAppliesSwissGridSemiBoldTrackingWithoutAffectingOtherStackPacks() {
+        val palette = Palettes.ALL.first()
+        val typo = Typography()
+
+        val swissCs = buildLinkpointColorScheme(palette, LayoutPacks.SWISS)
+        val swissExtra = buildLinkpointExtraColors(palette, LayoutPacks.SWISS)
+        val swissStyle = panelChromeStyle(
+            pack = LayoutPacks.SWISS,
+            accentColor = swissCs.primary,
+            colorScheme = swissCs,
+            typography = typo,
+            extra = swissExtra,
+        )
+        assertEquals(FontWeight.SemiBold, swissStyle.titleStyle.fontWeight)
+        assertEquals(0.2.sp, swissStyle.titleStyle.letterSpacing)
+        assertEquals(typo.titleMedium.fontSize, swissStyle.titleStyle.fontSize)
+        assertEquals("Inventory", swissStyle.formatTitle("Inventory"))
+
+        // Non-Swiss HeadStyle.STACK packs retain their existing titleStyle behavior.
+        val polishedCs = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
+        val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED)
+        val polishedStyle = panelChromeStyle(
+            pack = LayoutPacks.POLISHED,
+            accentColor = polishedCs.primary,
+            colorScheme = polishedCs,
+            typography = typo,
+            extra = polishedExtra,
+        )
+        assertEquals(typo.titleMedium, polishedStyle.titleStyle)
+
+        val compactCs = buildLinkpointColorScheme(palette, LayoutPacks.COMPACT)
+        val compactExtra = buildLinkpointExtraColors(palette, LayoutPacks.COMPACT)
+        val compactStyle = panelChromeStyle(
+            pack = LayoutPacks.COMPACT,
+            accentColor = compactCs.primary,
+            colorScheme = compactCs,
+            typography = typo,
+            extra = compactExtra,
+        )
+        assertEquals(typo.titleSmall.copy(fontWeight = FontWeight.SemiBold), compactStyle.titleStyle)
     }
 
     @Test

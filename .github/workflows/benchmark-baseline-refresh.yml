@@ -2,8 +2,9 @@ name: Benchmark Baseline Refresh
 
 on:
   schedule:
-    # Nightly at 04:00 UTC to generate a fresh candidate baseline artifact on main.
-    - cron: '0 4 * * *'
+    # Nightly at 07:00 UTC (staggered away from opensim-live.yml at 04:00 UTC)
+    # to generate fresh JVM and OpenSim candidate baseline artifacts on main.
+    - cron: '0 7 * * *'
   workflow_dispatch:
     inputs:
       soft_threshold_pct:
@@ -122,6 +123,8 @@ jobs:
             --p95-hard-threshold-pct "${P95_HARD_THRESHOLD_PCT}" \
             --min-samples "${MIN_SAMPLES}" \
             --no-fail-on-regression
+          python3 tools/ci/report_benchmarks.py \
+            --validate-baseline build/reports/benchmark_baseline_candidate.json
 
       - name: Upload candidate baseline and raw benchmark reports
         if: ${{ !cancelled() }}
@@ -187,7 +190,8 @@ jobs:
               echo "=== Capturing OpenSim workload profile=${profile} sample=${sample_idx}/${OPENSIM_SAMPLES} ==="
               python3 tools/opensim/live.py \
                 --profile "${profile}" \
-                --report-dir "build/opensim-workload-samples/${profile}/sample-${sample_idx}"
+                --report-dir "build/opensim-workload-samples/${profile}/sample-${sample_idx}" \
+                --strict-budgets
             done
           done
 
