@@ -45,7 +45,7 @@ data class HudPick(
     val faceIndex: Int,
     /** Hit position in HUD space. */
     val position: Vec3,
-    /** Texture coordinates (u, v, 0): [st] after the face's TE transform, as the simulator expects. */
+    /** Texture coordinates (u, v, 0): after planar projection (when `TEX_GEN_PLANAR`) and the face's TE transform, as the simulator expects. */
     val uv: Vec3,
     /** Raw surface coordinates (s, t, 0), before the face's texture transform. */
     val st: Vec3,
@@ -381,7 +381,19 @@ object HudLayout {
 
     /** Ray-pick the HUD geometry (Möller–Trumbore per triangle); the nearest hit wins, as in Lumiya's Draw pass. */
     fun pick(origin: Vec3, dir: Vec3, prims: List<HudPickPrim>): HudPick? {
-        var best: HudPick? = null
+        var bestPrim: HudPickPrim? = null
+        var bestFace: MeshFace? = null
+        var bestI0 = 0
+        var bestI1 = 0
+        var bestI2 = 0
+        var bestW0 = 0f
+        var bestBu = 0f
+        var bestBv = 0f
+        var bestHudPos = Vec3.ZERO
+        var bestDepth = Float.POSITIVE_INFINITY
+        var bestSx = 1f
+        var bestSy = 1f
+        var bestSz = 1f
         for (prim in prims) {
             // Into the prim's unit frame: undo placement, then the entity scale.
             val rel = origin - prim.placement.position
@@ -395,7 +407,6 @@ object HudLayout {
             val d = Vec3(ld.x / sx, ld.y / sy, ld.z / sz)
             for (face in prim.faces) {
                 val pos = face.positions
-                val uv = face.uvs
                 val idx = face.indices
                 var i = 0
                 while (i + 2 < idx.size) {
@@ -412,57 +423,25 @@ object HudLayout {
                         val hit = rayTriangle(o, d, v0, v1, v2)
                         if (hit != null) {
                             val (t, bu, bv) = hit
-                            val w0 = 1f - bu - bv
-                            val uv0 = i0 * 2
-                            val uv1 = i1 * 2
-                            val uv2 = i2 * 2
-                            val u: Float
-                            val v: Float
-                            if (uv0 >= 0 && uv1 >= 0 && uv2 >= 0 && uv0 + 1 < uv.size && uv1 + 1 < uv.size && uv2 + 1 < uv.size) {
-                                u = w0 * uv[uv0] + bu * uv[uv1] + bv * uv[uv2]
-                                v = w0 * uv[uv0 + 1] + bu * uv[uv1 + 1] + bv * uv[uv2 + 1]
-                            } else {
-                                u = bu.coerceIn(0f, 1f)
-                                v = bv.coerceIn(0f, 1f)
-                            }
                             val local = o + d * t
                             val hudPos = prim.placement.position + prim.placement.rotation.rotate(
                                 Vec3(local.x * sx, local.y * sy, local.z * sz),
                             )
                             val depth = hudPos.x - origin.x // the ray runs along +x in HUD space
-                            if (best == null || depth < best.depth) {
-                                val (localNormal, localBinormal) = computeTriangleSurfaceFrame(
-                                    face = face,
-                                    i0 = i0,
-                                    i1 = i1,
-                                    i2 = i2,
-                                    w0 = w0,
-                                    bu = bu,
-                                    bv = bv,
-                                    sx = sx,
-                                    sy = sy,
-                                    sz = sz,
-                                )
-                                val hudNormal = if (localNormal != Vec3.ZERO) {
-                                    prim.placement.rotation.rotate(localNormal).normalized(1e-6f, Vec3.ZERO)
-                                } else {
-                                    Vec3.ZERO
-                                }
-                                val hudBinormal = if (localBinormal != Vec3.ZERO) {
-                                    prim.placement.rotation.rotate(localBinormal).normalized(1e-6f, Vec3.ZERO)
-                                } else {
-                                    Vec3.ZERO
-                                }
-                                best = HudPick(
-                                    localId = prim.localId,
-                                    faceIndex = face.faceIndex,
-                                    position = hudPos,
-                                    uv = stCoords(u, v, prim.appearances.getOrNull(face.faceIndex)),
-                                    st = Vec3(u, v, 0f),
-                                    depth = depth,
-                                    normal = hudNormal,
-                                    binormal = hudBinormal,
-                                )
+                            if (bestPrim == null || depth < bestDepth) {
+                                bestPrim = prim
+                                bestFace = face
+                                bestI0 = i0
+                                bestI1 = i1
+                                bestI2 = i2
+                                bestW0 = 1f - bu - bv
+                                bestBu = bu
+                                bestBv = bv
+                                bestHudPos = hudPos
+                                bestDepth = depth
+                                bestSx = sx
+                                bestSy = sy
+                                bestSz = sz
                             }
                         }
                     }
@@ -470,7 +449,69 @@ object HudLayout {
                 }
             }
         }
-        return best
+        val winPrim = bestPrim ?: return null
+        val winFace = bestFace ?: return null
+        val uvArr = winFace.uvs
+        val uv0 = bestI0 * 2
+        val uv1 = bestI1 * 2
+        val uv2 = bestI2 * 2
+        val s: Float
+        val tCoord: Float
+        if (uv0 >= 0 && uv1 >= 0 && uv2 >= 0 && uv0 + 1 < uvArr.size && uv1 + 1 < uvArr.size && uv2 + 1 < uvArr.size) {
+            s = bestW0 * uvArr[uv0] + bestBu * uvArr[uv1] + bestBv * uvArr[uv2]
+            tCoord = bestW0 * uvArr[uv0 + 1] + bestBu * uvArr[uv1 + 1] + bestBv * uvArr[uv2 + 1]
+        } else {
+            s = bestBu.coerceIn(0f, 1f)
+            tCoord = bestBv.coerceIn(0f, 1f)
+        }
+        val appearance = winPrim.appearances.getOrNull(winFace.faceIndex)
+        val texUv = if (PlanarUvProjector.isPlanar(appearance)) {
+            val planar = PlanarUvProjector.projectTriangleUv(
+                face = winFace,
+                i0 = bestI0,
+                i1 = bestI1,
+                i2 = bestI2,
+                w0 = bestW0,
+                bu = bestBu,
+                bv = bestBv,
+                scale = winPrim.scale,
+            )
+            stCoords(planar.x, planar.y, appearance)
+        } else {
+            stCoords(s, tCoord, appearance)
+        }
+        val (localNormal, localBinormal) = computeTriangleSurfaceFrame(
+            face = winFace,
+            i0 = bestI0,
+            i1 = bestI1,
+            i2 = bestI2,
+            w0 = bestW0,
+            bu = bestBu,
+            bv = bestBv,
+            sx = bestSx,
+            sy = bestSy,
+            sz = bestSz,
+        )
+        val hudNormal = if (localNormal != Vec3.ZERO) {
+            winPrim.placement.rotation.rotate(localNormal).normalized(1e-6f, Vec3.ZERO)
+        } else {
+            Vec3.ZERO
+        }
+        val hudBinormal = if (localBinormal != Vec3.ZERO) {
+            winPrim.placement.rotation.rotate(localBinormal).normalized(1e-6f, Vec3.ZERO)
+        } else {
+            Vec3.ZERO
+        }
+        return HudPick(
+            localId = winPrim.localId,
+            faceIndex = winFace.faceIndex,
+            position = bestHudPos,
+            uv = texUv,
+            st = Vec3(s, tCoord, 0f),
+            depth = bestDepth,
+            normal = hudNormal,
+            binormal = hudBinormal,
+        )
     }
 
     /** Möller–Trumbore; returns (t, barycentric u, barycentric v) or null. Two-sided, like Lumiya's pick. */

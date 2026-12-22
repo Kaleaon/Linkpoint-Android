@@ -5,6 +5,7 @@ import android.opengl.GLES30
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
+import java.nio.Buffer
 
 /**
  * Reusable OpenGL ES 3.0 half-resolution planar reflection pass for the region water surface
@@ -32,10 +33,40 @@ internal class GlesWaterPlanarReflectionPass(
             GLES30.glInvalidateFramebuffer(target, attachments.size, attachments, 0)
         }
     },
+    private val glGenFramebuffers: (n: Int, framebuffers: IntArray, offset: Int) -> Unit = GLES20::glGenFramebuffers,
+    private val glDeleteFramebuffers: (n: Int, framebuffers: IntArray, offset: Int) -> Unit = GLES20::glDeleteFramebuffers,
+    private val glGenTextures: (n: Int, textures: IntArray, offset: Int) -> Unit = GLES20::glGenTextures,
+    private val glDeleteTextures: (n: Int, textures: IntArray, offset: Int) -> Unit = GLES20::glDeleteTextures,
+    private val glGenRenderbuffers: (n: Int, renderbuffers: IntArray, offset: Int) -> Unit = GLES20::glGenRenderbuffers,
+    private val glDeleteRenderbuffers: (n: Int, renderbuffers: IntArray, offset: Int) -> Unit = GLES20::glDeleteRenderbuffers,
+    private val glFramebufferTexture2D: (target: Int, attachment: Int, textarget: Int, texture: Int, level: Int) -> Unit =
+        GLES20::glFramebufferTexture2D,
+    private val glCheckFramebufferStatus: (target: Int) -> Int = GLES20::glCheckFramebufferStatus,
+    private val glGetError: () -> Int = GLES20::glGetError,
+    private val glBindRenderbuffer: (target: Int, renderbuffer: Int) -> Unit = GLES20::glBindRenderbuffer,
+    private val glRenderbufferStorage: (target: Int, internalformat: Int, width: Int, height: Int) -> Unit =
+        GLES20::glRenderbufferStorage,
+    private val glFramebufferRenderbuffer: (target: Int, attachment: Int, renderbuffertarget: Int, renderbuffer: Int) -> Unit =
+        GLES20::glFramebufferRenderbuffer,
+    private val glActiveTexture: (texture: Int) -> Unit = GLES20::glActiveTexture,
+    private val glBindTexture: (target: Int, texture: Int) -> Unit = GLES20::glBindTexture,
+    private val glTexParameteri: (target: Int, pname: Int, param: Int) -> Unit = GLES20::glTexParameteri,
+    private val glTexImage2D: (
+        target: Int,
+        level: Int,
+        internalformat: Int,
+        width: Int,
+        height: Int,
+        border: Int,
+        format: Int,
+        type: Int,
+        pixels: Buffer?,
+    ) -> Unit = GLES20::glTexImage2D,
 ) {
     private var fbo = 0
     private var colorTex = 0
     private var depthRb = 0
+    private var depthBytesPerPixel = 0
     private var targetWidth = 0
     private var targetHeight = 0
     private var allocatedHdrRequested = false
@@ -59,6 +90,17 @@ internal class GlesWaterPlanarReflectionPass(
     /** True when the allocated color texture is an HDR floating-point target. */
     val isHdrColorTargetActive: Boolean get() = activeColorTarget.isHdrFloat
 
+    /** Exact GPU bytes currently allocated for the planar reflection color and depth targets. */
+    val allocatedTargetBytes: Long
+        get() = computeAllocatedTargetBytes(
+            width = targetWidth,
+            height = targetHeight,
+            hasColorTexture = colorTex != 0,
+            colorBytesPerPixel = activeColorTarget.bytesPerPixel,
+            hasDepthRenderbuffer = depthRb != 0,
+            depthBytesPerPixel = depthBytesPerPixel,
+        )
+
     /** Clear per-frame readiness before deciding whether to execute this pass. */
     fun markSkippedThisFrame() {
         renderedThisFrame = false
@@ -67,11 +109,13 @@ internal class GlesWaterPlanarReflectionPass(
     /**
      * Lazily allocate or resize the half-resolution reflection FBO, bind it, set the viewport,
      * and clear color + depth. Returns `true` when ready for sky, terrain, and opaque draws.
+     * On allocation failure, releases partial resources, restores [restoreFbo], and returns `false`.
      */
     fun beginPass(
         viewportWidth: Int,
         viewportHeight: Int,
         wantHdrColorTarget: Boolean,
+        restoreFbo: Int = 0,
     ): Boolean {
         renderedThisFrame = false
         if (!isEs3 || broken) return false
@@ -85,9 +129,10 @@ internal class GlesWaterPlanarReflectionPass(
                 targetWidth != w ||
                 targetHeight != h ||
                 allocatedHdrRequested != wantHdrColorTarget
-        if (needRealloc && !allocateTarget(w, h, wantHdrColorTarget)) {
+        if (needRealloc && !allocateTarget(w, h, wantHdrColorTarget, restoreFbo)) {
             releaseTargets()
             broken = true
+            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, restoreFbo)
             return false
         }
 
@@ -131,17 +176,18 @@ internal class GlesWaterPlanarReflectionPass(
     fun releaseTargets() {
         renderedThisFrame = false
         if (fbo != 0) {
-            GLES20.glDeleteFramebuffers(1, intArrayOf(fbo), 0)
+            glDeleteFramebuffers(1, intArrayOf(fbo), 0)
             fbo = 0
         }
         if (colorTex != 0) {
-            GLES20.glDeleteTextures(1, intArrayOf(colorTex), 0)
+            glDeleteTextures(1, intArrayOf(colorTex), 0)
             colorTex = 0
         }
         if (depthRb != 0) {
-            GLES20.glDeleteRenderbuffers(1, intArrayOf(depthRb), 0)
+            glDeleteRenderbuffers(1, intArrayOf(depthRb), 0)
             depthRb = 0
         }
+        depthBytesPerPixel = 0
         targetWidth = 0
         targetHeight = 0
         allocatedHdrRequested = false
@@ -157,6 +203,7 @@ internal class GlesWaterPlanarReflectionPass(
         fbo = 0
         colorTex = 0
         depthRb = 0
+        depthBytesPerPixel = 0
         targetWidth = 0
         targetHeight = 0
         allocatedHdrRequested = false
@@ -175,10 +222,11 @@ internal class GlesWaterPlanarReflectionPass(
         width: Int,
         height: Int,
         wantHdrColorTarget: Boolean,
+        restoreFbo: Int,
     ): Boolean {
         releaseTargets()
         val fbos = IntArray(1)
-        GLES20.glGenFramebuffers(1, fbos, 0)
+        glGenFramebuffers(1, fbos, 0)
         fbo = fbos[0]
         if (fbo == 0) return false
 
@@ -187,64 +235,65 @@ internal class GlesWaterPlanarReflectionPass(
         for (spec in GlesOffscreenFormatPolicy.colorTargetCandidates(isEs3 = true, requireHdr = wantHdrColorTarget)) {
             val candidate = createColorTexture(width, height, spec)
             if (candidate == 0) continue
-            GLES20.glFramebufferTexture2D(
+            glFramebufferTexture2D(
                 GLES20.GL_FRAMEBUFFER,
                 GLES20.GL_COLOR_ATTACHMENT0,
                 GLES20.GL_TEXTURE_2D,
                 candidate,
                 0,
             )
-            if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE) {
+            if (glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE) {
                 colorTex = candidate
                 chosenSpec = spec
                 break
             }
-            GLES20.glFramebufferTexture2D(
+            glFramebufferTexture2D(
                 GLES20.GL_FRAMEBUFFER,
                 GLES20.GL_COLOR_ATTACHMENT0,
                 GLES20.GL_TEXTURE_2D,
                 0,
                 0,
             )
-            GLES20.glDeleteTextures(1, intArrayOf(candidate), 0)
+            glDeleteTextures(1, intArrayOf(candidate), 0)
         }
         if (colorTex == 0 || chosenSpec == null) {
-            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, restoreFbo)
             return false
         }
 
         val rbs = IntArray(1)
-        GLES20.glGenRenderbuffers(1, rbs, 0)
+        glGenRenderbuffers(1, rbs, 0)
         depthRb = rbs[0]
         if (depthRb == 0) {
-            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, restoreFbo)
             return false
         }
-        val depthOk =
+        val chosenDepthFormat =
             GlesOffscreenFormatPolicy.selectDepthRenderbufferFormat(isEs3 = true) { depthFormat ->
-                if (!drainGlErrors()) return@selectDepthRenderbufferFormat false
-                GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, depthRb)
-                GLES20.glRenderbufferStorage(GLES20.GL_RENDERBUFFER, depthFormat, width, height)
-                GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, 0)
-                if (GLES20.glGetError() != GLES20.GL_NO_ERROR) return@selectDepthRenderbufferFormat false
-                GLES20.glFramebufferRenderbuffer(
+                if (!drainGlErrors(getError = glGetError)) return@selectDepthRenderbufferFormat false
+                glBindRenderbuffer(GLES20.GL_RENDERBUFFER, depthRb)
+                glRenderbufferStorage(GLES20.GL_RENDERBUFFER, depthFormat, width, height)
+                glBindRenderbuffer(GLES20.GL_RENDERBUFFER, 0)
+                if (glGetError() != GLES20.GL_NO_ERROR) return@selectDepthRenderbufferFormat false
+                glFramebufferRenderbuffer(
                     GLES20.GL_FRAMEBUFFER,
                     GLES20.GL_DEPTH_ATTACHMENT,
                     GLES20.GL_RENDERBUFFER,
                     depthRb,
                 )
-                GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE
+                glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE
             }
-        if (depthOk == null) {
-            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        if (chosenDepthFormat == null) {
+            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, restoreFbo)
             return false
         }
 
         activeColorTarget = chosenSpec
+        depthBytesPerPixel = GlesOffscreenFormatPolicy.depthBytesPerPixel(chosenDepthFormat)
         allocatedHdrRequested = wantHdrColorTarget
         targetWidth = width
         targetHeight = height
-        glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        glBindFramebuffer(GLES20.GL_FRAMEBUFFER, restoreFbo)
         return true
     }
 
@@ -254,21 +303,21 @@ internal class GlesWaterPlanarReflectionPass(
         spec: GlesColorTargetSpec,
     ): Int {
         val ids = IntArray(1)
-        GLES20.glGenTextures(1, ids, 0)
+        glGenTextures(1, ids, 0)
         val tex = ids[0]
         if (tex == 0) return 0
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-        if (!drainGlErrors()) {
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
-            GLES20.glDeleteTextures(1, intArrayOf(tex), 0)
+        glActiveTexture(GLES20.GL_TEXTURE0)
+        glBindTexture(GLES20.GL_TEXTURE_2D, tex)
+        glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        if (!drainGlErrors(getError = glGetError)) {
+            glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            glDeleteTextures(1, intArrayOf(tex), 0)
             return 0
         }
-        GLES20.glTexImage2D(
+        glTexImage2D(
             GLES20.GL_TEXTURE_2D,
             0,
             spec.internalFormat,
@@ -279,10 +328,10 @@ internal class GlesWaterPlanarReflectionPass(
             spec.type,
             null,
         )
-        val failed = GLES20.glGetError() != GLES20.GL_NO_ERROR
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        val failed = glGetError() != GLES20.GL_NO_ERROR
+        glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         if (failed) {
-            GLES20.glDeleteTextures(1, intArrayOf(tex), 0)
+            glDeleteTextures(1, intArrayOf(tex), 0)
             return 0
         }
         return tex
@@ -346,6 +395,26 @@ internal class GlesWaterPlanarReflectionPass(
 
         /** Upper cap on reflection FBO dimension (pixels) to bound memory bandwidth on 4K displays. */
         const val MAX_TARGET_DIM: Int = 1024
+
+        fun computeAllocatedTargetBytes(
+            width: Int,
+            height: Int,
+            hasColorTexture: Boolean,
+            colorBytesPerPixel: Int,
+            hasDepthRenderbuffer: Boolean,
+            depthBytesPerPixel: Int,
+        ): Long {
+            if (width <= 0 || height <= 0) return 0L
+            val pixels = width.toLong() * height.toLong()
+            var total = 0L
+            if (hasColorTexture && colorBytesPerPixel > 0) {
+                total += pixels * colorBytesPerPixel.toLong()
+            }
+            if (hasDepthRenderbuffer && depthBytesPerPixel > 0) {
+                total += pixels * depthBytesPerPixel.toLong()
+            }
+            return total
+        }
 
         /**
          * Pure-Kotlin gate deciding whether the half-resolution ES 3.0 planar water reflection

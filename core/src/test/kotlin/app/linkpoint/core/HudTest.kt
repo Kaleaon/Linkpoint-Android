@@ -15,8 +15,12 @@ import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.HudPickPrim
 import app.linkpoint.core.scene.HudPrimPlacement
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.PlanarUvProjector
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +29,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -702,6 +707,81 @@ class HudTest {
         assertEquals(1f, hit.normal.length(), 1e-5f)
         assertEquals(1f, hit.binormal.length(), 1e-5f)
         assertEquals(0f, hit.normal.dot(hit.binormal), 1e-5f)
+    }
+
+    @Test fun pickPreservesRawStAndComputesPlanarUvOnFlatAndCurvedPrims() {
+        val planarAppearance = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 0.75f,
+            repeatV = 1.25f,
+            glow = 0f,
+            offsetU = 0.15f,
+            offsetV = -0.1f,
+            rotation = 0.35f,
+            texGen = FaceAppearance.TEX_GEN_PLANAR,
+        )
+        val defaultAppearance = planarAppearance.copy(texGen = FaceAppearance.TEX_GEN_DEFAULT)
+        val scale = Vec3(0.15f, 0.8f, 0.2f)
+
+        val cases = listOf(
+            "flat box" to PrimParams(),
+            "curved cylinder" to PrimParams(profileCurve = 0),
+        )
+        for ((label, params) in cases) {
+            val rawFaces = PrimVolume.build(params).faces
+            val planarFaces = PlanarUvProjector.applyIfNeeded(
+                rawFaces,
+                scale,
+                TextureEntry(default = planarAppearance, faces = emptyMap()),
+            )
+            val maxFaceIdx = rawFaces.maxOf { it.faceIndex }
+            val planarApps = List<FaceAppearance?>(maxFaceIdx + 1) { planarAppearance }
+            val defaultApps = List<FaceAppearance?>(maxFaceIdx + 1) { defaultAppearance }
+            val placement = HudPrimPlacement(SimObject(localId = 20, scale = scale), Vec3.ZERO, Quat.IDENTITY)
+
+            val planarPrim = HudPickPrim(20, placement, scale, rawFaces, planarApps)
+            val defaultPrim = HudPickPrim(21, placement, scale, rawFaces, defaultApps)
+            // Pre-projected face with TEX_GEN_DEFAULT appearance interpolates the GPU planar UVs directly.
+            val refProjectedPrim = HudPickPrim(22, placement, scale, planarFaces, defaultApps)
+
+            // Off-center ray hitting the front surface so planar and default UVs diverge.
+            val origin = Vec3(-1f, 0.18f, 0.04f)
+            val dir = Vec3(1f, 0f, 0f)
+
+            val planarHit = HudLayout.pick(origin, dir, listOf(planarPrim))
+            val defaultHit = HudLayout.pick(origin, dir, listOf(defaultPrim))
+            val refProjectedHit = HudLayout.pick(origin, dir, listOf(refProjectedPrim))
+            assertNotNull("Expected planar hit on $label", planarHit)
+            assertNotNull("Expected default hit on $label", defaultHit)
+            assertNotNull("Expected projected ref hit on $label", refProjectedHit)
+
+            assertEquals("$label faceIndex mismatch", defaultHit!!.faceIndex, planarHit!!.faceIndex)
+            assertEquals("$label raw st.x must match default", defaultHit.st.x, planarHit.st.x, 1e-5f)
+            assertEquals("$label raw st.y must match default", defaultHit.st.y, planarHit.st.y, 1e-5f)
+            assertEquals("$label planar uv.x must match projected mesh", refProjectedHit!!.uv.x, planarHit.uv.x, 1e-5f)
+            assertEquals("$label planar uv.y must match projected mesh", refProjectedHit.uv.y, planarHit.uv.y, 1e-5f)
+            assertNotEquals("$label planar uv.x should diverge from default uv.x", defaultHit.uv.x, planarHit.uv.x, 1e-3f)
+            assertNotEquals("$label planar uv.y should diverge from default uv.y", defaultHit.uv.y, planarHit.uv.y, 1e-3f)
+        }
+    }
+
+    @Test fun pickPlanarHandlesDegenerateZeroPrimScaleSafely() {
+        val planarAppearance = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            texGen = FaceAppearance.TEX_GEN_PLANAR,
+        )
+        val zeroDepthScale = Vec3(0f, 0.4f, 0.2f)
+        val placement = HudPrimPlacement(SimObject(localId = 23, scale = zeroDepthScale), Vec3.ZERO, Quat.IDENTITY)
+        val prim = HudPickPrim(23, placement, zeroDepthScale, listOf(frontFace()), listOf(planarAppearance))
+        val hit = HudLayout.pick(Vec3(-1f, 0.08f, -0.04f), Vec3(1f, 0f, 0f), listOf(prim))
+        assertNotNull(hit)
+        assertTrue(hit!!.st.x.isFinite() && hit.st.y.isFinite())
+        assertTrue(hit.uv.x.isFinite() && hit.uv.y.isFinite())
     }
 
     // --- Wire -----------------------------------------------------------------
