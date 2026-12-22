@@ -21,7 +21,7 @@ import app.linkpoint.viewer.R
  * Canonical 12-destination navigation model aligned with `NAV_ALL` in linkpoint-design.
  *
  * - Wide navigation rails, LCARS spines, and scrollable top pivots render all 12 [ALL_ITEMS].
- * - Compact phone bottom bars (`< 680.dp`) render the 6-item [COMPACT_ITEMS] projection so
+ * - Compact phone bottom bars (`< 720.dp`) render the 6-item [COMPACT_ITEMS] projection so
  *   touch targets remain `>= 48.dp` without label truncation.
  */
 enum class NavDestination(
@@ -160,7 +160,7 @@ enum class NavDestination(
         /** All 12 canonical primary destinations for wide rails, LCARS spines, and pivots. */
         val ALL_ITEMS: List<NavDestination> = entries
 
-        /** 6-item compact projection for phone bottom bars (`< 680.dp`). */
+        /** 6-item compact projection for phone bottom bars (`< 720.dp`). */
         val COMPACT_ITEMS: List<NavDestination> = entries.filter { it.isCompactPrimary }
 
         /** 5-item canonical compact pivot projection (`compactPivotSections` in navigation-taxonomy.v1.json). */
