@@ -73,6 +73,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.cache.GridCacheKey
@@ -1316,7 +1317,10 @@ private fun ColumnScope.LoginBrandHeader(
             ) {
                 Text(
                     text = stringResource(R.string.shell_login_brutalist_grid_access),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = layout.displayFontFamily,
+                        letterSpacing = layout.headerLetterSpacing.sp,
+                    ),
                     fontWeight = FontWeight.Bold,
                     color = look.headerForeground,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
