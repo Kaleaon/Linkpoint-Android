@@ -16,6 +16,10 @@ import javax.crypto.SecretKey
  * `ShadowActivityManager.memoryClass` does not silently force unrelated tests into `CONSTRAINED`.
  */
 class TestLinkpointApp : LinkpointApp() {
+    init {
+        localeRefreshDispatcher = Dispatchers.Unconfined
+    }
+
     override fun probeDeviceHardwareProfile(): DeviceHardwareProfile = DeviceHardwareProfile(
         isLowRamDevice = false,
         totalRamBytes = 6L * DeviceTierThresholds.BYTES_PER_GIB,
