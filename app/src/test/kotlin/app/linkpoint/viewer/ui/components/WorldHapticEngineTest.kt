@@ -707,4 +707,177 @@ class WorldHapticEngineTest {
         assertEquals(3, backend.playedCompositions.size)
         assertEquals(connectedNames, input.connectedGamepads.value)
     }
+
+    @Test
+    fun musicBeatPulseSynthesizesThudTickWaveformOneShotAndDualMotorGamepadRumble() {
+        val softBeat = WorldHapticEngine.synthesizePattern(
+            WorldHapticEvent.MusicBeatPulse(strength = 0.25f),
+            intensityScale = 0.8f,
+        )
+        val strongBeat = WorldHapticEngine.synthesizePattern(
+            WorldHapticEvent.MusicBeatPulse(strength = 0.95f),
+            intensityScale = 0.8f,
+        )
+
+        assertEquals(
+            listOf(HapticPrimitive.THUD, HapticPrimitive.TICK),
+            strongBeat.primitives.map { it.primitive },
+        )
+        assertTrue(strongBeat.primitives.first().scale > softBeat.primitives.first().scale)
+        assertTrue(strongBeat.oneShot.amplitude > softBeat.oneShot.amplitude)
+        assertTrue(strongBeat.oneShot.durationMs > softBeat.oneShot.durationMs)
+        assertEquals(strongBeat.waveform.timingsMs.size, strongBeat.waveform.amplitudes.size)
+        assertTrue(
+            strongBeat.gamepadRumble.heavyMotor.amplitudes.max() >
+                softBeat.gamepadRumble.heavyMotor.amplitudes.max(),
+        )
+    }
+
+    @Test
+    fun musicBeatLaneIsIsolatedFromDiscreteWorldEventBurstCap() {
+        val backend = FakeWorldHapticBackend()
+        var nowMs = 10_000L
+        val engine = WorldHapticEngine(
+            backend = backend,
+            settingsProvider = {
+                WorldHapticSettings(
+                    worldHapticsEnabled = true,
+                    musicBeatHapticsEnabled = true,
+                    musicBeatHapticsIntensity = 0.8f,
+                )
+            },
+            clockMs = { nowMs },
+        )
+
+        // Dispatch 4 beats within 1000 ms (at 240 ms spacing) -> all 4 play.
+        for (i in 0 until 4) {
+            assertEquals(
+                "Beat #$i should play within 4 Hz cap",
+                WorldHapticDispatchResult.PLAYED_PHONE_COMPOSITION,
+                engine.dispatch(WorldHapticEvent.MusicBeatPulse(strength = 0.8f)),
+            )
+            nowMs += 245L
+        }
+        // Within 1000 ms window (nowMs = 10_980), 5th beat hits the 4 Hz music-beat burst cap.
+        assertEquals(
+            WorldHapticDispatchResult.THROTTLED_BURST,
+            engine.dispatch(WorldHapticEvent.MusicBeatPulse(strength = 0.8f)),
+        )
+
+        // Discrete world events must NEVER starve when music beats are at the 4 Hz cap.
+        assertEquals(
+            WorldHapticDispatchResult.PLAYED_PHONE_COMPOSITION,
+            engine.dispatch(WorldHapticEvent.CollisionImpact(magnitude = 5f, type = MeanCollisionType.PHYSICAL_OBJECT)),
+        )
+        assertEquals(
+            WorldHapticDispatchResult.PLAYED_PHONE_COMPOSITION,
+            engine.dispatch(WorldHapticEvent.TeleportFinish),
+        )
+    }
+
+    @Test
+    fun musicBeatPulseRespectsPowerThermalQuietDndBackgroundAndGamepadRouting() {
+        val backend = FakeWorldHapticBackend(
+            sdkInt = Build.VERSION_CODES.S,
+            gamepadVibrators = mutableMapOf(7 to intArrayOf(0, 1)),
+        )
+        var settings = WorldHapticSettings(
+            worldHapticsEnabled = false, // Beat haptics work independently of discrete world haptics
+            musicBeatHapticsEnabled = false, // Defaults to off
+            musicBeatHapticsIntensity = 0.75f,
+        )
+        var inForeground = true
+        var dnd = false
+        var batterySaver = false
+        var thermalThrottling = false
+        var activeGamepadId: Int? = null
+        var nowMs = 1_000L
+
+        val engine = WorldHapticEngine(
+            backend = backend,
+            settingsProvider = { settings },
+            doNotDisturbProvider = { dnd },
+            activeGamepadIdProvider = { activeGamepadId },
+            isAppInForeground = { inForeground },
+            clockMs = { nowMs },
+            batterySaverProvider = { batterySaver },
+            thermalThrottlingProvider = { thermalThrottling },
+        )
+
+        // Default off -> suppressed.
+        assertFalse(engine.isMusicBeatDispatchAllowed())
+        assertEquals(
+            WorldHapticDispatchResult.SUPPRESSED_SETTINGS,
+            engine.dispatch(WorldHapticEvent.MusicBeatPulse(0.7f)),
+        )
+
+        // Enable beat haptics -> plays on phone even when discrete worldHapticsEnabled is false.
+        settings = settings.copy(musicBeatHapticsEnabled = true)
+        assertTrue(engine.isMusicBeatDispatchAllowed())
+        assertEquals(
+            WorldHapticDispatchResult.PLAYED_PHONE_COMPOSITION,
+            engine.dispatch(WorldHapticEvent.MusicBeatPulse(0.7f)),
+        )
+
+        // Cooldown enforcement (240 ms).
+        nowMs += 100L
+        assertEquals(
+            WorldHapticDispatchResult.THROTTLED_COOLDOWN,
+            engine.dispatch(WorldHapticEvent.MusicBeatPulse(0.7f)),
+        )
+
+        // Connected API 31+ gamepad routes beat pulses to dual-motor rumble.
+        nowMs += 200L
+        activeGamepadId = 7
+        assertEquals(
+            WorldHapticDispatchResult.PLAYED_GAMEPAD,
+            engine.dispatch(WorldHapticEvent.MusicBeatPulse(0.9f)),
+        )
+        assertEquals(1, backend.playedGamepadRumbles.size)
+
+        // Battery Saver suppresses immediately.
+        nowMs += 300L
+        batterySaver = true
+        assertFalse(engine.isMusicBeatDispatchAllowed())
+        assertEquals(
+            WorldHapticDispatchResult.SUPPRESSED_BATTERY_SAVER,
+            engine.dispatch(WorldHapticEvent.MusicBeatPulse(0.9f)),
+        )
+        batterySaver = false
+
+        // Thermal throttling suppresses immediately.
+        thermalThrottling = true
+        assertFalse(engine.isMusicBeatDispatchAllowed())
+        assertEquals(
+            WorldHapticDispatchResult.SUPPRESSED_THERMAL,
+            engine.dispatch(WorldHapticEvent.MusicBeatPulse(0.9f)),
+        )
+        thermalThrottling = false
+
+        // Quiet Mode suppresses immediately.
+        settings = settings.copy(quietMode = true)
+        assertFalse(engine.isMusicBeatDispatchAllowed())
+        assertEquals(
+            WorldHapticDispatchResult.SUPPRESSED_SETTINGS,
+            engine.dispatch(WorldHapticEvent.MusicBeatPulse(0.9f)),
+        )
+        settings = settings.copy(quietMode = false)
+
+        // Do Not Disturb suppresses immediately.
+        dnd = true
+        assertFalse(engine.isMusicBeatDispatchAllowed())
+        assertEquals(
+            WorldHapticDispatchResult.SUPPRESSED_DO_NOT_DISTURB,
+            engine.dispatch(WorldHapticEvent.MusicBeatPulse(0.9f)),
+        )
+        dnd = false
+
+        // Background state suppresses immediately.
+        inForeground = false
+        assertFalse(engine.isMusicBeatDispatchAllowed())
+        assertEquals(
+            WorldHapticDispatchResult.SUPPRESSED_BACKGROUND,
+            engine.dispatch(WorldHapticEvent.MusicBeatPulse(0.9f)),
+        )
+    }
 }
