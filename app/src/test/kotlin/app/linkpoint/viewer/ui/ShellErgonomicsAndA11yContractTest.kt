@@ -79,7 +79,16 @@ class ShellErgonomicsAndA11yContractTest {
     @Test
     fun resolvePackRailBaseWidth_preservesStandardsContractsAndScalesDesktopSideDocksWithinBounds() {
         // LCARS declares a 76dp direct rail contract which must be preserved verbatim.
-        assertEquals(76.dp, resolvePackRailBaseWidth(LpLayoutModel.geometryFor("lcars")))
+        val lcarsRailWidth = resolvePackRailBaseWidth(LpLayoutModel.geometryFor("lcars"))
+        assertEquals(76.dp, lcarsRailWidth)
+
+        // Compact Dock declares a 72dp ultra-slim rail contract, strictly narrower than LCARS and >= 68dp floor.
+        val compactRailWidth = resolvePackRailBaseWidth(LpLayoutModel.geometryFor("compact"))
+        assertEquals(72.dp, compactRailWidth)
+        assertTrue(
+            "Compact rail width $compactRailWidth must stay in [68.dp, 72.dp] and < LCARS $lcarsRailWidth",
+            compactRailWidth in SHELL_PACK_RAIL_MIN_WIDTH..72.dp && compactRailWidth < lcarsRailWidth,
+        )
 
         // Synthetic standards contract (<= 148dp) is preserved directly while respecting the min width floor.
         val directContract = LpLayoutModel.geometryFor("lcars").copy(dockRailWidthDp = 96)
@@ -604,14 +613,26 @@ class ShellErgonomicsAndA11yContractTest {
             pipBoyBody.contains("shell_pipboy_rail_telemetry"),
         )
 
-        // 4. Win95ClassicShell constrains menu bar text with Modifier.weight(1f) beside HeaderActionIcons.
+        // 4. Win95ClassicShell preserves the bottom taskbar on wide screens and renders interactive weighted menus beside HeaderActionIcons.
         val win95Body = sliceFunction(classicSrc, "internal fun Win95ClassicShell(")
+        assertTrue(
+            "Win95ClassicShell must pass hideBottomBarOnWide = false to ShellScaffoldFrame",
+            win95Body.contains("hideBottomBarOnWide = false"),
+        )
+        assertFalse(
+            "Win95ClassicShell must not render static shell_classic_app_file_view_world_help text",
+            win95Body.contains("shell_classic_app_file_view_world_help"),
+        )
+        assertFalse(
+            "Win95ClassicShell must not render wide ScrollableShellRail (shell_win95_rail)",
+            win95Body.contains("shell_win95_rail"),
+        )
         val menuStrip =
             win95Body
-                .substringAfter("R.string.shell_classic_app_file_view_world_help")
+                .substringAfter("Win95MenuBarStrip(")
                 .substringBefore("HeaderActionIcons(state)")
         assertTrue(
-            "Win95ClassicShell menu Text must use Modifier.weight(1f)",
+            "Win95ClassicShell interactive menu strip must use Modifier.weight(1f) beside HeaderActionIcons(state)",
             menuStrip.contains("Modifier.weight(1f)"),
         )
     }

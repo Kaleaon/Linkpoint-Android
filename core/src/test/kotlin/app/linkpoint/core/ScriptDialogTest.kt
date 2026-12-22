@@ -150,11 +150,88 @@ class ScriptDialogTest {
         val d = ScriptDialog(obj, "Door", "Object Owner", "Say the word", -5, image, listOf(ScriptDialog.TEXT_BOX_MARKER))
         assertTrue(d.isTextBox)
         assertEquals(0, d.textBoxIndex)
+        assertEquals(listOf(ScriptDialog.TEXT_BOX_MARKER), d.effectiveButtons)
         assertEquals(emptyList<String>(), d.visibleButtons)
         val plain = ScriptDialog(obj, "Door", "Object Owner", "Pick", -5, image, listOf("A", "B"))
         assertFalse(plain.isTextBox)
         assertEquals(-1, plain.textBoxIndex)
+        assertEquals(listOf("A", "B"), plain.effectiveButtons)
         assertEquals(listOf("A", "B"), plain.visibleButtons)
+        val empty = ScriptDialog(obj, "Door", "Object Owner", "Notice", -5, image, emptyList())
+        assertFalse(empty.isTextBox)
+        assertEquals(-1, empty.textBoxIndex)
+        assertEquals(listOf(ScriptDialog.DEFAULT_OK_BUTTON), empty.effectiveButtons)
+        assertEquals(listOf(ScriptDialog.DEFAULT_OK_BUTTON), empty.visibleButtons)
+    }
+
+    @Test fun emptyButtonDialogNormalizesToOkAndRepliesAtIndexZero() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim))
+            sim.inject(
+                Outgoing(
+                    Msg.ScriptDialog,
+                    dialogBody(emptyList(), channel = -321, objectName = "Notice Board", message = "Welcome!"),
+                    true,
+                ),
+            )
+            val dialog = s.dialogs.awaitStateValue(what = "empty-button dialog") { it.firstOrNull() }
+            val _ = s.notifications.awaitState(what = "empty-button dialog notification") { it.size == 1 }
+            val refId = s.scriptDialogRefId(dialog)
+
+            assertFalse(dialog.isTextBox)
+            assertEquals(listOf(ScriptDialog.DEFAULT_OK_BUTTON), dialog.buttons)
+            assertEquals(listOf(ScriptDialog.DEFAULT_OK_BUTTON), dialog.effectiveButtons)
+            assertEquals(listOf(ScriptDialog.DEFAULT_OK_BUTTON), dialog.visibleButtons)
+
+            // Out-of-range indices must still be rejected and leave the dialog queued.
+            assertFalse(s.answerDialog(dialog, -1))
+            assertFalse(s.answerDialog(dialog, 1))
+            assertEquals(1, s.dialogs.value.size)
+            assertTrue(sim.dialogReplies.isEmpty())
+
+            assertTrue(s.answerDialog(dialog, 0))
+            val reply = sim.awaitState(what = "fallback OK reply") { it.dialogReplies.firstOrNull() }
+            assertEquals(DialogReplySeen(obj, -321, 0, ScriptDialog.DEFAULT_OK_BUTTON), reply)
+            assertTrue(s.dialogs.value.isEmpty())
+            val notif = s.notifications.value.firstOrNull { it.referenceId == refId }
+            assertNotNull(notif)
+            assertEquals(NotificationStatus.RESOLVED, notif!!.status)
+
+            // Directly constructed empty-button dialogs also answer via effectiveButtons at index 0.
+            val directEmpty = ScriptDialog(obj, "Direct Notice", "Object Owner", "Hello", -654, image, emptyList())
+            assertFalse(s.answerDialog(directEmpty, 1))
+            assertTrue(s.answerDialog(directEmpty, 0))
+            val directReply = sim.awaitState(what = "direct empty dialog OK reply") { it.dialogReplies.getOrNull(1) }
+            assertEquals(DialogReplySeen(obj, -654, 0, ScriptDialog.DEFAULT_OK_BUTTON), directReply)
+
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test fun aTextBoxSendsMultilineTextVerbatim() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim))
+            sim.inject(
+                Outgoing(
+                    Msg.ScriptDialog,
+                    dialogBody(listOf(ScriptDialog.TEXT_BOX_MARKER), channel = -29, objectName = "Sign", message = "Enter lines"),
+                    true,
+                ),
+            )
+            val dialog = s.dialogs.awaitStateValue(what = "multiline textbox dialog") { it.firstOrNull() }
+            val multiline = "Line 1\nLine 2\nLine 3"
+            assertTrue(s.answerDialogText(dialog, multiline))
+            val reply = sim.awaitState(what = "multiline textbox reply") { it.dialogReplies.firstOrNull() }
+            assertEquals(DialogReplySeen(obj, -29, 0, multiline), reply)
+            assertTrue(s.dialogs.value.isEmpty())
+            s.logout()
+            sc.cancel()
+        }
     }
 
     // ---- session ---------------------------------------------------------------------------------

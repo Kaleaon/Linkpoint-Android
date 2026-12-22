@@ -719,6 +719,7 @@ internal class WorldScreenState(
     var rlvaCanSitGround by mutableStateOf(true)
     var rlvaCanUnsit by mutableStateOf(true)
     var rlvaCanShowHud by mutableStateOf(true)
+    var rlvaMouselookForced by mutableStateOf(false)
     var rlvaVisionSphere by mutableStateOf(host.session.rlvaVisionSphere.value)
     var lovenseConfig by mutableStateOf(host.lovenseConfig.value)
     var lovenseStatus by mutableStateOf(host.lovenseStatus.value)
@@ -1039,6 +1040,27 @@ internal class WorldScreenState(
         }
     }
 
+    fun releaseViewportFocusToHud() {
+        haltWorldInputs()
+        composeHudFocused = true
+        surfaceHasViewFocus = false
+        host.worldInput.viewportFocused = false
+        val focusedPrimary = runCatching {
+            quickPrefsTriggerFocusRequester.requestFocus()
+            true
+        }.onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
+        if (!focusedPrimary) {
+            val focusedTools = runCatching {
+                toolsMenuTriggerFocusRequester.requestFocus()
+                true
+            }.onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
+            if (!focusedTools) {
+                val _ = runCatching { focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Next) }
+                    .onFailure { if (it is CancellationException) throw it }
+            }
+        }
+    }
+
     fun haltWorldInputs() {
         fwdStepJob?.cancel()
         fwdStepJob = null
@@ -1056,6 +1078,27 @@ internal class WorldScreenState(
         touchJoystickState = TouchJoystickState.NEUTRAL
         host.worldInput.clearHeld()
         host.session.haltMovement()
+    }
+
+    fun setTouchFirePressedWithHaptic(pressed: Boolean) {
+        if (pressed && !touchFirePressed) {
+            performHaptic(HapticEffect.CHIP_TAP)
+        }
+        touchFirePressed = pressed
+    }
+
+    fun releaseScriptControlsWithHaptic() {
+        if (host.session.state.value == ConnectionState.CONNECTED) {
+            performHaptic(HapticEffect.CHIP_TAP)
+            host.session.releaseScriptControls()
+        }
+    }
+
+    fun toggleMouselookWithHaptic() {
+        if (!rlvaMouselookForced && !renderer.cameraRig.isMouselookForced()) {
+            performHaptic(HapticEffect.CHIP_TAP)
+            renderer.cameraRig.toggleMouselook(host.session.bodyYawRadians)
+        }
     }
 
     fun pulseForwardStep(dir: Int, durationMs: Long = STEP_NUDGE_MS) {
@@ -1586,8 +1629,7 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, vsyncMode) { renderer.vsyncMode = vsyncMode }
     val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, frameRateCap) { renderer.frameRateCap = frameRateCap }
-    val predictivePreloading by host.predictiveTexturePreloading.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, predictivePreloading) { renderer.predictiveTexturePreloadingEnabled = predictivePreloading }
+    SyncEffectivePredictivePreloading(host = host, renderer = renderer)
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, keepWorldInBackground) { renderer.backgroundWarmupEnabled = keepWorldInBackground }
     val developerMode by host.developerModeEnabled.collectAsStateWithLifecycle()
@@ -1704,6 +1746,9 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val rlvaCanShowHud = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canShowHud()
     }
+    val rlvaMouselookForced = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && (host.session.rlva.maxCameraDistanceMeters()?.let { it <= CameraRig.MOUSELOOK_LOCK_MAX_DISTANCE } == true)
+    }
     LaunchedEffect(renderer, allowAvatarNames, privacyShield.isActive) {
         renderer.allowAvatarNameplateLabels = allowAvatarNames && !privacyShield.isActive
     }
@@ -1812,6 +1857,7 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.rlvaCanSitGround = rlvaCanSitGround
     this.rlvaCanUnsit = rlvaCanUnsit
     this.rlvaCanShowHud = rlvaCanShowHud
+    this.rlvaMouselookForced = rlvaMouselookForced
     this.rlvaVisionSphere = rlvaVisionSphere
     this.lovenseConfig = lovenseConfig
     this.lovenseStatus = lovenseStatus
@@ -1823,6 +1869,17 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.activeTeleport = activeTeleport
     this.activeError = activeError
     this.inputConfig = inputConfig
+}
+
+@Composable
+internal fun SyncEffectivePredictivePreloading(
+    host: ViewerHost,
+    renderer: WorldRenderEngine,
+) {
+    val predictivePreloading by host.effectivePredictivePreloading.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, predictivePreloading) {
+        renderer.predictiveTexturePreloadingEnabled = predictivePreloading
+    }
 }
 
 @Composable

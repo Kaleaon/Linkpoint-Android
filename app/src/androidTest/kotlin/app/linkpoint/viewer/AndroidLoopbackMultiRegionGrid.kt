@@ -32,7 +32,10 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.Deflater
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Android-compatible loopback multi-region mock grid server for on-device instrumentation tests.
@@ -45,7 +48,9 @@ import kotlin.math.roundToInt
  */
 internal class AndroidLoopbackMultiRegionGrid(
     regionCount: Int = 12,
-    private val textureSizePx: Int = 64,
+    private val textureSizePx: Int = DEFAULT_TEXTURE_SIZE_PX,
+    private val primTexturesPerRegion: Int = DEFAULT_PRIM_TEXTURES_PER_REGION,
+    private val meshesPerRegion: Int = DEFAULT_MESHES_PER_REGION,
     private val advertisedHost: String = "127.0.0.1",
 ) : AutoCloseable {
 
@@ -56,15 +61,32 @@ internal class AndroidLoopbackMultiRegionGrid(
         val gridY: Int,
         val primTextureIds: List<UUID>,
         val terrainTextureIds: List<UUID>,
-        val meshAssetId: UUID,
+        val meshAssetIds: List<UUID>,
+        val textureSizePx: Int,
     ) {
+        val meshAssetId: UUID
+            get() = meshAssetIds.first()
+
         val regionHandle: Long
             get() = ((gridX.toLong() * 256L) shl 32) or (gridY.toLong() * 256L)
+
+        val expectedObjectCount: Int
+            get() = primTextureIds.size + meshAssetIds.size + 1
+
+        val uncompressedPrimTextureBytes: Long
+            get() = primTextureIds.size.toLong() * textureSizePx.toLong() * textureSizePx.toLong() * 4L
+
+        val uncompressedTotalTextureBytes: Long
+            get() = (primTextureIds.size + terrainTextureIds.size).toLong() *
+                textureSizePx.toLong() * textureSizePx.toLong() * 4L
     }
 
     val agentId: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555")
     val sessionId: UUID = UUID.fromString("66666666-7777-8888-9999-000000000000")
     val circuitCode: Int = 424242
+
+    private val effectivePrimTexturesPerRegion = primTexturesPerRegion.coerceAtLeast(1)
+    private val effectiveMeshesPerRegion = meshesPerRegion.coerceAtLeast(1)
 
     val regions: List<SoakRegion> = List(regionCount.coerceAtLeast(2)) { idx ->
         SoakRegion(
@@ -72,9 +94,14 @@ internal class AndroidLoopbackMultiRegionGrid(
             name = "Soak Region %02d".format(idx),
             gridX = 1000 + idx,
             gridY = 1001,
-            primTextureIds = List(6) { slot -> regionUuid(0xC0C0C0C0L, idx, slot + 1) },
+            primTextureIds = List(effectivePrimTexturesPerRegion) { slot ->
+                regionUuid(0xC0C0C0C0L, idx, slot + 1)
+            },
             terrainTextureIds = List(4) { slot -> regionUuid(0xC0C0C0C1L, idx, slot + 1) },
-            meshAssetId = regionUuid(0xD0D0D0D0L, idx, 1),
+            meshAssetIds = List(effectiveMeshesPerRegion) { slot ->
+                regionUuid(0xD0D0D0D0L, idx, slot + 1)
+            },
+            textureSizePx = textureSizePx,
         )
     }
 
@@ -82,17 +109,36 @@ internal class AndroidLoopbackMultiRegionGrid(
     private val regionByLowerName: Map<String, SoakRegion> = regions.associateBy { it.name.lowercase() }
     private val textureSeedById: Map<UUID, Int> = buildMap {
         for (region in regions) {
-            region.primTextureIds.forEachIndexed { slot, id -> put(id, region.index * 31 + slot + 1) }
-            region.terrainTextureIds.forEachIndexed { slot, id -> put(id, region.index * 31 + slot + 17) }
+            val seedBand = region.index % J2K_SEED_BANDS
+            region.primTextureIds.forEachIndexed { slot, id ->
+                put(id, seedBand * 64 + slot + 1)
+            }
+            region.terrainTextureIds.forEachIndexed { slot, id ->
+                put(id, seedBand * 64 + effectivePrimTexturesPerRegion + slot + 1)
+            }
         }
     }
-    private val meshIds: Set<UUID> = regions.mapTo(HashSet()) { it.meshAssetId }
-    private val encodedTextureCache = ConcurrentHashMap<UUID, ByteArray>()
-    private val pyramidMeshPayload: ByteArray = buildPyramidLlMesh()
+    private val meshPayloads: List<ByteArray> = listOf(
+        buildSubdividedSphereLlMesh(stacks = 6, slices = 8),
+        buildSubdividedCylinderLlMesh(segments = 16, rings = 3),
+        buildSubdividedTorusLlMesh(majorSegments = 12, minorSegments = 8),
+        buildSubdividedObeliskLlMesh(sides = 12, tiers = 4),
+    )
+    private val meshVariantById: Map<UUID, Int> = buildMap {
+        for (region in regions) {
+            region.meshAssetIds.forEachIndexed { slot, id ->
+                put(id, (region.index + slot) % meshPayloads.size)
+            }
+        }
+    }
+    private val encodedTextureBySeed = ConcurrentHashMap<Int, ByteArray>()
 
     private lateinit var httpServer: ServerSocket
     private lateinit var udpSocket: DatagramSocket
     private val httpExecutor = Executors.newCachedThreadPool()
+    private val prewarmExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "soak-grid-j2k-prewarm").apply { isDaemon = true }
+    }
 
     @Volatile private var running: Boolean = false
 
@@ -129,7 +175,20 @@ internal class AndroidLoopbackMultiRegionGrid(
             isDaemon = true
             start()
         }
+        prewarmTexturePayloads()
         return this
+    }
+
+    private fun prewarmTexturePayloads() {
+        val uniqueSeeds = textureSeedById.values.toSortedSet()
+        val _ = runCatching {
+            prewarmExecutor.execute {
+                for (seed in uniqueSeeds) {
+                    if (!running) return@execute
+                    val _ = encodedTextureBySeed.computeIfAbsent(seed) { encodeSyntheticJ2k(it) }
+                }
+            }
+        }
     }
 
     private fun httpAcceptLoop() {
@@ -238,7 +297,7 @@ internal class AndroidLoopbackMultiRegionGrid(
                     if (uuid == null || seed == null) {
                         writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                     } else {
-                        val payload = encodedTextureCache.computeIfAbsent(uuid) { encodeSyntheticJ2k(seed) }
+                        val payload = encodedTextureBySeed.computeIfAbsent(seed) { encodeSyntheticJ2k(it) }
                         writeHttpResponse(s, 200, "image/x-j2c", payload)
                     }
                 }
@@ -247,8 +306,9 @@ internal class AndroidLoopbackMultiRegionGrid(
                     val idStr = query.substringAfter("mesh_id=", "").substringBefore('&')
                     meshRequests += idStr
                     val uuid = runCatching { UUID.fromString(idStr) }.getOrNull()
-                    if (uuid != null && uuid in meshIds) {
-                        writeHttpResponse(s, 200, "application/vnd.ll.mesh", pyramidMeshPayload)
+                    val variant = uuid?.let { meshVariantById[it] }
+                    if (uuid != null && variant != null) {
+                        writeHttpResponse(s, 200, "application/vnd.ll.mesh", meshPayloads[variant])
                     } else {
                         writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                     }
@@ -473,12 +533,14 @@ internal class AndroidLoopbackMultiRegionGrid(
 
         if (generation != scenarioGeneration.get()) return
 
-        // Stream 6 textured prims + 1 mesh prim + 1 self avatar positioned directly in front of the camera.
+        // Stream all textured prims + multiple distinct mesh prims + 1 self avatar positioned in front of the camera.
+        val localIdBase = 100L + region.index * REGION_LOCAL_ID_STRIDE
         region.primTextureIds.forEachIndexed { idx, texId ->
             if (generation != scenarioGeneration.get()) return
-            val x = 126f + (idx % 3) * 3.5f
-            val y = 126f + (idx / 3) * 3.5f
-            val localId = 100L + region.index * 20L + idx
+            val x = 126f + (idx % 4) * 2.5f
+            val y = 119f + (idx / 4) * 2.5f
+            val z = 25f + (idx % 2) * 1.2f
+            val localId = localIdBase + idx
             send(
                 Outgoing(
                     Msg.ObjectUpdate,
@@ -486,8 +548,8 @@ internal class AndroidLoopbackMultiRegionGrid(
                         localId = localId,
                         fullId = regionUuid(0x12340000L, region.index, idx + 1),
                         pcode = PCode.PRIM,
-                        position = Vec3(x, y, 25f),
-                        scale = Vec3(2.2f, 2.2f, 2.2f),
+                        position = Vec3(x, y, z),
+                        scale = Vec3(2.0f, 2.0f, 2.0f),
                         textureEntry = encodeSingleTextureEntry(texId),
                         meshAssetId = null,
                     ),
@@ -496,23 +558,29 @@ internal class AndroidLoopbackMultiRegionGrid(
                 target,
             )
         }
-        if (generation != scenarioGeneration.get()) return
-        send(
-            Outgoing(
-                Msg.ObjectUpdate,
-                encodeFullObjectUpdate(
-                    localId = 100L + region.index * 20L + 10L,
-                    fullId = regionUuid(0x12340001L, region.index, 1),
-                    pcode = PCode.PRIM,
-                    position = Vec3(128f, 128f, 26f),
-                    scale = Vec3(3f, 3f, 3f),
-                    textureEntry = encodeSingleTextureEntry(region.primTextureIds.first()),
-                    meshAssetId = region.meshAssetId,
+        region.meshAssetIds.forEachIndexed { meshIdx, meshId ->
+            if (generation != scenarioGeneration.get()) return
+            val x = 127f + meshIdx * 2.2f
+            val y = 120f + meshIdx * 1.5f
+            val localId = localIdBase + region.primTextureIds.size.toLong() + meshIdx.toLong()
+            val texId = region.primTextureIds[meshIdx % region.primTextureIds.size]
+            send(
+                Outgoing(
+                    Msg.ObjectUpdate,
+                    encodeFullObjectUpdate(
+                        localId = localId,
+                        fullId = regionUuid(0x12340001L, region.index, meshIdx + 1),
+                        pcode = PCode.PRIM,
+                        position = Vec3(x, y, 27.5f),
+                        scale = Vec3(2.6f, 2.6f, 2.6f),
+                        textureEntry = encodeSingleTextureEntry(texId),
+                        meshAssetId = meshId,
+                    ),
+                    false,
                 ),
-                false,
-            ),
-            target,
-        )
+                target,
+            )
+        }
         send(
             Outgoing(
                 Msg.ObjectUpdate,
@@ -558,9 +626,15 @@ internal class AndroidLoopbackMultiRegionGrid(
         val _ = runCatching { udpSocket.close() }
         val _ = runCatching { httpServer.close() }
         val _ = runCatching { httpExecutor.shutdownNow() }
+        val _ = runCatching { prewarmExecutor.shutdownNow() }
     }
 
     companion object {
+        const val DEFAULT_TEXTURE_SIZE_PX: Int = 256
+        const val DEFAULT_PRIM_TEXTURES_PER_REGION: Int = 16
+        const val DEFAULT_MESHES_PER_REGION: Int = 4
+        private const val J2K_SEED_BANDS: Int = 2
+        private const val REGION_LOCAL_ID_STRIDE: Long = 64L
         private fun regionUuid(prefix: Long, regionIndex: Int, slot: Int): UUID {
             val hi = ((prefix and 0xFFFFFFFFL) shl 32) or ((regionIndex.toLong() and 0xFFFFL) shl 16) or 0x4000L
             val lo = (0x8000L shl 48) or (slot.toLong() and 0xFFFFFFFFFFFFL)
@@ -643,22 +717,10 @@ internal class AndroidLoopbackMultiRegionGrid(
             return w.toByteArray()
         }
 
-        private fun buildPyramidLlMesh(): ByteArray {
-            val corners = listOf(-0.5f to -0.5f, 0.5f to -0.5f, 0.5f to 0.5f, -0.5f to 0.5f)
-            val verts = ArrayList<Triple<Float, Float, Float>>()
-            val tris = ArrayList<Int>()
-            for (i in 0 until 4) {
-                val a = corners[i]
-                val b = corners[(i + 1) % 4]
-                val base = verts.size
-                verts += Triple(a.first, a.second, -0.5f)
-                verts += Triple(b.first, b.second, -0.5f)
-                verts += Triple(0f, 0f, 0.5f)
-                tris += listOf(base, base + 1, base + 2)
-            }
-            val base = verts.size
-            for (c in corners) verts += Triple(c.first, c.second, -0.5f)
-            tris += listOf(base, base + 2, base + 1, base, base + 3, base + 2)
+        private fun encodeLlMesh(
+            verts: List<Triple<Float, Float, Float>>,
+            tris: List<Int>,
+        ): ByteArray {
             fun q(v: Float) = ((v + 0.5f) * 65535f).roundToInt().coerceIn(0, 65535)
             val pos = ArrayList<Int>(verts.size * 3)
             for ((x, y, z) in verts) {
@@ -691,6 +753,133 @@ internal class AndroidLoopbackMultiRegionGrid(
                 .key("size").int(block.size)
                 .endMap().endMap().bytes()
             return header + block
+        }
+
+        private fun buildSubdividedSphereLlMesh(stacks: Int, slices: Int): ByteArray {
+            val verts = ArrayList<Triple<Float, Float, Float>>()
+            val tris = ArrayList<Int>()
+            for (i in 0..stacks) {
+                val phi = PI * i.toDouble() / stacks.toDouble()
+                val sinPhi = sin(phi)
+                val cosPhi = cos(phi)
+                for (j in 0 until slices) {
+                    val theta = 2.0 * PI * j.toDouble() / slices.toDouble()
+                    val x = (0.48 * sinPhi * cos(theta)).toFloat()
+                    val y = (0.48 * sinPhi * sin(theta)).toFloat()
+                    val z = (0.48 * cosPhi).toFloat()
+                    verts += Triple(x, y, z)
+                }
+            }
+            for (i in 0 until stacks) {
+                for (j in 0 until slices) {
+                    val nextJ = (j + 1) % slices
+                    val a = i * slices + j
+                    val b = i * slices + nextJ
+                    val c = (i + 1) * slices + j
+                    val d = (i + 1) * slices + nextJ
+                    tris += listOf(a, c, b, b, c, d)
+                }
+            }
+            return encodeLlMesh(verts, tris)
+        }
+
+        private fun buildSubdividedCylinderLlMesh(segments: Int, rings: Int): ByteArray {
+            val verts = ArrayList<Triple<Float, Float, Float>>()
+            val tris = ArrayList<Int>()
+            for (r in 0..rings) {
+                val z = -0.48f + (0.96f * r.toFloat() / rings.toFloat())
+                for (s in 0 until segments) {
+                    val angle = 2.0 * PI * s.toDouble() / segments.toDouble()
+                    val x = (0.44 * cos(angle)).toFloat()
+                    val y = (0.44 * sin(angle)).toFloat()
+                    verts += Triple(x, y, z)
+                }
+            }
+            for (r in 0 until rings) {
+                for (s in 0 until segments) {
+                    val nextS = (s + 1) % segments
+                    val a = r * segments + s
+                    val b = r * segments + nextS
+                    val c = (r + 1) * segments + s
+                    val d = (r + 1) * segments + nextS
+                    tris += listOf(a, b, c, b, d, c)
+                }
+            }
+            val bottomCenter = verts.size
+            verts += Triple(0f, 0f, -0.48f)
+            val topCenter = verts.size
+            verts += Triple(0f, 0f, 0.48f)
+            for (s in 0 until segments) {
+                val nextS = (s + 1) % segments
+                tris += listOf(bottomCenter, nextS, s)
+                val topOffset = rings * segments
+                tris += listOf(topCenter, topOffset + s, topOffset + nextS)
+            }
+            return encodeLlMesh(verts, tris)
+        }
+
+        private fun buildSubdividedTorusLlMesh(majorSegments: Int, minorSegments: Int): ByteArray {
+            val verts = ArrayList<Triple<Float, Float, Float>>()
+            val tris = ArrayList<Int>()
+            val majorR = 0.34
+            val minorR = 0.14
+            for (i in 0 until majorSegments) {
+                val u = 2.0 * PI * i.toDouble() / majorSegments.toDouble()
+                val cosU = cos(u)
+                val sinU = sin(u)
+                for (j in 0 until minorSegments) {
+                    val v = 2.0 * PI * j.toDouble() / minorSegments.toDouble()
+                    val ringR = majorR + minorR * cos(v)
+                    val x = (ringR * cosU).toFloat()
+                    val y = (ringR * sinU).toFloat()
+                    val z = (minorR * sin(v)).toFloat()
+                    verts += Triple(x, y, z)
+                }
+            }
+            for (i in 0 until majorSegments) {
+                val nextI = (i + 1) % majorSegments
+                for (j in 0 until minorSegments) {
+                    val nextJ = (j + 1) % minorSegments
+                    val a = i * minorSegments + j
+                    val b = nextI * minorSegments + j
+                    val c = i * minorSegments + nextJ
+                    val d = nextI * minorSegments + nextJ
+                    tris += listOf(a, b, c, b, d, c)
+                }
+            }
+            return encodeLlMesh(verts, tris)
+        }
+
+        private fun buildSubdividedObeliskLlMesh(sides: Int, tiers: Int): ByteArray {
+            val verts = ArrayList<Triple<Float, Float, Float>>()
+            val tris = ArrayList<Int>()
+            for (t in 0..tiers) {
+                val frac = t.toDouble() / tiers.toDouble()
+                val radius = 0.46 * (1.0 - 0.65 * frac)
+                val z = (-0.48 + 0.80 * frac).toFloat()
+                for (s in 0 until sides) {
+                    val angle = 2.0 * PI * s.toDouble() / sides.toDouble()
+                    verts += Triple((radius * cos(angle)).toFloat(), (radius * sin(angle)).toFloat(), z)
+                }
+            }
+            for (t in 0 until tiers) {
+                for (s in 0 until sides) {
+                    val nextS = (s + 1) % sides
+                    val a = t * sides + s
+                    val b = t * sides + nextS
+                    val c = (t + 1) * sides + s
+                    val d = (t + 1) * sides + nextS
+                    tris += listOf(a, b, c, b, d, c)
+                }
+            }
+            val apex = verts.size
+            verts += Triple(0f, 0f, 0.48f)
+            val topRingOffset = tiers * sides
+            for (s in 0 until sides) {
+                val nextS = (s + 1) % sides
+                tris += listOf(topRingOffset + s, topRingOffset + nextS, apex)
+            }
+            return encodeLlMesh(verts, tris)
         }
 
         private fun u16LeBytes(values: List<Int>): ByteArray {
