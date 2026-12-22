@@ -1,0 +1,373 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.draganddrop.dragAndDropSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.WornWearable
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioCombinedClickable
+import app.linkpoint.viewer.ui.components.audioToggleable
+
+@Composable
+internal fun FolderRow(
+    folder: InventoryFolder,
+    inv: InventoryState,
+    showLocation: Boolean,
+    isMultiSelectMode: Boolean = false,
+    isSelected: Boolean = false,
+    isHighlighted: Boolean = false,
+    isFocused: Boolean = false,
+    busy: Boolean = false,
+    onOpen: () -> Unit,
+    onOpenActions: () -> Unit,
+    onToggleSelect: () -> Unit = {},
+    onEnterMultiSelect: () -> Unit = {},
+) {
+    val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+    val cs = MaterialTheme.colorScheme
+    val isPipBoyInverted = isPipBoy && (isFocused || (isMultiSelectMode && isSelected) || isHighlighted)
+    val parentPath = remember(inv, folder.parentId, showLocation) {
+        if (!showLocation) null else folder.parentId?.let { inv.folderBreadcrumb(it) }
+    }
+    val isUserProtected = inv.isUserProtectedFolder(folder.id)
+    val highlightTagModifier = if (isHighlighted) Modifier.testTag("inventory_highlighted_row") else Modifier
+    val rowInteractionModifier = (
+        if (isMultiSelectMode) {
+            Modifier.audioToggleable(
+                value = isSelected,
+                enabled = !busy,
+                role = Role.Checkbox,
+                onValueChange = { onToggleSelect() },
+            )
+        } else {
+            Modifier.audioCombinedClickable(
+                enabled = !busy,
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.inventory_open_folder_action),
+                onLongClickLabel = stringResource(R.string.inventory_multi_select_toggle),
+                onClick = onOpen,
+                onLongClick = onEnterMultiSelect,
+            )
+        }
+        ).then(highlightTagModifier)
+        .then(if (isPipBoyInverted) Modifier.testTag("inventory_pipboy_inverted_row") else Modifier)
+
+    if (isPipBoy) {
+        PipBoyFolderRow(
+            folder = folder,
+            parentPath = parentPath,
+            isMultiSelectMode = isMultiSelectMode,
+            isSelected = isSelected,
+            isPipBoyInverted = isPipBoyInverted,
+            busy = busy,
+            onOpenActions = onOpenActions,
+            modifier = rowInteractionModifier,
+        )
+        return
+    }
+    SafeListItem(
+        headlineContent = { Text(folder.name) },
+        supportingContent = if (parentPath != null) {
+            { Text(parentPath, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        } else {
+            null
+        },
+        leadingContent = {
+            if (isMultiSelectMode) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
+                    Icon(Icons.Filled.Folder, contentDescription = stringResource(R.string.notecard_asset_type_folder))
+                }
+            } else {
+                Icon(Icons.Filled.Folder, contentDescription = stringResource(R.string.notecard_asset_type_folder))
+            }
+        },
+        trailingContent = if (isMultiSelectMode) {
+            if (isUserProtected) {
+                {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = stringResource(R.string.inventory_protected_folder_lock_cd),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .testTag("inventory_folder_protected_icon_${folder.id}"),
+                    )
+                }
+            } else {
+                null
+            }
+        } else {
+            {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (isUserProtected) {
+                        Icon(
+                            imageVector = Icons.Filled.Lock,
+                            contentDescription = stringResource(R.string.inventory_protected_folder_lock_cd),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .testTag("inventory_folder_protected_icon_${folder.id}"),
+                        )
+                    }
+                    ThemedEntityIconButton(
+                        icon = Icons.Filled.MoreVert,
+                        actionLabel = stringResource(R.string.social_info_folder_actions),
+                        entityName = folder.name,
+                        enabled = !busy,
+                        onClick = onOpenActions,
+                    )
+                }
+            }
+        },
+        containerColor = when {
+            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
+            isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
+            else -> Color.Transparent
+        },
+        modifier = rowInteractionModifier,
+    )
+}
+
+@Composable
+internal fun ItemRow(
+    item: InventoryItem,
+    inv: InventoryState,
+    showLocation: Boolean,
+    relativeAge: String? = null,
+    wornWearable: WornWearable? = null,
+    isAttached: Boolean = false,
+    isMultiSelectMode: Boolean = false,
+    isSelected: Boolean = false,
+    isHighlighted: Boolean = false,
+    isFocused: Boolean = false,
+    busy: Boolean = false,
+    enableCrossPaneDrag: Boolean = false,
+    onPrimaryTap: () -> Unit,
+    onOpenActions: () -> Unit,
+    onToggleSelect: () -> Unit = {},
+    onEnterMultiSelect: () -> Unit = {},
+) {
+    val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+    val cs = MaterialTheme.colorScheme
+    val isPipBoyInverted = isPipBoy && (isFocused || (isMultiSelectMode && isSelected) || isHighlighted)
+    val isWorn = wornWearable != null || isAttached
+    val wornLayerLabel = wornWearable?.let { stringResource(it.wearableType.labelRes()) }
+    val resolvedWearableLabel = inv.resolveWearableType(item)?.let { stringResource(it.labelRes()) }
+    val subtitle = remember(item, inv, showLocation, relativeAge, wornWearable, isAttached, wornLayerLabel, resolvedWearableLabel) {
+        if (wornWearable != null) {
+            buildString {
+                append("Worn · ${wornLayerLabel.orEmpty()} layer")
+                if (showLocation) {
+                    append(" · ")
+                    append(inv.folderBreadcrumb(item.parentId))
+                }
+                if (relativeAge != null) {
+                    append(" · ")
+                    append(relativeAge)
+                }
+            }
+        } else if (isAttached) {
+            buildString {
+                append("Attached · ")
+                append(InventoryActionLogic.assetTypeLabel(inv, item))
+                if (!item.isLink) {
+                    append(" · ")
+                    append(item.permissionSummary())
+                }
+                if (showLocation) {
+                    append(" · ")
+                    append(inv.folderBreadcrumb(item.parentId))
+                }
+                if (relativeAge != null) {
+                    append(" · ")
+                    append(relativeAge)
+                }
+            }
+        } else {
+            buildString {
+                append(InventoryActionLogic.assetTypeLabel(inv, item))
+                resolvedWearableLabel?.let { wtLabel ->
+                    append(" · ")
+                    append(wtLabel)
+                }
+                if (!item.isLink) {
+                    append(" · ")
+                    append(item.permissionSummary())
+                }
+                if (showLocation) {
+                    append(" · ")
+                    append(inv.folderBreadcrumb(item.parentId))
+                }
+                if (relativeAge != null) {
+                    append(" · ")
+                    append(relativeAge)
+                }
+                if (item.description.isNotBlank()) {
+                    append(" · ")
+                    append(item.description)
+                }
+            }
+        }
+    }
+    val effectiveType = remember(inv, item) { inv.effectiveAssetType(item) }
+    val leadingIcon = remember(effectiveType) { inventoryItemLeadingIcon(effectiveType) }
+    val itemRowModifier = (
+        if (isMultiSelectMode) {
+            Modifier.audioToggleable(
+                value = isSelected,
+                enabled = !busy,
+                role = Role.Checkbox,
+                onValueChange = { onToggleSelect() },
+            )
+        } else {
+            Modifier.audioCombinedClickable(
+                enabled = !busy,
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.inventory_open_item_action),
+                onLongClickLabel = if (enableCrossPaneDrag) null else stringResource(R.string.inventory_multi_select_toggle),
+                onClick = onPrimaryTap,
+                onLongClick = if (enableCrossPaneDrag) null else onEnterMultiSelect,
+            )
+        }
+        ).then(
+        if (enableCrossPaneDrag && !isMultiSelectMode && !busy) {
+            Modifier.dragAndDropSource(
+                transferData = { InventoryDragPayload.fromItem(item, inv).toTransferData() },
+            )
+        } else {
+            Modifier
+        },
+    ).then(if (isHighlighted) Modifier.testTag("inventory_highlighted_row") else Modifier)
+        .then(if (isPipBoyInverted) Modifier.testTag("inventory_pipboy_inverted_row") else Modifier)
+
+    if (isPipBoy) {
+        PipBoyItemRow(
+            item = item,
+            subtitle = subtitle,
+            leadingIcon = leadingIcon,
+            isWorn = isWorn,
+            isAttached = isAttached,
+            hasWornWearable = wornWearable != null,
+            isMultiSelectMode = isMultiSelectMode,
+            isSelected = isSelected,
+            isPipBoyInverted = isPipBoyInverted,
+            busy = busy,
+            onOpenActions = onOpenActions,
+            modifier = itemRowModifier,
+        )
+        return
+    }
+    SafeListItem(
+        headlineContent = { Text(item.name) },
+        supportingContent = {
+            Text(
+                text = subtitle,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = if (isWorn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        leadingContent = if (isMultiSelectMode) {
+            {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
+                    if (leadingIcon != null) {
+                        Icon(
+                            leadingIcon,
+                            contentDescription = null,
+                            tint = if (isWorn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        } else if (leadingIcon != null) {
+            {
+                Icon(
+                    leadingIcon,
+                    contentDescription = null,
+                    tint = if (isWorn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            null
+        },
+        trailingContent = if (isMultiSelectMode) {
+            null
+        } else {
+            {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (isAttached && wornWearable == null) {
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
+                            shape = LocalLinkpointLook.current.badgeShape,
+                            containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f),
+                            borderColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                            modifier = Modifier.testTag("inventory_item_attached_badge"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.social_info_attached_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    ThemedEntityIconButton(
+                        icon = Icons.Filled.MoreVert,
+                        actionLabel = stringResource(R.string.social_info_item_actions),
+                        entityName = item.name,
+                        enabled = !busy,
+                        onClick = onOpenActions,
+                    )
+                }
+            }
+        },
+        containerColor = when {
+            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
+            isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
+            else -> Color.Transparent
+        },
+        modifier = itemRowModifier,
+    )
+}
