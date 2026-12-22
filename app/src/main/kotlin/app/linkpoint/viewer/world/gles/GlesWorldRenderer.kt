@@ -4624,7 +4624,7 @@ class GlesWorldRenderer(
                 reflPass.releaseTargets()
             } else if (!canRunPlanarReflection) {
                 reflPass.markSkippedThisFrame()
-            } else if (reflPass.beginPass(vw, vh, wantHdrColorTarget = linearSceneOutput)) {
+            } else if (reflPass.beginPass(vw, vh, wantHdrColorTarget = linearSceneOutput, restoreFbo = post?.activeSceneFboId ?: 0)) {
                 val reflCamPos = reflectionCulling.reflCamPos
                 val reflectionClipZ = reflectionCulling.prepareReflectionPassMatrices(viewMat, projMat, skyViewMat, viewCamPos, lighting.waterHeight)
                 GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
