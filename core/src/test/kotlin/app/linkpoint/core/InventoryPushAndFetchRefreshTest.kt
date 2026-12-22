@@ -1259,10 +1259,52 @@ class InventoryPushAndFetchRefreshTest {
             ),
         )
         assertEquals(
-            ObjectPermissionsLogic.TaskItemCopyEligibility.NO_COPY_PERMISSION,
+            ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE_MOVE,
             ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
                 objectProperties = ownedProps,
                 objectOwnerId = agentId,
+                item = noCopyItem,
+                agentId = agentId,
+            ),
+        )
+        val ownedNoModProps = ObjectInspectInfo(
+            objectId = objectId,
+            ownerId = agentId,
+            ownerMask = ObjectPermissionsLogic.PERM_TRANSFER,
+        )
+        assertEquals(
+            ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE_MOVE,
+            ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                objectProperties = ownedNoModProps,
+                objectOwnerId = agentId,
+                item = noCopyItem,
+                agentId = agentId,
+            ),
+        )
+        assertEquals(
+            ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE_MOVE,
+            ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                objectProperties = null,
+                objectOwnerId = null,
+                item = noCopyItem.copy(ownerId = null),
+                agentId = agentId,
+            ),
+        )
+        assertEquals(
+            ObjectPermissionsLogic.TaskItemCopyEligibility.NO_COPY_PERMISSION,
+            ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                objectProperties = groupOwnedModProps,
+                objectOwnerId = null,
+                item = noCopyItem.copy(ownerId = null),
+                agentId = agentId,
+                activeGroupId = groupId,
+            ),
+        )
+        assertEquals(
+            ObjectPermissionsLogic.TaskItemCopyEligibility.NOT_OWNER,
+            ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                objectProperties = otherOwnerProps,
+                objectOwnerId = otherId,
                 item = noCopyItem,
                 agentId = agentId,
             ),

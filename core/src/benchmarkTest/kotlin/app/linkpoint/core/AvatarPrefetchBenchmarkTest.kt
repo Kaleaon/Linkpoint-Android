@@ -152,16 +152,12 @@ class AvatarPrefetchBenchmarkTest {
                 val _ = measureNs(denseScene, 50)
             }
 
-            // 40 batches so the reporter's nearest-rank p95 is the 38th sample, not the
-            // max (at 15 batches p95 == max). 100 passes per batch makes each sample
-            // multi-ms, so one scheduler/GC pause is a small fraction of a sample
-            // instead of several times a ~250-570 us 10-pass batch; the reported
-            // us/pass unit (and baseline median comparability) is unchanged.
-            // Sparse and dense batches are interleaved (alternating order) so each
-            // ratio sample pairs measurements taken back-to-back under the same
-            // runner conditions, instead of pairing an early sparse batch with a
-            // dense batch measured after all sparse batches finished.
-            val batches = 40
+            // 100 batches of 100 passes each keep every batch multi-ms so one scheduler/GC
+            // pause is a small fraction of a sample while preserving the us/pass unit and
+            // baseline median comparability. Sparse and dense batches are interleaved
+            // (alternating order) so each ratio sample pairs measurements taken back-to-back
+            // under the same runner conditions.
+            val batches = 100
             val passesPerBatch = 100
             val sparseSamplesUs = DoubleArray(batches)
             val denseSamplesUs = DoubleArray(batches)
@@ -181,10 +177,9 @@ class AvatarPrefetchBenchmarkTest {
             val sparseMedianUs = sparseSamplesUs.sorted()[batches / 2]
             val denseMedianUs = denseSamplesUs.sorted()[batches / 2]
             val ratio = denseMedianUs / sparseMedianUs.coerceAtLeast(1e-6)
-            // Compute ratio samples over non-overlapping paired 5-batch medians (8 independent
-            // groups >= minSamples=5) so a single GC or scheduler pause in one ~2-4 ms batch
-            // does not create a heavy-tailed quotient spike, while real O(worldPrims) scaling
-            // regressions shift every group median uniformly.
+            // Compute ratio samples over non-overlapping paired 5-batch medians (20 independent
+            // groups) so a single GC or scheduler pause cannot dominate p95, while real
+            // O(worldPrims) scaling regressions shift every group median uniformly.
             val ratioGroupSize = 5
             val ratioGroups = batches / ratioGroupSize
             val ratioSamples = DoubleArray(ratioGroups) { group ->
