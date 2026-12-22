@@ -76,6 +76,9 @@
     <string name="dest_offline_grid_oar_runtime_status">シミュレーターの状態:%1$s</string>
     <string name="dest_offline_grid_oar_subtitle">バンドルされたシングルレギオンサンドボックスレイアウト</string>
     <string name="dest_offline_grid_oar_title">OAR世界状態</string>
+    <string name="dest_offline_grid_pfs_body">プリム形状、PBRマテリアル、機能、埋め込みアセットを保持する完全な .pfs スタジオパッケージを開閉します。</string>
+    <string name="dest_offline_grid_pfs_subtitle">自動保存対応のバージョン付きビルドパッケージ</string>
+    <string name="dest_offline_grid_pfs_title">PrimForgeプロジェクト (.pfs)</string>
     <string name="dest_teleport_go">テレポート</string>
     <string name="dest_teleport_slurl_label">地域、SLurl、または地域/x/y/z</string>
     <string name="dest_transactions_subtitle">ライブバランスとセッション転送ログ</string>
@@ -338,6 +341,10 @@
     <string name="offline_dressing_room_queue_next_login">次回ログイン時に着用予約</string>
     <string name="offline_dressing_room_reset_camera_cd">カメラ視点をリセット</string>
     <string name="offline_dressing_room_save_portrait">ポートレートを保存</string>
+    <string name="offline_grid_pfs_open_btn">.pfsを開く</string>
+    <string name="offline_grid_pfs_recover_btn">自動保存を復元</string>
+    <string name="offline_grid_pfs_recovery_available">未確定の自動保存または履歴ジャーナルが検出されました。</string>
+    <string name="offline_grid_pfs_save_btn">.pfsを保存</string>
     <string name="offline_hub_accounts_label">アカウント</string>
     <string name="offline_hub_chat_all_channel">すべて (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">すべてのチャンネル</string>
@@ -935,6 +942,10 @@
     <string name="shell_dest_oar_open_failed">出力先OARファイルを開けませんでした</string>
     <string name="shell_dest_password_reset_failed">パスワードのリセットに失敗しました: %1$s</string>
     <string name="shell_dest_password_updated">%1$sのパスワードを更新しました。</string>
+    <string name="shell_dest_pfs_failed">プロジェクト処理に失敗しました: %1$s</string>
+    <string name="shell_dest_pfs_opened">%1$s を開きました (プリム: %2$d、アセット: %3$d)</string>
+    <string name="shell_dest_pfs_recovered">プロジェクトを復元しました (プリム: %1$d、履歴: %2$d)</string>
+    <string name="shell_dest_pfs_saved">.pfsパッケージを保存しました (プリム: %1$d、サイズ: %2$s)</string>
     <string name="shell_dest_unknown_error">不明なエラー</string>
     <string name="shell_dev_3d_hud_active_subtitle">ワールド画面にフローティング3Dインスペクターを表示中</string>
     <string name="shell_dev_3d_hud_disabled_summary">無効 — ワールド画面から3Dオブジェクト検査、レイヤー分離フィルター、自己診断HUDを隠します。</string>
