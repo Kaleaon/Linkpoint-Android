@@ -7,13 +7,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -23,15 +31,35 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.scene.AvatarComplexitySeverity
+import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import java.text.NumberFormat
 import java.util.Locale
+import java.util.UUID
 
 private const val COMPLEXITY_BADGE_TINT_ALPHA = 0.15f
 
@@ -93,6 +121,135 @@ internal fun formatArcInteger(
     value: Int,
     locale: Locale = Locale.getDefault(),
 ): String = NumberFormat.getIntegerInstance(locale).format(value)
+
+internal fun formatCompactArcScore(
+    score: Int,
+    locale: Locale = Locale.getDefault(),
+): String {
+    if (score < 1_000) return NumberFormat.getIntegerInstance(locale).format(score)
+    val nf = NumberFormat.getNumberInstance(locale).apply {
+        minimumFractionDigits = 0
+        maximumFractionDigits = if (score < 10_000) 1 else 0
+    }
+    return if (score >= 1_000_000) {
+        nf.maximumFractionDigits = 1
+        "${nf.format(score / 1_000_000.0)}M"
+    } else {
+        "${nf.format(score / 1_000.0)}K"
+    }
+}
+
+/**
+ * Resolves WCAG 2.2 Level AA contrast-safe badge colors for any [AvatarComplexitySeverity] tier
+ * on an opaque [containerSurface] (`>= 4.5:1` text, `>= 3.0:1` border against both
+ * [containerSurface] and the composited badge background).
+ */
+internal fun resolveAvatarComplexitySeverityColors(
+    colorScheme: ColorScheme,
+    lpColors: LinkpointColors,
+    severity: AvatarComplexitySeverity,
+    containerSurface: Color = colorScheme.surfaceContainer,
+): AvatarComplexityColors {
+    val badgeAccent = when (severity) {
+        AvatarComplexitySeverity.LOW -> lpColors.ok
+        AvatarComplexitySeverity.NEAR_LIMIT -> lpColors.warn
+        AvatarComplexitySeverity.OVER_LIMIT -> colorScheme.error
+        AvatarComplexitySeverity.JELLYDOLL -> colorScheme.secondary
+    }
+    val preferredOnAccent = when (severity) {
+        AvatarComplexitySeverity.OVER_LIMIT -> colorScheme.onError
+        AvatarComplexitySeverity.JELLYDOLL -> colorScheme.onSecondary
+        AvatarComplexitySeverity.LOW, AvatarComplexitySeverity.NEAR_LIMIT -> colorScheme.onPrimary
+    }
+    val badgeContainerColor = badgeAccent.copy(alpha = COMPLEXITY_BADGE_TINT_ALPHA)
+    val effectiveBadgeBackground = ColorContrast.blend(
+        a = containerSurface,
+        b = badgeAccent,
+        fraction = COMPLEXITY_BADGE_TINT_ALPHA,
+    )
+    val badgeTextColor = ColorContrast.ensureMinContrast(
+        fg = badgeAccent,
+        bg = effectiveBadgeBackground,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val badgeBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = badgeAccent,
+        bg1 = containerSurface,
+        bg2 = effectiveBadgeBackground,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val ceilingMarkerColor = ColorContrast.bestOnColor(
+        container = badgeAccent,
+        preferred = preferredOnAccent,
+        alternate = colorScheme.surface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return AvatarComplexityColors(
+        badgeAccent = badgeAccent,
+        badgeContainerColor = badgeContainerColor,
+        effectiveBadgeBackground = effectiveBadgeBackground,
+        badgeBorderColor = badgeBorderColor,
+        badgeTextColor = badgeTextColor,
+        ceilingMarkerColor = ceilingMarkerColor,
+    )
+}
+
+/**
+ * Resolves WCAG 2.2 Level AA contrast-safe colors for projected 2D X-Ray ARC badges composited
+ * over translucent [pillFill] above arbitrary 3D scene pixels (enforcing `>= 4.5:1` text and
+ * `>= 3.0:1` border under worst-case pure-black and pure-white 3D bleed-through).
+ */
+internal fun resolveOverlayArcBadgeColors(
+    colorScheme: ColorScheme,
+    lpColors: LinkpointColors,
+    severity: AvatarComplexitySeverity,
+    pillFill: Color,
+): AvatarComplexityColors {
+    val rawAccent = when (severity) {
+        AvatarComplexitySeverity.LOW -> lpColors.ok
+        AvatarComplexitySeverity.NEAR_LIMIT -> lpColors.warn
+        AvatarComplexitySeverity.OVER_LIMIT -> colorScheme.error
+        AvatarComplexitySeverity.JELLYDOLL -> colorScheme.secondary
+    }
+    val darkBackdrop = Color(red = 0f, green = 0f, blue = 0f, alpha = 1f)
+    val brightBackdrop = Color(red = 1f, green = 1f, blue = 1f, alpha = 1f)
+    val pillOverBlack = ColorContrast.compositeOver(pillFill, darkBackdrop)
+    val pillOverWhite = ColorContrast.compositeOver(pillFill, brightBackdrop)
+
+    val badgeContainerColor = ColorContrast.blend(
+        a = colorScheme.surfaceContainer,
+        b = rawAccent,
+        fraction = COMPLEXITY_BADGE_TINT_ALPHA,
+    ).copy(alpha = 0.94f)
+    val bgOverBlack = ColorContrast.compositeOver(badgeContainerColor, pillOverBlack)
+    val bgOverWhite = ColorContrast.compositeOver(badgeContainerColor, pillOverWhite)
+    val badgeTextColor = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = rawAccent,
+        bg1 = bgOverBlack,
+        bg2 = bgOverWhite,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val badgeBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = rawAccent,
+        bg1 = pillOverBlack,
+        bg2 = pillOverWhite,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val ceilingMarkerColor = ColorContrast.bestOnColor(
+        container = rawAccent,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.surface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return AvatarComplexityColors(
+        badgeAccent = rawAccent,
+        badgeContainerColor = badgeContainerColor,
+        effectiveBadgeBackground = bgOverBlack,
+        badgeBorderColor = badgeBorderColor,
+        badgeTextColor = badgeTextColor,
+        ceilingMarkerColor = ceilingMarkerColor,
+    )
+}
 
 internal fun isHeavyAttachmentComplexity(
     score: Int,
@@ -268,6 +425,327 @@ internal fun SelfAvatarComplexityMetricsContent(
                             .background(complexityColors.ceilingMarkerColor),
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Compact WCAG 2.2 AA severity-tinted ARC badge for Nearby Radar avatar rows.
+ */
+@Composable
+internal fun RadarAvatarArcBadge(
+    report: AvatarComplexityReport,
+    maxAvatarComplexity: Int,
+    modifier: Modifier = Modifier,
+    containerSurface: Color = MaterialTheme.colorScheme.surfaceContainer,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val severity = AvatarComplexity.classifySeverity(report, maxAvatarComplexity)
+    val colors = resolveAvatarComplexitySeverityColors(
+        colorScheme = cs,
+        lpColors = lp,
+        severity = severity,
+        containerSurface = containerSurface,
+    )
+    val compactScore = formatCompactArcScore(report.score)
+    val label = if (report.isJellyDoll) {
+        stringResource(R.string.radar_arc_badge_jellydoll_label, compactScore)
+    } else {
+        stringResource(R.string.radar_arc_badge_label, compactScore)
+    }
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = look.badgeShape,
+        containerColor = colors.badgeContainerColor,
+        borderColor = colors.badgeBorderColor,
+        modifier = modifier,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.SemiBold,
+            color = colors.badgeTextColor,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+}
+
+/**
+ * Top-level one-tap avatar complexity triage panel for `WorldActionSheet`, exposing live ARC
+ * severity and immediate `Auto`, `Always Render`, `JellyDoll`, and temporary derender actions
+ * without requiring expanding a collapsed accordion.
+ */
+@Composable
+internal fun AvatarComplexityTriageSection(
+    report: AvatarComplexityReport,
+    maxAvatarComplexity: Int,
+    currentOverride: AvatarRenderOverride,
+    onSelectOverride: (AvatarRenderOverride) -> Unit,
+    onTempDerender: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val severity = AvatarComplexity.classifySeverity(report, maxAvatarComplexity)
+    val colors = resolveAvatarComplexitySeverityColors(
+        colorScheme = cs,
+        lpColors = lp,
+        severity = severity,
+        containerSurface = cs.surfaceContainer,
+    )
+    val statusText = when (severity) {
+        AvatarComplexitySeverity.JELLYDOLL -> stringResource(R.string.world_action_arc_triage_jellydoll_active)
+        AvatarComplexitySeverity.OVER_LIMIT -> stringResource(R.string.world_action_arc_triage_over_limit)
+        AvatarComplexitySeverity.NEAR_LIMIT -> stringResource(R.string.world_action_arc_triage_near_limit)
+        AvatarComplexitySeverity.LOW -> stringResource(R.string.world_action_arc_triage_within_limit)
+    }
+    val arcSummary = pluralStringResource(
+        if (report.isJellyDoll) {
+            R.plurals.world_action_arc_label_jellydoll
+        } else {
+            R.plurals.world_action_arc_label
+        },
+        report.attachmentCount,
+        report.score,
+        report.attachmentCount,
+    )
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
+        containerColor = cs.surfaceContainer,
+        borderColor = colors.badgeBorderColor,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("world_action_arc_triage_section"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardContentPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.rowVerticalPadding),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.world_action_arc_triage_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                )
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.badgeShape,
+                    containerColor = colors.badgeContainerColor,
+                    borderColor = colors.badgeBorderColor,
+                    modifier = Modifier.testTag("world_action_arc_severity_badge"),
+                ) {
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.badgeTextColor,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            Text(
+                text = arcSummary,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = cs.onSurfaceVariant,
+            )
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.rowVerticalPadding),
+            ) {
+                for ((ov, lblRes) in listOf(
+                    AvatarRenderOverride.AUTO to R.string.world_action_render_override_auto,
+                    AvatarRenderOverride.ALWAYS_RENDER to R.string.world_action_render_override_always_render,
+                    AvatarRenderOverride.ALWAYS_JELLYDOLL to R.string.world_action_render_override_jellydoll,
+                )) {
+                    ThemedChip(
+                        selected = currentOverride == ov,
+                        onClick = { onSelectOverride(ov) },
+                        label = { Text(stringResource(lblRes)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("avatar_override_${ov.name.lowercase()}"),
+                    )
+                }
+                ThemedHudChip(
+                    label = stringResource(R.string.world_action_derender_temp),
+                    icon = Icons.Filled.VisibilityOff,
+                    onClick = onTempDerender,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("world_action_triage_derender_temp"),
+                )
+            }
+        }
+    }
+}
+
+internal fun resolveXRayAvatarPickHit(
+    scene: SceneStore,
+    label: ProjectedWorldLabel,
+): PickHit? {
+    val avatarObj = scene.get(label.localId)
+        ?: label.avatarFullId?.let { scene.findByFullId(it) }
+    if (avatarObj == null || !avatarObj.isAvatar) return null
+    val avatarPos = scene.worldTransform(avatarObj)?.first ?: avatarObj.position
+    return PickHit(
+        obj = avatarObj,
+        distance = label.distanceMeters,
+        worldPoint = avatarPos,
+        localPoint = Vec3.ZERO,
+        faceIndex = -1,
+        uv = Vec3.ZERO,
+        isAvatar = true,
+        fullId = avatarObj.fullId ?: label.avatarFullId,
+        screenX = label.screenX,
+        screenY = label.screenY,
+    )
+}
+
+@Composable
+internal fun WorldComplexityXRayHudChip(
+    checked: Boolean,
+    minHeight: Dp,
+    onToggle: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val xrayCd = stringResource(R.string.world_hud_complexity_xray_cd)
+    ThemedHudChip(
+        label = stringResource(R.string.world_hud_complexity_xray_chip),
+        icon = Icons.Filled.Speed,
+        checked = checked,
+        accent = cs.tertiary,
+        playInteractionSound = false,
+        onClick = onToggle,
+        modifier = Modifier
+            .defaultMinSize(minHeight = minHeight)
+            .semantics { contentDescription = xrayCd }
+            .testTag("world_complexity_xray_chip"),
+    )
+}
+
+@Composable
+internal fun RadarAvatarComplexityControls(
+    avatarId: UUID,
+    residentDisplayName: String,
+    report: AvatarComplexityReport,
+    avatarOverride: AvatarRenderOverride,
+    maxAvatarComplexity: Int,
+    onSetOverride: (AvatarRenderOverride) -> Unit,
+) {
+    RadarAvatarArcBadge(
+        report = report,
+        maxAvatarComplexity = maxAvatarComplexity,
+        modifier = Modifier.testTag("radar_arc_badge_$avatarId"),
+    )
+    val isForcedJellyDoll = avatarOverride == AvatarRenderOverride.ALWAYS_JELLYDOLL
+    val toggleCd = stringResource(
+        if (isForcedJellyDoll) {
+            R.string.radar_jellydoll_toggle_restore_cd
+        } else {
+            R.string.radar_jellydoll_toggle_enable_cd
+        },
+        residentDisplayName,
+    )
+    ThemedChip(
+        selected = isForcedJellyDoll,
+        onClick = {
+            val nextOverride = if (isForcedJellyDoll) {
+                AvatarRenderOverride.AUTO
+            } else {
+                AvatarRenderOverride.ALWAYS_JELLYDOLL
+            }
+            onSetOverride(nextOverride)
+        },
+        label = {
+            Text(
+                stringResource(
+                    if (isForcedJellyDoll) {
+                        R.string.radar_jellydoll_toggle_restore
+                    } else {
+                        R.string.radar_jellydoll_toggle_enable
+                    },
+                ),
+            )
+        },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .semantics { contentDescription = toggleCd }
+            .testTag("radar_jellydoll_toggle_$avatarId"),
+    )
+}
+
+@Composable
+internal fun RadarAvatarSortDropdown(
+    effectiveAvatarSort: RadarAvatarSort,
+    activeAvatarSortLabel: String,
+    sortMenuExpanded: Boolean,
+    hideNames: Boolean,
+    hideLocation: Boolean,
+    onSortMenuExpandedChange: (Boolean) -> Unit,
+    onAvatarSortChange: (RadarAvatarSort) -> Unit,
+) {
+    Box {
+        ThemedChip(
+            onClick = { onSortMenuExpandedChange(true) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Sort,
+                    contentDescription = null,
+                )
+            },
+            label = {
+                Text(stringResource(R.string.radar_sort_chip_label, activeAvatarSortLabel))
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("radar_sort_chip"),
+        )
+        ThemedDropdownMenu(
+            expanded = sortMenuExpanded,
+            onDismissRequest = { onSortMenuExpandedChange(false) },
+        ) {
+            val options = listOf(
+                Triple(RadarAvatarSort.DISTANCE, R.string.radar_sort_distance, "radar_sort_option_distance" to true),
+                Triple(RadarAvatarSort.NAME, R.string.radar_sort_name, "radar_sort_option_name" to !hideNames),
+                Triple(RadarAvatarSort.ALTITUDE, R.string.radar_sort_altitude, "radar_sort_option_altitude" to !hideLocation),
+                Triple(RadarAvatarSort.FRIENDS_FIRST, R.string.radar_sort_friends_first, "radar_sort_option_friends_first" to true),
+                Triple(RadarAvatarSort.COMPLEXITY, R.string.radar_sort_complexity, "radar_sort_option_complexity" to true),
+            )
+            for ((sort, labelRes, tagAndEnabled) in options) {
+                val (tag, enabled) = tagAndEnabled
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(labelRes)) },
+                    selected = effectiveAvatarSort == sort,
+                    enabled = enabled,
+                    trailingIcon = if (effectiveAvatarSort == sort) {
+                        { Icon(Icons.Filled.Check, contentDescription = null) }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        onAvatarSortChange(sort)
+                        onSortMenuExpandedChange(false)
+                    },
+                    modifier = Modifier.testTag(tag),
+                )
             }
         }
     }

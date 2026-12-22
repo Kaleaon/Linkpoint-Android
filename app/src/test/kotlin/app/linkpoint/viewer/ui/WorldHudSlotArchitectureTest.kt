@@ -34,6 +34,7 @@ class WorldHudSlotArchitectureTest {
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
                 File(file.parentFile, "WorldCamFlyActionCluster.kt"),
+                File(file.parentFile, "WorldMovementPadOverlay.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(
@@ -475,7 +476,7 @@ class WorldHudSlotArchitectureTest {
         val src = appSource("app/linkpoint/viewer/ui/WorldScreen.kt")
         val padSection = src
             .substringAfter("Accessible >= 48dp Movement Pad")
-            .substringBefore("bottomSlots.camFlyAlignment")
+            .substringBefore("internal fun shouldTriggerTapStepPulse(")
 
         // D-pad center slot replaces empty 48dp Spacer with Always Run toggle wired to session.
         assertTrue(

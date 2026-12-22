@@ -1,0 +1,223 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.tools.AoRuntimeState
+import app.linkpoint.core.tools.PoseStandStance
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.PrefsKeyRegistry
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class PoseStandComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun bodyShapeStudioTogglePausesAndRestoresAoAndSwitchesStances() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPoseStandAutoStand(false)
+        host.setPoseStandEnabled(false)
+        host.setAoEnabled(true)
+        assertTrue(host.aoProfile.value.enabled)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                BodyShapeStudioSheet(host = host, onClose = {})
+            }
+        }
+
+        composeRule.onNodeWithTag("shape_studio_pose_stand_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("shape_studio_pose_stand_toggle")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("shape_studio_pose_stand_auto_stand").assertIsDisplayed()
+
+        // Activate Pose Stand -> pauses AO and displays AO Paused badge
+        composeRule.onNodeWithTag("shape_studio_pose_stand_toggle").performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.poseStandState.value.active)
+        assertTrue(host.poseStandState.value.aoPausedByStand)
+        assertFalse(host.aoProfile.value.enabled)
+        composeRule.onNodeWithTag("shape_studio_pose_stand_ao_paused").assertIsDisplayed()
+
+        // Switch stance to Arms Forward
+        composeRule.onNodeWithTag("shape_studio_pose_stand_stances")
+            .performScrollToNode(hasTestTag("shape_studio_pose_stand_stance_arms_forward"))
+        composeRule.onNodeWithTag("shape_studio_pose_stand_stance_arms_forward")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(PoseStandStance.ARMS_FORWARD, host.poseStandState.value.selectedStance)
+        assertEquals("arms_forward", host.prefs.poseStandSelectedStance)
+
+        // Deactivate Pose Stand -> restores AO enabled state
+        composeRule.onNodeWithTag("shape_studio_pose_stand_toggle").performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.poseStandState.value.active)
+        assertTrue(host.aoProfile.value.enabled)
+        assertEquals(0, composeRule.onAllNodesWithTag("shape_studio_pose_stand_ao_paused").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun autoStandActivatesWhenBodyShapeStudioOpensAndReleasesOnClose() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPoseStandEnabled(false)
+        host.setAoEnabled(true)
+        host.setPoseStandAutoStand(true)
+
+        var showSheet by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showSheet) {
+                    BodyShapeStudioSheet(host = host, onClose = { showSheet = false })
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(host.poseStandState.value.active)
+        assertTrue(host.poseStandState.value.autoStandActivated)
+        assertFalse(host.aoProfile.value.enabled)
+
+        showSheet = false
+        composeRule.waitForIdle()
+
+        assertFalse(host.poseStandState.value.active)
+        assertTrue(host.aoProfile.value.enabled)
+    }
+
+    @Test
+    fun quickPrefsDrawerExposesPoseStandWithoutClosingDrawer() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPoseStandEnabled(false)
+        var closed = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                QuickPrefsDrawer(host = host, onClose = { closed = true })
+            }
+        }
+
+        composeRule.onNodeWithTag("quick_prefs_pose_stand_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("quick_prefs_pose_stand_toggle").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(host.poseStandState.value.active)
+        assertFalse(closed)
+    }
+
+    @Test
+    fun appearanceEditorTabExposesPoseStandControls() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPoseStandEnabled(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AppearanceEditorTab(host = host)
+            }
+        }
+
+        composeRule.onNodeWithTag("appearance_pose_stand_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("appearance_pose_stand_toggle").performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.poseStandState.value.active)
+    }
+
+    @Test
+    fun phototoolsDrawerExposesPoseStandControls() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPoseStandEnabled(false)
+        var closed = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PhototoolsDrawer(host = host, cameraRig = null, onClose = { closed = true })
+            }
+        }
+
+        composeRule.onNodeWithTag("phototools_pose_stand_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_pose_stand_toggle").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(host.poseStandState.value.active)
+        assertFalse(closed)
+    }
+
+    @Test
+    fun scriptedHudAoConflictDisplaysNonBlockingHintWhileStandActive() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPoseStandEnabled(true)
+        host.aoRuntime.value = AoRuntimeState(
+            enabled = false,
+            hudAoConflictDetected = true,
+            hudAoConflictSourceName = "Vista Bento AO HUD",
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                BodyShapeStudioSheet(host = host, onClose = {})
+            }
+        }
+
+        composeRule.onNodeWithTag("shape_studio_pose_stand_hud_ao_hint").assertIsDisplayed()
+    }
+
+    @Test
+    fun poseStandPrefsKeysAreAllowlistedInPrefsKeyRegistry() {
+        assertFalse(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_POSE_STAND_AUTO_STAND))
+        assertNotNull(PrefsKeyRegistry.resolve(Prefs.KEY_POSE_STAND_AUTO_STAND))
+        assertFalse(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_POSE_STAND_SELECTED_STANCE))
+        assertNotNull(PrefsKeyRegistry.resolve(Prefs.KEY_POSE_STAND_SELECTED_STANCE))
+    }
+
+    @Test
+    fun offlineActivationUsesLocalPreviewWithoutErrors() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        host.setPoseStandEnabled(false)
+        host.selectPoseStandStance(PoseStandStance.T_POSE)
+
+        host.setPoseStandEnabled(true)
+        assertTrue(host.poseStandState.value.active)
+        if (selfId != null) {
+            assertEquals(PoseStandStance.T_POSE.animationId, host.session.scene.localPreviewAnimation(selfId))
+        }
+
+        host.setPoseStandEnabled(false)
+        assertFalse(host.poseStandState.value.active)
+        if (selfId != null) {
+            assertNull(host.session.scene.localPreviewAnimation(selfId))
+        }
+    }
+}

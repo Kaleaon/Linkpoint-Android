@@ -675,6 +675,11 @@
         <item quantity="many">ARC %1$d · %2$d вложений (JellyDoll)</item>
         <item quantity="other">ARC %1$d · %2$d вложения (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
+    <string name="world_action_arc_triage_near_limit">Около лимита</string>
+    <string name="world_action_arc_triage_over_limit">Выше лимита</string>
+    <string name="world_action_arc_triage_title">Сложность рендера (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">В пределах</string>
     <string name="world_action_attach_blocked_rlva">Прикрепление заблокировано RLVa</string>
     <string name="world_action_attached_object">Прикреплено: %1$s</string>
     <string name="world_action_build_chip">Строить</string>
@@ -2264,6 +2269,8 @@
     <string name="world_hud_action_front_cd">Вывести %1$s на передний план</string>
     <string name="world_hud_action_reattach">Прикрепить снова</string>
     <string name="world_hud_attached_section">Прикреплённые</string>
+    <string name="world_hud_complexity_xray_cd">Переключить значки сложности ARC в реальном времени</string>
+    <string name="world_hud_complexity_xray_chip">ARC Рентген</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Откреплённые</string>
     <string name="world_hud_drop_confirm_action">Бросить HUD</string>
@@ -2280,6 +2287,7 @@
     <string name="world_hud_live_face_inactive_cd">Включить мимику лица с камеры в реальном времени</string>
     <string name="world_hud_live_face_on">Живое лицо · КАМ</string>
     <string name="world_hud_menu_scale_padding">Глобальный масштаб и отступы…</string>
+    <string name="world_hud_mouselook_hidden_notice">Надетые HUD скрыты в режиме от первого лица. Выйдите из этого режима или включите показ HUD от первого лица в настройках управления.</string>
     <string name="world_hud_pan_down_cd">Сдвинуть HUD вниз</string>
     <string name="world_hud_pan_left_cd">Сдвинуть HUD влево</string>
     <string name="world_hud_pan_right_cd">Сдвинуть HUD вправо</string>
@@ -3730,6 +3738,12 @@
     <string name="world_world_up">Вверх</string>
     <string name="world_xr_head_track_off">Трекинг головы: Выкл.</string>
     <string name="world_xr_head_track_on">Трекинг головы: Вкл.</string>
+    <string name="world_xray_badge_arc_anon_cd">Житель рядом, ARC %1$s, нажмите для настройки</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">Житель рядом, ARC %1$s, JellyDoll активен, нажмите для настройки</string>
+    <string name="world_xray_badge_arc_cd">%1$s, ARC %2$s, нажмите для настройки</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s, ARC %2$s, JellyDoll активен, нажмите для настройки</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">Включить режим Zen 3D</string>
     <string name="world_zen_mode_exit_cd">Выйти из режима Zen 3D</string>
 </resources>
