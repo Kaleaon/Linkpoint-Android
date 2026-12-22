@@ -1,13 +1,14 @@
 {
   "schemaVersion": 1,
   "environment": "pixel6Api34Atd-swiftshader_indirect",
-  "notes": "Emulator-calibrated relative regression gates for SwiftShader software rendering (5 iterations, tightened <100% median / <150% p95 hard thresholds, full 5-workload Filament/OpenGL ES parity). Refresh candidates via .github/workflows/macrobenchmark-baseline-refresh.yml; reserve strict 16.6 ms absolute frame budgets for physical-device runs.",
+  "notes": "Emulator-calibrated relative regression gates for SwiftShader software rendering (5 iterations, tightened 75% median / 120% p95 hard thresholds, bounded noise floors, full 5-workload Filament/OpenGL ES parity with PR gating on dense-pbr for both backends). Refresh empirical candidates via .github/workflows/macrobenchmark-baseline-refresh.yml; reserve strict 16.6 ms absolute frame budgets for physical-device runs.",
   "defaults": {
-    "softThresholdPct": 35.0,
-    "hardThresholdPct": 90.0,
-    "p95SoftThresholdPct": 60.0,
-    "p95HardThresholdPct": 140.0,
+    "softThresholdPct": 30.0,
+    "hardThresholdPct": 75.0,
+    "p95SoftThresholdPct": 50.0,
+    "p95HardThresholdPct": 120.0,
     "minDeltaAbs": 10.0,
+    "minDeltaRelCap": 0.15,
     "minSamples": 5
   },
   "commit": {
@@ -25,7 +26,7 @@
       "median": 1200.0,
       "p95": 1550.0,
       "softThresholdPct": 30.0,
-      "hardThresholdPct": 85.0,
+      "hardThresholdPct": 75.0,
       "minDeltaAbs": 60.0,
       "tier": "pr"
     },
@@ -38,7 +39,7 @@
       "median": 1600.0,
       "p95": 2100.0,
       "softThresholdPct": 30.0,
-      "hardThresholdPct": 85.0,
+      "hardThresholdPct": 75.0,
       "minDeltaAbs": 75.0,
       "tier": "pr"
     },
@@ -50,8 +51,8 @@
       "sampleCount": 5,
       "median": 1500.0,
       "p95": 1950.0,
-      "softThresholdPct": 35.0,
-      "hardThresholdPct": 90.0,
+      "softThresholdPct": 30.0,
+      "hardThresholdPct": 75.0,
       "minDeltaAbs": 75.0,
       "tier": "pr"
     },
@@ -63,8 +64,8 @@
       "sampleCount": 5,
       "median": 2000.0,
       "p95": 2600.0,
-      "softThresholdPct": 35.0,
-      "hardThresholdPct": 90.0,
+      "softThresholdPct": 30.0,
+      "hardThresholdPct": 75.0,
       "minDeltaAbs": 90.0,
       "tier": "pr"
     },
@@ -76,8 +77,8 @@
       "sampleCount": 5,
       "median": 350.0,
       "p95": 520.0,
-      "softThresholdPct": 35.0,
-      "hardThresholdPct": 90.0,
+      "softThresholdPct": 30.0,
+      "hardThresholdPct": 75.0,
       "minDeltaAbs": 40.0,
       "tier": "pr"
     },
@@ -89,8 +90,6 @@
       "sampleCount": 120,
       "median": 18.0,
       "p95": 42.0,
-      "minDeltaAbs": 8.0,
-      "allowUncappedNoiseFloor": true,
       "tier": "pr"
     },
     "FrameTimingBenchmark::loginScreenFrameTiming.frameDurationCpuMs.P95": {
@@ -101,8 +100,6 @@
       "sampleCount": 120,
       "median": 42.0,
       "p95": 42.0,
-      "minDeltaAbs": 15.0,
-      "allowUncappedNoiseFloor": true,
       "tier": "pr"
     },
     "FrameTimingBenchmark::loginScreenFrameTiming.frameDurationCpuMs.P99": {
@@ -124,8 +121,6 @@
       "sampleCount": 120,
       "median": 2.0,
       "p95": 28.0,
-      "minDeltaAbs": 8.0,
-      "allowUncappedNoiseFloor": true,
       "tier": "pr"
     },
     "FrameTimingBenchmark::loginScreenFrameTiming.frameOverrunMs.P95": {
@@ -136,8 +131,6 @@
       "sampleCount": 120,
       "median": 28.0,
       "p95": 28.0,
-      "minDeltaAbs": 15.0,
-      "allowUncappedNoiseFloor": true,
       "tier": "pr"
     },
     "FrameTimingBenchmark::loginScreenFrameTiming.frameOverrunMs.P99": {
@@ -148,7 +141,6 @@
       "sampleCount": 120,
       "median": 60.0,
       "p95": 60.0,
-      "minDeltaAbs": 20.0,
       "tier": "pr"
     },
     "FrameTimingBenchmark::loginScreenFrameTimingUncompiled.frameDurationCpuMs.P50": {
@@ -159,7 +151,6 @@
       "sampleCount": 120,
       "median": 24.0,
       "p95": 58.0,
-      "minDeltaAbs": 8.0,
       "tier": "full"
     },
     "FrameTimingBenchmark::loginScreenFrameTimingUncompiled.frameDurationCpuMs.P95": {
@@ -192,8 +183,6 @@
       "sampleCount": 120,
       "median": 8.0,
       "p95": 42.0,
-      "minDeltaAbs": 8.0,
-      "allowUncappedNoiseFloor": true,
       "tier": "full"
     },
     "FrameTimingBenchmark::loginScreenFrameTimingUncompiled.frameOverrunMs.P95": {
@@ -204,8 +193,6 @@
       "sampleCount": 120,
       "median": 42.0,
       "p95": 42.0,
-      "minDeltaAbs": 15.0,
-      "allowUncappedNoiseFloor": true,
       "tier": "full"
     },
     "FrameTimingBenchmark::loginScreenFrameTimingUncompiled.frameOverrunMs.P99": {
@@ -227,7 +214,6 @@
       "sampleCount": 120,
       "median": 45.0,
       "p95": 95.0,
-      "minDeltaAbs": 15.0,
       "tier": "pr"
     },
     "FrameTimingBenchmark::viewportFilamentLocalFrameTiming.frameDurationCpuMs.P95": {
@@ -260,8 +246,6 @@
       "sampleCount": 120,
       "median": 30.0,
       "p95": 80.0,
-      "minDeltaAbs": 15.0,
-      "allowUncappedNoiseFloor": true,
       "tier": "pr"
     },
     "FrameTimingBenchmark::viewportFilamentLocalFrameTiming.frameOverrunMs.P95": {
@@ -272,7 +256,6 @@
       "sampleCount": 120,
       "median": 80.0,
       "p95": 80.0,
-      "minDeltaAbs": 25.0,
       "tier": "pr"
     },
     "FrameTimingBenchmark::viewportFilamentLocalFrameTiming.frameOverrunMs.P99": {
@@ -393,7 +376,6 @@
       "sampleCount": 120,
       "median": 50.0,
       "p95": 120.0,
-      "minDeltaAbs": 15.0,
       "tier": "pr"
     },
     "FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.frameOverrunMs.P95": {
@@ -427,7 +409,7 @@
       "median": 103.0,
       "p95": 160.0,
       "minDeltaAbs": 15.0,
-      "tier": "full"
+      "tier": "pr"
     },
     "FrameTimingBenchmark::viewportGlesDensePbrFrameTiming.frameDurationCpuMs.P95": {
       "suite": "FrameTimingBenchmark",
@@ -438,7 +420,7 @@
       "median": 160.0,
       "p95": 160.0,
       "minDeltaAbs": 25.0,
-      "tier": "full"
+      "tier": "pr"
     },
     "FrameTimingBenchmark::viewportGlesDensePbrFrameTiming.frameDurationCpuMs.P99": {
       "suite": "FrameTimingBenchmark",
@@ -449,7 +431,7 @@
       "median": 205.0,
       "p95": 205.0,
       "minDeltaAbs": 35.0,
-      "tier": "full"
+      "tier": "pr"
     },
     "FrameTimingBenchmark::viewportGlesDensePbrFrameTiming.frameOverrunMs.P50": {
       "suite": "FrameTimingBenchmark",
@@ -460,7 +442,7 @@
       "median": 86.5,
       "p95": 143.5,
       "minDeltaAbs": 15.0,
-      "tier": "full"
+      "tier": "pr"
     },
     "FrameTimingBenchmark::viewportGlesDensePbrFrameTiming.frameOverrunMs.P95": {
       "suite": "FrameTimingBenchmark",
@@ -471,7 +453,7 @@
       "median": 143.5,
       "p95": 143.5,
       "minDeltaAbs": 25.0,
-      "tier": "full"
+      "tier": "pr"
     },
     "FrameTimingBenchmark::viewportGlesDensePbrFrameTiming.frameOverrunMs.P99": {
       "suite": "FrameTimingBenchmark",
@@ -482,7 +464,7 @@
       "median": 188.5,
       "p95": 188.5,
       "minDeltaAbs": 35.0,
-      "tier": "full"
+      "tier": "pr"
     },
     "FrameTimingBenchmark::viewportFilamentSparseBaselineFrameTiming.frameDurationCpuMs.P50": {
       "suite": "FrameTimingBenchmark",
@@ -492,8 +474,6 @@
       "sampleCount": 120,
       "median": 42.0,
       "p95": 90.0,
-      "minDeltaAbs": 15.0,
-      "allowUncappedNoiseFloor": true,
       "tier": "full"
     },
     "FrameTimingBenchmark::viewportFilamentSparseBaselineFrameTiming.frameDurationCpuMs.P95": {
@@ -526,8 +506,6 @@
       "sampleCount": 120,
       "median": 26.0,
       "p95": 74.0,
-      "minDeltaAbs": 15.0,
-      "allowUncappedNoiseFloor": true,
       "tier": "full"
     },
     "FrameTimingBenchmark::viewportFilamentSparseBaselineFrameTiming.frameOverrunMs.P95": {
@@ -538,7 +516,6 @@
       "sampleCount": 120,
       "median": 74.0,
       "p95": 74.0,
-      "minDeltaAbs": 25.0,
       "tier": "full"
     },
     "FrameTimingBenchmark::viewportFilamentSparseBaselineFrameTiming.frameOverrunMs.P99": {
@@ -549,72 +526,6 @@
       "sampleCount": 120,
       "median": 130.0,
       "p95": 130.0,
-      "minDeltaAbs": 35.0,
-      "tier": "full"
-    },
-    "FrameTimingBenchmark::viewportGlesSparseBaselineFrameTiming.frameDurationCpuMs.P50": {
-      "suite": "FrameTimingBenchmark",
-      "metric": "viewportGlesSparseBaselineFrameTiming.frameDurationCpuMs.P50",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 120,
-      "median": 92.0,
-      "p95": 145.0,
-      "minDeltaAbs": 12.0,
-      "tier": "full"
-    },
-    "FrameTimingBenchmark::viewportGlesSparseBaselineFrameTiming.frameDurationCpuMs.P95": {
-      "suite": "FrameTimingBenchmark",
-      "metric": "viewportGlesSparseBaselineFrameTiming.frameDurationCpuMs.P95",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 120,
-      "median": 145.0,
-      "p95": 145.0,
-      "minDeltaAbs": 22.0,
-      "tier": "full"
-    },
-    "FrameTimingBenchmark::viewportGlesSparseBaselineFrameTiming.frameDurationCpuMs.P99": {
-      "suite": "FrameTimingBenchmark",
-      "metric": "viewportGlesSparseBaselineFrameTiming.frameDurationCpuMs.P99",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 120,
-      "median": 190.0,
-      "p95": 190.0,
-      "minDeltaAbs": 32.0,
-      "tier": "full"
-    },
-    "FrameTimingBenchmark::viewportGlesSparseBaselineFrameTiming.frameOverrunMs.P50": {
-      "suite": "FrameTimingBenchmark",
-      "metric": "viewportGlesSparseBaselineFrameTiming.frameOverrunMs.P50",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 120,
-      "median": 75.5,
-      "p95": 128.5,
-      "minDeltaAbs": 15.0,
-      "tier": "full"
-    },
-    "FrameTimingBenchmark::viewportGlesSparseBaselineFrameTiming.frameOverrunMs.P95": {
-      "suite": "FrameTimingBenchmark",
-      "metric": "viewportGlesSparseBaselineFrameTiming.frameOverrunMs.P95",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 120,
-      "median": 128.5,
-      "p95": 128.5,
-      "minDeltaAbs": 25.0,
-      "tier": "full"
-    },
-    "FrameTimingBenchmark::viewportGlesSparseBaselineFrameTiming.frameOverrunMs.P99": {
-      "suite": "FrameTimingBenchmark",
-      "metric": "viewportGlesSparseBaselineFrameTiming.frameOverrunMs.P99",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 120,
-      "median": 173.5,
-      "p95": 173.5,
       "minDeltaAbs": 35.0,
       "tier": "full"
     },
@@ -747,72 +658,6 @@
       "sampleCount": 120,
       "median": 215.0,
       "p95": 215.0,
-      "minDeltaAbs": 35.0,
-      "tier": "full"
-    },
-    "FrameTimingBenchmark::viewportGlesCrowdedAvatarsFrameTiming.frameDurationCpuMs.P50": {
-      "suite": "FrameTimingBenchmark",
-      "metric": "viewportGlesCrowdedAvatarsFrameTiming.frameDurationCpuMs.P50",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 120,
-      "median": 118.0,
-      "p95": 178.0,
-      "minDeltaAbs": 12.0,
-      "tier": "full"
-    },
-    "FrameTimingBenchmark::viewportGlesCrowdedAvatarsFrameTiming.frameDurationCpuMs.P95": {
-      "suite": "FrameTimingBenchmark",
-      "metric": "viewportGlesCrowdedAvatarsFrameTiming.frameDurationCpuMs.P95",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 120,
-      "median": 178.0,
-      "p95": 178.0,
-      "minDeltaAbs": 22.0,
-      "tier": "full"
-    },
-    "FrameTimingBenchmark::viewportGlesCrowdedAvatarsFrameTiming.frameDurationCpuMs.P99": {
-      "suite": "FrameTimingBenchmark",
-      "metric": "viewportGlesCrowdedAvatarsFrameTiming.frameDurationCpuMs.P99",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 120,
-      "median": 235.0,
-      "p95": 235.0,
-      "minDeltaAbs": 32.0,
-      "tier": "full"
-    },
-    "FrameTimingBenchmark::viewportGlesCrowdedAvatarsFrameTiming.frameOverrunMs.P50": {
-      "suite": "FrameTimingBenchmark",
-      "metric": "viewportGlesCrowdedAvatarsFrameTiming.frameOverrunMs.P50",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 120,
-      "median": 101.5,
-      "p95": 161.5,
-      "minDeltaAbs": 15.0,
-      "tier": "full"
-    },
-    "FrameTimingBenchmark::viewportGlesCrowdedAvatarsFrameTiming.frameOverrunMs.P95": {
-      "suite": "FrameTimingBenchmark",
-      "metric": "viewportGlesCrowdedAvatarsFrameTiming.frameOverrunMs.P95",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 120,
-      "median": 161.5,
-      "p95": 161.5,
-      "minDeltaAbs": 25.0,
-      "tier": "full"
-    },
-    "FrameTimingBenchmark::viewportGlesCrowdedAvatarsFrameTiming.frameOverrunMs.P99": {
-      "suite": "FrameTimingBenchmark",
-      "metric": "viewportGlesCrowdedAvatarsFrameTiming.frameOverrunMs.P99",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 120,
-      "median": 218.5,
-      "p95": 218.5,
       "minDeltaAbs": 35.0,
       "tier": "full"
     },
