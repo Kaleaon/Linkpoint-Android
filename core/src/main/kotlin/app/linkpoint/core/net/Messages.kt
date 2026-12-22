@@ -1788,6 +1788,20 @@ object Messages {
         return Outgoing(Msg.ObjectDetach, w.toByteArray(), true)
     }
 
+    /** Drop one or more worn scene objects onto land by local ID (`ObjectDrop`, Low 114). */
+    fun objectDrop(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectDrop requires 1..255 localIds" }
+        val w = agentData(agentId, sessionId).u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId)
+        }
+        return Outgoing(Msg.ObjectDrop, w.toByteArray(), true)
+    }
+
     /** Detach an attachment back into inventory (DetachAttachmentIntoInv, Low 397). */
     fun detachAttachmentIntoInv(agentId: UUID, itemId: UUID): Outgoing = Outgoing(
         Msg.DetachAttachmentIntoInv,
