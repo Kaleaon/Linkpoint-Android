@@ -4177,7 +4177,7 @@ class GlesWorldRenderer(
             nowNanos = animNowNanos,
             uniformBuffers = uniformBuffers,
             uboReady = es3Pipeline && uniformBuffers.isReady,
-            opaqueItems = mainOpaqueItems,
+            opaqueItems = reflectionCulling.filterMainOpaque(buckets.opaque),
             lighting = lighting,
             focusPos = lastCameraPose.center,
             viewportWidth = viewportWidth,
