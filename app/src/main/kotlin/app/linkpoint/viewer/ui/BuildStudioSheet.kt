@@ -5442,7 +5442,22 @@ private fun BuildStudioTextureTab(
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
-    val localTextureEntries by session.localTextures.activeEntries.collectAsState()
+    val studioLocalEntries by host.studioLocalAssetStore.activeEntries.collectAsState()
+    val sessionLocalEntries by session.localTextures.activeEntries.collectAsState()
+    val localTextureEntries = remember(studioLocalEntries, sessionLocalEntries) {
+        if (sessionLocalEntries.isEmpty()) {
+            studioLocalEntries
+        } else if (studioLocalEntries.isEmpty()) {
+            sessionLocalEntries
+        } else {
+            val merged = LinkedHashMap<UUID, app.linkpoint.core.image.LocalTextureEntry>(
+                studioLocalEntries.size + sessionLocalEntries.size,
+            )
+            for (entry in studioLocalEntries) merged[entry.id] = entry
+            for (entry in sessionLocalEntries) merged.putIfAbsent(entry.id, entry)
+            merged.values.toList()
+        }
+    }
     var showLocalTexturePicker by remember { mutableStateOf(false) }
     var sceneVersion by remember(selectedObject.localId) { mutableLongStateOf(session.scene.version) }
     LaunchedEffect(selectedObject.localId, isTextureTabActive) {
@@ -6083,6 +6098,7 @@ private fun BuildStudioLocalTexturePickerHost(
     val resources = LocalContext.current.resources
     LocalTexturePickerSheet(
         host = host,
+        textureStore = host.studioLocalAssetStore,
         onApplyLocalTexture = { entry ->
             val applied = host.session.applyLocalTextureOverride(liveObjectLocalId, faceIdx, entry.id)
             if (applied) {

@@ -89,7 +89,8 @@ class LocalTextureRegistry(
     maxDimension: Int = MAX_DIMENSION,
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val onEvictedFaces: (List<LocalTextureFaceRestore>) -> Unit = {},
-) {
+    private val externalTextureExists: (UUID) -> Boolean = { false },
+) : LocalTextureStore {
     private val lock = Any()
     private val sequence = AtomicLong(1L)
     private val entries = LinkedHashMap<UUID, LocalTextureEntry>()
@@ -105,18 +106,18 @@ class LocalTextureRegistry(
     private var _maxTotalBytes: Long = maxTotalPixelBytes.coerceAtLeast(1L)
 
     /** Active tier-scoped maximum width/height for registered local textures. */
-    val maxDimension: Int get() = _maxDimension
+    override val maxDimension: Int get() = _maxDimension
 
     /** Active tier-scoped maximum number of retained local texture entries. */
-    val maxEntries: Int get() = _maxEntries
+    override val maxEntries: Int get() = _maxEntries
 
     /** Active tier-scoped maximum resident bytes (mip levels + any retained PNG bytes). */
-    val maxTotalBytes: Long get() = _maxTotalBytes
+    override val maxTotalBytes: Long get() = _maxTotalBytes
 
     private val _entriesFlow = MutableStateFlow<List<LocalTextureEntry>>(emptyList())
 
     /** Observable list of active session-scoped local textures (newest last). */
-    val activeEntries: StateFlow<List<LocalTextureEntry>> = _entriesFlow.asStateFlow()
+    override val activeEntries: StateFlow<List<LocalTextureEntry>> = _entriesFlow.asStateFlow()
 
     private val _bindingsFlow = MutableStateFlow<List<LocalTextureFaceBinding>>(emptyList())
 
@@ -133,11 +134,11 @@ class LocalTextureRegistry(
         get() = synchronized(lock) { entries.values.sumOf { it.pixelBytes } }
 
     /** Total resident JVM heap bytes (mip levels + any retained PNG bytes) currently held. */
-    val totalResidentBytes: Long
+    override val totalResidentBytes: Long
         get() = synchronized(lock) { entries.values.sumOf { it.residentBytes } }
 
     /** Number of registered local textures in the current session. */
-    val size: Int
+    override val size: Int
         get() = synchronized(lock) { entries.size }
 
     /**
@@ -145,10 +146,10 @@ class LocalTextureRegistry(
      * GPU probing reclassifies [DeviceTier]). Evicts oldest entries that exceed the new caps and
      * notifies [onEvictedFaces] for any affected prim faces.
      */
-    fun updateBudget(
-        maxDimension: Int = _maxDimension,
-        maxEntries: Int = _maxEntries,
-        maxTotalBytes: Long = _maxTotalBytes,
+    override fun updateBudget(
+        maxDimension: Int,
+        maxEntries: Int,
+        maxTotalBytes: Long,
     ): LocalTextureTrimResult {
         val clampedDim = maxDimension.coerceIn(1, MAX_DIMENSION)
         val clampedEntries = maxEntries.coerceAtLeast(1)
@@ -179,7 +180,7 @@ class LocalTextureRegistry(
      * Returns all evicted synthetic UUIDs (for GPU eviction) and affected prim faces (for local
      * restoration without sending simulator packets).
      */
-    fun trimMemory(aggressive: Boolean): LocalTextureTrimResult = synchronized(lock) {
+    override fun trimMemory(aggressive: Boolean): LocalTextureTrimResult = synchronized(lock) {
         if (entries.isEmpty() && faceBindings.isEmpty()) {
             return@synchronized LocalTextureTrimResult(emptyList(), emptyList())
         }
@@ -214,13 +215,13 @@ class LocalTextureRegistry(
      * Inputs larger than the active tier's [maxDimension] are automatically box-downsampled to fit
      * [maxDimension] before mip-chain generation.
      */
-    fun register(
+    override fun register(
         displayName: String,
         width: Int,
         height: Int,
         rgbaBottomUp: ByteArray,
         hasAlpha: Boolean,
-        pngBytes: ByteArray = ByteArray(0),
+        pngBytes: ByteArray,
     ): Pair<LocalTextureEntry, List<UUID>> {
         require(width in 1..MAX_DIMENSION && isPowerOfTwo(width)) {
             "Local texture width must be a power of two in 1..$MAX_DIMENSION (got $width)"
@@ -326,12 +327,17 @@ class LocalTextureRegistry(
     }
 
     /** Look up a registered [LocalTextureEntry] by its synthetic [id]. */
-    fun get(id: UUID): LocalTextureEntry? = synchronized(lock) { entries[id] }
+    override fun get(id: UUID): LocalTextureEntry? = synchronized(lock) { entries[id] }
 
     /** Resolve decoded GPU-ready [TextureData] for [id], or `null` if not a registered local texture. */
-    fun resolveTextureData(id: UUID): TextureData? {
+    override fun resolveTextureData(id: UUID): TextureData? {
         if (!isLocalTextureId(id)) return null
         return synchronized(lock) { entries[id]?.textureData }
+    }
+
+    /** Return retained PNG bytes for [id], or `null` if none are held in memory. */
+    override fun readPngBytes(id: UUID): ByteArray? = synchronized(lock) {
+        entries[id]?.pngBytes?.takeIf { it.isNotEmpty() }
     }
 
     /**
@@ -355,7 +361,7 @@ class LocalTextureRegistry(
             originalServerTextureId
         }
         synchronized(lock) {
-            if (!entries.containsKey(localTextureId)) return false
+            if (!entries.containsKey(localTextureId) && !externalTextureExists(localTextureId)) return false
             val key = FaceKey(localId, faceIndex)
             val preservedOriginal = faceBindings[key]?.originalServerTextureId ?: safeOriginal
             faceBindings[key] = LocalTextureFaceBinding(
@@ -395,7 +401,7 @@ class LocalTextureRegistry(
      * Remove a registered local texture and unbind all prim faces referencing it.
      * Returns the list of faces whose original server texture should be restored locally.
      */
-    fun removeTexture(localTextureId: UUID): List<LocalTextureFaceRestore> = synchronized(lock) {
+    override fun removeTexture(localTextureId: UUID): List<LocalTextureFaceRestore> = synchronized(lock) {
         val _ = entries.remove(localTextureId)
         val restores = ArrayList<LocalTextureFaceRestore>()
         val it = faceBindings.entries.iterator()
@@ -492,23 +498,36 @@ class LocalTextureRegistry(
     }
 
     /**
+     * Clear only transient online prim-face bindings without deleting registered texture entries
+     * (used on logout or region change when textures are backed by [StudioLocalAssetStore]).
+     * Returns all synthetic UUIDs that had active face bindings.
+     */
+    fun clearFaceBindings(): Set<UUID> = synchronized(lock) {
+        val boundIds = faceBindings.values.mapTo(LinkedHashSet()) { it.localTextureId }
+        if (faceBindings.isNotEmpty()) {
+            faceBindings.clear()
+            publishLocked()
+        }
+        boundIds
+    }
+
+    /**
      * Clear all session-scoped local textures and face bindings (called on disconnect, logout,
      * or region change). Returns all cleared synthetic UUIDs so renderers can evict GPU memory.
      */
     fun clear(): Set<UUID> = synchronized(lock) {
-        val cleared = entries.keys.toSet()
+        val cleared = LinkedHashSet<UUID>(entries.size + faceBindings.size)
+        val _ = cleared.addAll(entries.keys)
+        for (binding in faceBindings.values) {
+            val _ = cleared.add(binding.localTextureId)
+        }
         entries.clear()
         faceBindings.clear()
         publishLocked()
         cleared
     }
 
-    private fun nextSyntheticUuid(): UUID {
-        val seq = sequence.getAndIncrement()
-        val msb = LOCAL_UUID_PREFIX_MSB or (seq and 0x0FFFL)
-        val lsb = LOCAL_UUID_VARIANT_LSB or ((clockMs() and 0x3FFF_FFFF_FFFFL) shl 16) or (seq and 0xFFFFL)
-        return UUID(msb, lsb)
-    }
+    private fun nextSyntheticUuid(): UUID = generateSyntheticUuid(sequence.getAndIncrement(), clockMs())
 
     private fun publishLocked() {
         _entriesFlow.value = entries.values.toList()
@@ -553,6 +572,7 @@ class LocalTextureRegistry(
             deviceTier: DeviceTier,
             clockMs: () -> Long = System::currentTimeMillis,
             onEvictedFaces: (List<LocalTextureFaceRestore>) -> Unit = {},
+            externalTextureExists: (UUID) -> Boolean = { false },
         ): LocalTextureRegistry {
             val budget = budgetForTier(deviceTier)
             return LocalTextureRegistry(
@@ -561,7 +581,15 @@ class LocalTextureRegistry(
                 maxDimension = budget.maxDimension,
                 clockMs = clockMs,
                 onEvictedFaces = onEvictedFaces,
+                externalTextureExists = externalTextureExists,
             )
+        }
+
+        /** Generate a synthetic UUID in the reserved `4c504c54-4c54-4...` client-only namespace. */
+        fun generateSyntheticUuid(sequence: Long, timestampMs: Long): UUID {
+            val msb = LOCAL_UUID_PREFIX_MSB or (sequence and 0x0FFFL)
+            val lsb = LOCAL_UUID_VARIANT_LSB or ((timestampMs and 0x3FFF_FFFF_FFFFL) shl 16) or (sequence and 0xFFFFL)
+            return UUID(msb, lsb)
         }
 
         /**

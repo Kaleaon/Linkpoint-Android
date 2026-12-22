@@ -584,6 +584,7 @@ class ViewerSession(
     logoutTimeoutMs: Long = 5_000L,
     private val presenceNoticeFormatter: PresenceNoticeFormatter = PresenceNoticeFormatter.Default,
     initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
+    val studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
 ) {
     @Volatile
     private var chatOutboundOptionsBacking: ChatOutboundOptions = initialChatOutboundOptions
@@ -826,6 +827,11 @@ class ViewerSession(
 
         val localTextureBudget = app.linkpoint.core.image.LocalTextureRegistry.budgetForTier(newTier)
         val _ = localTextures.updateBudget(
+            maxDimension = localTextureBudget.maxDimension,
+            maxEntries = localTextureBudget.maxEntries,
+            maxTotalBytes = localTextureBudget.maxTotalBytes,
+        )
+        val _ = studioLocalAssets?.updateBudget(
             maxDimension = localTextureBudget.maxDimension,
             maxEntries = localTextureBudget.maxEntries,
             maxTotalBytes = localTextureBudget.maxTotalBytes,
@@ -4991,6 +4997,7 @@ class ViewerSession(
     val localTextures = app.linkpoint.core.image.LocalTextureRegistry.forDeviceTier(
         deviceTier = deviceTier,
         onEvictedFaces = ::restoreLocalTextureFaces,
+        externalTextureExists = { id -> studioLocalAssets?.contains(id) == true },
     )
 
     /** Terrain heights of the current region, filled in as LayerData arrives. */
@@ -28865,6 +28872,7 @@ class ViewerSession(
      */
     fun removeLocalTexture(localTextureId: UUID) {
         val restores = localTextures.removeTexture(localTextureId)
+        val _ = studioLocalAssets?.removeTexture(localTextureId)
         restoreLocalTextureFaces(restores)
     }
 
@@ -28877,7 +28885,12 @@ class ViewerSession(
     fun trimLocalTextures(aggressive: Boolean): List<UUID> {
         val result = localTextures.trimMemory(aggressive = aggressive)
         restoreLocalTextureFaces(result.faceRestores)
-        return result.evictedTextureIds
+        val studioResult = studioLocalAssets?.trimMemory(aggressive = aggressive)
+        return if (studioResult == null || studioResult.evictedTextureIds.isEmpty()) {
+            result.evictedTextureIds
+        } else {
+            (result.evictedTextureIds + studioResult.evictedTextureIds).distinct()
+        }
     }
 
     private fun restoreLocalTextureFaces(restores: List<app.linkpoint.core.image.LocalTextureFaceRestore>) {
@@ -28942,6 +28955,12 @@ class ViewerSession(
         }
         return updatedObjects
     }
+
+    /**
+     * Clear only transient online prim-face local texture bindings without deleting persisted
+     * [studioLocalAssets] files on disk.
+     */
+    fun clearLocalTextureBindings(): Set<UUID> = localTextures.clearFaceBindings()
 
     /** Clear all session-scoped local textures and return their synthetic UUIDs for GPU eviction. */
     fun clearLocalTextures(): Set<UUID> = localTextures.clear()
@@ -35293,7 +35312,14 @@ class ViewerSession(
             inventoryFetchHandler.cancelPendingUdpFolderFetches()
             _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
             settingsAssets.clear()
-            val _ = localTextures.clear()
+            // Logout clears only transient online face bindings (and transient session-only
+            // entries when no persistent studio store is attached), never deleting persisted
+            // StudioLocalAssetStore files on disk.
+            val _ = if (studioLocalAssets != null) {
+                localTextures.clearFaceBindings()
+            } else {
+                localTextures.clear()
+            }
             rlvaSharedEffectsChannel?.close()
             rlvaSharedEffectsChannel = null
             val drainedSessionJobs = drainSessionJobs()

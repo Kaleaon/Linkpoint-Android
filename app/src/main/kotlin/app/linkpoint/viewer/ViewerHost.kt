@@ -69,6 +69,10 @@ import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
+import app.linkpoint.core.image.LocalTextureEntry
+import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.inventory.BrokenLinkScope
@@ -335,6 +339,7 @@ import app.linkpoint.viewer.theme.ThemeValidationResult
 import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
+import app.linkpoint.viewer.ui.AndroidLocalTexturePngCodec
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.BuildStudioTab
 import app.linkpoint.viewer.ui.InventoryActionLogic
@@ -1461,6 +1466,19 @@ class ViewerHost(
         return pruned.activeRuleFor(groupId, nowMs)
     }
 
+    /** Standalone, project-scoped disk-backed Local Texture store persisted across sessions. */
+    val studioLocalAssetStore: StudioLocalAssetStore = run {
+        val tierBudget = LocalTextureRegistry.budgetForTier(deviceTier)
+        StudioLocalAssetStore(
+            projectDir = File(File(app.filesDir, "studio_local_assets"), "default"),
+            maxEntries = tierBudget.maxEntries,
+            maxTotalBytes = minOf(tierBudget.maxTotalBytes, memoryBudgetProfile.localTextureCacheBytes),
+            maxDimension = tierBudget.maxDimension,
+            pngCodec = AndroidLocalTexturePngCodec,
+            autoLoad = false,
+        )
+    }
+
     val session = ViewerSession(
         http, scope,
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
@@ -1489,6 +1507,7 @@ class ViewerHost(
             autoCloseOoc = prefs.chatAutoCloseOoc,
             autoSplitLongMessages = prefs.chatAutoSplitLongMessages,
         ),
+        studioLocalAssets = studioLocalAssetStore,
     )
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
@@ -1621,7 +1640,7 @@ class ViewerHost(
         ),
         generateCpuMipChain = false,
         maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
-        localTextureResolver = session.localTextures::resolveTextureData,
+        localTextureResolver = ::resolveLocalTextureData,
     )
     val sculpts = SculptFetcher.forStreamingTier(
         tier = assetStreamingTier,
@@ -2479,6 +2498,9 @@ class ViewerHost(
 
     init {
         syncLookAtPrivacyToSession()
+        val _ = scope.launch(Dispatchers.IO) {
+            studioLocalAssetStore.loadFromDisk()
+        }
     }
 
     /** 3D and minimap parcel property lines overlay toggle (default off). */
@@ -3883,6 +3905,12 @@ class ViewerHost(
         )
         materials.updateCacheLimits(memoryBudgetProfile.materialCacheBytes)
         sculpts.updateCacheLimits(memoryBudgetProfile.sculptCacheBytes)
+        val tierBudget = LocalTextureRegistry.budgetForTier(deviceTier)
+        val _ = studioLocalAssetStore.updateBudget(
+            maxDimension = tierBudget.maxDimension,
+            maxEntries = tierBudget.maxEntries,
+            maxTotalBytes = minOf(tierBudget.maxTotalBytes, memoryBudgetProfile.localTextureCacheBytes),
+        )
     }
 
     /** Registry of active 3D render engines; initialized before `init` so async GPU reclassification can dispatch cache invalidation safely. */
@@ -5260,7 +5288,7 @@ class ViewerHost(
                             }
                         }
                         if (regionChanged) {
-                            clearAllLocalTextures()
+                            clearSessionLocalTextureBindings()
                         }
                         if (regionHandle != null && regionHandle != 0L) {
                             lastRegionHandle = regionHandle
@@ -7997,7 +8025,7 @@ class ViewerHost(
         buildTransformClipboard.value = BuildTransformClipboard()
         inventoryClipboard.value = emptyList()
         appearanceDraft.reset(selfId = null, appearance = null)
-        clearAllLocalTextures()
+        clearSessionLocalTextureBindings()
     }
 
     private fun clearSessionNotifications() {
@@ -8558,12 +8586,24 @@ class ViewerHost(
         }
     }
 
+    /** Resolve decoded RGBA8 mip-chain [TextureData] for a synthetic local texture UUID. */
+    fun resolveLocalTextureData(localTextureId: UUID): TextureData? = studioLocalAssetStore.resolveTextureData(localTextureId)
+        ?: session.localTextures.resolveTextureData(localTextureId)
+
+    /** Look up local texture metadata from the active studio store or session registry. */
+    fun resolveLocalTextureEntry(localTextureId: UUID): LocalTextureEntry? = studioLocalAssetStore.get(localTextureId)
+        ?: session.localTextures.get(localTextureId)
+
+    /** Read persisted PNG bytes directly from disk without re-encoding, falling back to session RAM. */
+    fun readLocalTexturePngBytes(localTextureId: UUID): ByteArray? = studioLocalAssetStore.readPngBytes(localTextureId)
+        ?: session.localTextures.readPngBytes(localTextureId)
+
     /**
-     * Route an active session Local Texture into Upload Studio (`AssetUploadScreen`) pre-filled
-     * for two-step L$ fee quoting and confirmed grid upload.
+     * Route an active studio or session Local Texture into Upload Studio (`AssetUploadScreen`)
+     * pre-filled for two-step L$ fee quoting and confirmed grid upload.
      */
     fun promoteLocalTextureToUpload(localTextureId: UUID): Boolean {
-        val entry = session.localTextures.get(localTextureId) ?: return false
+        val entry = resolveLocalTextureEntry(localTextureId) ?: return false
         cleanupStagedPendingUpload(pendingInboundUpload.value)
         pendingInboundUpload.value = PendingInboundUpload.LocalTexturePromotion(
             localTextureId = entry.id,
@@ -8586,7 +8626,7 @@ class ViewerHost(
         return updatedCount
     }
 
-    /** Remove a session Local Texture, restore affected prim faces locally, and evict its GPU allocation. */
+    /** Remove a Local Texture, restore affected prim faces locally, and evict its GPU allocation. */
     fun removeLocalTexture(localTextureId: UUID) {
         session.removeLocalTexture(localTextureId)
         evictLocalTextureIds(listOf(localTextureId))
@@ -8600,6 +8640,19 @@ class ViewerHost(
             val _ = sharedRenderPool.removeTexture(id)
         }
         val _ = activeRenderEngineRegistry.dispatchEvictTextures(ids)
+    }
+
+    /**
+     * Clear only transient online face bindings and GPU allocations on logout or region change,
+     * preserving persisted [studioLocalAssetStore] PNG files and metadata on disk.
+     */
+    fun clearSessionLocalTextureBindings() {
+        val boundIds = session.clearLocalTextureBindings()
+        textures.evictAllLocalPrepared()
+        for (id in boundIds) {
+            val _ = sharedRenderPool.removeTexture(id)
+        }
+        val _ = activeRenderEngineRegistry.dispatchEvictLocalTextures()
     }
 
     /** Clear all session-scoped Local Textures and evict their GPU allocations cleanly. */
@@ -11568,6 +11621,12 @@ class ViewerHost(
             lastSyncedAppSearchFriends = null
         }
         session.applyDeviceTier(newTier)
+        val localBudget = LocalTextureRegistry.budgetForTier(newTier)
+        val _ = studioLocalAssetStore.updateBudget(
+            maxDimension = localBudget.maxDimension,
+            maxEntries = localBudget.maxEntries,
+            maxTotalBytes = minOf(localBudget.maxTotalBytes, memoryBudgetProfile.localTextureCacheBytes),
+        )
         val _ = activeRenderEngineRegistry.dispatchDeviceTier(newTier)
 
         if (!prefs.hasPersistedKey("shadow_detail")) {
