@@ -1863,7 +1863,6 @@
     <string name="settings_parcel_admin_deny_anonymous_summary">このパーセルに入るには支払い情報の登録が必要です</string>
     <string name="settings_parcel_admin_deny_anonymous_title">支払い情報未登録の住人を拒否</string>
     <string name="settings_parcel_admin_description">説明:</string>
-    <string name="settings_parcel_admin_details_section_title">区画の詳細</string>
     <string name="settings_parcel_admin_discard_and_load_new">破棄して新しい区画を読み込む</string>
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">有効な住人UUIDを入力してください（例: 00000000-0000-0000-0000-000000000000）。</string>
     <string name="settings_parcel_admin_error_select_resident">先に住人を検索して選択してください。</string>
@@ -1908,7 +1907,6 @@
     <string name="settings_parcel_admin_open_shared_media">共有メディアを開く</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">グループ · プリム数: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">プリム数: %1$d</string>
-    <string name="settings_parcel_admin_owner_uuid">所有者: %1$s</string>
     <string name="settings_parcel_admin_parcel_fallback_with_id">区画 #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">パーセル メディア URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel ミュージックストリーム URL</string>

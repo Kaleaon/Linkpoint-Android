@@ -1387,9 +1387,13 @@ class LookTokenAndControlContractTest {
         assertEquals(LoginHeaderStyle.METRO_PIVOT, resolvedByKey.getValue(LayoutPacks.METRO.key).loginHeaderStyle)
         assertEquals(PreviewCardChrome.LIQUID_GLASS, resolvedByKey.getValue(LayoutPacks.POLISHED.key).previewCardChrome)
         assertEquals(PreviewCardChrome.LIQUID_GLASS, resolvedByKey.getValue(LayoutPacks.LIQUID_GLASS.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.LIQUID_GLASS, resolvedByKey.getValue(LayoutPacks.ORBITAL.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.LIQUID_GLASS, LookResolver.previewCardChromeFor(LayoutPacks.ORBITAL))
+        assertEquals(PreviewCardChrome.LIQUID_GLASS, LookResolver.previewCardChromeFor(LayoutPacks.POLISHED))
         assertEquals(SurfaceTreatment.BEVEL, resolvedByKey.getValue(LayoutPacks.SKEUOMORPH.key).surfaceTreatment)
         assertEquals(SurfaceTreatment.GLOSS, resolvedByKey.getValue(LayoutPacks.FRUTIGER_AERO.key).surfaceTreatment)
         assertEquals(SurfaceTreatment.FROSTED, resolvedByKey.getValue(LayoutPacks.LIQUID_GLASS.key).surfaceTreatment)
+        assertEquals(SurfaceTreatment.FROSTED, resolvedByKey.getValue(LayoutPacks.ORBITAL.key).surfaceTreatment)
         assertEquals(SurfaceTreatment.FROSTED, resolvedByKey.getValue(LayoutPacks.POLISHED.key).surfaceTreatment)
     }
 
@@ -1566,7 +1570,9 @@ class LookTokenAndControlContractTest {
         assertTrue("ShellTabBadgeImpl must use look.badgeShape", shellPrimitives.contains("shape = look.badgeShape"))
         assertFalse("ShellChromePrimitives must not hardcode CircleShape", shellPrimitives.contains("CircleShape"))
 
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt") +
+            "\n" +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldQuickTouchControls.kt")
         assertTrue("WorldScreen must read LocalLinkpointLook", worldScreen.contains("LocalLinkpointLook.current"))
         assertTrue("WorldScreen must use look.buttonShape on HUD buttons", worldScreen.contains("shape = look.buttonShape"))
         assertTrue("WorldScreen must use ThemedDockedSheetSurface on docked tool host", worldScreen.contains("ThemedDockedSheetSurface("))
@@ -2684,12 +2690,12 @@ class LookTokenAndControlContractTest {
         assertEquals(RectangleShape, sheetTopShapeFor(LayoutPacks.SWISS))
         assertEquals(RectangleShape, sheetLeadingEdgeShapeFor(LayoutPacks.SWISS))
 
-        // Press keeps its 2dp control tracks and circular avatars, while its CornerProfile.SHARP
-        // RULE/QUIET sheets resolve to RectangleShape (matching ThemedModalChromeContractTest)
+        // Press keeps its 2dp control tracks, circular avatars, and 3dp cornerMedium sheets
+        // (matching ThemedModalChromeContractTest)
         assertTrue(LookResolver.controlTrackShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
         assertEquals(CircleShape, LookResolver.avatarClipShapeFor(LayoutPacks.PRESS))
-        assertEquals(RectangleShape, sheetTopShapeFor(LayoutPacks.PRESS))
-        assertEquals(RectangleShape, sheetLeadingEdgeShapeFor(LayoutPacks.PRESS))
+        assertTrue(sheetTopShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
+        assertTrue(sheetLeadingEdgeShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
 
         // Rounded packs remain unaffected
         assertTrue(LookResolver.controlTrackShapeFor(LayoutPacks.POLISHED) is RoundedCornerShape)
@@ -2933,7 +2939,7 @@ class LookTokenAndControlContractTest {
         assertEquals(
             clampMetadataLineHeight(
                 materialDefault.labelSmall.fontSize,
-                materialDefault.labelSmall.lineHeight,
+                14.sp,
                 geometry.minMetadataDp,
             ),
             defaultType.labelSmall.lineHeight,

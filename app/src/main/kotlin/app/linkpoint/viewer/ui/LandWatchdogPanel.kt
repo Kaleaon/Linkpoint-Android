@@ -334,15 +334,18 @@ internal fun LandWatchdogPanel(
     )
 
     if (showCreateDialog) {
-        val currentRegion = host.session.region.value?.name.orEmpty()
-        val pos = host.session.agentPosition.value
+        val currentRegionState by host.session.region.collectAsStateWithLifecycle()
+        val pos by host.session.agentPosition.collectAsStateWithLifecycle()
+        val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
+        val currentParcel by host.session.parcel.collectAsStateWithLifecycle()
+        val currentRegion = currentRegionState?.name.orEmpty()
         val defaultSlurl = if (currentRegion.isNotBlank()) {
             EventCalendarIntents.formatAppSlurl(
                 regionName = currentRegion,
                 localX = pos?.x?.toInt() ?: SlurlParser.DEFAULT_X,
                 localY = pos?.y?.toInt() ?: SlurlParser.DEFAULT_Y,
                 localZ = pos?.z?.toInt() ?: SlurlParser.DEFAULT_Z,
-                gridHost = host.activeGridCacheKey.value,
+                gridHost = activeGridCacheKey,
             )
         } else {
             ""
@@ -350,7 +353,7 @@ internal fun LandWatchdogPanel(
         RentLeaseEditorDialog(
             initial = null,
             defaultSlurl = defaultSlurl,
-            defaultParcelName = host.session.parcel.value?.name.orEmpty(),
+            defaultParcelName = currentParcel?.name.orEmpty(),
             onSave = { lease ->
                 val _ = host.landWatchdog.saveManualLease(lease)
                 showCreateDialog = false

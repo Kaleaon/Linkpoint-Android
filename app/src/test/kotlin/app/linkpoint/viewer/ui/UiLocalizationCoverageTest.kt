@@ -563,6 +563,7 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryContentListSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt",

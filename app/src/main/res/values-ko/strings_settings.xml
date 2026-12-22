@@ -1863,7 +1863,6 @@
     <string name="settings_parcel_admin_deny_anonymous_summary">이 토지에 입장하려면 등록된 결제 정보가 필요합니다</string>
     <string name="settings_parcel_admin_deny_anonymous_title">결제 정보가 없는 주민 거부</string>
     <string name="settings_parcel_admin_description">의 특징</string>
-    <string name="settings_parcel_admin_details_section_title">구획 세부정보</string>
     <string name="settings_parcel_admin_discard_and_load_new">취소하고 새 구획 불러오기</string>
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">올바른 주민 UUID를 입력하세요(예: 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">먼저 주민을 검색하여 선택해 주세요.</string>
@@ -1908,7 +1907,6 @@
     <string name="settings_parcel_admin_open_shared_media">공유 미디어 열기</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">그룹 · 프림: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">프림: %1$d</string>
-    <string name="settings_parcel_admin_owner_uuid">소유자: %1$s</string>
     <string name="settings_parcel_admin_parcel_fallback_with_id">구획 #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">Parcel 미디어 URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel 음악 스트림 URL</string>

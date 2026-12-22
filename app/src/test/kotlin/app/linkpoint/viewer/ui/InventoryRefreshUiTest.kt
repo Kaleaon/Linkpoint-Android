@@ -23,7 +23,10 @@ class InventoryRefreshUiTest {
 
     @Test
     fun inventoryScreenToolbarExposesAccessibleManualRefreshForLoadedFolders() {
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+        // InventoryHeaderAndBreadcrumbs lives in its own file; join it so
+        // the refresh-button pins below still span the moved block.
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt") +
+            readAppSource("app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt")
 
         assertTrue("Refresh button must declare testTag(\"inventory_refresh\")", infoSrc.contains("testTag(\"inventory_refresh\")"))
         assertTrue("Refresh button must use Icons.Filled.Refresh", infoSrc.contains("Icons.Filled.Refresh"))
@@ -162,7 +165,10 @@ class InventoryRefreshUiTest {
 
     @Test
     fun itemRowWiresAttachedStatusSubtitleTintingAndWornTabAttachments() {
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+        // FolderRow/ItemRow live in their own file; join it so the ItemRow
+        // attached-status pins below still span the moved block.
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt") +
+            readAppSource("app/linkpoint/viewer/ui/InventoryFolderAndItemRows.kt")
 
         assertTrue(
             "InventoryScreen must pass wornAttachmentIds into resolveVisibleEntries",
@@ -200,7 +206,11 @@ class InventoryRefreshUiTest {
 
     @Test
     fun inventoryScreenBindsToolbarUploadOutfitAndRetryToTabFolderContext() {
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt") + readAppSource("app/linkpoint/viewer/ui/InventoryModalsHost.kt")
+        // InventorySearchAndStatusSection lives in its own file; join it so
+        // the tab-context pins below still span the moved block.
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt") +
+            readAppSource("app/linkpoint/viewer/ui/InventoryModalsHost.kt") +
+            readAppSource("app/linkpoint/viewer/ui/InventorySearchAndStatusSection.kt")
 
         assertTrue(
             "InventoryScreen must compute tabContext via InventoryActionLogic.resolveTabFolderContext",
