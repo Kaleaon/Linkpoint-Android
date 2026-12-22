@@ -100,6 +100,7 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -120,6 +121,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -673,7 +675,7 @@ fun SimulatorAlertModalDialog(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = LocalLinkpointLook.current.badgeShape,
-                containerColor = cs.primaryContainer.copy(alpha = 0.18f),
+                containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
                 border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.primaryContainer.copy(alpha = 0.35f)),
                 modifier = Modifier.size(40.dp),
             ) {
@@ -1182,7 +1184,7 @@ private fun NotificationHubSummaryBanner(
                         onClick = onMarkAllRead,
                         enabled = unreadCount > 0,
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = cs.primaryContainer.copy(alpha = 0.18f),
+                            containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
                             contentColor = cs.primary,
                         ),
                         border = BorderStroke(
@@ -1336,55 +1338,28 @@ private fun NotificationHubContent(
         Spacer(Modifier.height(10.dp))
 
         if (!fullScreen) {
-            // Horizontal filter chips (drawer quick-triage mode)
-            val filterTabShape = LocalLinkpointLook.current.badgeShape
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(bottom = LocalLinkpointLook.current.densityTokens.listSpacing),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                NotificationFilterTab.entries.forEach { tab ->
-                    val active = tab == selectedFilter
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        shape = filterTabShape,
-                        containerColor = if (active) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh,
-                        border = BorderStroke(
-                            LocalLinkpointLook.current.controlBorderWidth,
-                            if (active) cs.primary else cs.outlineVariant,
-                        ),
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(filterTabShape)
-                            .audioClickable(
-                                role = Role.Tab,
-                                sound = if (selectedFilter != tab) UiInteractionSound.TAB_SWITCH else null,
-                            ) {
-                                if (selectedFilter != tab) {
-                                    selectedFilter = tab
-                                }
-                            }
-                            .testTag("notification_filter_${tab.name.lowercase()}"),
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(
-                                horizontal = LocalLinkpointLook.current.densityTokens.screenPadding,
-                                vertical = LocalLinkpointLook.current.densityTokens.listSpacing,
-                            ),
-                        ) {
-                            Text(
-                                text = stringResource(tab.labelRes),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (active) cs.primary else cs.onSurfaceVariant,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            )
+            // Horizontal filter tabs (drawer quick-triage mode)
+            val filterEntries = NotificationFilterTab.entries.map { tab ->
+                SubViewEntry(
+                    id = tab.name.lowercase(),
+                    label = stringResource(tab.labelRes),
+                )
+            }
+            ThemedSegmentedSubViewBar(
+                entries = filterEntries,
+                selectedId = selectedFilter.name.lowercase(),
+                onSelect = { id ->
+                    NotificationFilterTab.entries.firstOrNull { it.name.lowercase() == id }?.let { tab ->
+                        if (selectedFilter != tab) {
+                            selectedFilter = tab
                         }
                     }
-                }
-            }
+                },
+                compact = true,
+                hideOnLcars = false,
+                modifier = Modifier.padding(bottom = LocalLinkpointLook.current.densityTokens.listSpacing),
+                testTagProvider = { entry -> "notification_filter_${entry.id}" },
+            )
         }
 
         // Notification cards list
