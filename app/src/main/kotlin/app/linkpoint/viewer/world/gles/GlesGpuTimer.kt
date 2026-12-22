@@ -139,13 +139,14 @@ internal class GlesGpuTimerRing(
      *
      * If `GL_GPU_DISJOINT_EXT` was raised by the GPU driver, discards all pending samples and
      * returns [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS]. Otherwise returns
-     * the most recent valid GPU execution duration in nanoseconds, or
-     * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] when unsupported or before
-     * any query completes. Performs zero heap allocations.
+     * the most recent newly completed GPU execution duration in nanoseconds at most once, or
+     * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] when unsupported, before
+     * any query completes, or when no new query completed since the last poll. Performs zero
+     * heap allocations.
      */
     fun pollCompleted(): Long {
         if (!enabled) return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        if (pendingCount <= 0) return lastMeasuredGpuNanos
+        if (pendingCount <= 0) return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
 
         if (backend.checkAndClearDisjoint()) {
             discardPendingQueries(deleteFromGl = true)
@@ -153,7 +154,7 @@ internal class GlesGpuTimerRing(
             return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         }
 
-        var newestDurationNs = -1L
+        var newestDurationNs = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         while (pendingCount > 0) {
             val queryId = pendingQueryIds[head]
             val elapsedNs = backend.pollQueryResultNanos(queryId)
@@ -170,14 +171,15 @@ internal class GlesGpuTimerRing(
         }
         if (newestDurationNs > 0L) {
             lastMeasuredGpuNanos = newestDurationNs
+            return newestDurationNs
         }
-        return lastMeasuredGpuNanos
+        return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
     }
 
     /**
      * Starts a `GL_TIME_ELAPSED_EXT` query for the current frame. If all [slotCount] slots are
-     * occupied by uncompleted queries, evicts and deletes the oldest pending query first.
-     * Performs zero heap allocations.
+     * occupied by uncompleted queries, evicts and deletes the oldest pending query first and
+     * clears cached timing state. Performs zero heap allocations.
      */
     fun beginFrameQuery(): Boolean {
         if (!enabled || activeQueryId != 0) return false
@@ -189,6 +191,7 @@ internal class GlesGpuTimerRing(
             if (evictedId > 0) {
                 backend.deleteQuery(evictedId)
             }
+            lastMeasuredGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         }
         val queryId = acquireQueryId()
         if (queryId <= 0) return false
