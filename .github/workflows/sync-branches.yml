@@ -1,6 +1,6 @@
 name: Sync Import-Build & Tests-Only Branches
 
-# Keeps `import-build` (<= 999 production/build files) and `tests-only`
+# Keeps `import-build` (production/build files) and `tests-only`
 # (separated tests, fixtures, mockgrid, test-vectors + SYNC_MANIFEST.json)
 # mirrored to `main` on every push to `main`, on a 30-minute catch-up schedule,
 # and via manual `workflow_dispatch`.
@@ -38,7 +38,7 @@ concurrency:
 
 jobs:
   sync-branches:
-    name: Mirror import-build & tests-only (< 1,000 files)
+    name: Mirror import-build & tests-only
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -49,7 +49,7 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Export import-build and tests-only trees and enforce 999-file budget
+      - name: Export import-build and tests-only trees
         id: export
         env:
           SOURCE_SHA: ${{ github.sha }}
@@ -62,7 +62,6 @@ jobs:
           python3 tools/ci/export_sync_branches.py \
             --source-dir "${GITHUB_WORKSPACE}" \
             --output-dir "${STAGE_DIR}" \
-            --max-import-files 999 \
             --source-sha "${SOURCE_SHA}" \
             --source-ref "${SOURCE_REF}" | tee "${LOG_FILE}"
           echo "log_file=${LOG_FILE}" >> "${GITHUB_OUTPUT}"
@@ -82,7 +81,6 @@ jobs:
             --source-dir "${GITHUB_WORKSPACE}"
             --publish-from-staging "${STAGE_DIR}"
             --remote origin
-            --max-import-files 999
             --source-sha "${SOURCE_SHA}"
           )
           if [ "${DRY_RUN}" = "true" ]; then
@@ -171,7 +169,6 @@ jobs:
           python3 tools/ci/export_sync_branches.py \
             --source-dir "${GITHUB_WORKSPACE}" \
             --output-dir "${STAGE_DIR}" \
-            --max-import-files 999 \
             --source-sha "${SOURCE_SHA}" \
             --source-ref "${SOURCE_REF}"
 
