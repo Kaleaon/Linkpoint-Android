@@ -722,6 +722,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Activé — diffuser l\'état de saisie aux résidents proches dans le chat local</string>
     <string name="settings_chat_send_local_typing_indicators_title">Envoyer l\'état de saisie du chat local</string>
     <string name="settings_chat_translation_downloaded_packs_header">Packs hors ligne téléchargés</string>
+    <string name="settings_chat_translation_follow_app_language_summary">Suivre la langue de l\'application (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Traduit automatiquement en ligne sur l\'appareil les messages locaux reçus dans une autre langue</string>
     <string name="settings_chat_translation_local_auto_title">Traduire automatiquement le chat local</string>
     <string name="settings_chat_translation_manage_packs_action">Gérer les packs de langues hors ligne</string>

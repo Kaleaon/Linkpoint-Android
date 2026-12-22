@@ -722,6 +722,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Ativado — transmitir status de digitação para residentes próximos no chat local</string>
     <string name="settings_chat_send_local_typing_indicators_title">Enviar status de digitação no chat local</string>
     <string name="settings_chat_translation_downloaded_packs_header">Pacotes offline baixados</string>
+    <string name="settings_chat_translation_follow_app_language_summary">Seguir o idioma do aplicativo (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Traduz automaticamente mensagens recebidas de outros idiomas no chat local no dispositivo</string>
     <string name="settings_chat_translation_local_auto_title">Traduzir chat local automaticamente</string>
     <string name="settings_chat_translation_manage_packs_action">Gerenciar pacotes de idioma offline</string>

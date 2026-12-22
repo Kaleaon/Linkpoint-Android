@@ -294,8 +294,6 @@ import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.loadBuildGridSettings
-import app.linkpoint.viewer.data.loadCinematicLook
-import app.linkpoint.viewer.data.loadSavedLookPresets
 import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
@@ -2297,6 +2295,7 @@ class ViewerHost(
     val serverDmHistorySyncEnabled = MutableStateFlow(prefs.serverDmHistorySyncEnabled).also {
         session.setServerDmSyncEnabled(it.value)
     }
+    val chatTranslationFollowsAppLanguage = MutableStateFlow(prefs.isChatTranslationFollowingAppLanguage)
     val chatTranslationTargetLanguage = MutableStateFlow(prefs.chatTranslationTargetLanguage)
     val chatTranslationLocalAuto = MutableStateFlow(prefs.chatTranslationLocalAuto)
     val chatTranslationAutoThreadIds = MutableStateFlow(prefs.chatTranslationAutoThreadIds)
@@ -9620,10 +9619,20 @@ class ViewerHost(
         }
         appLanguageTag.value = normalized
         AppLocaleController.applyAppLocaleAndRefresh(app, normalized)
+        refreshChatTranslationTargetLocale(app)
     }
 
     internal fun syncAppLanguageTagFromPlatform(tag: String) {
         appLanguageTag.value = AppLocaleController.normalizeStoredTag(tag)
+        refreshChatTranslationTargetLocale(app)
+    }
+
+    fun refreshChatTranslationTargetLocale(refreshContext: Context = app) {
+        val following = prefs.isChatTranslationFollowingAppLanguage
+        chatTranslationFollowsAppLanguage.value = following
+        if (following) {
+            chatTranslationTargetLanguage.value = prefs.resolveChatTranslationTargetLanguage(refreshContext)
+        }
     }
 
     fun refreshParcelAudioLocale(refreshContext: Context = app) {
@@ -13952,7 +13961,14 @@ class ViewerHost(
     fun setChatTranslationTargetLanguage(languageCode: String) {
         val normalized = SupportedTranslationLanguages.normalizeCode(languageCode) ?: "en"
         prefs.chatTranslationTargetLanguage = normalized
+        chatTranslationFollowsAppLanguage.value = false
         chatTranslationTargetLanguage.value = normalized
+    }
+
+    fun setChatTranslationTargetLanguageFollowApp() {
+        prefs.clearChatTranslationTargetLanguageOverride()
+        chatTranslationFollowsAppLanguage.value = true
+        chatTranslationTargetLanguage.value = prefs.resolveChatTranslationTargetLanguage(app)
     }
 
     fun setChatTranslationLocalAuto(enabled: Boolean) {

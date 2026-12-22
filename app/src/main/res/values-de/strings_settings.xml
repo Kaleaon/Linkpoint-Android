@@ -703,6 +703,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Aktiviert — Tippstatus im lokalen Chat an nahe Bewohner senden</string>
     <string name="settings_chat_send_local_typing_indicators_title">Tippstatus im lokalen Chat senden</string>
     <string name="settings_chat_translation_downloaded_packs_header">Heruntergeladene Offline-Pakete</string>
+    <string name="settings_chat_translation_follow_app_language_summary">App-Sprache folgen (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Eingehende fremdsprachige Chatnachrichten in der Nähe automatisch direkt auf dem Gerät übersetzen</string>
     <string name="settings_chat_translation_local_auto_title">Lokalen Chat automatisch übersetzen</string>
     <string name="settings_chat_translation_manage_packs_action">Offline-Sprachpakete verwalten</string>

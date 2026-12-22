@@ -684,6 +684,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">켜짐 — 로컬 채팅에서 주변 주민에게 입력 상태를 알립니다</string>
     <string name="settings_chat_send_local_typing_indicators_title">로컬 채팅 입력 상태 보내기</string>
     <string name="settings_chat_translation_downloaded_packs_header">다운로드된 오프라인 팩</string>
+    <string name="settings_chat_translation_follow_app_language_summary">앱 언어 따르기 (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">수신된 외국어 로컬 채팅 메시지를 기기에서 자동으로 인라인 번역합니다</string>
     <string name="settings_chat_translation_local_auto_title">로컬 채팅 자동 번역</string>
     <string name="settings_chat_translation_manage_packs_action">오프라인 언어 팩 관리</string>

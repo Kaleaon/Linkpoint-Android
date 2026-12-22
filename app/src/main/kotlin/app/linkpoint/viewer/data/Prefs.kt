@@ -805,6 +805,7 @@ class Prefs(
         const val KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX = "rlva_trusted_owners_v2_"
         internal const val KEY_LOVENSE_TRUSTED_OWNERS_LEGACY = "lovense_trusted_owners"
         const val KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX = "lovense_trusted_owners_v2_"
+        internal const val KEY_CHAT_TRANSLATION_TARGET_LANG = "chat_translation_target_lang"
         internal const val KEY_CHAT_TRANSLATION_AUTO_THREADS_LEGACY = "chat_translation_auto_threads"
         const val KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX = "chat_translation_auto_threads_v2_"
         const val KEY_CHAT_AI_DIGEST_ENABLED = "chat_ai_digest_enabled"
@@ -2663,17 +2664,52 @@ class Prefs(
         get() = sp.getBoolean(KEY_SERVER_DM_HISTORY_SYNC_ENABLED, true)
         set(v) = sp.edit { putBoolean(KEY_SERVER_DM_HISTORY_SYNC_ENABLED, v) }
 
-    /** Target BCP-47 language code for on-device chat translation (defaults to device locale or "en"). */
-    var chatTranslationTargetLanguage: String
-        get() {
-            val stored = sp.getString("chat_translation_target_lang", null)
-            return app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(stored)
-                ?: app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(java.util.Locale.getDefault().language)
-                ?: "en"
+    /**
+     * User-pinned target BCP-47 language code for on-device chat translation, or `null` when
+     * following the active per-app language automatically.
+     */
+    val chatTranslationTargetLanguageOverride: String?
+        get() = app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(
+            sp.getString(KEY_CHAT_TRANSLATION_TARGET_LANG, null),
+        )
+
+    /** Whether on-device chat translation follows the active per-app language instead of a pinned target. */
+    val isChatTranslationFollowingAppLanguage: Boolean
+        get() = chatTranslationTargetLanguageOverride == null
+
+    /** Clears any pinned chat translation target override so translation follows the active app language. */
+    fun clearChatTranslationTargetLanguageOverride() {
+        sp.edit { remove(KEY_CHAT_TRANSLATION_TARGET_LANG) }
+    }
+
+    /**
+     * Resolves the effective target BCP-47 language code for on-device chat translation:
+     * returns the user-pinned override when present, otherwise resolves from the effective per-app
+     * locale via [app.linkpoint.viewer.locale.AppLocaleController.resolveEffectiveLocale] (falling
+     * back to `"en"` when the effective locale language is unsupported).
+     */
+    fun resolveChatTranslationTargetLanguage(contextOverride: Context? = null): String {
+        chatTranslationTargetLanguageOverride?.let { return it }
+        val effectiveLocale = (contextOverride ?: defaultContext)?.let { ctx ->
+            app.linkpoint.viewer.locale.AppLocaleController.resolveEffectiveLocale(ctx)
+        } ?: run {
+            val storedAppTag = app.linkpoint.viewer.locale.AppLocaleController.readStoredTag(this)
+            if (storedAppTag.isNotEmpty()) {
+                app.linkpoint.viewer.locale.AppLanguages.toLocale(storedAppTag)
+            } else {
+                Locale.getDefault()
+            }
         }
+        return app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(effectiveLocale.language)
+            ?: "en"
+    }
+
+    /** Target BCP-47 language code for on-device chat translation (follows active per-app locale or "en" when unset). */
+    var chatTranslationTargetLanguage: String
+        get() = resolveChatTranslationTargetLanguage()
         set(v) {
             val normalized = app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(v) ?: "en"
-            sp.edit { putString("chat_translation_target_lang", normalized) }
+            sp.edit { putString(KEY_CHAT_TRANSLATION_TARGET_LANG, normalized) }
         }
 
     /** Automatically translate incoming foreign-language local chat messages inline. */
@@ -3825,6 +3861,19 @@ class Prefs(
             }
             validatedEntries["mouselook_self_visibility"] = TypedPrefValue.StringVal(mappedMode.storageKey)
         }
+        var clearChatTranslationTargetLang = false
+        if (SettingsCategory.SOCIAL_AO in appliedCategories) {
+            val importedTarget = validatedEntries[KEY_CHAT_TRANSLATION_TARGET_LANG] as? TypedPrefValue.StringVal
+            val normalizedTarget = importedTarget?.let {
+                app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(it.value)
+            }
+            if (normalizedTarget != null) {
+                validatedEntries[KEY_CHAT_TRANSLATION_TARGET_LANG] = TypedPrefValue.StringVal(normalizedTarget)
+            } else {
+                val _ = validatedEntries.remove(KEY_CHAT_TRANSLATION_TARGET_LANG)
+                clearChatTranslationTargetLang = true
+            }
+        }
         val appliedEntryCount = validatedEntries.size
         val importedLocaleEntry = if (localeSp !== sp) {
             validatedEntries.remove(KEY_APP_LANGUAGE_TAG) as? TypedPrefValue.StringVal
@@ -3834,7 +3883,7 @@ class Prefs(
         if (importedLocaleEntry != null) {
             localeSp.edit(commit = commit) { putString(KEY_APP_LANGUAGE_TAG, importedLocaleEntry.value) }
         }
-        if (validatedEntries.isNotEmpty() || clearLegacyLocaleKey || importedLocaleEntry != null) {
+        if (validatedEntries.isNotEmpty() || clearLegacyLocaleKey || importedLocaleEntry != null || clearChatTranslationTargetLang) {
             sp.edit(commit = commit) {
                 for ((key, typed) in validatedEntries) {
                     writeTypedPref(key, typed)
@@ -3844,6 +3893,9 @@ class Prefs(
                 }
                 if (clearLegacyLocaleKey) {
                     remove(KEY_APP_LOCALE_TAGS)
+                }
+                if (clearChatTranslationTargetLang) {
+                    remove(KEY_CHAT_TRANSLATION_TARGET_LANG)
                 }
             }
         }

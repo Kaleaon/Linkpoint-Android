@@ -14,8 +14,6 @@ import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
-import app.linkpoint.viewer.data.loadCinematicLook
-import app.linkpoint.viewer.data.loadSavedLookPresets
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.CustomThemeCodec
@@ -224,7 +222,8 @@ internal class ViewerHostSettingsBackupController(
         host.chatLogsEnabled.value = prefs.chatLogsEnabled
         host.serverDmHistorySyncEnabled.value = prefs.serverDmHistorySyncEnabled
         host.session.setServerDmSyncEnabled(prefs.serverDmHistorySyncEnabled)
-        host.chatTranslationTargetLanguage.value = prefs.chatTranslationTargetLanguage
+        host.chatTranslationFollowsAppLanguage.value = prefs.isChatTranslationFollowingAppLanguage
+        host.chatTranslationTargetLanguage.value = prefs.resolveChatTranslationTargetLanguage(host.app)
         host.chatTranslationLocalAuto.value = prefs.chatTranslationLocalAuto
         host.chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(activeGridScope)
         host.reloadPersistedGroupChatSilence(activeGridScope, clearUntilRelog = false)

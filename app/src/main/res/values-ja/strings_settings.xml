@@ -684,6 +684,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">オン — ローカルチャットで周囲の住人に入力状態を送信します</string>
     <string name="settings_chat_send_local_typing_indicators_title">ローカルチャットの入力状態を送信</string>
     <string name="settings_chat_translation_downloaded_packs_header">ダウンロード済みのオフラインパック</string>
+    <string name="settings_chat_translation_follow_app_language_summary">アプリの言語に合わせる (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">受信した外国語のローカルチャットを端末内で自動的にインライン翻訳します</string>
     <string name="settings_chat_translation_local_auto_title">ローカルチャットを自動翻訳</string>
     <string name="settings_chat_translation_manage_packs_action">オフライン言語パックを管理</string>
