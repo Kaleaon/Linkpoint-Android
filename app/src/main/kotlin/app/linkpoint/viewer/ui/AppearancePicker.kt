@@ -1972,7 +1972,7 @@ internal fun wireframeOuterCornerRadius(chrome: NavChrome): CornerRadius = when 
     NavChrome.BOTTOM_DOCK -> CornerRadius(6f, 6f)
     NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
     NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH, NavChrome.MAC_AQUA -> CornerRadius(9f, 9f)
-    NavChrome.LCARS_SPLIT_FRAME -> CornerRadius(8f, 8f)
+    NavChrome.LCARS_SPLIT_FRAME, NavChrome.FRUTIGER_AERO -> CornerRadius(8f, 8f)
     NavChrome.COMPACT_DOCK, NavChrome.STARGATE_COMMAND -> CornerRadius(3f, 3f)
     NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK -> CornerRadius(0f, 0f)
     else -> CornerRadius(2f, 2f)

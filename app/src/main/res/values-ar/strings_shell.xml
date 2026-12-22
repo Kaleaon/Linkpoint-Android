@@ -628,6 +628,9 @@
     <string name="parcel_audio_bar_badge_live">مباشر</string>
     <string name="parcel_audio_bar_badge_paused">متوقف مؤقتاً</string>
     <string name="parcel_audio_bar_badge_stopped">متوقف</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">تبديل الاهتزاز التفاعلي مع إيقاع الموسيقى</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">اهتزاز الإيقاع متوقف</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">اهتزاز الإيقاع مفعّل</string>
     <string name="parcel_audio_bar_collapse_cd">طي عناصر التحكم بموسيقى القطعة</string>
     <string name="parcel_audio_bar_collapsed_state">مطوي</string>
     <string name="parcel_audio_bar_error_fallback">خطأ في البث. اضغط إعادة المحاولة لإعادة الاتصال.</string>
