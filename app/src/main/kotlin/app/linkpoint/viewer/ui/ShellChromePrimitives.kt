@@ -1150,6 +1150,39 @@ internal fun Modifier.safeStartRailPadding(): Modifier = safeAreaChromePadding(W
 @Composable
 internal fun Modifier.safeBottomBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
 
+internal data class DecoratedChromeSurfaceStyle(
+    val containerColor: Color,
+    val tonalElevation: Dp,
+    val shadowElevation: Dp,
+    val usesShaderBackdrop: Boolean,
+)
+
+internal fun resolveDecoratedChromeSurfaceStyle(
+    pack: LayoutPack,
+    color: Color,
+    tonalElevation: Dp,
+    shadowElevation: Dp,
+    applySurfaceTreatment: Boolean,
+    glassEnabled: Boolean = true,
+): DecoratedChromeSurfaceStyle {
+    val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = glassEnabled)
+    val effectiveColor = if (applySurfaceTreatment) {
+        resolveChromeSurfaceContainerColor(
+            pack = pack,
+            fallbackContainerColor = color,
+            glassEnabled = glassEnabled,
+        )
+    } else {
+        color
+    }
+    return DecoratedChromeSurfaceStyle(
+        containerColor = effectiveColor,
+        tonalElevation = if (usesShaderBackdrop) 0.dp else tonalElevation,
+        shadowElevation = if (usesShaderBackdrop) 0.dp else shadowElevation,
+        usesShaderBackdrop = usesShaderBackdrop,
+    )
+}
+
 @Composable
 private fun DecoratedChromeSurface(
     color: Color,
@@ -1167,22 +1200,18 @@ private fun DecoratedChromeSurface(
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = glassEnabled)
-    val effectiveColor = if (applySurfaceTreatment) {
-        resolveChromeSurfaceContainerColor(
-            pack = pack,
-            fallbackContainerColor = color,
-            glassEnabled = glassEnabled,
-        )
-    } else {
-        color
-    }
-    val effectiveTonalElevation = if (usesShaderBackdrop) 0.dp else tonalElevation
-    val effectiveShadowElevation = if (usesShaderBackdrop) 0.dp else shadowElevation
+    val surfaceStyle = resolveDecoratedChromeSurfaceStyle(
+        pack = pack,
+        color = color,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
+        applySurfaceTreatment = applySurfaceTreatment,
+        glassEnabled = glassEnabled,
+    )
     val decoratedModifier = modifier.then(
         if (applySurfaceTreatment) {
             Modifier
-                .then(if (usesShaderBackdrop) Modifier.clip(shape) else Modifier)
+                .then(if (surfaceStyle.usesShaderBackdrop) Modifier.clip(shape) else Modifier)
                 .themedChromeSurfaceDecoration(
                     pack = pack,
                     accentColor = cs.primary,
@@ -1197,12 +1226,12 @@ private fun DecoratedChromeSurface(
         },
     )
     Surface(
-        color = effectiveColor,
+        color = surfaceStyle.containerColor,
         contentColor = contentColor,
         shape = shape,
         border = border,
-        tonalElevation = effectiveTonalElevation,
-        shadowElevation = effectiveShadowElevation,
+        tonalElevation = surfaceStyle.tonalElevation,
+        shadowElevation = surfaceStyle.shadowElevation,
         modifier = decoratedModifier,
         content = content,
     )
@@ -1490,6 +1519,58 @@ internal fun ShellTabSurface(
             content()
         }
     }
+}
+
+/**
+ * Global outer-shell Lovense consent banner is suppressed on [NavDestination.WORLD] where
+ * [WorldHudBannerQueue] renders a single coordinated top-center banner, while remaining
+ * active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
+ */
+internal fun shouldShowRootLovenseConsentBanner(
+    isZen: Boolean,
+    destination: NavDestination,
+): Boolean = !isZen && destination != NavDestination.WORLD
+
+/**
+ * Global outer-shell Auto-Pilot chip is suppressed on [NavDestination.WORLD] (handled by
+ * [WorldHudBannerQueue]), as well as RADAR and FRIENDS where inline navigation strips exist,
+ * while remaining active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
+ */
+internal fun shouldShowRootAutoPilotChip(
+    isZen: Boolean,
+    destination: NavDestination,
+): Boolean = !isZen &&
+    destination != NavDestination.WORLD &&
+    destination != NavDestination.RADAR &&
+    destination != NavDestination.FRIENDS
+
+/**
+ * Global outer-shell [PlacesDrawer] modal overlay is suppressed on [NavDestination.WORLD] where
+ * [WorldScreen] hosts [PlacesDrawer] non-modally inside `world_docked_tool_host`, while remaining
+ * active as a modal fallback on non-World destinations (MAP, MORE, etc.).
+ */
+internal fun shouldShowRootPlacesDrawerOverlay(
+    placesDrawerOpen: Boolean,
+    destination: NavDestination,
+): Boolean = placesDrawerOpen && destination != NavDestination.WORLD
+
+/**
+ * Determines whether `worldViewport` should remain composed in `Root`.
+ * Unmounts the 3D viewport once the background grace timer expires while [appInForeground] is false
+ * and [keepWorldInBackground] is false, so `WorldScreen`'s `DisposableEffect(renderer)` invokes
+ * `renderer.destroy()` for both Filament and OpenGL ES backends.
+ */
+internal fun shouldMountWorldViewport(
+    isWorldDestination: Boolean,
+    worldVisited: Boolean,
+    keepWorldInBackground: Boolean,
+    appInForeground: Boolean,
+    backgroundWorldTeardownActive: Boolean,
+): Boolean {
+    if (!appInForeground && !keepWorldInBackground && backgroundWorldTeardownActive) {
+        return false
+    }
+    return isWorldDestination || (keepWorldInBackground && worldVisited)
 }
 
 internal val METRO_COMPACT_APPBAR_MIN_HEIGHT: Dp = 48.dp

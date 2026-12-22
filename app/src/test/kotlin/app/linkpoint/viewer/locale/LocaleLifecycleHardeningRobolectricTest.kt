@@ -20,6 +20,9 @@ import app.linkpoint.viewer.NotificationIdAllocator
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SettingsBackupCodec
+import app.linkpoint.viewer.data.SettingsBackupParseResult
+import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.notifications.EventReminderBootReceiver
 import app.linkpoint.viewer.voice.AndroidPipeVoiceCaptionRecognizer
 import app.linkpoint.viewer.voice.VoiceCaptionPcmRingBuffer
@@ -365,5 +368,67 @@ class LocaleLifecycleHardeningRobolectricTest {
                 app.hostOrNull,
             )
         }
+    }
+
+    @Test
+    fun chatTranslationTargetFollowsAppLanguageAcrossSwitchesAndRespectsPinnedOverride() {
+        val host = app.host
+        assertTrue(host.chatTranslationFollowsAppLanguage.value)
+
+        // Switching per-app language immediately updates chatTranslationTargetLanguage when following.
+        host.setAppLanguage("ja")
+        assertTrue(host.chatTranslationFollowsAppLanguage.value)
+        assertEquals("ja", host.chatTranslationTargetLanguage.value)
+
+        // Pinning a custom target stops subsequent language switches and locale refreshes from overwriting it.
+        host.setChatTranslationTargetLanguage("es")
+        assertFalse(host.chatTranslationFollowsAppLanguage.value)
+        assertEquals("es", host.chatTranslationTargetLanguage.value)
+
+        host.setAppLanguage("fr")
+        LocaleRefreshCoordinator.refresh(app)
+        assertFalse(host.chatTranslationFollowsAppLanguage.value)
+        assertEquals("es", host.chatTranslationTargetLanguage.value)
+
+        // Resetting to follow-app-language clears the override and resolves the active app locale immediately.
+        host.setChatTranslationTargetLanguageFollowApp()
+        assertTrue(host.chatTranslationFollowsAppLanguage.value)
+        assertEquals("fr", host.chatTranslationTargetLanguage.value)
+
+        // Subsequent platform per-app locale changes synced through LocaleRefreshCoordinator update the target.
+        val localeManager = app.getSystemService(LocaleManager::class.java)
+        localeManager?.applicationLocales = LocaleList.forLanguageTags("de")
+        LocaleRefreshCoordinator.refresh(app)
+        assertTrue(host.chatTranslationFollowsAppLanguage.value)
+        assertEquals("de", host.chatTranslationTargetLanguage.value)
+    }
+
+    @Test
+    fun settingsBackupRestorePreservesFollowAppLanguageAndPinnedTargetOnViewerHost() {
+        val host = app.host
+        host.setAppLanguage("ja")
+        host.setChatTranslationTargetLanguageFollowApp()
+        assertTrue(host.chatTranslationFollowsAppLanguage.value)
+        assertEquals("ja", host.chatTranslationTargetLanguage.value)
+
+        val followJson = host.exportSettingsBackupJson(setOf(SettingsCategory.SOCIAL_AO))
+        val followDoc = (SettingsBackupCodec.decode(followJson) as SettingsBackupParseResult.Success).document
+
+        host.setChatTranslationTargetLanguage("es")
+        assertFalse(host.chatTranslationFollowsAppLanguage.value)
+        assertEquals("es", host.chatTranslationTargetLanguage.value)
+
+        val pinnedJson = host.exportSettingsBackupJson(setOf(SettingsCategory.SOCIAL_AO))
+        val pinnedDoc = (SettingsBackupCodec.decode(pinnedJson) as SettingsBackupParseResult.Success).document
+
+        // Importing the follow-app-language backup clears the pinned override and resolves "ja".
+        val _ = host.importSettingsBackup(followDoc, setOf(SettingsCategory.SOCIAL_AO))
+        assertTrue(host.chatTranslationFollowsAppLanguage.value)
+        assertEquals("ja", host.chatTranslationTargetLanguage.value)
+
+        // Importing the pinned backup restores the explicit "es" override.
+        val _ = host.importSettingsBackup(pinnedDoc, setOf(SettingsCategory.SOCIAL_AO))
+        assertFalse(host.chatTranslationFollowsAppLanguage.value)
+        assertEquals("es", host.chatTranslationTargetLanguage.value)
     }
 }
