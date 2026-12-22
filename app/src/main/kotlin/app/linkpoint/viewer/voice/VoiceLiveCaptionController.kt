@@ -16,7 +16,12 @@ import app.linkpoint.core.voice.VoiceController
 import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.LocalizedContextProvider
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
+import app.linkpoint.viewer.data.voiceLiveCaptionsDisplayMode
+import app.linkpoint.viewer.data.voiceLiveCaptionsSpokenLanguageTag
+import app.linkpoint.viewer.data.voiceLiveCaptionsTranslationEnabled
 import app.linkpoint.viewer.locale.AppLocaleController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -1104,4 +1109,55 @@ class VoiceLiveCaptionController(
                 VoiceCaptionError.UNAVAILABLE
         }
     }
+}
+
+internal fun ViewerHost.createVoiceLiveCaptionController(): VoiceLiveCaptionController = VoiceLiveCaptionController(
+    context = app,
+    voiceEngine = voiceEngine,
+    resolveSpeakerName = { session.knownName(it) },
+    localAgentIdProvider = { session.selfId },
+    initialEnabled = prefs.voiceLiveCaptionsEnabled,
+    initialTranslationEnabled = prefs.voiceLiveCaptionsTranslationEnabled,
+    initialSpokenLanguageTag = prefs.voiceLiveCaptionsSpokenLanguageTag,
+    initialDisplayMode = prefs.voiceLiveCaptionsDisplayMode,
+    translationScope = scope,
+    translateAdHoc = { text, allowMeteredDownload ->
+        val controller = chatTranslationControllerRef
+        if (controller == null) {
+            ChatTranslationController.AdHocTranslationOutcome(
+                result = TranslationResult.Error(
+                    localizedHostString(R.string.social_chat_translation_error_translation_failed),
+                ),
+                isMeteredConnection = networkMonitor.isMetered.value,
+                wifiOnlyEnabled = chatTranslationWifiOnly.value,
+                isLowStorage = false,
+            )
+        } else {
+            controller.translateAdHoc(
+                text = text,
+                allowMeteredDownload = allowMeteredDownload,
+                sourceLanguageHint = prefs.voiceLiveCaptionsSpokenLanguageTag,
+            )
+        }
+    },
+)
+
+fun ViewerHost.setVoiceLiveCaptionsEnabled(enabled: Boolean) {
+    prefs.voiceLiveCaptionsEnabled = enabled
+    voiceLiveCaptions.setEnabled(enabled)
+}
+
+fun ViewerHost.setVoiceLiveCaptionsTranslationEnabled(enabled: Boolean) {
+    prefs.voiceLiveCaptionsTranslationEnabled = enabled
+    voiceLiveCaptions.setTranslationEnabled(enabled)
+}
+
+fun ViewerHost.setVoiceLiveCaptionsSpokenLanguageTag(languageTag: String?) {
+    prefs.voiceLiveCaptionsSpokenLanguageTag = languageTag
+    voiceLiveCaptions.setSpokenLanguageTag(languageTag)
+}
+
+fun ViewerHost.setVoiceLiveCaptionsDisplayMode(mode: VoiceCaptionDisplayMode) {
+    prefs.voiceLiveCaptionsDisplayMode = mode
+    voiceLiveCaptions.setDisplayMode(mode)
 }
