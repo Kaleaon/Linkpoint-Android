@@ -937,6 +937,13 @@
     <string name="inventory_marketplace_associate_id_label">ID de anuncio de Marketplace</string>
     <string name="inventory_marketplace_associate_invalid_id">Introduce un ID numérico de anuncio válido mayor que 0.</string>
     <string name="inventory_marketplace_associated_notice">Se asoció \"%1$s\" con el anuncio #%2$d.</string>
+    <string name="inventory_marketplace_error_http">Error en la solicitud de Marketplace (HTTP %1$d).</string>
+    <string name="inventory_marketplace_error_http_detail">Error en la solicitud de Marketplace (HTTP %1$d): %2$s</string>
+    <string name="inventory_marketplace_error_invalid_response">Se recibió una respuesta no válida de Marketplace.</string>
+    <string name="inventory_marketplace_error_load_failed">No se pudieron cargar los anuncios de Marketplace.</string>
+    <string name="inventory_marketplace_error_missing_capability">Direct Delivery no está disponible en esta región.</string>
+    <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery de Marketplace no es compatible con este grid.</string>
+    <string name="inventory_marketplace_fallback_listing_title">Anuncio #%1$d</string>
     <string name="inventory_marketplace_filter_active">Activos</string>
     <string name="inventory_marketplace_filter_all">Todos</string>
     <string name="inventory_marketplace_filter_inactive">Inactivos</string>
@@ -958,6 +965,7 @@
     <string name="inventory_marketplace_stock_synced_notice">Existencias sincronizadas para \"%1$s\" (%2$d en existencias).</string>
     <plurals name="inventory_marketplace_unassociated_subtitle">
         <item quantity="one">Sin ID de anuncio · %1$d carpeta de versión</item>
+        <item quantity="many">Sin ID de anuncio · %1$d carpetas de versión</item>
         <item quantity="other">Sin ID de anuncio · %1$d carpetas de versión</item>
     </plurals>
     <string name="inventory_marketplace_unlist_confirm_body">¿Retirar \"%1$s\" (ID #%2$d) de Second Life Marketplace? No aparecerá a la venta hasta que vuelva a activarse.</string>
@@ -1349,7 +1357,6 @@
     <string name="offline_grid_assets_refresh">Actualizar escena</string>
     <string name="offline_grid_assets_search">Filtrar objetos de escena</string>
     <string name="offline_grid_cache_budget_announced">Límite de caché sin conexión actualizado a %1$s.</string>
-    <string name="offline_grid_cache_clear_all">Limpiar todas las cachés de red</string>
     <string name="offline_grid_cache_clear_bucket">Limpiar</string>
     <string name="offline_grid_cache_gauge_cd">Uso de capacidad de caché sin conexión</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -1379,7 +1386,11 @@
     <string name="offline_grid_recovery_cancel_btn">CANCELAR</string>
     <string name="offline_grid_recovery_cancelled_notice">Recuperación automática cancelada.</string>
     <string name="offline_grid_recovery_exhausted_badge">Agotado</string>
-    <string name="offline_grid_recovery_exhausted_body">La reconexión automática se detuvo tras %1$d intentos. Reintenta manualmente o reinicia el servidor local.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="one">La reconexión automática se detuvo tras %1$d intento. Reintenta manualmente o reinicia el servidor local.</item>
+        <item quantity="many">La reconexión automática se detuvo tras %1$d intentos. Reintenta manualmente o reinicia el servidor local.</item>
+        <item quantity="other">La reconexión automática se detuvo tras %1$d intentos. Reintenta manualmente o reinicia el servidor local.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">Progreso de espera de recuperación automática</string>
     <string name="offline_grid_recovery_progress_state">%1$d%% de progreso de recuperación</string>
     <string name="offline_grid_recovery_retry_btn">REINTENTAR RECONEXIÓN AHORA</string>
@@ -2088,7 +2099,11 @@
     <string name="world_eep_slider_cloud_coverage">Cobertura de nubes</string>
     <string name="world_eep_slider_cloud_scale">Escala de nubes</string>
     <string name="world_eep_slider_day_length">Duración del día</string>
-    <string name="world_eep_slider_day_length_hours">%1$d h</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="one">%1$d h</item>
+        <item quantity="many">%1$d h</item>
+        <item quantity="other">%1$d h</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">Densidad de niebla</string>
     <string name="world_eep_slider_fresnel_offset">Desplazamiento Fresnel</string>
     <string name="world_eep_slider_fresnel_scale">Escala Fresnel</string>

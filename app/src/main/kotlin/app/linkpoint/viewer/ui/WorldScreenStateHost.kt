@@ -1040,6 +1040,27 @@ internal class WorldScreenState(
         }
     }
 
+    fun releaseViewportFocusToHud() {
+        haltWorldInputs()
+        composeHudFocused = true
+        surfaceHasViewFocus = false
+        host.worldInput.viewportFocused = false
+        val focusedPrimary = runCatching {
+            quickPrefsTriggerFocusRequester.requestFocus()
+            true
+        }.onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
+        if (!focusedPrimary) {
+            val focusedTools = runCatching {
+                toolsMenuTriggerFocusRequester.requestFocus()
+                true
+            }.onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
+            if (!focusedTools) {
+                val _ = runCatching { focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Next) }
+                    .onFailure { if (it is CancellationException) throw it }
+            }
+        }
+    }
+
     fun haltWorldInputs() {
         fwdStepJob?.cancel()
         fwdStepJob = null
@@ -1608,8 +1629,7 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, vsyncMode) { renderer.vsyncMode = vsyncMode }
     val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, frameRateCap) { renderer.frameRateCap = frameRateCap }
-    val predictivePreloading by host.predictiveTexturePreloading.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, predictivePreloading) { renderer.predictiveTexturePreloadingEnabled = predictivePreloading }
+    SyncEffectivePredictivePreloading(host = host, renderer = renderer)
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, keepWorldInBackground) { renderer.backgroundWarmupEnabled = keepWorldInBackground }
     val developerMode by host.developerModeEnabled.collectAsStateWithLifecycle()
@@ -1849,6 +1869,17 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.activeTeleport = activeTeleport
     this.activeError = activeError
     this.inputConfig = inputConfig
+}
+
+@Composable
+internal fun SyncEffectivePredictivePreloading(
+    host: ViewerHost,
+    renderer: WorldRenderEngine,
+) {
+    val predictivePreloading by host.effectivePredictivePreloading.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, predictivePreloading) {
+        renderer.predictiveTexturePreloadingEnabled = predictivePreloading
+    }
 }
 
 @Composable

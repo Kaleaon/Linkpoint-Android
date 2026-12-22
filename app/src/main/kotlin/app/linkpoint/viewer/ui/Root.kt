@@ -554,6 +554,7 @@ private fun Main(
     var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
     var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
     var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
+    var explicitSidePaneModeDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     // Declutter slice 4 (#2444): side pane opt-in, collapsed by default.
     var sidePaneVisible by rememberSaveable { mutableStateOf(false) }
 
@@ -831,11 +832,12 @@ private fun Main(
                             val widthDp = with(currentDensity) {
                                 currentWindowInfo.containerSize.width.toDp().value
                             }
-                            val nonWorldSplitActive = currentDestination != NavDestination.WORLD &&
-                                resolveNonWorldSplitMode(widthDp, currentPostureForKeys) != SplitCockpitMode.NONE
-                            val persistentRadarMapVisible = nonWorldSplitActive &&
-                                sidePaneVisible &&
-                                !currentDestination.isDetailSplitDestination()
+                            val persistentRadarMapVisible = isSwitchableSecondaryPaneVisible(
+                                destination = currentDestination,
+                                availWidthDp = widthDp,
+                                posture = currentPostureForKeys,
+                                sidePaneVisible = sidePaneVisible,
+                            )
                             if (shouldCyclePersistentPaneOnKeyEvent(
                                     key = keyEvent.key,
                                     type = keyEvent.type,
@@ -845,7 +847,13 @@ private fun Main(
                                     isPersistentRadarMapVisible = persistentRadarMapVisible,
                                 )
                             ) {
-                                persistentSidePaneMode = persistentSidePaneMode.next()
+                                val currentEffectiveMode = resolveEffectiveSidePaneMode(
+                                    destination = currentDestination,
+                                    paneMode = persistentSidePaneMode,
+                                    hasExplicitModeForDestination = explicitSidePaneModeDestination == currentDestination,
+                                )
+                                persistentSidePaneMode = currentEffectiveMode.next()
+                                explicitSidePaneModeDestination = currentDestination
                                 true
                             } else {
                                 false
@@ -972,10 +980,23 @@ private fun Main(
                                         containerWidthPx = constraints.maxWidth.toFloat(),
                                         containerHeightPx = constraints.maxHeight.toFloat(),
                                         paneMode = persistentSidePaneMode,
-                                        onCyclePaneMode = { persistentSidePaneMode = persistentSidePaneMode.next() },
-                                        onSelectPaneMode = { persistentSidePaneMode = it },
+                                        onCyclePaneMode = {
+                                            val currentEffectiveMode = resolveEffectiveSidePaneMode(
+                                                destination = currentDestination,
+                                                paneMode = persistentSidePaneMode,
+                                                hasExplicitModeForDestination =
+                                                explicitSidePaneModeDestination == currentDestination,
+                                            )
+                                            persistentSidePaneMode = currentEffectiveMode.next()
+                                            explicitSidePaneModeDestination = currentDestination
+                                        },
+                                        onSelectPaneMode = {
+                                            persistentSidePaneMode = it
+                                            explicitSidePaneModeDestination = currentDestination
+                                        },
                                         sidePaneVisible = sidePaneVisible,
                                         onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                                        hasExplicitPaneMode = explicitSidePaneModeDestination == currentDestination,
                                         primaryContent = destinationBody,
                                     )
                                 } else {
@@ -1291,9 +1312,14 @@ private fun BoxScope.RootModalAndStatusOverlays(
         host = host,
         modifier = Modifier.align(Alignment.TopCenter),
     )
+    val posture = LocalWindowPosture.current
     SystemDialogSheetHost(
         host = host,
-        modifier = Modifier.align(Alignment.BottomCenter),
+        modifier = if (posture.isBook || posture.isTabletop) {
+            Modifier.fillMaxSize()
+        } else {
+            Modifier.align(Alignment.BottomCenter)
+        },
         isZen = isZen,
         renderPaymentModal = { target ->
             LindenPaymentModal(
@@ -3680,7 +3706,11 @@ private fun TerminalWireframeShell(
                     color = cs.surface,
                     modifier = Modifier.testTag("shell_terminal_bar"),
                 ) {
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
+                    ThemedHorizontalDivider(
+                        modifier = Modifier.testTag("shell_terminal_bar_top_divider"),
+                        thickness = chromeRuleWidth,
+                        color = cs.primary.copy(alpha = 0.65f),
+                    )
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
@@ -4357,6 +4387,11 @@ private fun MetroPivotShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
+    val compactWorldMode = isMetroCompactWorldMode(state)
+    val compactAppBarMinHeight = resolveMetroCompactAppBarMinHeight(
+        isWide = state.isWide,
+        dockBarHeight = dockBarHeight,
+    )
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
@@ -4435,121 +4470,65 @@ private fun MetroPivotShell(
                         .background(cs.background)
                         .testTag("shell_metro_pivot"),
                 ) {
-                    // Crisp WP7/Zune uppercase app eyebrow row
-                    ShellHeaderRow(
-                        state = state,
-                        modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 6.dp),
-                        titleText = stringResource(R.string.shell_root_linkpoint, state.title.uppercase()),
-                        subtitleText = state.subtitle.lowercase(),
-                        titleStyle = MaterialTheme.typography.labelMedium,
-                        titleColor = cs.primary,
-                        titleFontWeight = FontWeight.Bold,
-                        titleLetterSpacing = 1.4.sp,
-                    )
+                    if (!compactWorldMode) {
+                        // Crisp WP7/Zune uppercase app eyebrow row
+                        ShellHeaderRow(
+                            state = state,
+                            modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 6.dp),
+                            titleText = stringResource(R.string.shell_root_linkpoint, state.title.uppercase()),
+                            subtitleText = state.subtitle.lowercase(),
+                            titleStyle = MaterialTheme.typography.labelMedium,
+                            titleColor = cs.primary,
+                            titleFontWeight = FontWeight.Bold,
+                            titleLetterSpacing = 1.4.sp,
+                        )
+                    }
                     if (!state.isWide) {
-                        // Oversized Zune/WP7 horizontal panorama pivot strip (5 canonical compactPivotSections, 0dp accent rule)
+                        // Zune/WP7 horizontal panorama pivot strip (5 canonical compactPivotSections, 0dp accent rule)
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_PIVOT_ITEMS,
                             selectedItem = state.selectedDestination.takeIf { it in NavDestination.COMPACT_PIVOT_ITEMS },
                             forceScroll = true,
-                            contentPadding = PaddingValues(
-                                start = spacingUnit.coerceIn(12.dp, 16.dp),
-                                end = (spacingUnit * 1.5f).coerceIn(16.dp, 24.dp),
-                                top = 0.dp,
-                                bottom = (spacingUnit * 0.3f).coerceIn(2.dp, 6.dp),
+                            contentPadding = resolveMetroCompactPivotContentPadding(
+                                spacingUnit = spacingUnit,
+                                compactWorldMode = compactWorldMode,
                             ),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 2f).coerceIn(12.dp, 24.dp)),
-                            verticalAlignment = Alignment.Bottom,
+                            verticalAlignment = if (compactWorldMode) Alignment.CenterVertically else Alignment.Bottom,
                         ) { dest, itemModifier, _ ->
-                            val active = state.isDestinationActive(dest)
-                            val badgeCount = state.badgeCount(dest)
-                            Column(
-                                modifier =
-                                itemModifier
-                                    .minimumInteractiveComponentSize()
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(navShape)
-                                    .shellTabSelectable(
-                                        selected = active,
-                                        shape = navShape,
-                                        onClick = { state.onSelectDestination(dest) },
-                                    ).padding(top = 2.dp, bottom = 4.dp)
-                                    .testTag("nav_tab_${dest.testTagKey}"),
-                                verticalArrangement = Arrangement.Bottom,
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.Top,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        text = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
-                                        style = MaterialTheme.typography.headlineLarge,
-                                        fontWeight = FontWeight.Light,
-                                        letterSpacing = (-0.5).sp,
-                                        color = if (active) cs.onBackground else lp.mutedTabOnBackground,
-                                        maxLines = 1,
-                                    )
-                                    LinkpointBadge(
-                                        count = badgeCount,
-                                        tag = "nav_badge_${dest.testTagKey}",
-                                        modifier = Modifier.padding(top = 4.dp),
-                                    )
-                                }
-                                Spacer(Modifier.height(3.dp))
-                                Box(
-                                    modifier =
-                                    Modifier
-                                        .width(if (active) 44.dp else 0.dp)
-                                        .height(3.dp)
-                                        .background(if (active) cs.primary else Color.Transparent),
-                                )
-                            }
+                            MetroCompactPivotTab(
+                                dest = dest,
+                                active = state.isDestinationActive(dest),
+                                badgeCount = state.badgeCount(dest),
+                                compactWorldMode = compactWorldMode,
+                                navShape = navShape,
+                                itemModifier = itemModifier,
+                                onSelect = { state.onSelectDestination(dest) },
+                            )
                         }
                     }
                 }
             },
             bottomBar = {
                 // Authentic WP7 minimalist application bar strip with interactive ellipsis menu for secondary destinations
-                val secondaryDestinations = NavDestination.ALL_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS }
-                val secondaryActions =
-                    secondaryDestinations.map { dest ->
-                        OverflowMenuAction(
-                            label = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
-                            icon = dest.icon,
-                            onClick = { state.onSelectDestination(dest) },
-                            testTag = "metro_appbar_dest_${dest.testTagKey}",
-                        )
-                    }
+                val overflowActions = metroOverflowMenuActions(
+                    state = state,
+                    includeHeaderActions = compactWorldMode,
+                )
                 ShellBottomBarContainer(
-                    minHeight = dockBarHeight,
+                    minHeight = compactAppBarMinHeight,
                     color = cs.surfaceContainerLow,
                     border = chromeBorder,
                     verticalArrangement = Arrangement.Center,
                     modifier = Modifier.testTag("shell_metro_appbar"),
                 ) {
-                    Row(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "${localizedTabLabel(
-                                state.selectedDestination,
-                                ShellTabLabelCasing.LOWERCASE,
-                            )}  ·  ${state.balance}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                        ThemedOverflowActionMenu(
-                            actions = secondaryActions,
-                            contentDescription = stringResource(R.string.tab_more),
-                            triggerTestTag = "metro_appbar_more_button",
-                        )
-                    }
+                    MetroCompactAppBarRow(
+                        statusText = "${localizedTabLabel(
+                            state.selectedDestination,
+                            ShellTabLabelCasing.LOWERCASE,
+                        )}  ·  ${state.balance}",
+                        actions = overflowActions,
+                    )
                 }
             },
             content = content,
@@ -5260,7 +5239,6 @@ private fun CompactDockShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 0.75.dp)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     Row(Modifier.fillMaxSize().background(cs.background)) {
@@ -5331,11 +5309,19 @@ private fun CompactDockShell(
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
-                    modifier = Modifier.background(cs.surfaceContainerLow),
+                    modifier = Modifier
+                        .background(cs.surfaceContainerLow)
+                        .testTag("shell_compact_topbar"),
                 ) {
                     ShellHeaderRow(
                         state = state,
-                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                        modifier = Modifier.padding(
+                            start = 12.dp,
+                            end = 4.dp,
+                            top = if (state.isCompactHeight) 0.dp else 2.dp,
+                            bottom = if (state.isCompactHeight) 0.dp else 2.dp,
+                        ),
+                        subtitleText = if (state.isCompactHeight) "" else state.subtitle,
                         titleStyle = MaterialTheme.typography.titleSmall,
                     )
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
@@ -5345,13 +5331,15 @@ private fun CompactDockShell(
                 ShellBottomBarContainer(
                     minHeight = dockBarHeight,
                     color = cs.surfaceContainerLow,
-                    border = chromeBorder,
+                    border = null,
+                    shadowElevation = chromeElevation,
                     modifier = Modifier.testTag("shell_compact_bar"),
                 ) {
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
+                        overflowFadeColor = cs.surfaceContainerLow,
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.4f).coerceIn(2.dp, 6.dp),
                             vertical = (spacingUnit * 0.25f).coerceIn(2.dp, 4.dp),

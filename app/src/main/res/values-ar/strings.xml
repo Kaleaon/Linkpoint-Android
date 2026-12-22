@@ -1042,6 +1042,13 @@
     <string name="inventory_marketplace_associate_id_label">معرّف قائمة Marketplace</string>
     <string name="inventory_marketplace_associate_invalid_id">أدخل معرّف قائمة رقميًا صالحًا أكبر من 0.</string>
     <string name="inventory_marketplace_associated_notice">تم ربط \"%1$s\" بالقائمة #%2$d.</string>
+    <string name="inventory_marketplace_error_http">فشل طلب Marketplace (HTTP %1$d).</string>
+    <string name="inventory_marketplace_error_http_detail">فشل طلب Marketplace (HTTP %1$d): %2$s</string>
+    <string name="inventory_marketplace_error_invalid_response">تم تلقي استجابة غير صالحة من Marketplace.</string>
+    <string name="inventory_marketplace_error_load_failed">فشل تحميل قوائم Marketplace.</string>
+    <string name="inventory_marketplace_error_missing_capability">خدمة Direct Delivery غير متوفرة في هذه المنطقة.</string>
+    <string name="inventory_marketplace_error_unsupported_grid">خدمة Direct Delivery في Marketplace غير مدعومة على هذه الشبكة.</string>
+    <string name="inventory_marketplace_fallback_listing_title">قائمة #%1$d</string>
     <string name="inventory_marketplace_filter_active">نشط</string>
     <string name="inventory_marketplace_filter_all">الكل</string>
     <string name="inventory_marketplace_filter_inactive">غير نشط</string>
@@ -1062,7 +1069,11 @@
     <string name="inventory_marketplace_status_unassociated">غير مرتبط</string>
     <string name="inventory_marketplace_stock_synced_notice">تمت مزامنة المخزون لـ \"%1$s\" (%2$d في المخزون).</string>
     <plurals name="inventory_marketplace_unassociated_subtitle">
+        <item quantity="zero">بلا معرّف قائمة · لا توجد مجلدات إصدار (%1$d)</item>
         <item quantity="one">بلا معرّف قائمة · مجلد إصدار واحد (%1$d)</item>
+        <item quantity="two">بلا معرّف قائمة · مجلدا إصدار (%1$d)</item>
+        <item quantity="few">بلا معرّف قائمة · %1$d مجلدات إصدار</item>
+        <item quantity="many">بلا معرّف قائمة · %1$d مجلد إصدار</item>
         <item quantity="other">بلا معرّف قائمة · %1$d مجلدات إصدار</item>
     </plurals>
     <string name="inventory_marketplace_unlist_confirm_body">هل تريد إلغاء إدراج \"%1$s\" (المعرّف #%2$d) من Second Life Marketplace؟ لن يظهر للبيع حتى تتم إعادة تفعيله.</string>
@@ -1502,7 +1513,6 @@
     <string name="offline_grid_assets_refresh">تحديث المشهد</string>
     <string name="offline_grid_assets_search">تصفية كائنات المشهد</string>
     <string name="offline_grid_cache_budget_announced">تم تحديث حد ذاكرة التخزين المؤقت دون اتصال إلى %1$s.</string>
-    <string name="offline_grid_cache_clear_all">مسح جميع ذاكرات التخزين المؤقت للشبكة</string>
     <string name="offline_grid_cache_clear_bucket">مسح</string>
     <string name="offline_grid_cache_gauge_cd">استخدام سعة التخزين المؤقت دون اتصال</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -1532,7 +1542,14 @@
     <string name="offline_grid_recovery_cancel_btn">إلغاء</string>
     <string name="offline_grid_recovery_cancelled_notice">تم إلغاء الاسترداد التلقائي.</string>
     <string name="offline_grid_recovery_exhausted_badge">مستنفد</string>
-    <string name="offline_grid_recovery_exhausted_body">توقفت إعادة الاتصال التلقائية بعد %1$d محاولات. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="zero">توقفت إعادة الاتصال التلقائية بعد %1$d محاولات. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="one">توقفت إعادة الاتصال التلقائية بعد محاولة واحدة (%1$d). أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="two">توقفت إعادة الاتصال التلقائية بعد محاولتين (%1$d). أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="few">توقفت إعادة الاتصال التلقائية بعد %1$d محاولات. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="many">توقفت إعادة الاتصال التلقائية بعد %1$d محاولة. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="other">توقفت إعادة الاتصال التلقائية بعد %1$d محاولة. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">تقدم مهلة الاسترداد التلقائي</string>
     <string name="offline_grid_recovery_progress_state">تقدم الاسترداد %1$d%%</string>
     <string name="offline_grid_recovery_retry_btn">إعادة الاتصال الآن</string>
@@ -2262,7 +2279,14 @@
     <string name="world_eep_slider_cloud_coverage">تغطية السحب</string>
     <string name="world_eep_slider_cloud_scale">مقياس السحب</string>
     <string name="world_eep_slider_day_length">طول اليوم</string>
-    <string name="world_eep_slider_day_length_hours">%1$d ساعة</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="zero">%1$d ساعات</item>
+        <item quantity="one">ساعة واحدة (%1$d)</item>
+        <item quantity="two">ساعتان (%1$d)</item>
+        <item quantity="few">%1$d ساعات</item>
+        <item quantity="many">%1$d ساعة</item>
+        <item quantity="other">%1$d ساعة</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">كثافة الضباب</string>
     <string name="world_eep_slider_fresnel_offset">إزاحة فرينل</string>
     <string name="world_eep_slider_fresnel_scale">مقياس فرينل</string>
