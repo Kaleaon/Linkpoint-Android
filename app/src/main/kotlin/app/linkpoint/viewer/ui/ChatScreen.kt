@@ -4733,22 +4733,6 @@ internal fun TranscriptList(
                         keywordScope != null &&
                         keywordMatcher.matches(msg.bodyText, keywordScope)
                 }
-                val bubbleBg = when {
-                    isKeywordMatch && msg.isHistorical -> resolvedAlertStyle.historicalBubbleSurface
-                    isKeywordMatch -> resolvedAlertStyle.bubbleSurface
-                    msg.isHistorical && msg.outgoing -> cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.12f)
-                    msg.isHistorical -> cs.surfaceContainerLow
-                    msg.outgoing -> cs.subtleContainerTint(ContainerTone.PRIMARY)
-                    else -> cs.surfaceContainer
-                }
-                val bubbleBorder = when {
-                    isKeywordMatch && msg.isHistorical -> resolvedAlertStyle.historicalBubbleBorder
-                    isKeywordMatch -> resolvedAlertStyle.bubbleBorder
-                    msg.isHistorical && msg.outgoing -> cs.primary.copy(alpha = 0.24f)
-                    msg.isHistorical -> cs.outlineVariant.copy(alpha = 0.40f)
-                    msg.outgoing -> cs.primary.copy(alpha = 0.35f)
-                    else -> cs.outlineVariant.copy(alpha = 0.45f)
-                }
                 val senderSetInfo = if (!msg.outgoing && !msg.isObject && !msg.isSystem && senderId != null) {
                     resolveContactSet?.invoke(senderId, isMuted)
                 } else {
@@ -4773,12 +4757,6 @@ internal fun TranscriptList(
 
                     msg.outgoing -> cs.primary
 
-                    else -> cs.onSurface
-                }
-                val bodyColor = when {
-                    isKeywordMatch && msg.isHistorical -> resolvedAlertStyle.historicalBodyText
-                    isKeywordMatch -> resolvedAlertStyle.bodyText
-                    msg.isHistorical -> cs.onSurface.copy(alpha = 0.86f)
                     else -> cs.onSurface
                 }
                 val isActiveSearchMessage = activeSearchMatch != null && activeSearchMatch.messageId == msg.id
@@ -4811,6 +4789,15 @@ internal fun TranscriptList(
                 } else {
                     MaterialTheme.typography.bodyMedium
                 }
+                val (rowSurfaceStyle, effectiveBodyColor) = resolveChatTranscriptRowVisuals(
+                    look = look,
+                    colorScheme = cs,
+                    resolvedAlertStyle = resolvedAlertStyle,
+                    isKeywordMatch = isKeywordMatch,
+                    isHistorical = msg.isHistorical,
+                    isOutgoing = msg.outgoing,
+                    isActiveSearchMessage = isActiveSearchMessage,
+                )
                 val renderMessageBody: @Composable () -> Unit = {
                     if (readOnly) {
                         Text(
@@ -4820,7 +4807,7 @@ internal fun TranscriptList(
                                 activeOccurrenceIndex = activeBodyOccurrence,
                             ),
                             style = messageBodyStyle,
-                            color = bodyColor,
+                            color = effectiveBodyColor,
                         )
                     } else {
                         LinkifiedMessageText(
@@ -4828,7 +4815,7 @@ internal fun TranscriptList(
                             rawText = displayBody,
                             onLinkClick = { uri -> onLinkClick?.invoke(uri, msg.senderHeader) },
                             style = messageBodyStyle,
-                            color = bodyColor,
+                            color = effectiveBodyColor,
                             resolveAgentName = resolveAgentName,
                             resolveGroupName = resolveGroupName,
                             keywordMatcher = if (!msg.outgoing && !isMuted) keywordMatcher else null,
@@ -4858,6 +4845,13 @@ internal fun TranscriptList(
                 }
 
                 if (isPipBoy) {
+                    val pipBoyBorderColor = resolveTranscriptBubbleBorder(
+                        colorScheme = cs,
+                        resolvedAlertStyle = resolvedAlertStyle,
+                        isKeywordMatch = isKeywordMatch,
+                        isHistorical = msg.isHistorical,
+                        isOutgoing = msg.outgoing,
+                    )
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.Start,
@@ -4871,8 +4865,8 @@ internal fun TranscriptList(
                             isHistorical = msg.isHistorical,
                             isKeywordMatch = isKeywordMatch,
                             isActiveSearchMessage = isActiveSearchMessage,
-                            containerColor = bubbleBg,
-                            borderColor = bubbleBorder,
+                            containerColor = rowSurfaceStyle.containerColor,
+                            borderColor = pipBoyBorderColor,
                             keywordAlertStateA11y = keywordAlertStateA11y,
                             messageActionLabel = messageActionLabel,
                             rowTestTag = "$rowTestTagPrefix${msg.id}",
@@ -4954,18 +4948,13 @@ internal fun TranscriptList(
                         }
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
-                            containerColor = bubbleBg,
-                            border = look.borderStroke(
-                                color = if (isActiveSearchMessage) cs.secondary else bubbleBorder,
-                                width = if (isActiveSearchMessage) {
-                                    look.controlBorderWidth.coerceAtLeast(2.dp)
-                                } else {
-                                    look.controlBorderWidth.coerceAtLeast(1.dp)
-                                },
-                            ),
+                            containerColor = rowSurfaceStyle.containerColor,
+                            border = rowSurfaceStyle.border,
+                            useDefaultBorder = rowSurfaceStyle.useDefaultBorder,
                             modifier = Modifier
                                 .then(if (msg.outgoing) Modifier.widthIn(max = 320.dp) else Modifier.fillMaxWidth())
                                 .clip(look.cardShape)
+                                .chatTranscriptRowDecoration(rowSurfaceStyle)
                                 .semantics {
                                     if (isKeywordMatch) {
                                         stateDescription = keywordAlertStateA11y
@@ -4980,7 +4969,7 @@ internal fun TranscriptList(
                                 .testTag("$rowTestTagPrefix${msg.id}"),
                         ) {
                             Column(
-                                modifier = Modifier.padding(12.dp),
+                                modifier = Modifier.padding(start = rowSurfaceStyle.startAccentBarWidth).padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 renderMessageBody()

@@ -58,6 +58,9 @@
         <item quantity="many">REPRENDRE (+%1$d nouveaux)</item>
         <item quantity="other">REPRENDRE (+%1$d nouveaux)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">ERREUR</string>
+    <string name="dest_grid_console_severity_info">INFO</string>
+    <string name="dest_grid_console_severity_warn">AVERT.</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Journal de télémétrie en direct (entrée %1$d)</item>
         <item quantity="many">Journal de télémétrie en direct (entrées %1$d)</item>
@@ -681,6 +684,8 @@
     <string name="service_live_update_chip_voice_connecting">Voix…</string>
     <string name="service_live_update_chip_voice_listen_only">Écoute</string>
     <string name="service_live_update_chip_voice_muted">Muet</string>
+    <string name="service_live_update_rally_content">Rassemblement · %1$s · %2$d/%3$d arrivés</string>
+    <string name="service_live_update_rally_content_short">Rassemblement · %1$d/%2$d arrivés</string>
     <string name="service_region_restart_content">Redémarrage de la région</string>
     <string name="service_status_audio_muted">Audio du monde coupé</string>
     <string name="service_status_connected">Connecté</string>
