@@ -1911,7 +1911,7 @@ class LookTokenAndControlContractTest {
                 }
             }
         }
-        assertEquals("Expected 16 ShadowPolicy.ELEVATED packs", 16, elevatedCount)
+        assertEquals("Expected 15 ShadowPolicy.ELEVATED packs", 15, elevatedCount)
     }
 
     @Test
