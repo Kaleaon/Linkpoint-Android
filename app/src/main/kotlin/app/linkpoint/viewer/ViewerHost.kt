@@ -292,6 +292,10 @@ import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
+import app.linkpoint.viewer.data.loadBuildGridSettings
+import app.linkpoint.viewer.data.loadCinematicLook
+import app.linkpoint.viewer.data.loadSavedLookPresets
+import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -4419,11 +4423,7 @@ class ViewerHost(
         buildGridSettings.value = next
     }
 
-    /**
-     * Session-scoped inventory clipboard (Copy/Paste/Paste as Link): the
-     * entries from the last Copy, single item or multi-selection; empty
-     * when nothing is copied. Never persisted.
-     */
+    /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); empty when nothing is copied. Never persisted. */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
     private val navigationRequestSeq = java.util.concurrent.atomic.AtomicLong(0L)
     val activePeopleHubTab = MutableStateFlow<String?>(null)
