@@ -41,6 +41,14 @@ fun ConfirmDestructiveDialog(
         title = title,
         onDismissRequest = onDismiss,
         equalWidthButtons = true,
+        softKeyLeft = app.linkpoint.viewer.ui.SoftKeyAction(
+            label = confirmLabel,
+            onInvoke = onConfirm,
+        ),
+        softKeyRight = app.linkpoint.viewer.ui.SoftKeyAction(
+            label = dismissLabel,
+            onInvoke = onDismiss,
+        ),
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,

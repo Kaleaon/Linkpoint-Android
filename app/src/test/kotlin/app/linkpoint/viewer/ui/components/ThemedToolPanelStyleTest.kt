@@ -174,7 +174,6 @@ class ThemedToolPanelStyleTest {
                     NavChrome.BOTTOM_TERMINAL,
                     NavChrome.PIP_BOY,
                     NavChrome.WINAMP_CLASSIC,
-                    NavChrome.BRUTALIST,
                     -> PanelSubtitlePlacement.BELOW_HEADER
 
                     else -> PanelSubtitlePlacement.IN_HEADER
@@ -206,10 +205,16 @@ class ThemedToolPanelStyleTest {
             )
         }
 
-        // PSP XMB must honor its canonical ELEVATED shadowPolicy without a one-off exclusion
+        // PSP XMB must honor its canonical ELEVATED shadowPolicy, PSP_DOT badge, and HeadStyle.PIVOT light typography
         val pspStyle = stylesByKey.getValue(LayoutPacks.PSP_XMB.key)
         assertEquals(ShadowPolicy.ELEVATED, pspStyle.shadowPolicy)
         assertTrue("PSP XMB must have elevatedChrome = true", pspStyle.elevatedChrome)
+        assertEquals(PanelLeadingBadge.PSP_DOT, pspStyle.leadingBadge)
+        assertEquals(
+            "PSP XMB HeadStyle.PIVOT must use headlineSmall light typography",
+            typo.headlineSmall.copy(fontWeight = FontWeight.Light),
+            pspStyle.titleStyle,
+        )
 
         // Win95 and Winamp use BEVEL shadowPolicy
         for (key in listOf(LayoutPacks.WIN95.key, LayoutPacks.WINAMP.key)) {
@@ -431,35 +436,37 @@ class ThemedToolPanelStyleTest {
             }
         }
 
-        // Inactive LIQUID_GLASS HUD chip routes border (including disabled dimming) to frosted rim and skips Modifier.border
-        val glassCs = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
-        val enabledChipBorder = BorderStroke(1.dp, glassCs.outlineVariant)
-        val inactiveGlassChipPolicy = resolveHudChipBorderPolicy(
-            navChrome = NavChrome.LIQUID_GLASS,
-            isActive = false,
-            effectiveBorder = enabledChipBorder,
-        )
-        assertNull("Inactive LIQUID_GLASS chip must skip Modifier.border", inactiveGlassChipPolicy.modifierBorder)
-        assertEquals(glassCs.outlineVariant, inactiveGlassChipPolicy.rimBorderColor)
-        assertEquals(1.dp, inactiveGlassChipPolicy.rimBorderWidth)
+        // Inactive frosted HUD chips (LIQUID_GLASS, ORBITAL, etc.) route border (including disabled dimming) to frosted rim and skip Modifier.border
+        for (frostedPack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.ORBITAL)) {
+            val glassCs = buildLinkpointColorScheme(palette, frostedPack)
+            val enabledChipBorder = BorderStroke(1.dp, glassCs.outlineVariant)
+            val inactiveGlassChipPolicy = resolveHudChipBorderPolicy(
+                pack = frostedPack,
+                isActive = false,
+                effectiveBorder = enabledChipBorder,
+            )
+            assertNull("Inactive ${frostedPack.key} chip must skip Modifier.border", inactiveGlassChipPolicy.modifierBorder)
+            assertEquals(glassCs.outlineVariant, inactiveGlassChipPolicy.rimBorderColor)
+            assertEquals(1.dp, inactiveGlassChipPolicy.rimBorderWidth)
 
-        val disabledChipColor = glassCs.outlineVariant.copy(alpha = glassCs.outlineVariant.alpha * 0.38f)
-        val disabledGlassChipPolicy = resolveHudChipBorderPolicy(
-            navChrome = NavChrome.LIQUID_GLASS,
-            isActive = false,
-            effectiveBorder = BorderStroke(1.25.dp, disabledChipColor),
-        )
-        assertNull("Disabled inactive LIQUID_GLASS chip must skip Modifier.border", disabledGlassChipPolicy.modifierBorder)
-        assertEquals(disabledChipColor, disabledGlassChipPolicy.rimBorderColor)
-        assertEquals(1.25.dp, disabledGlassChipPolicy.rimBorderWidth)
+            val disabledChipColor = glassCs.outlineVariant.copy(alpha = glassCs.outlineVariant.alpha * 0.38f)
+            val disabledGlassChipPolicy = resolveHudChipBorderPolicy(
+                pack = frostedPack,
+                isActive = false,
+                effectiveBorder = BorderStroke(1.25.dp, disabledChipColor),
+            )
+            assertNull("Disabled inactive ${frostedPack.key} chip must skip Modifier.border", disabledGlassChipPolicy.modifierBorder)
+            assertEquals(disabledChipColor, disabledGlassChipPolicy.rimBorderColor)
+            assertEquals(1.25.dp, disabledGlassChipPolicy.rimBorderWidth)
 
-        val activeGlassChipPolicy = resolveHudChipBorderPolicy(
-            navChrome = NavChrome.LIQUID_GLASS,
-            isActive = true,
-            effectiveBorder = BorderStroke(2.dp, glassCs.primary),
-        )
-        assertNotNull("Active LIQUID_GLASS chip keeps Modifier.border", activeGlassChipPolicy.modifierBorder)
-        assertNull("Active LIQUID_GLASS chip does not use frosted rim border", activeGlassChipPolicy.rimBorderColor)
+            val activeGlassChipPolicy = resolveHudChipBorderPolicy(
+                pack = frostedPack,
+                isActive = true,
+                effectiveBorder = BorderStroke(2.dp, glassCs.primary),
+            )
+            assertNotNull("Active ${frostedPack.key} chip keeps Modifier.border", activeGlassChipPolicy.modifierBorder)
+            assertNull("Active ${frostedPack.key} chip does not use frosted rim border", activeGlassChipPolicy.rimBorderColor)
+        }
 
         // Transparent shader-backed panels zero shadowElevation
         assertEquals(
@@ -481,11 +488,11 @@ class ThemedToolPanelStyleTest {
         val aeroLook = LookResolver.resolve(aeroPack, aeroCs, aeroExtra)
 
         // Inactive FRUTIGER_AERO chip delegates fill to frutigerAeroGloss (no opaque Modifier.background)
-        assertTrue(hudChipUsesShaderBackdrop(NavChrome.FRUTIGER_AERO, isActive = false))
+        assertTrue(hudChipUsesShaderBackdrop(aeroPack, isActive = false))
         assertEquals(
             Color.Transparent,
             hudChipBackgroundColor(
-                navChrome = NavChrome.FRUTIGER_AERO,
+                pack = aeroPack,
                 isActive = false,
                 enabled = true,
                 activeBaseBg = aeroCs.primary,
@@ -496,7 +503,7 @@ class ThemedToolPanelStyleTest {
         assertEquals(
             Color.Transparent,
             hudChipBackgroundColor(
-                navChrome = NavChrome.FRUTIGER_AERO,
+                pack = aeroPack,
                 isActive = false,
                 enabled = false,
                 activeBaseBg = aeroCs.primary,
@@ -506,9 +513,9 @@ class ThemedToolPanelStyleTest {
         )
 
         // Active FRUTIGER_AERO chip also delegates fill to frutigerAeroGloss (tinted wet glass)
-        assertTrue(hudChipUsesShaderBackdrop(NavChrome.FRUTIGER_AERO, isActive = true))
+        assertTrue(hudChipUsesShaderBackdrop(aeroPack, isActive = true))
         val activeEnabledBg = hudChipBackgroundColor(
-            navChrome = NavChrome.FRUTIGER_AERO,
+            pack = aeroPack,
             isActive = true,
             enabled = true,
             activeBaseBg = aeroCs.primary,
@@ -516,7 +523,7 @@ class ThemedToolPanelStyleTest {
             colorScheme = aeroCs,
         )
         val activeDisabledBg = hudChipBackgroundColor(
-            navChrome = NavChrome.FRUTIGER_AERO,
+            pack = aeroPack,
             isActive = true,
             enabled = false,
             activeBaseBg = aeroCs.primary,
@@ -526,18 +533,80 @@ class ThemedToolPanelStyleTest {
         assertEquals(Color.Transparent, activeEnabledBg)
         assertEquals(Color.Transparent, activeDisabledBg)
 
-        // LIQUID_GLASS inactive and MAC_AQUA active also delegate to shaders
-        assertTrue(hudChipUsesShaderBackdrop(NavChrome.LIQUID_GLASS, isActive = false))
-        assertTrue(hudChipUsesShaderBackdrop(NavChrome.MAC_AQUA, isActive = true))
-        assertFalse(hudChipUsesShaderBackdrop(NavChrome.MAC_AQUA, isActive = false))
+        // Every SurfaceTreatment.FROSTED pack (ORBITAL_HUD, LIQUID_GLASS, BOTTOM_DOCK, PSP_XMB)
+        // delegates inactive chip fill to themedLiquidGlass and keeps active chips opaque.
+        val frostedPacks = listOf(
+            LayoutPacks.ORBITAL,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.POLISHED,
+            LayoutPacks.PSP_XMB,
+        )
+        for (frostedPack in frostedPacks) {
+            assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(frostedPack))
+            val cs = buildLinkpointColorScheme(palette, frostedPack)
+            val extra = buildLinkpointExtraColors(palette, frostedPack)
+            val look = LookResolver.resolve(frostedPack, cs, extra)
+            assertTrue(
+                "${frostedPack.key} inactive chip must use frosted shader backdrop",
+                hudChipUsesShaderBackdrop(frostedPack, isActive = false),
+            )
+            assertEquals(
+                "${frostedPack.key} inactive chip must return Color.Transparent behind shader",
+                Color.Transparent,
+                hudChipBackgroundColor(
+                    pack = frostedPack,
+                    isActive = false,
+                    enabled = true,
+                    activeBaseBg = cs.primary,
+                    resolvedLook = look,
+                    colorScheme = cs,
+                ),
+            )
+            assertEquals(
+                "${frostedPack.key} disabled inactive chip must still return Color.Transparent behind shader",
+                Color.Transparent,
+                hudChipBackgroundColor(
+                    pack = frostedPack,
+                    isActive = false,
+                    enabled = false,
+                    activeBaseBg = cs.primary,
+                    resolvedLook = look,
+                    colorScheme = cs,
+                ),
+            )
+            assertFalse(
+                "${frostedPack.key} active chip must not use frosted shader backdrop",
+                hudChipUsesShaderBackdrop(frostedPack, isActive = true),
+            )
+            val frostedActiveBg = hudChipBackgroundColor(
+                pack = frostedPack,
+                isActive = true,
+                enabled = true,
+                activeBaseBg = cs.primary,
+                resolvedLook = look,
+                colorScheme = cs,
+            )
+            assertEquals(cs.primary, frostedActiveBg)
+        }
+        assertEquals(0.74f, hudChipFrostedGlassAlpha(enabled = true), 0.001f)
+        assertEquals(0.74f * 0.38f, hudChipFrostedGlassAlpha(enabled = false), 0.001f)
 
-        // Non-shader pack preserves opaque inactive fill and disabled dimming
-        val standardPack = LayoutPacks.POLISHED
+        // MAC_AQUA active delegates to gel shader; WINAMP and WIN95 keep non-shader bevel treatment
+        assertTrue(hudChipUsesShaderBackdrop(LayoutPacks.MAC_AQUA, isActive = true))
+        assertFalse(hudChipUsesShaderBackdrop(LayoutPacks.MAC_AQUA, isActive = false))
+        assertFalse(hudChipUsesShaderBackdrop(LayoutPacks.WINAMP, isActive = false))
+        assertFalse(hudChipUsesShaderBackdrop(LayoutPacks.WIN95, isActive = false))
+
+        // SurfaceTreatment.STANDARD pack preserves opaque inactive fill and disabled dimming
+        val standardPack = LayoutPacks.M3_EXPRESSIVE
+        assertEquals(SurfaceTreatment.STANDARD, LookResolver.surfaceTreatmentFor(standardPack))
+        assertFalse(hudChipUsesShaderBackdrop(standardPack, isActive = false))
+        assertFalse(hudChipUsesShaderBackdrop(standardPack, isActive = true))
         val standardCs = buildLinkpointColorScheme(palette, standardPack)
         val standardExtra = buildLinkpointExtraColors(palette, standardPack)
         val standardLook = LookResolver.resolve(standardPack, standardCs, standardExtra)
         val inactiveEnabled = hudChipBackgroundColor(
-            navChrome = standardPack.navChrome,
+            pack = standardPack,
             isActive = false,
             enabled = true,
             activeBaseBg = standardCs.primary,
@@ -545,7 +614,7 @@ class ThemedToolPanelStyleTest {
             colorScheme = standardCs,
         )
         val inactiveDisabled = hudChipBackgroundColor(
-            navChrome = standardPack.navChrome,
+            pack = standardPack,
             isActive = false,
             enabled = false,
             activeBaseBg = standardCs.primary,
@@ -578,6 +647,23 @@ class ThemedToolPanelStyleTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun panelChromeStylePreservesSwiss16DpBodyGap() {
+        val palette = Palettes.ALL.first()
+        val typo = Typography()
+        val swiss = LayoutPacks.SWISS
+        val cs = buildLinkpointColorScheme(palette, swiss)
+        val extra = buildLinkpointExtraColors(palette, swiss)
+        val style = panelChromeStyle(
+            pack = swiss,
+            accentColor = cs.primary,
+            colorScheme = cs,
+            typography = typo,
+            extra = extra,
+        )
+        assertEquals(16.dp, style.bodySpacing)
     }
 
     @Test
@@ -860,10 +946,184 @@ class ThemedToolPanelStyleTest {
     }
 
     @Test
+    fun frostedChromeGlassDisabledFallbackRestoresOpaqueContainerAndElevation() {
+        val palette = Palettes.ALL.first()
+        val typo = Typography()
+        val fallbackColor = Color(0xFF223344)
+
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+            val treatment = LookResolver.surfaceTreatmentFor(pack)
+            val styleGlassOff = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+                resolvedLook = resolved,
+                glassEnabled = false,
+            )
+            val modalGlassOff = modalChromeTokens(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+                resolvedLook = resolved,
+                glassEnabled = false,
+            )
+            val decoratedGlassOn = resolveDecoratedChromeSurfaceStyle(
+                pack = pack,
+                color = cs.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp,
+                applySurfaceTreatment = true,
+                glassEnabled = true,
+            )
+            val decoratedGlassOff = resolveDecoratedChromeSurfaceStyle(
+                pack = pack,
+                color = cs.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp,
+                applySurfaceTreatment = true,
+                glassEnabled = false,
+            )
+
+            when (treatment) {
+                SurfaceTreatment.FROSTED -> {
+                    assertFalse(
+                        "${pack.key} FROSTED must disable shader backdrop when glassEnabled = false",
+                        chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false),
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED must return fallback color when glassEnabled = false",
+                        fallbackColor,
+                        resolveChromeSurfaceContainerColor(pack, fallbackColor, glassEnabled = false),
+                    )
+                    assertEquals(
+                        "${pack.key} panelChromeStyle must use opaque panelSurface when glassEnabled = false",
+                        resolved.panelSurface.copy(alpha = 1f),
+                        styleGlassOff.containerColor,
+                    )
+                    assertEquals(
+                        "${pack.key} modalChromeTokens must use opaqueSurfaceRef when glassEnabled = false",
+                        modalGlassOff.opaqueSurfaceRef,
+                        modalGlassOff.surfaceColor,
+                    )
+                    assertTrue("${pack.key} DecoratedChromeSurface uses shader when glassEnabled = true", decoratedGlassOn.usesShaderBackdrop)
+                    assertEquals(Color.Transparent, decoratedGlassOn.containerColor)
+                    assertEquals(0.dp, decoratedGlassOn.tonalElevation)
+                    assertEquals(0.dp, decoratedGlassOn.shadowElevation)
+
+                    assertFalse("${pack.key} DecoratedChromeSurface disables shader when glassEnabled = false", decoratedGlassOff.usesShaderBackdrop)
+                    assertEquals(cs.surfaceContainerHigh.copy(alpha = 1f), decoratedGlassOff.containerColor)
+                    assertEquals(6.dp, decoratedGlassOff.tonalElevation)
+                    assertEquals(8.dp, decoratedGlassOff.shadowElevation)
+                }
+
+                SurfaceTreatment.GLOSS -> {
+                    assertTrue(
+                        "${pack.key} GLOSS must remain shader-backed when glassEnabled = false",
+                        chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false),
+                    )
+                    assertEquals(
+                        Color.Transparent,
+                        resolveChromeSurfaceContainerColor(pack, fallbackColor, glassEnabled = false),
+                    )
+                    assertEquals(Color.Transparent, styleGlassOff.containerColor)
+                    assertEquals(Color.Transparent, modalGlassOff.surfaceColor)
+                    assertTrue(decoratedGlassOff.usesShaderBackdrop)
+                    assertEquals(Color.Transparent, decoratedGlassOff.containerColor)
+                    assertEquals(0.dp, decoratedGlassOff.tonalElevation)
+                    assertEquals(0.dp, decoratedGlassOff.shadowElevation)
+                }
+
+                SurfaceTreatment.AQUA_PORCELAIN,
+                SurfaceTreatment.BEVEL,
+                SurfaceTreatment.STANDARD,
+                -> {
+                    val expectedPanelSurface = if (pack.look.card == CardStyle.FLAT) {
+                        resolved.viewportOverlaySurface
+                    } else {
+                        resolved.panelSurface
+                    }
+                    assertFalse(chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false))
+                    assertEquals(fallbackColor, resolveChromeSurfaceContainerColor(pack, fallbackColor, glassEnabled = false))
+                    assertEquals(expectedPanelSurface, styleGlassOff.containerColor)
+                    assertEquals(modalGlassOff.opaqueSurfaceRef, modalGlassOff.surfaceColor)
+                    assertFalse(decoratedGlassOff.usesShaderBackdrop)
+                    assertEquals(cs.surfaceContainerHigh, decoratedGlassOff.containerColor)
+                    assertEquals(6.dp, decoratedGlassOff.tonalElevation)
+                    assertEquals(8.dp, decoratedGlassOff.shadowElevation)
+                }
+            }
+        }
+
+        // Non-transparent fallback surface preserves non-zero elevation for ELEVATED policy
+        val orbitalElevation = chromeElevationFor(
+            shadowPolicy = ShadowPolicy.ELEVATED,
+            elevatedShadow = 8.dp,
+            bevelShadow = 2.dp,
+            isTransparentSurface = false,
+        )
+        assertTrue("Opaque fallback tonal elevation must be > 0.dp", orbitalElevation.tonal > 0.dp)
+        assertTrue("Opaque fallback shadow elevation must be > 0.dp", orbitalElevation.shadow > 0.dp)
+    }
+
+    @Test
+    fun orbitalHudSurfaceAndModalChromeUseSurfaceContainerHighReference() {
+        val typo = Typography()
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
+            val (_, hudRefBg) = hudSurfaceColors(
+                pack = LayoutPacks.ORBITAL,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals(
+                "${palette.key} ORBITAL_HUD hudSurfaceColors refBg must use surfaceContainerHigh",
+                cs.surfaceContainerHigh,
+                hudRefBg,
+            )
+
+            val modalGlassOn = modalChromeTokens(
+                pack = LayoutPacks.ORBITAL,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+                glassEnabled = true,
+            )
+            val modalGlassOff = modalChromeTokens(
+                pack = LayoutPacks.ORBITAL,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+                glassEnabled = false,
+            )
+            assertEquals(
+                "${palette.key} ORBITAL_HUD modalChromeTokens opaqueSurfaceRef must use surfaceContainerHigh",
+                cs.surfaceContainerHigh,
+                modalGlassOn.opaqueSurfaceRef,
+            )
+            assertEquals(Color.Transparent, modalGlassOn.surfaceColor)
+            assertEquals(cs.surfaceContainerHigh, modalGlassOff.opaqueSurfaceRef)
+            assertEquals(cs.surfaceContainerHigh, modalGlassOff.surfaceColor)
+        }
+    }
+
+    @Test
     fun disabledGlassDisablesFrostedShaderBackdropAndPromotesOpaqueContainerColor() {
         val palette = Palettes.ALL.first()
         val typo = Typography()
         val overrideColor = Color(0xFF1F2A38)
+        val translucentFallback = Color(0xFF223344).copy(alpha = 0.72f)
 
         for (pack in LayoutPacks.ALL) {
             val cs = buildLinkpointColorScheme(palette, pack)
@@ -917,6 +1177,24 @@ class ThemedToolPanelStyleTest {
                         "${pack.key} FROSTED disabled-glass containerColor must be opaque",
                         resolved.panelSurface.copy(alpha = 1f),
                         resolvedContainer,
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED must force opaque alpha = 1f fallback for translucent colors",
+                        translucentFallback.copy(alpha = 1f),
+                        resolveChromeSurfaceContainerColor(
+                            pack = pack,
+                            fallbackContainerColor = translucentFallback,
+                            glassEnabled = false,
+                        ),
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED with Color.Transparent fallback must stay transparent",
+                        Color.Transparent,
+                        resolveChromeSurfaceContainerColor(
+                            pack = pack,
+                            fallbackContainerColor = Color.Transparent,
+                            glassEnabled = false,
+                        ),
                     )
                     assertEquals(1f, resolvedContainer.alpha, 0.001f)
                     assertEquals(resolved.panelSurface.copy(alpha = 1f), disabledStyle.containerColor)

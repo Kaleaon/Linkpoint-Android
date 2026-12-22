@@ -196,9 +196,11 @@ object WorldPicker {
 
     /**
      * Intersect [ray] against all non-HUD world objects and avatars in [scene].
-     * Optionally ignores [ignoreLocalId] (e.g. our own avatar in mouselook), skips any object or
-     * avatar whose UUID (or ancestor linkset/avatar UUID) is in [derenderedIds], and uses
-     * [geometryProvider] for exact per-face triangle hit testing.
+     * Optionally ignores [ignoreLocalId] (e.g. our own avatar and all its attachments), applies
+     * selective [mouselookSelfVisibility] filtering in mouselook (skipping the self avatar box and
+     * hidden head/head-rigged attachments while keeping visible body/hand attachments pickable in
+     * `HIDE_HEAD_ONLY`), skips any object or avatar whose UUID (or ancestor linkset/avatar UUID) is
+     * in [derenderedIds], and uses [geometryProvider] for exact per-face triangle hit testing.
      */
     fun pick(
         ray: Ray3,
@@ -212,12 +214,27 @@ object WorldPicker {
         derenderedIds: Set<UUID> = emptySet(),
         selfAvatarId: UUID? = null,
         ignoreAvatars: Boolean = false,
+        mouselookSelfVisibility: MouselookSelfVisibilitySnapshot = MouselookSelfVisibilitySnapshot.INACTIVE,
     ): PickHit? {
         val candidates = ArrayList<ObbCandidate>()
+        val hideAllSelfInMouselook =
+            mouselookSelfVisibility.isMouselook &&
+                mouselookSelfVisibility.visibility == app.linkpoint.core.diagnostics.MouselookSelfVisibility.HIDE_ALL
+        val queryIgnoreId = when {
+            ignoreLocalId != null -> ignoreLocalId
+            hideAllSelfInMouselook -> mouselookSelfVisibility.selfLocalId
+            else -> null
+        }
 
-        for (obj in scene.queryPickCandidates(ray, MIN_PICK_DIST, maxDistance, ignoreLocalId)) {
-            if (obj.localId == ignoreLocalId) continue
+        for (obj in scene.queryPickCandidates(ray, MIN_PICK_DIST, maxDistance, queryIgnoreId)) {
+            if (ignoreLocalId != null && obj.localId == ignoreLocalId) continue
             if (ignoreAvatars && obj.isAvatar) continue
+            if (obj.isAvatar &&
+                mouselookSelfVisibility.shouldSkipSelfAvatarInPick() &&
+                mouselookSelfVisibility.isSelfAvatar(obj.localId, obj.fullId)
+            ) {
+                continue
+            }
             if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(obj, scene, derenderedIds, selfAvatarId)) {
                 continue
             }
@@ -226,8 +243,16 @@ object WorldPicker {
             if (attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint)) continue
             // Skip all avatar body attachments when ignoring avatars (e.g. double-tap landing pick).
             if (ignoreAvatars && attachRoot != null) continue
-            // Skip our own body attachments if ignoring self avatar.
+            // Skip our own body attachments if ignoring self avatar unconditionally.
             if (ignoreLocalId != null && attachRoot != null && attachRoot.parentId == ignoreLocalId) continue
+            // Apply shared mouselook self-visibility policy for self body attachments.
+            if (attachRoot != null &&
+                mouselookSelfVisibility.isMouselook &&
+                mouselookSelfVisibility.isSelfAttachmentRoot(attachRoot, scene) &&
+                mouselookSelfVisibility.shouldHideSelfAttachment(attachRoot.attachmentPoint, attachRoot.localId)
+            ) {
+                continue
+            }
 
             val wt = transformProvider?.invoke(obj) ?: scene.worldTransform(obj) ?: continue
             val worldPos = wt.first

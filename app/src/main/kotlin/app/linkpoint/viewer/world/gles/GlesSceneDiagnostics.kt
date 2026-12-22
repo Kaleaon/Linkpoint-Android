@@ -207,6 +207,8 @@ internal class GlesPostPassTelemetrySnapshot {
         dynamicResolutionEnabled: Boolean,
         maxRenderScalePercent: Int,
         auroraSkyActive: Boolean,
+        shaderVariantsWarmed: Int = 0,
+        shaderVariantsScheduled: Int = 0,
     ): RenderPipelineTelemetry = RenderPipelineTelemetry(
         backendLabel = if (isEs3) "OpenGL ES 3.0" else "OpenGL ES 2.0",
         postProcessingEnabled = postProcessingEnabled,
@@ -223,6 +225,8 @@ internal class GlesPostPassTelemetrySnapshot {
         godRaysActive = godRaysActive,
         godRaysStrength = godRaysStrength,
         refractionPassActive = refractionPassActive,
+        shaderVariantsWarmed = shaderVariantsWarmed,
+        shaderVariantsScheduled = shaderVariantsScheduled,
     )
 
     companion object {
@@ -624,7 +628,7 @@ internal fun buildGles1HzWorldStats(
     val sim = session.simTelemetry.value
     val circuit = session.currentCircuit
     val liveRtt = sim.pingRttMs ?: circuit?.lastPingRttMs?.takeIf { it >= 0L }
-    val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.packetLossRatio
+    val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.telemetrySnapshot()?.windowPacketLossRatio
     val j2k = app.linkpoint.core.image.J2kDecoder.telemetrySnapshot()
     val thermalGov = framePacing.buildThermalGovernorTelemetry(powerState)
     val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
@@ -678,6 +682,8 @@ internal fun buildGles1HzWorldStats(
         packetLossRatio = liveLoss,
         eventQueueLatencyMs = session.eventQueueLatencyMs,
         j2kMeanDecodeMs = j2k.meanDecodeMs,
+        j2kDecodeMegapixelsPerSec = j2k.decodeMegapixelsPerSec,
+        j2kDecodeMegabytesPerSec = j2k.decodeMegabytesPerSec,
         textureCacheHitRate = textureFetcher.cacheHitRate,
         gpuTextureEvictions = gpuTextureEvictions,
         gpuTextureEvictedBytes = gpuTextureEvictedBytes,

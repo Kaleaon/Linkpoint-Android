@@ -27,6 +27,7 @@ from check_kotlin_source_invariants import (
     find_raw_icon_button_or_dropdown_violations,
     find_scaffold_insets_violations,
     find_stale_collect_as_state_allowlist_entries,
+    find_themed_bottom_sheet_archetype_violations,
     load_collect_as_state_allowlist,
 )
 
@@ -563,6 +564,65 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             self.assertEqual(len(violations), 1)
             self.assertIn("stale collectAsState allowlist entry", violations[0])
 
+    # --- Invariant 11: ThemedBottomSheet explicit archetype ---
+
+    def test_themed_bottom_sheet_archetype_rejects_missing_including_multiline_and_nested(self) -> None:
+        bad_source = (
+            "fun Screen() {\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            '        paneTitleText = "Details",\n'
+            "        headerActions = {\n"
+            "            InnerSheet(archetype = AdaptiveSheetArchetype.CONTENT_READER)\n"
+            "        },\n"
+            "    ) {}\n"
+            "    app.linkpoint.viewer.ui.components.ThemedBottomSheet(onDismissRequest = {}, title = \"A\") {}\n"
+            "}\n"
+        )
+        violations = find_themed_bottom_sheet_archetype_violations(
+            bad_source, "app/src/main/kotlin/app/linkpoint/viewer/ui/UnmappedSheet.kt"
+        )
+        self.assertEqual(len(violations), 2)
+        self.assertIn("UnmappedSheet.kt:2:", violations[0])
+        self.assertIn("archetype", violations[0])
+        self.assertIn("UnmappedSheet.kt:9:", violations[1])
+
+    def test_themed_bottom_sheet_archetype_allows_explicit_fun_decl_comments_strings_and_prefixed(
+        self,
+    ) -> None:
+        good_source = (
+            "// ThemedBottomSheet(onDismissRequest = {}, title = \"Comment\") {}\n"
+            "/* ThemedBottomSheet(onDismissRequest = {}, paneTitleText = \"Block\") {} */\n"
+            'val doc = "ThemedBottomSheet(onDismissRequest = {})"\n'
+            "fun ThemedBottomSheet(\n"
+            "    onDismissRequest: () -> Unit,\n"
+            ") {}\n"
+            "fun Safe() {\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            '        title = "World Tools",\n'
+            "        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,\n"
+            "    ) {}\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            '        paneTitleText = "Reader",\n'
+            "        archetype = AdaptiveSheetArchetype.CONTENT_READER,\n"
+            "    ) {}\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            '        paneTitleText = "Studio",\n'
+            "        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,\n"
+            "    ) {}\n"
+            "    CustomThemedBottomSheet(onDismissRequest = {}) {}\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_themed_bottom_sheet_archetype_violations(
+                good_source, "app/src/main/kotlin/app/linkpoint/viewer/ui/SafeSheet.kt"
+            ),
+            [],
+        )
+
     # --- End-to-end check_repo on temporary directory ---
 
     def test_check_repo_scans_ui_and_main_trees(self) -> None:
@@ -578,6 +638,11 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
                 "        properties = DialogProperties(decorFitsSystemWindows = false),\n"
                 "    ) {}\n"
                 "    Scaffold(contentWindowInsets = safeAreaChromeInsets()) {}\n"
+                "    ThemedBottomSheet(\n"
+                "        onDismissRequest = {},\n"
+                '        paneTitleText = "Clean",\n'
+                "        archetype = AdaptiveSheetArchetype.CONTENT_READER,\n"
+                "    ) {}\n"
                 "    ThemedIconButton(onClick = {}) {}\n"
                 "    Modifier.widthIn(max = 460.dp).fillMaxWidth()\n"
                 "}\n",
@@ -599,14 +664,16 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             (main_dir / "LegacyApi.kt").write_text(
                 "val bad = Build.VERSION_CODES.Q\n"
                 "val badDialog = DialogProperties(usePlatformDefaultWidth = false)\n"
-                "fun badScaffold() { Scaffold(containerColor = cs.surface) {} }\n",
+                "fun badScaffold() { Scaffold(containerColor = cs.surface) {} }\n"
+                'fun badSheet() { ThemedBottomSheet(onDismissRequest = {}, title = "Missing") {} }\n',
                 encoding="utf-8",
             )
             violations, _, _ = check_repo(root)
-            self.assertEqual(len(violations), 3)
+            self.assertEqual(len(violations), 4)
             self.assertTrue(any("Build.VERSION_CODES.Q" in v for v in violations))
             self.assertTrue(any("decorFitsSystemWindows = false" in v for v in violations))
             self.assertTrue(any("contentWindowInsets" in v for v in violations))
+            self.assertTrue(any("ThemedBottomSheet" in v and "archetype" in v for v in violations))
 
 
 if __name__ == "__main__":
