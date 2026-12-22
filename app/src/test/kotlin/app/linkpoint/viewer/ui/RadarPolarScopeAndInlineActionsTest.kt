@@ -600,7 +600,7 @@ class RadarPolarScopeAndInlineActionsTest {
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "avatar")
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey("neon_cyber"), layout = LayoutPacks.CYBERPUNK) {
+            LinkpointTheme(palette = Palettes.requireByKey("cyber_ice"), layout = LayoutPacks.CYBERPUNK) {
                 Box(Modifier.width(420.dp).height(840.dp)) {
                     RadarScreen(app.host)
                 }

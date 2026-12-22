@@ -52,7 +52,7 @@ class PackChromeModalSheetBadgeRobolectricTest {
     @Composable
     private fun WithPackTheme(packKey: String, content: @Composable () -> Unit) {
         LinkpointTheme(
-            palette = Palettes.byKey("neon_cyber"),
+            palette = Palettes.requireByKey("cyber_ice"),
             layout = LayoutPacks.byKey(packKey),
             content = content,
         )
@@ -165,7 +165,7 @@ class PackChromeModalSheetBadgeRobolectricTest {
     fun cyberpunkToolPanelSectionHeaderHudChipAndSettingsGroupHeaderRenderCleanly() {
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("neon_cyber"),
+                palette = Palettes.requireByKey("cyber_ice"),
                 layout = LayoutPacks.CYBERPUNK,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

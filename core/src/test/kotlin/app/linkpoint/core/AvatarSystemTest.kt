@@ -464,9 +464,15 @@ class AvatarSystemTest {
     }
 
     @Test
-    fun avatarBodyMeshHasFourSkinnedFacesWithValidGeometry() {
-        assertEquals(4, AvatarBodyMesh.FACES.size)
-        assertEquals(4, AvatarBodyMesh.FACE_TO_BAKED_SLOT.size)
+    fun avatarBodyMeshHasFiveSkinnedFacesWithValidGeometry() {
+        assertEquals(5, AvatarBodyMesh.FACES.size)
+        assertEquals(5, AvatarBodyMesh.FACE_TO_BAKED_SLOT.size)
+        assertEquals(AvatarTextureSlots.HEAD_BAKED, AvatarBodyMesh.FACE_TO_BAKED_SLOT[AvatarBodyMesh.FACE_HEAD_LOWER])
+        assertEquals(AvatarTextureSlots.HEAD_BAKED, AvatarBodyMesh.FACE_TO_BAKED_SLOT[AvatarBodyMesh.FACE_HEAD_UPPER])
+        assertEquals(AvatarTextureSlots.UPPER_BAKED, AvatarBodyMesh.FACE_TO_BAKED_SLOT[AvatarBodyMesh.FACE_UPPER])
+        assertEquals(AvatarTextureSlots.LOWER_BAKED, AvatarBodyMesh.FACE_TO_BAKED_SLOT[AvatarBodyMesh.FACE_LOWER])
+        assertEquals(AvatarTextureSlots.EYES_BAKED, AvatarBodyMesh.FACE_TO_BAKED_SLOT[AvatarBodyMesh.FACE_EYES])
+
         for ((i, f) in AvatarBodyMesh.FACES.withIndex()) {
             assertEquals(i, f.faceIndex)
             assertTrue("face $i must be rigged", f.isRigged)
@@ -484,11 +490,33 @@ class AvatarSystemTest {
             }
         }
 
+        // Shared boundary ring between FACE_HEAD_LOWER (last ring) and FACE_HEAD_UPPER (first ring)
+        // must have identical positions, smooth normals, UVs, and skin weights to avoid seams.
+        val lowerHead = AvatarBodyMesh.FACES[AvatarBodyMesh.FACE_HEAD_LOWER]
+        val upperHead = AvatarBodyMesh.FACES[AvatarBodyMesh.FACE_HEAD_UPPER]
+        val ringVerts = 25
+        val lowerRingStart = lowerHead.vertexCount - ringVerts
+        for (s in 0 until ringVerts) {
+            val lv = lowerRingStart + s
+            val uv = s
+            for (c in 0 until 3) {
+                assertEquals("boundary pos[$s][$c]", lowerHead.positions[lv * 3 + c], upperHead.positions[uv * 3 + c], 1e-6f)
+                assertEquals("boundary norm[$s][$c]", lowerHead.normals[lv * 3 + c], upperHead.normals[uv * 3 + c], 1e-6f)
+            }
+            for (c in 0 until 2) {
+                assertEquals("boundary uv[$s][$c]", lowerHead.uvs[lv * 2 + c], upperHead.uvs[uv * 2 + c], 1e-6f)
+            }
+            for (k in 0 until 4) {
+                assertEquals("boundary joint[$s][$k]", lowerHead.skinJoints!![lv * 4 + k], upperHead.skinJoints!![uv * 4 + k])
+                assertEquals("boundary weight[$s][$k]", lowerHead.skinWeights!![lv * 4 + k], upperHead.skinWeights!![uv * 4 + k], 1e-6f)
+            }
+        }
+
         // Skin across every motion pose and verify finite, non-collapsed bounds.
         for (motion in AvatarMotionPose.entries) {
             val pose = AvatarRig.computePose(1.8f, 0f, motion, 0.4f)
             val skinned = AvatarBodyMesh.skinFor(pose)
-            assertEquals(4, skinned.size)
+            assertEquals(5, skinned.size)
             var minZ = Float.MAX_VALUE
             var maxZ = -Float.MAX_VALUE
             for (face in skinned) {
@@ -501,6 +529,61 @@ class AvatarSystemTest {
                 }
             }
             assertTrue("avatar height sensible in $motion (${maxZ - minZ}m)", maxZ - minZ in 0.9f..2.2f)
+        }
+    }
+
+    @Test
+    fun classicHeadDeformsForAll17PreviouslyUnweightedFacialSliders() {
+        val base = VisualParams.defaultParams()
+        val targetSliderIds = listOf(10, 21, 23, 24, 650, 765, 880, 35, 796, 4, 27, 759, 25, 155, 506, 8, 760)
+        val ringVerts = 25
+
+        fun maxHeadDisplacement(facesA: List<MeshFace>, facesB: List<MeshFace>): Float {
+            var maxDelta = 0f
+            for (faceIdx in listOf(AvatarBodyMesh.FACE_HEAD_LOWER, AvatarBodyMesh.FACE_HEAD_UPPER)) {
+                val a = facesA[faceIdx].positions
+                val b = facesB[faceIdx].positions
+                for (i in a.indices) {
+                    val d = abs(a[i] - b[i])
+                    if (d > maxDelta) maxDelta = d
+                }
+            }
+            return maxDelta
+        }
+
+        for (sliderId in targetSliderIds) {
+            val spec = VisualParams.EDITABLE_SLIDERS.first { it.id == sliderId }
+            val minPose = AvatarRig.computePose(
+                1.8f,
+                shapeMorph = VisualParams.decode(VisualParams.writeSlider(base, spec, 0.0f)),
+            )
+            val maxPose = AvatarRig.computePose(
+                1.8f,
+                shapeMorph = VisualParams.decode(VisualParams.writeSlider(base, spec, 1.0f)),
+            )
+            val minFaces = AvatarBodyMesh.skinFor(minPose)
+            val maxFaces = AvatarBodyMesh.skinFor(maxPose)
+            val delta = maxHeadDisplacement(minFaces, maxFaces)
+            assertTrue(
+                "Facial slider ${spec.id} ('${spec.label}') must deform classic head faces from 0.0 to 1.0 (maxDelta=$delta)",
+                delta > 1e-4f,
+            )
+
+            // Verify boundary ring stays welded (no gap) under morph deformation.
+            val lower = maxFaces[AvatarBodyMesh.FACE_HEAD_LOWER]
+            val upper = maxFaces[AvatarBodyMesh.FACE_HEAD_UPPER]
+            val lowerRingStart = lower.vertexCount - ringVerts
+            for (s in 0 until ringVerts) {
+                val lv = lowerRingStart + s
+                for (c in 0 until 3) {
+                    assertEquals(
+                        "Boundary crack on slider ${spec.id} ('${spec.label}') vert=$s coord=$c",
+                        lower.positions[lv * 3 + c],
+                        upper.positions[s * 3 + c],
+                        1e-5f,
+                    )
+                }
+            }
         }
     }
 

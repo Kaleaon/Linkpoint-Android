@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.drawPipBoyRadarScope
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.PI
@@ -267,19 +268,12 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
 ) {
     when (navChrome) {
         NavChrome.PIP_BOY -> {
-            for (i in 0 until 16) {
-                val angleRad = (i * 22.5) * PI / 180.0
-                val tickLen = if (i % 4 == 0) 9f else 4.5f
-                val innerR = shoutRadius - tickLen
-                val cosA = cos(angleRad).toFloat()
-                val sinA = sin(angleRad).toFloat()
-                drawLine(
-                    color = if (i % 4 == 0) primary else reticleStroke,
-                    start = Offset(scopeCenter.x + cosA * innerR, scopeCenter.y + sinA * innerR),
-                    end = Offset(scopeCenter.x + cosA * shoutRadius, scopeCenter.y + sinA * shoutRadius),
-                    strokeWidth = if (i % 4 == 0) 2f else 1.2f,
-                )
-            }
+            drawPipBoyRadarScope(
+                scopeCenter = scopeCenter,
+                outerRadius = shoutRadius,
+                primary = primary,
+                reticleStroke = reticleStroke,
+            )
         }
 
         NavChrome.STARGATE_COMMAND -> {
