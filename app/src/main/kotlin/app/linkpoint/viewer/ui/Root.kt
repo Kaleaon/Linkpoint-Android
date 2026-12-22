@@ -316,8 +316,23 @@ fun LinkpointApp(
                             androidx.compose.runtime.withFrameNanos { }
                             onInitialContentReady()
                         }
+                        val loginDesktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
+                        val loginWindowWidthDp = with(LocalDensity.current) {
+                            LocalWindowInfo.current.containerSize.width.toDp()
+                        }
+                        val loginSplitMode = resolveSplitCockpitMode(
+                            availWidthDp = loginWindowWidthDp.value,
+                            posture = windowPosture,
+                            desktopFloatersEnabled = loginDesktopFloatersEnabled,
+                        )
                         LiquidGlassBackdropBlurHost(modifier = Modifier.fillMaxSize()) {
-                            LoginScreen(host)
+                            if (loginSplitMode == SplitCockpitMode.DESKTOP_FLOATERS) {
+                                DesktopOverlayModalContainer {
+                                    LoginScreen(host)
+                                }
+                            } else {
+                                LoginScreen(host)
+                            }
                         }
                     }
 
@@ -536,13 +551,18 @@ private fun Main(
     val session = host.session
     val layout = LocalLinkpointLayout.current
     val windowPosture = LocalWindowPosture.current
+    val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
     val windowWidthDp =
         with(LocalDensity.current) {
             LocalWindowInfo.current.containerSize.width
                 .toDp()
         }
     val initialSplitEligible =
-        resolveSplitCockpitMode(windowWidthDp.value, windowPosture) != SplitCockpitMode.NONE
+        resolveSplitCockpitMode(
+            availWidthDp = windowWidthDp.value,
+            posture = windowPosture,
+            desktopFloatersEnabled = desktopFloatersEnabled,
+        ) != SplitCockpitMode.NONE
     var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
     var returnDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var zenMode by rememberSaveable { mutableStateOf(host.layoutState.value.zen) }
@@ -778,17 +798,34 @@ private fun Main(
     val performHaptic = rememberHapticPerformer()
     val currentPerformHaptic by rememberUpdatedState(performHaptic)
     val handleSelectDestination: (NavDestination) -> Unit = { tapped ->
-        val splitCockpitOpen = destination == NavDestination.WORLD && !zenMode && splitCockpitAvailable && splitCockpitEnabled
-        val resolved = selectShellDestinationWithAudio(
-            tapped = tapped,
-            currentDestination = destination,
-            currentSplitPane = splitPaneTab,
-            isSplitCockpitOpen = splitCockpitOpen,
-            performUiAudio = currentPerformUiAudio,
-            performHaptic = currentPerformHaptic,
+        val currentWidthDp = windowWidthDp.value
+        val activeSplitMode = resolveSplitCockpitMode(
+            availWidthDp = currentWidthDp,
+            posture = windowPosture,
+            desktopFloatersEnabled = desktopFloatersEnabled,
         )
-        destination = resolved.destination
-        splitPaneTab = resolved.splitPaneTab
+        val floaterPanelId = tapped.toDesktopFloaterPanelId()
+        if (destination == NavDestination.WORLD &&
+            !zenMode &&
+            activeSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
+            floaterPanelId != null
+        ) {
+            currentPerformUiAudio(UiInteractionSound.TAB_SWITCH)
+            currentPerformHaptic(HapticEffect.SELECTION_TICK)
+            host.floatLayoutPanel(floaterPanelId)
+        } else {
+            val splitCockpitOpen = destination == NavDestination.WORLD && !zenMode && splitCockpitAvailable && splitCockpitEnabled
+            val resolved = selectShellDestinationWithAudio(
+                tapped = tapped,
+                currentDestination = destination,
+                currentSplitPane = splitPaneTab,
+                isSplitCockpitOpen = splitCockpitOpen,
+                performUiAudio = currentPerformUiAudio,
+                performHaptic = currentPerformHaptic,
+            )
+            destination = resolved.destination
+            splitPaneTab = resolved.splitPaneTab
+        }
     }
 
     // movableContentOf preserves each screen's internal state — and keeps WorldScreen's
@@ -898,11 +935,22 @@ private fun Main(
                                     LocalWindowInfo.current.containerSize.width
                                         .toDp()
                                 }
-                            val splitMode = resolveSplitCockpitMode(currentWindowWidthDp.value, currentPosture)
+                            val splitMode = resolveSplitCockpitMode(
+                                availWidthDp = currentWindowWidthDp.value,
+                                posture = currentPosture,
+                                desktopFloatersEnabled = desktopFloatersEnabled,
+                            )
                             val canSplit = splitMode != SplitCockpitMode.NONE || isSplitCockpitEligible(currentWindowWidthDp)
                             val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowWidthDp)
                             SideEffect { splitCockpitAvailable = canSplit }
-                            val useSplitCockpit = currentDestination == NavDestination.WORLD && !isZen && canSplit && splitCockpitEnabled
+                            val useDesktopFloaters = currentDestination == NavDestination.WORLD &&
+                                !isZen &&
+                                splitMode == SplitCockpitMode.DESKTOP_FLOATERS
+                            val useSplitCockpit = currentDestination == NavDestination.WORLD &&
+                                !isZen &&
+                                !useDesktopFloaters &&
+                                canSplit &&
+                                splitCockpitEnabled
                             val mountWorldViewport = shouldMountWorldViewport(
                                 isWorldDestination = currentDestination == NavDestination.WORLD,
                                 worldVisited = worldVisited,
@@ -910,7 +958,14 @@ private fun Main(
                                 appInForeground = appInForeground,
                                 backgroundWorldTeardownActive = backgroundWorldTeardownActive,
                             )
-                            if (useSplitCockpit) {
+                            if (useDesktopFloaters) {
+                                DesktopFloatersHost(
+                                    host = host,
+                                    mountWorldViewport = mountWorldViewport,
+                                    toggleZen = toggleZen,
+                                    worldViewport = worldViewport,
+                                )
+                            } else if (useSplitCockpit) {
                                 RootSplitCockpitContent(
                                     host = host,
                                     splitMode = splitMode,
@@ -1506,7 +1561,7 @@ private fun RootSplitCockpitContent(
             }
         }
 
-        SplitCockpitMode.WIDE_HORIZONTAL, SplitCockpitMode.NONE -> {
+        SplitCockpitMode.WIDE_HORIZONTAL, SplitCockpitMode.DESKTOP_FLOATERS, SplitCockpitMode.NONE -> {
             val isWideTablet = currentWindowWidthDp >= SPLIT_COCKPIT_WIDE_WIDTH_DP
             Row(Modifier.fillMaxSize()) {
                 Box(

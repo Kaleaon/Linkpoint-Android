@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -57,6 +58,7 @@ enum class SplitCockpitMode {
     WIDE_HORIZONTAL,
     TABLETOP,
     BOOK,
+    DESKTOP_FLOATERS,
 }
 
 /**
@@ -70,8 +72,24 @@ data class HingeSplitGeometry(
 )
 
 internal const val WIDE_SPLIT_MIN_WIDTH_DP = 840f
+internal const val DESKTOP_FLOATERS_MIN_WIDTH_DP = 1440f
 internal const val DEFAULT_MIN_CREASE_GAP_DP = 16f
 internal const val DEFAULT_MIN_PANE_SIZE_DP = 120f
+
+/**
+ * Returns `true` when running in a ChromeOS, desktop PC, or Android freeform windowing
+ * environment where multi-window Desktop Floaters should default to enabled on `>= 1440dp`
+ * flat viewports.
+ */
+internal fun isDesktopFreeformEnvironment(context: Context): Boolean {
+    val pm = runCatching { context.packageManager }.getOrNull() ?: return false
+    return runCatching {
+        pm.hasSystemFeature(PackageManager.FEATURE_PC) ||
+            pm.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT) ||
+            pm.hasSystemFeature("org.chromium.arc") ||
+            pm.hasSystemFeature("org.chromium.arc.device_management")
+    }.getOrDefault(false)
+}
 
 val LocalWindowPosture = compositionLocalOf { WindowPostureState.FLAT }
 
@@ -119,17 +137,22 @@ internal fun classifyWindowLayoutInfo(layoutInfo: WindowLayoutInfo): WindowPostu
 }
 
 /**
- * Resolves the active [SplitCockpitMode] from the container width and current [WindowPostureState].
+ * Resolves the active [SplitCockpitMode] from the container width, current [WindowPostureState],
+ * and whether Desktop Floaters mode is enabled.
  *
- * Non-foldable devices and flat unfolded devices preserve the existing 840dp wide horizontal split.
- * Separating tabletop and book postures activate split mode regardless of the 840dp threshold.
+ * Separating tabletop and book postures take precedence regardless of width. On flat viewports,
+ * widths `>= 1440dp` route to [SplitCockpitMode.DESKTOP_FLOATERS] when [desktopFloatersEnabled]
+ * is true; otherwise widths `>= 840dp` preserve the existing two-pane [SplitCockpitMode.WIDE_HORIZONTAL]
+ * split cockpit.
  */
 internal fun resolveSplitCockpitMode(
     availWidthDp: Float,
     posture: WindowPostureState,
+    desktopFloatersEnabled: Boolean = false,
 ): SplitCockpitMode = when {
     posture.isTabletop -> SplitCockpitMode.TABLETOP
     posture.isBook -> SplitCockpitMode.BOOK
+    desktopFloatersEnabled && availWidthDp >= DESKTOP_FLOATERS_MIN_WIDTH_DP -> SplitCockpitMode.DESKTOP_FLOATERS
     availWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP -> SplitCockpitMode.WIDE_HORIZONTAL
     else -> SplitCockpitMode.NONE
 }

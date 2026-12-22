@@ -23,6 +23,14 @@
     <string name="custom_grid_nearby_heading">近くのグリッド</string>
     <string name="custom_grid_nearby_item_cd">近くのグリッド %1$s（%2$s）を選択</string>
     <string name="custom_grid_nearby_scanning">Wi-Fi ネットワークを検索中…</string>
+    <string name="desktop_floater_close_cd">%1$sを閉じる</string>
+    <string name="desktop_floater_minimise_cd">%1$sを最小化</string>
+    <string name="desktop_floater_modal_close_cd">ダイアログを閉じる</string>
+    <string name="desktop_floater_resize_cd">%1$sのサイズを変更</string>
+    <string name="desktop_floater_restore_cd">%1$sを復元</string>
+    <string name="desktop_floater_shade_cd">%1$sを巻き上げ</string>
+    <string name="desktop_floater_titlebar_cd">%1$sウィンドウのタイトルバー。ドラッグまたは矢印キーで移動、Shiftと矢印キーでサイズ変更</string>
+    <string name="desktop_floater_unshade_cd">%1$sを展開</string>
     <string name="dest_grid_console_all_count">すべて: %1$d</string>
     <string name="dest_grid_console_clear">リクルート</string>
     <string name="dest_grid_console_clear_filter">フィルターを解除</string>
