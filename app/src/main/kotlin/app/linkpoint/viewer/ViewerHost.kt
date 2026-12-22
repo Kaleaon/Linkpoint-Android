@@ -57,7 +57,6 @@ import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.diagnostics.RenderDebugFilter
-import app.linkpoint.core.diagnostics.SceneDiagnosticLabel
 import app.linkpoint.core.diagnostics.SceneDiagnosticsAnalyzer
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
@@ -66,7 +65,6 @@ import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.env.AuroraRenderSettings
-import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
@@ -143,7 +141,6 @@ import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.AttachmentPoint
-import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPoseState
@@ -177,7 +174,6 @@ import app.linkpoint.core.scene.PoseRetargetOptions
 import app.linkpoint.core.scene.PoseRetargetResult
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.PredictiveTexturePreloader
-import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
@@ -283,7 +279,6 @@ import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
-import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
