@@ -633,8 +633,7 @@ object LookResolver {
 
         CardStyle.BOX, CardStyle.CRT -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
 
-        CardStyle.RULE, CardStyle.QUIET ->
-            if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+        CardStyle.RULE, CardStyle.QUIET -> RectangleShape
 
         CardStyle.BEVEL -> if (isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerMedium)
 
@@ -1217,7 +1216,7 @@ object LookResolver {
             CardStyle.BOX, CardStyle.CRT ->
                 if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 
-            CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+            CardStyle.RULE, CardStyle.QUIET -> RectangleShape
 
             CardStyle.BEVEL ->
                 if (isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerMedium)
@@ -1235,7 +1234,7 @@ object LookResolver {
             CardStyle.BOX, CardStyle.CRT ->
                 if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 
-            CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+            CardStyle.RULE, CardStyle.QUIET -> RectangleShape
 
             CardStyle.BEVEL ->
                 if (isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerMedium)
