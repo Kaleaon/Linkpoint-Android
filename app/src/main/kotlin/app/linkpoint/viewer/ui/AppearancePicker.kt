@@ -1330,6 +1330,27 @@ private fun LiveDesignPreviewCard(
     }
 }
 
+internal data class FeaturedComboChipColors(
+    val containerColor: Color,
+    val contentColor: Color,
+    val labelColor: Color,
+    val borderColor: Color,
+)
+
+internal fun resolveFeaturedComboChipColors(
+    colorScheme: ColorScheme,
+    selected: Boolean,
+): FeaturedComboChipColors = FeaturedComboChipColors(
+    containerColor = if (selected) {
+        colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
+    } else {
+        colorScheme.surfaceContainerLow
+    },
+    contentColor = colorScheme.onSurface,
+    labelColor = if (selected) colorScheme.primary else colorScheme.onSurface,
+    borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant,
+)
+
 /** One-tap curated design combos (Pip-Boy 3000, Mojave Amber, Stargate Atlantis, Liquid Glass, etc.). */
 @Composable
 private fun FeaturedDesignCombosStrip(
@@ -1354,12 +1375,14 @@ private fun FeaturedDesignCombosStrip(
                 val comboPalette = Palettes.byKey(combo.paletteKey)
                 val isSelected = currentLayoutKey == combo.layoutKey && currentPaletteKey == combo.paletteKey
                 val shape = SettingsThemeStyle.buttonShape(layout)
+                val chipColors = resolveFeaturedComboChipColors(cs, isSelected)
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     shape = shape,
-                    containerColor = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+                    containerColor = chipColors.containerColor,
+                    contentColor = chipColors.contentColor,
                     border = LocalLinkpointLook.current.borderStroke(
-                        color = if (isSelected) cs.primary else cs.outlineVariant,
+                        color = chipColors.borderColor,
                         width = if (isSelected) 1.5.dp else 1.dp,
                     ),
                     modifier = Modifier
@@ -1391,7 +1414,7 @@ private fun FeaturedDesignCombosStrip(
                             text = SettingsThemeStyle.formatTitle(combo.label, layout),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) cs.onPrimaryContainer else cs.onSurface,
+                            color = chipColors.labelColor,
                             maxLines = 1,
                         )
                     }
