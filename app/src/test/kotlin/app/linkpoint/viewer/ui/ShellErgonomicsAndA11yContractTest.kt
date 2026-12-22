@@ -3,8 +3,12 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -764,5 +768,42 @@ class ShellErgonomicsAndA11yContractTest {
             "surfaceTreatment = look.surfaceTreatment" in audioBarSrc &&
                 "glassEnabled = glassEnabled" in audioBarSrc,
         )
+
+        // 10. OrbitalHudShell propagates capsule cornerRadius and uses a WCAG-clamped primary border without
+        //     unreachable chromeBorder fallbacks, while DecoratedChromeSurface suppresses shader rim when border != null.
+        val decoratedChromeBody = sliceFunction(primitivesSrc, "private fun DecoratedChromeSurface(")
+        assertTrue(
+            "DecoratedChromeSurface must forward cornerRadius and suppress shader rim when border != null",
+            "cornerRadius = cornerRadius" in decoratedChromeBody &&
+                "drawRim = border == null" in decoratedChromeBody,
+        )
+        assertTrue(
+            "OrbitalHudShell must pass capsule cornerRadius and unified WCAG primary accent border",
+            "cornerRadius = state.layout.navIndicatorRadius.topStart" in orbitalBody &&
+                "resolveOrbitalCapsuleBorderColor(cs)" in orbitalBody &&
+                "look.borderStroke(accentBorderColor, width = chromeRuleWidth)" in orbitalBody &&
+                "chromeBorder ?:" !in orbitalBody,
+        )
+    }
+
+    @Test
+    fun orbitalCapsuleBorderColor_meetsWcagChromeContrastAcrossAllPalettes() {
+        assertTrue("Expected canonical palettes to be present", Palettes.ALL.isNotEmpty())
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+            val borderColor = resolveOrbitalCapsuleBorderColor(scheme)
+            val ratioVsSurface = ColorContrast.contrastRatio(borderColor, scheme.surfaceContainerHigh)
+            val ratioVsBackground = ColorContrast.contrastRatio(borderColor, scheme.background)
+            assertTrue(
+                "Orbital border contrast vs surfaceContainerHigh for palette '${palette.key}' " +
+                    "was $ratioVsSurface (expected >= ${ColorContrast.WCAG_AA_CHROME})",
+                ratioVsSurface >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Orbital border contrast vs background for palette '${palette.key}' " +
+                    "was $ratioVsBackground (expected >= ${ColorContrast.WCAG_AA_CHROME})",
+                ratioVsBackground >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
     }
 }
