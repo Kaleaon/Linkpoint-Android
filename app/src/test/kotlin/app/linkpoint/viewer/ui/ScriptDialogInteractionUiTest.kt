@@ -7,7 +7,6 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.PendingOffer
@@ -108,7 +107,37 @@ class ScriptDialogInteractionUiTest {
     }
 
     @Test
-    fun textBoxAllowsEmptySubmissionViaButtonAndImeSend() {
+    fun emptyButtonDialogBuildsAndRendersFallbackOkButtonAtWireIndexZero() {
+        val dialog = sampleDialog(emptyList())
+        val rows = ScriptDialogLayoutLogic.buildButtonRows(dialog)
+        assertEquals(1, rows.size)
+        assertEquals(listOf(ScriptDialogButtonItem(wireIndex = 0, label = ScriptDialog.DEFAULT_OK_BUTTON)), rows[0])
+
+        val clickedIndices = mutableListOf<Int>()
+        val worldInput = WorldInputController()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScriptDialogInteractionContent(
+                    dialog = dialog,
+                    worldInput = worldInput,
+                    isConnected = true,
+                    onSelectButton = { clickedIndices += it },
+                    onSubmitText = { false },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("script_dialog_button_0")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertTextContains(ScriptDialog.DEFAULT_OK_BUTTON)
+            .performClick()
+        assertEquals(listOf(0), clickedIndices)
+    }
+
+    @Test
+    fun textBoxAllowsEmptySubmissionViaSubmitButton() {
         val dialog = sampleDialog(listOf(ScriptDialog.TEXT_BOX_MARKER))
         val submitted = mutableListOf<String>()
         val worldInput = WorldInputController()
@@ -129,8 +158,42 @@ class ScriptDialogInteractionUiTest {
         }
 
         val _ = composeRule.onNodeWithTag("script_dialog_textbox_submit").assertIsEnabled().performClick()
-        composeRule.onNodeWithTag("script_dialog_textbox_input").performImeAction()
-        assertEquals(listOf("", ""), submitted)
+        assertEquals(listOf(""), submitted)
+    }
+
+    @Test
+    fun textBoxAllowsMultilineNewlineInputCountsNewlinesAsOneUtf8ByteAndSubmits() {
+        val dialog = sampleDialog(listOf(ScriptDialog.TEXT_BOX_MARKER))
+        val submitted = mutableListOf<String>()
+        val worldInput = WorldInputController()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScriptDialogInteractionContent(
+                    dialog = dialog,
+                    worldInput = worldInput,
+                    isConnected = true,
+                    onSelectButton = {},
+                    onSubmitText = { text ->
+                        submitted += text
+                        true
+                    },
+                )
+            }
+        }
+
+        val multiline = "Line 1\nLine 2\nLine 3"
+        assertEquals(20, multiline.toByteArray(Charsets.UTF_8).size)
+        composeRule.onNodeWithTag("script_dialog_textbox_input").performTextInput(multiline)
+        val _ = composeRule.onNodeWithTag("script_dialog_textbox_byte_counter", useUnmergedTree = true)
+            .assertTextContains("20 / 254 bytes")
+        val _ = composeRule.onNodeWithTag("script_dialog_textbox_submit")
+            .assertIsEnabled()
+            .performClick()
+
+        assertEquals(listOf(multiline), submitted)
+        val _ = composeRule.onNodeWithTag("script_dialog_textbox_byte_counter", useUnmergedTree = true)
+            .assertTextContains("0 / 254 bytes")
     }
 
     @Test
