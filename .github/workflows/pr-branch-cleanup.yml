@@ -86,8 +86,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency:
-      group: post-merge-push-guard-${{ github.ref_name }}
-      cancel-in-progress: true
+      group: post-merge-push-guard-${{ inputs.branch || github.ref_name }}
+      cancel-in-progress: false
     permissions:
       contents: write
       pull-requests: write
