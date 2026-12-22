@@ -28,11 +28,14 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
+import app.linkpoint.viewer.ui.components.HairlineSliderTrackColors
 import app.linkpoint.viewer.ui.components.PanelLeadingBadge
 import app.linkpoint.viewer.ui.components.PanelLeadingDecoration
 import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
@@ -43,6 +46,7 @@ import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
+import app.linkpoint.viewer.ui.components.resolveHairlineSliderTrackColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -305,6 +309,49 @@ class SkinControlProfileComposeRobolectricTest {
             composeRule
                 .onNodeWithTag("section_title_m3_expressive_pill", useUnmergedTree = true)
                 .assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun hairlineSliderResolvesControlBorderAndControlTrackOnTokens() {
+        val hairlinePacks = listOf(LayoutPacks.SWISS, LayoutPacks.PRESS)
+        val paletteKeys = listOf("neon_cyber", "paper_day", "high_contrast")
+        var activePair by mutableStateOf(paletteKeys.first() to hairlinePacks.first())
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+        var capturedColors by mutableStateOf<HairlineSliderTrackColors?>(null)
+
+        for (pack in hairlinePacks) {
+            assertEquals(SliderTrackStyle.HAIRLINE, LookResolver.controlProfileFor(pack).sliderTrackStyle)
+        }
+
+        composeRule.setContent {
+            val (paletteKey, pack) = activePair
+            LinkpointTheme(palette = Palettes.byKey(paletteKey), layout = pack) {
+                val look = LocalLinkpointLook.current
+                capturedLook = look
+                capturedColors = resolveHairlineSliderTrackColors(look)
+                SkinSlider(
+                    value = 0.6f,
+                    onValueChange = {},
+                    modifier = Modifier.testTag("hairline_slider_${pack.key}"),
+                )
+            }
+        }
+
+        for (paletteKey in paletteKeys) {
+            for (pack in hairlinePacks) {
+                activePair = paletteKey to pack
+                composeRule.waitForIdle()
+
+                val look = requireNotNull(capturedLook)
+                val colors = requireNotNull(capturedColors)
+                val ctx = "$paletteKey/${pack.key}"
+                assertEquals("$ctx hairline base track must use resolved.controlBorder", look.controlBorder, colors.trackColor)
+                assertEquals("$ctx hairline end ticks must use resolved.controlBorder", look.controlBorder, colors.endTickColor)
+                assertEquals("$ctx hairline active fill must use resolved.controlTrackOn", look.controlTrackOn, colors.activeTrackColor)
+
+                val _ = composeRule.onNodeWithTag("hairline_slider_${pack.key}").assertExists()
+            }
         }
     }
 
