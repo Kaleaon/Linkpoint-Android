@@ -54,8 +54,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -1960,9 +1962,7 @@ private fun Messages(
                         .weight(1f)
                         .fillMaxWidth()
                         .testTag("im_inbox_list"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withAddedBottom(
-                        LocalShellOverlayInsets.current.calculateBottomPadding(),
-                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
                     verticalArrangement = Arrangement.spacedBy(look.listSpacing),
                 ) {
                     items(filteredConferenceInvites, key = { "conf_invite_${it.id}" }) { invite ->
@@ -3332,9 +3332,7 @@ private fun GroupsChat(
                         .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
                         .fillMaxSize()
                         .testTag("group_conversations_list"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withAddedBottom(
-                        LocalShellOverlayInsets.current.calculateBottomPadding(),
-                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
                     verticalArrangement = Arrangement.spacedBy(look.listSpacing),
                 ) {
                     items(displayedGroups, key = { it.id }) { g ->
@@ -4731,9 +4729,9 @@ internal fun TranscriptList(
                 val bubbleBg = when {
                     isKeywordMatch && msg.isHistorical -> resolvedAlertStyle.historicalBubbleSurface
                     isKeywordMatch -> resolvedAlertStyle.bubbleSurface
-                    msg.isHistorical && msg.outgoing -> cs.primaryContainer.copy(alpha = 0.12f)
+                    msg.isHistorical && msg.outgoing -> cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.12f)
                     msg.isHistorical -> cs.surfaceContainerLow
-                    msg.outgoing -> cs.primaryContainer.copy(alpha = 0.22f)
+                    msg.outgoing -> cs.subtleContainerTint(ContainerTone.PRIMARY)
                     else -> cs.surfaceContainer
                 }
                 val bubbleBorder = when {
@@ -4792,6 +4790,9 @@ internal fun TranscriptList(
                     null
                 }
 
+                val messageActionLabel = stringResource(
+                    if (readOnly) R.string.chat_link_copy_message else R.string.social_chat_message_actions,
+                )
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = if (msg.outgoing) Alignment.End else Alignment.Start,
@@ -4802,8 +4803,16 @@ internal fun TranscriptList(
                         horizontalArrangement = if (msg.outgoing) Arrangement.End else Arrangement.Start,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .audioCombinedClickable(
+                                role = Role.Button,
+                                onClickLabel = messageActionLabel,
+                                onLongClickLabel = messageActionLabel,
+                                onClick = openActions,
+                                onLongClick = openActions,
+                            )
                             .padding(horizontal = 4.dp)
-                            .semantics(mergeDescendants = true) {},
+                            .testTag("${rowTestTagPrefix}actions_${msg.id}"),
                     ) {
                         Text(
                             text = buildSearchHighlightedText(
@@ -4861,11 +4870,13 @@ internal fun TranscriptList(
                                 if (isKeywordMatch) {
                                     stateDescription = keywordAlertStateA11y
                                 }
+                                customActions = listOf(
+                                    CustomAccessibilityAction(label = messageActionLabel) {
+                                        openActions()
+                                        true
+                                    },
+                                )
                             }
-                            .audioCombinedClickable(
-                                onClick = openActions,
-                                onLongClick = openActions,
-                            )
                             .testTag("$rowTestTagPrefix${msg.id}"),
                     ) {
                         Column(
@@ -5227,16 +5238,12 @@ private fun Composer(
             if (isFocused) onFocusChange(false)
         }
     }
-    val overlayBottomPadding = LocalShellOverlayInsets.current.calculateBottomPadding()
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
         containerColor = cs.surfaceContainerLow,
         useDefaultBorder = false,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = overlayBottomPadding)
-            .testTag("chat_composer_bar"),
+        modifier = Modifier.fillMaxWidth().shellOverlayBottomPadding().testTag("chat_composer_bar"),
     ) {
         Column(Modifier.fillMaxWidth()) {
             val listeningState = dictationState as? DictationState.Listening

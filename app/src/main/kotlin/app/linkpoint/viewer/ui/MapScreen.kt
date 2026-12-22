@@ -1131,7 +1131,6 @@ fun MapScreen(host: ViewerHost) {
                 )
             }
 
-        val mapContentPadding = PaddingValues(12.dp).withAddedBottom(LocalShellOverlayInsets.current.calculateBottomPadding())
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val availW = maxWidth
             val availH = maxHeight
@@ -1168,7 +1167,7 @@ fun MapScreen(host: ViewerHost) {
                         onBookmark = openBookmarkDialog,
                         modifier = Modifier
                             .align(if (availW >= 600.dp) Alignment.TopEnd else Alignment.BottomCenter)
-                            .padding(mapContentPadding)
+                            .padding(PaddingValues(12.dp).withShellOverlayBottom())
                             .safeBottomBarPadding(),
                     )
                 }
@@ -1176,7 +1175,7 @@ fun MapScreen(host: ViewerHost) {
                 Row(
                     Modifier
                         .fillMaxSize()
-                        .padding(mapContentPadding)
+                        .padding(PaddingValues(12.dp).withShellOverlayBottom())
                         .testTag("map_world_view"),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                 ) {
@@ -1430,7 +1429,7 @@ internal fun MapPortraitActionFooter(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())
+                .shellOverlayBottomPadding()
                 .safeBottomBarPadding()
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2550,7 +2549,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .background(
-                                    if (isSelected) cs.primaryContainer.copy(alpha = 0.16f) else Color.Transparent,
+                                    if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f) else Color.Transparent,
                                 )
                                 .audioSelectable(
                                     selected = isSelected,
@@ -3320,7 +3319,7 @@ private fun MapInspectorSearchAndSelectionSection(
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp)
                                 .background(
-                                    if (isSelected) cs.primaryContainer.copy(alpha = 0.16f) else Color.Transparent,
+                                    if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f) else Color.Transparent,
                                 )
                                 .audioSelectable(
                                     selected = isSelected,
@@ -3854,7 +3853,6 @@ private fun MapInspectorTabsSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MapInspectorQuickActionsSection(
     host: ViewerHost,

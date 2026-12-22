@@ -328,6 +328,12 @@ object LpLayoutPackDescriptors {
             minimapSizeDp = 200,
             panelGapDp = 12,
         ),
+        "frutiger_aero" to LpGeometryOverride(
+            dockRailWidthDp = 288,
+            dockBarHeightDp = 50,
+            toolbarHeightDp = 50,
+            panelGapDp = 8,
+        ),
     )
 
     /**

@@ -61,22 +61,13 @@ class KeyboardAvoidanceSourceTest {
         )
 
         // The 3 Scaffold-backed shells in DesignPackShells delegate to ShellScaffoldFrame,
-        // while LiquidGlassShell uses a full-bleed overlay Box with .imePadding() and !imeVisible dock hiding.
+        // while LiquidGlassShell uses a full-bleed overlay Box with .imePadding() and !imeVisible dock hiding
+        // (verified behaviorally in LiquidGlassShellOverlayComposeRobolectricTest).
         val designShells = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt")
         val designFrameUsages = Regex("""ShellScaffoldFrame\s*\(""").findAll(designShells).count()
         assertTrue(
             "Expected all 3 Scaffold-backed DesignPackShells to use ShellScaffoldFrame, found $designFrameUsages",
             designFrameUsages >= 3,
-        )
-        val liquidGlassBlock = designShells.substringAfter("internal fun LiquidGlassShell(")
-            .substringBefore("\n@Composable")
-        assertTrue(
-            "LiquidGlassShell must observe rememberImeVisible() and hide its floating dock when IME is visible",
-            liquidGlassBlock.contains("rememberImeVisible()") && liquidGlassBlock.contains("!imeVisible"),
-        )
-        assertTrue(
-            "LiquidGlassShell must apply .imePadding() to its full-bleed content body",
-            liquidGlassBlock.contains(".imePadding()"),
         )
 
         // All 5 classic app shells in ClassicAppShells must delegate to ShellScaffoldFrame.

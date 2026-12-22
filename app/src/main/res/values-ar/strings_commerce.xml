@@ -434,8 +434,12 @@
     <string name="transactions_30d_outflow">مصروفات 30 يومًا</string>
     <string name="transactions_7d_inflow">إيرادات 7 أيام</string>
     <string name="transactions_7d_outflow">مصروفات 7 أيام</string>
+    <string name="transactions_action_profile">الملف الشخصي</string>
+    <string name="transactions_action_view_profile">عرض الملف الشخصي</string>
+    <string name="transactions_action_view_receipt">عرض الإيصال</string>
     <string name="transactions_all_inflow">إجمالي الإيرادات</string>
     <string name="transactions_all_outflow">إجمالي المصروفات</string>
+    <string name="transactions_approx_usd_format">≈ %1$s دولار أمريكي (تقديريًا)</string>
     <string name="transactions_budget_over_pill">تجاوز الحد &#x2066;+%1$s&#x2069;</string>
     <string name="transactions_clear_history">مسح السجل</string>
     <string name="transactions_clear_history_confirm">مسح</string>
@@ -445,6 +449,10 @@
     <string name="transactions_daily_budget_over">تم بلوغ الحد اليومي (&#x2066;+L$ %1$d&#x2069; إضافي)</string>
     <string name="transactions_daily_budget_progress">&#x2066;L$ %1$d&#x2069; / &#x2066;L$ %2$d&#x2069; اليوم</string>
     <string name="transactions_daily_budget_title">الميزانية اليومية L$</string>
+    <string name="transactions_direction_failed_cd">تحويل فاشل</string>
+    <string name="transactions_direction_incoming_cd">رصيد وارد</string>
+    <string name="transactions_direction_outgoing_cd">دفعة صادرة</string>
+    <string name="transactions_direction_system_cd">إشعار النظام</string>
     <string name="transactions_export_csv">تصدير CSV</string>
     <string name="transactions_export_csv_failed">فشل تصدير CSV: %1$s</string>
     <string name="transactions_export_csv_open_error">تعذر فتح وجهة CSV</string>
@@ -471,6 +479,7 @@
     <string name="transactions_guardrails_saved">تم حفظ ضوابط الإنفاق.</string>
     <string name="transactions_guardrails_single_limit_label">حد التحذير للدفعة الواحدة (L$، 0 = إيقاف)</string>
     <string name="transactions_guardrails_title">ضوابط إنفاق L$</string>
+    <string name="transactions_hero_approx_usd_format">≈ %1$s دولار أمريكي (تقديريًا، ~%2$s L$/USD)</string>
     <string name="transactions_insights_title">التحليلات وضوابط الإنفاق</string>
     <string name="transactions_net_flow">صافي التدفق</string>
     <string name="transactions_today_inflow">إيرادات اليوم</string>
