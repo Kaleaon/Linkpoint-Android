@@ -1300,7 +1300,7 @@
     <string name="social_radar_summary_nearest_roles">Regionsradar: %1$s, nächstes %2$s, %3$s</string>
     <string name="social_radar_summary_with_roles">Regionsradar: %1$s, %2$s</string>
     <string name="social_rally_action_conference">Konferenz</string>
-    <string name="social_rally_action_details">Details</string>
+    <string name="social_rally_action_details">Einzelheiten</string>
     <string name="social_rally_action_dismiss">Schließen</string>
     <string name="social_rally_action_resend">Erneut senden</string>
     <string name="social_rally_card_title">Teleport-Sammlung</string>

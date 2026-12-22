@@ -254,7 +254,6 @@ class UiSemanticTokenGuardrailTest {
         "ChatTranslationSettingsSection.kt",
         "CockpitDragAndDrop.kt",
         "ConnectedSessionActions.kt",
-        "ContactSetsUi.kt",
         "ContactsScreen.kt",
         "ControllerMappingDiagram.kt",
         "ControlsSettingsScreen.kt",
