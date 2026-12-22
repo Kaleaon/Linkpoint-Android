@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,13 +23,18 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.tools.ActiveGesture
+import app.linkpoint.core.tools.GestureAuthoringError
+import app.linkpoint.core.tools.GestureAuthoringFailure
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -58,6 +64,7 @@ import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 
@@ -96,7 +103,7 @@ fun GesturesScreen(host: ViewerHost) {
     val defaultLocale = Locale.getDefault()
     var inventoryGestures by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
     var hasLoadedGestures by remember { mutableStateOf(false) }
-    LaunchedEffect(inv.items, activeLocaleTags, defaultLocale) {
+    LaunchedEffect(inv.items, inv.folders, inv.libraryRootId, inv.libraryOwnerId, activeLocaleTags, defaultLocale) {
         val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
             queryChanged = false,
             isCrawling = crawlProgress.isCrawling,
@@ -106,8 +113,10 @@ fun GesturesScreen(host: ViewerHost) {
             delay(debounceMs)
         }
         inventoryGestures = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
-            items = inv.items,
+            state = inv,
             assetType = InventoryActionLogic.ASSET_GESTURE,
+            excludeTrash = true,
+            excludeLibrary = true,
             dispatcher = Dispatchers.Default,
             locale = defaultLocale,
         )
@@ -466,7 +475,6 @@ internal fun GesturesScreenContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GesturesControlBar(
     gesturesEnabled: Boolean,
@@ -687,6 +695,7 @@ private fun ActiveGestureRow(
         stringResource(R.string.world_gestures_loading_asset)
     }
     val selectItemCd = stringResource(R.string.world_gestures_select_item_cd, gestureName)
+    val playItemCd = stringResource(R.string.world_gestures_play_cd, gestureName)
     val hotkeyLabel = GestureEngine.formatHotkeyLabel(gesture.key, gesture.mask)
     val hotkeyBadgeCd = hotkeyLabel?.let { stringResource(R.string.world_gestures_hotkey_badge_cd, it) }
 
@@ -698,15 +707,7 @@ private fun ActiveGestureRow(
         } else {
             MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
         },
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("gesture_active_row_${gesture.itemId}")
-            .audioCombinedClickable(
-                sound = if (selectionMode) UiInteractionSound.SELECTION_TICK else null,
-                longClickSound = UiInteractionSound.SELECTION_TICK,
-                onClick = { if (selectionMode) onToggleSelection() },
-                onLongClick = onLongPressSelect,
-            ),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
@@ -724,7 +725,23 @@ private fun ActiveGestureRow(
                         .testTag("gesture_select_checkbox_${gesture.itemId}"),
                 )
             }
-            Column(Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { selected = isSelected }
+                    .audioCombinedClickable(
+                        role = Role.Button,
+                        onClickLabel = if (selectionMode) selectItemCd else playItemCd,
+                        onLongClickLabel = if (selectionMode) null else selectItemCd,
+                        sound = if (selectionMode) UiInteractionSound.SELECTION_TICK else UiInteractionSound.BUTTON_TAP,
+                        longClickSound = UiInteractionSound.SELECTION_TICK,
+                        onClick = if (selectionMode) onToggleSelection else onPlay,
+                        onLongClick = if (selectionMode) null else onLongPressSelect,
+                    )
+                    .testTag("gesture_active_row_${gesture.itemId}"),
+                verticalArrangement = Arrangement.Center,
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -839,6 +856,7 @@ private fun InventoryGestureRow(
     val activeLabel = stringResource(R.string.outfits_active_badge)
     val inactiveLabel = stringResource(R.string.world_gestures_inactive_gesture)
     val selectItemCd = stringResource(R.string.world_gestures_select_item_cd, itemName)
+    val playItemCd = stringResource(R.string.world_gestures_play_cd, itemName)
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
@@ -848,15 +866,7 @@ private fun InventoryGestureRow(
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f)
         },
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("gesture_inv_row_${item.id}")
-            .audioCombinedClickable(
-                sound = if (selectionMode) UiInteractionSound.SELECTION_TICK else null,
-                longClickSound = UiInteractionSound.SELECTION_TICK,
-                onClick = { if (selectionMode) onToggleSelection() },
-                onLongClick = onLongPressSelect,
-            ),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
@@ -874,7 +884,23 @@ private fun InventoryGestureRow(
                         .testTag("gesture_inv_select_checkbox_${item.id}"),
                 )
             }
-            Column(Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { selected = isSelected }
+                    .audioCombinedClickable(
+                        role = Role.Button,
+                        onClickLabel = if (selectionMode) selectItemCd else playItemCd,
+                        onLongClickLabel = if (selectionMode) null else selectItemCd,
+                        sound = if (selectionMode) UiInteractionSound.SELECTION_TICK else UiInteractionSound.BUTTON_TAP,
+                        longClickSound = UiInteractionSound.SELECTION_TICK,
+                        onClick = if (selectionMode) onToggleSelection else onPlay,
+                        onLongClick = if (selectionMode) null else onLongPressSelect,
+                    )
+                    .testTag("gesture_inv_row_${item.id}"),
+                verticalArrangement = Arrangement.Center,
+            ) {
                 Text(
                     itemName,
                     style = MaterialTheme.typography.bodyMedium,
@@ -943,7 +969,6 @@ private fun InventoryGestureRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GesturesBulkActionBar(
     selectedCount: Int,
@@ -1023,5 +1048,110 @@ private fun GesturesBulkActionBar(
                 Text(stringResource(R.string.world_gestures_bulk_deactivate))
             }
         },
+    )
+}
+
+internal fun GestureAuthoringFailure.formatLocalized(context: Context): String = when (error) {
+    GestureAuthoringError.LINK_TARGET_NOT_LOADED -> context.getString(R.string.world_gesture_editor_error_link_not_loaded)
+
+    GestureAuthoringError.LIBRARY_GESTURE_READ_ONLY -> context.getString(R.string.world_gesture_editor_error_library_readonly)
+
+    GestureAuthoringError.GESTURE_IN_TRASH -> context.getString(R.string.world_gesture_editor_error_in_trash)
+
+    GestureAuthoringError.NO_MODIFY_PERMISSION -> context.getString(
+        R.string.world_gesture_editor_error_no_modify,
+        itemName.orEmpty(),
+    )
+
+    GestureAuthoringError.LIBRARY_FOLDER_READ_ONLY -> context.getString(R.string.world_gesture_editor_error_library_folder)
+
+    GestureAuthoringError.TRASH_FOLDER_READ_ONLY -> context.getString(R.string.world_gesture_editor_error_trash_folder)
+
+    GestureAuthoringError.CAPABILITY_UNAVAILABLE -> context.getString(R.string.world_gesture_editor_error_capability_unavailable)
+
+    GestureAuthoringError.UPDATE_REQUEST_HTTP_ERROR -> context.getString(
+        R.string.world_gesture_editor_error_update_request_http,
+        httpStatus ?: 0,
+    )
+
+    GestureAuthoringError.MALFORMED_UPDATE_RESPONSE -> context.getString(R.string.world_gesture_editor_error_malformed_response)
+
+    GestureAuthoringError.UPLOAD_DENIED_BY_REGION -> {
+        val reason = detail?.takeIf { it.isNotBlank() }
+        if (reason != null) {
+            context.getString(R.string.world_gesture_editor_error_upload_denied_detail, reason)
+        } else {
+            context.getString(R.string.world_gesture_editor_error_upload_denied)
+        }
+    }
+
+    GestureAuthoringError.UPLOAD_HTTP_ERROR -> context.getString(
+        R.string.world_gesture_editor_error_upload_http,
+        httpStatus ?: 0,
+    )
+
+    GestureAuthoringError.SAVE_FAILED_STATE -> context.getString(
+        R.string.world_gesture_editor_error_save_state,
+        detail.orEmpty(),
+    )
+
+    GestureAuthoringError.INVALID_ASSET_ID -> context.getString(R.string.world_gesture_editor_error_invalid_asset_id)
+
+    GestureAuthoringError.CREATE_TIMEOUT -> context.getString(
+        R.string.world_gesture_editor_error_create_timeout,
+        itemName.orEmpty(),
+    )
+}
+
+/**
+ * Projects loaded inventory items matching [assetType] from [state], optionally excluding
+ * Trash items/targets and Library items/targets, deduplicated by [InventoryItem.id] and
+ * sorted by locale collation.
+ */
+fun InventoryActionLogic.projectItemsByAssetType(
+    state: InventoryState,
+    assetType: Int,
+    excludeTrash: Boolean = false,
+    excludeLibrary: Boolean = false,
+    locale: Locale = Locale.getDefault(),
+): List<InventoryItem> {
+    if (state.items.isEmpty()) return emptyList()
+    val trashId = if (excludeTrash) state.trashFolderId() else null
+    val seen = HashSet<UUID>()
+    val matches = ArrayList<InventoryItem>()
+    for ((folderId, folderItems) in state.items) {
+        if (excludeLibrary && state.isLibraryFolder(folderId)) continue
+        if (excludeTrash && ((trashId != null && folderId == trashId) || state.isFolderInTrash(folderId))) continue
+        for (item in folderItems) {
+            if (item.assetType != assetType) continue
+            val resolved = state.resolveItem(item)
+            if (excludeTrash && state.isItemOrTargetInTrash(item, resolved)) continue
+            if (excludeLibrary && (state.isLibraryItem(item) || state.isLibraryItem(resolved))) continue
+            if (seen.add(item.id)) {
+                val _ = matches.add(item)
+            }
+        }
+    }
+    if (matches.size > 1) {
+        matches.sortWith(itemNameComparator(locale = locale))
+    }
+    return matches
+}
+
+/** Runs the [InventoryState]-aware [projectItemsByAssetType] off the main thread on [dispatcher]. */
+suspend fun InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
+    state: InventoryState,
+    assetType: Int,
+    excludeTrash: Boolean = false,
+    excludeLibrary: Boolean = false,
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    locale: Locale = Locale.getDefault(),
+): List<InventoryItem> = withContext(dispatcher) {
+    projectItemsByAssetType(
+        state = state,
+        assetType = assetType,
+        excludeTrash = excludeTrash,
+        excludeLibrary = excludeLibrary,
+        locale = locale,
     )
 }

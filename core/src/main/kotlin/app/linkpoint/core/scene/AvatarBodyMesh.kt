@@ -56,6 +56,18 @@ object AvatarBodyMesh {
             ?: MeshSkinner.JointBounds(IntArray(0), FloatArray(0), floatArrayOf(-0.35f, -0.35f, -1.0f, 0.35f, 0.35f, 1.0f))
     }
 
+    /** Mesh-level compacted bind-pose system avatar faces sharing a single active joint palette. */
+    val COMPACTED_MESH: MeshSkinner.CompactedRiggedMesh by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        checkNotNull(MeshSkinner.compactMeshJoints(FACES, SKIN.jointNames.size, maxBones = 255)) {
+            "AvatarBodyMesh.FACES must compact within 255 active joints"
+        }
+    }
+
+    /** [JOINT_BOUNDS] remapped into [COMPACTED_MESH]'s compacted bone palette indices. */
+    val COMPACTED_JOINT_BOUNDS: MeshSkinner.JointBounds by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        MeshSkinner.remapJointBounds(JOINT_BOUNDS, COMPACTED_MESH.activeJointIndices)
+    }
+
     /** Skin the four system avatar body faces for [pose]. */
     fun skinFor(pose: AvatarPose): List<MeshFace> {
         val pal = MeshSkinner.palette(SKIN, pose)
