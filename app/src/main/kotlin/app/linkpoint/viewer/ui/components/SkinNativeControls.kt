@@ -53,6 +53,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.RadioControlStyle
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
@@ -164,6 +165,7 @@ fun SkinSwitchIndicator(
             val trackFg = ColorContrast.bestOnColor(trackBg, cs.onPrimary, cs.onSurface, ColorContrast.WCAG_AA_TEXT)
             Row(
                 modifier = modifier
+                    .testTag("skin_switch_lcars")
                     .alpha(disabledAlpha)
                     .defaultMinSize(minWidth = 64.dp, minHeight = 28.dp)
                     .clip(pillShape)
@@ -182,7 +184,6 @@ fun SkinSwitchIndicator(
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("skin_switch_lcars"),
                     )
                     Box(
                         modifier = Modifier
@@ -205,7 +206,6 @@ fun SkinSwitchIndicator(
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("skin_switch_lcars"),
                     )
                 }
             }
@@ -608,6 +608,16 @@ fun SkinSwitchIndicator(
 }
 
 /**
+ * Resolves the diamond stroke color for Art Deco checkbox and radio indicators.
+ * Uses [activeColor] when checked/selected and [ResolvedLook.controlBorder] when inactive.
+ */
+internal fun artDecoDiamondBorderColor(
+    active: Boolean,
+    activeColor: Color,
+    resolved: ResolvedLook,
+): Color = if (active) activeColor else resolved.controlBorder
+
+/**
  * Skin-native visual indicator for [ThemedCheckboxRow].
  */
 @Composable
@@ -657,14 +667,14 @@ fun SkinCheckboxIndicator(
         }
 
         CheckboxControlStyle.LCARS_PILL -> {
-            val pillShape = resolved.controlTrackShape
+            val boxShape = resolved.checkboxShape
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 24.dp, height = 18.dp)
-                    .clip(pillShape)
+                    .clip(boxShape)
                     .background(if (checked) cs.primary else cs.background)
-                    .border(1.5.dp, cs.primary, pillShape)
+                    .border(1.5.dp, cs.primary, boxShape)
                     .testTag("skin_checkbox_lcars"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -753,7 +763,8 @@ fun SkinCheckboxIndicator(
         }
 
         CheckboxControlStyle.ART_DECO_DIAMOND -> {
-            // Art Deco geometric rotated diamond checkbox
+            // Art Deco geometric rotated diamond checkbox with upright non-color check mark
+            val borderColor = artDecoDiamondBorderColor(checked, cs.primary, resolved)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -766,8 +777,18 @@ fun SkinCheckboxIndicator(
                         .size(14.dp)
                         .rotate(45f)
                         .background(if (checked) cs.primary else Color.Transparent)
-                        .border(1.5.dp, if (checked) cs.primary else cs.outlineVariant),
+                        .border(1.5.dp, borderColor),
                 )
+                if (checked) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = cs.onPrimary,
+                        modifier = Modifier
+                            .size(12.dp)
+                            .testTag("skin_checkbox_artdeco_check"),
+                    )
+                }
             }
         }
 
@@ -1036,7 +1057,7 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.LCARS_PILL -> {
-            val pillShape = resolved.controlTrackShape
+            val pillShape = resolved.radioShape
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -1045,7 +1066,19 @@ fun SkinRadioIndicator(
                     .background(if (selected) cs.primary else cs.surfaceContainerHigh)
                     .border(1.dp, cs.primary, pillShape)
                     .testTag("skin_radio_lcars"),
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    val indicatorFg = ColorContrast.bestOnColor(cs.primary, cs.onPrimary, cs.onSurface, ColorContrast.WCAG_AA_TEXT)
+                    Box(
+                        modifier = Modifier
+                            .size(width = 10.dp, height = 6.dp)
+                            .clip(resolved.controlThumbShape)
+                            .background(indicatorFg)
+                            .testTag("skin_radio_lcars_indicator"),
+                    )
+                }
+            }
         }
 
         RadioControlStyle.STARGATE_CHAMFER -> {
@@ -1066,13 +1099,18 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.WIN95_INSET -> {
+            val bevelThickness = if (resolved.retroControlBevel.enabled) {
+                resolved.retroControlBevel.thickness
+            } else {
+                2.dp
+            }
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(18.dp)
                     .clip(CircleShape)
                     .background(cs.surface)
-                    .border(1.5.dp, cs.outline, CircleShape)
+                    .circularSunkenBevel(thickness = bevelThickness)
                     .testTag("skin_radio_win95"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1124,6 +1162,7 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.ART_DECO_DIAMOND -> {
+            val borderColor = artDecoDiamondBorderColor(selected, cs.primary, resolved)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -1135,7 +1174,7 @@ fun SkinRadioIndicator(
                     modifier = Modifier
                         .size(14.dp)
                         .rotate(45f)
-                        .border(1.5.dp, if (selected) cs.primary else cs.outlineVariant),
+                        .border(1.5.dp, borderColor),
                 )
                 if (selected) {
                     Box(
@@ -1727,27 +1766,28 @@ fun SkinSlider(
                         }
 
                         SliderTrackStyle.HAIRLINE -> {
+                            val hairlineColors = resolveHairlineSliderTrackColors(resolved)
                             val h = 2.dp.toPx()
                             drawRect(
-                                color = lp.trackOutline,
+                                color = hairlineColors.trackColor,
                                 topLeft = Offset(0f, centerY - h / 2f),
                                 size = Size(size.width, h),
                             )
                             drawRect(
-                                color = cs.primary,
+                                color = hairlineColors.activeTrackColor,
                                 topLeft = Offset(0f, centerY - h / 2f),
                                 size = Size(size.width * frac, h),
                             )
                             // Swiss end-rule ticks
                             val tickH = 8.dp.toPx()
                             drawLine(
-                                color = lp.trackOutline,
+                                color = hairlineColors.endTickColor,
                                 start = Offset(strokePx / 2f, centerY - tickH / 2f),
                                 end = Offset(strokePx / 2f, centerY + tickH / 2f),
                                 strokeWidth = strokePx,
                             )
                             drawLine(
-                                color = lp.trackOutline,
+                                color = hairlineColors.endTickColor,
                                 start = Offset(size.width - strokePx / 2f, centerY - tickH / 2f),
                                 end = Offset(size.width - strokePx / 2f, centerY + tickH / 2f),
                                 strokeWidth = strokePx,
@@ -1880,3 +1920,15 @@ fun SkinSlider(
         )
     }
 }
+
+internal data class HairlineSliderTrackColors(
+    val trackColor: Color,
+    val activeTrackColor: Color,
+    val endTickColor: Color,
+)
+
+internal fun resolveHairlineSliderTrackColors(look: ResolvedLook): HairlineSliderTrackColors = HairlineSliderTrackColors(
+    trackColor = look.controlBorder,
+    activeTrackColor = look.controlTrackOn,
+    endTickColor = look.controlBorder,
+)
