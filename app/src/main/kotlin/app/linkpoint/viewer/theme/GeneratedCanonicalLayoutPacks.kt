@@ -2,10 +2,67 @@
 // Do not edit by hand. Run `./gradlew :app:generateDesignTokens` to regenerate.
 package app.linkpoint.viewer.theme
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /** Immutable canonical layout packs generated from linkpoint-design layouts.js. */
 object CanonicalLayoutPacks {
+    val DEFAULT_DESKTOP_ADAPTATION = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = 26.dp,
+            headerStyle = DesktopHeaderStyle.STANDARD,
+            cornerStyle = DesktopCornerStyle.ROUNDED,
+            panelRadius = 10.dp,
+            controlRadius = 8.dp,
+            borderWidth = 1.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 14.dp,
+                blurRadius = 36.dp,
+                color = Color(0x80000000),
+            ),
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = 28.dp,
+            fontSize = 11.sp,
+            letterSpacingEm = 0.06f,
+            textTransform = DesktopTextTransform.UPPERCASE,
+            dropdownRadius = 10.dp,
+            dropdownShadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 12.dp,
+                blurRadius = 28.dp,
+                color = Color(0x66000000),
+            ),
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = 40.dp,
+            buttonRadius = 8.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 8.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 10.dp,
+            buttonRadius = 8.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 8.dp,
+                blurRadius = 20.dp,
+                color = Color(0x4D000000),
+            ),
+        ),
+        sweep = DesktopSweepTokens(
+            elbowWidth = 30.dp,
+            titleCapRadius = 10.dp,
+            accentBand = DesktopAccentBand.PRIMARY,
+            showElbowBar = true,
+        ),
+    )
+
     val TERMINAL = LayoutPack(
         key = "terminal",
         name = "Terminal",
@@ -38,6 +95,7 @@ object CanonicalLayoutPacks {
             chips = true,
             gap = 9.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val PIP_BOY = LayoutPack(
@@ -72,6 +130,7 @@ object CanonicalLayoutPacks {
             chips = true,
             gap = 10.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val WIN95 = LayoutPack(
@@ -106,6 +165,7 @@ object CanonicalLayoutPacks {
             chips = true,
             gap = 8.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val SWISS = LayoutPack(
@@ -140,6 +200,7 @@ object CanonicalLayoutPacks {
             chips = false,
             gap = 16.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val BRUTALIST = LayoutPack(
@@ -174,6 +235,7 @@ object CanonicalLayoutPacks {
             chips = false,
             gap = 4.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val SKEUOMORPH = LayoutPack(
@@ -208,6 +270,7 @@ object CanonicalLayoutPacks {
             chips = true,
             gap = 8.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val LCARS = LayoutPack(
@@ -242,6 +305,7 @@ object CanonicalLayoutPacks {
             chips = true,
             gap = 6.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val METRO = LayoutPack(
@@ -276,6 +340,7 @@ object CanonicalLayoutPacks {
             chips = false,
             gap = 2.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val FRUTIGER_AERO = LayoutPack(
@@ -310,6 +375,7 @@ object CanonicalLayoutPacks {
             chips = true,
             gap = 11.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val RULE_RAIL = LayoutPack(
@@ -344,6 +410,7 @@ object CanonicalLayoutPacks {
             chips = false,
             gap = 0.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val PRESS = LayoutPack(
@@ -379,6 +446,7 @@ object CanonicalLayoutPacks {
             gap = 0.dp,
             measure = 520.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val LIQUID_GLASS = LayoutPack(
@@ -413,6 +481,7 @@ object CanonicalLayoutPacks {
             chips = true,
             gap = 12.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val M3_EXPRESSIVE = LayoutPack(
@@ -447,6 +516,7 @@ object CanonicalLayoutPacks {
             chips = true,
             gap = 10.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val CYBERPUNK = LayoutPack(
@@ -481,6 +551,7 @@ object CanonicalLayoutPacks {
             chips = true,
             gap = 4.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val POLISHED = LayoutPack(
@@ -515,6 +586,7 @@ object CanonicalLayoutPacks {
             chips = true,
             gap = 12.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val ORBITAL = LayoutPack(
@@ -549,6 +621,7 @@ object CanonicalLayoutPacks {
             chips = true,
             gap = 10.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val COMPACT = LayoutPack(
@@ -583,6 +656,7 @@ object CanonicalLayoutPacks {
             chips = true,
             gap = 8.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val STARGATE = LayoutPack(
@@ -617,6 +691,7 @@ object CanonicalLayoutPacks {
             chips = true,
             gap = 8.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val WINAMP = LayoutPack(
@@ -651,6 +726,7 @@ object CanonicalLayoutPacks {
             chips = true,
             gap = 8.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val PSP_XMB = LayoutPack(
@@ -685,6 +761,7 @@ object CanonicalLayoutPacks {
             chips = false,
             gap = 10.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val MAC_AQUA = LayoutPack(
@@ -719,6 +796,7 @@ object CanonicalLayoutPacks {
             chips = true,
             gap = 10.dp,
         ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val ALL: List<LayoutPack> = listOf(

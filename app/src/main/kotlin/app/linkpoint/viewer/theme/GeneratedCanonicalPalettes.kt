@@ -2,6 +2,10 @@
 // Do not edit by hand. Run `./gradlew :app:generateDesignTokens` to regenerate.
 package app.linkpoint.viewer.theme
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
 /** Immutable canonical colour palettes generated from linkpoint-design palettes.js. */
 object CanonicalPalettes {
     val ALL: List<PaletteDef> = listOf(
@@ -265,6 +269,60 @@ private fun paletteInk(): PaletteDef =
                     intensity = 0.0f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.TERMINAL_BAR,
+                    cornerStyle = DesktopCornerStyle.SHARP,
+                    panelRadius = 4.dp,
+                    controlRadius = 4.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x99000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.1f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 4.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 30.dp,
+                        color = Color(0x99000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 4.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 4.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 4.dp,
+                    buttonRadius = 4.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 28.dp,
+                    titleCapRadius = 4.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun palettePipboyGreen(): PaletteDef =
@@ -326,6 +384,60 @@ private fun palettePipboyGreen(): PaletteDef =
                         shimmer = 0xFFD0CFCC,
                     ),
                     intensity = 0.0f,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.TERMINAL_BAR,
+                    cornerStyle = DesktopCornerStyle.SHARP,
+                    panelRadius = 2.dp,
+                    controlRadius = 2.dp,
+                    borderWidth = 2.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x99000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.1f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 2.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 30.dp,
+                        color = Color(0x99000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 2.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 2.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 2.dp,
+                    buttonRadius = 2.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 28.dp,
+                    titleCapRadius = 2.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -391,6 +503,60 @@ private fun palettePipboyAmber(): PaletteDef =
                     intensity = 0.0f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.TERMINAL_BAR,
+                    cornerStyle = DesktopCornerStyle.SHARP,
+                    panelRadius = 2.dp,
+                    controlRadius = 2.dp,
+                    borderWidth = 2.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x99000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.1f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 2.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 30.dp,
+                        color = Color(0x99000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 2.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 2.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 2.dp,
+                    buttonRadius = 2.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 28.dp,
+                    titleCapRadius = 2.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteVaporwave(): PaletteDef =
@@ -452,6 +618,60 @@ private fun paletteVaporwave(): PaletteDef =
                         shimmer = 0xFFD0CFCC,
                     ),
                     intensity = 0.0f,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.TERMINAL_BAR,
+                    cornerStyle = DesktopCornerStyle.SHARP,
+                    panelRadius = 4.dp,
+                    controlRadius = 4.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x99000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.1f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 4.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 30.dp,
+                        color = Color(0x99000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 4.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 4.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 4.dp,
+                    buttonRadius = 4.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 28.dp,
+                    titleCapRadius = 4.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -517,6 +737,60 @@ private fun paletteRetroOs(): PaletteDef =
                     intensity = 0.0f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 32.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.SHARP,
+                    panelRadius = 0.dp,
+                    controlRadius = 0.dp,
+                    borderWidth = 2.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 2.dp,
+                        offsetY = 2.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x73000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.02f,
+                    textTransform = DesktopTextTransform.NONE,
+                    dropdownRadius = 0.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 2.dp,
+                        offsetY = 2.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x73000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 0.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 0.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 0.dp,
+                    buttonRadius = 0.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 2.dp,
+                        offsetY = 2.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x73000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 28.dp,
+                    titleCapRadius = 0.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteCassette(): PaletteDef =
@@ -578,6 +852,60 @@ private fun paletteCassette(): PaletteDef =
                         shimmer = 0xFFD0CFCC,
                     ),
                     intensity = 0.0f,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 8.dp,
+                    controlRadius = 6.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x2E2B2118),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 8.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x2E2B2118),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 6.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 6.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 8.dp,
+                    buttonRadius = 6.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 6.dp,
+                        blurRadius = 16.dp,
+                        color = Color(0x292B2118),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 28.dp,
+                    titleCapRadius = 8.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -643,6 +971,60 @@ private fun paletteBauhaus(): PaletteDef =
                     intensity = 0.0f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.RULE,
+                    cornerStyle = DesktopCornerStyle.SHARP,
+                    panelRadius = 0.dp,
+                    controlRadius = 0.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.08f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 0.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 4.dp,
+                        blurRadius = 12.dp,
+                        color = Color(0x24141414),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 0.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 0.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 0.dp,
+                    buttonRadius = 0.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 26.dp,
+                    titleCapRadius = 0.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteMidcentury(): PaletteDef =
@@ -704,6 +1086,60 @@ private fun paletteMidcentury(): PaletteDef =
                         shimmer = 0xFFD0CFCC,
                     ),
                     intensity = 0.0f,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x292E2A24),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.NONE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x292E2A24),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 6.dp,
+                        blurRadius = 16.dp,
+                        color = Color(0x262E2A24),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 28.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -769,6 +1205,60 @@ private fun paletteVaulttec(): PaletteDef =
                     intensity = 0.0f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.TERMINAL_BAR,
+                    cornerStyle = DesktopCornerStyle.SHARP,
+                    panelRadius = 4.dp,
+                    controlRadius = 4.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x99000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.1f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 4.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 30.dp,
+                        color = Color(0x99000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 4.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 4.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 4.dp,
+                    buttonRadius = 4.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 28.dp,
+                    titleCapRadius = 4.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteLcars(): PaletteDef =
@@ -832,6 +1322,60 @@ private fun paletteLcars(): PaletteDef =
                     intensity = 0.0f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.LCARS_ELBOW,
+                    cornerStyle = DesktopCornerStyle.PILL,
+                    panelRadius = 22.dp,
+                    controlRadius = 999.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.12f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 12.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 999.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 999.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 16.dp,
+                    buttonRadius = 999.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 36.dp,
+                    titleCapRadius = 999.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = true,
+                ),
+            ),
         )
 
 private fun paletteLcarsBlue(): PaletteDef =
@@ -882,6 +1426,60 @@ private fun paletteLcarsBlue(): PaletteDef =
                     elevation = 0.0f,
                     blur = 0.0f,
                     color = 0x00000000,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.LCARS_ELBOW,
+                    cornerStyle = DesktopCornerStyle.PILL,
+                    panelRadius = 22.dp,
+                    controlRadius = 999.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.12f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 12.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 999.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 999.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 16.dp,
+                    buttonRadius = 999.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 36.dp,
+                    titleCapRadius = 999.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = true,
                 ),
             ),
         )
@@ -947,6 +1545,60 @@ private fun paletteMetro(): PaletteDef =
                     intensity = 0.0f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.FLAT,
+                    cornerStyle = DesktopCornerStyle.SHARP,
+                    panelRadius = 0.dp,
+                    controlRadius = 0.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.02f,
+                    textTransform = DesktopTextTransform.LOWERCASE,
+                    dropdownRadius = 0.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 0.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 0.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 0.dp,
+                    buttonRadius = 0.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 26.dp,
+                    titleCapRadius = 0.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteMetroZune(): PaletteDef =
@@ -999,6 +1651,60 @@ private fun paletteMetroZune(): PaletteDef =
                     color = 0x00000000,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.FLAT,
+                    cornerStyle = DesktopCornerStyle.SHARP,
+                    panelRadius = 0.dp,
+                    controlRadius = 0.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.02f,
+                    textTransform = DesktopTextTransform.LOWERCASE,
+                    dropdownRadius = 0.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 0.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 0.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 0.dp,
+                    buttonRadius = 0.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 26.dp,
+                    titleCapRadius = 0.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteMetroMagenta(): PaletteDef =
@@ -1049,6 +1755,60 @@ private fun paletteMetroMagenta(): PaletteDef =
                     elevation = 0.0f,
                     blur = 0.0f,
                     color = 0x00000000,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.FLAT,
+                    cornerStyle = DesktopCornerStyle.SHARP,
+                    panelRadius = 0.dp,
+                    controlRadius = 0.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.02f,
+                    textTransform = DesktopTextTransform.LOWERCASE,
+                    dropdownRadius = 0.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 0.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 0.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 0.dp,
+                    buttonRadius = 0.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 26.dp,
+                    titleCapRadius = 0.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -1139,6 +1899,60 @@ private fun paletteAero(): PaletteDef =
                     angle = 120.0f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.GLASS,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 16.dp,
+                    controlRadius = 12.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x3800508C),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.NONE,
+                    dropdownRadius = 12.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x40003C78),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 12.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 12.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 16.dp,
+                    buttonRadius = 10.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x33003C78),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 28.dp,
+                    titleCapRadius = 18.dp,
+                    accentBand = DesktopAccentBand.SECONDARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteNavy(): PaletteDef =
@@ -1208,6 +2022,60 @@ private fun paletteNavy(): PaletteDef =
                     angle = 135.0f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun palettePaper(): PaletteDef =
@@ -1258,6 +2126,60 @@ private fun palettePaper(): PaletteDef =
                     elevation = 1.0f,
                     blur = 2.0f,
                     color = 0x11000000,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.EDITORIAL,
+                    cornerStyle = DesktopCornerStyle.QUIET,
+                    panelRadius = 3.dp,
+                    controlRadius = 2.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 6.dp,
+                        blurRadius = 16.dp,
+                        color = Color(0x26000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.08f,
+                    textTransform = DesktopTextTransform.NONE,
+                    dropdownRadius = 3.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x26000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 2.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 2.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 3.dp,
+                    buttonRadius = 2.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 4.dp,
+                        blurRadius = 12.dp,
+                        color = Color(0x1F000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 26.dp,
+                    titleCapRadius = 3.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -1329,6 +2251,60 @@ private fun paletteDeco(): PaletteDef =
                     angle = 90.0f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.GEOMETRIC_STEPPED,
+                    cornerStyle = DesktopCornerStyle.SHARP,
+                    panelRadius = 0.dp,
+                    controlRadius = 0.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 16.dp,
+                        blurRadius = 40.dp,
+                        color = Color(0xBF000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.18f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 0.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 30.dp,
+                        color = Color(0xB3000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 0.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 0.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 0.dp,
+                    buttonRadius = 0.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x99000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 0.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteNoir(): PaletteDef =
@@ -1398,6 +2374,60 @@ private fun paletteNoir(): PaletteDef =
                     angle = 125.0f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteEmerald(): PaletteDef =
@@ -1459,6 +2489,60 @@ private fun paletteEmerald(): PaletteDef =
                         shimmer = 0xFFE5E4E2,
                     ),
                     intensity = 0.7f,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -1524,6 +2608,60 @@ private fun paletteAmber(): PaletteDef =
                     intensity = 0.75f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteCrimson(): PaletteDef =
@@ -1587,6 +2725,60 @@ private fun paletteCrimson(): PaletteDef =
                     intensity = 0.8f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteNouveau(): PaletteDef =
@@ -1643,6 +2835,60 @@ private fun paletteNouveau(): PaletteDef =
                     speed = 6.0f,
                     intensity = 0.18f,
                     angle = 115.0f,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.PILL,
+                    panelRadius = 18.dp,
+                    controlRadius = 999.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 26.dp,
+                        color = Color(0x33000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.NONE,
+                    dropdownRadius = 18.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x2E000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 999.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 999.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 18.dp,
+                    buttonRadius = 999.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 999.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -1718,6 +2964,60 @@ private fun paletteAurora(): PaletteDef =
                     blendMode = "screen",
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteBurgundy(): PaletteDef =
@@ -1787,6 +3087,60 @@ private fun paletteBurgundy(): PaletteDef =
                     angle = 120.0f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteCalm(): PaletteDef =
@@ -1837,6 +3191,60 @@ private fun paletteCalm(): PaletteDef =
                     elevation = 1.0f,
                     blur = 2.0f,
                     color = 0x11000000,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 26.dp,
+                        color = Color(0x33000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.NONE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x2E000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -1902,6 +3310,60 @@ private fun paletteCharcoal(): PaletteDef =
                     intensity = 0.65f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteDeep(): PaletteDef =
@@ -1965,6 +3427,60 @@ private fun paletteDeep(): PaletteDef =
                     intensity = 0.8f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteForest(): PaletteDef =
@@ -2026,6 +3542,60 @@ private fun paletteForest(): PaletteDef =
                         shimmer = 0xFFF2D2B0,
                     ),
                     intensity = 0.8f,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -2097,6 +3667,60 @@ private fun paletteRose(): PaletteDef =
                     angle = 120.0f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteRoyalb(): PaletteDef =
@@ -2158,6 +3782,60 @@ private fun paletteRoyalb(): PaletteDef =
                         shimmer = 0xFFF0D9C0,
                     ),
                     intensity = 0.8f,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -2223,6 +3901,60 @@ private fun paletteRoyals(): PaletteDef =
                     intensity = 0.75f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteSlatec(): PaletteDef =
@@ -2286,6 +4018,60 @@ private fun paletteSlatec(): PaletteDef =
                     intensity = 0.7f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteSlateg(): PaletteDef =
@@ -2347,6 +4133,60 @@ private fun paletteSlateg(): PaletteDef =
                         shimmer = 0xFFD0CFCC,
                     ),
                     intensity = 0.7f,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -2437,6 +4277,60 @@ private fun paletteSolarpunk(): PaletteDef =
                     angle = 120.0f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 26.dp,
+                        color = Color(0x33000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.NONE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x2E000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteCobalt(): PaletteDef =
@@ -2498,6 +4392,60 @@ private fun paletteCobalt(): PaletteDef =
                         shimmer = 0xFFD0CFCC,
                     ),
                     intensity = 0.7f,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -2563,6 +4511,60 @@ private fun paletteGold(): PaletteDef =
                     intensity = 0.8f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteLcarsTng(): PaletteDef =
@@ -2615,6 +4617,60 @@ private fun paletteLcarsTng(): PaletteDef =
                     color = 0x00000000,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.LCARS_ELBOW,
+                    cornerStyle = DesktopCornerStyle.PILL,
+                    panelRadius = 22.dp,
+                    controlRadius = 999.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.12f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 12.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 999.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 999.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 16.dp,
+                    buttonRadius = 999.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 36.dp,
+                    titleCapRadius = 999.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = true,
+                ),
+            ),
         )
 
 private fun paletteMetroCyan(): PaletteDef =
@@ -2665,6 +4721,60 @@ private fun paletteMetroCyan(): PaletteDef =
                     elevation = 0.0f,
                     blur = 0.0f,
                     color = 0x00000000,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.FLAT,
+                    cornerStyle = DesktopCornerStyle.SHARP,
+                    panelRadius = 0.dp,
+                    controlRadius = 0.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.02f,
+                    textTransform = DesktopTextTransform.LOWERCASE,
+                    dropdownRadius = 0.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 0.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 0.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 0.dp,
+                    buttonRadius = 0.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 26.dp,
+                    titleCapRadius = 0.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -2729,6 +4839,60 @@ private fun paletteStargateAtlantis(): PaletteDef =
                     blendMode = "screen",
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.GLASS,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 16.dp,
+                    controlRadius = 14.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 14.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 14.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 14.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 16.dp,
+                    buttonRadius = 14.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 16.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteStargateSg1(): PaletteDef =
@@ -2779,6 +4943,60 @@ private fun paletteStargateSg1(): PaletteDef =
                     elevation = 3.0f,
                     blur = 6.0f,
                     color = 0x55000000,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -2833,6 +5051,60 @@ private fun paletteMaterialDesign(): PaletteDef =
                     color = 0x55000000,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 26.dp,
+                        color = Color(0x33000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.NONE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x2E000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteMaterialDesignDark(): PaletteDef =
@@ -2883,6 +5155,60 @@ private fun paletteMaterialDesignDark(): PaletteDef =
                     elevation = 3.0f,
                     blur = 6.0f,
                     color = 0x55000000,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -2947,6 +5273,60 @@ private fun paletteLiquidGlass(): PaletteDef =
                     blendMode = "screen",
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.GLASS,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 18.dp,
+                    controlRadius = 14.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 26.dp,
+                        color = Color(0x33000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.NONE,
+                    dropdownRadius = 14.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x2E000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 14.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 14.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 18.dp,
+                    buttonRadius = 14.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 18.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteLiquidGlassDark(): PaletteDef =
@@ -3009,6 +5389,60 @@ private fun paletteLiquidGlassDark(): PaletteDef =
                     blendMode = "screen",
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 26.dp,
+                    headerStyle = DesktopHeaderStyle.GLASS,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 18.dp,
+                    controlRadius = 14.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 14.dp,
+                        blurRadius = 36.dp,
+                        color = Color(0x80000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 14.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 28.dp,
+                        color = Color(0x66000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 14.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 14.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 18.dp,
+                    buttonRadius = 14.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 18.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteCyberv(): PaletteDef =
@@ -3059,6 +5493,60 @@ private fun paletteCyberv(): PaletteDef =
                     elevation = 6.0f,
                     blur = 14.0f,
                     color = 0x66000000,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x59000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x40000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -3113,6 +5601,60 @@ private fun palettePhosphor(): PaletteDef =
                     color = 0x66000000,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x59000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x40000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteObsidianCopper(): PaletteDef =
@@ -3163,6 +5705,60 @@ private fun paletteObsidianCopper(): PaletteDef =
                     elevation = 6.0f,
                     blur = 14.0f,
                     color = 0x66000000,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x59000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x40000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -3228,6 +5824,60 @@ private fun paletteCelestial(): PaletteDef =
                     intensity = 0.65f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x59000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x40000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteFrost(): PaletteDef =
@@ -3278,6 +5928,60 @@ private fun paletteFrost(): PaletteDef =
                     elevation = 4.0f,
                     blur = 10.0f,
                     color = 0x29000000,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x59000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x40000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -3332,6 +6036,60 @@ private fun paletteParchment(): PaletteDef =
                     color = 0x29000000,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x59000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x40000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun palettePipboyBlue(): PaletteDef =
@@ -3382,6 +6140,60 @@ private fun palettePipboyBlue(): PaletteDef =
                     elevation = 6.0f,
                     blur = 14.0f,
                     color = 0x66000000,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x59000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x40000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -3436,6 +6248,60 @@ private fun palettePipboyWhite(): PaletteDef =
                     color = 0x66000000,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x59000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x40000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteSynthwave(): PaletteDef =
@@ -3486,6 +6352,60 @@ private fun paletteSynthwave(): PaletteDef =
                     elevation = 6.0f,
                     blur = 14.0f,
                     color = 0x66000000,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x59000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x40000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -3540,6 +6460,60 @@ private fun paletteCyberIce(): PaletteDef =
                     color = 0x66000000,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x59000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x40000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteLcarsPicard(): PaletteDef =
@@ -3590,6 +6564,60 @@ private fun paletteLcarsPicard(): PaletteDef =
                     elevation = 0.0f,
                     blur = 0.0f,
                     color = 0x00000000,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.LCARS_ELBOW,
+                    cornerStyle = DesktopCornerStyle.PILL,
+                    panelRadius = 22.dp,
+                    controlRadius = 999.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.12f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 12.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 999.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 999.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 16.dp,
+                    buttonRadius = 999.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = false,
+                        offsetX = 0.dp,
+                        offsetY = 0.dp,
+                        blurRadius = 0.dp,
+                        color = Color(0x00000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 36.dp,
+                    titleCapRadius = 999.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = true,
                 ),
             ),
         )
@@ -3644,6 +6672,60 @@ private fun paletteStargateDestiny(): PaletteDef =
                     color = 0x66000000,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x59000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x40000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun palettePipboyManual(): PaletteDef =
@@ -3694,6 +6776,60 @@ private fun palettePipboyManual(): PaletteDef =
                     elevation = 4.0f,
                     blur = 10.0f,
                     color = 0x29000000,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x59000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x40000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -3758,6 +6894,60 @@ private fun paletteLiquidSky(): PaletteDef =
                     blendMode = "screen",
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x59000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x40000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteWinampClassic(): PaletteDef =
@@ -3808,6 +6998,60 @@ private fun paletteWinampClassic(): PaletteDef =
                     elevation = 6.0f,
                     blur = 14.0f,
                     color = 0x66000000,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x59000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x40000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -3870,6 +7114,60 @@ private fun paletteAeroAurora(): PaletteDef =
                     color = 0xFF56DCFF,
                     opacity = 0.16f,
                     blendMode = "screen",
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x59000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x40000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
@@ -3935,6 +7233,60 @@ private fun paletteXmbWave(): PaletteDef =
                     intensity = 0.65f,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x59000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x40000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteWin95Classic(): PaletteDef =
@@ -3987,6 +7339,60 @@ private fun paletteWin95Classic(): PaletteDef =
                     color = 0x73000000,
                 ),
             ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x59000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x40000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
+                ),
+            ),
         )
 
 private fun paletteAquaPinstripe(): PaletteDef =
@@ -4037,6 +7443,60 @@ private fun paletteAquaPinstripe(): PaletteDef =
                     elevation = 4.0f,
                     blur = 10.0f,
                     color = 0x29000000,
+                ),
+            ),
+            desktopAdaptation = DesktopAdaptation(
+                windowChrome = DesktopWindowChromeTokens(
+                    titleBarHeight = 28.dp,
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x59000000),
+                    ),
+                ),
+                menuBar = DesktopMenuBarTokens(
+                    height = 28.dp,
+                    fontSize = 11.sp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
+                    dropdownShadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x4D000000),
+                    ),
+                ),
+                taskbar = DesktopTaskbarTokens(
+                    height = 40.dp,
+                    buttonRadius = 8.dp,
+                    dockAlignment = DesktopDockAlignment.LEFT,
+                    quickChatBorderRadius = 8.dp,
+                ),
+                cameraHud = DesktopAdaptationCameraHudTokens(
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
+                    shadow = DesktopShadowSpec(
+                        enabled = true,
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x40000000),
+                    ),
+                ),
+                sweep = DesktopSweepTokens(
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
+                    accentBand = DesktopAccentBand.PRIMARY,
+                    showElbowBar = false,
                 ),
             ),
         )
