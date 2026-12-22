@@ -2424,6 +2424,15 @@ class ViewerSession(
 
     /** True when the current [PresenceStatus.AWAY] state was entered automatically due to inactivity. */
     val autoAwayActive: StateFlow<Boolean> = _autoAwayActive.asStateFlow()
+    private val _vipFriendIds = MutableStateFlow<Set<UUID>>(emptySet())
+
+    /** Starred/VIP friend UUIDs allowed to break through Do Not Disturb alerts and optionally skip Busy auto-replies. */
+    val vipFriendIds: StateFlow<Set<UUID>> = _vipFriendIds.asStateFlow()
+
+    /** Updates the active set of starred/VIP friend UUIDs for presence auto-reply exemptions. */
+    fun setVipFriendIds(ids: Set<UUID>) {
+        _vipFriendIds.value = ids.toSet()
+    }
     private val _objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
 
     /** Simulator-reported object metadata (`ObjectProperties` / `ObjectPropertiesFamily`), keyed by full UUID. */
@@ -25740,6 +25749,29 @@ class ViewerSession(
         syncPresenceInactivityMonitor()
     }
 
+    /**
+     * Applies an automatic presence status transition driven by Android OS Do Not Disturb sync
+     * without treating it as a manual override.
+     */
+    fun setPresenceFromOsDnd(status: PresenceStatus) {
+        synchronized(presenceInactivityLock) {
+            presenceInactivityTracker.onManualStatusSelected(status, monotonicClock())
+            _autoAwayActive.value = false
+        }
+        val prev = _presenceConfig.value.status
+        if (prev == status) {
+            syncPresenceInactivityMonitor()
+            return
+        }
+        val reason = when (status) {
+            PresenceStatus.BUSY -> PresenceTransitionReason.AUTO_BUSY_OS_DND
+            PresenceStatus.ONLINE -> PresenceTransitionReason.AUTO_RESTORE_ONLINE
+            PresenceStatus.AWAY -> PresenceTransitionReason.AUTO_AWAY_BACKGROUND
+        }
+        applyPresenceStatusTransition(status, reason = reason)
+        syncPresenceInactivityMonitor(resetActivityClock = status == PresenceStatus.ONLINE)
+    }
+
     /** Update persisted Away/Busy/auto-away and granular auto-response settings. */
     fun updatePresenceConfig(config: PresenceConfig) {
         val prevStatus = _presenceConfig.value.status
@@ -25915,6 +25947,7 @@ class ViewerSession(
         if (_state.value != ConnectionState.CONNECTED) return
         val from = m.fromAgentId
         val isFriend = _friends.value.any { it.id == from }
+        val isVipFriend = isFriend && from in _vipFriendIds.value
         val decision = presenceAutoReplyPolicy.evaluateReply(
             config = _presenceConfig.value,
             senderId = from,
@@ -25924,6 +25957,7 @@ class ViewerSession(
             nowMs = clock(),
             isFriend = isFriend,
             isMuted = isMuted,
+            isVipFriend = isVipFriend,
         ) ?: return
         circuit?.send(
             Messages.instantMessage(

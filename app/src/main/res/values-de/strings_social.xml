@@ -340,6 +340,8 @@
     <string name="notif_channel_local_chat_name">Lokaler Chat</string>
     <string name="notif_channel_private_im_desc">Direkte Sofortnachrichten und Skriptobjekt-IMs, während Linkpoint im Hintergrund läuft</string>
     <string name="notif_channel_private_im_name">Private IMs</string>
+    <string name="notif_channel_vip_friend_im_desc">Direkte Sofortnachrichten von markierten VIP-Freunden, die Bitte nicht stören durchbrechen können</string>
+    <string name="notif_channel_vip_friend_im_name">VIP-Freundes-IMs</string>
     <string name="notif_channel_world_alerts_desc">Teleport-Einladungen, Freundschaftsanfragen, Gruppeneinladungen, Skriptdialoge und Simulatorwarnungen im Hintergrund</string>
     <string name="notif_channel_world_alerts_name">Weltwarnungen</string>
     <plurals name="notif_conversations_count">
@@ -1043,6 +1045,8 @@
     <string name="social_people_tap_radar_walk_to">Radar tippen: Hingehen</string>
     <string name="social_people_this_resident_fallback">dieser Bewohner</string>
     <string name="social_people_unfriend">Freund entfernen</string>
+    <string name="social_people_vip_friend">VIP-Freund</string>
+    <string name="social_people_vip_friend_active">VIP-Favorit</string>
     <string name="social_people_walk_to">Zu Fuß zum</string>
     <string name="social_presence_and_logs_auto_reply">Auto-Antwort</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Auswärts und beschäftigt Trigger-Simulator Präsenz-Animationen und Auto-Antwort höchstens einmal alle 10 Minuten pro Bewohner.</string>
@@ -1102,6 +1106,7 @@
     <string name="social_presence_non_friends_auto_response_title">Auto-Antwort an Nicht-Freunde</string>
     <string name="social_presence_notice_auto_away_background">Präsenz im Hintergrund automatisch auf Abwesend gesetzt</string>
     <string name="social_presence_notice_auto_away_inactivity">Präsenz wegen Inaktivität automatisch auf Abwesend gesetzt</string>
+    <string name="social_presence_notice_auto_busy_os_dnd">Status automatisch auf Beschäftigt gesetzt, solange Android Bitte nicht stören aktiv ist</string>
     <string name="social_presence_notice_auto_restore_online">Präsenz automatisch wieder auf Online gesetzt</string>
     <string name="social_presence_notice_status_set">Präsenz auf %1$s gesetzt</string>
     <string name="social_presence_standalone_auto_reply_label">Eigenständige Auto-Antwort</string>
@@ -1111,6 +1116,10 @@
     <string name="social_presence_status_chip_action">Präsenzstatus %1$s. Zum Ändern tippen.</string>
     <string name="social_presence_status_chip_action_auto_response">Präsenzstatus %1$s, Auto-Antwort aktiv. Zum Ändern tippen.</string>
     <string name="social_presence_status_section">Präsenzstatus</string>
+    <string name="social_presence_sync_android_dnd_summary">Bei aktiviertem Android Bitte nicht stören auf Beschäftigt wechseln und danach wieder Online setzen, sofern nicht manuell geändert</string>
+    <string name="social_presence_sync_android_dnd_title">Android Bitte nicht stören mit SL Beschäftigt synchronisieren</string>
+    <string name="social_presence_vip_skip_auto_reply_summary">Keine automatischen Beschäftigt-Antworten an markierte VIP-Freunde senden</string>
+    <string name="social_presence_vip_skip_auto_reply_title">Beschäftigt-Antwort für VIP-Freunde überspringen</string>
     <string name="social_profile_action_im">Nachricht</string>
     <string name="social_profile_add_pick_here">Favorit am aktuellen Ort hinzufügen</string>
     <string name="social_profile_born_on">Geboren: %1$s</string>

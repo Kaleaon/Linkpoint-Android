@@ -354,6 +354,8 @@
     <string name="notif_channel_local_chat_name">Chat local</string>
     <string name="notif_channel_private_im_desc">Mensagens instantâneas diretas e de objetos com script enquanto o Linkpoint está em segundo plano</string>
     <string name="notif_channel_private_im_name">Mensagens privadas</string>
+    <string name="notif_channel_vip_friend_im_desc">Mensagens instantâneas diretas de amigos VIP favoritos que podem furar o Não Perturbe</string>
+    <string name="notif_channel_vip_friend_im_name">IMs de amigos VIP</string>
     <string name="notif_channel_world_alerts_desc">Convites de teleporte, pedidos de amizade, convites de grupo, diálogos de script e alertas do simulador enquanto o Linkpoint está em segundo plano</string>
     <string name="notif_channel_world_alerts_name">Alertas do mundo</string>
     <plurals name="notif_conversations_count">
@@ -1095,6 +1097,8 @@
     <string name="social_people_tap_radar_walk_to">Toque no radar: Caminhar até</string>
     <string name="social_people_this_resident_fallback">este residente</string>
     <string name="social_people_unfriend">Remover amigo</string>
+    <string name="social_people_vip_friend">Amigo VIP</string>
+    <string name="social_people_vip_friend_active">VIP favorito</string>
     <string name="social_people_walk_to">Caminhe para</string>
     <string name="social_presence_and_logs_auto_reply">Resposta automática</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Away e Busy simulador de gatilhos animações presença e resposta automática no máximo uma vez a cada 10 minutos por residente.</string>
@@ -1154,6 +1158,7 @@
     <string name="social_presence_non_friends_auto_response_title">Resposta automática para não amigos</string>
     <string name="social_presence_notice_auto_away_background">Presença definida automaticamente como Ausente em segundo plano</string>
     <string name="social_presence_notice_auto_away_inactivity">Presença definida automaticamente como Ausente por inatividade</string>
+    <string name="social_presence_notice_auto_busy_os_dnd">Status definido automaticamente como Ocupado enquanto o Não Perturbe do Android está ativo</string>
     <string name="social_presence_notice_auto_restore_online">Presença restaurada automaticamente para Online</string>
     <string name="social_presence_notice_status_set">Presença definida como %1$s</string>
     <string name="social_presence_standalone_auto_reply_label">Resposta automática independente</string>
@@ -1163,6 +1168,10 @@
     <string name="social_presence_status_chip_action">Status de presença %1$s. Toque para alterar.</string>
     <string name="social_presence_status_chip_action_auto_response">Status de presença %1$s, resposta automática ativa. Toque para alterar.</string>
     <string name="social_presence_status_section">Status de presença</string>
+    <string name="social_presence_sync_android_dnd_summary">Alterna para Ocupado ao ativar o Não Perturbe no Android e restaura Online ao terminar salvo alteração manual</string>
+    <string name="social_presence_sync_android_dnd_title">Sincronizar Não Perturbe do Android com Ocupado no SL</string>
+    <string name="social_presence_vip_skip_auto_reply_summary">Não enviar respostas automáticas de Ocupado para amigos VIP favoritos</string>
+    <string name="social_presence_vip_skip_auto_reply_title">Ignorar resposta automática de Ocupado para amigos VIP</string>
     <string name="social_profile_action_im">MI</string>
     <string name="social_profile_add_pick_here">Adicionar destaque na posição atual</string>
     <string name="social_profile_born_on">Nascido em: %1$s</string>

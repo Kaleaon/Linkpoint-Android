@@ -326,6 +326,8 @@
     <string name="notif_channel_local_chat_name">ローカルチャット</string>
     <string name="notif_channel_private_im_desc">Linkpointがバックグラウンドにある間の直接IMおよびスクリプトオブジェクトからのIM</string>
     <string name="notif_channel_private_im_name">プライベートIM</string>
+    <string name="notif_channel_vip_friend_im_desc">サイレントモード中でも通知できるスター付きVIPフレンドからの直接IM</string>
+    <string name="notif_channel_vip_friend_im_name">VIPフレンドのIM</string>
     <string name="notif_channel_world_alerts_desc">Linkpointがバックグラウンドにある間のテレポート招待、フレンド申請、グループ招待、スクリプトダイアログ、シミュレーター通知</string>
     <string name="notif_channel_world_alerts_name">ワールドアラート</string>
     <plurals name="notif_conversations_count">
@@ -991,6 +993,8 @@
     <string name="social_people_tap_radar_walk_to">レーダータップ: 歩いて移動</string>
     <string name="social_people_this_resident_fallback">この住人</string>
     <string name="social_people_unfriend">フレンド解除</string>
+    <string name="social_people_vip_friend">VIPフレンド</string>
+    <string name="social_people_vip_friend_active">VIP登録済み</string>
     <string name="social_people_walk_to">ウォーク・ツー</string>
     <string name="social_presence_and_logs_auto_reply">自動返信</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Away と Busy トリガー シミュレータ プレゼンス アニメーションと自動返信 少なくとも 1 回の滞在につき 10 分.</string>
@@ -1050,6 +1054,7 @@
     <string name="social_presence_non_friends_auto_response_title">フレンド以外への自動応答</string>
     <string name="social_presence_notice_auto_away_background">バックグラウンド移行のため自動的に退席中になりました</string>
     <string name="social_presence_notice_auto_away_inactivity">無操作のため自動的に退席中になりました</string>
+    <string name="social_presence_notice_auto_busy_os_dnd">Androidのサイレントモード有効中はステータスを自動で取り込み中に設定しました</string>
     <string name="social_presence_notice_auto_restore_online">自動的にオンラインへ復帰しました</string>
     <string name="social_presence_notice_status_set">プレゼンスを「%1$s」に設定しました</string>
     <string name="social_presence_standalone_auto_reply_label">単独の自動応答</string>
@@ -1059,6 +1064,10 @@
     <string name="social_presence_status_chip_action">プレゼンス状態: %1$s。タップして変更。</string>
     <string name="social_presence_status_chip_action_auto_response">プレゼンス状態 %1$s、自動返信が有効。タップして変更。</string>
     <string name="social_presence_status_section">プレゼンス状態</string>
+    <string name="social_presence_sync_android_dnd_summary">Androidのサイレントモード開始時に取り込み中へ切り替え、手動変更がない場合は終了時にオンラインへ戻します</string>
+    <string name="social_presence_sync_android_dnd_title">AndroidのサイレントモードをSL取り込み中に同期</string>
+    <string name="social_presence_vip_skip_auto_reply_summary">スター付きVIPフレンドには取り込み中の自動返信を送信しません</string>
+    <string name="social_presence_vip_skip_auto_reply_title">VIPフレンドへの取り込み中自動返信をスキップ</string>
     <string name="social_profile_action_im">メッセージ</string>
     <string name="social_profile_add_pick_here">現在地をピックに追加</string>
     <string name="social_profile_born_on">登録日: %1$s</string>
