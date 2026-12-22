@@ -598,7 +598,7 @@ class UiSemanticTokenGuardrailTest {
         "VoiceUi.kt" to 1,
         "WorldHudTopOverlay.kt" to 1,
         "WorldLagMeterOverlay.kt" to 3,
-        "WorldMovementPadOverlay.kt" to 5,
+        "WorldMovementPadOverlay.kt" to 4,
         "WorldScreen.kt" to 1,
         "WorldTouchCockpit.kt" to 3,
         "WorldViewportLabelsAndReticle.kt" to 2,
