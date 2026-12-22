@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -2288,299 +2289,319 @@ fun GridConsoleScreen(
             accentColor = cs.primary,
             modifier = Modifier.fillMaxSize(),
         ) {
-            ThemedFlowActionRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalSpacing = 6.dp,
-                verticalSpacing = 6.dp,
-            ) {
-                GridConsoleSeverityToggleChip(
-                    label = stringResource(R.string.dest_grid_console_all_count, counts.entries),
-                    selected = allSelected,
-                    activeContainerColor = cs.primary,
-                    activeContentColor = allChipFg,
-                    inactiveContainerColor = inactiveChipBg,
-                    inactiveContentColor = inactiveChipFg,
-                    testTag = "grid_console_entries_counter",
-                    onClick = {
-                        activeLevels = GridConsoleLogic.ALL_SEVERITIES
-                        host.subViews.select(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE, "all")
-                    },
-                )
-                GridConsoleSeverityToggleChip(
-                    label = stringResource(R.string.dest_grid_console_info_count, counts.info),
-                    selected = infoSelected,
-                    activeContainerColor = lp.ok,
-                    activeContentColor = infoChipFg,
-                    inactiveContainerColor = inactiveChipBg,
-                    inactiveContentColor = inactiveChipFg,
-                    testTag = "grid_console_info_counter",
-                    onClick = {
-                        activeLevels = if (infoSelected) {
-                            activeLevels - GridConsoleSeverity.INFO
-                        } else {
-                            activeLevels + GridConsoleSeverity.INFO
-                        }
-                    },
-                )
-                GridConsoleSeverityToggleChip(
-                    label = stringResource(R.string.dest_grid_console_warn_count, counts.warnings),
-                    selected = warnSelected,
-                    activeContainerColor = lp.warn,
-                    activeContentColor = warnChipFg,
-                    inactiveContainerColor = inactiveChipBg,
-                    inactiveContentColor = inactiveChipFg,
-                    testTag = "grid_console_warn_counter",
-                    onClick = {
-                        activeLevels = if (warnSelected) {
-                            activeLevels - GridConsoleSeverity.WARN
-                        } else {
-                            activeLevels + GridConsoleSeverity.WARN
-                        }
-                    },
-                )
-                GridConsoleSeverityToggleChip(
-                    label = stringResource(R.string.dest_grid_console_errors_count, counts.errors),
-                    selected = errorSelected,
-                    activeContainerColor = cs.error,
-                    activeContentColor = errorChipFg,
-                    inactiveContainerColor = inactiveChipBg,
-                    inactiveContentColor = inactiveChipFg,
-                    testTag = "grid_console_errors_counter",
-                    onClick = {
-                        activeLevels = if (errorSelected) {
-                            activeLevels - GridConsoleSeverity.ERROR
-                        } else {
-                            activeLevels + GridConsoleSeverity.ERROR
-                        }
-                    },
-                )
-            }
+            val copiedNoticeTemplate = pluralStringResource(R.plurals.dest_grid_console_copied_notice, filtered.size, filtered.size)
+            val clearedNoticeText = stringResource(R.string.dest_grid_console_cleared_notice)
+            val pauseButtonLabel = when {
+                !isPaused -> stringResource(R.string.dest_grid_console_pause)
 
-            ThemedTextField(
-                value = filterQuery,
-                onValueChange = { filterQuery = it },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                label = { Text(stringResource(R.string.dest_grid_console_filter_label)) },
-                singleLine = true,
+                bufferedWhilePaused > 0 -> pluralStringResource(
+                    R.plurals.dest_grid_console_resume_buffered,
+                    bufferedWhilePaused,
+                    bufferedWhilePaused,
+                )
+
+                else -> stringResource(R.string.dest_grid_console_resume)
+            }
+            val monoFontFamily = LocalLinkpointLook.current.monoFontFamily
+            val emptyCardPadding = LocalLinkpointLook.current.densityTokens.cardPadding
+
+            LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("grid_console_filter_input"),
-            )
-
-            ThemedFlowActionRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalSpacing = 8.dp,
-                verticalSpacing = 6.dp,
+                    .weight(1f)
+                    .testTag("grid_console_log_list"),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val copiedNoticeTemplate = pluralStringResource(R.plurals.dest_grid_console_copied_notice, filtered.size, filtered.size)
-                val clearedNoticeText = stringResource(R.string.dest_grid_console_cleared_notice)
-                val pauseButtonLabel = when {
-                    !isPaused -> stringResource(R.string.dest_grid_console_pause)
-
-                    bufferedWhilePaused > 0 -> pluralStringResource(
-                        R.plurals.dest_grid_console_resume_buffered,
-                        bufferedWhilePaused,
-                        bufferedWhilePaused,
-                    )
-
-                    else -> stringResource(R.string.dest_grid_console_resume)
-                }
-                ThemedButton(
-                    onClick = {
-                        if (isPaused) {
-                            isPaused = false
-                            pausedSnapshot = emptyList()
-                        } else {
-                            pausedSnapshot = telemetryLogs
-                            isPaused = true
-                        }
-                    },
-                    checked = isPaused,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("grid_console_pause_button"),
-                    variant = if (isPaused) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(
-                        imageVector = if (isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(pauseButtonLabel)
-                }
-                ThemedButton(
-                    enabled = filtered.isNotEmpty(),
-                    onClick = {
-                        val text = GridConsoleLogic.formatLogsForExport(filtered)
-                        scope.launch {
-                            clipboard.setClipEntry(
-                                ClipData.newPlainText(context.getString(R.string.shell_grid_console_logs_clipboard_label), text).toClipEntry(),
-                            )
-                            actionNotice = copiedNoticeTemplate
-                        }
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("grid_console_copy_button"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.dest_grid_console_copy))
-                }
-                ThemedButton(
-                    enabled = filtered.isNotEmpty(),
-                    onClick = {
-                        val text = GridConsoleLogic.formatLogsForExport(filtered)
-                        scope.launch {
-                            actionNotice = GridConsoleLogic.runDownloadExport(
-                                export = { GridConsoleLogic.exportLogsToDownloads(context, text) },
-                                formatSuccess = { exportedPath ->
-                                    context.getString(R.string.dest_grid_console_downloaded_notice, exportedPath)
-                                },
-                                formatFailure = { reason ->
-                                    context.getString(R.string.dest_grid_console_download_failed_notice, reason)
-                                },
-                                unknownError = context.getString(R.string.dest_grid_console_export_unknown_error),
-                            )
-                        }
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("grid_console_download_button"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.dest_grid_console_download))
-                }
-                ThemedButton(
-                    enabled = telemetryLogs.isNotEmpty() || displayedLogs.isNotEmpty(),
-                    onClick = {
-                        host.errorRecoveryManager.clearTelemetry()
-                        isPaused = false
-                        pausedSnapshot = emptyList()
-                        actionNotice = clearedNoticeText
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("grid_console_clear_button"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.dest_grid_console_clear))
-                }
-            }
-
-            actionNotice?.let { notice ->
-                Text(
-                    text = notice,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
-                    modifier = Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("grid_console_action_notice"),
-                )
-            }
-
-            ThemedCard(
-                containerColor = cs.background,
-                contentColor = lp.ok,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed scrollable console viewport with internal padding
-            ) {
-                if (filtered.isEmpty()) {
-                    val emptyState = GridConsoleLogic.resolveEmptyState(
-                        totalLogs = displayedLogs.size,
-                        activeLevels = activeLevels,
-                        query = filterQuery,
-                    )
-                    val emptyMessage = when (emptyState) {
-                        GridConsoleEmptyState.NO_LOGS -> {
-                            val isErrorsSubView = activeSubView.equals("errors", ignoreCase = true)
-                            stringResource(
-                                if (isErrorsSubView) {
-                                    R.string.dest_grid_console_errors_empty
+                item(key = "grid_console_severity_chips") {
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = 6.dp,
+                        verticalSpacing = 6.dp,
+                    ) {
+                        GridConsoleSeverityToggleChip(
+                            label = stringResource(R.string.dest_grid_console_all_count, counts.entries),
+                            selected = allSelected,
+                            activeContainerColor = cs.primary,
+                            activeContentColor = allChipFg,
+                            inactiveContainerColor = inactiveChipBg,
+                            inactiveContentColor = inactiveChipFg,
+                            testTag = "grid_console_entries_counter",
+                            onClick = {
+                                activeLevels = GridConsoleLogic.ALL_SEVERITIES
+                                host.subViews.select(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE, "all")
+                            },
+                        )
+                        GridConsoleSeverityToggleChip(
+                            label = stringResource(R.string.dest_grid_console_info_count, counts.info),
+                            selected = infoSelected,
+                            activeContainerColor = lp.ok,
+                            activeContentColor = infoChipFg,
+                            inactiveContainerColor = inactiveChipBg,
+                            inactiveContentColor = inactiveChipFg,
+                            testTag = "grid_console_info_counter",
+                            onClick = {
+                                activeLevels = if (infoSelected) {
+                                    activeLevels - GridConsoleSeverity.INFO
                                 } else {
-                                    R.string.dest_grid_console_empty
-                                },
-                            )
-                        }
-
-                        GridConsoleEmptyState.ALL_SEVERITIES_OFF -> stringResource(
-                            R.string.dest_grid_console_empty_all_severities_off,
+                                    activeLevels + GridConsoleSeverity.INFO
+                                }
+                            },
                         )
-
-                        GridConsoleEmptyState.QUERY_NO_MATCH -> stringResource(
-                            R.string.dest_grid_console_empty_query_no_match,
-                            filterQuery.trim(),
+                        GridConsoleSeverityToggleChip(
+                            label = stringResource(R.string.dest_grid_console_warn_count, counts.warnings),
+                            selected = warnSelected,
+                            activeContainerColor = lp.warn,
+                            activeContentColor = warnChipFg,
+                            inactiveContainerColor = inactiveChipBg,
+                            inactiveContentColor = inactiveChipFg,
+                            testTag = "grid_console_warn_counter",
+                            onClick = {
+                                activeLevels = if (warnSelected) {
+                                    activeLevels - GridConsoleSeverity.WARN
+                                } else {
+                                    activeLevels + GridConsoleSeverity.WARN
+                                }
+                            },
                         )
-
-                        GridConsoleEmptyState.FILTER_NO_MATCH -> stringResource(
-                            R.string.dest_grid_console_empty_filter_no_match,
+                        GridConsoleSeverityToggleChip(
+                            label = stringResource(R.string.dest_grid_console_errors_count, counts.errors),
+                            selected = errorSelected,
+                            activeContainerColor = cs.error,
+                            activeContentColor = errorChipFg,
+                            inactiveContainerColor = inactiveChipBg,
+                            inactiveContentColor = inactiveChipFg,
+                            testTag = "grid_console_errors_counter",
+                            onClick = {
+                                activeLevels = if (errorSelected) {
+                                    activeLevels - GridConsoleSeverity.ERROR
+                                } else {
+                                    activeLevels + GridConsoleSeverity.ERROR
+                                }
+                            },
                         )
                     }
-                    Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.cardPadding),
+                }
+
+                item(key = "grid_console_filter_input") {
+                    ThemedTextField(
+                        value = filterQuery,
+                        onValueChange = { filterQuery = it },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        label = { Text(stringResource(R.string.dest_grid_console_filter_label)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("grid_console_filter_input"),
+                    )
+                }
+
+                item(key = "grid_console_actions") {
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 6.dp,
+                    ) {
+                        ThemedButton(
+                            onClick = {
+                                if (isPaused) {
+                                    isPaused = false
+                                    pausedSnapshot = emptyList()
+                                } else {
+                                    pausedSnapshot = telemetryLogs
+                                    isPaused = true
+                                }
+                            },
+                            checked = isPaused,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_console_pause_button"),
+                            variant = if (isPaused) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
                         ) {
-                            Text(
-                                text = emptyMessage,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.testTag("grid_console_empty"),
+                            Icon(
+                                imageVector = if (isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
                             )
-                            if (emptyState != GridConsoleEmptyState.NO_LOGS) {
-                                ThemedButton(
-                                    onClick = {
-                                        activeLevels = GridConsoleLogic.ALL_SEVERITIES
-                                        filterQuery = ""
-                                        host.subViews.select(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE, "all")
+                            Spacer(Modifier.width(4.dp))
+                            Text(pauseButtonLabel)
+                        }
+                        ThemedButton(
+                            enabled = filtered.isNotEmpty(),
+                            onClick = {
+                                val text = GridConsoleLogic.formatLogsForExport(filtered)
+                                scope.launch {
+                                    clipboard.setClipEntry(
+                                        ClipData.newPlainText(context.getString(R.string.shell_grid_console_logs_clipboard_label), text).toClipEntry(),
+                                    )
+                                    actionNotice = copiedNoticeTemplate
+                                }
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_console_copy_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.dest_grid_console_copy))
+                        }
+                        ThemedButton(
+                            enabled = filtered.isNotEmpty(),
+                            onClick = {
+                                val text = GridConsoleLogic.formatLogsForExport(filtered)
+                                scope.launch {
+                                    actionNotice = GridConsoleLogic.runDownloadExport(
+                                        export = { GridConsoleLogic.exportLogsToDownloads(context, text) },
+                                        formatSuccess = { exportedPath ->
+                                            context.getString(R.string.dest_grid_console_downloaded_notice, exportedPath)
+                                        },
+                                        formatFailure = { reason ->
+                                            context.getString(R.string.dest_grid_console_download_failed_notice, reason)
+                                        },
+                                        unknownError = context.getString(R.string.dest_grid_console_export_unknown_error),
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_console_download_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.dest_grid_console_download))
+                        }
+                        ThemedButton(
+                            enabled = telemetryLogs.isNotEmpty() || displayedLogs.isNotEmpty(),
+                            onClick = {
+                                host.errorRecoveryManager.clearTelemetry()
+                                isPaused = false
+                                pausedSnapshot = emptyList()
+                                actionNotice = clearedNoticeText
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_console_clear_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.dest_grid_console_clear))
+                        }
+                    }
+                }
+
+                actionNotice?.let { notice ->
+                    item(key = "grid_console_action_notice") {
+                        Text(
+                            text = notice,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.primary,
+                            modifier = Modifier
+                                .linkpointPoliteStatus()
+                                .testTag("grid_console_action_notice"),
+                        )
+                    }
+                }
+
+                if (filtered.isEmpty()) {
+                    item(key = "grid_console_empty_card") {
+                        val emptyState = GridConsoleLogic.resolveEmptyState(
+                            totalLogs = displayedLogs.size,
+                            activeLevels = activeLevels,
+                            query = filterQuery,
+                        )
+                        val emptyMessage = when (emptyState) {
+                            GridConsoleEmptyState.NO_LOGS -> {
+                                val isErrorsSubView = activeSubView.equals("errors", ignoreCase = true)
+                                stringResource(
+                                    if (isErrorsSubView) {
+                                        R.string.dest_grid_console_errors_empty
+                                    } else {
+                                        R.string.dest_grid_console_empty
                                     },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("grid_console_clear_filter_button"),
-                                    variant = ThemedButtonVariant.PRIMARY,
+                                )
+                            }
+
+                            GridConsoleEmptyState.ALL_SEVERITIES_OFF -> stringResource(
+                                R.string.dest_grid_console_empty_all_severities_off,
+                            )
+
+                            GridConsoleEmptyState.QUERY_NO_MATCH -> stringResource(
+                                R.string.dest_grid_console_empty_query_no_match,
+                                filterQuery.trim(),
+                            )
+
+                            GridConsoleEmptyState.FILTER_NO_MATCH -> stringResource(
+                                R.string.dest_grid_console_empty_filter_no_match,
+                            )
+                        }
+                        ThemedCard(
+                            containerColor = cs.background,
+                            contentColor = lp.ok,
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(16.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(emptyCardPadding),
                                 ) {
-                                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(stringResource(R.string.dest_grid_console_clear_filter))
+                                    Text(
+                                        text = emptyMessage,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.testTag("grid_console_empty"),
+                                    )
+                                    if (emptyState != GridConsoleEmptyState.NO_LOGS) {
+                                        ThemedButton(
+                                            onClick = {
+                                                activeLevels = GridConsoleLogic.ALL_SEVERITIES
+                                                filterQuery = ""
+                                                host.subViews.select(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE, "all")
+                                            },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("grid_console_clear_filter_button"),
+                                            variant = ThemedButtonVariant.PRIMARY,
+                                        ) {
+                                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(stringResource(R.string.dest_grid_console_clear_filter))
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 } else {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(10.dp)
-                            .testTag("grid_console_log_list"),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        items(filtered, key = { it.id }) { log ->
-                            val severity = GridConsoleLogic.classifySeverity(log)
-                            val rowColor = when (severity) {
-                                GridConsoleSeverity.ERROR -> cs.error
-                                GridConsoleSeverity.WARN -> lp.warn
-                                GridConsoleSeverity.INFO -> lp.ok
-                            }
-                            val severityLabel = stringResource(GridConsoleLogic.severityLabelRes(severity))
-                            Text(
-                                text = "[$severityLabel] [${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = rowColor,
-                                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                                ),
-                            )
+                    items(filtered, key = { it.id }) { log ->
+                        val severity = GridConsoleLogic.classifySeverity(log)
+                        val rowColor = when (severity) {
+                            GridConsoleSeverity.ERROR -> cs.error
+                            GridConsoleSeverity.WARN -> lp.warn
+                            GridConsoleSeverity.INFO -> lp.ok
                         }
+                        val severityLabel = stringResource(GridConsoleLogic.severityLabelRes(severity))
+                        Text(
+                            text = "[$severityLabel] [${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = rowColor,
+                                fontFamily = monoFontFamily,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(cs.background)
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
                     }
                 }
             }
