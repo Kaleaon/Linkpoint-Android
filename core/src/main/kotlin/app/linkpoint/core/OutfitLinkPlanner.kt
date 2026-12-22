@@ -19,6 +19,7 @@ data class OutfitLinkPlan(
     val desiredLinksByTarget: Map<UUID, AisLinkRequest>,
     val desiredWearableDescriptions: Map<UUID, String>,
     val skippedBrokenLinkCount: Int,
+    val skippedLibraryItemCount: Int = 0,
 ) {
     val linkRequests: List<AisLinkRequest>
         get() = desiredLinksByTarget.values.toList()
@@ -27,10 +28,11 @@ data class OutfitLinkPlan(
 /**
  * Shared validated outfit link planner used by both save-new-outfit and in-place outfit update
  * flows. Resolves COF entries with [InventoryState.validatedLinkTargetId] and filters out
- * `NULL_UUID`, null `assetId`, cyclic `AT_LINK` chains, and [confirmedMissingItemIds] without
- * blocking on network fetches for valid unloaded targets. Also reconciles COF gesture links
- * against [activeGestures], omitting inactive or library gesture links and appending active
- * non-library gestures that lack a COF link.
+ * `NULL_UUID`, null `assetId`, cyclic `AT_LINK` chains, [confirmedMissingItemIds], and resolved
+ * read-only Library items (wearables, attachments, and gestures) without blocking on network
+ * fetches for valid unloaded targets. Also reconciles COF gesture links against [activeGestures],
+ * omitting inactive or Library gesture links and appending active non-Library gestures that lack
+ * a COF link.
  */
 object OutfitLinkPlanner {
     private const val ASSET_TYPE_LINK: Int = 24
@@ -68,6 +70,7 @@ object OutfitLinkPlanner {
         )
         val desiredWearableDescriptions = HashMap<UUID, String>()
         var skippedBrokenLinkCount = 0
+        val skippedLibraryTargetIds = HashSet<UUID>()
 
         for (item in wornItems) {
             if (item.assetType == ASSET_TYPE_LINK_FOLDER) continue
@@ -79,8 +82,13 @@ object OutfitLinkPlanner {
             val resolved = inventory.resolveItem(item)
             val effType = inventory.effectiveAssetType(item)
             if (effType == ASSET_TYPE_GESTURE &&
-                ((targetId !in activeGestureIds && item.id !in activeGestureIds) || inventory.isLibraryItem(resolved))
+                targetId !in activeGestureIds &&
+                item.id !in activeGestureIds
             ) {
+                continue
+            }
+            if (inventory.isLibraryItem(resolved)) {
+                skippedLibraryTargetIds += targetId
                 continue
             }
             if (targetId in desiredLinksByTarget) continue
@@ -116,8 +124,13 @@ object OutfitLinkPlanner {
             for (worn in layers) {
                 if (worn.itemId == Messages.NULL_UUID) continue
                 if (worn.itemId in desiredLinksByTarget) continue
-                val resolved = inventory.findItem(worn.itemId)
-                if (resolved == null && worn.itemId in confirmedMissingItemIds) continue
+                val invItem = inventory.findItem(worn.itemId)
+                if (invItem == null && worn.itemId in confirmedMissingItemIds) continue
+                val resolved = invItem?.let { inventory.resolveItem(it) }
+                if (resolved != null && inventory.isLibraryItem(resolved)) {
+                    skippedLibraryTargetIds += (inventory.validatedLinkTargetId(invItem) ?: worn.itemId)
+                    continue
+                }
                 val label = worn.name.ifBlank { resolved?.name ?: slot.label }
                 val linkDescription = WearableLayerOrderPlanner.resolveLinkDescription(
                     slot = slot,
@@ -144,7 +157,10 @@ object OutfitLinkPlanner {
             if (gesture.itemId == Messages.NULL_UUID) continue
             val invItem = inventory.findItem(gesture.itemId)
             val resolved = invItem?.let { inventory.resolveItem(it) }
-            if (resolved != null && inventory.isLibraryItem(resolved)) continue
+            if (resolved != null && inventory.isLibraryItem(resolved)) {
+                skippedLibraryTargetIds += (inventory.validatedLinkTargetId(invItem) ?: gesture.itemId)
+                continue
+            }
             val targetId = if (invItem != null) {
                 inventory.validatedLinkTargetId(invItem) ?: continue
             } else {
@@ -171,6 +187,7 @@ object OutfitLinkPlanner {
             desiredLinksByTarget = desiredLinksByTarget,
             desiredWearableDescriptions = desiredWearableDescriptions,
             skippedBrokenLinkCount = skippedBrokenLinkCount,
+            skippedLibraryItemCount = skippedLibraryTargetIds.size,
         )
     }
 }

@@ -17,8 +17,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontListFontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.ui.SettingsThemeStyle
 import app.linkpoint.viewer.ui.components.activeAccentForeground
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
@@ -307,11 +309,11 @@ class ThemeAndLayoutTest {
             "compact" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
             "stargate" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
             "psp_xmb" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
+            "swiss" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
         )
         val expectedSystemBindings = mapOf(
             "liquid_glass" to (FontFamily.SansSerif to FontFamily.SansSerif),
             "m3_expressive" to (FontFamily.SansSerif to FontFamily.SansSerif),
-            "swiss" to (FontFamily.SansSerif to FontFamily.SansSerif),
             "brutalist" to (FontFamily.Monospace to FontFamily.SansSerif),
             "skeuomorph" to (FontFamily.SansSerif to FontFamily.SansSerif),
             "win95" to (FontFamily.SansSerif to FontFamily.SansSerif),
@@ -475,6 +477,21 @@ class ThemeAndLayoutTest {
             assertTrue("Combo ${combo.id} layoutKey '${combo.layoutKey}' not found", combo.layoutKey in layoutKeys)
             assertTrue("Combo ${combo.id} paletteKey '${combo.paletteKey}' not found", combo.paletteKey in paletteKeys)
         }
+        val artDecoCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull {
+            it.layoutKey == LayoutPacks.RULE_RAIL.key && it.paletteKey == "deco"
+        }
+        assertNotNull("Expected Art Deco (RULE_RAIL + deco) in FEATURED_COMBOS", artDecoCombo)
+        assertEquals("Art Deco", artDecoCombo?.label)
+
+        val decoExtra = buildLinkpointExtraColors(Palettes.byKey("deco"), LayoutPacks.RULE_RAIL)
+        val decoMetallic = requireNotNull(decoExtra.metallic) {
+            "Expected paletteDeco metallic effect on LinkpointColors"
+        }
+        assertEquals(MetallicVariant.GOLD, decoMetallic.variant)
+        assertEquals(0xFFD4AF37, decoMetallic.gradient.base)
+        assertEquals(0xFFFFD700, decoMetallic.gradient.highlight)
+        assertEquals(0xFFB8860B, decoMetallic.gradient.shadow)
+        assertEquals(0xFFFFF8DC, decoMetallic.gradient.shimmer)
     }
 
     @Test
@@ -989,7 +1006,7 @@ class ThemeAndLayoutTest {
             ExpectedLayout(LayoutPacks.SKEUOMORPH, 10, 12, 18, NavIndicatorRadius(8.dp), 12, 1.0, 0.1f, 8, true, null, CornerProfile.ROUNDED, DensityProfile.STANDARD, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.LCARS, 999, 22, 28, NavIndicatorRadius(0.dp, 999.dp, 999.dp, 0.dp), 10, 0.0, 1.5f, 6, true, null, CornerProfile.PILLED, DensityProfile.COMPACT, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.METRO, 0, 0, 0, NavIndicatorRadius(0.dp), 14, 0.0, -0.25f, 2, false, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
-            ExpectedLayout(LayoutPacks.FRUTIGER_AERO, 12, 16, 18, NavIndicatorRadius(12.dp), 14, 1.0, 0.2f, 11, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.FRUTIGER_AERO, 12, 16, 18, NavIndicatorRadius(12.dp), 14, 1.0, 0.96f, 11, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.RULE_RAIL, 0, 0, 0, NavIndicatorRadius(0.dp), 11, 1.0, 1.4f, 0, false, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.PRESS, 2, 3, 6, NavIndicatorRadius(2.dp), 14, 1.0, 0.4f, 0, false, 520, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.LIQUID_GLASS, 14, 18, 22, NavIndicatorRadius(14.dp), 14, 1.0, 0.15f, 12, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.EXPRESSIVE),
@@ -1191,7 +1208,7 @@ class ThemeAndLayoutTest {
             assertEquals("${pack.key} densityProfile", pack.densityProfile, tokens.densityProfile)
             assertEquals(
                 "${pack.key} densityTokens match resolver",
-                LookResolver.densityTokensFor(pack.densityProfile),
+                LookResolver.densityTokensFor(pack),
                 tokens,
             )
             assertTrue(
@@ -1591,6 +1608,82 @@ class ThemeAndLayoutTest {
         assertEquals("PIP-BOY", pipBoyTile.formattedTitle)
         assertEquals(PackFontRegistry.SHARE_TECH_MONO, pipBoyTile.titleStyle.fontFamily)
         assertEquals(PackFontRegistry.SHARE_TECH_MONO, pipBoyTile.subtitleStyle.fontFamily)
+    }
+
+    @Test
+    fun terminalEnforcesMinMetadataDpFloorWhilePreservingOtherPacksAndLargeType() {
+        val baseline = Typography()
+        val terminalDefault = LayoutPacks.typographyFor(LayoutPacks.TERMINAL, largeTypeEnabled = false)
+        val terminalStyles = listOf(
+            "displayLarge" to terminalDefault.displayLarge,
+            "displayMedium" to terminalDefault.displayMedium,
+            "displaySmall" to terminalDefault.displaySmall,
+            "headlineLarge" to terminalDefault.headlineLarge,
+            "headlineMedium" to terminalDefault.headlineMedium,
+            "headlineSmall" to terminalDefault.headlineSmall,
+            "titleLarge" to terminalDefault.titleLarge,
+            "titleMedium" to terminalDefault.titleMedium,
+            "titleSmall" to terminalDefault.titleSmall,
+            "bodyLarge" to terminalDefault.bodyLarge,
+            "bodyMedium" to terminalDefault.bodyMedium,
+            "bodySmall" to terminalDefault.bodySmall,
+            "labelLarge" to terminalDefault.labelLarge,
+            "labelMedium" to terminalDefault.labelMedium,
+            "labelSmall" to terminalDefault.labelSmall,
+        )
+
+        for ((name, style) in terminalStyles) {
+            assertTrue(
+                "Terminal $name fontSize must be >= 12.sp, was ${style.fontSize}",
+                style.fontSize.value >= 12f,
+            )
+        }
+        assertEquals(12.sp, terminalDefault.labelSmall.fontSize)
+        val expectedRatio = baseline.labelSmall.lineHeight.value / baseline.labelSmall.fontSize.value
+        val actualRatio = terminalDefault.labelSmall.lineHeight.value / terminalDefault.labelSmall.fontSize.value
+        assertEquals(expectedRatio, actualRatio, 0.0001f)
+        assertTrue(
+            "Clamped labelSmall lineHeight must scale above baseline 16.sp",
+            terminalDefault.labelSmall.lineHeight.value > baseline.labelSmall.lineHeight.value,
+        )
+        // Styles already >= 12.sp keep their exact baseline sizes and line heights.
+        assertEquals(baseline.labelMedium.fontSize, terminalDefault.labelMedium.fontSize)
+        assertEquals(baseline.labelMedium.lineHeight, terminalDefault.labelMedium.lineHeight)
+        assertEquals(baseline.bodySmall.fontSize, terminalDefault.bodySmall.fontSize)
+        assertEquals(baseline.bodySmall.lineHeight, terminalDefault.bodySmall.lineHeight)
+
+        // Large Type on Terminal keeps its 14.sp floor and 22.sp lineHeight without lowering or altering styles.
+        val terminalLarge = LayoutPacks.typographyFor(LayoutPacks.TERMINAL, largeTypeEnabled = true)
+        assertEquals(14.sp, terminalLarge.labelSmall.fontSize)
+        assertEquals(22.sp, terminalLarge.labelSmall.lineHeight)
+        assertEquals(15.sp, terminalLarge.labelMedium.fontSize)
+        assertEquals(22.sp, terminalLarge.labelMedium.lineHeight)
+
+        // All 20 packs with minMetadataDp = 0 keep exact Material 3 defaults (11.sp / 16.sp labelSmall).
+        val zeroFloorPacks = LayoutPacks.ALL.filter { LpLayoutModel.geometryFor(it.key).minMetadataDp == 0 }
+        assertEquals(20, zeroFloorPacks.size)
+        for (pack in zeroFloorPacks) {
+            val typo = LayoutPacks.typographyFor(pack, largeTypeEnabled = false)
+            assertEquals("${pack.key} labelSmall fontSize", baseline.labelSmall.fontSize, typo.labelSmall.fontSize)
+            assertEquals("${pack.key} labelSmall lineHeight", baseline.labelSmall.lineHeight, typo.labelSmall.lineHeight)
+            assertEquals("${pack.key} bodySmall fontSize", baseline.bodySmall.fontSize, typo.bodySmall.fontSize)
+            assertEquals("${pack.key} bodySmall lineHeight", baseline.bodySmall.lineHeight, typo.bodySmall.lineHeight)
+        }
+    }
+
+    @Test
+    fun clampMetadataHelpersRespectFloorAndProportionalLineHeight() {
+        assertEquals(11.sp, clampMetadataFontSize(11.sp, 0))
+        assertEquals(12.sp, clampMetadataFontSize(11.sp, 12))
+        assertEquals(12.sp, clampMetadataFontSize(12.sp, 12))
+        assertEquals(13.sp, clampMetadataFontSize(13.sp, 12))
+        assertEquals(TextUnit.Unspecified, clampMetadataFontSize(TextUnit.Unspecified, 12))
+
+        assertEquals(15.sp, clampMetadataLineHeight(11.sp, 15.sp, 0))
+        assertEquals(18.sp, clampMetadataLineHeight(13.sp, 18.sp, 12))
+        assertEquals(TextUnit.Unspecified, clampMetadataLineHeight(11.sp, TextUnit.Unspecified, 12))
+        val scaledLineHeight = clampMetadataLineHeight(11.sp, 15.sp, 12)
+        assertEquals(15f * (12f / 11f), scaledLineHeight.value, 0.0001f)
     }
 
     @Test

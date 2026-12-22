@@ -57,11 +57,13 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.LinkMatch
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.ui.ChangeThumbnailActionRow
@@ -69,6 +71,7 @@ import app.linkpoint.viewer.ui.ReplaceAffectedRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -92,10 +95,10 @@ class ThemedControlStatesComposeRobolectricTest {
     @Test
     fun themedTextFieldPopulatesErrorAndDisabledColorsAcrossThemeFamilies() {
         val themePairs = listOf(
-            "neon_cyber" to "cyberpunk",
-            "paper_day" to "editorial",
-            "high_contrast" to "brutalist",
-            "ocean_glass" to "liquid_glass",
+            "cyber_ice" to "cyberpunk",
+            "paper" to "editorial",
+            "noir" to "brutalist",
+            "aero" to "liquid_glass",
         )
         var activePair by mutableStateOf(themePairs.first())
         var capturedLook by mutableStateOf<ResolvedLook?>(null)
@@ -105,7 +108,7 @@ class ThemedControlStatesComposeRobolectricTest {
         composeRule.setContent {
             val (paletteKey, packKey) = activePair
             LinkpointTheme(
-                palette = Palettes.byKey(paletteKey),
+                palette = Palettes.requireByKey(paletteKey),
                 layout = LayoutPacks.byKey(packKey),
             ) {
                 val look = LocalLinkpointLook.current
@@ -179,7 +182,7 @@ class ThemedControlStatesComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("neon_cyber"),
+                palette = Palettes.requireByKey("cyber_ice"),
                 layout = LayoutPacks.byKey(activePackKey),
             ) {
                 val look = LocalLinkpointLook.current
@@ -234,7 +237,7 @@ class ThemedControlStatesComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("neon_cyber"),
+                palette = Palettes.requireByKey("cyberv"),
                 layout = LayoutPacks.byKey(activePack),
             ) {
                 val look = LocalLinkpointLook.current
@@ -359,10 +362,10 @@ class ThemedControlStatesComposeRobolectricTest {
     @Test
     fun themedButtonWiresDisabledStateTokensAcrossAllVariantsAndHonorsOverrides() {
         val themePairs = listOf(
-            "neon_cyber" to "cyberpunk",
-            "paper_day" to "editorial",
-            "high_contrast" to "brutalist",
-            "ocean_glass" to "liquid_glass",
+            "vaporwave" to "cyberpunk",
+            "paper" to "editorial",
+            "noir" to "brutalist",
+            "aero" to "liquid_glass",
         )
         var activePair by mutableStateOf(themePairs.first())
         var capturedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
@@ -378,7 +381,7 @@ class ThemedControlStatesComposeRobolectricTest {
         composeRule.setContent {
             val (paletteKey, packKey) = activePair
             LinkpointTheme(
-                palette = Palettes.byKey(paletteKey),
+                palette = Palettes.requireByKey(paletteKey),
                 layout = LayoutPacks.byKey(packKey),
             ) {
                 val look = LocalLinkpointLook.current
@@ -490,10 +493,10 @@ class ThemedControlStatesComposeRobolectricTest {
     @Test
     fun themedChipWiresDisabledStateTokensForFilterAndAssistChips() {
         val themePairs = listOf(
-            "neon_cyber" to "cyberpunk",
-            "paper_day" to "editorial",
-            "high_contrast" to "brutalist",
-            "ocean_glass" to "liquid_glass",
+            "cyber_ice" to "cyberpunk",
+            "paper" to "editorial",
+            "noir" to "brutalist",
+            "aero" to "liquid_glass",
         )
         var activePair by mutableStateOf(themePairs.first())
         var capturedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
@@ -510,7 +513,7 @@ class ThemedControlStatesComposeRobolectricTest {
         composeRule.setContent {
             val (paletteKey, packKey) = activePair
             LinkpointTheme(
-                palette = Palettes.byKey(paletteKey),
+                palette = Palettes.requireByKey(paletteKey),
                 layout = LayoutPacks.byKey(packKey),
             ) {
                 val look = LocalLinkpointLook.current
@@ -636,7 +639,7 @@ class ThemedControlStatesComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("neon_cyber"),
+                palette = Palettes.requireByKey("cyberv"),
                 layout = LayoutPacks.byKey("cyberpunk"),
             ) {
                 val interactionSource = remember { MutableInteractionSource() }
@@ -686,12 +689,20 @@ class ThemedControlStatesComposeRobolectricTest {
     fun toolPanelBeveledCloseButtonAppliesFocusRingAndDisabledState() {
         var enabledCloses = 0
         var disabledCloses = 0
+        val win95Palette = Palettes.requireByKey("win95_classic")
+        val win95Layout = LayoutPacks.byKey("win95")
+        assertNotNull("win95_classic must declare shadow effects", win95Palette.effects?.shadows)
+        assertEquals("win95_classic must use zero-blur shadows", 0f, win95Palette.effects!!.shadows.blur, 0f)
+        assertEquals(CornerProfile.SHARP, win95Layout.cornerProfile)
+        assertEquals(ShadowPolicy.BEVEL, win95Layout.shadowPolicy)
 
+        var resolvedLook: ResolvedLook? = null
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("win95_classic"),
-                layout = LayoutPacks.byKey("win95"),
+                palette = win95Palette,
+                layout = win95Layout,
             ) {
+                resolvedLook = LocalLinkpointLook.current
                 Column(modifier = Modifier.padding(16.dp)) {
                     ToolPanelCloseButton(
                         onClose = { enabledCloses++ },
@@ -737,6 +748,10 @@ class ThemedControlStatesComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, enabledCloses)
         assertEquals(0, disabledCloses)
+        val look = requireNotNull(resolvedLook) { "Expected LocalLinkpointLook under win95_classic theme" }
+        assertEquals(0.dp, look.cardElevation)
+        assertEquals(RectangleShape, look.cardShape)
+        assertEquals(RectangleShape, look.buttonShape)
     }
 
     @Test
@@ -776,7 +791,7 @@ class ThemedControlStatesComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("neon_cyber"),
+                palette = Palettes.requireByKey("noir"),
                 layout = LayoutPacks.byKey("cyberpunk"),
             ) {
                 Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
