@@ -60,6 +60,7 @@ class RlvaUiGatesTest {
                 file,
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
+                File(file.parentFile, "WorldViewportLabelsAndReticle.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(

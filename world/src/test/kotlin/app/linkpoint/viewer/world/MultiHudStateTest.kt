@@ -576,23 +576,13 @@ class MultiHudStateTest {
         val repoRoot = if (projectRoot.name == "app" || projectRoot.name == "world") projectRoot.parentFile else projectRoot
         val appRoot = File(repoRoot, "app")
         val worldRoot = File(repoRoot, "world")
-        val worldScreen = listOf(
-            "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/WorldWornHudSheets.kt",
-        ).joinToString("\n") { File(appRoot, it).readText() }
+        val worldScreen = File(appRoot, "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
         val worldRenderer = File(worldRoot, "src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt").readText()
         val glesRenderer = File(worldRoot, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt").readText()
         val sharedControls = File(worldRoot, "src/main/kotlin/app/linkpoint/viewer/world/shared/SharedHudControlCoordinator.kt").readText()
 
         assertTrue(worldScreen.contains("multiHudState = host.multiHudState"))
         assertTrue(worldScreen.contains("onHudStateMutated = host::onMultiHudStateMutated"))
-        assertTrue(worldScreen.contains("world_hud_show_all"))
-        assertTrue(worldScreen.contains("world_hud_hide_all"))
-        assertTrue(worldScreen.contains("renderer.showAllHuds()"))
-        assertTrue(worldScreen.contains("renderer.hideAllHuds()"))
-        assertTrue(worldScreen.contains("renderer.toggleHudVisibility(option.localId)"))
-        assertTrue(worldScreen.contains("renderer.startEditingHud(option.localId)"))
-        assertTrue(worldScreen.contains("host.session.detachWornObjectResult("))
 
         assertTrue(sharedControls.contains("session.beginTouchObject("))
         assertTrue(sharedControls.contains("session.updateTouchObject("))

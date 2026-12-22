@@ -492,6 +492,45 @@ class UiLocalizationCoverageTest {
             "ThemeValidationError must be an interface declaring all 9 error variants",
             ThemeValidationError::class.java.isInterface && validationErrorVariants.size == 9,
         )
+
+        // PBR pack upload model layer exposes @StringRes stage/slot IDs and typed failure reasons.
+        assertTrue(
+            "PbrPackMapSlot must expose non-zero @StringRes labelRes for every slot",
+            PbrPackMapSlot.entries.isNotEmpty() && PbrPackMapSlot.entries.all { it.labelRes != 0 },
+        )
+        assertEquals(
+            Int::class.java,
+            PbrPackMapSlot::class.java.getDeclaredField("labelRes").type,
+        )
+        assertFalse(
+            "PbrPackMapSlot must not declare a hardcoded English label field",
+            PbrPackMapSlot::class.java.declaredFields.any { it.name == "label" },
+        )
+        assertTrue(
+            "PbrPackUploadStage must expose non-zero @StringRes labelRes for every stage",
+            PbrPackUploadStage.entries.size == 4 && PbrPackUploadStage.entries.all { it.labelRes != 0 },
+        )
+        assertEquals(
+            Int::class.java,
+            PbrPackUploadStage::class.java.getDeclaredField("labelRes").type,
+        )
+        val pbrFailureVariants = PbrPackUploadFailureReason::class.java.declaredClasses
+            .filter { PbrPackUploadFailureReason::class.java.isAssignableFrom(it) }
+        assertTrue(
+            "PbrPackUploadFailureReason must be a sealed interface declaring all 5 failure variants",
+            PbrPackUploadFailureReason::class.java.isInterface && pbrFailureVariants.size == 5,
+        )
+        val samplePbrReasons: List<PbrPackUploadFailureReason> = listOf(
+            PbrPackUploadFailureReason.MissingTextureQuote,
+            PbrPackUploadFailureReason.MissingTexturePayload,
+            PbrPackUploadFailureReason.IncompleteTextureSet,
+            PbrPackUploadFailureReason.MissingMaterialQuote,
+            PbrPackUploadFailureReason.TransportError(IllegalStateException("test")),
+        )
+        assertTrue(
+            "All PbrPackUploadFailureReason variants must resolve non-zero @StringRes messageRes",
+            samplePbrReasons.all { it.messageRes != 0 },
+        )
     }
 
     @Test

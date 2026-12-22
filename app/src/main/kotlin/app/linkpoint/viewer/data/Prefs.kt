@@ -182,6 +182,17 @@ class Prefs(
         get() = sp.getBoolean("large_type_enabled", false)
         set(v) = sp.edit { putBoolean("large_type_enabled", v) }
 
+    /**
+     * Multi-window Desktop Floaters workspace on flat `>= 1440dp` displays. Defaults to enabled on
+     * ChromeOS and desktop freeform environments, and opt-in on standard Android tablets.
+     */
+    var desktopFloatersEnabled: Boolean
+        get() = sp.getBoolean(
+            KEY_DESKTOP_FLOATERS_ENABLED,
+            defaultContext?.let { app.linkpoint.viewer.ui.isDesktopFreeformEnvironment(it) } ?: false,
+        )
+        set(v) = sp.edit { putBoolean(KEY_DESKTOP_FLOATERS_ENABLED, v) }
+
     /** Master gestures toggle; when disabled, chat triggers and explicit playback are muted while active gestures remain preserved. */
     var gesturesEnabled: Boolean
         get() = sp.getBoolean(KEY_GESTURES_ENABLED, true)
@@ -838,6 +849,7 @@ class Prefs(
         const val KEY_LOOKAT_SHOW_LINES = "lookat_show_lines"
         const val KEY_SYSTEM_SEARCH_INDEXING_ENABLED = "system_search_indexing_enabled"
         const val KEY_AUTO_BACKUP_SETTINGS_ENABLED = "auto_backup_settings_enabled"
+        const val KEY_DESKTOP_FLOATERS_ENABLED = "desktop_floaters_enabled"
         const val KEY_GESTURES_ENABLED = "gestures_enabled"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
         const val KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX = "linden_spend_guardrails_v1_"

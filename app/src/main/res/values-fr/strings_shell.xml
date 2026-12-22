@@ -27,6 +27,14 @@
     <string name="custom_grid_nearby_heading">Grilles à proximité</string>
     <string name="custom_grid_nearby_item_cd">Sélectionner la grille proche %1$s sur %2$s</string>
     <string name="custom_grid_nearby_scanning">Recherche sur votre réseau Wi-Fi…</string>
+    <string name="desktop_floater_close_cd">Fermer %1$s</string>
+    <string name="desktop_floater_minimise_cd">Réduire %1$s</string>
+    <string name="desktop_floater_modal_close_cd">Fermer la boîte de dialogue</string>
+    <string name="desktop_floater_resize_cd">Redimensionner %1$s</string>
+    <string name="desktop_floater_restore_cd">Restaurer %1$s</string>
+    <string name="desktop_floater_shade_cd">Enrouler %1$s</string>
+    <string name="desktop_floater_titlebar_cd">Barre de titre de %1$s ; faites glisser ou utilisez les flèches pour déplacer, Maj et flèches pour redimensionner</string>
+    <string name="desktop_floater_unshade_cd">Dérouler %1$s</string>
     <string name="dest_grid_console_all_count">TOUT : %1$d</string>
     <string name="dest_grid_console_clear">EFFACER</string>
     <string name="dest_grid_console_clear_filter">EFFACER LE FILTRE</string>
