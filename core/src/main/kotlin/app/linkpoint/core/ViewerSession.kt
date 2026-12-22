@@ -28,6 +28,8 @@ import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.AisLinkRequest
 import app.linkpoint.core.inventory.AisOperations
+import app.linkpoint.core.inventory.DirectDeliverySessionDelegate
+import app.linkpoint.core.inventory.DirectDeliveryTransport
 import app.linkpoint.core.inventory.HttpAisTransport
 import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.InventoryLinkManagerCoordinator
@@ -35,6 +37,8 @@ import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.LinkBulkOperationResult
 import app.linkpoint.core.inventory.LinkBulkProgress
+import app.linkpoint.core.inventory.MarketplaceListing
+import app.linkpoint.core.inventory.MarketplaceListingsState
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.ParsedNotecard
@@ -1072,6 +1076,11 @@ class ViewerSession(
     val rawMessages: SharedFlow<Received> = _raw
     internal val _inventory = MutableStateFlow(InventoryState())
     val inventory: StateFlow<InventoryState> = _inventory
+    internal val _marketplaceListings = MutableStateFlow(MarketplaceListingsState())
+
+    /** Reactive Second Life Marketplace Direct Delivery merchant status and listings snapshot. */
+    val marketplaceListings: StateFlow<MarketplaceListingsState> = _marketplaceListings
+    internal var directDeliveryTransportOverride: DirectDeliveryTransport? = null
     internal val inventoryLock = Any()
     internal val itemParentIndex = HashMap<UUID, UUID>()
     internal val folderChildrenIndex = HashMap<UUID, LinkedHashSet<UUID>>()
@@ -1368,9 +1377,49 @@ class ViewerSession(
         val type = folder?.typeDefault ?: return false
         return type == FT_CURRENT_OUTFIT ||
             type == FT_INBOX ||
+            type == FT_MARKETPLACE_LISTINGS ||
             type == FT_FAVORITES ||
             type == FT_LANDMARK
     }
+
+    private val directDeliveryDelegate by lazy {
+        DirectDeliverySessionDelegate(
+            http = http,
+            endpointPolicy = endpointPolicy,
+            gridCapabilityProfile = { gridCapabilityProfile.value },
+            transportOverride = { directDeliveryTransportOverride },
+            state = _marketplaceListings,
+        )
+    }
+
+    /**
+     * Queries SLM `/merchant` and `/listings` via the `DirectDelivery` capability on Second Life grids.
+     * No-op on `GridPlatform.LOCAL` and `GridPlatform.OPENSIM` so non-Second Life grids never receive SLM calls.
+     */
+    suspend fun refreshMarketplaceListings(force: Boolean = false) = directDeliveryDelegate.refreshMarketplaceListings(force)
+
+    /** Activates or unlists an existing Marketplace listing via `PUT /listing/{id}` and updates state. */
+    suspend fun setMarketplaceListingActive(
+        listingId: Int,
+        active: Boolean,
+        listingFolderId: UUID? = null,
+        versionFolderId: UUID? = null,
+    ): MarketplaceListing = directDeliveryDelegate.setMarketplaceListingActive(listingId, active, listingFolderId, versionFolderId)
+
+    /** Synchronizes a no-copy listing's stock count via `PUT /listing/{id}` and updates state. */
+    suspend fun syncMarketplaceListingStock(
+        listingId: Int,
+        stockCount: Int,
+        listingFolderId: UUID? = null,
+        versionFolderId: UUID? = null,
+    ): MarketplaceListing = directDeliveryDelegate.syncMarketplaceListingStock(listingId, stockCount, listingFolderId, versionFolderId)
+
+    /** Associates an unassociated inventory folder with a numeric Marketplace listing ID via `PUT /associate_inventory/{id}`. */
+    suspend fun associateMarketplaceListing(
+        listingId: Int,
+        listingFolderId: UUID,
+        versionFolderId: UUID? = null,
+    ): MarketplaceListing = directDeliveryDelegate.associateMarketplaceListing(listingId, listingFolderId, versionFolderId)
 
     /**
      * Pin the currently visible inventory navigation path so LRU eviction never drops
@@ -35501,6 +35550,7 @@ class ViewerSession(
         cancelInFlightLandmarkFetches()
         cancelGestureFetchJobs()
         serverDmFetched.set(false)
+        _marketplaceListings.value = MarketplaceListingsState()
         cancelAndClearServerDmHistory()
         clearLandmarkAssetCache()
         _resolvedFavoriteLandmarks.value = ResolvedFavoritesSnapshot()
@@ -36714,6 +36764,10 @@ class ViewerSession(
         const val FT_FAVORITES = 23
         const val FT_CURRENT_OUTFIT = 46
         const val FT_INBOX = 50
+        const val FT_OUTBOX = 51
+        const val FT_MARKETPLACE_LISTINGS = 53
+        const val FT_MARKETPLACE_STOCK = 54
+        const val FT_MARKETPLACE_VERSION = 55
         const val AT_GESTURE = 21
         const val AT_LINK = 24
         const val AT_LINK_FOLDER = 25

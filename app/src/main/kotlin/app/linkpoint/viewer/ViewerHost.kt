@@ -654,14 +654,6 @@ internal fun hasRetainedLiveChat(
     groupChat.values.any { entries -> entries.any { !it.isHistorical } } ||
     conferenceChat.values.any { it.isNotEmpty() }
 
-/** One sub-view entry inside a screen's CSUB sub-view list. */
-data class SubViewEntry(
-    val id: String,
-    val label: String,
-    val shortLabel: String = label,
-    val code: String = "",
-)
-
 /**
  * Shared sub-view registry (`CSUB`) driving both indented LCARS spine sub-segments
  * and [app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar] across all
@@ -806,7 +798,8 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "recent", label = "Recent", shortLabel = "RECENT", code = "02"),
                 SubViewEntry(id = "worn", label = "Worn", shortLabel = "WORN", code = "03"),
                 SubViewEntry(id = "inbox", label = "Inbox", shortLabel = "INBOX", code = "04"),
-                SubViewEntry(id = "library", label = "Library", shortLabel = "LIB", code = "05"),
+                SubViewEntry(id = "marketplace", label = "Marketplace", shortLabel = "MKT", code = "05"),
+                SubViewEntry(id = "library", label = "Library", shortLabel = "LIB", code = "06"),
             ),
             SCREEN_PROFILE to listOf(
                 SubViewEntry(id = "2nd_life", label = "2nd Life", shortLabel = "2ND LIFE", code = "01"),
@@ -4444,11 +4437,7 @@ class ViewerHost(
         buildGridSettings.value = next
     }
 
-    /**
-     * Session-scoped inventory clipboard (Copy/Paste/Paste as Link): the
-     * entries from the last Copy, single item or multi-selection; empty
-     * when nothing is copied. Never persisted.
-     */
+    /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
     private val navigationRequestSeq = java.util.concurrent.atomic.AtomicLong(0L)
     val activePeopleHubTab = MutableStateFlow<String?>(null)
