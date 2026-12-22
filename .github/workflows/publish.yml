@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       override_instrumentation_failure:
-        description: 'Manual release only: run and report instrumentation tests, but do not block this Publish if they fail'
+        description: 'Manual release only: run and report instrumentation and macrobenchmark tests, but do not block this Publish if they fail'
         required: false
         default: false
         type: boolean
@@ -899,13 +899,22 @@ jobs:
           NATIVE_SYMBOLS_SHA256: ${{ steps.metadata.outputs.native_symbols_sha256 }}
           INSTRUMENTATION_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.override_instrumentation_failure }}
           INSTRUMENTATION_OUTCOME: ${{ needs.verify.outputs.instrumentation_outcome }}
+          MACROBENCHMARK_OUTCOME: ${{ needs.verify.outputs.macrobenchmark_outcome }}
         run: |
           set -euo pipefail
           {
             echo "Automatic build of \`main\` at ${COMMIT_SHA}."
-            if [ "${INSTRUMENTATION_OVERRIDE}" = "true" ] && [ "${INSTRUMENTATION_OUTCOME:-}" = "failure" ]; then
+            if [ "${INSTRUMENTATION_OVERRIDE}" = "true" ] && { [ "${INSTRUMENTATION_OUTCOME:-}" = "failure" ] || [ "${MACROBENCHMARK_OUTCOME:-}" = "failure" ]; }; then
+              OVERRIDDEN_SUITES=""
+              if [ "${INSTRUMENTATION_OUTCOME:-}" = "failure" ] && [ "${MACROBENCHMARK_OUTCOME:-}" = "failure" ]; then
+                OVERRIDDEN_SUITES="instrumentation and macrobenchmark"
+              elif [ "${INSTRUMENTATION_OUTCOME:-}" = "failure" ]; then
+                OVERRIDDEN_SUITES="instrumentation"
+              else
+                OVERRIDDEN_SUITES="macrobenchmark"
+              fi
               echo ""
-              echo "**Instrumentation override:** this manual Publish ran and reported the instrumentation tests, but their failure was explicitly overridden for this release only. Scheduled Publish runs keep the full instrumentation gate."
+              echo "**Instrumentation override:** this manual Publish ran and reported the ${OVERRIDDEN_SUITES} checks, but their failure was explicitly overridden for this release only. Scheduled Publish runs keep the full instrumentation and macrobenchmark gate."
             fi
             echo ""
             echo "**Install:** download \`${APK_FILENAME}\` below and open it on your Android device (for Wear OS watches, sideload \`${WEAR_APK_FILENAME}\` with \`adb install -r ${WEAR_APK_FILENAME}\`). Releases are signed with Linkpoint's private release key (versionCode ${VERSION_CODE}; Wear OS versionCode ${WEAR_VERSION_CODE}). If you are upgrading from an older build signed with the retired \`debug.keystore\`, uninstall the old app once before installing this APK (future releases will update in place)."
