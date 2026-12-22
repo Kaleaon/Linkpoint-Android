@@ -1908,6 +1908,8 @@ class InventoryActionLogicTest {
     fun inventoryScreenWiresMultiSelectToolbarCheckboxesBulkBarConfirmDialogAndSnackbar() {
         val infoSrc = listOf(
             "InfoScreens.kt",
+            "InventoryHeaderAndBreadcrumbs.kt",
+            "InventoryContentListSection.kt",
             "InventoryModalsHost.kt",
             "InventoryFolderAndItemRows.kt",
             "InventorySearchAndStatusSection.kt",
@@ -2791,6 +2793,7 @@ class InventoryActionLogicTest {
 
         val infoSrc = listOf(
             "InfoScreens.kt",
+            "InventoryHeaderAndBreadcrumbs.kt",
             "InventorySearchAndStatusSection.kt",
         ).joinToString("\n") { fileName ->
             listOf(
