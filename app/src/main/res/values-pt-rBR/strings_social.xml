@@ -1461,6 +1461,8 @@
     <string name="social_voice_captions_copy_action">Copiar transcrição</string>
     <string name="social_voice_captions_copy_cd">Copiar transcrição de voz</string>
     <string name="social_voice_captions_cycle_position_cd">Alternar posição das legendas ao vivo</string>
+    <string name="social_voice_captions_display_bilingual">Bilíngue</string>
+    <string name="social_voice_captions_display_translated_only">Somente tradução</string>
     <string name="social_voice_captions_drag_cd">Arrastar sobreposição de legendas ao vivo</string>
     <string name="social_voice_captions_error_audio_interrupted">Fluxo de áudio das legendas de voz interrompido.</string>
     <string name="social_voice_captions_error_language_unavailable">Pacote de idioma de fala no dispositivo indisponível.</string>
@@ -1468,6 +1470,11 @@
     <string name="social_voice_captions_error_unavailable">Legendas ao vivo temporariamente indisponíveis.</string>
     <string name="social_voice_captions_hide_cd">Ocultar legendas ao vivo</string>
     <string name="social_voice_captions_listening">Ouvindo voz recebida…</string>
+    <string name="social_voice_captions_model_download_confirm">Baixar</string>
+    <string name="social_voice_captions_model_download_dismiss">Dispensar</string>
+    <string name="social_voice_captions_model_download_low_storage">Espaço livre insuficiente para baixar este pacote de idioma offline.</string>
+    <string name="social_voice_captions_model_download_metered">Downloads apenas por Wi-Fi estão ativados em uma conexão medida.</string>
+    <string name="social_voice_captions_model_download_title">Pacote offline necessário (%1$s → %2$s, ~%3$d MB)</string>
     <string name="social_voice_captions_move_down">Mover legendas para baixo</string>
     <string name="social_voice_captions_move_up">Mover legendas para cima</string>
     <string name="social_voice_captions_position_bottom">Posição inferior</string>
@@ -1479,8 +1486,14 @@
     <string name="social_voice_captions_save_cd">Salvar transcrição de voz</string>
     <string name="social_voice_captions_save_failed">Não foi possível salvar a transcrição</string>
     <string name="social_voice_captions_saved">Transcrição salva</string>
+    <string name="social_voice_captions_spoken_language_auto">Padrão do app</string>
+    <string name="social_voice_captions_spoken_language_chip">Falado: %1$s</string>
+    <string name="social_voice_captions_spoken_language_label">Idioma falado</string>
     <string name="social_voice_captions_subtitle">Legendas no dispositivo para áudio de voz recebido</string>
     <string name="social_voice_captions_title">Legendas ao vivo</string>
+    <string name="social_voice_captions_translate_cd">Alternar tradução de legendas</string>
+    <string name="social_voice_captions_translate_subtitle">Traduzir legendas finalizadas no dispositivo</string>
+    <string name="social_voice_captions_translate_title">Traduzir legendas</string>
     <string name="social_voice_channel_nearby_spatial">Perto do espaço</string>
     <string name="social_voice_chat_bar_action_mute">Silenciar</string>
     <string name="social_voice_chat_bar_action_unmute">Ativar som</string>
