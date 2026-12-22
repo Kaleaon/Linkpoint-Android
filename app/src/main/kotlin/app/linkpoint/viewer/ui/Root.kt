@@ -74,6 +74,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -3748,9 +3749,7 @@ private fun LcarsSplitFrameShell(
     val navShape = look.navIndicatorShape
     val spacingUnit = layout.spacingUnit
     val listSpacing = look.listSpacing
-    val blockColors = listOf(cs.primary, cs.secondary, cs.tertiary, cs.primaryContainer, cs.secondary, cs.tertiary)
-    val blockOnColors =
-        listOf(cs.onPrimary, cs.onSecondary, cs.onTertiary, cs.onPrimaryContainer, cs.onSecondary, cs.onTertiary)
+    val lcarsColors = remember(cs) { resolveLcarsChromeColors(cs) }
     val lcarsCodes =
         listOf(
             "01-CHT",
@@ -4038,8 +4037,10 @@ private fun LcarsSplitFrameShell(
                             val isPrimaryActive = state.selectedDestination == dest
                             val active = state.isDestinationActive(dest)
                             val badgeCount = state.badgeCount(dest)
-                            val bg = if (active) cs.onBackground else blockColors[idx % blockColors.size]
-                            val fg = if (active) cs.background else blockOnColors[idx % blockOnColors.size]
+                            val blockColors = lcarsColors.primaryBlockFor(idx, active)
+                            val bg = blockColors.background
+                            val fg = blockColors.foreground
+                            val codeColor = blockColors.codeColor
                             val code = lcarsCodes.getOrElse(idx) { "${(idx + 1).toString().padStart(2, '0')}-LP" }
                             Column(
                                 modifier =
@@ -4073,7 +4074,7 @@ private fun LcarsSplitFrameShell(
                                         text = code,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = fg.copy(alpha = 0.8f),
+                                        color = codeColor,
                                         maxLines = 1,
                                     )
                                     Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
@@ -4097,14 +4098,6 @@ private fun LcarsSplitFrameShell(
                                 }
                                 if (subViewKey != null && subEntries.isNotEmpty()) {
                                     val selectedSubId = subViewSelections[subViewKey] ?: subEntries.first().id
-                                    val activeSubBg = cs.primaryContainer
-                                    val activeSubFg =
-                                        ColorContrast.bestOnColor(
-                                            container = activeSubBg,
-                                            preferred = cs.onPrimaryContainer,
-                                            alternate = cs.scrim,
-                                            minRatio = ColorContrast.WCAG_AA_TEXT,
-                                        )
                                     val performSubViewAudio = rememberUiAudioPerformer()
                                     Column(
                                         modifier =
@@ -4117,8 +4110,10 @@ private fun LcarsSplitFrameShell(
                                     ) {
                                         subEntries.forEach { entry ->
                                             val isSubActive = entry.id == selectedSubId
-                                            val segBg = if (isSubActive) activeSubBg else cs.surfaceContainerHigh
-                                            val segFg = if (isSubActive) activeSubFg else cs.onSurfaceVariant
+                                            val segColors = lcarsColors.subViewBlockFor(isSubActive)
+                                            val segBg = segColors.background
+                                            val segFg = segColors.foreground
+                                            val segCodeColor = segColors.codeColor
                                             Row(
                                                 modifier =
                                                 Modifier
@@ -4155,7 +4150,7 @@ private fun LcarsSplitFrameShell(
                                                         text = entry.code,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = segFg.copy(alpha = 0.75f),
+                                                        color = segCodeColor,
                                                         maxLines = 1,
                                                     )
                                                 }
@@ -4172,7 +4167,7 @@ private fun LcarsSplitFrameShell(
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 22.dp)
                                 .clip(lcars.lowerSpineCapShape)
-                                .background(cs.tertiary.copy(alpha = 0.72f))
+                                .background(lcarsColors.lowerSpineBackground)
                                 .padding(horizontal = 6.dp, vertical = 3.dp),
                             contentAlignment = Alignment.BottomEnd,
                         ) {
@@ -4180,7 +4175,7 @@ private fun LcarsSplitFrameShell(
                                 text = stringResource(R.string.shell_root_47_ok),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = cs.onTertiary,
+                                color = lcarsColors.lowerSpineForeground,
                             )
                         }
                     }
@@ -4211,6 +4206,117 @@ private fun LcarsSplitFrameShell(
             }
         }
     }
+}
+
+@Immutable
+internal data class LcarsRailBlockColors(
+    val background: Color,
+    val foreground: Color,
+    val codeColor: Color,
+)
+
+@Immutable
+internal data class LcarsChromeColors(
+    val activePrimaryBlock: LcarsRailBlockColors,
+    val inactivePrimaryBlocks: List<LcarsRailBlockColors>,
+    val activeSubViewBlock: LcarsRailBlockColors,
+    val inactiveSubViewBlock: LcarsRailBlockColors,
+    val lowerSpineBackground: Color,
+    val lowerSpineForeground: Color,
+) {
+    fun primaryBlockFor(index: Int, active: Boolean): LcarsRailBlockColors = if (active) {
+        activePrimaryBlock
+    } else {
+        inactivePrimaryBlocks[index.mod(inactivePrimaryBlocks.size)]
+    }
+
+    fun subViewBlockFor(active: Boolean): LcarsRailBlockColors = if (active) activeSubViewBlock else inactiveSubViewBlock
+}
+
+internal fun resolveLcarsChromeColors(colorScheme: ColorScheme): LcarsChromeColors {
+    val activePrimaryBg = colorScheme.onBackground.copy(alpha = 1f)
+    val activePrimaryFg = ColorContrast.ensureMinContrast(
+        colorScheme.background,
+        activePrimaryBg,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+    val activePrimaryBlock = LcarsRailBlockColors(
+        background = activePrimaryBg,
+        foreground = activePrimaryFg,
+        codeColor = resolveDimmedLcarsForeground(activePrimaryFg, activePrimaryBg, alpha = 0.8f),
+    )
+
+    val inactivePrimaryPairs = listOf(
+        colorScheme.primary to colorScheme.onPrimary,
+        colorScheme.secondary to colorScheme.onSecondary,
+        colorScheme.tertiary to colorScheme.onTertiary,
+        colorScheme.primaryContainer to colorScheme.onPrimaryContainer,
+        colorScheme.secondary to colorScheme.onSecondary,
+        colorScheme.tertiary to colorScheme.onTertiary,
+    )
+    val inactivePrimaryBlocks = inactivePrimaryPairs.map { (rawBg, rawFg) ->
+        val bg = rawBg.copy(alpha = 1f)
+        val fg = ColorContrast.ensureMinContrast(rawFg, bg, ColorContrast.WCAG_AA_TEXT)
+        LcarsRailBlockColors(
+            background = bg,
+            foreground = fg,
+            codeColor = resolveDimmedLcarsForeground(fg, bg, alpha = 0.8f),
+        )
+    }
+
+    val activeSubBg = colorScheme.primaryContainer.copy(alpha = 1f)
+    val activeSubFg = ColorContrast.bestOnColor(
+        container = activeSubBg,
+        preferred = colorScheme.onPrimaryContainer,
+        alternate = colorScheme.scrim,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val activeSubViewBlock = LcarsRailBlockColors(
+        background = activeSubBg,
+        foreground = activeSubFg,
+        codeColor = resolveDimmedLcarsForeground(activeSubFg, activeSubBg, alpha = 0.75f),
+    )
+
+    val inactiveSubBg = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+    val inactiveSubFg = ColorContrast.ensureMinContrast(
+        colorScheme.onSurfaceVariant,
+        inactiveSubBg,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+    val inactiveSubViewBlock = LcarsRailBlockColors(
+        background = inactiveSubBg,
+        foreground = inactiveSubFg,
+        codeColor = resolveDimmedLcarsForeground(inactiveSubFg, inactiveSubBg, alpha = 0.75f),
+    )
+
+    val lowerSpineBackground = ColorContrast.compositeOver(
+        foreground = colorScheme.tertiary.copy(alpha = 0.72f),
+        background = colorScheme.background,
+    )
+    val lowerSpineForeground = ColorContrast.ensureMinContrast(
+        colorScheme.onTertiary,
+        lowerSpineBackground,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+
+    return LcarsChromeColors(
+        activePrimaryBlock = activePrimaryBlock,
+        inactivePrimaryBlocks = inactivePrimaryBlocks,
+        activeSubViewBlock = activeSubViewBlock,
+        inactiveSubViewBlock = inactiveSubViewBlock,
+        lowerSpineBackground = lowerSpineBackground,
+        lowerSpineForeground = lowerSpineForeground,
+    )
+}
+
+private fun resolveDimmedLcarsForeground(
+    foreground: Color,
+    background: Color,
+    alpha: Float,
+): Color {
+    val opaqueBg = background.copy(alpha = 1f)
+    val dimmed = ColorContrast.compositeOver(foreground.copy(alpha = alpha), opaqueBg)
+    return ColorContrast.ensureMinContrast(dimmed, opaqueBg, ColorContrast.WCAG_AA_TEXT)
 }
 
 /**
