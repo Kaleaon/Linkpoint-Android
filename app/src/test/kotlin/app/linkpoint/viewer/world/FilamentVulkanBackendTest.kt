@@ -2,7 +2,9 @@ package app.linkpoint.viewer.world
 
 import android.content.SharedPreferences
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.FilamentAsynchronousMode
 import app.linkpoint.core.scene.FilamentEngineArenaBudget
+import app.linkpoint.core.scene.FilamentEngineAsyncTuning
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.data.KEY_VULKAN_AUTO_FALLBACK_APP_VERSION
@@ -13,6 +15,7 @@ import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.vulkanAutoFallbackAppVersion
 import app.linkpoint.viewer.data.vulkanAutoFallbackDetail
 import app.linkpoint.viewer.data.vulkanAutoFallbackReason
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
 import com.google.android.filament.filamat.MaterialBuilder
@@ -1509,5 +1512,263 @@ class FilamentVulkanBackendTest {
             filamentApiPreference = FilamentGraphicsApi.VULKAN,
         )
         assertNull(explicitFallback.autoSelectionReason)
+    }
+
+    @Test
+    fun `FilamentEngineConfigFactory populates async mode, frame budget, and jobSystemThreadCount for every tier, memory profile, and workload`() {
+        val standardMemory = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * 1024L * 1024L,
+            totalDeviceRamBytes = 8L * 1024L * 1024L * 1024L,
+            isLowRamDevice = false,
+        )
+        val constrainedMemory = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 256L * 1024L * 1024L,
+            totalDeviceRamBytes = 3L * 1024L * 1024L * 1024L,
+            isLowRamDevice = true,
+        )
+
+        for (profile in listOf(standardMemory, constrainedMemory)) {
+            for (tier in DeviceTier.entries) {
+                for (workload in FilamentEngineWorkload.entries) {
+                    val expectedTuning = FilamentEngineConfigFactory.resolveAsyncTuning(
+                        deviceTier = tier,
+                        memoryBudgetProfile = profile,
+                        workload = workload,
+                    )
+                    val cfg = FilamentEngineConfigFactory.createEngineConfig(
+                        deviceTier = tier,
+                        memoryBudgetProfile = profile,
+                        workload = workload,
+                    )
+                    assertEquals(
+                        "asynchronousMode mismatch for tier=$tier workload=$workload lowRam=${profile.isLowRamDevice}",
+                        FilamentEngineConfigFactory.toFilamentAsynchronousMode(expectedTuning.asynchronousMode),
+                        cfg.asynchronousMode,
+                    )
+                    assertEquals(
+                        "asynchronousFrameBudget mismatch for tier=$tier workload=$workload lowRam=${profile.isLowRamDevice}",
+                        expectedTuning.asynchronousFrameBudgetNanos,
+                        cfg.asynchronousFrameBudget,
+                    )
+                    assertEquals(
+                        "jobSystemThreadCount mismatch for tier=$tier workload=$workload lowRam=${profile.isLowRamDevice}",
+                        expectedTuning.jobSystemThreadCount,
+                        cfg.jobSystemThreadCount,
+                    )
+                }
+            }
+        }
+
+        // Verify specific tier & workload contracts directly on Engine.Config fields.
+        val stdWorld = FilamentEngineConfigFactory.createEngineConfig(
+            deviceTier = DeviceTier.STANDARD,
+            memoryBudgetProfile = standardMemory,
+            workload = FilamentEngineWorkload.WORLD,
+        )
+        assertEquals(Engine.AsynchronousMode.THREAD_PREFERRED, stdWorld.asynchronousMode)
+        assertEquals(2_000_000L, stdWorld.asynchronousFrameBudget)
+        assertEquals(0L, stdWorld.jobSystemThreadCount)
+
+        val highEndWorld = FilamentEngineConfigFactory.createEngineConfig(
+            deviceTier = DeviceTier.HIGH_END,
+            memoryBudgetProfile = standardMemory,
+            workload = FilamentEngineWorkload.WORLD,
+        )
+        assertEquals(Engine.AsynchronousMode.THREAD_PREFERRED, highEndWorld.asynchronousMode)
+        assertEquals(3_000_000L, highEndWorld.asynchronousFrameBudget)
+        assertEquals(0L, highEndWorld.jobSystemThreadCount)
+
+        val constrainedWorld = FilamentEngineConfigFactory.createEngineConfig(
+            deviceTier = DeviceTier.CONSTRAINED,
+            memoryBudgetProfile = standardMemory,
+            workload = FilamentEngineWorkload.WORLD,
+        )
+        assertEquals(Engine.AsynchronousMode.AMORTIZATION, constrainedWorld.asynchronousMode)
+        assertEquals(1_000_000L, constrainedWorld.asynchronousFrameBudget)
+        assertEquals(FilamentEngineAsyncTuning.JOB_SYSTEM_THREADS_CONSTRAINED_WORLD, constrainedWorld.jobSystemThreadCount)
+
+        val highEndPlanet = FilamentEngineConfigFactory.createEngineConfig(
+            deviceTier = DeviceTier.HIGH_END,
+            memoryBudgetProfile = standardMemory,
+            workload = FilamentEngineWorkload.PLANET,
+        )
+        assertEquals(Engine.AsynchronousMode.AMORTIZATION, highEndPlanet.asynchronousMode)
+        assertEquals(1_000_000L, highEndPlanet.asynchronousFrameBudget)
+        assertEquals(FilamentEngineAsyncTuning.JOB_SYSTEM_THREADS_LIGHTWEIGHT_WORKLOAD, highEndPlanet.jobSystemThreadCount)
+
+        // Verify createEngineInternal passes async fields through to buildConfiguredEngine.
+        var capturedConfig: Engine.Config? = null
+        val result = FilamentEngineConfigFactory.createConfiguredEngineWithFallbackInternal(
+            requestedApi = FilamentBackendApi.VULKAN,
+            deviceTier = DeviceTier.HIGH_END,
+            memoryBudgetProfile = standardMemory,
+            workload = FilamentEngineWorkload.WORLD,
+            buildConfiguredEngine = { _, cfg ->
+                capturedConfig = cfg
+                "engine-async"
+            },
+            createDefaultEngine = { error("Should not fall back to default engine") },
+            isAsynchronousModeEnabled = { true },
+        )
+        assertEquals(Engine.AsynchronousMode.THREAD_PREFERRED, capturedConfig?.asynchronousMode)
+        assertEquals(3_000_000L, capturedConfig?.asynchronousFrameBudget)
+        assertEquals(0L, capturedConfig?.jobSystemThreadCount)
+        assertTrue("asynchronousModeEnabled must be exposed on FilamentEngineInitResult", result.asynchronousModeEnabled)
+
+        // Verify Vulkan -> OpenGL ES fallback evaluates isAsynchronousModeEnabled on the fallback engine.
+        val fallbackResult = FilamentEngineConfigFactory.createConfiguredEngineWithFallbackInternal(
+            requestedApi = FilamentBackendApi.VULKAN,
+            deviceTier = DeviceTier.STANDARD,
+            memoryBudgetProfile = standardMemory,
+            workload = FilamentEngineWorkload.WORLD,
+            buildConfiguredEngine = { api, _ ->
+                if (api == FilamentBackendApi.VULKAN) {
+                    throw IllegalStateException("VK_ERROR_INCOMPATIBLE_DRIVER")
+                }
+                "gles-engine"
+            },
+            createDefaultEngine = { api ->
+                if (api == FilamentBackendApi.VULKAN) {
+                    throw IllegalStateException("VK_ERROR_INCOMPATIBLE_DRIVER")
+                }
+                "gles-default"
+            },
+            isAsynchronousModeEnabled = { engine -> engine == "gles-engine" },
+        )
+        assertEquals(FilamentBackendApi.OPENGL_ES, fallbackResult.activeApi)
+        assertTrue(fallbackResult.asynchronousModeEnabled)
+        assertEquals(Engine.AsynchronousMode.NONE, FilamentEngineConfigFactory.toFilamentAsynchronousMode(FilamentAsynchronousMode.NONE))
+    }
+
+    @Test
+    fun `shouldRenderOrSkipFilamentFrame invokes skipFrame on WorldRenderer paced skips and never on beginFrame false or destroyed`() {
+        val pacing = SharedFramePacingCoordinator(deviceTier = DeviceTier.STANDARD)
+        val telemetry60Hz = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = false, batteryPercent = 80),
+        )
+        val _ = pacing.syncDisplayTelemetry(
+            telemetry = telemetry60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_30,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+
+        val skippedTimestamps = mutableListOf<Long>()
+        val beginFrameTimestamps = mutableListOf<Long>()
+
+        fun simulateWorldDoFrame(
+            frameTimeNanos: Long,
+            destroyed: Boolean = false,
+            hasRenderer: Boolean = true,
+            beginFrameReturns: Boolean = true,
+        ) {
+            if (!shouldRenderOrSkipFilamentFrame(
+                    destroyed = destroyed,
+                    hasRenderer = hasRenderer,
+                    shouldRender = pacing.shouldRenderFrame(
+                        frameTimeNanos = frameTimeNanos,
+                        capturingCubemap = false,
+                    ),
+                    frameTimeNanos = frameTimeNanos,
+                    onSkipFrame = { skippedTimestamps += it },
+                )
+            ) {
+                return
+            }
+            beginFrameTimestamps += frameTimeNanos
+            if (beginFrameReturns) {
+                pacing.lastRenderedFrameNanos = frameTimeNanos
+            }
+        }
+
+        val frameStep60Hz = 16_666_667L
+        val t0 = 1_000_000_000L
+
+        // 1. First tick renders; skipFrame must NOT be called.
+        simulateWorldDoFrame(t0)
+        assertEquals(listOf(t0), beginFrameTimestamps)
+        assertTrue(skippedTimestamps.isEmpty())
+
+        // 2. Intermediate 60 Hz tick under 30 FPS cap is paced -> skipFrame(t1) called, beginFrame NOT called.
+        val t1 = t0 + frameStep60Hz
+        simulateWorldDoFrame(t1)
+        assertEquals(listOf(t0), beginFrameTimestamps)
+        assertEquals(listOf(t1), skippedTimestamps)
+
+        // 3. Next 30 FPS tick proceeds to beginFrame; even if beginFrame returns false, skipFrame must NOT be called.
+        val t2 = t0 + 2L * frameStep60Hz
+        simulateWorldDoFrame(t2, beginFrameReturns = false)
+        assertEquals(listOf(t0, t2), beginFrameTimestamps)
+        assertEquals(listOf(t1), skippedTimestamps)
+
+        // 4. Destroyed or missing renderer must never call skipFrame or beginFrame.
+        val t3 = t0 + 3L * frameStep60Hz
+        simulateWorldDoFrame(t3, destroyed = true)
+        simulateWorldDoFrame(t3, hasRenderer = false)
+        assertEquals(listOf(t0, t2), beginFrameTimestamps)
+        assertEquals(listOf(t1), skippedTimestamps)
+    }
+
+    @Test
+    fun `shouldRenderOrSkipFilamentFrame invokes skipFrame on PlanetRenderer paced ticks and guards destroyed or null renderer`() {
+        val decision30Fps = AdaptiveVSyncController().resolve(
+            mode = VSyncMode.ADAPTIVE,
+            displayRefreshHz = 60f,
+            power = DevicePowerState(isCharging = false, batteryPercent = 50),
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        val skippedTimestamps = mutableListOf<Long>()
+        var renderedCount = 0
+        var lastRenderedFrameNanos = 1_000_000_000L
+
+        fun simulatePlanetDoFrame(
+            frameTimeNs: Long,
+            destroyed: Boolean = false,
+            hasRenderer: Boolean = true,
+            capTo30Fps: Boolean = true,
+        ) {
+            val shouldRender = AdaptiveVSyncController.shouldRenderFrame(
+                frameTimeNanos = frameTimeNs,
+                lastRenderedFrameNanos = lastRenderedFrameNanos,
+                decision = decision30Fps,
+            ) && WorldRenderOptimization.shouldRenderFrame(
+                frameTimeNanos = frameTimeNs,
+                lastRenderedFrameNanos = lastRenderedFrameNanos,
+                batterySaverEnabled = capTo30Fps,
+            )
+            if (!shouldRenderOrSkipFilamentFrame(
+                    destroyed = destroyed,
+                    hasRenderer = hasRenderer,
+                    shouldRender = shouldRender,
+                    frameTimeNanos = frameTimeNs,
+                    onSkipFrame = { skippedTimestamps += it },
+                )
+            ) {
+                return
+            }
+            renderedCount++
+            lastRenderedFrameNanos = frameTimeNs
+        }
+
+        val frameStep60Hz = 16_666_667L
+        val pacedTick = lastRenderedFrameNanos + frameStep60Hz
+        simulatePlanetDoFrame(pacedTick)
+        assertEquals(0, renderedCount)
+        assertEquals(listOf(pacedTick), skippedTimestamps)
+
+        // Destroyed or null renderer must skip cleanly without invoking skipFrame.
+        val ignoredTick = pacedTick + 1_000_000L
+        simulatePlanetDoFrame(ignoredTick, destroyed = true)
+        simulatePlanetDoFrame(ignoredTick, hasRenderer = false)
+        assertEquals(0, renderedCount)
+        assertEquals(listOf(pacedTick), skippedTimestamps)
+
+        // Full 30 FPS interval renders without calling skipFrame.
+        val renderTick = lastRenderedFrameNanos + 2L * frameStep60Hz
+        simulatePlanetDoFrame(renderTick)
+        assertEquals(1, renderedCount)
+        assertEquals(listOf(pacedTick), skippedTimestamps)
     }
 }

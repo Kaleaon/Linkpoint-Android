@@ -38,19 +38,25 @@ import kotlinx.serialization.json.jsonObject
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Lead-time options offered when scheduling a local event teleport reminder. */
+/** Lead-time options offered when scheduling a local event or rent lease teleport reminder. */
 enum class ReminderLeadTime(val minutes: Int) {
     MINUTES_15(15),
     MINUTES_30(30),
     HOUR_1(60),
+    HOURS_2(120),
+    HOURS_24(1_440),
+    HOURS_48(2_880),
     ;
 
     companion object {
+        /** Default multi-stage lead times (48h, 24h, 2h) for rent lease renewal reminders. */
+        val RENT_DEFAULT_STAGES: List<ReminderLeadTime> = listOf(HOURS_48, HOURS_24, HOURS_2)
+
         fun fromMinutes(minutes: Int): ReminderLeadTime = entries.firstOrNull { it.minutes == minutes } ?: MINUTES_15
     }
 }
 
-/** Persisted local teleport reminder for a Second Life event. */
+/** Persisted local teleport reminder for a Second Life event or tracked rent lease. */
 data class ScheduledEventReminder(
     val id: String,
     val title: String,
@@ -68,7 +74,28 @@ data class ScheduledEventReminder(
     val numericId: Int = 0,
     val deliveredAtUtcMs: Long = 0L,
     val gridScope: String = "",
+    val seriesId: String = "",
+    val stageIndex: Int = 0,
+    val recurrenceIntervalMs: Long = 0L,
 ) {
+    /** Rolls a recurring reminder forward by whole multiples of [recurrenceIntervalMs] past [nowMs]. */
+    fun rolledOverPast(nowMs: Long): ScheduledEventReminder {
+        if (recurrenceIntervalMs <= 0L || endTimeUtcMs > nowMs) return this
+        val durationMs = (endTimeUtcMs - startTimeUtcMs).coerceAtLeast(MIN_DURATION_MS)
+        val elapsedMs = (nowMs - endTimeUtcMs).coerceAtLeast(0L)
+        val cycles = (elapsedMs / recurrenceIntervalMs) + 1L
+        val nextStart = startTimeUtcMs + cycles * recurrenceIntervalMs
+        val nextEnd = nextStart + durationMs
+        val nextTrigger = (nextStart - leadTimeMinutes.coerceAtLeast(1) * 60_000L)
+            .coerceAtLeast(nowMs + 5_000L)
+        return copy(
+            startTimeUtcMs = nextStart,
+            endTimeUtcMs = nextEnd,
+            triggerAtUtcMs = nextTrigger,
+            deliveredAtUtcMs = 0L,
+        )
+    }
+
     fun toJson(): JsonObject = reminderJson.encodeToJsonElement(
         ScheduledEventReminderDto.serializer(),
         ScheduledEventReminderDto(
@@ -88,6 +115,9 @@ data class ScheduledEventReminder(
             numericId = numericId,
             deliveredAtUtcMs = deliveredAtUtcMs,
             gridScope = gridScope.takeIf { it.isNotBlank() },
+            seriesId = seriesId.takeIf { it.isNotBlank() },
+            stageIndex = stageIndex,
+            recurrenceIntervalMs = recurrenceIntervalMs,
         ),
     ).jsonObject
 
@@ -118,6 +148,9 @@ data class ScheduledEventReminder(
             val numericId: Int = 0,
             val deliveredAtUtcMs: Long = 0L,
             val gridScope: String? = null,
+            val seriesId: String? = null,
+            val stageIndex: Int = 0,
+            val recurrenceIntervalMs: Long = 0L,
         )
 
         fun fromJson(obj: JsonObject): ScheduledEventReminder? {
@@ -149,6 +182,9 @@ data class ScheduledEventReminder(
                 numericId = dto.numericId.coerceAtLeast(0),
                 deliveredAtUtcMs = dto.deliveredAtUtcMs.coerceAtLeast(0L),
                 gridScope = dto.gridScope.orEmpty().trim(),
+                seriesId = dto.seriesId.orEmpty().trim(),
+                stageIndex = dto.stageIndex.coerceAtLeast(0),
+                recurrenceIntervalMs = dto.recurrenceIntervalMs.coerceAtLeast(0L),
             )
         }
 
@@ -156,11 +192,26 @@ data class ScheduledEventReminder(
             draft: CalendarEventDraft,
             leadTime: ReminderLeadTime,
             nowMs: Long = System.currentTimeMillis(),
+        ): ScheduledEventReminder = fromDraftMinutes(
+            draft = draft,
+            leadTimeMinutes = leadTime.minutes,
+            nowMs = nowMs,
+        )
+
+        fun fromDraftMinutes(
+            draft: CalendarEventDraft,
+            leadTimeMinutes: Int,
+            nowMs: Long = System.currentTimeMillis(),
+            idOverride: String = draft.id,
+            seriesId: String = "",
+            stageIndex: Int = 0,
+            recurrenceIntervalMs: Long = 0L,
         ): ScheduledEventReminder {
-            val desiredTrigger = draft.startTimeUtcMs - leadTime.minutes * 60_000L
+            val safeLead = leadTimeMinutes.coerceAtLeast(1)
+            val desiredTrigger = draft.startTimeUtcMs - safeLead * 60_000L
             val triggerAt = desiredTrigger.coerceAtLeast(nowMs + 5_000L)
             return ScheduledEventReminder(
-                id = draft.id,
+                id = idOverride,
                 title = draft.title,
                 regionName = draft.regionName,
                 localX = draft.localX,
@@ -169,11 +220,14 @@ data class ScheduledEventReminder(
                 slurl = draft.slurl,
                 startTimeUtcMs = draft.startTimeUtcMs,
                 endTimeUtcMs = draft.endTimeUtcMs.coerceAtLeast(draft.startTimeUtcMs + MIN_DURATION_MS),
-                leadTimeMinutes = leadTime.minutes,
+                leadTimeMinutes = safeLead,
                 triggerAtUtcMs = triggerAt,
                 description = draft.description,
                 rawLocation = draft.rawLocation,
                 gridScope = draft.gridScope,
+                seriesId = seriesId.trim(),
+                stageIndex = stageIndex.coerceAtLeast(0),
+                recurrenceIntervalMs = recurrenceIntervalMs.coerceAtLeast(0L),
             )
         }
     }
@@ -196,6 +250,12 @@ object EventReminderStore {
     @Volatile
     internal var bootReconcileDispatcher: CoroutineDispatcher = Dispatchers.IO
 
+    internal var bootReceiverReconcileDispatcher: CoroutineDispatcher
+        get() = bootReconcileDispatcher
+        set(value) {
+            bootReconcileDispatcher = value
+        }
+
     private val _reminders = MutableStateFlow<List<ScheduledEventReminder>>(emptyList())
     private val scopedFlows = HashMap<String, MutableStateFlow<List<ScheduledEventReminder>>>()
 
@@ -209,17 +269,19 @@ object EventReminderStore {
     }
 
     /**
-     * Dispatches [reconcileBootReceiverOnce] onto [bootReconcileDispatcher] (default
-     * [Dispatchers.IO]) using [Context.getApplicationContext] so [MainActivity.onCreate]
-     * never performs reminder [SharedPreferences] or [PackageManager] IPCs on the Main thread.
+     * Dispatches [reconcileBootReceiverOnce] onto [dispatcher] (default [bootReconcileDispatcher],
+     * which defaults to [Dispatchers.IO]) using [Context.getApplicationContext] so
+     * [app.linkpoint.viewer.MainActivity.onCreate] never performs reminder [SharedPreferences] or
+     * [PackageManager] IPCs on the Main thread.
      */
     fun reconcileBootReceiverOnceAsync(
         context: Context,
         nowMs: Long = System.currentTimeMillis(),
+        dispatcher: CoroutineDispatcher = bootReconcileDispatcher,
     ): Job? {
         if (bootReceiverReconciled.get()) return null
         val appContext = context.applicationContext ?: context
-        val job = bootReconcileScope.launch(bootReconcileDispatcher, CoroutineStart.LAZY) {
+        val job = bootReconcileScope.launch(dispatcher, CoroutineStart.LAZY) {
             try {
                 reconcileBootReceiverOnce(appContext, nowMs = nowMs)
             } catch (t: Throwable) {
@@ -242,6 +304,10 @@ object EventReminderStore {
                 job.join()
             }
         }
+    }
+
+    internal suspend fun awaitPendingBootReceiverReconcileForTesting() {
+        awaitPendingBootReconcileForTesting()
     }
 
     /**
@@ -389,6 +455,28 @@ object EventReminderStore {
     }
 
     /**
+     * Removes all reminders sharing [seriesId] (for example, all multi-stage alarms belonging to
+     * a rent lease) and returns the removed entries so callers can cancel their alarms.
+     */
+    fun removeBySeries(
+        context: Context,
+        seriesId: String,
+    ): List<ScheduledEventReminder> {
+        val target = seriesId.trim()
+        if (target.isEmpty()) return emptyList()
+        return synchronized(lock) {
+            val sp = prefs(context)
+            val current = readFromPrefs(sp)
+            val (removed, remaining) = current.partition { it.seriesId == target }
+            if (removed.isNotEmpty()) {
+                writeToPrefs(sp, remaining)
+                syncFlowsLocked(remaining)
+            }
+            removed
+        }
+    }
+
+    /**
      * Removes all reminders belonging to any scope in [gridScopes] and returns the removed entries
      * so callers can cancel their [AlarmManager] intents and active notifications.
      */
@@ -414,7 +502,8 @@ object EventReminderStore {
     }
 
     /**
-     * Removes reminders whose events have already ended (`endTimeUtcMs <= nowMs`).
+     * Removes one-shot reminders whose events have already ended (`endTimeUtcMs <= nowMs`), while
+     * rolling recurring reminders (`recurrenceIntervalMs > 0L`) forward into their next cycle.
      * Returns the remaining active reminders across all grids.
      */
     fun pruneExpired(
@@ -424,8 +513,20 @@ object EventReminderStore {
         val active = synchronized(lock) {
             val sp = prefs(context)
             val current = readFromPrefs(sp)
-            val remaining = current.filter { it.endTimeUtcMs > nowMs }
-            if (remaining.size != current.size) {
+            var changed = false
+            val remaining = buildList(current.size) {
+                for (item in current) {
+                    if (item.endTimeUtcMs > nowMs) {
+                        add(item)
+                    } else if (item.recurrenceIntervalMs > 0L) {
+                        add(item.rolledOverPast(nowMs))
+                        changed = true
+                    } else {
+                        changed = true
+                    }
+                }
+            }.sortedBy { it.startTimeUtcMs }
+            if (changed) {
                 writeToPrefs(sp, remaining)
             }
             syncFlowsLocked(remaining)
@@ -740,6 +841,101 @@ object EventReminderScheduler {
         val (updated, persisted) = EventReminderStore.upsertWithResult(context, reminder)
         val _ = syncBootReceiverState(context, reminders = updated, nowMs = nowMs)
         return scheduleAlarmOnly(context, persisted, nowMs, sdkInt)
+    }
+
+    /**
+     * Replaces any existing reminders in [seriesId] and schedules one alarm per lead time in
+     * [leadTimesMinutes] (e.g., 48h, 24h, 2h before rent expiry).
+     *
+     * Past lead stages are skipped when a later stage is still in the future; if all stages are
+     * already in the past while `draft.startTimeUtcMs > nowMs`, the closest stage is scheduled as
+     * an immediate catch-up alert.
+     */
+    fun scheduleMultiStageReminders(
+        context: Context,
+        draft: CalendarEventDraft,
+        leadTimesMinutes: List<Int>,
+        seriesId: String,
+        recurrenceIntervalMs: Long = 0L,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<ScheduledEventReminder> = scheduleMultiStageReminders(
+        context = context,
+        draft = draft,
+        leadTimesMinutes = leadTimesMinutes,
+        seriesId = seriesId,
+        recurrenceIntervalMs = recurrenceIntervalMs,
+        nowMs = nowMs,
+        sdkInt = Build.VERSION.SDK_INT,
+    )
+
+    internal fun scheduleMultiStageReminders(
+        context: Context,
+        draft: CalendarEventDraft,
+        leadTimesMinutes: List<Int>,
+        seriesId: String,
+        recurrenceIntervalMs: Long,
+        nowMs: Long,
+        sdkInt: Int,
+    ): List<ScheduledEventReminder> {
+        val cleanSeries = seriesId.trim().ifEmpty { draft.id }
+        val _ = cancelReminderSeries(context, cleanSeries, nowMs)
+        val sortedLeads = leadTimesMinutes
+            .map { it.coerceAtLeast(1) }
+            .distinct()
+            .sortedDescending()
+            .ifEmpty { ReminderLeadTime.RENT_DEFAULT_STAGES.map { it.minutes } }
+
+        val futureStages = sortedLeads.filter { leadMin ->
+            draft.startTimeUtcMs - leadMin * 60_000L > nowMs
+        }
+        val stagesToSchedule = when {
+            futureStages.isNotEmpty() -> futureStages
+            draft.startTimeUtcMs > nowMs -> listOf(sortedLeads.last())
+            else -> emptyList()
+        }
+
+        val scheduled = ArrayList<ScheduledEventReminder>(stagesToSchedule.size)
+        for ((index, leadMin) in stagesToSchedule.withIndex()) {
+            val stageId = "${cleanSeries}_lead_$leadMin"
+            val reminder = ScheduledEventReminder.fromDraftMinutes(
+                draft = draft,
+                leadTimeMinutes = leadMin,
+                nowMs = nowMs,
+                idOverride = stageId,
+                seriesId = cleanSeries,
+                stageIndex = index,
+                recurrenceIntervalMs = recurrenceIntervalMs,
+            )
+            val _ = scheduleReminder(context, reminder, nowMs, sdkInt)
+            val persisted = EventReminderStore.findById(context, stageId) ?: reminder
+            val _ = scheduled.add(persisted)
+        }
+        return scheduled
+    }
+
+    /**
+     * Cancels all pending [AlarmManager] alerts, active notifications, and persisted reminders
+     * belonging to [seriesId]. Returns the number of reminders canceled.
+     */
+    fun cancelReminderSeries(
+        context: Context,
+        seriesId: String,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Int {
+        val removed = EventReminderStore.removeBySeries(context, seriesId)
+        val alarmManager = context.getSystemService(AlarmManager::class.java)
+        for (reminder in removed) {
+            val existingPi = buildCancelPendingIntent(context, reminder.id, reminder.numericId)
+            if (existingPi != null) {
+                alarmManager?.cancel(existingPi)
+                existingPi.cancel()
+            }
+            EventReminderNotification.cancel(context, reminder.id, reminder.numericId)
+        }
+        if (removed.isNotEmpty()) {
+            val _ = syncBootReceiverState(context, nowMs = nowMs)
+        }
+        return removed.size
     }
 
     /**

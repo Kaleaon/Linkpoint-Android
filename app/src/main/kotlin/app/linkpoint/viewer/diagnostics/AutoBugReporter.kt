@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
-import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
@@ -221,6 +220,28 @@ class AutoBugReporter(
     /** Set when an unacknowledged fatal crash or native/ANR exit from a previous run is pending review. */
     private val _pendingCrashPrompt = MutableStateFlow<BugReport?>(null)
     val pendingCrashPrompt: StateFlow<BugReport?> = _pendingCrashPrompt.asStateFlow()
+
+    @Volatile
+    private var crashPromptSuppressed = false
+
+    internal val isCrashPromptSuppressed: Boolean
+        get() = crashPromptSuppressed
+
+    internal fun setCrashPromptSuppressed(suppressed: Boolean) {
+        synchronized(storeLock) {
+            crashPromptSuppressed = suppressed
+            _pendingCrashPrompt.value =
+                if (suppressed) {
+                    null
+                } else {
+                    selectPendingCrash(_reports.value, preferredId = prefs.unacknowledgedCrashId)
+                }
+        }
+    }
+
+    private fun publishPendingCrashPromptLocked(candidate: BugReport?) {
+        _pendingCrashPrompt.value = if (crashPromptSuppressed) null else candidate
+    }
 
     private val _uploadingReports = MutableStateFlow(false)
     val uploadingReports: StateFlow<Boolean> = _uploadingReports.asStateFlow()
@@ -766,7 +787,7 @@ class AutoBugReporter(
                 }
             _reports.value = updated
             if (_pendingCrashPrompt.value?.id == reportId) {
-                _pendingCrashPrompt.value = updated.firstOrNull { it.id == reportId }
+                publishPendingCrashPromptLocked(updated.firstOrNull { it.id == reportId })
             }
         }
         if (toPersist.isNotEmpty()) {
@@ -801,7 +822,7 @@ class AutoBugReporter(
                 }
             _reports.value = updated
             val nextPending = selectPendingCrash(updated, preferredId = null)
-            _pendingCrashPrompt.value = nextPending
+            publishPendingCrashPromptLocked(nextPending)
             prefs.setUnacknowledgedCrashId(nextPending?.id)
         }
         if (toPersist.isNotEmpty()) {
@@ -866,7 +887,7 @@ class AutoBugReporter(
                     }
                 val next = target.copy(reviewed = false, status = reopenedStatus)
                 _reports.value = _reports.value.map { if (it.id == next.id) next else it }
-                _pendingCrashPrompt.value = next
+                publishPendingCrashPromptLocked(next)
                 prefs.setUnacknowledgedCrashId(next.id)
                 next
             }
@@ -1042,7 +1063,7 @@ class AutoBugReporter(
                 val remaining = _reports.value.filterNot { it.id == reportId }
                 _reports.value = remaining
                 val nextPending = selectPendingCrash(remaining, preferredId = prefs.unacknowledgedCrashId)
-                _pendingCrashPrompt.value = nextPending
+                publishPendingCrashPromptLocked(nextPending)
                 prefs.setUnacknowledgedCrashId(nextPending?.id)
                 target
             }
@@ -1093,7 +1114,7 @@ class AutoBugReporter(
                     .sortedByDescending { it.timestampMs }
             _reports.value = merged
             val nextPending = selectPendingCrash(merged, preferredId = snapshot.pendingCrashId)
-            _pendingCrashPrompt.value = nextPending
+            publishPendingCrashPromptLocked(nextPending)
             prefs.setUnacknowledgedCrashId(nextPending?.id)
         }
     }
@@ -1708,7 +1729,7 @@ class AutoBugReporter(
             _reports.value = updated
             if (_pendingCrashPrompt.value?.id == reportId && status == BugReportStatus.SENT) {
                 val nextPending = selectPendingCrash(updated, preferredId = null)
-                _pendingCrashPrompt.value = nextPending
+                publishPendingCrashPromptLocked(nextPending)
                 prefs.setUnacknowledgedCrashId(nextPending?.id)
             }
         }
@@ -2558,7 +2579,7 @@ class AutoBugReporter(
             _reports.value = existingList
             val unacknowledgedCrash = isUnacknowledgedCrash(saved)
             if (unacknowledgedCrash) {
-                _pendingCrashPrompt.value = saved
+                publishPendingCrashPromptLocked(saved)
             }
             if (syncToDisk) {
                 writeReportFile(saved, forceSync = true)
@@ -2728,7 +2749,7 @@ class AutoBugReporter(
             if (changed) {
                 _reports.value = current
                 val pending = selectPendingCrash(current, preferredId = _pendingCrashPrompt.value?.id ?: prefs.unacknowledgedCrashId)
-                _pendingCrashPrompt.value = pending
+                publishPendingCrashPromptLocked(pending)
                 prefs.setUnacknowledgedCrashId(pending?.id)
             }
             PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
@@ -2854,7 +2875,7 @@ class AutoBugReporter(
         if (changed) {
             _reports.value = current
             val pending = selectPendingCrash(current, preferredId = _pendingCrashPrompt.value?.id ?: prefs.unacknowledgedCrashId)
-            _pendingCrashPrompt.value = pending
+            publishPendingCrashPromptLocked(pending)
             if (forceSync) {
                 prefs.setUnacknowledgedCrashIdSync(pending?.id)
             } else {
@@ -2888,7 +2909,7 @@ class AutoBugReporter(
                     .sortedByDescending { it.timestampMs }
             _reports.value = merged
             val pending = selectPendingCrash(merged, preferredId = prefs.unacknowledgedCrashId)
-            _pendingCrashPrompt.value = pending
+            publishPendingCrashPromptLocked(pending)
             prefs.setUnacknowledgedCrashId(pending?.id)
             enforceReportsDirByteCapLocked(forceSync = false)
         }
@@ -3346,54 +3367,14 @@ class AutoBugReporter(
             snapUri: Uri?,
             addNewTaskFlag: Boolean,
             sceneJsonUri: Uri? = null,
-        ): Intent {
-            val extraAttachments = ArrayList<Pair<Uri, String>>(2)
-            if (snapUri != null) {
-                extraAttachments.add(snapUri to "image/jpeg")
-            }
-            if (sceneJsonUri != null) {
-                extraAttachments.add(sceneJsonUri to "application/json")
-            }
-            val intent =
-                if (extraAttachments.isNotEmpty()) {
-                    val uris = ArrayList<Uri>(1 + extraAttachments.size).apply {
-                        add(mdUri)
-                        extraAttachments.forEach { add(it.first) }
-                    }
-                    val mimeTypes = ArrayList<String>(1 + extraAttachments.size).apply {
-                        add("text/markdown")
-                        extraAttachments.forEach { add(it.second) }
-                    }.toTypedArray()
-                    Intent(Intent.ACTION_SEND_MULTIPLE)
-                        .setType("*/*")
-                        .putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
-                        .putExtra(Intent.EXTRA_SUBJECT, "[Linkpoint Bug] $title")
-                        .putExtra(Intent.EXTRA_TEXT, markdownPreview)
-                        .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        .apply {
-                            clipData =
-                                ClipData.newUri(ctx.contentResolver, "Linkpoint Bug Report", mdUri).apply {
-                                    extraAttachments.forEach { addItem(ClipData.Item(it.first)) }
-                                }
-                        }
-                } else {
-                    Intent(Intent.ACTION_SEND)
-                        .setType("text/markdown")
-                        .putExtra(Intent.EXTRA_SUBJECT, "[Linkpoint Bug] $title")
-                        .putExtra(Intent.EXTRA_TEXT, markdownPreview)
-                        .putExtra(Intent.EXTRA_STREAM, mdUri)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        .apply {
-                            clipData = ClipData.newUri(ctx.contentResolver, "Linkpoint Bug Report", mdUri)
-                        }
-                }
-            return Intent.createChooser(intent, "Share Bug Report").apply {
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                if (addNewTaskFlag) {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-            }
-        }
+        ): Intent = BugReportExporter.buildShareReportChooserIntent(
+            ctx = ctx,
+            title = title,
+            markdownPreview = markdownPreview,
+            mdUri = mdUri,
+            snapUri = snapUri,
+            addNewTaskFlag = addNewTaskFlag,
+            sceneJsonUri = sceneJsonUri,
+        )
     }
 }

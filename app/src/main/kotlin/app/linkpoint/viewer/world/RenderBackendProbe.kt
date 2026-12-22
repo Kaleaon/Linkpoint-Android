@@ -887,6 +887,25 @@ object RenderBackendProbe {
         )
     }
 
+    /** Convenience latch writing the Auto-mode Vulkan fallback latch safely from [context]. */
+    fun recordVulkanAutoFallback(
+        context: Context,
+        currentFingerprint: String = Build.FINGERPRINT.orEmpty(),
+        currentAppVersion: String = currentAppVersionToken(context),
+        category: VulkanAutoFallbackLatchCategory = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+        detail: String = "",
+    ) {
+        val _ = runCatching {
+            recordVulkanAutoFallback(
+                prefs = Prefs(context),
+                currentFingerprint = currentFingerprint,
+                currentAppVersion = currentAppVersion,
+                category = category,
+                detail = detail,
+            )
+        }
+    }
+
     /** Clear any latched Auto-mode Vulkan -> OpenGL ES fallback and its reason metadata. */
     fun clearVulkanAutoFallback(prefs: Prefs) {
         prefs.clearVulkanAutoFallbackLatch()

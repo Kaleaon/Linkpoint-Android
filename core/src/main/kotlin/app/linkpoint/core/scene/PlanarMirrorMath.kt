@@ -351,6 +351,8 @@ class PlanarMirrorBindingState<T : Any> {
         private set
     var currentStrength: Float = 1f
         private set
+    var currentMaxLod: Float = 0f
+        private set
 
     /** True when a valid planar mirror texture, matrix, and active mirror ID are bound. */
     val hasBoundMirror: Boolean
@@ -373,23 +375,27 @@ class PlanarMirrorBindingState<T : Any> {
         mirrorMatrix: FloatArray?,
         activeMirrorLocalId: Long?,
         strength: Float = 1f,
+        maxLod: Float = 0f,
     ): Boolean {
         val valid = texture != null && mirrorMatrix != null && mirrorMatrix.size >= 16 && activeMirrorLocalId != null
         val effectiveActiveId = if (valid) activeMirrorLocalId else null
         val effectiveTexture = if (valid) texture else null
         val effectiveMatrix = if (valid) mirrorMatrix else null
         val safeStrength = strength.coerceIn(0f, 2f)
+        val safeMaxLod = if (valid) maxLod.coerceAtLeast(0f) else 0f
 
         val unchanged = effectiveTexture === currentTexture &&
             effectiveActiveId == this.activeMirrorLocalId &&
             (effectiveMatrix != null) == hasCurrentMatrix &&
             abs(safeStrength - currentStrength) < 1e-4f &&
+            abs(safeMaxLod - currentMaxLod) < 1e-4f &&
             (effectiveMatrix == null || matricesClose(currentMatrix, effectiveMatrix))
         if (unchanged) return false
 
         this.activeMirrorLocalId = effectiveActiveId
         this.currentTexture = effectiveTexture
         this.currentStrength = safeStrength
+        this.currentMaxLod = safeMaxLod
         if (effectiveMatrix != null) {
             effectiveMatrix.copyInto(currentMatrix, destinationOffset = 0, startIndex = 0, endIndex = 16)
             hasCurrentMatrix = true
@@ -408,6 +414,7 @@ class PlanarMirrorBindingState<T : Any> {
             activeMirrorLocalId = null
             currentTexture = null
             hasCurrentMatrix = false
+            currentMaxLod = 0f
         }
     }
 
@@ -417,6 +424,7 @@ class PlanarMirrorBindingState<T : Any> {
         currentTexture = null
         hasCurrentMatrix = false
         currentStrength = 1f
+        currentMaxLod = 0f
     }
 
     private fun matricesClose(a: FloatArray, b: FloatArray): Boolean {

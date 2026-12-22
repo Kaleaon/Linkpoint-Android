@@ -62,6 +62,9 @@
         <item quantity="many">ПРОДОЛЖИТЬ (+%1$d новых)</item>
         <item quantity="other">ПРОДОЛЖИТЬ (+%1$d новых)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">ОШИБКА</string>
+    <string name="dest_grid_console_severity_info">ИНФО</string>
+    <string name="dest_grid_console_severity_warn">ПРЕДУПР.</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Живой журнал телеметрии (%1$d запись)</item>
         <item quantity="few">Живой журнал телеметрии (%1$d записи)</item>
@@ -583,6 +586,9 @@
     <string name="parcel_audio_bar_badge_live">ЭФИР</string>
     <string name="parcel_audio_bar_badge_paused">ПАУЗА</string>
     <string name="parcel_audio_bar_badge_stopped">ОСТАНОВЛЕНО</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">Переключить тактильный отклик в ритм музыки</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">Вибрация в ритм выключена</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">Вибрация в ритм включена</string>
     <string name="parcel_audio_bar_collapse_cd">Свернуть управление музыкой участка</string>
     <string name="parcel_audio_bar_collapsed_state">Свёрнуто</string>
     <string name="parcel_audio_bar_error_fallback">Ошибка потока. Нажмите «Повторить» для переподключения.</string>
@@ -703,6 +709,8 @@
     <string name="service_live_update_chip_voice_connecting">Голос…</string>
     <string name="service_live_update_chip_voice_listen_only">Слушать</string>
     <string name="service_live_update_chip_voice_muted">Заглуш.</string>
+    <string name="service_live_update_rally_content">Сбор · %1$s · прибыли %2$d/%3$d</string>
+    <string name="service_live_update_rally_content_short">Сбор · прибыли %1$d/%2$d</string>
     <string name="service_region_restart_content">Перезапуск региона</string>
     <string name="service_status_audio_muted">Звук мира отключён</string>
     <string name="service_status_connected">Подключено</string>
@@ -1027,12 +1035,18 @@
     <string name="shell_chrome_audio_off">Звук выкл.</string>
     <string name="shell_chrome_audio_on">Звук вкл.</string>
     <string name="shell_chrome_close_named_cd">Закрыть: %1$s</string>
-    <string name="shell_classic_app_file_view_world_help">Файл  Вид  Мир  Справка</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
     <string name="shell_classic_app_playlist">ПЛЕЙЛИСТ</string>
+    <string name="shell_classic_menu_balance">Баланс</string>
+    <string name="shell_classic_menu_file">Файл</string>
+    <string name="shell_classic_menu_help">Справка</string>
+    <string name="shell_classic_menu_more_hub">Раздел «Ещё»</string>
+    <string name="shell_classic_menu_view">Вид</string>
+    <string name="shell_classic_menu_world">Мир</string>
     <string name="shell_classic_start">Пуск</string>
     <string name="shell_classic_start_menu">Меню «Пуск»</string>
+    <string name="shell_classic_winamp_status_online">Second Life · В сети</string>
     <string name="shell_crystal_loader_content_description">Загрузка</string>
     <string name="shell_crystal_logo_content_description">Кристаллический логотип Linkpoint</string>
     <string name="shell_design_pack_chevron">ШЕВРОН %1$s · %2$s</string>
