@@ -433,8 +433,9 @@ object LayoutPacks {
             else -> FontWeight.SemiBold
         }
         val minMetadataDp = LpLayoutModel.geometryFor(pack.key).minMetadataDp
+        val isTerminal = pack.navChrome == NavChrome.BOTTOM_TERMINAL
         val resolved = if (!largeTypeEnabled) {
-            if (pack.navChrome == NavChrome.BOTTOM_TERMINAL) {
+            if (isTerminal) {
                 Typography(
                     displayLarge = base.displayLarge.copy(fontFamily = df, fontWeight = headlineWeight, lineHeight = 70.sp),
                     displayMedium = base.displayMedium.copy(fontFamily = df, fontWeight = headlineWeight, lineHeight = 56.sp),
