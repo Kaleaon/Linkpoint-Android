@@ -72,6 +72,7 @@ abstract class CompileFilamentMaterialsTask
 constructor(
     private val execOperations: org.gradle.process.ExecOperations,
 ) : org.gradle.api.DefaultTask() {
+    @get:org.gradle.work.Incremental
     @get:org.gradle.api.tasks.InputDirectory
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     abstract val materialsDir: org.gradle.api.file.DirectoryProperty
@@ -173,20 +174,78 @@ constructor(
     }
 
     @org.gradle.api.tasks.TaskAction
-    fun compile() {
+    fun compile(inputChanges: org.gradle.work.InputChanges) {
+        val materialsRoot = materialsDir.get().asFile
+        val out = outputDir.get().asFile
+        out.mkdirs()
+
+        val targetMatFiles: List<File>? =
+            if (!inputChanges.isIncremental) {
+                out.listFiles { f -> f.isFile && f.extension == "filamat" }?.forEach { it.delete() }
+                null
+            } else {
+                val dirtyMatFiles = sortedSetOf<File>(compareBy { it.absolutePath })
+                val changedIncludes = linkedSetOf<String>()
+
+                for (change in inputChanges.getFileChanges(materialsDir)) {
+                    if (change.fileType == org.gradle.api.file.FileType.DIRECTORY) continue
+                    val normalizedPath = change.normalizedPath
+                    val file = change.file
+                    when {
+                        '/' !in normalizedPath && file.extension == "mat" -> {
+                            if (change.changeType == org.gradle.work.ChangeType.REMOVED) {
+                                File(out, "${file.nameWithoutExtension}.filamat").delete()
+                            } else {
+                                dirtyMatFiles += file
+                            }
+                        }
+
+                        normalizedPath.startsWith("include/") -> {
+                            changedIncludes += normalizedPath.removePrefix("include/")
+                        }
+                    }
+                }
+
+                if (changedIncludes.isNotEmpty()) {
+                    val includeDirectiveRegex = Regex("""^\s*//!include\s+(\S+)\s*$""")
+                    materialsRoot
+                        .listFiles { f -> f.isFile && f.extension == "mat" }
+                        .orEmpty()
+                        .forEach { matFile ->
+                            val referencesChangedInclude =
+                                matFile.useLines { lines ->
+                                    lines.any { line ->
+                                        val match = includeDirectiveRegex.matchEntire(line)
+                                        match != null && match.groupValues[1].trim('"') in changedIncludes
+                                    }
+                                }
+                            if (referencesChangedInclude) {
+                                dirtyMatFiles += matFile
+                            }
+                        }
+                }
+
+                if (dirtyMatFiles.isEmpty()) {
+                    return
+                }
+                dirtyMatFiles.toList()
+            }
+
         val version = filamentVersion.get()
         val matcBinary = resolveMatcExecutable(version)
         val script = compileScript.get().asFile
-        val out = outputDir.get().asFile
-        if (out.exists()) {
-            out.listFiles { f -> f.isFile && f.extension == "filamat" }?.forEach { it.delete() }
-        }
-        out.mkdirs()
+        val command =
+            if (targetMatFiles == null) {
+                listOf("bash", script.absolutePath)
+            } else {
+                listOf("bash", script.absolutePath) + targetMatFiles.map { it.absolutePath }
+            }
 
         val result =
             execOperations.exec {
-                commandLine("bash", script.absolutePath)
+                commandLine(command)
                 environment("MATC", matcBinary.absolutePath)
+                environment("SRC_DIR", materialsRoot.absolutePath)
                 environment("OUT_DIR", out.absolutePath)
                 isIgnoreExitValue = true
             }
