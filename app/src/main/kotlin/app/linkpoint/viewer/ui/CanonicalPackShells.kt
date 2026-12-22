@@ -606,6 +606,7 @@ internal fun SkeuomorphShell(
                             .clip(navShape)
                             .roundedTactileBevel(
                                 cornerRadius = pack.navIndicatorRadius.topStart,
+                                bottomCornerRadius = pack.navIndicatorRadius.bottomStart,
                                 raised = !active,
                                 drawRim = false,
                             )
@@ -722,6 +723,7 @@ internal fun SkeuomorphShell(
                                     .clip(navShape)
                                     .roundedTactileBevel(
                                         cornerRadius = pack.navIndicatorRadius.topStart,
+                                        bottomCornerRadius = pack.navIndicatorRadius.bottomStart,
                                         raised = !active,
                                         drawRim = false,
                                     )
