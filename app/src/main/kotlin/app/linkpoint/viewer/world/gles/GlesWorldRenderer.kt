@@ -4392,7 +4392,7 @@ class GlesWorldRenderer(
                 post,
                 effectiveFilter = effectiveFilter,
                 studioOverride = studioOverride,
-                directToneMap = !usePostComposite,
+                directToneMap = sceneColorSpace.directToneMap,
                 categoryBeacons = frameCategoryBeacons,
                 allowScreenSpaceOverlays = true,
             )
