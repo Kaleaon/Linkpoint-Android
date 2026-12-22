@@ -1632,6 +1632,8 @@
     <string name="social_voice_captions_copy_action">نسخ النص</string>
     <string name="social_voice_captions_copy_cd">نسخ نص الصوت</string>
     <string name="social_voice_captions_cycle_position_cd">نقل موضع الترجمة المباشرة</string>
+    <string name="social_voice_captions_display_bilingual">ثنائي اللغة</string>
+    <string name="social_voice_captions_display_translated_only">المترجمة فقط</string>
     <string name="social_voice_captions_drag_cd">سحب طبقة الترجمة المباشرة</string>
     <string name="social_voice_captions_error_audio_interrupted">انقطع بث الصوت للترجمة المباشرة.</string>
     <string name="social_voice_captions_error_language_unavailable">حزمة لغة التعرّف على الكلام على الجهاز غير متوفرة.</string>
@@ -1639,6 +1641,11 @@
     <string name="social_voice_captions_error_unavailable">الترجمة المباشرة غير متوفرة مؤقتًا.</string>
     <string name="social_voice_captions_hide_cd">إخفاء الترجمة المباشرة</string>
     <string name="social_voice_captions_listening">جارٍ الاستماع للصوت الوارد…</string>
+    <string name="social_voice_captions_model_download_confirm">تنزيل</string>
+    <string name="social_voice_captions_model_download_dismiss">تجاهل</string>
+    <string name="social_voice_captions_model_download_low_storage">لا توجد مساحة تخزين حرة كافية لتنزيل حزمة اللغة دون اتصال.</string>
+    <string name="social_voice_captions_model_download_metered">التنزيل عبر Wi-Fi فقط مفعّل على اتصال محدود.</string>
+    <string name="social_voice_captions_model_download_title">يلزم تنزيل حزمة لغة دون اتصال (%1$s ← %2$s، ~%3$d MB)</string>
     <string name="social_voice_captions_move_down">تحريك الترجمة لأسفل</string>
     <string name="social_voice_captions_move_up">تحريك الترجمة لأعلى</string>
     <string name="social_voice_captions_position_bottom">الموضع السفلي</string>
@@ -1650,8 +1657,14 @@
     <string name="social_voice_captions_save_cd">حفظ نص الصوت</string>
     <string name="social_voice_captions_save_failed">تعذر حفظ النص</string>
     <string name="social_voice_captions_saved">تم حفظ النص</string>
+    <string name="social_voice_captions_spoken_language_auto">افتراضي التطبيق</string>
+    <string name="social_voice_captions_spoken_language_chip">المنطوقة: %1$s</string>
+    <string name="social_voice_captions_spoken_language_label">اللغة المنطوقة</string>
     <string name="social_voice_captions_subtitle">ترجمة فورية على الجهاز للصوت الوارد</string>
     <string name="social_voice_captions_title">الترجمة المباشرة</string>
+    <string name="social_voice_captions_translate_cd">تبديل ترجمة التسميات التوضيحية</string>
+    <string name="social_voice_captions_translate_subtitle">ترجمة التسميات النهائية على الجهاز</string>
+    <string name="social_voice_captions_translate_title">ترجمة التسميات التوضيحية</string>
     <string name="social_voice_channel_nearby_spatial">قريب من ذلك</string>
     <string name="social_voice_chat_bar_action_mute">كتم</string>
     <string name="social_voice_chat_bar_action_unmute">إلغاء الكتم</string>

@@ -810,7 +810,7 @@ class GlesScaledSceneFboTest {
         assertTrue(rendererSrc.contains("WorldRenderOptimization.resolveRenderResolutionProfile("))
         assertTrue(rendererSrc.contains("GlesRenderScaleController.scaledDimensions(viewportWidth, viewportHeight, targetScale)"))
         assertTrue(rendererSrc.contains("post.finishAndBlitToDefault("))
-        assertTrue(rendererSrc.contains("directToneMap = !usePostComposite"))
+        assertTrue(rendererSrc.contains("directToneMap = sceneColorSpace.directToneMap"))
         assertTrue(postSrc.contains("GLES30.glBlitFramebuffer("))
         assertTrue(postSrc.contains("GLES20.GL_LINEAR"))
         assertTrue(postSrc.contains("GLES20.glViewport(0, 0, dstW, dstH)"))
@@ -985,15 +985,15 @@ class GlesScaledSceneFboTest {
         assertEquals(1f, hdrColorSpace.linearOutputUniform, 1e-6f)
         assertEquals(0f, hdrColorSpace.toneMapEnabledUniform, 1e-6f)
 
-        // 8-bit GL_RGBA8 fallback: disable post composite, route to direct tone mapping + sRGB,
-        // and keep usingOffscreen = true so finishAndBlitToDefault preserves dynamic resolution scaling.
+        // 8-bit GL_RGBA8 fallback: keeps post composite active for SDR grading/vignette/DoF/bloom
+        // while scene passes still output tone-mapped sRGB (linearOutput = false, directToneMap = true).
         val rgba8Composite =
             GlesPostBloomPass.resolvePostCompositeActive(
                 usingOffscreen = true,
                 wantOffscreenPost = true,
                 isHdrColorTargetActive = false,
             )
-        assertFalse(rgba8Composite)
+        assertTrue(rgba8Composite)
         val rgba8ColorSpace =
             GlesPostBloomPass.resolveSceneColorSpace(
                 usePostComposite = true,
@@ -1023,7 +1023,7 @@ class GlesScaledSceneFboTest {
     }
 
     @Test
-    fun eightBitRgba8FallbackSkipsHdrBloomUniformsReallocationThrashAndCompositePass() {
+    fun eightBitRgba8FallbackRetainsPostProcessingUniformsAndRunsSdrCompositeWithHdrInputZero() {
         val frame =
             AuroraAtmosphere.evaluate(
                 sample = RegionEnvironment(cycle = null, dayLength = 14400.0, dayOffset = 0.0).sample(0.0),
@@ -1038,10 +1038,12 @@ class GlesScaledSceneFboTest {
                 CinematicLookSettings.DEFAULT.copy(
                     dofEnabled = true,
                     dofApertureFStop = 2.8f,
+                    vignetteEnabled = true,
+                    bloomLensFlare = true,
                 ),
             )
 
-        // Float HDR active enables bloom and DoF uniforms as expected.
+        // Float HDR active enables bloom, DoF, vignette, lens flare, and hdrInputActive = true.
         val hdrUniforms =
             GlesPostBloomPass.resolveUniforms(
                 frame = frame,
@@ -1054,9 +1056,12 @@ class GlesScaledSceneFboTest {
         assertTrue(hdrUniforms.offscreenEnabled)
         assertTrue(hdrUniforms.bloomActive)
         assertTrue(hdrUniforms.bloomStrength > 0f)
+        assertTrue(hdrUniforms.bloomLensFlare)
+        assertTrue(hdrUniforms.vignetteEnabled)
         assertTrue(hdrUniforms.dofActive)
+        assertTrue(hdrUniforms.hdrInputActive)
 
-        // 8-bit GL_RGBA8 fallback suppresses HDR bloom and DoF post-processing uniforms.
+        // 8-bit GL_RGBA8 fallback keeps post-processing active on ES 3.0 with hdrInputActive = false.
         val rgba8Uniforms =
             GlesPostBloomPass.resolveUniforms(
                 frame = frame,
@@ -1066,13 +1071,16 @@ class GlesScaledSceneFboTest {
                 depthTexAvailable = true,
                 isHdrColorTargetActive = false,
             )
-        assertFalse(rgba8Uniforms.offscreenEnabled)
-        assertFalse(rgba8Uniforms.bloomActive)
-        assertEquals(0f, rgba8Uniforms.bloomStrength, 1e-6f)
-        assertFalse(rgba8Uniforms.dofActive)
+        assertTrue(rgba8Uniforms.offscreenEnabled)
+        assertTrue(rgba8Uniforms.bloomActive)
+        assertEquals(frame.bloomStrength, rgba8Uniforms.bloomStrength, 1e-6f)
+        assertTrue(rgba8Uniforms.bloomLensFlare)
+        assertTrue(rgba8Uniforms.vignetteEnabled)
+        assertTrue(rgba8Uniforms.dofActive)
+        assertFalse(rgba8Uniforms.hdrInputActive)
 
-        // When DoF is requested on an 8-bit GL_RGBA8 fallback (depthTexAllocated = false),
-        // needsSceneFboReallocation must not thrash reallocation on subsequent frames.
+        // When DoF is requested on GL_RGBA8 fallback and depthTexAllocated is false, reallocation triggers once;
+        // if depth textures are unsupported, resolveAllocationPlan sets allocateDepthTexture = false so it never thrashes.
         val dofPlan =
             GlesPostBloomPass.resolveAllocationPlan(
                 isEs3 = true,
@@ -1084,7 +1092,7 @@ class GlesScaledSceneFboTest {
                 wantDofDepth = true,
                 preferHdrColorTarget = true,
             )
-        assertFalse(
+        assertTrue(
             GlesPostBloomPass.needsSceneFboReallocation(
                 hasSceneFbo = true,
                 allocatedWidth = 864,
@@ -1095,26 +1103,57 @@ class GlesScaledSceneFboTest {
                 isHdrColorTargetActive = false,
             ),
         )
-        assertTrue(
+        val unsupportedDepthPlan =
+            GlesPostBloomPass.resolveAllocationPlan(
+                isEs3 = true,
+                fboBroken = false,
+                sceneWidth = 864,
+                sceneHeight = 1920,
+                wantOffscreenScene = true,
+                wantBloom = true,
+                wantDofDepth = true,
+                depthTexUnsupported = true,
+                preferHdrColorTarget = true,
+            )
+        assertFalse(
             GlesPostBloomPass.needsSceneFboReallocation(
                 hasSceneFbo = true,
                 allocatedWidth = 864,
                 allocatedHeight = 1920,
                 allocatedHdrRequested = true,
                 depthTexAllocated = false,
-                plan = dofPlan,
-                isHdrColorTargetActive = true,
+                plan = unsupportedDepthPlan,
+                isHdrColorTargetActive = false,
             ),
         )
 
-        // Calling finishAndComposite on an 8-bit GL_RGBA8 target delegates to finishAndBlitToDefault
-        // without running HDR bloom or cinematic tone mapping.
-        val calls = mutableListOf<String>()
+        // Calling finishAndComposite on an 8-bit GL_RGBA8 target runs the composite shader with uHdrInput = 0f.
+        val uniformFloats = HashMap<Int, Float>()
+        var drawCalls = 0
+        val locHdrInput = 91
+        val postProgram =
+            GlesProgram(
+                id = GlesShaderProgramId.POST_BLOOM,
+                handle = 42,
+                glslVersionLabel = "300 es",
+                maxBones = 0,
+            )
+        val uniformCacheField =
+            GlesProgram::class.java.getDeclaredField("uniformCache").apply { isAccessible = true }
+        val uniformCache = uniformCacheField.get(postProgram)
+        val putMethod = Map::class.java.getMethod("put", Any::class.java, Any::class.java)
+        check(putMethod.invoke(uniformCache, "uHdrInput", locHdrInput) == null)
+
         val pass =
             GlesPostBloomPass(
                 isEs3 = true,
-                glBindFramebuffer = { target, framebuffer -> calls.add("bind:$target:$framebuffer") },
-                glViewport = { x, y, width, height -> calls.add("viewport:$x:$y:$width:$height") },
+                glBindFramebuffer = { _, _ -> },
+                glViewport = { _, _, _, _ -> },
+                glActiveTexture = { _ -> },
+                glBindTexture = { _, _ -> },
+                glUniform1i = { _, _ -> },
+                glUniform1f = { loc, value -> uniformFloats[loc] = value },
+                glDrawArrays = { _, _, _ -> drawCalls++ },
             )
         assertFalse(pass.isHdrColorTargetActive)
         GlesPostBloomPass::class.java.getDeclaredField("activeOffscreen").apply {
@@ -1129,13 +1168,14 @@ class GlesScaledSceneFboTest {
             isAccessible = true
             setInt(pass, 11)
         }
-        val postProgram =
-            GlesProgram(
-                id = GlesShaderProgramId.POST_BLOOM,
-                handle = 42,
-                glslVersionLabel = "300 es",
-                maxBones = 0,
-            )
+        GlesPostBloomPass::class.java.getDeclaredField("fboWidth").apply {
+            isAccessible = true
+            setInt(pass, 1080)
+        }
+        GlesPostBloomPass::class.java.getDeclaredField("fboHeight").apply {
+            isAccessible = true
+            setInt(pass, 2400)
+        }
         pass.finishAndComposite(
             program = postProgram,
             viewportWidth = 1080,
@@ -1144,13 +1184,8 @@ class GlesScaledSceneFboTest {
             grade = grade,
         )
         assertFalse(pass.isOffscreenActive)
-        assertEquals(
-            listOf(
-                "bind:${GLES20.GL_FRAMEBUFFER}:0",
-                "viewport:0:0:1080:2400",
-            ),
-            calls,
-        )
+        assertTrue("Expected finishAndComposite to draw composite quad in GL_RGBA8 SDR mode", drawCalls >= 1)
+        assertEquals(0f, uniformFloats[locHdrInput] ?: -1f, 1e-6f)
     }
 
     @Test
