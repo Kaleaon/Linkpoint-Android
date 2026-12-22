@@ -3950,4 +3950,27 @@ class Prefs(
         }
     }
 
+    fun loadCinematicLook(): app.linkpoint.core.scene.CinematicLookSettings = loadCinematicLookPreset()
+
+    fun saveCinematicLook(settings: app.linkpoint.core.scene.CinematicLookSettings) {
+        saveCinematicLookPreset(settings)
+    }
+
+    fun loadSavedLookPresets(): List<app.linkpoint.core.scene.SavedLookPreset> = loadSavedLookPresetList()
+
+    fun saveSavedLookPresets(presets: List<app.linkpoint.core.scene.SavedLookPreset>) {
+        saveSavedLookPresetList(presets)
+    }
+
+    fun registerOnSharedPreferenceChangeListener(
+        listener: SharedPreferences.OnSharedPreferenceChangeListener,
+    ) {
+        registerPrefsChangeListener(listener)
+    }
+
+    fun unregisterOnSharedPreferenceChangeListener(
+        listener: SharedPreferences.OnSharedPreferenceChangeListener,
+    ) {
+        unregisterPrefsChangeListener(listener)
+    }
 }

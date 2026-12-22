@@ -2339,7 +2339,7 @@ class WorldRenderer(
     }
     private class FilamentParticleBatchSlot(
         val textureId: UUID,
-        val emissive: Boolean,
+        val blendMode: Int,
         val batch: ParticleBatch,
         val materialInstance: MaterialInstance,
         var textureApplied: Boolean = false,
@@ -2352,10 +2352,10 @@ class WorldRenderer(
     private val particleSceneIrradiance = FloatArray(3) { 1f }
     private var activeParticleSceneDepthTexture: Texture? = null
 
-    private fun findParticleBatchSlot(textureId: UUID, emissive: Boolean): FilamentParticleBatchSlot? {
+    private fun findParticleBatchSlot(textureId: UUID, blendMode: Int): FilamentParticleBatchSlot? {
         for (i in 0 until particleBatches.size) {
             val slot = particleBatches[i]
-            if (slot.emissive == emissive && slot.textureId == textureId) return slot
+            if (slot.blendMode == blendMode && slot.textureId == textureId) return slot
         }
         return null
     }
@@ -13546,16 +13546,16 @@ class WorldRenderer(
         val irrR = particleSceneIrradiance[0]
         val irrG = particleSceneIrradiance[1]
         val irrB = particleSceneIrradiance[2]
-        // One batch per (texture, additive) pair; evict inactive empty batches if capacity is reached.
+        // One batch per (texture, blendMode) pair; evict inactive empty batches if capacity is reached.
         for (b in 0 until batches.batchCount) {
             val texId = batches.textureIdAt(b)
-            val emissive = batches.emissiveAt(b)
-            if (findParticleBatchSlot(texId, emissive) != null) continue
+            val blendMode = batches.blendModeAt(b)
+            if (findParticleBatchSlot(texId, blendMode) != null) continue
             if (particleBatches.size >= particleLimits.maxBatches) {
                 var inactiveIdx = -1
                 for (i in 0 until particleBatches.size) {
                     val candidate = particleBatches[i]
-                    if (!batches.contains(candidate.textureId, candidate.emissive)) {
+                    if (!batches.contains(candidate.textureId, candidate.blendMode)) {
                         inactiveIdx = i
                         break
                     }
@@ -13568,7 +13568,13 @@ class WorldRenderer(
                     gpuTextures.touch(evicted.textureId)
                 }
             }
-            val mi = (if (emissive) materials.particleAdd else materials.particle).createInstance()
+            val baseMaterial = when (resolveFilamentParticleBlendPreset(blendMode)) {
+                FilamentParticleBlendPreset.TRANSPARENT -> materials.particle
+                FilamentParticleBlendPreset.ADD -> materials.particleAdd
+                FilamentParticleBlendPreset.MULTIPLY -> materials.particleMultiply
+                FilamentParticleBlendPreset.SCREEN -> materials.particleScreen
+            }
+            val mi = baseMaterial.createInstance()
             mi.setParameter("uUseTexture", 0f)
             mi.setParameter("uTexture", materials.white, materials.sampler)
             mi.setParameter("uDepthNear", CAMERA_NEAR)
@@ -13576,7 +13582,7 @@ class WorldRenderer(
             mi.setParameter("uSoftFadeDistance", ParticleBatch.DEFAULT_SOFT_FADE_DISTANCE_METERS)
             val slot = FilamentParticleBatchSlot(
                 textureId = texId,
-                emissive = emissive,
+                blendMode = blendMode,
                 batch = ParticleBatch(engine, scene, mi, capacity = particleLimits.batchCapacity),
                 materialInstance = mi,
             )
@@ -13590,7 +13596,7 @@ class WorldRenderer(
         for (i in 0 until particleBatches.size) {
             val slot = particleBatches[i]
             applyParticleDepthBinding(slot, effectiveParticleDepth)
-            val sprites = batches.find(slot.textureId, slot.emissive)
+            val sprites = batches.find(slot.textureId, slot.blendMode)
             val isInvisibleTex = AvatarTextureSlots.isInvisibleTexture(slot.textureId)
             if (isInvisibleTex) {
                 val _ = slot.batch.update(null, -l[0], -l[1], -l[2], u[0], u[1], u[2], eyeX, eyeY, eyeZ)
