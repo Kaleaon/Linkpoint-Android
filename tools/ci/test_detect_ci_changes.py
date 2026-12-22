@@ -3034,8 +3034,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("cancel-in-progress: false", audit_text)
         self.assertIn("workflow_dispatch:", audit_text)
         self.assertIn("- CI", audit_text)
-        self.assertNotIn("- Sensitive Path Gate", audit_text)
-        self.assertNotIn("- OpenSim Live Tests", audit_text)
+        self.assertIn("- Sensitive Path Gate", audit_text)
+        self.assertIn("- OpenSim Live Tests", audit_text)
 
     def test_reusable_verify_guards_gradle_and_junit_steps_against_cancelled_runs(self) -> None:
         wf_path = self.REPO_ROOT / ".github/workflows/reusable-verify.yml"
