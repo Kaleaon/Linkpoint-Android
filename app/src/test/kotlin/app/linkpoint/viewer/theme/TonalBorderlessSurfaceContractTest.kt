@@ -9,6 +9,7 @@ import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveSegmentedSubViewBarBorder
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
+import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import app.linkpoint.viewer.ui.resolveWorldChatBarBorder
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
 import app.linkpoint.viewer.ui.resolveWorldChatBarTonalElevation
@@ -129,8 +130,8 @@ class TonalBorderlessSurfaceContractTest {
 
             when (pack.look.seg) {
                 SegStyle.FILL -> {
-                    if (pack.look.card == CardStyle.TONAL) {
-                        assertNull("${pack.key} SegStyle.FILL must be borderless for TONAL", border)
+                    if (pack.look.card == CardStyle.TONAL || resolved.usesRetroBevelChrome()) {
+                        assertNull("${pack.key} SegStyle.FILL must omit flat border for TONAL/retro-bevel", border)
                     } else {
                         assertNotNull("${pack.key} non-tonal SegStyle.FILL must keep border", border)
                     }

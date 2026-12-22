@@ -13,10 +13,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.camera.core.CameraSelector
-import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
@@ -68,7 +64,6 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Animation
@@ -109,7 +104,6 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.ScreenRotation
@@ -193,11 +187,9 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -215,7 +207,6 @@ import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTierDefaults
@@ -250,7 +241,6 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.scene.WorldPicker
@@ -271,12 +261,10 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.resolveActiveDisplayRotation
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
@@ -285,7 +273,6 @@ import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
-import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.PredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -301,7 +288,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
-import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -309,7 +295,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
@@ -320,7 +305,6 @@ import app.linkpoint.viewer.ui.lens.VisualLensHost
 import app.linkpoint.viewer.ui.poser.LiveFaceHudChip
 import app.linkpoint.viewer.ui.poser.LiveFacePuppeteerState
 import app.linkpoint.viewer.ui.poser.rememberWorldLiveFacePuppeteerBinding
-import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughPolicy
 import app.linkpoint.viewer.world.CameraPassthroughState
 import app.linkpoint.viewer.world.CameraPassthroughUnavailableReason
@@ -347,11 +331,7 @@ import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.StagedMaterialPreloader
 import app.linkpoint.viewer.world.VideoAudioMode
-import app.linkpoint.viewer.world.VideoRecordingSnapshot
-import app.linkpoint.viewer.world.VideoRecordingState
 import app.linkpoint.viewer.world.VideoResolution
-import app.linkpoint.viewer.world.VideoStopReason
-import app.linkpoint.viewer.world.ViewportVideoMediaStore
 import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.WorldRenderEngine
@@ -380,8 +360,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.Executor
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -6593,323 +6571,6 @@ private const val KEY_TAP_TURN_RAD = 0.08f
 private const val DPAD_HOLD_THRESHOLD_MS = 220L
 private const val HUD_SCALE_STEP = 0.15f
 private const val HUD_PAN_STEP = 0.12f
-private const val MAX_FOCUS_PILL_NAME_CHARS = 24
-
-@Composable
-internal fun DecoupledCameraResetPill(
-    camMode: CameraMode,
-    focusTarget: CameraFocusTarget?,
-    onReset: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (!camMode.isDecoupled) return
-    val rawName = focusTarget?.displayName?.trim()?.takeIf { it.isNotEmpty() }
-    val targetName = rawName?.let { name ->
-        if (name.length > MAX_FOCUS_PILL_NAME_CHARS) {
-            name.take(MAX_FOCUS_PILL_NAME_CHARS - 1).trimEnd() + "…"
-        } else {
-            name
-        }
-    }
-    val label = when {
-        camMode == CameraMode.FREE_PAN -> stringResource(R.string.world_cam_reset_pill_pan)
-        targetName != null -> stringResource(R.string.world_cam_reset_pill_following, LocaleFormatters.isolateBidi(targetName))
-        else -> stringResource(R.string.world_cam_reset_pill_orbit)
-    }
-    val stateDesc = when {
-        camMode == CameraMode.FREE_PAN -> stringResource(R.string.world_cam_state_pan)
-        targetName != null -> stringResource(R.string.world_cam_state_following, LocaleFormatters.isolateBidi(targetName))
-        else -> stringResource(R.string.world_cam_state_orbit)
-    }
-    val contentDesc = stringResource(R.string.world_cam_reset_pill_cd, label)
-    ThemedHudChip(
-        label = label,
-        icon = Icons.Filled.Refresh,
-        active = true,
-        accent = MaterialTheme.colorScheme.primary,
-        contentDescription = contentDesc,
-        stateDescription = stateDesc,
-        playInteractionSound = false,
-        onClick = onReset,
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("world_cam_reset_pill"),
-    )
-}
-
-@Composable
-internal fun WorldFrozenBanner(
-    onResume: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val resumeColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
-        shape = look.badgeShape,
-        containerColor = cs.hudOverlaySurface(),
-        contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = 0.7f),
-        modifier = modifier
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .testTag("world_frozen_banner"),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.AcUnit,
-                contentDescription = null,
-                tint = cs.secondary,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = stringResource(R.string.world_frozen_banner_label),
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurface,
-                maxLines = 1,
-            )
-            val resumeCd = stringResource(R.string.world_frozen_banner_resume_cd)
-            ThemedClickableSurface(
-                onClick = onResume,
-                shape = look.buttonShape,
-                color = resumeColors.container,
-                contentColor = resumeColors.content,
-                borderColor = cs.secondary.copy(alpha = 0.50f),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .semantics { contentDescription = resumeCd }
-                    .testTag("world_frozen_resume_button"),
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 14.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.world_frozen_banner_resume),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = resumeColors.content,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun WorldCaptureStatusBanner(
-    status: String,
-    captureInProgress: Boolean,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
-        shape = MaterialTheme.shapes.small,
-        containerColor = cs.secondaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-        contentColor = cs.onSecondaryContainer,
-        modifier = modifier
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .testTag("world_capture_status"),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = status,
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .padding(
-                        start = 10.dp,
-                        end = if (captureInProgress) 10.dp else 2.dp,
-                        top = 6.dp,
-                        bottom = 6.dp,
-                    ),
-            )
-            if (!captureInProgress) {
-                ThemedIconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_capture_status_dismiss_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.capture_status_dismiss_cd),
-                        tint = cs.onSecondaryContainer,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun WorldQuickTouchBanner(
-    message: String,
-    onOpenMenu: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
-        shape = MaterialTheme.shapes.small,
-        containerColor = cs.surface.copy(alpha = 0.92f),
-        contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = 0.75f),
-        modifier = modifier.testTag("world_quick_touch_banner"),
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .linkpointPoliteStatus(),
-            )
-            ThemedButton(
-                onClick = onOpenMenu,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("world_quick_touch_open_sheet"),
-                variant = ThemedButtonVariant.TEXT,
-            ) {
-                Text(stringResource(R.string.world_world_menu))
-            }
-        }
-    }
-}
-
-@Composable
-internal fun WorldVideoRecordingSideEffects(
-    videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>,
-    context: Context,
-    isFreezeFrameEnabled: () -> Boolean,
-    onDisableFreezeFrame: () -> Unit,
-    getCaptureStatus: () -> String?,
-    onCaptureStatusChange: (String?) -> Unit,
-    onHaptic: (HapticEffect) -> Unit,
-) {
-    val currentIsFreezeFrameEnabled by rememberUpdatedState(isFreezeFrameEnabled)
-    val currentOnDisableFreezeFrame by rememberUpdatedState(onDisableFreezeFrame)
-    val currentGetCaptureStatus by rememberUpdatedState(getCaptureStatus)
-    val currentOnCaptureStatusChange by rememberUpdatedState(onCaptureStatusChange)
-    val currentOnHaptic by rememberUpdatedState(onHaptic)
-
-    LaunchedEffect(videoRecordingStateFlow, context) {
-        var lastObservedVideoState = VideoRecordingState.IDLE
-        var lastHandledVideoClipUri: String? = null
-        videoRecordingStateFlow.collect { snapshot ->
-            if (snapshot.isRecording && currentIsFreezeFrameEnabled()) {
-                currentOnDisableFreezeFrame()
-            }
-            val currentState = snapshot.state
-            val clip = snapshot.lastSavedClip
-            when {
-                currentState == VideoRecordingState.RECORDING && lastObservedVideoState != VideoRecordingState.RECORDING -> {
-                    currentOnCaptureStatusChange(
-                        context.getString(
-                            R.string.phototools_video_status_recording,
-                            context.getString(snapshot.resolution.labelRes),
-                            ViewportVideoMediaStore.formatDurationLabel(snapshot.elapsedMs),
-                        ),
-                    )
-                }
-
-                currentState == VideoRecordingState.IDLE && lastObservedVideoState != VideoRecordingState.IDLE -> {
-                    val clipUriStr = clip?.uri?.toString()
-                    val newClipSaved = clip != null && clipUriStr != lastHandledVideoClipUri
-                    if (newClipSaved) {
-                        lastHandledVideoClipUri = clipUriStr
-                        currentOnHaptic(HapticEffect.CONFIRM)
-                    }
-                    val nextStatus = when (snapshot.lastStopReason) {
-                        VideoStopReason.BACKGROUNDED -> context.getString(R.string.phototools_video_status_stopped_background)
-
-                        VideoStopReason.SEVERE_THERMAL -> context.getString(R.string.phototools_video_status_stopped_thermal)
-
-                        VideoStopReason.DURATION_LIMIT -> context.getString(R.string.phototools_video_status_stopped_duration)
-
-                        VideoStopReason.LOW_STORAGE -> context.getString(R.string.phototools_video_status_stopped_storage)
-
-                        VideoStopReason.POWER_OR_THERMAL_POLICY -> context.getString(R.string.phototools_video_status_stopped_policy)
-
-                        else -> if (newClipSaved) {
-                            context.getString(
-                                R.string.phototools_video_status_saved,
-                                LocaleFormatters.isolateBidi(clip.displayName),
-                            )
-                        } else {
-                            currentGetCaptureStatus()
-                        }
-                    }
-                    currentOnCaptureStatusChange(nextStatus)
-                }
-
-                currentState == VideoRecordingState.ERROR && lastObservedVideoState != VideoRecordingState.ERROR -> {
-                    currentOnHaptic(HapticEffect.REJECT)
-                    val reason = resolveVideoRecordingErrorReason(context, snapshot)
-                    currentOnCaptureStatusChange(context.getString(R.string.phototools_video_status_failed, reason))
-                }
-            }
-            lastObservedVideoState = currentState
-        }
-    }
-}
-
-internal fun resolveVideoRecordingErrorReason(
-    ctx: Context,
-    snapshot: VideoRecordingSnapshot,
-): String {
-    val blockReasonString = when (snapshot.lastBlockReason) {
-        VideoPolicyBlockReason.CONSTRAINED_DEVICE ->
-            ctx.getString(R.string.phototools_video_block_constrained_device)
-
-        VideoPolicyBlockReason.LOW_GRAPHICS_PRESET ->
-            ctx.getString(R.string.phototools_video_block_low_graphics_preset)
-
-        VideoPolicyBlockReason.BATTERY_SAVER ->
-            ctx.getString(R.string.phototools_video_block_battery_saver)
-
-        VideoPolicyBlockReason.THERMAL_THROTTLING ->
-            ctx.getString(R.string.phototools_video_block_thermal_throttling)
-
-        VideoPolicyBlockReason.CONSERVE_BUDGET ->
-            ctx.getString(R.string.phototools_video_block_conserve_budget)
-
-        VideoPolicyBlockReason.GPU_OVERLOADED ->
-            ctx.getString(R.string.phototools_video_block_gpu_overloaded)
-
-        VideoPolicyBlockReason.INSUFFICIENT_STORAGE ->
-            ctx.getString(R.string.phototools_video_block_insufficient_storage)
-
-        null -> null
-    }
-    if (blockReasonString != null) return blockReasonString
-
-    val stopReasonString = when (snapshot.lastStopReason) {
-        VideoStopReason.BACKGROUNDED -> ctx.getString(R.string.phototools_video_status_stopped_background)
-        VideoStopReason.SEVERE_THERMAL -> ctx.getString(R.string.phototools_video_status_stopped_thermal)
-        VideoStopReason.DURATION_LIMIT -> ctx.getString(R.string.phototools_video_status_stopped_duration)
-        VideoStopReason.LOW_STORAGE -> ctx.getString(R.string.phototools_video_status_stopped_storage)
-        VideoStopReason.POWER_OR_THERMAL_POLICY -> ctx.getString(R.string.phototools_video_status_stopped_policy)
-        else -> null
-    }
-    if (stopReasonString != null) return stopReasonString
-
-    return snapshot.errorMessage?.takeIf { it.isNotBlank() }
-        ?: ctx.getString(R.string.phototools_error_unknown)
-}
 
 internal data class SharedMediaTarget(
     val hit: PickHit,
@@ -7852,192 +7513,6 @@ internal suspend fun captureViewportSnapshotBitmap(
         }
     }
     return bmp
-}
-
-internal interface PassthroughCameraProvider {
-    fun hasCamera(cameraSelector: CameraSelector): Boolean
-    fun bindToLifecycle(
-        lifecycleOwner: LifecycleOwner,
-        cameraSelector: CameraSelector,
-        preview: Preview,
-    )
-    fun unbind(preview: Preview)
-}
-
-internal fun interface PassthroughCameraProviderLoader {
-    fun load(
-        context: Context,
-        executor: Executor,
-        onReady: (() -> PassthroughCameraProvider) -> Unit,
-    )
-}
-
-internal typealias PassthroughCameraSessionBinder = (
-    previewView: PreviewView,
-    lens: CameraPassthroughLens,
-    lifecycleOwner: LifecycleOwner,
-    onCameraError: (String?) -> Unit,
-) -> () -> Unit
-
-private class ProcessPassthroughCameraProvider(
-    private val delegate: ProcessCameraProvider,
-) : PassthroughCameraProvider {
-    override fun hasCamera(cameraSelector: CameraSelector): Boolean = delegate.hasCamera(cameraSelector)
-
-    override fun bindToLifecycle(
-        lifecycleOwner: LifecycleOwner,
-        cameraSelector: CameraSelector,
-        preview: Preview,
-    ) {
-        val _ = delegate.bindToLifecycle(lifecycleOwner, cameraSelector, preview)
-    }
-
-    override fun unbind(preview: Preview) {
-        delegate.unbind(preview)
-    }
-}
-
-private val defaultPassthroughCameraProviderLoader = PassthroughCameraProviderLoader { ctx, executor, onReady ->
-    val providerFuture = ProcessCameraProvider.getInstance(ctx)
-    providerFuture.addListener(
-        {
-            onReady { ProcessPassthroughCameraProvider(providerFuture.get()) }
-        },
-        executor,
-    )
-}
-
-internal fun defaultPassthroughCameraSessionBinder(
-    previewView: PreviewView,
-    lens: CameraPassthroughLens,
-    lifecycleOwner: LifecycleOwner,
-    onCameraError: (String?) -> Unit,
-    providerLoader: PassthroughCameraProviderLoader = defaultPassthroughCameraProviderLoader,
-    mainExecutorProvider: (Context) -> Executor = Context::getMainExecutor,
-): () -> Unit {
-    val ctx = previewView.context
-    val disposed = AtomicBoolean(false)
-    var resolvedProvider: PassthroughCameraProvider? = null
-    var boundPreview: Preview? = null
-
-    providerLoader.load(ctx, mainExecutorProvider(ctx)) { getProvider ->
-        if (disposed.get()) return@load
-        runCatching {
-            val provider = getProvider()
-            if (disposed.get()) return@runCatching
-            val preview = Preview.Builder().build().apply {
-                surfaceProvider = previewView.surfaceProvider
-            }
-            val preferred = if (lens == CameraPassthroughLens.FRONT) {
-                CameraSelector.DEFAULT_FRONT_CAMERA
-            } else {
-                CameraSelector.DEFAULT_BACK_CAMERA
-            }
-            val fallback = if (lens == CameraPassthroughLens.FRONT) {
-                CameraSelector.DEFAULT_BACK_CAMERA
-            } else {
-                CameraSelector.DEFAULT_FRONT_CAMERA
-            }
-            val selector = if (provider.hasCamera(preferred)) preferred else fallback
-            provider.bindToLifecycle(lifecycleOwner, selector, preview)
-            if (disposed.get()) {
-                val _ = runCatching { provider.unbind(preview) }
-                return@runCatching
-            }
-            resolvedProvider = provider
-            boundPreview = preview
-            onCameraError(null)
-        }.onFailure { err ->
-            if (err is CancellationException) throw err
-            if (!disposed.get()) {
-                onCameraError(err.message ?: ctx.getString(R.string.world_phototools_passthrough_camera_error))
-            }
-        }
-    }
-
-    return {
-        if (disposed.compareAndSet(false, true)) {
-            val providerToUnbind = resolvedProvider
-            val previewToUnbind = boundPreview
-            resolvedProvider = null
-            boundPreview = null
-            if (providerToUnbind != null && previewToUnbind != null) {
-                val _ = runCatching { providerToUnbind.unbind(previewToUnbind) }
-            }
-        }
-    }
-}
-
-private val DefaultPassthroughCameraSessionBinder: PassthroughCameraSessionBinder = {
-        previewView,
-        activeLens,
-        owner,
-        onError,
-    ->
-    defaultPassthroughCameraSessionBinder(
-        previewView = previewView,
-        lens = activeLens,
-        lifecycleOwner = owner,
-        onCameraError = onError,
-    )
-}
-
-@Composable
-internal fun CameraPassthroughPreviewLayer(
-    lens: CameraPassthroughLens,
-    lifecycleOwner: LifecycleOwner,
-    onPreviewViewChanged: (PreviewView?) -> Unit,
-    onCameraError: (String?) -> Unit,
-    modifier: Modifier = Modifier,
-    cameraSessionBinder: PassthroughCameraSessionBinder = DefaultPassthroughCameraSessionBinder,
-) {
-    val currentOnPreviewViewChanged by rememberUpdatedState(onPreviewViewChanged)
-    val currentOnCameraError by rememberUpdatedState(onCameraError)
-    var previewView by remember { mutableStateOf<PreviewView?>(null) }
-    val activePreviewView = previewView
-
-    DisposableEffect(activePreviewView) {
-        if (activePreviewView != null) {
-            currentOnPreviewViewChanged(activePreviewView)
-        }
-        onDispose {
-            if (activePreviewView != null) {
-                currentOnPreviewViewChanged(null)
-            }
-        }
-    }
-
-    DisposableEffect(activePreviewView, lens, lifecycleOwner, cameraSessionBinder) {
-        if (activePreviewView == null) {
-            onDispose {}
-        } else {
-            val disposeBinding = cameraSessionBinder(
-                activePreviewView,
-                lens,
-                lifecycleOwner,
-                { err -> currentOnCameraError(err) },
-            )
-            onDispose {
-                disposeBinding()
-            }
-        }
-    }
-
-    AndroidView(
-        factory = { viewCtx ->
-            PreviewView(viewCtx).apply {
-                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                scaleType = PreviewView.ScaleType.FILL_CENTER
-            }.also { pv ->
-                previewView = pv
-            }
-        },
-        onRelease = {
-            previewView = null
-            currentOnPreviewViewChanged(null)
-        },
-        modifier = modifier,
-    )
 }
 
 @Composable

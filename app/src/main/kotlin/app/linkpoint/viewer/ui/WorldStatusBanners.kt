@@ -1,0 +1,238 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AcUnit
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+
+private const val MAX_FOCUS_PILL_NAME_CHARS = 24
+
+@Composable
+internal fun DecoupledCameraResetPill(
+    camMode: CameraMode,
+    focusTarget: CameraFocusTarget?,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (!camMode.isDecoupled) return
+    val rawName = focusTarget?.displayName?.trim()?.takeIf { it.isNotEmpty() }
+    val targetName = rawName?.let { name ->
+        if (name.length > MAX_FOCUS_PILL_NAME_CHARS) {
+            name.take(MAX_FOCUS_PILL_NAME_CHARS - 1).trimEnd() + "…"
+        } else {
+            name
+        }
+    }
+    val label = when {
+        camMode == CameraMode.FREE_PAN -> stringResource(R.string.world_cam_reset_pill_pan)
+        targetName != null -> stringResource(R.string.world_cam_reset_pill_following, LocaleFormatters.isolateBidi(targetName))
+        else -> stringResource(R.string.world_cam_reset_pill_orbit)
+    }
+    val stateDesc = when {
+        camMode == CameraMode.FREE_PAN -> stringResource(R.string.world_cam_state_pan)
+        targetName != null -> stringResource(R.string.world_cam_state_following, LocaleFormatters.isolateBidi(targetName))
+        else -> stringResource(R.string.world_cam_state_orbit)
+    }
+    val contentDesc = stringResource(R.string.world_cam_reset_pill_cd, label)
+    ThemedHudChip(
+        label = label,
+        icon = Icons.Filled.Refresh,
+        active = true,
+        accent = MaterialTheme.colorScheme.primary,
+        contentDescription = contentDesc,
+        stateDescription = stateDesc,
+        playInteractionSound = false,
+        onClick = onReset,
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("world_cam_reset_pill"),
+    )
+}
+
+@Composable
+internal fun WorldFrozenBanner(
+    onResume: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val resumeColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = look.badgeShape,
+        containerColor = cs.hudOverlaySurface(),
+        contentColor = cs.onSurface,
+        borderColor = cs.outlineVariant.copy(alpha = 0.7f),
+        modifier = modifier
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("world_frozen_banner"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.AcUnit,
+                contentDescription = null,
+                tint = cs.secondary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(R.string.world_frozen_banner_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurface,
+                maxLines = 1,
+            )
+            val resumeCd = stringResource(R.string.world_frozen_banner_resume_cd)
+            ThemedClickableSurface(
+                onClick = onResume,
+                shape = look.buttonShape,
+                color = resumeColors.container,
+                contentColor = resumeColors.content,
+                borderColor = cs.secondary.copy(alpha = 0.50f),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { contentDescription = resumeCd }
+                    .testTag("world_frozen_resume_button"),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_frozen_banner_resume),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = resumeColors.content,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WorldCaptureStatusBanner(
+    status: String,
+    captureInProgress: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = MaterialTheme.shapes.small,
+        containerColor = cs.secondaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+        contentColor = cs.onSecondaryContainer,
+        modifier = modifier
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("world_capture_status"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = status,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(
+                        start = 10.dp,
+                        end = if (captureInProgress) 10.dp else 2.dp,
+                        top = 6.dp,
+                        bottom = 6.dp,
+                    ),
+            )
+            if (!captureInProgress) {
+                ThemedIconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("world_capture_status_dismiss_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.capture_status_dismiss_cd),
+                        tint = cs.onSecondaryContainer,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WorldQuickTouchBanner(
+    message: String,
+    onOpenMenu: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = MaterialTheme.shapes.small,
+        containerColor = cs.surface.copy(alpha = 0.92f),
+        contentColor = cs.onSurface,
+        borderColor = cs.outlineVariant.copy(alpha = 0.75f),
+        modifier = modifier.testTag("world_quick_touch_banner"),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .linkpointPoliteStatus(),
+            )
+            ThemedButton(
+                onClick = onOpenMenu,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("world_quick_touch_open_sheet"),
+                variant = ThemedButtonVariant.TEXT,
+            ) {
+                Text(stringResource(R.string.world_world_menu))
+            }
+        }
+    }
+}

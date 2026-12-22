@@ -181,6 +181,7 @@ enum class PreviewCardChrome {
     BRUTALIST_FRAME,
     SKEUOMORPH_TACTILE,
     CYBERPUNK_CHAMFER,
+    STARGATE_COMMAND,
     LCARS_CAP,
     MAC_AQUA_PINSTRIPE,
     CRT_TERMINAL,
@@ -1038,12 +1039,13 @@ object LookResolver {
         NavChrome.SWISS_GRID,
         NavChrome.BRUTALIST,
         NavChrome.PIP_BOY,
-        NavChrome.STARGATE_COMMAND,
         NavChrome.TOP_PIVOT,
         NavChrome.LEFT_RAIL,
         -> RectangleShape
 
-        NavChrome.CYBERPUNK -> CutCornerShape(6.dp)
+        NavChrome.CYBERPUNK,
+        NavChrome.STARGATE_COMMAND,
+        -> CutCornerShape(6.dp)
 
         NavChrome.SKEUOMORPH -> RoundedCornerShape(10.dp)
 
@@ -1266,7 +1268,9 @@ object LookResolver {
 
         NavChrome.SKEUOMORPH -> PreviewCardChrome.SKEUOMORPH_TACTILE
 
-        NavChrome.CYBERPUNK, NavChrome.STARGATE_COMMAND -> PreviewCardChrome.CYBERPUNK_CHAMFER
+        NavChrome.CYBERPUNK -> PreviewCardChrome.CYBERPUNK_CHAMFER
+
+        NavChrome.STARGATE_COMMAND -> PreviewCardChrome.STARGATE_COMMAND
 
         NavChrome.LCARS_SPLIT_FRAME -> PreviewCardChrome.LCARS_CAP
 
