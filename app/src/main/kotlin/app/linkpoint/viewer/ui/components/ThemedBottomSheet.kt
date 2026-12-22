@@ -90,6 +90,12 @@ enum class AdaptiveSheetArchetype {
     DEFAULT,
 
     /**
+     * `world-hud-drawer` (e.g. World tools, worn HUDs, map legend): bottom sheet `< 600.dp`,
+     * `340.dp` trailing side sheet `600..1023.dp`, `360.dp` centered modal `>= 1024.dp`.
+     */
+    WORLD_HUD_DRAWER,
+
+    /**
      * `content-reader-sheet` (e.g. Notecard reader): bottom sheet `< 600.dp`, `480.dp` trailing
      * side sheet `600..1023.dp`, `560.dp` centered modal `>= 1024.dp`.
      */
@@ -157,6 +163,26 @@ fun resolveAdaptiveSheetSpec(
             maxWidth = Dp.Unspecified,
             twoColumn = false,
         )
+
+        AdaptiveSheetArchetype.WORLD_HUD_DRAWER -> when {
+            windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                maxWidth = Dp.Unspecified,
+                twoColumn = false,
+            )
+
+            windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+                maxWidth = 340.dp,
+                twoColumn = false,
+            )
+
+            else -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
+                maxWidth = 360.dp,
+                twoColumn = false,
+            )
+        }
 
         AdaptiveSheetArchetype.CONTENT_READER -> when {
             windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
@@ -838,7 +864,9 @@ private fun ThemedBottomSheetImpl(
                                 headerFocusRequester = headerFocusRequester,
                                 scrollableBody = scrollableBody,
                                 embeddedInSheet = true,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f, fill = false),
                                 content = content,
                             )
                         } else {
@@ -852,6 +880,7 @@ private fun ThemedBottomSheetImpl(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .weight(1f, fill = false)
                                             .background(cs.surfaceDim.copy(alpha = 0.18f)),
                                         contentAlignment = Alignment.TopCenter,
                                     ) {
@@ -887,7 +916,16 @@ private fun ThemedBottomSheetImpl(
                     modifier = modifier,
                 ) {
                     SyncDialogWindowSystemBars()
-                    sheetSurfaceContent(Modifier.testTag("adaptive_bottom_sheet"), showDragHandle, null)
+                    val bottomSheetHeightBound = if (windowHeightDp > 0.dp) {
+                        Modifier.heightIn(max = windowHeightDp)
+                    } else {
+                        Modifier
+                    }
+                    sheetSurfaceContent(
+                        bottomSheetHeightBound.testTag("adaptive_bottom_sheet"),
+                        showDragHandle,
+                        null,
+                    )
                 }
             } else {
                 ThemedModalDialog(

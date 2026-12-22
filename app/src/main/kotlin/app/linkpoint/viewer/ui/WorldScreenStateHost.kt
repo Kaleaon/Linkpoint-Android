@@ -287,6 +287,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.media.HudSharedMediaWebViewProducer
 import app.linkpoint.viewer.resolveActiveDisplayRotation
+import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -602,9 +603,21 @@ internal class WorldScreenState(
     var captureStatus by mutableStateOf<String?>(null)
     var showSnapshotPreview by mutableStateOf(false)
     var snapshotPreviewBitmap by mutableStateOf<Bitmap?>(null)
+    var snapshotPreviewBeforeBitmap by mutableStateOf<Bitmap?>(null)
+    var snapshotPreviewBeforeLabel by mutableStateOf<String?>(null)
     var snapshotPreviewMotionClip by mutableStateOf<app.linkpoint.viewer.world.ReplayMicroVideoClip?>(null)
     var snapshotPreviewIs360 by mutableStateOf(false)
     var snapshotPreviewStudioBackdrop by mutableStateOf(StudioBackdropMode.WORLD)
+
+    fun clearSnapshotPreview() {
+        showSnapshotPreview = false
+        snapshotPreviewBitmap = null
+        snapshotPreviewBeforeBitmap = null
+        snapshotPreviewBeforeLabel = null
+        snapshotPreviewMotionClip = null
+        snapshotPreviewIs360 = false
+        snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
+    }
     var hideHudBeforeSnapshotCapture by mutableStateOf(false)
     var retakingSnapshotPreview by mutableStateOf(false)
     var freezeFrameEnabled by mutableStateOf(false)
@@ -635,6 +648,9 @@ internal class WorldScreenState(
     var prevActiveTool by mutableStateOf(ActiveWorldTool.NONE)
     var camControlsExpanded by mutableStateOf(false)
     var prevCamControlsExpanded by mutableStateOf(false)
+    var desktopCameraHudVisible by mutableStateOf(true)
+    var onToggleDesktopCameraHud: () -> Unit = { desktopCameraHudVisible = !desktopCameraHudVisible }
+    var onDismissDesktopCameraHud: () -> Unit = { desktopCameraHudVisible = false }
     var dockedDragDeltaPx by mutableFloatStateOf(0f)
     var isDockedDragging by mutableStateOf(false)
     var movementPadRevealed by mutableStateOf(false)
@@ -1243,39 +1259,54 @@ internal class WorldScreenState(
             null
         }
         scope.launch {
-            runPhototools2dSnapshot(
-                format = format,
-                resolution = resolution,
-                saveSnapshot = { fmt, res ->
-                    SnapshotCapture.save2dSnapshot(
-                        context = ctx,
-                        surfaceView = sv,
-                        format = fmt,
-                        resolution = res,
-                        metadata = metadata,
-                        deviceTier = deviceTier,
-                        batterySaverEnabled = batterySaver,
-                        preferredColorSpace = preferredColorSpace,
-                        hdrLinearFrameProvider = if (
-                            fmt == SnapshotFormat.ULTRA_HDR && renderer.isHdrSnapshotEligible(batterySaver)
-                        ) {
-                            { renderer.captureHdrLinearFrame() }
-                        } else {
-                            null
-                        },
-                        customSize = customSnapshotSize,
-                        journalStore = host.snapshotJournalStore,
-                        accountScope = host.activeAccountKey(),
-                    )
-                },
-                onCapturingChanged = { capturingPhoto = it },
-                onHaptic = performHaptic,
-                onStatus = { captureStatus = it },
-                statusCapturing = ctx.getString(R.string.phototools_status_capturing_2d),
-                statusSaved = { saved -> ctx.getString(R.string.phototools_status_saved_2d, saved) },
-                statusFailed = ctx.getString(R.string.phototools_status_snapshot_failed),
-                onShutterSound = { host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false) },
-            )
+            val savedComparison = renderer.cinematicLookComparison
+            val suppressSplitForCapture = savedComparison.splitWipeEnabled || savedComparison.bypassActive
+            if (suppressSplitForCapture) {
+                renderer.cinematicLookComparison = savedComparison.copy(
+                    splitWipeEnabled = false,
+                    bypassActive = false,
+                )
+                delay(48)
+            }
+            try {
+                runPhototools2dSnapshot(
+                    format = format,
+                    resolution = resolution,
+                    saveSnapshot = { fmt, res ->
+                        SnapshotCapture.save2dSnapshot(
+                            context = ctx,
+                            surfaceView = sv,
+                            format = fmt,
+                            resolution = res,
+                            metadata = metadata,
+                            deviceTier = deviceTier,
+                            batterySaverEnabled = batterySaver,
+                            preferredColorSpace = preferredColorSpace,
+                            hdrLinearFrameProvider = if (
+                                fmt == SnapshotFormat.ULTRA_HDR && renderer.isHdrSnapshotEligible(batterySaver)
+                            ) {
+                                { renderer.captureHdrLinearFrame() }
+                            } else {
+                                null
+                            },
+                            customSize = customSnapshotSize,
+                            journalStore = host.snapshotJournalStore,
+                            accountScope = host.activeAccountKey(),
+                        )
+                    },
+                    onCapturingChanged = { capturingPhoto = it },
+                    onHaptic = performHaptic,
+                    onStatus = { captureStatus = it },
+                    statusCapturing = ctx.getString(R.string.phototools_status_capturing_2d),
+                    statusSaved = { saved -> ctx.getString(R.string.phototools_status_saved_2d, saved) },
+                    statusFailed = ctx.getString(R.string.phototools_status_snapshot_failed),
+                    onShutterSound = { host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false) },
+                )
+            } finally {
+                if (suppressSplitForCapture) {
+                    renderer.cinematicLookComparison = host.cinematicLookComparison.value
+                }
+            }
         }
     }
 
@@ -1303,6 +1334,8 @@ internal class WorldScreenState(
         val sv = surfaceViewRef ?: return
         scope.launch {
             setBusy(true)
+            val savedComparison = host.cinematicLookComparison.value
+            val suppressSplitForCapture = savedComparison.splitWipeEnabled || savedComparison.bypassActive
             val hudSnapshot = if (hideHudBeforeSnapshotCapture) {
                 renderer.suppressAllHudsTemporarily().also {
                     displayedHud = null
@@ -1311,21 +1344,48 @@ internal class WorldScreenState(
                 null
             }
             try {
-                if (hideHudBeforeSnapshotCapture) {
+                if (suppressSplitForCapture) {
+                    renderer.cinematicLookComparison = savedComparison.copy(
+                        splitWipeEnabled = false,
+                        bypassActive = false,
+                    )
+                }
+                if (hideHudBeforeSnapshotCapture || suppressSplitForCapture) {
                     delay(80)
+                }
+                val passthroughBgProvider: (() -> Bitmap?)? = if (cameraPassthroughState.active) {
+                    { passthroughPreviewViewRef?.bitmap }
+                } else {
+                    null
                 }
                 val bmp = captureViewportSnapshotBitmap(
                     sv = sv,
                     renderer = renderer,
                     requestHdr = renderer.isHdrSnapshotEligible(batterySaver),
                     batterySaver = batterySaver,
-                    passthroughCameraBackgroundProvider = if (cameraPassthroughState.active) {
-                        { passthroughPreviewViewRef?.bitmap }
-                    } else {
-                        null
-                    },
+                    passthroughCameraBackgroundProvider = passthroughBgProvider,
                 )
                 if (bmp != null) {
+                    val activeGrade = app.linkpoint.core.scene.CinematicLook.resolve(host.cinematicLook.value)
+                    val shouldCaptureBefore =
+                        (activeGrade.colorGradingActive || savedComparison.referenceLook != null) &&
+                            host.renderBackendStatus.value.activeBackend == RenderEngineBackend.FILAMENT
+                    val beforeBmp = if (shouldCaptureBefore) {
+                        renderer.cinematicLookComparison = savedComparison.copy(
+                            splitWipeEnabled = false,
+                            bypassActive = true,
+                        )
+                        delay(64)
+                        captureViewportSnapshotBitmap(
+                            sv = sv,
+                            renderer = renderer,
+                            requestHdr = false,
+                            batterySaver = batterySaver,
+                            passthroughCameraBackgroundProvider = passthroughBgProvider,
+                        )
+                    } else {
+                        null
+                    }
                     val currentVideoState = renderer.videoRecordingState.value
                     val motionClip = if (
                         currentVideoState.isReplayArmed &&
@@ -1345,6 +1405,8 @@ internal class WorldScreenState(
                     snapshotPreviewIs360 = false
                     snapshotPreviewStudioBackdrop = host.cinematicLook.value.studioBackdrop
                     snapshotPreviewMotionClip = motionClip
+                    snapshotPreviewBeforeBitmap = beforeBmp
+                    snapshotPreviewBeforeLabel = savedComparison.referenceLabel
                     snapshotPreviewBitmap = bmp
                     onCaptureSuccess()
                 } else {
@@ -1357,6 +1419,7 @@ internal class WorldScreenState(
                 performHaptic(HapticEffect.REJECT)
                 captureStatus = ctx.getString(R.string.phototools_status_snapshot_failed)
             } finally {
+                renderer.cinematicLookComparison = host.cinematicLookComparison.value
                 if (hudSnapshot != null) {
                     renderer.restoreTemporaryHudSuppression(hudSnapshot)
                     displayedHud = renderer.displayedHudId
@@ -1369,6 +1432,9 @@ internal class WorldScreenState(
     fun trigger360Panorama() {
         if (capturingPhoto) return
         val sv = surfaceViewRef ?: return
+        if (host.cinematicLookComparison.value.splitWipeEnabled) {
+            host.setCinematicLookSplitWipeEnabled(false)
+        }
         capturingPhoto = true
         capturing360 = true
         captureStatus = ctx.getString(R.string.world_snapshot_360_capturing)
@@ -1421,6 +1487,8 @@ internal class WorldScreenState(
                         snapshotPreviewIs360 = true
                         snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
                         snapshotPreviewMotionClip = null
+                        snapshotPreviewBeforeBitmap = null
+                        snapshotPreviewBeforeLabel = null
                         snapshotPreviewBitmap = stitched
                         showSnapshotPreview = true
                         activeTool = ActiveWorldTool.NONE
@@ -1526,6 +1594,8 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, weatherSettings) { renderer.weatherSettings = weatherSettings }
     val cinematicLook by host.cinematicLook.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, cinematicLook) { renderer.cinematicLook = cinematicLook }
+    val cinematicLookComparison by host.cinematicLookComparison.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, cinematicLookComparison) { renderer.cinematicLookComparison = cinematicLookComparison }
     val displayPowerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
     val cameraPassthroughPermissionRequester = rememberCameraPermissionRequester(
         host = host,

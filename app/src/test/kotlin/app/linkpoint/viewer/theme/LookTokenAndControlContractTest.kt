@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ui.previewCardBorder
 import app.linkpoint.viewer.ui.previewCardContainerColor
 import app.linkpoint.viewer.ui.previewCardTopRuleWidth
 import app.linkpoint.viewer.ui.previewCardUsesEditorialInkRules
+import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.wireframeOuterCornerRadius
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -1480,11 +1481,27 @@ class LookTokenAndControlContractTest {
         )
         assertEquals("polished panelChromeStyle bodySpacing must preserve positive gap", 12.dp, polishedPanelStyle.bodySpacing)
 
-        // List spacing must unify with ResolvedDensityTokens.listSpacing and scale monotonically with DensityProfile
+        // List spacing must unify with ResolvedDensityTokens.listSpacing and scale monotonically with DensityProfile,
+        // while Swiss Grid preserves its canonical 16dp / 24dp modular rhythm.
         assertEquals(6.dp, LookResolver.listSpacingFor(LayoutPacks.CYBERPUNK))
         assertEquals(10.dp, LookResolver.listSpacingFor(LayoutPacks.TERMINAL))
         assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.M3_EXPRESSIVE))
-        assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.SWISS))
+        assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.LIQUID_GLASS))
+        assertEquals(11.dp, LookResolver.listSpacingFor(LayoutPacks.FRUTIGER_AERO))
+        assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.POLISHED))
+        assertEquals(16.dp, LookResolver.listSpacingFor(LayoutPacks.SWISS))
+
+        val swissDensity = LookResolver.densityTokensFor(LayoutPacks.SWISS)
+        assertEquals(16.dp, swissDensity.listSpacing)
+        assertEquals(24.dp, swissDensity.sectionSpacing)
+        assertEquals(16.dp, swissDensity.screenPadding)
+        assertEquals(16.dp, swissDensity.cardPadding)
+        assertEquals(16.dp, swissDensity.rowVerticalPadding)
+        assertTrue("Swiss Grid minTouchTarget must stay >= 48.dp", swissDensity.minTouchTarget >= 48.dp)
+
+        val m3Density = LookResolver.densityTokensFor(LayoutPacks.M3_EXPRESSIVE)
+        assertEquals(14.dp, m3Density.listSpacing)
+        assertEquals(20.dp, m3Density.sectionSpacing)
         for (pack in LayoutPacks.ALL) {
             val scheme = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack)
@@ -1676,8 +1693,9 @@ class LookTokenAndControlContractTest {
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.POLISHED))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.ORBITAL))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.PSP_XMB))
-        assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.ORBITAL, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.POLISHED, glassEnabled = false))
+        assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.ORBITAL, glassEnabled = false))
+        assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.PSP_XMB, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.AQUA_PORCELAIN, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA))
         assertEquals(ChromeSurfaceDecorationKind.AQUA_PORCELAIN, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.FRUTIGER_AERO))
@@ -1687,6 +1705,27 @@ class LookTokenAndControlContractTest {
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.WINAMP))
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.WINAMP, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.PIP_BOY))
+    }
+
+    @Test
+    fun orbitalCanopySubtitleColorMeetsWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val expectedRegressions = setOf("metro_magenta", "bauhaus")
+        var checkedRegressions = 0
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+            val subtitleColor = resolveOrbitalCanopySubtitleColor(scheme)
+            assertMinContrast(
+                "${palette.key} orbital canopy subtitle vs surfaceContainerHigh",
+                subtitleColor,
+                scheme.surfaceContainerHigh,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            if (palette.key in expectedRegressions) {
+                checkedRegressions++
+            }
+        }
+        assertEquals(expectedRegressions.size, checkedRegressions)
     }
 
     @Test
@@ -2798,7 +2837,12 @@ class LookTokenAndControlContractTest {
             val tokens = LookResolver.densityTokensFor(otherComfortable)
             assertEquals("${otherComfortable.key} cardPadding must remain COMFORTABLE default", 16.dp, tokens.cardPadding)
             assertEquals("${otherComfortable.key} screenPadding must remain COMFORTABLE default", 16.dp, tokens.screenPadding)
-            assertEquals("${otherComfortable.key} listSpacing must remain COMFORTABLE default", 14.dp, tokens.listSpacing)
+            val expectedListSpacing = if (otherComfortable == LayoutPacks.SWISS) 16.dp else 14.dp
+            assertEquals(
+                "${otherComfortable.key} listSpacing must preserve expected spacing",
+                expectedListSpacing,
+                tokens.listSpacing,
+            )
         }
 
         // 2. Button shape and segmented control shape use layout.cornerSmall (12dp)
@@ -2980,6 +3024,94 @@ class LookTokenAndControlContractTest {
                     ColorContrast.WCAG_AA_TEXT,
                 )
             }
+        }
+    }
+
+    @Test
+    fun chromeProfileSeparatesBrutalistTerminalPipBoyAndCompactDock() {
+        assertEquals(ChromeProfile.BRUTALIST, LookResolver.chromeProfileFor(LayoutPacks.BRUTALIST))
+        assertEquals(ChromeProfile.TERMINAL_CRT, LookResolver.chromeProfileFor(LayoutPacks.TERMINAL))
+        assertEquals(ChromeProfile.TERMINAL_CRT, LookResolver.chromeProfileFor(LayoutPacks.PIP_BOY))
+        assertEquals(ChromeProfile.STANDARD, LookResolver.chromeProfileFor(LayoutPacks.COMPACT))
+
+        val firstPalette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(firstPalette, pack)
+            val extra = buildLinkpointExtraColors(firstPalette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+            val expectedProfile = when (pack.navChrome) {
+                NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> ChromeProfile.TERMINAL_CRT
+                NavChrome.BRUTALIST -> ChromeProfile.BRUTALIST
+                else -> ChromeProfile.STANDARD
+            }
+            assertEquals("${pack.key} chromeProfileFor", expectedProfile, LookResolver.chromeProfileFor(pack))
+            assertEquals("${pack.key} resolved.chromeProfile", expectedProfile, resolved.chromeProfile)
+        }
+
+        for (palette in Palettes.ALL) {
+            // Brutalist: unblended surfaceContainer header, WCAG-verified onSurface fg, opaque 1dp outlineVariant borders & divider
+            val brutalistCs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+            val brutalistExtra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST)
+            val brutalistLook = LookResolver.resolve(LayoutPacks.BRUTALIST, brutalistCs, brutalistExtra)
+            val (brutalistHeaderFg, brutalistHeaderBg) = LookResolver.headerColorsFor(
+                LayoutPacks.BRUTALIST,
+                brutalistCs.primary,
+                brutalistCs,
+                brutalistExtra,
+            )
+            val expectedBrutalistBorderColor = ColorContrast.ensureMinContrast(
+                brutalistCs.outlineVariant,
+                brutalistLook.cardContrastSurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            assertEquals(ChromeProfile.BRUTALIST, brutalistLook.chromeProfile)
+            assertEquals("${palette.key} Brutalist header bg must be unblended surfaceContainer", brutalistCs.surfaceContainer, brutalistHeaderBg)
+            assertEquals(brutalistHeaderBg, brutalistLook.headerBackground)
+            assertEquals(
+                ColorContrast.ensureMinContrast(brutalistCs.onSurface, brutalistCs.surfaceContainer, ColorContrast.WCAG_AA_TEXT),
+                brutalistHeaderFg,
+            )
+            assertEquals(brutalistHeaderFg, brutalistLook.headerForeground)
+            assertEquals(BorderStroke(1.dp, expectedBrutalistBorderColor), brutalistLook.cardBorder)
+            assertEquals(brutalistLook.cardBorder, brutalistLook.panelBorder)
+            assertEquals(1f, (brutalistLook.cardBorder?.brush as? SolidColor)?.value?.alpha ?: 0f, 0.001f)
+            assertEquals(expectedBrutalistBorderColor, brutalistLook.headerDividerColor)
+            assertEquals(0.dp, brutalistLook.cardElevation)
+            assertEquals(RectangleShape, brutalistLook.cardShape)
+            assertEquals(RectangleShape, brutalistLook.panelShape)
+
+            // Terminal & Pip-Boy: retain 0.14f accent header wash and primary accent borders/dividers
+            for (pack in listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val resolved = LookResolver.resolve(pack, cs, extra)
+                val expectedBg = ColorContrast.blend(cs.background, cs.primary, 0.14f)
+                val expectedFg = ColorContrast.ensureMinContrast(cs.primary, expectedBg, ColorContrast.WCAG_AA_TEXT)
+                val expectedPrimaryBorder = ColorContrast.ensureMinContrast(
+                    cs.primary,
+                    resolved.cardContrastSurface,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                assertEquals(ChromeProfile.TERMINAL_CRT, resolved.chromeProfile)
+                assertEquals("${palette.key} ${pack.key} headerBackground", expectedBg, resolved.headerBackground)
+                assertEquals("${palette.key} ${pack.key} headerForeground", expectedFg, resolved.headerForeground)
+                assertEquals(BorderStroke(pack.borderWidth.coerceAtLeast(1.dp), expectedPrimaryBorder), resolved.cardBorder)
+                assertEquals(expectedPrimaryBorder, resolved.headerDividerColor)
+            }
+
+            // Compact Dock: STANDARD box profile with outlineVariant borders & divider
+            val compactCs = buildLinkpointColorScheme(palette, LayoutPacks.COMPACT)
+            val compactExtra = buildLinkpointExtraColors(palette, LayoutPacks.COMPACT)
+            val compactLook = LookResolver.resolve(LayoutPacks.COMPACT, compactCs, compactExtra)
+            val expectedCompactBorder = ColorContrast.ensureMinContrast(
+                compactCs.outlineVariant,
+                compactLook.cardContrastSurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            assertEquals(ChromeProfile.STANDARD, compactLook.chromeProfile)
+            assertEquals(compactCs.surfaceContainer, compactLook.headerBackground)
+            assertEquals(BorderStroke(1.dp, expectedCompactBorder), compactLook.cardBorder)
+            assertEquals(expectedCompactBorder, compactLook.headerDividerColor)
         }
     }
 

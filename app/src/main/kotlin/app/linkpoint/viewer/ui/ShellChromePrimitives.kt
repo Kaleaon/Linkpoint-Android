@@ -948,6 +948,8 @@ internal data class ShellChromeState(
     val look: ResolvedLook = LookResolver.default(),
     val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
     val telemetry: ShellTelemetrySummary? = null,
+    val desktopCameraHudVisible: Boolean = true,
+    val onToggleDesktopCameraHud: (() -> Unit)? = null,
 ) {
     fun badgeCount(destination: NavDestination): Int = (destinationBadges[destination] ?: 0).coerceAtLeast(0)
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
@@ -1218,6 +1220,8 @@ private fun DecoratedChromeSurface(
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val isRectangularEdgeChrome = shape == RectangleShape
+    val resolvedCornerRadius = if (isRectangularEdgeChrome) 0.dp else cornerRadius
     val surfaceStyle = resolveDecoratedChromeSurfaceStyle(
         pack = pack,
         color = color,
@@ -1235,8 +1239,9 @@ private fun DecoratedChromeSurface(
                     accentColor = cs.primary,
                     colorScheme = cs,
                     glassAlpha = glassAlpha,
-                    cornerRadius = cornerRadius,
-                    drawRim = border == null,
+                    cornerRadius = resolvedCornerRadius,
+                    bottomCornerRadius = if (isRectangularEdgeChrome) 0.dp else null,
+                    drawRim = border == null && !isRectangularEdgeChrome,
                     glassEnabled = glassEnabled,
                 )
         } else {
