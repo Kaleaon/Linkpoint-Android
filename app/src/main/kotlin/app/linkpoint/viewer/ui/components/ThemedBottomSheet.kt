@@ -747,6 +747,7 @@ private fun ThemedBottomSheetImpl(
             }
         }
     }
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val tokens = modalChromeTokens(
         pack = pack,
         accentColor = accentColor,
@@ -754,7 +755,7 @@ private fun ThemedBottomSheetImpl(
         typography = MaterialTheme.typography,
         extra = lp,
         resolvedLook = resolvedLook,
-        glassEnabled = LocalGlassEffectsEnabled.current,
+        glassEnabled = glassEnabled,
     )
     val density = LocalDensity.current
     val containerSize = LocalWindowInfo.current.containerSize
