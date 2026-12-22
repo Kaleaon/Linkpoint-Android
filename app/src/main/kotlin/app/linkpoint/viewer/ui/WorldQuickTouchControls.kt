@@ -1,0 +1,335 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.scene.ClickAction
+import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WorldPicker
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+@Composable
+internal fun ContextualFireButton(
+    pressed: Boolean,
+    onPressedChanged: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val scope = rememberCoroutineScope()
+    val fireCd = stringResource(R.string.world_fire_button_cd)
+    val fireStateDesc = stringResource(
+        if (pressed) R.string.world_fire_button_state_firing else R.string.world_fire_button_state_ready,
+    )
+    val latestOnPressedChanged by rememberUpdatedState(onPressedChanged)
+    var firePulseJob by remember { mutableStateOf<Job?>(null) }
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            firePulseJob?.cancel()
+            latestOnPressedChanged(false)
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            firePulseJob?.cancel()
+            latestOnPressedChanged(false)
+        }
+    }
+    ThemedHoldActionButton(
+        active = pressed,
+        enabled = enabled,
+        pointerInputKey = enabled,
+        onHoldStart = {
+            firePulseJob?.cancel()
+            latestOnPressedChanged(true)
+        },
+        onHoldEnd = {
+            firePulseJob?.cancel()
+            latestOnPressedChanged(false)
+        },
+        onAccessibleActivate = {
+            firePulseJob?.cancel()
+            latestOnPressedChanged(true)
+            firePulseJob = scope.launch {
+                try {
+                    delay(KEY_TAP_PULSE_MS)
+                } finally {
+                    latestOnPressedChanged(false)
+                }
+            }
+        },
+        contentDescription = fireCd,
+        stateDescription = fireStateDesc,
+        shape = look.buttonShape,
+        containerColor = if (pressed) cs.primary else cs.hudOverlaySurface(),
+        contentColor = if (pressed) cs.onPrimary else cs.primary,
+        border = look.borderStroke(cs.primary, width = 2.dp),
+        tonalElevation = look.cardTonalElevation,
+        shadowElevation = look.cardShadowElevation,
+        modifier = modifier
+            .defaultMinSize(minWidth = 64.dp, minHeight = 64.dp)
+            .testTag("world_fire_button"),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.MyLocation,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                text = stringResource(R.string.world_fire_button),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+internal fun isFlyChipEnabled(
+    isConnected: Boolean,
+    isFlying: Boolean,
+    rlvaCanFly: Boolean,
+): Boolean = isConnected && (isFlying || rlvaCanFly)
+
+internal fun isFlyChipRlvaLocked(
+    isFlying: Boolean,
+    rlvaCanFly: Boolean,
+): Boolean = !isFlying && !rlvaCanFly
+
+internal fun isStandUpButtonEnabled(
+    isConnected: Boolean,
+    rlvaCanUnsit: Boolean,
+): Boolean = isConnected && rlvaCanUnsit
+
+internal fun isSitChipEnabled(
+    isConnected: Boolean,
+    isSeated: Boolean,
+    rlvaCanSitGround: Boolean,
+    rlvaCanUnsit: Boolean,
+    isFlying: Boolean = false,
+    isFalling: Boolean = false,
+    isJumping: Boolean = false,
+): Boolean = isConnected && !isFlying && !isFalling && !isJumping && rlvaCanSitGround && (!isSeated || rlvaCanUnsit)
+
+internal fun isSitChipRlvaLocked(
+    isSeated: Boolean,
+    rlvaCanSitGround: Boolean,
+    rlvaCanUnsit: Boolean,
+): Boolean = !rlvaCanSitGround || (isSeated && !rlvaCanUnsit)
+
+internal fun resolveSitTargetId(hit: PickHit?): java.util.UUID? {
+    if (hit == null || hit.isAvatar) return null
+    return hit.fullId ?: hit.obj.fullId
+}
+
+internal data class QuickTouchOutcome(
+    val bannerMessage: UiText?,
+    val performHaptic: Boolean,
+)
+
+internal fun resolveEffectiveClickAction(obj: SimObject, scene: SceneStore): Int {
+    if (obj.clickAction == ClickAction.TOUCH && obj.parentId != 0L) {
+        return scene.get(obj.parentId)?.clickAction ?: obj.clickAction
+    }
+    return obj.clickAction
+}
+
+internal fun dispatchQuickTouch(
+    hit: PickHit,
+    liveObj: SimObject,
+    scene: SceneStore,
+    label: String,
+    rlvaEnabled: Boolean,
+    evaluateTouchReach: () -> ViewerSession.RlvaTouchReach = { ViewerSession.RlvaTouchReach(allowed = true) },
+    evaluateSitReach: (UUID) -> ViewerSession.RlvaSitReach = { ViewerSession.RlvaSitReach(allowed = true) },
+    canSit: Boolean,
+    isSeated: Boolean,
+    canUnsit: Boolean,
+    onSit: (targetId: UUID, offset: Vec3) -> Boolean,
+    onTouch: () -> Boolean,
+    onPay: (targetId: UUID) -> Unit = {},
+    onBuy: (targetId: UUID) -> Unit = {},
+    onOpenContents: () -> Unit = {},
+    onPlayMedia: () -> String? = { null },
+    onOpenMedia: () -> String? = { null },
+    onZoom: () -> Unit = {},
+    disconnectedBannerProvider: () -> String? = { null },
+): QuickTouchOutcome {
+    fun dispatchTouch(): QuickTouchOutcome {
+        val touchReach = if (rlvaEnabled) evaluateTouchReach() else ViewerSession.RlvaTouchReach(allowed = true)
+        if (touchReach.blockedByRlva) {
+            val maxTouch = touchReach.maxDistanceMeters
+            val blockedMessage = if (maxTouch != null && maxTouch.isFinite() && maxTouch >= 0f) {
+                UiText.StringResource(
+                    R.string.world_screen_banner_touch_blocked_rlva,
+                    maxTouch,
+                )
+            } else {
+                UiText.StringResource(R.string.world_screen_banner_touch_blocked_rlva_simple)
+            }
+            return QuickTouchOutcome(
+                bannerMessage = blockedMessage,
+                performHaptic = false,
+            )
+        }
+        val touched = onTouch()
+        val disconnected = disconnectedBannerProvider()
+        if (disconnected != null) {
+            return QuickTouchOutcome(bannerMessage = UiText.DynamicString(disconnected), performHaptic = false)
+        }
+        val message = when {
+            touched -> UiText.StringResource(R.string.world_screen_banner_touched_face, label, hit.faceIndex)
+            rlvaEnabled -> UiText.StringResource(R.string.world_screen_banner_touch_blocked_rlva_simple)
+            else -> UiText.StringResource(R.string.world_screen_banner_unable_to_touch, label)
+        }
+        return QuickTouchOutcome(bannerMessage = message, performHaptic = touched)
+    }
+
+    val effectiveClickAction = resolveEffectiveClickAction(liveObj, scene)
+    val targetId = hit.fullId ?: liveObj.fullId
+    return when (effectiveClickAction) {
+        ClickAction.DISABLED, ClickAction.IGNORE -> QuickTouchOutcome(
+            bannerMessage = null,
+            performHaptic = false,
+        )
+
+        ClickAction.SIT -> {
+            val sitTargetId = resolveSitTargetId(hit)
+            if (sitTargetId != null) {
+                val sitOffset = WorldPicker.localSitOffset(hit, scene)
+                val sat = onSit(sitTargetId, sitOffset)
+                val disconnected = disconnectedBannerProvider()
+                if (disconnected != null) {
+                    return QuickTouchOutcome(bannerMessage = UiText.DynamicString(disconnected), performHaptic = false)
+                }
+                val message = when {
+                    sat -> UiText.StringResource(R.string.world_screen_banner_sitting_on, label)
+
+                    rlvaEnabled && !canSit -> UiText.StringResource(R.string.world_action_sit_blocked_rlva)
+
+                    rlvaEnabled && isSeated && !canUnsit -> UiText.StringResource(R.string.world_action_stand_blocked_rlva)
+
+                    rlvaEnabled -> {
+                        val sitReach = evaluateSitReach(sitTargetId)
+                        when {
+                            sitReach.blockedByDistance -> {
+                                val maxSit = sitReach.maxDistanceMeters
+                                if (maxSit != null && maxSit.isFinite() && maxSit >= 0f) {
+                                    UiText.StringResource(R.string.world_action_sit_blocked_rlva_max, maxSit)
+                                } else {
+                                    UiText.StringResource(R.string.world_action_sit_blocked_rlva)
+                                }
+                            }
+
+                            sitReach.blockedBySitRestriction -> {
+                                UiText.StringResource(R.string.world_action_sit_blocked_rlva)
+                            }
+
+                            else -> {
+                                UiText.StringResource(R.string.world_screen_banner_unable_to_sit_on, label)
+                            }
+                        }
+                    }
+
+                    else -> UiText.StringResource(R.string.world_screen_banner_unable_to_sit_on, label)
+                }
+                QuickTouchOutcome(bannerMessage = message, performHaptic = sat)
+            } else {
+                dispatchTouch()
+            }
+        }
+
+        ClickAction.PAY -> {
+            if (targetId == null) {
+                QuickTouchOutcome(
+                    bannerMessage = UiText.StringResource(R.string.world_screen_banner_unable_to_pay, label),
+                    performHaptic = false,
+                )
+            } else {
+                onPay(targetId)
+                QuickTouchOutcome(bannerMessage = null, performHaptic = true)
+            }
+        }
+
+        ClickAction.BUY -> {
+            if (targetId == null) {
+                QuickTouchOutcome(
+                    bannerMessage = UiText.StringResource(R.string.world_screen_banner_unable_to_buy, label),
+                    performHaptic = false,
+                )
+            } else {
+                onBuy(targetId)
+                QuickTouchOutcome(bannerMessage = null, performHaptic = true)
+            }
+        }
+
+        ClickAction.OPEN -> {
+            onOpenContents()
+            QuickTouchOutcome(bannerMessage = null, performHaptic = true)
+        }
+
+        ClickAction.PLAY -> {
+            val message = onPlayMedia()?.let { UiText.DynamicString(it) }
+            QuickTouchOutcome(bannerMessage = message, performHaptic = true)
+        }
+
+        ClickAction.OPEN_MEDIA -> {
+            val message = onOpenMedia()?.let { UiText.DynamicString(it) }
+            QuickTouchOutcome(bannerMessage = message, performHaptic = true)
+        }
+
+        ClickAction.ZOOM -> {
+            onZoom()
+            QuickTouchOutcome(
+                bannerMessage = UiText.StringResource(R.string.world_screen_banner_focused_on, label),
+                performHaptic = true,
+            )
+        }
+
+        ClickAction.TOUCH -> dispatchTouch()
+
+        else -> dispatchTouch()
+    }
+}
