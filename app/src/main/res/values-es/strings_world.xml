@@ -789,7 +789,11 @@
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflicto de HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">En pausa en vista de ratón</string>
     <string name="world_ao_subtitle_no_override">Activo · %1$s (sin anulación asignada)</string>
-    <string name="world_ao_subtitle_off">Apagado · %1$s (%2$d anim.)</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="one">Apagado · %1$s (%2$d anim.)</item>
+        <item quantity="many">Apagado · %1$s (%2$d anim.)</item>
+        <item quantity="other">Apagado · %1$s (%2$d anim.)</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">En pausa al sentarse en muebles</string>
     <string name="world_ao_subtitle_yielded">Cedido a %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Cedido a muebles con script</string>
@@ -931,8 +935,16 @@
     <string name="world_area_search_inspector_subtitle_empty">Selecciona un objeto de Cercanos para inspeccionarlo</string>
     <string name="world_area_search_land_impact_short">IT %1$d</string>
     <string name="world_area_search_lights">Luces</string>
-    <string name="world_area_search_matches_in_region">%1$d resultados en la región</string>
-    <string name="world_area_search_matches_within">%1$d resultados en %2$d m</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="one">%1$d resultado en la región</item>
+        <item quantity="many">%1$d resultados en la región</item>
+        <item quantity="other">%1$d resultados en la región</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="one">%1$d resultado en %2$d m</item>
+        <item quantity="many">%1$d resultados en %2$d m</item>
+        <item quantity="other">%1$d resultados en %2$d m</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">No hay objetos o residentes cercanos.</string>
     <string name="world_area_search_object_inspector_title">Inspector de objetos</string>
     <string name="world_area_search_objects">Objetos</string>
@@ -2201,7 +2213,11 @@
     <string name="world_hud_shown_badge">Visible</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d adj</string>
     <string name="world_hud_stats_jelly_dolls_suffix"> (%1$d simplificados)</string>
-    <string name="world_hud_stats_particles">%1$d partículas</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="one">%1$d partícula</item>
+        <item quantity="many">%1$d partículas</item>
+        <item quantity="other">%1$d partículas</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · sombras</string>
     <string name="world_hud_toggle_cd">Alternar visibilidad de %1$s</string>
     <string name="world_inspector_action_derender">Ocultar</string>

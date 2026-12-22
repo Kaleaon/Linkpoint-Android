@@ -643,7 +643,12 @@
     <string name="social_chat_logs_loading">Загрузка журналов чата…</string>
     <string name="social_chat_lure_from">От %1$s</string>
     <string name="social_chat_mention_chip_cd">Упомянуть %1$s</string>
-    <string name="social_chat_mention_chip_distance_cd">Упомянуть %1$s, в %2$d м от вас</string>
+    <plurals name="social_chat_mention_chip_distance_cd">
+        <item quantity="one">Упомянуть %1$s, в %2$d метре от вас</item>
+        <item quantity="few">Упомянуть %1$s, в %2$d метрах от вас</item>
+        <item quantity="many">Упомянуть %1$s, в %2$d метрах от вас</item>
+        <item quantity="other">Упомянуть %1$s, в %2$d м от вас</item>
+    </plurals>
     <string name="social_chat_mention_distance_short">· %1$d м</string>
     <string name="social_chat_message_actions">Действия с сообщением</string>
     <string name="social_chat_messages">Сообщения</string>

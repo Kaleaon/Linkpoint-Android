@@ -1334,7 +1334,10 @@
     <string name="offline_grid_recovery_cancel_btn">ABBRECHEN</string>
     <string name="offline_grid_recovery_cancelled_notice">Automatische Wiederherstellung abgebrochen.</string>
     <string name="offline_grid_recovery_exhausted_badge">Erschöpft</string>
-    <string name="offline_grid_recovery_exhausted_body">Die automatische Wiederverbindung wurde nach %1$d Versuchen gestoppt. Manuell erneut versuchen oder lokalen Server neu starten.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="one">Die automatische Wiederverbindung wurde nach %1$d Versuch gestoppt. Manuell erneut versuchen oder lokalen Server neu starten.</item>
+        <item quantity="other">Die automatische Wiederverbindung wurde nach %1$d Versuchen gestoppt. Manuell erneut versuchen oder lokalen Server neu starten.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">Fortschritt der automatischen Wiederherstellung</string>
     <string name="offline_grid_recovery_progress_state">%1$d%% Wiederherstellungsfortschritt</string>
     <string name="offline_grid_recovery_retry_btn">JETZT ERNEUT VERBINDEN</string>
@@ -2036,7 +2039,10 @@
     <string name="world_eep_slider_cloud_coverage">Wolkendeckung</string>
     <string name="world_eep_slider_cloud_scale">Wolkenskalierung</string>
     <string name="world_eep_slider_day_length">Tageslänge</string>
-    <string name="world_eep_slider_day_length_hours">%1$d Std.</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="one">%1$d Std.</item>
+        <item quantity="other">%1$d Std.</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">Nebeldichte</string>
     <string name="world_eep_slider_fresnel_offset">Fresnel-Versatz</string>
     <string name="world_eep_slider_fresnel_scale">Fresnel-Skalierung</string>
