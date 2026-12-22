@@ -243,7 +243,7 @@ class ParticleHdrAndLightingTest {
             File("../materials"),
         ).first { it.isDirectory }
 
-        for (fileName in listOf("particle.mat", "particle_add.mat")) {
+        for (fileName in listOf("particle.mat", "particle_add.mat", "particle_multiply.mat", "particle_screen.mat")) {
             val parsed = MatFileParser.parse(File(dir, fileName).readText())
             val paramNames = parsed.parameters.map { it.name }.toSet()
             assertTrue("$fileName must declare uSceneDepthMap", "uSceneDepthMap" in paramNames)

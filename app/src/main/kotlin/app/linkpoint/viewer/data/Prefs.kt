@@ -2106,8 +2106,9 @@ class Prefs(
         get() = sp.getBoolean(KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, false)
         set(v) = sp.edit { putBoolean(KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, v) }
 
+    @android.annotation.SuppressLint("ApplySharedPref")
     internal fun setPendingNotificationChannelRestoreReconcileSync(pending: Boolean) {
-        val _ = sp.edit().putBoolean(KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, pending).commit()
+        sp.edit(commit = true) { putBoolean(KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, pending) }
     }
 
     /** Whether the one-time legacy `RADAR_ALERTS` `IMPORTANCE_LOW` -> `IMPORTANCE_DEFAULT` migration has completed. */

@@ -73,6 +73,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.cache.GridCacheKey
@@ -138,7 +139,6 @@ import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
-import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
@@ -147,6 +147,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
+import app.linkpoint.viewer.ui.components.ThemedArtDecoRuleHeader
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
@@ -166,7 +167,6 @@ import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
-import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
@@ -1317,7 +1317,10 @@ private fun ColumnScope.LoginBrandHeader(
             ) {
                 Text(
                     text = stringResource(R.string.shell_login_brutalist_grid_access),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = layout.displayFontFamily,
+                        letterSpacing = layout.headerLetterSpacing.sp,
+                    ),
                     fontWeight = FontWeight.Bold,
                     color = look.headerForeground,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1427,50 +1430,12 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.ART_DECO_RULE -> {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .artDecoSteppedFrame(
-                        metallic = LocalLinkpoint.current.metallic,
-                        fallbackAccent = cs.primary,
-                        outerStrokeWidth = 1.dp,
-                        bracketStrokeWidth = 1.5.dp,
-                        stepOuterLength = 8.dp,
-                        stepInnerLength = 4.dp,
-                        stepInset = 2.5.dp,
-                    )
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .testTag("login_header_artdeco"),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                ArtDecoRuleHeaderDivider(
-                    metallic = LocalLinkpoint.current.metallic,
-                    fallbackAccent = cs.primary,
-                    showSteppedTicks = true,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = layout.localizedName().uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = cs.primary,
-                    )
-                    Text(
-                        text = stringResource(R.string.shell_login_tab_sign_in).uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
-                ArtDecoRuleHeaderDivider(
-                    metallic = LocalLinkpoint.current.metallic,
-                    fallbackAccent = cs.primary,
-                    showSteppedTicks = false,
-                )
-            }
+            ThemedArtDecoRuleHeader(
+                eyebrow = layout.localizedName().uppercase(),
+                subtitle = stringResource(R.string.shell_login_tab_sign_in).uppercase(),
+                headerLetterSpacing = layout.headerLetterSpacing,
+                modifier = Modifier.testTag("login_header_artdeco"),
+            )
         }
 
         LoginHeaderStyle.METRO_PIVOT -> {
