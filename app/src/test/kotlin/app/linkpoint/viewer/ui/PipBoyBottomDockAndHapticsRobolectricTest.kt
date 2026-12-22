@@ -1,0 +1,371 @@
+package app.linkpoint.viewer.ui
+
+import android.content.Context
+import android.view.View
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+class PipBoyBottomDockAndHapticsRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private class RecordingHapticView(context: Context) : View(context) {
+        val performedConstants = mutableListOf<Int>()
+
+        override fun performHapticFeedback(feedbackConstant: Int): Boolean {
+            performedConstants += feedbackConstant
+            return true
+        }
+    }
+
+    @Test
+    fun stepCompactDestination_advancesRewindsClampsAndProjectsWideDestinations() {
+        val items = NavDestination.COMPACT_ITEMS
+        assertEquals(items[1], stepCompactDestination(items[0], step = 1))
+        assertEquals(items[0], stepCompactDestination(items[1], step = -1))
+        assertEquals(items.first(), stepCompactDestination(items.first(), step = -1))
+        assertEquals(items.last(), stepCompactDestination(items.last(), step = 1))
+        // Wide-only RADAR projects to FRIENDS before stepping.
+        val friendsIdx = items.indexOf(NavDestination.FRIENDS)
+        assertEquals(items[friendsIdx + 1], stepCompactDestination(NavDestination.RADAR, step = 1))
+        // Wide-only OUTFITS projects to MORE (last item) and clamps on +1.
+        assertEquals(NavDestination.MORE, stepCompactDestination(NavDestination.OUTFITS, step = 1))
+        assertEquals(items[items.lastIndex - 1], stepCompactDestination(NavDestination.OUTFITS, step = -1))
+    }
+
+    @Test
+    fun selectShellDestinationWithAudio_emitsAudioAndHapticOnlyOnActualChange() {
+        val sounds = mutableListOf<UiInteractionSound>()
+        val haptics = mutableListOf<HapticEffect>()
+
+        // Switching to a different destination emits both TAB_SWITCH and SELECTION_TICK.
+        val switched = selectShellDestinationWithAudio(
+            tapped = NavDestination.WORLD,
+            currentDestination = NavDestination.CHAT,
+            currentSplitPane = SplitCockpitPane.CHAT,
+            isSplitCockpitOpen = false,
+            performUiAudio = { sounds += it },
+            performHaptic = { haptics += it },
+        )
+        assertEquals(NavDestination.WORLD, switched.destination)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), sounds)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), haptics)
+
+        // Re-tapping the currently selected destination emits neither audio nor haptic feedback.
+        val retapped = selectShellDestinationWithAudio(
+            tapped = NavDestination.WORLD,
+            currentDestination = NavDestination.WORLD,
+            currentSplitPane = SplitCockpitPane.CHAT,
+            isSplitCockpitOpen = false,
+            performUiAudio = { sounds += it },
+            performHaptic = { haptics += it },
+        )
+        assertEquals(NavDestination.WORLD, retapped.destination)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), sounds)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), haptics)
+    }
+
+    @Test
+    fun compactPipBoyShell_placesTelemetryInTopBarAndTabsInBottomDockWith48dpTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = "Chat",
+                subtitle = "Connected",
+                balance = "L$ 1,250",
+                isWide = false,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selected,
+                onSelectDestination = { selected = it },
+            )
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                PipBoyConsoleShell(state) {
+                    Box(Modifier.fillMaxSize().testTag("pipboy_test_body")) {
+                        Text("PipBoy body")
+                    }
+                }
+            }
+        }
+
+        val telemetryBounds = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").getUnclippedBoundsInRoot()
+        val bodyBounds = composeRule.onNodeWithTag("pipboy_test_body").getUnclippedBoundsInRoot()
+        val dockBounds = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Compact telemetry strip ($telemetryBounds) must sit above body ($bodyBounds)",
+            telemetryBounds.bottom <= bodyBounds.top + 2.dp,
+        )
+        assertTrue(
+            "Compact tab dock ($dockBounds) must sit below body ($bodyBounds)",
+            dockBounds.top >= bodyBounds.bottom - 2.dp,
+        )
+
+        val inBottomDock = hasAnyAncestor(hasTestTag("shell_pipboy_bottom_dock"))
+        NavDestination.COMPACT_ITEMS.forEach { dest ->
+            val tabNode = composeRule.onNode(inBottomDock and hasTestTag("nav_tab_${dest.testTagKey}"))
+            val _ = tabNode.assertIsDisplayed()
+            val tabBounds = tabNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Tab ${dest.name} height (${tabBounds.height}) must be >= 48.dp",
+                tabBounds.height >= 47.5.dp,
+            )
+        }
+
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, selected)
+    }
+
+    @Test
+    fun compactPipBoyBottomDock_swipesStepDestinationsWithoutAffectingBodyGestures() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var selected by mutableStateOf(NavDestination.FRIENDS)
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = "Friends",
+                subtitle = "Connected",
+                balance = "L$ 500",
+                isWide = false,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selected,
+                onSelectDestination = { selected = it },
+            )
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                PipBoyConsoleShell(state) {
+                    Box(Modifier.fillMaxSize().testTag("pipboy_test_body")) {
+                        Text("PipBoy body")
+                    }
+                }
+            }
+        }
+
+        // Swiping horizontally over the body (World/Map surface) must NOT change tabs.
+        val _ = composeRule.onNodeWithTag("pipboy_test_body").performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.FRIENDS, selected)
+
+        // Swiping left on the bottom dock advances to the next compact destination (MAP).
+        val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MAP, selected)
+
+        // Swiping right on the bottom dock rewinds to the previous compact destination (FRIENDS).
+        val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.FRIENDS, selected)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp", fontScale = 1.5f)
+    fun compactPipBoyBottomDock_showsDirectionalOverflowCuesWhenScrollable() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = "Chat",
+                subtitle = "Connected",
+                balance = "L$ 500",
+                isWide = false,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selected,
+                onSelectDestination = { selected = it },
+            )
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.byKey("pipboy"),
+                largeTypeEnabled = true,
+            ) {
+                PipBoyConsoleShell(state) {
+                    Box(Modifier.fillMaxSize()) { Text("PipBoy body") }
+                }
+            }
+        }
+
+        // At initial scroll offset 0 with large type enabled, trailing overflow cue is shown.
+        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed()
+        composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
+
+        // Selecting the trailing destination brings it into view and reveals the start overflow cue.
+        composeRule.runOnUiThread {
+            selected = NavDestination.MORE
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertIsDisplayed()
+    }
+
+    @Test
+    fun pipBoyTabSwitch_dispatchesSelectionTickHapticHonoringLocalHapticsEnabledAndSuppressingRetap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val recordingView = RecordingHapticView(app)
+        val sounds = mutableListOf<UiInteractionSound>()
+        var hapticsEnabled by mutableStateOf(true)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalHapticsEnabled provides hapticsEnabled) {
+                lateinit var performHaptic: (HapticEffect) -> Unit
+                CompositionLocalProvider(LocalView provides recordingView) {
+                    performHaptic = rememberHapticPerformer()
+                }
+                val snack = remember { SnackbarHostState() }
+                val state = ShellChromeState(
+                    title = "Chat",
+                    subtitle = "Connected",
+                    balance = "L$ 500",
+                    isWide = false,
+                    snack = snack,
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = selected,
+                    onSelectDestination = { tapped ->
+                        val resolved = selectShellDestinationWithAudio(
+                            tapped = tapped,
+                            currentDestination = selected,
+                            currentSplitPane = SplitCockpitPane.CHAT,
+                            isSplitCockpitOpen = false,
+                            performUiAudio = { sounds += it },
+                            performHaptic = performHaptic,
+                        )
+                        selected = resolved.destination
+                    },
+                )
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                    PipBoyConsoleShell(state) {
+                        Box(Modifier.fillMaxSize()) { Text("PipBoy body") }
+                    }
+                }
+            }
+        }
+
+        val expectedConstant = LinkpointHaptics.resolveConstant(HapticEffect.SELECTION_TICK)
+
+        // Switching to a different tab triggers SELECTION_TICK + TAB_SWITCH.
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, selected)
+        assertEquals(listOf(expectedConstant), recordingView.performedConstants)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), sounds)
+
+        // Re-tapping the currently active tab emits neither audio nor haptic feedback.
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(expectedConstant), recordingView.performedConstants)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), sounds)
+
+        // Disabling LocalHapticsEnabled suppresses haptic feedback on subsequent switches.
+        composeRule.runOnUiThread { hapticsEnabled = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MAP, selected)
+        assertEquals(listOf(expectedConstant), recordingView.performedConstants)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH, UiInteractionSound.TAB_SWITCH), sounds)
+    }
+
+    @Test
+    fun widePipBoyShell_retainsRailAndBottomTelemetryBar() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = "World",
+                subtitle = "Connected",
+                balance = "L$ 900",
+                isWide = true,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selected,
+                onSelectDestination = { selected = it },
+            )
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                PipBoyConsoleShell(state) {
+                    Box(Modifier.fillMaxSize().testTag("pipboy_test_body")) {
+                        Text("PipBoy wide body")
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("shell_pipboy_rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_pipboy_bottom_dock").assertDoesNotExist()
+
+        val bodyBounds = composeRule.onNodeWithTag("pipboy_test_body").getUnclippedBoundsInRoot()
+        val telemetryBounds = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Wide telemetry bar ($telemetryBounds) must remain below body ($bodyBounds)",
+            telemetryBounds.top >= bodyBounds.bottom - 2.dp,
+        )
+    }
+}

@@ -214,7 +214,7 @@ class GlobAndClassificationTest(unittest.TestCase):
                 self.assertFalse(result["automerge_eligible"])
 
         allowlist_result = sp.classify_sensitive_paths(
-            ["tools/ci/composable_size_allowlist.txt"],
+            ["tools/ci/source_scraping_test_allowlist.txt"],
             policy=policy,
         )
         self.assertFalse(allowlist_result["sensitive"])
