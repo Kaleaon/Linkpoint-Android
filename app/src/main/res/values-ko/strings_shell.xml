@@ -912,8 +912,8 @@
     <string name="shell_chrome_close_named_cd">%1$s 닫기</string>
     <string name="shell_classic_app_file_view_world_help">파일 보기 World Help</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
-    <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // 윈도우</string>
-    <string name="shell_classic_app_playlist">PLAYLIST의 특징</string>
+    <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
+    <string name="shell_classic_app_playlist">재생목록</string>
     <string name="shell_classic_start">의 시작</string>
     <string name="shell_classic_start_menu">본문 바로가기</string>
     <string name="shell_crystal_loader_content_description">로딩 중</string>
@@ -1034,7 +1034,7 @@
     <string name="shell_help_support_links_title">지원 및 그리드 링크</string>
     <string name="shell_help_system_info_copied">시스템 정보를 클립보드에 복사했습니다.</string>
     <string name="shell_local_region_default_name">로컬 리전</string>
-    <string name="shell_login_128kbps">128KBPS의 경우</string>
+    <string name="shell_login_128kbps">128KBPS</string>
     <string name="shell_login_6_digit_code_from_authenticator">6-digit code – 인증자 앱</string>
     <string name="shell_login_add_custom_grid">사용자 정의 그리드 추가</string>
     <string name="shell_login_add_custom_grid_2">사용자 정의 그리드 추가</string>
