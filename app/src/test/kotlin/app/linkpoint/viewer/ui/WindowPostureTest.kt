@@ -148,6 +148,121 @@ class WindowPostureTest {
     }
 
     @Test
+    fun classifyLinkpointWindowClass_coversPhonesFoldablesTabletsAndPostures() {
+        // Phone (360x800dp)
+        val phone = classifyLinkpointWindowClass(widthDp = 360f, heightDp = 800f)
+        assertEquals(WindowOrientation.PORTRAIT, phone.orientation)
+        assertTrue(phone.isCompactPhone)
+        assertFalse(phone.useWideRail)
+        assertFalse(phone.useTabletHud)
+        assertFalse(phone.allowSplitCockpit)
+        assertFalse(phone.allowNonWorldSplit)
+        assertFalse(phone.allowLoginSplit)
+        assertTrue(phone.collapseHeaderActions)
+        assertEquals(AdaptiveSheetTier.COMPACT, phone.adaptiveSheetTier)
+        assertEquals(SplitCockpitMode.NONE, phone.splitMode)
+
+        // Landscape phone (800x360dp): wide rail & tablet HUD width, but NOT split-eligible
+        val landscapePhone = classifyLinkpointWindowClass(widthDp = 800f, heightDp = 360f)
+        assertEquals(WindowOrientation.LANDSCAPE, landscapePhone.orientation)
+        assertFalse(landscapePhone.isCompactPhone)
+        assertTrue(landscapePhone.useWideRail)
+        assertTrue(landscapePhone.useTabletHud)
+        assertFalse(landscapePhone.allowSplitCockpit)
+        assertFalse(landscapePhone.allowNonWorldSplit)
+        assertFalse(landscapePhone.allowLoginSplit)
+        assertFalse(landscapePhone.collapseHeaderActions)
+        assertEquals(AdaptiveSheetTier.TABLET, landscapePhone.adaptiveSheetTier)
+        assertEquals(SplitCockpitMode.NONE, landscapePhone.splitMode)
+
+        // Foldable open (720x900dp flat): wide rail + uncollapsed headers, below 768dp portrait split
+        val foldableOpen = classifyLinkpointWindowClass(widthDp = 720f, heightDp = 900f)
+        assertEquals(WindowOrientation.PORTRAIT, foldableOpen.orientation)
+        assertFalse(foldableOpen.isCompactPhone)
+        assertTrue(foldableOpen.useWideRail)
+        assertFalse(foldableOpen.useTabletHud)
+        assertFalse(foldableOpen.allowSplitCockpit)
+        assertFalse(foldableOpen.allowNonWorldSplit)
+        assertFalse(foldableOpen.allowLoginSplit)
+        assertFalse(foldableOpen.collapseHeaderActions)
+        assertEquals(AdaptiveSheetTier.TABLET, foldableOpen.adaptiveSheetTier)
+        assertEquals(SplitCockpitMode.NONE, foldableOpen.splitMode)
+
+        // Portrait tablets (768x1024dp and 800x1280dp): wide rail, uncollapsed headers, split enabled
+        val portraitTablet768 = classifyLinkpointWindowClass(widthDp = 768f, heightDp = 1024f)
+        assertEquals(WindowOrientation.PORTRAIT, portraitTablet768.orientation)
+        assertTrue(portraitTablet768.isPortraitTablet)
+        assertFalse(portraitTablet768.isCompactPhone)
+        assertTrue(portraitTablet768.useWideRail)
+        assertFalse(portraitTablet768.useTabletHud)
+        assertTrue(portraitTablet768.allowSplitCockpit)
+        assertTrue(portraitTablet768.allowNonWorldSplit)
+        assertTrue(portraitTablet768.allowLoginSplit)
+        assertFalse(portraitTablet768.collapseHeaderActions)
+        assertEquals(AdaptiveSheetTier.TABLET, portraitTablet768.adaptiveSheetTier)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, portraitTablet768.splitMode)
+
+        val portraitTablet800 = classifyLinkpointWindowClass(widthDp = 800f, heightDp = 1280f)
+        assertEquals(WindowOrientation.PORTRAIT, portraitTablet800.orientation)
+        assertTrue(portraitTablet800.isPortraitTablet)
+        assertTrue(portraitTablet800.useWideRail)
+        assertTrue(portraitTablet800.useTabletHud)
+        assertTrue(portraitTablet800.allowSplitCockpit)
+        assertTrue(portraitTablet800.allowNonWorldSplit)
+        assertTrue(portraitTablet800.allowLoginSplit)
+        assertFalse(portraitTablet800.collapseHeaderActions)
+        assertEquals(AdaptiveSheetTier.TABLET, portraitTablet800.adaptiveSheetTier)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, portraitTablet800.splitMode)
+
+        // Portrait tablet at 1.5x font scale collapses header actions while preserving splits
+        val portraitTabletLargeFont = classifyLinkpointWindowClass(
+            widthDp = 800f,
+            heightDp = 1280f,
+            fontScale = 1.5f,
+        )
+        assertTrue(portraitTabletLargeFont.collapseHeaderActions)
+        assertTrue(portraitTabletLargeFont.allowSplitCockpit)
+
+        // Landscape tablets (1024x768dp and 1280x800dp)
+        for ((w, h) in listOf(1024f to 768f, 1280f to 800f)) {
+            val tablet = classifyLinkpointWindowClass(widthDp = w, heightDp = h)
+            assertEquals(WindowOrientation.LANDSCAPE, tablet.orientation)
+            assertFalse(tablet.isCompactPhone)
+            assertTrue(tablet.useWideRail)
+            assertTrue(tablet.useTabletHud)
+            assertTrue(tablet.allowSplitCockpit)
+            assertTrue(tablet.allowNonWorldSplit)
+            assertTrue(tablet.allowLoginSplit)
+            assertFalse(tablet.collapseHeaderActions)
+            assertEquals(AdaptiveSheetTier.DESKTOP, tablet.adaptiveSheetTier)
+            assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, tablet.splitMode)
+        }
+
+        // BOOK and TABLETOP separating postures override flat dimension thresholds
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(300, 0, 320, 900),
+            isSeparating = true,
+        )
+        val bookClass = classifyLinkpointWindowClass(widthDp = 600f, heightDp = 900f, posture = bookPosture)
+        assertTrue(bookClass.allowSplitCockpit)
+        assertTrue(bookClass.allowNonWorldSplit)
+        assertTrue(bookClass.allowLoginSplit)
+        assertEquals(SplitCockpitMode.BOOK, bookClass.splitMode)
+
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(0, 400, 600, 420),
+            isSeparating = true,
+        )
+        val tabletopClass = classifyLinkpointWindowClass(widthDp = 600f, heightDp = 800f, posture = tabletopPosture)
+        assertTrue(tabletopClass.allowSplitCockpit)
+        assertTrue(tabletopClass.allowNonWorldSplit)
+        assertTrue(tabletopClass.allowLoginSplit)
+        assertEquals(SplitCockpitMode.TABLETOP, tabletopClass.splitMode)
+    }
+
+    @Test
     fun computeHingeSplitGeometry_expandsZeroCreaseAndRespectsPhysicalHingeAndContainerOffset() {
         // Flexible crease (0px) in a container offset by a 160px top bar.
         val crease =
@@ -207,8 +322,6 @@ class WindowPostureTest {
         assertTrue(rootSrc.contains("posture_hinge_spacer"))
         assertTrue(rootSrc.contains("Alignment.BottomCenter"))
         assertTrue(rootSrc.contains("R.string.shell_root_open_bottom_cockpit"))
-        assertTrue(rootSrc.contains("Modifier.weight(0.64f).fillMaxHeight()"))
-        assertTrue(rootSrc.contains("Modifier.weight(0.36f).fillMaxHeight()"))
 
         val cockpitSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt")
         assertTrue(cockpitSrc.contains("LocalWindowPosture.current"))

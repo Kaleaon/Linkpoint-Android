@@ -243,6 +243,10 @@ fun LinkpointApp(
         }
     }
     val windowPosture = rememberWindowPosture()
+    val windowClass = rememberLinkpointWindowClass(
+        posture = windowPosture,
+        largeTypeEnabled = largeTypeEnabled,
+    )
     val activePack = LayoutPacks.byKey(layoutKey)
     val uiAudioFeedback = remember(host, activePack.navChrome) {
         { sound: UiInteractionSound ->
@@ -255,6 +259,7 @@ fun LinkpointApp(
         LocalReduceMotionPreference provides reduceMotionEnabled,
         LocalLayoutDirection provides resolvedLayoutDirection,
         LocalWindowPosture provides windowPosture,
+        LocalLinkpointWindowClass provides windowClass,
     ) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
@@ -519,7 +524,7 @@ private fun DeepLinkNavigationEffect(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Main(
+internal fun Main(
     host: ViewerHost,
     state: ConnectionState,
     isInPictureInPictureMode: Boolean = false,
@@ -527,14 +532,8 @@ private fun Main(
 ) {
     val session = host.session
     val layout = LocalLinkpointLayout.current
-    val windowPosture = LocalWindowPosture.current
-    val windowWidthDp =
-        with(LocalDensity.current) {
-            LocalWindowInfo.current.containerSize.width
-                .toDp()
-        }
-    val initialSplitEligible =
-        resolveSplitCockpitMode(windowWidthDp.value, windowPosture) != SplitCockpitMode.NONE
+    val windowClass = currentLinkpointWindowClass()
+    val initialSplitEligible = windowClass.allowSplitCockpit
     var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
     var returnDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var zenMode by rememberSaveable { mutableStateOf(host.layoutState.value.zen) }
@@ -801,9 +800,7 @@ private fun Main(
                         )
                     }
                 val teleportSession by session.teleportSession.collectAsStateWithLifecycle()
-                val currentDensity = LocalDensity.current
-                val currentWindowInfo = LocalWindowInfo.current
-                val currentPostureForKeys = LocalWindowPosture.current
+                val currentWindowClassForKeys = currentLinkpointWindowClass()
                 val hasOpenModal = showAppearanceSheet ||
                     showBalanceDialog ||
                     inventoryShareTarget != null ||
@@ -813,11 +810,8 @@ private fun Main(
                     Modifier
                         .fillMaxSize()
                         .onPreviewKeyEvent { keyEvent ->
-                            val widthDp = with(currentDensity) {
-                                currentWindowInfo.containerSize.width.toDp().value
-                            }
                             val nonWorldSplitActive = currentDestination != NavDestination.WORLD &&
-                                resolveNonWorldSplitMode(widthDp, currentPostureForKeys) != SplitCockpitMode.NONE
+                                resolveNonWorldSplitMode(currentWindowClassForKeys) != SplitCockpitMode.NONE
                             val persistentRadarMapVisible = nonWorldSplitActive &&
                                 sidePaneVisible &&
                                 !currentDestination.isDetailSplitDestination()
@@ -868,16 +862,11 @@ private fun Main(
                                     containerOriginInWindow = coords.positionInWindow()
                                 },
                         ) {
-                            val density = LocalDensity.current
-                            val currentPosture = LocalWindowPosture.current
-                            val currentWindowWidthDp =
-                                with(density) {
-                                    LocalWindowInfo.current.containerSize.width
-                                        .toDp()
-                                }
-                            val splitMode = resolveSplitCockpitMode(currentWindowWidthDp.value, currentPosture)
-                            val canSplit = splitMode != SplitCockpitMode.NONE || isSplitCockpitEligible(currentWindowWidthDp)
-                            val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowWidthDp)
+                            val currentWindowClass = currentLinkpointWindowClass()
+                            val currentPosture = currentWindowClass.posture
+                            val splitMode = resolveSplitCockpitMode(currentWindowClass)
+                            val canSplit = isSplitCockpitEligible(currentWindowClass)
+                            val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowClass)
                             SideEffect { splitCockpitAvailable = canSplit }
                             val useSplitCockpit = currentDestination == NavDestination.WORLD && !isZen && canSplit && splitCockpitEnabled
                             val mountWorldViewport = shouldMountWorldViewport(
@@ -892,7 +881,6 @@ private fun Main(
                                     host = host,
                                     splitMode = splitMode,
                                     currentPosture = currentPosture,
-                                    currentWindowWidthDp = currentWindowWidthDp,
                                     containerOriginInWindow = containerOriginInWindow,
                                     containerMaxWidthPx = constraints.maxWidth.toFloat(),
                                     containerMaxHeightPx = constraints.maxHeight.toFloat(),
@@ -913,7 +901,7 @@ private fun Main(
                                 )
                             } else {
                                 val nonWorldSplitMode = if (currentDestination != NavDestination.WORLD) {
-                                    resolveNonWorldSplitMode(currentWindowWidthDp.value, currentPosture)
+                                    resolveNonWorldSplitMode(currentWindowClass)
                                 } else {
                                     SplitCockpitMode.NONE
                                 }
@@ -1049,7 +1037,11 @@ private fun Main(
             } else {
                 val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val isWide = maxWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp
+                    val isWide = classifyLinkpointWindowClass(
+                        widthDp = maxWidth.value,
+                        heightDp = maxHeight.value,
+                        posture = windowClass.posture,
+                    ).useWideRail
                     val shellHeight = maxHeight
                     val isCompactHeight = shellHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
                     val isConnected = state == ConnectionState.CONNECTED
@@ -1328,11 +1320,10 @@ private fun RootModalDialogs(
 }
 
 @Composable
-private fun RootSplitCockpitContent(
+internal fun RootSplitCockpitContent(
     host: ViewerHost,
     splitMode: SplitCockpitMode,
     currentPosture: WindowPostureState,
-    currentWindowWidthDp: Dp,
     containerOriginInWindow: Offset,
     containerMaxWidthPx: Float,
     containerMaxHeightPx: Float,
@@ -1484,15 +1475,8 @@ private fun RootSplitCockpitContent(
         }
 
         SplitCockpitMode.WIDE_HORIZONTAL, SplitCockpitMode.NONE -> {
-            val isWideTablet = currentWindowWidthDp >= SPLIT_COCKPIT_WIDE_WIDTH_DP
             Row(Modifier.fillMaxSize()) {
-                Box(
-                    if (isWideTablet) {
-                        Modifier.weight(0.64f).fillMaxHeight()
-                    } else {
-                        Modifier.weight(worldWeight).fillMaxHeight()
-                    },
-                ) {
+                Box(Modifier.weight(worldWeight).fillMaxHeight()) {
                     if (mountWorldViewport) {
                         worldViewport(true, false, toggleZen) {
                             onSelectSplitPaneTab(SplitCockpitPane.CHAT)
@@ -1506,12 +1490,7 @@ private fun RootSplitCockpitContent(
                     onSelect = onSelectSplitPaneTab,
                     onCollapse = onCollapseSplitCockpit,
                     onExpandFullScreen = expandFullScreen,
-                    modifier =
-                    if (isWideTablet) {
-                        Modifier.weight(0.36f).fillMaxHeight()
-                    } else {
-                        Modifier.weight(dockedWeight).fillMaxHeight()
-                    },
+                    modifier = Modifier.weight(dockedWeight).fillMaxHeight(),
                 )
             }
         }
@@ -2406,10 +2385,19 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
 }
 
 internal fun shouldCollapseHeaderActions(
+    windowClass: LinkpointWindowClass,
+): Boolean = windowClass.collapseHeaderActions
+
+internal fun shouldCollapseHeaderActions(
     screenWidthDp: Int,
     fontScale: Float,
     largeTypeEnabled: Boolean = false,
-): Boolean = screenWidthDp < 840 || effectiveFontScale(fontScale, largeTypeEnabled) > 1.3f
+): Boolean = classifyLinkpointWindowClass(
+    widthDp = screenWidthDp.toFloat(),
+    heightDp = 0f,
+    fontScale = fontScale,
+    largeTypeEnabled = largeTypeEnabled,
+).collapseHeaderActions
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -2424,19 +2412,11 @@ internal fun HeaderActionIcons(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val density = LocalDensity.current
     val performUiAudio = rememberUiAudioPerformer()
     val coroutineScope = rememberCoroutineScope()
     val resolvedSnack = snack ?: LocalSnackbarHostState.current
-    val largeTypeEnabled = LocalLargeTypeEnabled.current
-    val windowWidthDp =
-        with(density) {
-            LocalWindowInfo.current.containerSize.width
-                .toDp()
-                .value
-                .toInt()
-        }
-    val collapseSecondary = shouldCollapseHeaderActions(windowWidthDp, density.fontScale, largeTypeEnabled)
+    val windowClass = currentLinkpointWindowClass()
+    val collapseSecondary = shouldCollapseHeaderActions(windowClass)
     var showAccountHub by rememberSaveable { mutableStateOf(false) }
     var showAltSwitcher by rememberSaveable { mutableStateOf(false) }
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }

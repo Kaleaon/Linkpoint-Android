@@ -2754,8 +2754,13 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                         },
                     ),
             ) {
-                val isCompactPhone = maxWidth < HUD_COMPACT_PHONE_MAX_WIDTH
-                val isTabletViewport = maxWidth >= HUD_TABLET_MIN_WIDTH
+                val hudWindowClass = classifyLinkpointWindowClass(
+                    widthDp = maxWidth.value,
+                    heightDp = maxHeight.value,
+                    posture = LocalWindowPosture.current,
+                )
+                val isCompactPhone = hudWindowClass.isCompactPhone
+                val isTabletViewport = hudWindowClass.useTabletHud
                 val isNarrowActionStack = maxWidth < HUD_NARROW_ACTION_STACK_MAX_WIDTH
                 val isCompactMinimap = maxWidth < HUD_COMPACT_MINIMAP_MAX_WIDTH
                 val isCompactChatBar = maxWidth < HUD_COMPACT_CHAT_BAR_MAX_WIDTH

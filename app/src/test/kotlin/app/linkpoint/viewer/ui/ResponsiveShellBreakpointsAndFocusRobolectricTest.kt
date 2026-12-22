@@ -33,10 +33,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpViewport
@@ -1091,5 +1093,94 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithText("[ LOCAL CHAT ]").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("shell_terminal_rail").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun portraitTablet800x1280_rendersWideRailUncollapsedHeadersAndWorldSplitCockpit() {
+        assertPortraitTabletBreakpointsAndSplitCockpit()
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun portraitTablet768x1024_rendersWideRailUncollapsedHeadersAndWorldSplitCockpit() {
+        assertPortraitTabletBreakpointsAndSplitCockpit()
+    }
+
+    private fun assertPortraitTabletBreakpointsAndSplitCockpit() {
+        val host = testHost()
+        var fontScaleOverride by mutableStateOf(1.0f)
+        var showSplitCockpitPreview by mutableStateOf(false)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = fontScaleOverride),
+                LocalWindowPosture provides WindowPostureState.FLAT,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    val windowClass = currentLinkpointWindowClass()
+                    if (!showSplitCockpitPreview) {
+                        Main(
+                            host = host,
+                            state = ConnectionState.CONNECTED,
+                        )
+                    } else {
+                        val splitMode = resolveSplitCockpitMode(windowClass)
+                        val (worldWeight, dockedWeight) = splitCockpitWeights(windowClass)
+                        RootSplitCockpitContent(
+                            host = host,
+                            splitMode = splitMode,
+                            currentPosture = windowClass.posture,
+                            containerOriginInWindow = androidx.compose.ui.geometry.Offset.Zero,
+                            containerMaxWidthPx = 0f,
+                            containerMaxHeightPx = 0f,
+                            worldWeight = worldWeight,
+                            dockedWeight = dockedWeight,
+                            mountWorldViewport = true,
+                            splitPaneTab = SplitCockpitPane.CHAT,
+                            onSelectSplitPaneTab = {},
+                            onCollapseSplitCockpit = {},
+                            onNavigateToDestination = {},
+                            onNavigateToMoreSubscreen = {},
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Wide rail renders and header actions stay expanded at 1.0x font scale
+        val _ = composeRule.onNodeWithTag("shell_polished_rail").assertExists()
+        composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
+
+        // At 1.5x font scale header actions collapse into the overflow menu
+        composeRule.runOnUiThread {
+            fontScaleOverride = 1.5f
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").assertExists()
+
+        // World split cockpit mounts side-by-side at 56/44 on portrait tablets
+        composeRule.runOnUiThread {
+            fontScaleOverride = 1.0f
+            showSplitCockpitPreview = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stub_world_viewport").assertExists()
+        val _ = composeRule.onNodeWithTag("adaptive_split_cockpit_pane").assertExists()
+        val worldBounds = composeRule.onNodeWithTag("stub_world_viewport").getUnclippedBoundsInRoot()
+        val dockedBounds = composeRule.onNodeWithTag("adaptive_split_cockpit_pane").getUnclippedBoundsInRoot()
+        val totalWidth = worldBounds.width.value + dockedBounds.width.value
+        assertTrue("Split cockpit panes must be side-by-side", dockedBounds.left >= worldBounds.right - 2.dp)
+        val worldRatio = worldBounds.width.value / totalWidth
+        assertTrue("Expected ~0.56 world weight ratio, got $worldRatio", worldRatio in 0.52f..0.60f)
     }
 }

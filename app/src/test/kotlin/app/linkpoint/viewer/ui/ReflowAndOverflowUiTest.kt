@@ -38,14 +38,18 @@ class ReflowAndOverflowUiTest {
         assertTrue(shouldCollapseHeaderActions(screenWidthDp = 360, fontScale = 1.0f))
         assertTrue(shouldCollapseHeaderActions(screenWidthDp = 419, fontScale = 1.0f))
         assertTrue(shouldCollapseHeaderActions(screenWidthDp = 420, fontScale = 1.0f))
-        assertTrue(shouldCollapseHeaderActions(screenWidthDp = 720, fontScale = 1.15f))
-        assertTrue(shouldCollapseHeaderActions(screenWidthDp = 839, fontScale = 1.0f))
+        assertTrue(shouldCollapseHeaderActions(screenWidthDp = 719, fontScale = 1.0f))
         assertTrue(shouldCollapseHeaderActions(screenWidthDp = 480, fontScale = 1.35f))
+        assertTrue(shouldCollapseHeaderActions(screenWidthDp = 768, fontScale = 1.5f))
+        assertTrue(shouldCollapseHeaderActions(screenWidthDp = 800, fontScale = 1.5f))
         assertTrue(shouldCollapseHeaderActions(screenWidthDp = 840, fontScale = 2.0f))
     }
 
     @Test
     fun shouldCollapseHeaderActionsStaysExpandedOnWideViewportAtNormalFontScale() {
+        assertFalse(shouldCollapseHeaderActions(screenWidthDp = 720, fontScale = 1.0f))
+        assertFalse(shouldCollapseHeaderActions(screenWidthDp = 768, fontScale = 1.0f))
+        assertFalse(shouldCollapseHeaderActions(screenWidthDp = 800, fontScale = 1.0f))
         assertFalse(shouldCollapseHeaderActions(screenWidthDp = 840, fontScale = 1.0f))
         assertFalse(shouldCollapseHeaderActions(screenWidthDp = 840, fontScale = 1.3f))
         assertFalse(shouldCollapseHeaderActions(screenWidthDp = 1280, fontScale = 1.15f))
