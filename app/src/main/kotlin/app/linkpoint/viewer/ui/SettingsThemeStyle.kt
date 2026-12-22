@@ -36,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -64,6 +63,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.ui.components.LcarsPillCap
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -352,11 +352,12 @@ fun PresetGroupHeaderStrip(
     ) {
         when (layout.navChrome) {
             NavChrome.LCARS_SPLIT_FRAME -> {
-                Box(
-                    Modifier
-                        .size(width = 22.dp, height = 10.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(groupAccent),
+                val lcars = LocalLinkpointLook.current.lcars
+                LcarsPillCap(
+                    color = groupAccent,
+                    width = lcars.settingsCapWidth,
+                    height = lcars.settingsCapHeight,
+                    shape = lcars.pillShape,
                 )
             }
 
