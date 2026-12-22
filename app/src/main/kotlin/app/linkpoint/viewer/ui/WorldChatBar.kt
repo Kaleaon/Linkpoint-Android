@@ -106,6 +106,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -1968,6 +1969,7 @@ fun WorldChatBar(
             onCloseReplyTranslate = { replyTranslateEnabled = false },
         )
 
+        val glassEnabled = LocalGlassEffectsEnabled.current
         val chatBarModifier = when (pack.navChrome) {
             NavChrome.LIQUID_GLASS ->
                 Modifier
@@ -1995,7 +1997,11 @@ fun WorldChatBar(
             shape = shape,
             containerColor = if (pack.navChrome == NavChrome.LIQUID_GLASS) Color.Transparent else containerColor,
             contentColor = cs.onSurface,
-            border = if (pack.navChrome == NavChrome.LIQUID_GLASS) null else border,
+            border = worldChatBarSurfaceBorder(
+                navChrome = pack.navChrome,
+                glassEnabled = glassEnabled,
+                border = border,
+            ),
             useDefaultBorder = false,
             tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) {
                 LocalLinkpointLook.current.cardElevation
@@ -2852,4 +2858,20 @@ private fun WorldChatBarBanners(
     ChatComposerAssistStrip(
         controller = composerAssist,
     )
+}
+
+/**
+ * Resolves the `Surface` border passed to [WorldChatBar]'s [ThemedSurface].
+ * Omits the caller border for [NavChrome.LIQUID_GLASS] and for [NavChrome.BOTTOM_DOCK] whenever
+ * the frosted shader backdrop is active (since the frosted shader paints its own 1.dp rim stroke),
+ * restoring [border] when glass effects are disabled.
+ */
+internal fun worldChatBarSurfaceBorder(
+    navChrome: NavChrome,
+    glassEnabled: Boolean,
+    border: BorderStroke,
+): BorderStroke? = when {
+    navChrome == NavChrome.LIQUID_GLASS -> null
+    navChrome == NavChrome.BOTTOM_DOCK && glassEnabled -> null
+    else -> border
 }

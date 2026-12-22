@@ -2,6 +2,9 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -12,6 +15,7 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.terrain.TerrainPatch
+import app.linkpoint.viewer.theme.NavChrome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -958,5 +962,29 @@ class WorldChatBarTest {
             scope.cancel()
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun worldChatBarSurfaceBorderSuppressesBottomDockBorderOnlyWhenFrostedGlassIsActive() {
+        val sampleBorder = BorderStroke(1.dp, Color(0xFF8899AA))
+
+        assertNull(
+            "LIQUID_GLASS chat bar must omit caller Surface border",
+            worldChatBarSurfaceBorder(NavChrome.LIQUID_GLASS, glassEnabled = true, border = sampleBorder),
+        )
+        assertNull(
+            "BOTTOM_DOCK chat bar must omit duplicate Surface border while frosted shader backdrop is active",
+            worldChatBarSurfaceBorder(NavChrome.BOTTOM_DOCK, glassEnabled = true, border = sampleBorder),
+        )
+        assertEquals(
+            "BOTTOM_DOCK chat bar must restore 1.dp Surface border when glass is disabled",
+            sampleBorder,
+            worldChatBarSurfaceBorder(NavChrome.BOTTOM_DOCK, glassEnabled = false, border = sampleBorder),
+        )
+        assertEquals(
+            "Non-frosted chrome must preserve its Surface border",
+            sampleBorder,
+            worldChatBarSurfaceBorder(NavChrome.BRUTALIST, glassEnabled = true, border = sampleBorder),
+        )
     }
 }

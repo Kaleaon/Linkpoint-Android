@@ -296,6 +296,25 @@ class ThemedToolPanelStyleTest {
                 SurfaceTreatment.FROSTED -> {
                     assertTrue("${pack.key} must use shader backdrop without override", chromeSurfaceUsesShaderBackdrop(pack))
                     assertEquals("${pack.key} panel containerColor must be Color.Transparent", Color.Transparent, style.containerColor)
+                    assertEquals(
+                        "${pack.key} frosted panel must omit Surface border while frosted shader rim is active",
+                        null,
+                        resolveChromeSurfaceBorder(pack, style.border, glassEnabled = true),
+                    )
+                    assertFalse(
+                        "${pack.key} FROSTED must disable shader backdrop when glassEnabled is false",
+                        chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false),
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED must restore opaque panelSurface when glassEnabled is false",
+                        resolved.panelSurface.copy(alpha = 1f),
+                        resolveChromeSurfaceContainerColor(pack, resolved.panelSurface, glassEnabled = false),
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED must restore 1.dp Surface border when glassEnabled is false",
+                        style.border,
+                        resolveChromeSurfaceBorder(pack, style.border, glassEnabled = false),
+                    )
                     assertFalse(
                         "${pack.key} FROSTED must disable shader backdrop when containerColorOverride is set",
                         chromeSurfaceUsesShaderBackdrop(pack, hasContainerColorOverride = true),
@@ -304,6 +323,11 @@ class ThemedToolPanelStyleTest {
                         "${pack.key} FROSTED with override must keep opaque override color",
                         overrideColor,
                         resolveChromeSurfaceContainerColor(pack, overrideColor, hasContainerColorOverride = true),
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED with override must keep Surface border",
+                        style.border,
+                        resolveChromeSurfaceBorder(pack, style.border, hasContainerColorOverride = true, glassEnabled = true),
                     )
                 }
 

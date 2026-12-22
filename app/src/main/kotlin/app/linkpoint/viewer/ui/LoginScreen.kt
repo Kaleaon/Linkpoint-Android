@@ -4715,7 +4715,7 @@ private fun LoginCardShell(
             }
         }
 
-        CardStyle.FROSTED -> {
+        CardStyle.FROSTED, CardStyle.SOFT -> {
             if (glassEnabled) {
                 Box(
                     modifier = modifier.themedLiquidGlass(
@@ -4818,7 +4818,7 @@ private fun LoginCardShell(
             }
         }
 
-        CardStyle.BOX, CardStyle.SOFT, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
+        CardStyle.BOX, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
             val decoratedMod = when (layout.navChrome) {
                 NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> modifier.bevel3DFrame(raised = true, thickness = 2.dp)
                 else -> modifier
