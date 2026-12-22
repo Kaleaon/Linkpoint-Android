@@ -13,7 +13,11 @@ import app.linkpoint.viewer.ui.BuildObjectFlagsSnapshot
 import app.linkpoint.viewer.ui.BuildObjectSnapshot
 import app.linkpoint.viewer.ui.BuildSaleSnapshot
 import app.linkpoint.viewer.ui.BuildTextureSnapshot
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -51,6 +55,69 @@ class BuildStudioUndoJournalTest {
         assertEquals(hollowed, stack.current)
         assertEquals(moved, stack.undo())
         assertEquals(baseline, stack.undo())
+    }
+
+    @Test
+    fun constructorDoesNotReadJournalSynchronouslyAndHydrateRestoresSequenceAndStacksInOnePass() = runTest {
+        val store = StudioProjectStore(projectDir = tempFolder.newFolder("undo-async-hydrate"))
+        val writer = BuildStudioUndoJournal(store = store, debounceMs = 0L)
+        val s0 = sampleSnapshot(x = 10f, hollow = 0f, kind = BuildEditKind.TRANSFORM)
+        val s1 = sampleSnapshot(x = 20f, hollow = 0f, kind = BuildEditKind.TRANSFORM)
+        val s2 = sampleSnapshot(x = 30f, hollow = 0.2f, kind = BuildEditKind.SHAPE)
+        writer.appendTransition(localId = 101L, before = s0, after = s1)
+        writer.appendTransition(localId = 102L, before = s1, after = s2)
+
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val relaunched = BuildStudioUndoJournal(
+            store = store,
+            ioDispatcher = dispatcher,
+            debounceMs = 0L,
+            maxTrackedObjects = 8,
+        )
+        // Constructor must not touch disk synchronously, so sequence starts at 0 before hydrate().
+        assertEquals(0L, relaunched.currentSequence())
+
+        val hydrated = relaunched.hydrate()
+        assertEquals(2L, relaunched.currentSequence())
+        assertEquals(setOf(101L, 102L), hydrated.keys)
+        assertEquals(s1, hydrated.getValue(101L).current)
+        assertEquals(s2, hydrated.getValue(102L).current)
+
+        // Subsequent appends continue monotonically after the hydrated sequence.
+        relaunched.appendTransition(localId = 102L, before = s2, after = s0)
+        assertEquals(3L, relaunched.currentSequence())
+        assertEquals(listOf(1L, 2L, 3L), store.readJournal().entries.map { it.sequence })
+    }
+
+    @Test
+    fun boundedBuildHistoryCacheEnforcesLruCapMergesInPlaceAndTrimsNonActiveObjects() {
+        val cache = BoundedBuildHistoryCache(maxTrackedObjects = 2)
+        val s0 = sampleSnapshot(x = 1f, hollow = 0f, kind = BuildEditKind.TRANSFORM)
+        val s1 = sampleSnapshot(x = 2f, hollow = 0f, kind = BuildEditKind.TRANSFORM)
+
+        // Pre-create an empty stack for active object 10L (simulating Compose open before hydrate).
+        val activeStack = cache.getOrCreate(10L)
+        assertTrue(activeStack.isEmpty)
+
+        val hydrated10 = EditHistoryStack<BuildObjectSnapshot>().apply { recordTransition(s0, s1) }
+        val hydrated20 = EditHistoryStack<BuildObjectSnapshot>().apply { recordTransition(s0, s1) }
+        val hydrated30 = EditHistoryStack<BuildObjectSnapshot>().apply { recordTransition(s0, s1) }
+
+        cache.mergeHydrated(
+            hydrated = linkedMapOf(10L to hydrated10, 20L to hydrated20, 30L to hydrated30),
+            activeLocalId = 10L,
+        )
+        assertEquals(2, cache.size)
+        assertTrue("Active object 10L must be preserved", 10L in cache.trackedObjectIds())
+        assertFalse("Oldest non-active object 20L should be evicted by LRU cap", 20L in cache.trackedObjectIds())
+        assertTrue("Active stack should be hydrated in place", activeStack.canUndo)
+        assertEquals(s1, activeStack.current)
+
+        // onTrimMemory trims all non-active stacks while preserving the selected object.
+        val evicted = cache.trimNonActive(activeLocalId = 10L)
+        assertEquals(1, evicted)
+        assertEquals(setOf(10L), cache.trackedObjectIds())
+        assertNull(cache.get(30L))
     }
 
     private fun sampleSnapshot(

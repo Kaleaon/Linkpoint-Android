@@ -3982,9 +3982,9 @@ private fun paletteWin95Classic(): PaletteDef =
             effects = PaletteEffects(
                 shadows = ShadowEffect(
                     enabled = true,
-                    elevation = 4.0f,
-                    blur = 10.0f,
-                    color = 0x29000000,
+                    elevation = 2.0f,
+                    blur = 0.0f,
+                    color = 0x73000000,
                 ),
             ),
         )

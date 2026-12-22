@@ -2,11 +2,15 @@ package app.linkpoint.viewer.ui.components
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.LightImageParams
@@ -18,6 +22,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.StudioJournalEntry
 import app.linkpoint.core.sim.StudioProjectStore
 import app.linkpoint.viewer.LocalGridRuntime
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.BuildEditKind
 import app.linkpoint.viewer.ui.BuildFeaturesSnapshot
 import app.linkpoint.viewer.ui.BuildObjectFlagsSnapshot
@@ -48,17 +53,18 @@ internal class BuildStudioUndoJournal(
     private val store: StudioProjectStore,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val debounceMs: Long = DEFAULT_DEBOUNCE_MS,
+    val maxTrackedObjects: Int = DeviceTierDefaults.STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
 ) {
+    init {
+        require(maxTrackedObjects >= 1) { "maxTrackedObjects must be >= 1, was $maxTrackedObjects" }
+    }
+
     private val sequenceCounter = AtomicLong(0L)
     private val pendingJobs = ConcurrentHashMap<Long, Job>()
     private val pendingBefore = ConcurrentHashMap<Long, BuildObjectSnapshot>()
 
-    init {
-        val existingMaxSeq = runCatching {
-            store.readJournal().entries.maxOfOrNull { it.sequence } ?: 0L
-        }.getOrDefault(0L)
-        sequenceCounter.set(existingMaxSeq)
-    }
+    /** Current monotonic sequence counter value (hydrated asynchronously via [hydrate]). */
+    internal fun currentSequence(): Long = sequenceCounter.get()
 
     /**
      * Debounces rapid edits for [localId] and flushes the coalesced `(before -> after)` transition
@@ -110,18 +116,40 @@ internal class BuildStudioUndoJournal(
         )
     }
 
-    /** Replays all valid `journal.jsonl` entries into per-object [EditHistoryStack] instances. */
+    /**
+     * Hydrates both [sequenceCounter] and per-object [EditHistoryStack] instances in a single
+     * [ioDispatcher] pass, keeping at most [maxTrackedObjects] most-recently-edited objects.
+     */
+    suspend fun hydrate(
+        maxCapacity: Int = EditHistoryStack.DEFAULT_CAPACITY,
+    ): LinkedHashMap<Long, EditHistoryStack<BuildObjectSnapshot>> = withContext(ioDispatcher) {
+        restoreAllHistories(maxCapacity = maxCapacity)
+    }
+
+    /**
+     * Replays all valid `journal.jsonl` entries in a single pass, updating [sequenceCounter] and
+     * returning up to [maxTrackedObjects] most-recently-edited per-object [EditHistoryStack]s.
+     */
     fun restoreAllHistories(
         maxCapacity: Int = EditHistoryStack.DEFAULT_CAPACITY,
-    ): MutableMap<Long, EditHistoryStack<BuildObjectSnapshot>> {
-        val restored = LinkedHashMap<Long, EditHistoryStack<BuildObjectSnapshot>>()
+    ): LinkedHashMap<Long, EditHistoryStack<BuildObjectSnapshot>> {
+        val restored = LinkedHashMap<Long, EditHistoryStack<BuildObjectSnapshot>>(16, 0.75f, true)
         val readResult = runCatching { store.readJournal() }.getOrNull() ?: return restored
+        var maxSeq = 0L
         for (entry in readResult.entries) {
+            if (entry.sequence > maxSeq) {
+                maxSeq = entry.sequence
+            }
             val before = decodeSnapshot(entry.beforeJson) ?: continue
             val after = decodeSnapshot(entry.afterJson) ?: continue
             val stack = restored.getOrPut(entry.localId) { EditHistoryStack(maxCapacity = maxCapacity) }
             stack.recordTransition(before, after)
+            while (restored.size > maxTrackedObjects) {
+                val eldestKey = restored.keys.firstOrNull() ?: break
+                val _ = restored.remove(eldestKey)
+            }
         }
+        val _ = sequenceCounter.updateAndGet { current -> maxOf(current, maxSeq) }
         return restored
     }
 
@@ -321,11 +349,141 @@ internal class BuildStudioUndoJournal(
     }
 }
 
+/**
+ * Access-ordered LRU cache bounding the number of tracked per-object [EditHistoryStack] instances
+ * held in memory by `BuildStudioSheet`, with `onTrimMemory` eviction of non-active objects.
+ */
+internal class BoundedBuildHistoryCache(
+    val maxTrackedObjects: Int = DeviceTierDefaults.STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
+) {
+    init {
+        require(maxTrackedObjects >= 1) { "maxTrackedObjects must be >= 1, was $maxTrackedObjects" }
+    }
+
+    private val stacks = LinkedHashMap<Long, EditHistoryStack<BuildObjectSnapshot>>(16, 0.75f, true)
+
+    val size: Int
+        get() = stacks.size
+
+    fun trackedObjectIds(): Set<Long> = stacks.keys.toSet()
+
+    fun get(localId: Long): EditHistoryStack<BuildObjectSnapshot>? = stacks[localId]
+
+    fun getOrCreate(
+        localId: Long,
+        maxCapacity: Int = EditHistoryStack.DEFAULT_CAPACITY,
+    ): EditHistoryStack<BuildObjectSnapshot> {
+        val existing = stacks[localId]
+        if (existing != null) return existing
+        val created = EditHistoryStack<BuildObjectSnapshot>(maxCapacity = maxCapacity)
+        stacks[localId] = created
+        evictOverflow(protectedLocalId = localId)
+        return created
+    }
+
+    /**
+     * Merges asynchronously hydrated stacks into the cache. If an entry already exists for an ID
+     * (for example the currently selected object) and has no live edits yet, restores its snapshots
+     * in place so existing Compose references observe the hydrated undo history immediately.
+     */
+    fun mergeHydrated(
+        hydrated: Map<Long, EditHistoryStack<BuildObjectSnapshot>>,
+        activeLocalId: Long? = null,
+    ) {
+        for ((localId, hydratedStack) in hydrated) {
+            if (hydratedStack.isEmpty) continue
+            val existing = stacks[localId]
+            if (existing == null) {
+                stacks[localId] = hydratedStack
+            } else if (existing.isEmpty) {
+                existing.restore(hydratedStack.snapshots(), hydratedStack.cursorIndex)
+            }
+        }
+        evictOverflow(protectedLocalId = activeLocalId)
+    }
+
+    /** Clears all tracked object stacks except [activeLocalId], returning the number evicted. */
+    fun trimNonActive(activeLocalId: Long?): Int {
+        var removed = 0
+        val iterator = stacks.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            if (entry.key != activeLocalId) {
+                iterator.remove()
+                removed += 1
+            }
+        }
+        return removed
+    }
+
+    private fun evictOverflow(protectedLocalId: Long?) {
+        while (stacks.size > maxTrackedObjects) {
+            val candidateKey = stacks.keys.firstOrNull { it != protectedLocalId } ?: stacks.keys.firstOrNull() ?: break
+            val _ = stacks.remove(candidateKey)
+        }
+    }
+}
+
+internal val ViewerHost.buildStudioTrimEvent: kotlinx.coroutines.flow.StateFlow<ViewerHost.MemoryTrimEvent>
+    get() = dressingRoomTrimEvent
+
+internal data class BuildStudioUndoState(
+    val journal: BuildStudioUndoJournal,
+    val historyByObject: BoundedBuildHistoryCache,
+    val hydrationRevision: Int,
+    val isLocalGridSession: Boolean,
+)
+
 @Composable
-internal fun rememberBuildStudioUndoJournal(context: Context): BuildStudioUndoJournal {
+internal fun rememberBuildStudioUndoState(
+    context: Context,
+    host: ViewerHost,
+    selectedObjectId: Long?,
+): BuildStudioUndoState {
+    val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
+    val isLocalGridSession = activeGrid.key == Grid.LOCAL.key
+    val tierDefaults = host.prefs.deviceTierDefaults
+    val undoJournal = rememberBuildStudioUndoJournal(context, tierDefaults)
+    val historyByObject = remember(undoJournal, tierDefaults.buildStudioMaxTrackedUndoObjects) {
+        BoundedBuildHistoryCache(maxTrackedObjects = tierDefaults.buildStudioMaxTrackedUndoObjects)
+    }
+    var hydrationRevision by remember(undoJournal) { mutableIntStateOf(0) }
+    LaunchedEffect(undoJournal, isLocalGridSession) {
+        if (!isLocalGridSession) return@LaunchedEffect
+        val hydrated = undoJournal.hydrate()
+        if (hydrated.isNotEmpty()) {
+            historyByObject.mergeHydrated(hydrated, activeLocalId = selectedObjectId)
+            hydrationRevision += 1
+        }
+    }
+    val buildStudioTrimEvent by host.buildStudioTrimEvent.collectAsStateWithLifecycle()
+    LaunchedEffect(buildStudioTrimEvent.sequence) {
+        if (buildStudioTrimEvent.sequence > 0L) {
+            val evicted = historyByObject.trimNonActive(selectedObjectId)
+            if (evicted > 0) {
+                hydrationRevision += 1
+            }
+        }
+    }
+    return BuildStudioUndoState(
+        journal = undoJournal,
+        historyByObject = historyByObject,
+        hydrationRevision = hydrationRevision,
+        isLocalGridSession = isLocalGridSession,
+    )
+}
+
+@Composable
+internal fun rememberBuildStudioUndoJournal(
+    context: Context,
+    tierDefaults: DeviceTierDefaults = LocalGridRuntime.resolveDeviceTierDefaults(context),
+): BuildStudioUndoJournal {
     val filesDir = context.filesDir
-    return remember(filesDir) {
-        BuildStudioUndoJournal(store = LocalGridRuntime.studioProjectStore(filesDir))
+    return remember(filesDir, tierDefaults.tier) {
+        BuildStudioUndoJournal(
+            store = LocalGridRuntime.studioProjectStore(filesDir, tierDefaults),
+            maxTrackedObjects = tierDefaults.buildStudioMaxTrackedUndoObjects,
+        )
     }
 }
 
