@@ -1,12 +1,12 @@
 package app.linkpoint.viewer.world
 
-import app.linkpoint.core.scene.FlexiScratchBuffers
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
 import com.google.android.filament.Box
 
