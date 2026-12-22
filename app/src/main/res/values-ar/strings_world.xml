@@ -370,7 +370,6 @@
     <string name="hud_visibility_show_all_button">إظهار كل HUD</string>
     <string name="hud_visibility_top_bar_summary">أزرار الصوت والمحادثة الصوتية والتفضيلات السريعة والأدوات</string>
     <string name="hud_visibility_top_bar_title">شريط الأساسيات العلوي</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · نشطة</string>
     <string name="offline_grid_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
     <string name="outfits_avatar_health_card_subtitle">أوقف الحركات العالقة أو ألغِ صلاحيات النصوص البرمجية أو أعد ضبط الهيكل المشوه</string>
     <string name="outfits_avatar_health_open_button">فتح</string>

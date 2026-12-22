@@ -1409,7 +1409,6 @@
     <string name="offline_grid_assets_refresh">Обновить сцену</string>
     <string name="offline_grid_assets_search">Фильтр объектов сцены</string>
     <string name="offline_grid_cache_budget_announced">Лимит офлайн-кэша обновлён до %1$s.</string>
-    <string name="offline_grid_cache_clear_all">Очистить все кэши грида</string>
     <string name="offline_grid_cache_clear_bucket">Очистить</string>
     <string name="offline_grid_cache_gauge_cd">Использование ёмкости офлайн-кэша</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>

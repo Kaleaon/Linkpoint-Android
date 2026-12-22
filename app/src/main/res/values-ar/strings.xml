@@ -1513,7 +1513,6 @@
     <string name="offline_grid_assets_refresh">تحديث المشهد</string>
     <string name="offline_grid_assets_search">تصفية كائنات المشهد</string>
     <string name="offline_grid_cache_budget_announced">تم تحديث حد ذاكرة التخزين المؤقت دون اتصال إلى %1$s.</string>
-    <string name="offline_grid_cache_clear_all">مسح جميع ذاكرات التخزين المؤقت للشبكة</string>
     <string name="offline_grid_cache_clear_bucket">مسح</string>
     <string name="offline_grid_cache_gauge_cd">استخدام سعة التخزين المؤقت دون اتصال</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
