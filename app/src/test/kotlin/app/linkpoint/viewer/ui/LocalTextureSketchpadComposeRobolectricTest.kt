@@ -194,6 +194,10 @@ class LocalTextureSketchpadComposeRobolectricTest {
             hasAlpha = ext1.hasAlpha,
             pngBytes = png1,
         )
+        assertTrue(host.applyLocalBomOverride(AvatarTextureSlots.HEAD_BAKED, initial.id))
+        val appearanceBefore = host.session.scene.appearanceRevision.value
+        val structuralBefore = host.session.scene.structuralVersion
+        val versionBefore = host.session.scene.version
 
         val bmp2 = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
         bmp2.eraseColor(Color.GREEN)
@@ -213,6 +217,9 @@ class LocalTextureSketchpadComposeRobolectricTest {
         assertEquals(initial.id, updated!!.id)
         assertEquals(1L, updated.contentVersion)
         assertEquals(1, host.session.localTextures.activeEntries.value.size)
+        assertTrue(host.session.scene.appearanceRevision.value > appearanceBefore)
+        assertTrue(host.session.scene.structuralVersion > structuralBefore)
+        assertTrue(host.session.scene.version > versionBefore)
 
         val _ = host.session.localTextures.clear()
     }
