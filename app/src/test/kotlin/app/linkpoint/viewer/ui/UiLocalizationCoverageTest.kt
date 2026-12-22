@@ -3596,7 +3596,11 @@ class UiLocalizationCoverageTest {
             "opt.replace('_', ' ')" in routinesSrc,
         )
 
-        val buildStudioSrc = readUtf8(File(uiDir, "BuildStudioSheet.kt"))
+        val buildStudioSrc =
+            listOf(
+                "BuildStudioSheet.kt",
+                "BuildStudioPermissionsTab.kt",
+            ).joinToString("\n") { readUtf8(File(uiDir, it)) }
         assertTrue(
             "BuildStudioSheet should use inventory_properties_perm_modify",
             "R.string.inventory_properties_perm_modify" in buildStudioSrc,
