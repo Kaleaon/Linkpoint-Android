@@ -104,12 +104,12 @@ fun SkinSwitchIndicator(
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(resolved.controlTrackShape)
                     .background(fill)
                     .border(
-                        1.5.dp,
+                        resolved.controlBorderWidth,
                         if (checked) cs.primary else stateTokens.switchUncheckedAccentBorderColor,
-                        RoundedCornerShape(2.dp),
+                        resolved.controlTrackShape,
                     )
                     .padding(horizontal = 8.dp, vertical = 4.dp)
                     .testTag("skin_switch_terminal"),
@@ -342,6 +342,45 @@ fun SkinSwitchIndicator(
                             ),
                         )
                         .border(0.75.dp, lp.specularHighlight.copy(alpha = 0.7f), CircleShape),
+                )
+            }
+        }
+
+        SwitchControlStyle.AERO_GLOSS -> {
+            val aeroShape = RoundedCornerShape(12.dp)
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 48.dp, height = 26.dp)
+                    .then(
+                        if (checked) {
+                            Modifier.frutigerAeroGloss(tint = cs.primary, cornerRadius = 12.dp)
+                        } else {
+                            Modifier.frutigerAeroGloss(
+                                tint = cs.surfaceContainerHighest.copy(alpha = 0.78f),
+                                cornerRadius = 12.dp,
+                            )
+                        },
+                    )
+                    .clip(aeroShape)
+                    .padding(3.dp)
+                    .testTag("skin_switch_aero"),
+            ) {
+                val thumbShape = RoundedCornerShape(50)
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(20.dp)
+                        .clip(thumbShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    lp.specularHighlight,
+                                    cs.surfaceContainerHigh,
+                                ),
+                            ),
+                        )
+                        .border(0.75.dp, lp.specularHighlight.copy(alpha = 0.7f), thumbShape),
                 )
             }
         }
@@ -658,9 +697,9 @@ fun SkinCheckboxIndicator(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(resolved.checkboxShape)
                     .background(if (checked) cs.primary else cs.background)
-                    .border(1.5.dp, cs.primary, RoundedCornerShape(2.dp))
+                    .border(resolved.controlBorderWidth, cs.primary, resolved.checkboxShape)
                     .testTag("skin_checkbox_terminal"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -775,6 +814,31 @@ fun SkinCheckboxIndicator(
                         },
                     )
                     .testTag("skin_checkbox_glass"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (checked) {
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(14.dp))
+                }
+            }
+        }
+
+        CheckboxControlStyle.AERO_GLOSS -> {
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(21.dp)
+                    .then(
+                        if (checked) {
+                            Modifier.frutigerAeroGloss(tint = cs.primary, cornerRadius = 6.dp)
+                        } else {
+                            Modifier.frutigerAeroGloss(
+                                tint = cs.surfaceContainerHighest.copy(alpha = 0.72f),
+                                cornerRadius = 6.dp,
+                            )
+                        },
+                    )
+                    .clip(RoundedCornerShape(6.dp))
+                    .testTag("skin_checkbox_aero"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
@@ -1056,7 +1120,7 @@ fun SkinRadioIndicator(
                     .size(20.dp)
                     .clip(CircleShape)
                     .border(
-                        1.5.dp,
+                        resolved.controlBorderWidth,
                         if (selected) cs.primary else stateTokens.radioUnselectedAccentBorderColor,
                         CircleShape,
                     )
@@ -1186,6 +1250,32 @@ fun SkinRadioIndicator(
             ) {
                 if (selected) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(cs.onPrimary))
+                }
+            }
+        }
+
+        RadioControlStyle.AERO_GLOSS -> {
+            val radioShape = RoundedCornerShape(50)
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(20.dp)
+                    .then(
+                        if (selected) {
+                            Modifier.frutigerAeroGloss(tint = cs.primary, cornerRadius = 10.dp)
+                        } else {
+                            Modifier.frutigerAeroGloss(
+                                tint = cs.surfaceContainerHighest.copy(alpha = 0.75f),
+                                cornerRadius = 10.dp,
+                            )
+                        },
+                    )
+                    .clip(radioShape)
+                    .testTag("skin_radio_aero"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Box(Modifier.size(7.dp).clip(radioShape).background(cs.onPrimary))
                 }
             }
         }
@@ -1515,7 +1605,7 @@ fun SkinSlider(
                 Box(modifier = Modifier.themedEnabledState(enabled)) {
                     when (profile.sliderThumbStyle) {
                         SliderThumbStyle.TERMINAL_BLOCK -> {
-                            val shape = RoundedCornerShape(1.dp)
+                            val shape = resolved.controlThumbShape
                             Box(
                                 modifier = Modifier
                                     .size(width = 12.dp, height = 20.dp)
@@ -1593,12 +1683,9 @@ fun SkinSlider(
                                     .size(20.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
                                     .clip(CircleShape)
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(lp.specularHighlight, cs.primaryContainer),
-                                        ),
-                                    )
-                                    .border(1.dp, cs.primary.copy(alpha = 0.85f), CircleShape),
+                                    .macAquaGel(tint = cs.primaryContainer, cornerRadius = 10.dp)
+                                    .border(1.dp, cs.primary.copy(alpha = 0.85f), CircleShape)
+                                    .testTag("skin_slider_thumb_aqua"),
                             )
                         }
 

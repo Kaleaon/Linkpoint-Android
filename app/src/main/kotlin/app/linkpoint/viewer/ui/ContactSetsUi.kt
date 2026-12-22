@@ -7,12 +7,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,13 +30,16 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -65,11 +71,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
+import app.linkpoint.core.net.truncateUtf8Bytes
 import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.tools.ContactSet
+import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.ResolvedContactSetInfo
+import app.linkpoint.core.tools.TeleportRallyMember
+import app.linkpoint.core.tools.TeleportRallyMemberStatus
+import app.linkpoint.core.tools.TeleportRallyState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
@@ -92,6 +104,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
@@ -361,29 +374,36 @@ internal fun ContactSetBatchActionBar(
 }
 
 /**
- * Confirmation prompt before sending rate-limited batch teleport offers to online Contact Set members.
+ * Confirmation prompt before sending rate-limited batch teleport offers to online friends,
+ * with an opt-in (default OFF) offline SLURL IM fallback toggle for skipped offline members.
  */
 @Composable
 internal fun BatchTeleportConfirmDialog(
     setName: String,
     recipients: List<Friend>,
     resolveDisplayName: (Friend) -> String,
-    onConfirm: (message: String) -> Unit,
+    onConfirm: (message: String, sendOfflineSlurl: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    offlineRecipients: List<Friend> = emptyList(),
+    hostSlurl: String = "",
 ) {
     val defaultMessage = stringResource(R.string.social_teleport_default_offer_message)
     var message by remember(setName, defaultMessage) { mutableStateOf(defaultMessage) }
+    var sendOfflineSlurl by remember(setName, offlineRecipients) { mutableStateOf(false) }
     val previewNames = remember(recipients) {
         val shown = recipients.take(5).map { resolveDisplayName(it) }
         val extra = recipients.size - shown.size
         if (extra > 0) "${shown.joinToString(", ")} +$extra" else shown.joinToString(", ")
     }
+    val canOfferOfflineSlurl = offlineRecipients.isNotEmpty() && hostSlurl.isNotBlank()
+    val canConfirm = recipients.isNotEmpty() || (sendOfflineSlurl && canOfferOfflineSlurl)
     ThemedDialog(
         title = stringResource(R.string.social_contact_sets_teleport_confirm_title, setName),
         onDismissRequest = onDismiss,
         confirmButton = {
             ThemedButton(
-                onClick = { onConfirm(message) },
+                onClick = { onConfirm(message, sendOfflineSlurl && canOfferOfflineSlurl) },
+                enabled = canConfirm,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("contact_set_batch_tp_confirm_btn"),
@@ -402,15 +422,26 @@ internal fun BatchTeleportConfirmDialog(
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                text = pluralStringResource(
-                    R.plurals.social_contact_sets_teleport_confirm_body,
-                    recipients.size,
-                    recipients.size,
-                    setName,
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            if (recipients.isNotEmpty()) {
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.social_contact_sets_teleport_confirm_body,
+                        recipients.size,
+                        recipients.size,
+                        setName,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else if (offlineRecipients.isNotEmpty()) {
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.social_batch_teleport_offline_only_body,
+                        offlineRecipients.size,
+                        offlineRecipients.size,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
             if (previewNames.isNotBlank()) {
                 Text(
                     text = previewNames,
@@ -420,13 +451,27 @@ internal fun BatchTeleportConfirmDialog(
             }
             ThemedTextField(
                 value = message,
-                onValueChange = { message = it.take(120) },
+                onValueChange = { message = truncateUtf8Bytes(it, 254) },
                 label = { Text(stringResource(R.string.social_contact_sets_teleport_message_label)) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("contact_set_batch_tp_message_input"),
             )
+            if (offlineRecipients.isNotEmpty()) {
+                ThemedSwitchRow(
+                    title = pluralStringResource(
+                        R.plurals.social_batch_teleport_offline_skipped_toggle,
+                        offlineRecipients.size,
+                        offlineRecipients.size,
+                    ),
+                    summary = stringResource(R.string.social_batch_teleport_offline_slurl_hint),
+                    checked = sendOfflineSlurl,
+                    enabled = canOfferOfflineSlurl,
+                    onCheckedChange = { sendOfflineSlurl = it },
+                    modifier = Modifier.testTag("contact_set_batch_tp_offline_slurl_toggle"),
+                )
+            }
         }
     }
 }
@@ -1355,6 +1400,547 @@ internal fun AvatarMarkColorPickerStrip(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("${testTagPrefix}_clear_button"),
             )
+        }
+    }
+}
+
+internal data class PendingBatchTeleport(
+    val title: String,
+    val onlineRecipients: List<Friend>,
+    val offlineRecipients: List<Friend>,
+)
+
+internal fun launchRallyConference(
+    host: ViewerHost,
+    rally: TeleportRallyState,
+    onLaunched: () -> Unit = {},
+) {
+    val participantIds = rally.conferenceEligibleIds
+    if (participantIds.size < 2) return
+    val sid = runCatching {
+        host.session.startConferenceSession(
+            participantIds = participantIds,
+            title = rally.title.ifBlank { null },
+        )
+    }.getOrNull() ?: return
+    val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
+    onLaunched()
+    host.conferenceTarget.value = sid to title
+}
+
+@Composable
+internal fun FriendsTeleportRallyOverlays(
+    host: ViewerHost,
+    sessionState: ConnectionState,
+    contactSetState: ContactSetState,
+    mutedIds: Set<java.util.UUID>,
+    pendingBatchTeleport: PendingBatchTeleport?,
+    activeRally: TeleportRallyState?,
+    showRallySheet: Boolean,
+    onClearPendingBatchTeleport: () -> Unit,
+    onClearSelectionMode: () -> Unit,
+    onBatchTeleportFeedback: (AsyncActionFeedback) -> Unit,
+    onCloseRallySheet: () -> Unit,
+) {
+    val localCtx = LocalContext.current
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    pendingBatchTeleport?.let { pending ->
+        val hostSlurl = remember(pending, sessionState) { host.currentHostSlurl() }
+        val resolveName: (Friend) -> String = { friend ->
+            ContactSets.resolve(contactSetState, friend.id, isBlocked = friend.id in mutedIds)
+                .displayName(friend.name)
+        }
+        BatchTeleportConfirmDialog(
+            setName = pending.title,
+            recipients = pending.onlineRecipients,
+            offlineRecipients = pending.offlineRecipients,
+            hostSlurl = hostSlurl,
+            resolveDisplayName = resolveName,
+            onConfirm = { message, sendOfflineSlurl ->
+                onClearPendingBatchTeleport()
+                onClearSelectionMode()
+                host.startTeleportRally(
+                    title = pending.title,
+                    onlineTargets = pending.onlineRecipients.map { it.id to resolveName(it) },
+                    offlineTargets = pending.offlineRecipients.map { it.id to resolveName(it) },
+                    message = message,
+                    sendOfflineSlurl = sendOfflineSlurl,
+                ) { sentCount ->
+                    onBatchTeleportFeedback(
+                        AsyncActionFeedback.Success(
+                            localCtx.resources.getQuantityString(
+                                R.plurals.social_contact_sets_teleport_sent_feedback,
+                                sentCount,
+                                sentCount,
+                            ),
+                        ),
+                    )
+                }
+            },
+            onDismiss = onClearPendingBatchTeleport,
+        )
+    }
+    if (showRallySheet) {
+        activeRally?.let { rally ->
+            TeleportRallyDetailSheet(
+                rally = rally,
+                isConnected = isConnected,
+                onResendPending = { host.resendTeleportRallyToPending() },
+                onStartConference = { launchRallyConference(host, rally, onCloseRallySheet) },
+                onDismissRally = { host.dismissTeleportRally() },
+                onCloseSheet = onCloseRallySheet,
+            )
+        } ?: onCloseRallySheet()
+    }
+}
+
+/**
+ * Compact live status card displayed in [FriendsScreen] while a batch teleport rally is active.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TeleportRallyStatusCard(
+    rally: TeleportRallyState,
+    isConnected: Boolean,
+    onExpandDetails: () -> Unit,
+    onResendPending: () -> Unit,
+    onStartConference: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val spacing = look.densityTokens.listSpacing
+    val heading = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) }
+    val pendingIds = rally.pendingOrDeclinedOnlineIds
+    val canConference = isConnected && rally.conferenceEligibleIds.size >= 2
+
+    ThemedCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .testTag("teleport_rally_status_card"),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Place,
+                    contentDescription = null,
+                    tint = cs.primary,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = heading,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (rally.hostRegionName.isNotBlank()) {
+                        Text(
+                            text = rally.hostRegionName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (rally.onlineTotalCount > 0) {
+                    Text(
+                        text = stringResource(
+                            R.string.social_rally_progress_summary,
+                            rally.arrivedCount,
+                            rally.onlineTotalCount,
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.primary,
+                        modifier = Modifier.testTag("teleport_rally_progress_text"),
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("teleport_rally_dismiss_btn"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.social_rally_action_dismiss),
+                    )
+                }
+            }
+
+            if (rally.onlineTotalCount > 0) {
+                val fraction = (rally.progressPercent / 100f).coerceIn(0f, 1f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(look.tileShape)
+                        .background(cs.surfaceVariant),
+                ) {
+                    if (fraction > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(fraction)
+                                .height(6.dp)
+                                .clip(look.tileShape)
+                                .background(cs.primary),
+                        )
+                    }
+                }
+            }
+
+            if (rally.offlineSlurlSentCount > 0) {
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.social_rally_offline_sent_badge,
+                        rally.offlineSlurlSentCount,
+                        rally.offlineSlurlSentCount,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("teleport_rally_offline_badge"),
+                )
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                ThemedHudChip(
+                    label = stringResource(R.string.social_rally_action_details),
+                    icon = Icons.Filled.ExpandMore,
+                    onClick = onExpandDetails,
+                    modifier = Modifier.testTag("teleport_rally_details_btn"),
+                )
+                ThemedHudChip(
+                    label = stringResource(R.string.social_rally_action_resend),
+                    icon = Icons.Filled.Refresh,
+                    enabled = isConnected && pendingIds.isNotEmpty(),
+                    onClick = onResendPending,
+                    modifier = Modifier.testTag("teleport_rally_resend_btn"),
+                )
+                ThemedHudChip(
+                    label = stringResource(R.string.social_rally_action_conference),
+                    icon = Icons.Filled.Groups,
+                    enabled = canConference,
+                    onClick = onStartConference,
+                    modifier = Modifier.testTag("teleport_rally_conference_btn"),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Expandable modal bottom sheet listing grouped teleport rally participants and quick actions.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TeleportRallyDetailSheet(
+    rally: TeleportRallyState,
+    isConnected: Boolean,
+    onResendPending: () -> Unit,
+    onStartConference: () -> Unit,
+    onDismissRally: () -> Unit,
+    onCloseSheet: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ThemedBottomSheet(
+        onDismissRequest = onCloseSheet,
+        paneTitleText = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) },
+        sheetState = sheetState,
+    ) {
+        TeleportRallyDetailContent(
+            rally = rally,
+            isConnected = isConnected,
+            onResendPending = onResendPending,
+            onStartConference = onStartConference,
+            onDismissRally = {
+                onDismissRally()
+                onCloseSheet()
+            },
+            onCloseSheet = onCloseSheet,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TeleportRallyDetailContent(
+    rally: TeleportRallyState,
+    isConnected: Boolean,
+    onResendPending: () -> Unit,
+    onStartConference: () -> Unit,
+    onDismissRally: () -> Unit,
+    onCloseSheet: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val spacing = look.densityTokens.listSpacing
+    val heading = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) }
+    val pendingIds = rally.pendingOrDeclinedOnlineIds
+    val canConference = isConnected && rally.conferenceEligibleIds.size >= 2
+
+    val groupedSections: List<Pair<TeleportRallyMemberStatus, List<TeleportRallyMember>>> = listOf(
+        TeleportRallyMemberStatus.ARRIVED,
+        TeleportRallyMemberStatus.ACCEPTED,
+        TeleportRallyMemberStatus.INVITED,
+        TeleportRallyMemberStatus.QUEUED,
+        TeleportRallyMemberStatus.DECLINED,
+        TeleportRallyMemberStatus.OFFLINE_SLURL_SENT,
+    ).mapNotNull { status ->
+        val matching = rally.members.filter { it.status == status }
+        if (matching.isEmpty()) null else status to matching
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag("teleport_rally_detail_sheet"),
+        verticalArrangement = Arrangement.spacedBy(spacing),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing),
+        ) {
+            Text(
+                text = heading,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            ThemedIconButton(
+                onClick = onCloseSheet,
+                modifier = Modifier.testTag("teleport_rally_sheet_close_btn"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.social_rally_action_dismiss),
+                )
+            }
+        }
+
+        if (rally.hostRegionName.isNotBlank()) {
+            Text(
+                text = stringResource(R.string.social_rally_sheet_region_label, rally.hostRegionName),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+        }
+        if (rally.inviteMessage.isNotBlank()) {
+            Text(
+                text = stringResource(R.string.social_rally_sheet_message_label, rally.inviteMessage),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(spacing),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+        ) {
+            ThemedHudChip(
+                label = stringResource(R.string.social_rally_action_resend),
+                icon = Icons.Filled.Refresh,
+                enabled = isConnected && pendingIds.isNotEmpty(),
+                onClick = onResendPending,
+                modifier = Modifier.testTag("teleport_rally_sheet_resend_btn"),
+            )
+            ThemedHudChip(
+                label = stringResource(R.string.social_rally_action_conference),
+                icon = Icons.Filled.Groups,
+                enabled = canConference,
+                onClick = onStartConference,
+                modifier = Modifier.testTag("teleport_rally_sheet_conference_btn"),
+            )
+            ThemedHudChip(
+                label = stringResource(R.string.social_rally_action_dismiss),
+                icon = Icons.Filled.Close,
+                onClick = onDismissRally,
+                modifier = Modifier.testTag("teleport_rally_sheet_dismiss_btn"),
+            )
+        }
+
+        ThemedHorizontalDivider()
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 360.dp)
+                .testTag("teleport_rally_member_list"),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+        ) {
+            groupedSections.forEach { (status, members) ->
+                item(key = "header_${status.name}") {
+                    Text(
+                        text = "${rallyStatusLabel(status)} (${members.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = rallyStatusTint(status),
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .testTag("teleport_rally_group_${status.name.lowercase()}"),
+                    )
+                }
+                items(members, key = { it.agentId }) { member ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .testTag("teleport_rally_member_${member.agentId}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(spacing),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = member.displayName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            member.replyMessage?.takeIf { it.isNotBlank() }?.let { note ->
+                                Text(
+                                    text = note,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Text(
+                            text = rallyStatusLabel(member.status),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = rallyStatusTint(member.status),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun rallyStatusLabel(status: TeleportRallyMemberStatus): String = when (status) {
+    TeleportRallyMemberStatus.QUEUED -> stringResource(R.string.social_rally_status_queued)
+    TeleportRallyMemberStatus.INVITED -> stringResource(R.string.social_rally_status_invited)
+    TeleportRallyMemberStatus.ACCEPTED -> stringResource(R.string.social_rally_status_accepted)
+    TeleportRallyMemberStatus.ARRIVED -> stringResource(R.string.social_rally_status_arrived)
+    TeleportRallyMemberStatus.DECLINED -> stringResource(R.string.social_rally_status_declined)
+    TeleportRallyMemberStatus.OFFLINE_SLURL_SENT -> stringResource(R.string.social_rally_status_offline_slurl_sent)
+}
+
+@Composable
+private fun rallyStatusTint(status: TeleportRallyMemberStatus): Color {
+    val cs = MaterialTheme.colorScheme
+    return when (status) {
+        TeleportRallyMemberStatus.ARRIVED -> cs.primary
+
+        TeleportRallyMemberStatus.ACCEPTED -> cs.secondary
+
+        TeleportRallyMemberStatus.DECLINED -> cs.error
+
+        TeleportRallyMemberStatus.QUEUED,
+        TeleportRallyMemberStatus.INVITED,
+        TeleportRallyMemberStatus.OFFLINE_SLURL_SENT,
+        -> cs.onSurfaceVariant
+    }
+}
+
+@Composable
+internal fun ConferenceSelectionActionBar(
+    selectedCount: Int,
+    onStart: () -> Unit,
+    onCancel: () -> Unit,
+    barTestTag: String,
+    buttonTestTag: String,
+    modifier: Modifier = Modifier,
+    onTeleport: (() -> Unit)? = null,
+    teleportEnabled: Boolean = false,
+    teleportButtonTestTag: String? = null,
+) {
+    val canStart = selectedCount >= 2
+    val startLabel = if (selectedCount > 0) {
+        stringResource(R.string.social_conference_start_count, selectedCount)
+    } else {
+        stringResource(R.string.social_conference_start)
+    }
+    val teleportLabel = if (selectedCount > 0) {
+        stringResource(R.string.social_conference_teleport_count, selectedCount)
+    } else {
+        stringResource(R.string.social_conference_teleport)
+    }
+    ThemedToolPanel(
+        title = stringResource(R.string.social_conference_select),
+        subtitle = stringResource(R.string.social_conference_selected_hint),
+        onClose = onCancel,
+        closeContentDescription = stringResource(R.string.social_conference_cancel),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag(barTestTag),
+    ) {
+        ThemedFlowActionRow(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalSpacing = 8.dp,
+            verticalSpacing = 8.dp,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            ThemedButton(
+                onClick = onCancel,
+                variant = ThemedButtonVariant.TEXT,
+            ) {
+                Text(stringResource(R.string.social_conference_cancel))
+            }
+            if (onTeleport != null) {
+                ThemedButton(
+                    onClick = onTeleport,
+                    enabled = teleportEnabled,
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = if (teleportButtonTestTag != null) {
+                        Modifier.testTag(teleportButtonTestTag)
+                    } else {
+                        Modifier
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Place,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(teleportLabel)
+                }
+            }
+            ThemedButton(
+                onClick = onStart,
+                enabled = canStart,
+                variant = ThemedButtonVariant.PRIMARY,
+                modifier = Modifier.testTag(buttonTestTag),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Groups,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(startLabel)
+            }
         }
     }
 }
