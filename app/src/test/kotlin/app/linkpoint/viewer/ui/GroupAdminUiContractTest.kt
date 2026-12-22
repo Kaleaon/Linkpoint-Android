@@ -37,7 +37,7 @@ class GroupAdminUiContractTest {
         assertTrue(adminSource.contains("GroupPowers.ROLE_REMOVE_MEMBER"))
         assertTrue(adminSource.contains("GroupPowers.ROLE_CHANGE_ACTIONS"))
         assertTrue(adminSource.contains("GroupPowers.GROUP_CHANGE_IDENTITY"))
-        assertTrue(Regex("^(?=[\\s\\S]*ThemedButton\()(?=[\\s\\S]*ThemedSwitchRow\()").containsMatchIn(adminSource))
+        assertTrue(Regex("^(?=[\\s\\S]*ThemedButton\\()(?=[\\s\\S]*ThemedSwitchRow\\()").containsMatchIn(adminSource))
         assertTrue(adminSource.contains("ThemedTextField("))
         assertTrue(adminSource.contains("ThemedToolPanel("))
         assertTrue(adminSource.contains("ThemedHudChip("))
