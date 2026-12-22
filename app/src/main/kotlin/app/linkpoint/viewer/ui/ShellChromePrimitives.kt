@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
@@ -49,10 +51,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropEvent
@@ -75,6 +79,7 @@ import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -125,6 +130,40 @@ internal val SHELL_ADAPTIVE_RAIL_MAX_WIDTH: Dp = 148.dp
 internal const val SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION: Float = 0.35f
 internal val SHELL_PACK_RAIL_MIN_WIDTH: Dp = 68.dp
 internal val SHELL_PACK_RAIL_MAX_BASE_WIDTH: Dp = 120.dp
+
+/**
+ * Measured chrome insets for floating overlay shells (such as [LiquidGlassShell]) that render
+ * translucent top canopy, bottom dock, and wide rail capsules above edge-to-edge content.
+ *
+ * Non-overlay shells leave this at `PaddingValues(0.dp)`. When non-zero:
+ * - [WorldScreen] renders full-bleed underneath the floating glass capsules.
+ * - Non-World scrollable screens apply bottom (and top/start) content padding so scrollable lists
+ *   pass visibly beneath translucent glass capsules without clipping first/last items or composers.
+ */
+internal val LocalShellOverlayInsets = compositionLocalOf { PaddingValues(0.dp) }
+
+/**
+ * Optional callback provided by [Main] so floating overlay shells can report their measured
+ * top-chrome height (including status bar / cutout padding) for positioning [TopOverlayStack]
+ * cleanly below the floating top canopy without overlapping glass chrome.
+ */
+internal val LocalShellTopOverlayInsetReporter = staticCompositionLocalOf<((Dp) -> Unit)?> { null }
+
+/**
+ * Returns a copy of this [PaddingValues] with [extraBottom] added to its bottom padding.
+ * When [extraBottom] is `0.dp`, returns this instance unchanged.
+ */
+@Composable
+internal fun PaddingValues.withAddedBottom(extraBottom: Dp): PaddingValues {
+    if (extraBottom <= 0.dp) return this
+    val layoutDirection = LocalLayoutDirection.current
+    return PaddingValues(
+        start = calculateStartPadding(layoutDirection),
+        top = calculateTopPadding(),
+        end = calculateEndPadding(layoutDirection),
+        bottom = calculateBottomPadding() + extraBottom,
+    )
+}
 
 /**
  * Shared responsive scaling policy matching [shouldCollapseHeaderActions] in `Root.kt`.

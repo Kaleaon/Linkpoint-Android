@@ -1131,6 +1131,7 @@ fun MapScreen(host: ViewerHost) {
                 )
             }
 
+        val mapContentPadding = PaddingValues(12.dp).withAddedBottom(LocalShellOverlayInsets.current.calculateBottomPadding())
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val availW = maxWidth
             val availH = maxHeight
@@ -1167,7 +1168,7 @@ fun MapScreen(host: ViewerHost) {
                         onBookmark = openBookmarkDialog,
                         modifier = Modifier
                             .align(if (availW >= 600.dp) Alignment.TopEnd else Alignment.BottomCenter)
-                            .padding(12.dp)
+                            .padding(mapContentPadding)
                             .safeBottomBarPadding(),
                     )
                 }
@@ -1175,7 +1176,7 @@ fun MapScreen(host: ViewerHost) {
                 Row(
                     Modifier
                         .fillMaxSize()
-                        .padding(12.dp)
+                        .padding(mapContentPadding)
                         .testTag("map_world_view"),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                 ) {
@@ -1429,6 +1430,7 @@ internal fun MapPortraitActionFooter(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())
                 .safeBottomBarPadding()
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

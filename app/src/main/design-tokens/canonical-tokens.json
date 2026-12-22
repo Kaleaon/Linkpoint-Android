@@ -516,10 +516,10 @@
       "cornerMediumDp": 18,
       "cornerLargeDp": 22,
       "navIndicatorRadiusDp": {
-        "topStart": 14,
-        "topEnd": 14,
-        "bottomEnd": 14,
-        "bottomStart": 14
+        "topStart": 999,
+        "topEnd": 999,
+        "bottomEnd": 999,
+        "bottomStart": 999
       },
       "borderWidthDp": 1,
       "useVoidBackground": false,
@@ -529,7 +529,7 @@
       "displayFontToken": "SANS_SERIF",
       "bodyFontToken": "SANS_SERIF",
       "spacingUnitDp": 14,
-      "headerLetterSpacing": 0.15,
+      "headerLetterSpacing": 0.64,
       "look": {
         "head": "STACK",
         "card": "FROSTED",

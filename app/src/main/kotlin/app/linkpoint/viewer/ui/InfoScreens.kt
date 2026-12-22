@@ -2756,7 +2756,9 @@ private fun ColumnScope.InventoryContentListSection(
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 136.dp),
                 state = gridState,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withAddedBottom(
+                    LocalShellOverlayInsets.current.calculateBottomPadding(),
+                ),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
@@ -2835,6 +2837,9 @@ private fun ColumnScope.InventoryContentListSection(
         } else {
             LazyColumn(
                 state = listState,
+                contentPadding = PaddingValues(
+                    bottom = LocalShellOverlayInsets.current.calculateBottomPadding(),
+                ),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()

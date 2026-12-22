@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.exclude
@@ -1009,6 +1010,8 @@ private fun Main(
             }
         }
 
+        var shellTopOverlayInsetDp by remember { mutableStateOf(0.dp) }
+
         Box(Modifier.fillMaxSize()) {
             if (isInPictureInPictureMode && destination == NavDestination.WORLD) {
                 // Chrome-free Picture-in-Picture 3D viewport preserving the live WorldSurfaceView
@@ -1085,37 +1088,29 @@ private fun Main(
                             packGeometry = packGeometry,
                         )
                     val shellBody: @Composable () -> Unit = {
-                        val imeVisible = rememberImeVisible()
-                        val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
-                        Column(Modifier.fillMaxSize()) {
-                            if (
-                                ParcelAudioBarLogic.shouldShowParcelAudioBar(
-                                    imeVisible = imeVisible,
-                                    availableHeightDp = shellHeight,
-                                    audioState = parcelAudioState,
-                                )
-                            ) {
-                                ParcelAudioBar(
-                                    host = host,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            Box(Modifier.weight(1f).fillMaxWidth()) {
-                                activeContent(destination, false) { zenMode = !zenMode }
-                            }
-                        }
+                        ShellBodyWithOverlayInsets(
+                            host = host,
+                            destination = destination,
+                            shellHeight = shellHeight,
+                            content = { activeContent(destination, false) { zenMode = !zenMode } },
+                        )
                     }
-                    LinkpointNavChromeShell(
-                        navChrome = layout.navChrome,
-                        state = chromeState,
-                        content = shellBody,
-                    )
+                    CompositionLocalProvider(
+                        LocalShellTopOverlayInsetReporter provides { shellTopOverlayInsetDp = it },
+                    ) {
+                        LinkpointNavChromeShell(
+                            navChrome = layout.navChrome,
+                            state = chromeState,
+                            content = shellBody,
+                        )
+                    }
                 }
             }
             if (!isInPictureInPictureMode) {
                 TopOverlayStack(
                     host = host,
                     privacyShield = privacyShield,
+                    topChromeInsetDp = if (layout.navChrome == NavChrome.LIQUID_GLASS && !zenMode) shellTopOverlayInsetDp else 0.dp,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
@@ -1493,6 +1488,54 @@ private fun selectShellDestinationWithAudio(
 }
 
 @Composable
+private fun ShellBodyWithOverlayInsets(
+    host: ViewerHost,
+    destination: NavDestination,
+    shellHeight: Dp,
+    content: @Composable () -> Unit,
+) {
+    val imeVisible = rememberImeVisible()
+    val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
+    val overlayInsets = LocalShellOverlayInsets.current
+    val layoutDirection = LocalLayoutDirection.current
+    val isWorld = destination == NavDestination.WORLD
+    val nonWorldTopPadding = if (isWorld) 0.dp else overlayInsets.calculateTopPadding()
+    val nonWorldStartPadding = if (isWorld) 0.dp else overlayInsets.calculateStartPadding(layoutDirection)
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(start = nonWorldStartPadding, top = nonWorldTopPadding),
+    ) {
+        if (
+            ParcelAudioBarLogic.shouldShowParcelAudioBar(
+                imeVisible = imeVisible,
+                availableHeightDp = shellHeight,
+                audioState = parcelAudioState,
+            )
+        ) {
+            ParcelAudioBar(
+                host = host,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (isWorld) {
+                            Modifier.padding(
+                                start = overlayInsets.calculateStartPadding(layoutDirection),
+                                top = overlayInsets.calculateTopPadding(),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+            )
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            content()
+        }
+    }
+}
+
+@Composable
 internal fun RootDestinationBody(
     host: ViewerHost,
     currentDestination: NavDestination,
@@ -1578,33 +1621,47 @@ internal fun RootDestinationBody(
             }
 
             NavDestination.OUTFITS -> {
-                OutfitsAppearanceScreen(host)
+                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
+                    OutfitsAppearanceScreen(host)
+                }
             }
 
             NavDestination.OBJECTS -> {
-                ResponsiveScreenContainer(contentPadding = PaddingValues(12.dp)) {
+                ResponsiveScreenContainer(
+                    contentPadding = PaddingValues(12.dp).withAddedBottom(
+                        LocalShellOverlayInsets.current.calculateBottomPadding(),
+                    ),
+                ) {
                     AreaSearchPanel(host = host)
                 }
             }
 
             NavDestination.PARCEL -> {
-                ParcelAdminScreen(host)
+                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
+                    ParcelAdminScreen(host)
+                }
             }
 
             NavDestination.TRANSACTIONS -> {
-                TransactionsScreen(host)
+                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
+                    TransactionsScreen(host)
+                }
             }
 
             NavDestination.MUTE_LIST -> {
-                BlockedListScreen(host)
+                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
+                    BlockedListScreen(host)
+                }
             }
 
             NavDestination.MORE -> {
-                MoreScreen(
-                    host = host,
-                    returnDestination = returnDestination,
-                    onReturnToDestination = onReturnToDestination,
-                )
+                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
+                    MoreScreen(
+                        host = host,
+                        returnDestination = returnDestination,
+                        onReturnToDestination = onReturnToDestination,
+                    )
+                }
             }
         }
     }
@@ -3050,6 +3107,7 @@ internal fun TopOverlayStack(
     host: ViewerHost,
     privacyShield: PrivacyShieldState,
     modifier: Modifier = Modifier,
+    topChromeInsetDp: Dp = 0.dp,
 ) {
     val activeAlertToasts by host.activeAlertToasts.collectAsStateWithLifecycle()
     val quickReplyItems by host.quickReplyToasts.items.collectAsStateWithLifecycle()
@@ -3077,7 +3135,13 @@ internal fun TopOverlayStack(
 
     Column(
         modifier = modifier
-            .safeTopBarPadding()
+            .then(
+                if (topChromeInsetDp > 0.dp) {
+                    Modifier.padding(top = topChromeInsetDp)
+                } else {
+                    Modifier.safeTopBarPadding()
+                },
+            )
             .widthIn(max = 460.dp)
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp)

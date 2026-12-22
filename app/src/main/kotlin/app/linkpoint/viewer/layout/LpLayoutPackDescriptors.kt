@@ -320,6 +320,14 @@ object LpLayoutPackDescriptors {
             minimapSizeDp = 192,
             panelGapDp = 8,
         ),
+        "liquid_glass" to LpGeometryOverride(
+            dockRailWidthDp = 72,
+            dockBarHeightDp = 48,
+            chatBarHeightDp = 124,
+            toolbarHeightDp = 48,
+            minimapSizeDp = 200,
+            panelGapDp = 12,
+        ),
     )
 
     /**

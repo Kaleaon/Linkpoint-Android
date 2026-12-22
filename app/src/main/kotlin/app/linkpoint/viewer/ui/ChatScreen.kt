@@ -1960,7 +1960,9 @@ private fun Messages(
                         .weight(1f)
                         .fillMaxWidth()
                         .testTag("im_inbox_list"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withAddedBottom(
+                        LocalShellOverlayInsets.current.calculateBottomPadding(),
+                    ),
                     verticalArrangement = Arrangement.spacedBy(look.listSpacing),
                 ) {
                     items(filteredConferenceInvites, key = { "conf_invite_${it.id}" }) { invite ->
@@ -3330,7 +3332,9 @@ private fun GroupsChat(
                         .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
                         .fillMaxSize()
                         .testTag("group_conversations_list"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withAddedBottom(
+                        LocalShellOverlayInsets.current.calculateBottomPadding(),
+                    ),
                     verticalArrangement = Arrangement.spacedBy(look.listSpacing),
                 ) {
                     items(displayedGroups, key = { it.id }) { g ->
@@ -5223,6 +5227,7 @@ private fun Composer(
             if (isFocused) onFocusChange(false)
         }
     }
+    val overlayBottomPadding = LocalShellOverlayInsets.current.calculateBottomPadding()
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
@@ -5230,6 +5235,7 @@ private fun Composer(
         useDefaultBorder = false,
         modifier = Modifier
             .fillMaxWidth()
+            .padding(bottom = overlayBottomPadding)
             .testTag("chat_composer_bar"),
     ) {
         Column(Modifier.fillMaxWidth()) {
