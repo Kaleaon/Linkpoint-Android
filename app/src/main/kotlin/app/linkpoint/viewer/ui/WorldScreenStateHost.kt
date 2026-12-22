@@ -1210,79 +1210,29 @@ internal class WorldScreenState(
     }
 
     fun triggerUploadSnapshotToSl() {
-        if (capturingPhoto || retakingSnapshotPreview) return
-        val sv = surfaceViewRef ?: return
-        scope.launch {
-            capturingPhoto = true
-            val hudSnapshot = if (hideHudBeforeSnapshotCapture) {
-                renderer.suppressAllHudsTemporarily().also {
-                    displayedHud = null
-                }
-            } else {
-                null
-            }
-            try {
-                if (hideHudBeforeSnapshotCapture) {
-                    delay(80)
-                }
-                val bmp = captureViewportSnapshotBitmap(
-                    sv = sv,
-                    renderer = renderer,
-                    requestHdr = renderer.isHdrSnapshotEligible(batterySaver),
-                    batterySaver = batterySaver,
-                    passthroughCameraBackgroundProvider = if (cameraPassthroughState.active) {
-                        { passthroughPreviewViewRef?.bitmap }
-                    } else {
-                        null
-                    },
-                )
-                if (bmp != null) {
-                    val currentVideoState = renderer.videoRecordingState.value
-                    val motionClip = if (
-                        currentVideoState.isReplayArmed &&
-                        currentVideoState.replayBufferedBytes > 0L &&
-                        SnapshotCapture.isMotionExportSupported(
-                            is360Panorama = false,
-                            deviceTier = host.deviceTierState.value,
-                            batterySaverEnabled = batterySaver,
-                            severeThermalActive = host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal,
-                        )
-                    ) {
-                        renderer.extractTrailingReplayMp4()
-                    } else {
-                        null
-                    }
-                    host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
-                    snapshotPreviewIs360 = false
-                    snapshotPreviewStudioBackdrop = host.cinematicLook.value.studioBackdrop
-                    snapshotPreviewMotionClip = motionClip
-                    snapshotPreviewBitmap = bmp
-                    showSnapshotPreview = true
-                    activeTool = ActiveWorldTool.NONE
-                } else {
-                    performHaptic(HapticEffect.REJECT)
-                    captureStatus = ctx.getString(R.string.phototools_status_snapshot_failed)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                performHaptic(HapticEffect.REJECT)
-                captureStatus = ctx.getString(R.string.phototools_status_snapshot_failed)
-            } finally {
-                if (hudSnapshot != null) {
-                    renderer.restoreTemporaryHudSuppression(hudSnapshot)
-                    displayedHud = renderer.displayedHudId
-                }
-                capturingPhoto = false
-            }
-        }
+        captureSnapshotPreview(
+            setBusy = { capturingPhoto = it },
+            onCaptureSuccess = {
+                showSnapshotPreview = true
+                activeTool = ActiveWorldTool.NONE
+            },
+        )
     }
 
     fun retakeSnapshotPreview() {
+        captureSnapshotPreview(
+            setBusy = { retakingSnapshotPreview = it },
+        )
+    }
+
+    private fun captureSnapshotPreview(
+        setBusy: (Boolean) -> Unit,
+        onCaptureSuccess: () -> Unit = {},
+    ) {
         if (capturingPhoto || retakingSnapshotPreview) return
         val sv = surfaceViewRef ?: return
         scope.launch {
-            retakingSnapshotPreview = true
+            setBusy(true)
             val hudSnapshot = if (hideHudBeforeSnapshotCapture) {
                 renderer.suppressAllHudsTemporarily().also {
                     displayedHud = null
@@ -1326,6 +1276,7 @@ internal class WorldScreenState(
                     snapshotPreviewStudioBackdrop = host.cinematicLook.value.studioBackdrop
                     snapshotPreviewMotionClip = motionClip
                     snapshotPreviewBitmap = bmp
+                    onCaptureSuccess()
                 } else {
                     performHaptic(HapticEffect.REJECT)
                     captureStatus = ctx.getString(R.string.phototools_status_snapshot_failed)
@@ -1340,7 +1291,7 @@ internal class WorldScreenState(
                     renderer.restoreTemporaryHudSuppression(hudSnapshot)
                     displayedHud = renderer.displayedHudId
                 }
-                retakingSnapshotPreview = false
+                setBusy(false)
             }
         }
     }
