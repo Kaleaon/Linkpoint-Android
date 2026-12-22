@@ -719,14 +719,22 @@
     <string name="world_action_status_detach_blocked_rlva">Снятие заблокировано RLVa</string>
     <string name="world_action_status_friend_request_sent">Запрос в друзья отправлен</string>
     <string name="world_action_status_move_to_trash_sent">Запрос на перемещение в корзину отправлен</string>
+    <string name="world_action_status_no_textures_to_refresh">Нет текстур для обновления</string>
     <string name="world_action_status_return_sent">Запрос на возврат отправлен</string>
     <string name="world_action_status_take_copy_sent">Запрос на взятие копии отправлен</string>
     <string name="world_action_status_take_sent">Запрос на взятие отправлен</string>
+    <plurals name="world_action_status_textures_refreshed">
+        <item quantity="one">Обновлена %1$d текстура</item>
+        <item quantity="few">Обновлены %1$d текстуры</item>
+        <item quantity="many">Обновлено %1$d текстур</item>
+        <item quantity="other">Обновлено %1$d текстуры</item>
+    </plurals>
     <string name="world_action_status_touched_object">Касание: %1$s</string>
     <string name="world_action_status_tp_offer_sent">Приглашение на телепорт отправлено</string>
     <string name="world_action_status_updated_name_desc">Название и описание обновлены</string>
     <string name="world_action_take_chip">Взять</string>
     <string name="world_action_take_copy_chip">Взять копию</string>
+    <string name="world_action_texture_refresh">Обновить текстуры</string>
     <string name="world_action_touch_fallback">Коснуться</string>
     <string name="world_action_touched_object">Объект затронут</string>
     <string name="world_action_unpack_chip">Распаковать</string>
@@ -1026,6 +1034,8 @@
     <string name="world_avatar_health_offline_hint">Офлайн — сброс скелета локальный; подключитесь, чтобы отозвать скрипты или перезапечь внешность</string>
     <string name="world_avatar_health_refresh_attachments_subtitle">Повторно синхронизировать надетые меши и скриптовые аксессуары с регионом</string>
     <string name="world_avatar_health_refresh_attachments_title">Обновить аксессуары</string>
+    <string name="world_avatar_health_refresh_textures_subtitle">Перезагрузить текстуры вашего аватара и надетых вложений</string>
+    <string name="world_avatar_health_refresh_textures_title">Обновить текстуры</string>
     <string name="world_avatar_health_reset_skeleton_subtitle">Сбросить смещения позера и вернуть суставы аватара в исходную позу</string>
     <string name="world_avatar_health_reset_skeleton_title">Сбросить скелет и убрать деформацию</string>
     <string name="world_avatar_health_scripts_empty">Вложений со скриптами не обнаружено.</string>

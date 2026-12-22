@@ -23,6 +23,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
@@ -816,5 +817,52 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").performClick()
         composeRule.waitForIdle()
         assertEquals("Press wide rail tab activation should select WORLD", NavDestination.WORLD, selected)
+    }
+
+    @Test
+    fun terminalWireframeShell_formatsBracketedTitleByUppercaseHeadersAndPreservesChromeTags() {
+        var uppercaseHeaders by mutableStateOf(true)
+        var isWide by mutableStateOf(false)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val layout = LayoutPacks.TERMINAL.copy(uppercaseHeaders = uppercaseHeaders)
+            val viewportWidth = if (isWide) 840.dp else 360.dp
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_TERMINAL,
+                        state = makeState(
+                            isWide = isWide,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Terminal body")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("[ LOCAL CHAT ]").assertIsDisplayed()
+        composeRule.onNodeWithText("[ Local Chat ]").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_terminal_bar").assertExists()
+        composeRule.onNodeWithTag("shell_terminal_rail").assertDoesNotExist()
+
+        composeRule.runOnUiThread {
+            uppercaseHeaders = false
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("[ Local Chat ]").assertIsDisplayed()
+        composeRule.onNodeWithText("[ LOCAL CHAT ]").assertDoesNotExist()
+
+        composeRule.runOnUiThread {
+            uppercaseHeaders = true
+            isWide = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("[ LOCAL CHAT ]").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shell_terminal_rail").assertExists()
     }
 }
