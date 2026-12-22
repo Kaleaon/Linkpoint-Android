@@ -38,6 +38,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
@@ -139,20 +140,20 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h800dp-port")
+    @Config(qualifiers = "w360dp-h800dp")
     fun worldViewport360x800IsFullBleedAndMeetsUnobstructedBudget() {
         assertWorldViewportBudgetAndTouchTargets(isWide = false, viewportLabel = "360x800")
     }
 
     @Test
-    @Config(qualifiers = "w390dp-h844dp-port")
     fun worldViewport390x844IsFullBleedAndMeetsUnobstructedBudget() {
+        RuntimeEnvironment.setQualifiers("w390dp-h844dp-port")
         assertWorldViewportBudgetAndTouchTargets(isWide = false, viewportLabel = "390x844")
     }
 
     @Test
-    @Config(qualifiers = "w844dp-h390dp-land")
     fun worldViewport844x390IsFullBleedAndMeetsUnobstructedBudget() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land")
         assertWorldViewportBudgetAndTouchTargets(isWide = true, viewportLabel = "844x390")
     }
 
@@ -169,8 +170,8 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w390dp-h844dp-port")
     fun overlayInsetsPreventScrollableContentClippingInNarrowMode() {
+        RuntimeEnvironment.setQualifiers("w390dp-h844dp-port")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var measuredInsets = PaddingValues(0.dp)
         lateinit var listState: androidx.compose.foundation.lazy.LazyListState
@@ -303,8 +304,8 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w390dp-h844dp-port")
     fun glassEffectsDisabledFallbackPreservesAllChromeAndTouchTargets() {
+        RuntimeEnvironment.setQualifiers("w390dp-h844dp-port")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
