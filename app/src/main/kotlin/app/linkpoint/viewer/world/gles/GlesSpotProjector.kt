@@ -152,7 +152,25 @@ internal fun resolveGlesSpotProjectors(
     )
 }
 
-/** Reusable scratch arrays for uploading ES 3.0 [SpotProjector] frustum uniforms without per-frame allocation. */
+/** Fixed 512x512 resolution of the ES 3.0 primary spotlight projector shadow map. */
+internal const val GLES_PROJECTOR_SHADOW_MAP_SIZE: Int = 512
+
+/** Default depth bias for the ES 3.0 primary spotlight projector shadow 2x2 PCF comparison. */
+internal const val GLES_PROJECTOR_SHADOW_BIAS: Float = 0.0025f
+
+/** Default shadow occlusion strength (`1.0` = full occlusion) for the ES 3.0 primary spotlight projector. */
+internal const val GLES_PROJECTOR_SHADOW_STRENGTH: Float = 1.0f
+
+/**
+ * Resolve the texture unit bound to `uProjShadowMap`, immediately after the last projector color
+ * map (`uProjMap0`, `uProjMap1`).
+ *
+ * - Lit prim/avatar pass (`firstTextureUnit = 5`): unit `7` (8 total fragment texture units).
+ * - ES 3.0 terrain pass (`firstTextureUnit = 6`): unit `8` (9 total fragment texture units).
+ */
+internal fun resolveGlesProjectorShadowTextureUnit(firstTextureUnit: Int): Int = firstTextureUnit + GlesShaderCatalog.MAX_SPOT_PROJECTORS
+
+/** Reusable scratch arrays for uploading ES 3.0 [SpotProjector] frustum and shadow uniforms without per-frame allocation. */
 internal class GlesProjectorUniformBuffers {
     val originNear = FloatArray(GlesShaderCatalog.MAX_SPOT_PROJECTORS * 4)
     val axisTanHalf = FloatArray(GlesShaderCatalog.MAX_SPOT_PROJECTORS * 4)
@@ -161,6 +179,12 @@ internal class GlesProjectorUniformBuffers {
     val centerSize = FloatArray(GlesShaderCatalog.MAX_SPOT_PROJECTORS * 4)
     val colorFalloff = FloatArray(GlesShaderCatalog.MAX_SPOT_PROJECTORS * 4)
     val focusAmbLodFlip = FloatArray(GlesShaderCatalog.MAX_SPOT_PROJECTORS * 4)
+    val shadowViewProj = FloatArray(16)
+    val shadowParams = FloatArray(4)
+    var shadowMapTexId: Int = 0
+        private set
+    val isShadowEnabled: Boolean
+        get() = shadowParams[0] > 0.5f && shadowMapTexId != 0
     var activeCount: Int = 0
         private set
 
@@ -173,6 +197,33 @@ internal class GlesProjectorUniformBuffers {
         centerSize.fill(0f)
         colorFalloff.fill(0f)
         focusAmbLodFlip.fill(0f)
+        clearShadow()
+    }
+
+    fun clearShadow() {
+        shadowViewProj.fill(0f)
+        shadowParams.fill(0f)
+        shadowMapTexId = 0
+    }
+
+    fun packShadow(
+        enabled: Boolean,
+        viewProj: FloatArray?,
+        shadowMapTexId: Int,
+        shadowMapSize: Int = GLES_PROJECTOR_SHADOW_MAP_SIZE,
+        bias: Float = GLES_PROJECTOR_SHADOW_BIAS,
+        strength: Float = GLES_PROJECTOR_SHADOW_STRENGTH,
+    ) {
+        if (!enabled || viewProj == null || viewProj.size < 16 || shadowMapTexId == 0 || shadowMapSize <= 0) {
+            clearShadow()
+            return
+        }
+        viewProj.copyInto(shadowViewProj, destinationOffset = 0, startIndex = 0, endIndex = 16)
+        shadowParams[0] = 1f
+        shadowParams[1] = 1f / shadowMapSize.toFloat()
+        shadowParams[2] = bias
+        shadowParams[3] = strength
+        this.shadowMapTexId = shadowMapTexId
     }
 
     fun pack(projectors: List<GlesActiveProjector>) {
@@ -251,6 +302,7 @@ internal fun scrubGlesActiveProjectorsOnTextureDestroy(
     val validReplacement = replacementGlId?.takeIf { it != 0 }
     val updatedProjLod = replacementWidth?.takeIf { it > 0 }?.let { projectorLod(it) }
     var changed = false
+    var primaryRemoved = false
     for (i in activeProjectors.lastIndex downTo 0) {
         val entry = activeProjectors[i]
         if (entry.textureGlId != oldGlId) continue
@@ -269,11 +321,15 @@ internal fun scrubGlesActiveProjectorsOnTextureDestroy(
                     flipY = replacementFlipY,
                 )
         } else {
+            if (i == 0) primaryRemoved = true
             val _ = activeProjectors.removeAt(i)
         }
     }
     if (changed) {
         buffers.pack(activeProjectors)
+        if (primaryRemoved || activeProjectors.isEmpty()) {
+            buffers.clearShadow()
+        }
     }
     return changed
 }
@@ -326,5 +382,26 @@ internal fun uploadGlesProjectorUniforms(
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glId)
             GLES20.glUniform1i(samplerLoc, unit)
         }
+    }
+    val shadowActive = count > 0 && buffers.isShadowEnabled
+    val shadowVpLoc = program.uniform("uProjShadowViewProj")
+    if (shadowVpLoc >= 0) {
+        GLES20.glUniformMatrix4fv(shadowVpLoc, 1, false, buffers.shadowViewProj, 0)
+    }
+    val shadowParamsLoc = program.uniform("uProjShadowParams")
+    if (shadowParamsLoc >= 0) {
+        if (shadowActive) {
+            GLES20.glUniform4fv(shadowParamsLoc, 1, buffers.shadowParams, 0)
+        } else {
+            GLES20.glUniform4f(shadowParamsLoc, 0f, 0f, 0f, 0f)
+        }
+    }
+    val shadowMapLoc = program.uniform("uProjShadowMap")
+    if (shadowMapLoc >= 0) {
+        val shadowUnit = resolveGlesProjectorShadowTextureUnit(firstTextureUnit)
+        activateTextureUnit(shadowUnit)
+        val shadowGlId = if (shadowActive) buffers.shadowMapTexId else whiteTextureId
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, shadowGlId)
+        GLES20.glUniform1i(shadowMapLoc, shadowUnit)
     }
 }

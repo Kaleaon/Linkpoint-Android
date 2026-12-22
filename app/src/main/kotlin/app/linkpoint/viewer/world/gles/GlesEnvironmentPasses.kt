@@ -48,6 +48,7 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
@@ -65,6 +66,7 @@ import app.linkpoint.viewer.world.HudSlotLayoutState
 import app.linkpoint.viewer.world.HudSyncGate
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.NativeBufferPool
+import app.linkpoint.viewer.world.ProjectorShadowPass
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.TerrainPbrArrayUploader
 import app.linkpoint.viewer.world.TerrainPbrLayerState
@@ -92,9 +94,11 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.tan
 
 /**
  * Pure-Kotlin sky color selection policy for [GlesEnvironmentPasses]:
@@ -515,6 +519,37 @@ internal class GlesEnvironmentPasses(
     val shadowMapTexId: Int get() = shadowDepthTex
     val shadowMapSize: Int get() = shadowSize
     val lightViewProjMatrix: FloatArray get() = shadowLightViewProj
+
+    // ---- Primary Spot Projector Shadow Map (ES 3.0, 512x512) ----
+    private var projectorShadowFbo = 0
+    private var projectorShadowDepthTex = 0
+    private val projectorShadowLightViewProj = FloatArray(16)
+    private val projectorShadowLightViewProjScratch = FloatArray(16)
+    private var projectorShadowCacheValid = false
+    private var projectorShadowLastOriginX = Float.NaN
+    private var projectorShadowLastOriginY = Float.NaN
+    private var projectorShadowLastOriginZ = Float.NaN
+    private var projectorShadowLastAxisX = Float.NaN
+    private var projectorShadowLastAxisY = Float.NaN
+    private var projectorShadowLastAxisZ = Float.NaN
+    private var projectorShadowLastUpX = Float.NaN
+    private var projectorShadowLastUpY = Float.NaN
+    private var projectorShadowLastUpZ = Float.NaN
+    private var projectorShadowLastTanHalfFov = Float.NaN
+    private var projectorShadowLastAspect = Float.NaN
+    private var projectorShadowLastNear = Float.NaN
+    private var projectorShadowLastFar = Float.NaN
+    private var projectorShadowLastStructuralVersion = Long.MIN_VALUE
+    private var projectorShadowLastRenderTerrain = false
+    private var projectorShadowFramesSinceLastRedraw = 0
+    var projectorShadowActiveThisFrame: Boolean = false
+        private set
+    var projectorShadowRedrawnThisFrame: Boolean = false
+        private set
+    val projectorShadowMapTexId: Int get() = projectorShadowDepthTex
+    val projectorShadowMapSize: Int
+        get() = if (projectorShadowFbo != 0 && projectorShadowDepthTex != 0) GLES_PROJECTOR_SHADOW_MAP_SIZE else 0
+    val projectorShadowViewProjMatrix: FloatArray get() = projectorShadowLightViewProj
 
     val isTerrainReady: Boolean get() = terrainChunkUpdater.isReady
     val isCloudsActive: Boolean get() = cloudTint[3] > 0.02f
@@ -1425,19 +1460,255 @@ internal class GlesEnvironmentPasses(
             }
         }
 
-        val riggedAvailable = riggedDepthProgram != null
-        val maskedStaticAvailable = maskedDepthProgram != null
-        val maskedRiggedAvailable = maskedRiggedDepthProgram != null
-
         val _ = collectGlesSunShadowCasters(
             opaqueItems = opaqueItems,
             lightView = shadowLightView,
             policy = shadowPolicy,
             outCasters = shadowCastersScratch,
         )
+        renderShadowDepthCasters(
+            depthProgram = depthProgram,
+            riggedDepthProgram = riggedDepthProgram,
+            maskedDepthProgram = maskedDepthProgram,
+            maskedRiggedDepthProgram = maskedRiggedDepthProgram,
+            whiteTextureId = whiteTextureId,
+            elapsedSeconds = elapsedSeconds,
+            nowNanos = nowNanos,
+            uniformBuffers = uniformBuffers,
+            uboReady = uboReady,
+            lightViewProj = shadowLightViewProj,
+            casters = shadowCastersScratch,
+            initialActiveProg = activeProg,
+            initialCullEnabled = cullEnabled,
+        )
+        shadowCacheValid = true
+        shadowLastSnapX = snapX
+        shadowLastSnapY = snapY
+        shadowLastSnapZ = snapZ
+        shadowLastLightDirX = dirX
+        shadowLastLightDirY = dirY
+        shadowLastLightDirZ = dirZ
+        shadowLastStructuralVersion = structuralVersion
+        shadowLastSize = shadowSize
+        shadowLastHalfExtent = halfExtent
+        shadowLastRenderTerrain = renderTerrain
+        shadowFramesSinceLastRedraw = 0
+        shadowActiveThisFrame = true
+        shadowRedrawnThisFrame = true
+    }
+
+    /**
+     * Renders a dedicated 512x512 perspective depth shadow map for the primary active ES 3.0
+     * [SpotProjector] (index 0) when ES 3.0 is active, `shadowDetail >= 2`, Battery Saver is off,
+     * and the GPU is not overloaded. Releases the depth FBO and texture immediately when inactive.
+     */
+    fun renderProjectorShadowMap(
+        depthProgram: GlesProgram?,
+        riggedDepthProgram: GlesProgram?,
+        maskedDepthProgram: GlesProgram? = null,
+        maskedRiggedDepthProgram: GlesProgram? = null,
+        whiteTextureId: Int = 0,
+        elapsedSeconds: Float = 0f,
+        nowNanos: Long = 0L,
+        uniformBuffers: GlesUniformBuffers,
+        uboReady: Boolean,
+        opaqueItems: List<GlesDrawItem<GlesMeshBuffer>>,
+        primaryProjector: SpotProjector?,
+        shadowDetail: Int,
+        batterySaverEnabled: Boolean,
+        renderTerrain: Boolean,
+        sunCascadeReduction: Int = 0,
+        gpuOverloaded: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        structuralVersion: Long = 0L,
+        hasDynamicSceneMotion: Boolean = false,
+    ) {
+        projectorShadowActiveThisFrame = false
+        projectorShadowRedrawnThisFrame = false
+        if (!shouldRenderGlesProjectorShadowMap(
+                isEs3 = isEs3,
+                hasActiveProjector = primaryProjector != null,
+                shadowDetail = shadowDetail,
+                batterySaverEnabled = batterySaverEnabled,
+                gpuOverloaded = gpuOverloaded,
+            ) || primaryProjector == null
+        ) {
+            destroyProjectorShadowResources()
+            return
+        }
+        if (depthProgram == null) {
+            invalidateProjectorShadowCache()
+            return
+        }
+
+        val prevFbo = projectorShadowFbo
+        val prevTex = projectorShadowDepthTex
+        if (!ensureProjectorShadowTarget()) {
+            invalidateProjectorShadowCache()
+            return
+        }
+        val targetReallocated = projectorShadowFbo != prevFbo || projectorShadowDepthTex != prevTex
+
+        val elapsedFrames = projectorShadowFramesSinceLastRedraw + 1
+        val poseOrFrustumChanged =
+            !projectorShadowCacheValid ||
+                hasGlesProjectorShadowParamsChanged(
+                    prevOriginX = projectorShadowLastOriginX,
+                    prevOriginY = projectorShadowLastOriginY,
+                    prevOriginZ = projectorShadowLastOriginZ,
+                    prevAxisX = projectorShadowLastAxisX,
+                    prevAxisY = projectorShadowLastAxisY,
+                    prevAxisZ = projectorShadowLastAxisZ,
+                    prevUpX = projectorShadowLastUpX,
+                    prevUpY = projectorShadowLastUpY,
+                    prevUpZ = projectorShadowLastUpZ,
+                    prevTanHalfFov = projectorShadowLastTanHalfFov,
+                    prevAspect = projectorShadowLastAspect,
+                    prevNear = projectorShadowLastNear,
+                    prevFar = projectorShadowLastFar,
+                    projector = primaryProjector,
+                )
+        val mustRedraw = shouldRedrawGlesProjectorShadowMap(
+            hasValidCachedShadow = projectorShadowCacheValid && projectorShadowFbo != 0 && projectorShadowDepthTex != 0,
+            targetReallocated = targetReallocated,
+            framesSinceLastRedraw = elapsedFrames,
+            structuralVersionChanged = structuralVersion != projectorShadowLastStructuralVersion,
+            terrainVisibilityChanged = renderTerrain != projectorShadowLastRenderTerrain,
+            projectorPoseOrFrustumChanged = poseOrFrustumChanged,
+            hasDynamicSceneMotion = hasDynamicSceneMotion,
+            deviceTier = deviceTier,
+            sunCascadeReduction = sunCascadeReduction,
+        )
+        if (!mustRedraw) {
+            projectorShadowFramesSinceLastRedraw = elapsedFrames
+            projectorShadowActiveThisFrame = true
+            return
+        }
+
+        val _ = buildGlesProjectorShadowViewProj(primaryProjector, projectorShadowLightViewProjScratch)
+        projectorShadowLightViewProjScratch.copyInto(
+            projectorShadowLightViewProj,
+            destinationOffset = 0,
+            startIndex = 0,
+            endIndex = 16,
+        )
+        val projFrustum = FrustumCuller.fromSpotProjector(primaryProjector)
+        val safeFar = ProjectorShadowPass.safeFarFor(primaryProjector).toFloat()
+
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, projectorShadowFbo)
+        GLES20.glViewport(0, 0, GLES_PROJECTOR_SHADOW_MAP_SIZE, GLES_PROJECTOR_SHADOW_MAP_SIZE)
+        GLES20.glColorMask(false, false, false, false)
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        GLES20.glDepthMask(true)
+        GLES20.glDepthFunc(GLES20.GL_LESS)
+        GLES30.glClearBufferfv(GLES30.GL_DEPTH, 0, shadowDepthClear, 0)
+        GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
+        GLES20.glPolygonOffset(2.0f, 4.0f)
+
+        sunShadowDrawState.beginPass()
+        var activeProg: GlesProgram? = null
+        var cullEnabled = true
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        GLES20.glCullFace(GLES20.GL_BACK)
+
+        if (renderTerrain && isTerrainReady) {
+            depthProgram.use()
+            activeProg = depthProgram
+            GLES20.glDisable(GLES20.GL_CULL_FACE)
+            cullEnabled = false
+            GLES20.glUniformMatrix4fv(depthProgram.uniform("uLightViewProj"), 1, false, projectorShadowLightViewProj, 0)
+            val terrainModelLoc = if (depthProgram.uModelLoc >= 0) depthProgram.uModelLoc else depthProgram.uniform("uModel")
+            if (terrainModelLoc >= 0) {
+                GLES20.glUniformMatrix4fv(terrainModelLoc, 1, false, terrainIdentity, 0)
+            }
+            val ox = primaryProjector.origin.x
+            val oy = primaryProjector.origin.y
+            val oz = primaryProjector.origin.z
+            terrainChunkUpdater.forEachChunk { chunk ->
+                if (isGlesTerrainChunkVisible(
+                        boundsCenter = chunk.boundsCenter,
+                        boundsHalfExtents = chunk.boundsHalfExtents,
+                        cameraX = ox,
+                        cameraY = oy,
+                        cameraZ = oz,
+                        frustumCuller = projFrustum,
+                        maxDrawDistance = safeFar,
+                    )
+                ) {
+                    GlesGeometryBuilder.drawMesh(depthProgram, chunk)
+                }
+            }
+        }
+
+        val _ = collectGlesProjectorShadowCasters(
+            opaqueItems = opaqueItems,
+            frustumCuller = projFrustum,
+            outCasters = shadowCastersScratch,
+        )
+        renderShadowDepthCasters(
+            depthProgram = depthProgram,
+            riggedDepthProgram = riggedDepthProgram,
+            maskedDepthProgram = maskedDepthProgram,
+            maskedRiggedDepthProgram = maskedRiggedDepthProgram,
+            whiteTextureId = whiteTextureId,
+            elapsedSeconds = elapsedSeconds,
+            nowNanos = nowNanos,
+            uniformBuffers = uniformBuffers,
+            uboReady = uboReady,
+            lightViewProj = projectorShadowLightViewProj,
+            casters = shadowCastersScratch,
+            initialActiveProg = activeProg,
+            initialCullEnabled = cullEnabled,
+        )
+
+        projectorShadowCacheValid = true
+        projectorShadowLastOriginX = primaryProjector.origin.x
+        projectorShadowLastOriginY = primaryProjector.origin.y
+        projectorShadowLastOriginZ = primaryProjector.origin.z
+        projectorShadowLastAxisX = primaryProjector.axis.x
+        projectorShadowLastAxisY = primaryProjector.axis.y
+        projectorShadowLastAxisZ = primaryProjector.axis.z
+        projectorShadowLastUpX = primaryProjector.up.x
+        projectorShadowLastUpY = primaryProjector.up.y
+        projectorShadowLastUpZ = primaryProjector.up.z
+        projectorShadowLastTanHalfFov = primaryProjector.tanHalfFov
+        projectorShadowLastAspect = primaryProjector.aspect
+        projectorShadowLastNear = primaryProjector.near
+        projectorShadowLastFar = primaryProjector.far
+        projectorShadowLastStructuralVersion = structuralVersion
+        projectorShadowLastRenderTerrain = renderTerrain
+        projectorShadowFramesSinceLastRedraw = 0
+        projectorShadowActiveThisFrame = true
+        projectorShadowRedrawnThisFrame = true
+    }
+
+    private fun renderShadowDepthCasters(
+        depthProgram: GlesProgram,
+        riggedDepthProgram: GlesProgram?,
+        maskedDepthProgram: GlesProgram?,
+        maskedRiggedDepthProgram: GlesProgram?,
+        whiteTextureId: Int,
+        elapsedSeconds: Float,
+        nowNanos: Long,
+        uniformBuffers: GlesUniformBuffers,
+        uboReady: Boolean,
+        lightViewProj: FloatArray,
+        casters: ArrayList<GlesDrawItem<GlesMeshBuffer>>,
+        initialActiveProg: GlesProgram?,
+        initialCullEnabled: Boolean,
+    ) {
+        val riggedAvailable = riggedDepthProgram != null
+        val maskedStaticAvailable = maskedDepthProgram != null
+        val maskedRiggedAvailable = maskedRiggedDepthProgram != null
+        var activeProg = initialActiveProg
+        var lastBoneMatrices: FloatArray? = null
+        var lastBoneCount = -1
+        var boundTex = -1
+        var cullEnabled = initialCullEnabled
+
         try {
-            for (i in shadowCastersScratch.indices) {
-                val item = shadowCastersScratch[i]
+            for (i in casters.indices) {
+                val item = casters[i]
                 val selectedId =
                     GlesDrawListPlanner.resolveShadowProgramId(
                         item = item,
@@ -1464,7 +1735,7 @@ internal class GlesEnvironmentPasses(
                     lastBoneMatrices = null
                     lastBoneCount = -1
                     sunShadowDrawState.reset()
-                    GLES20.glUniformMatrix4fv(prog.uniform("uLightViewProj"), 1, false, shadowLightViewProj, 0)
+                    GLES20.glUniformMatrix4fv(prog.uniform("uLightViewProj"), 1, false, lightViewProj, 0)
                     if (isMasked) {
                         val texLoc = prog.uniform("uTex")
                         if (texLoc >= 0) {
@@ -1580,7 +1851,7 @@ internal class GlesEnvironmentPasses(
                 GlesGeometryBuilder.drawMesh(prog, item.mesh)
             }
         } finally {
-            shadowCastersScratch.clear()
+            casters.clear()
         }
 
         if (boundTex != -1) {
@@ -1594,20 +1865,88 @@ internal class GlesEnvironmentPasses(
         GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
         GLES20.glColorMask(true, true, true, true)
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-        shadowCacheValid = true
-        shadowLastSnapX = snapX
-        shadowLastSnapY = snapY
-        shadowLastSnapZ = snapZ
-        shadowLastLightDirX = dirX
-        shadowLastLightDirY = dirY
-        shadowLastLightDirZ = dirZ
-        shadowLastStructuralVersion = structuralVersion
-        shadowLastSize = shadowSize
-        shadowLastHalfExtent = halfExtent
-        shadowLastRenderTerrain = renderTerrain
-        shadowFramesSinceLastRedraw = 0
-        shadowActiveThisFrame = true
-        shadowRedrawnThisFrame = true
+    }
+
+    private fun ensureProjectorShadowTarget(): Boolean {
+        if (!isEs3) return false
+        if (projectorShadowFbo != 0 && projectorShadowDepthTex != 0) return true
+        destroyProjectorShadowResources()
+
+        val targetSize = GLES_PROJECTOR_SHADOW_MAP_SIZE
+        val texIds = IntArray(1)
+        GLES20.glGenTextures(1, texIds, 0)
+        val texId = texIds[0]
+        if (texId == 0) return false
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+        val depthAllocated = allocateShadowDepthTextureWithFallback(
+            glNoError = GLES20.GL_NO_ERROR,
+            getError = GLES20::glGetError,
+            allocate24Bit = {
+                GLES20.glTexImage2D(
+                    GLES20.GL_TEXTURE_2D,
+                    0,
+                    GLES30.GL_DEPTH_COMPONENT24,
+                    targetSize,
+                    targetSize,
+                    0,
+                    GLES20.GL_DEPTH_COMPONENT,
+                    GLES20.GL_UNSIGNED_INT,
+                    null,
+                )
+            },
+            allocate16Bit = {
+                GLES20.glTexImage2D(
+                    GLES20.GL_TEXTURE_2D,
+                    0,
+                    GLES20.GL_DEPTH_COMPONENT16,
+                    targetSize,
+                    targetSize,
+                    0,
+                    GLES20.GL_DEPTH_COMPONENT,
+                    GLES20.GL_UNSIGNED_SHORT,
+                    null,
+                )
+            },
+        )
+        if (!depthAllocated) {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            GLES20.glDeleteTextures(1, intArrayOf(texId), 0)
+            return false
+        }
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES30.GL_TEXTURE_COMPARE_MODE, GLES20.GL_NONE)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+
+        val fboIds = IntArray(1)
+        GLES20.glGenFramebuffers(1, fboIds, 0)
+        val fboId = fboIds[0]
+        if (fboId == 0) {
+            GLES20.glDeleteTextures(1, intArrayOf(texId), 0)
+            return false
+        }
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fboId)
+        GLES20.glFramebufferTexture2D(
+            GLES20.GL_FRAMEBUFFER,
+            GLES20.GL_DEPTH_ATTACHMENT,
+            GLES20.GL_TEXTURE_2D,
+            texId,
+            0,
+        )
+        GLES30.glDrawBuffers(1, intArrayOf(GLES20.GL_NONE), 0)
+        GLES30.glReadBuffer(GLES20.GL_NONE)
+        val status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        if (status != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+            GLES20.glDeleteFramebuffers(1, intArrayOf(fboId), 0)
+            GLES20.glDeleteTextures(1, intArrayOf(texId), 0)
+            return false
+        }
+        projectorShadowFbo = fboId
+        projectorShadowDepthTex = texId
+        return true
     }
 
     private fun ensureShadowTarget(
@@ -1716,6 +2055,7 @@ internal class GlesEnvironmentPasses(
      */
     fun releaseShadowTargets() {
         destroyShadowResources()
+        destroyProjectorShadowResources()
     }
 
     private fun invalidateShadowCache() {
@@ -1746,6 +2086,40 @@ internal class GlesEnvironmentPasses(
         shadowSize = 0
         shadowActiveThisFrame = false
         invalidateShadowCache()
+    }
+
+    private fun invalidateProjectorShadowCache() {
+        projectorShadowCacheValid = false
+        projectorShadowLastOriginX = Float.NaN
+        projectorShadowLastOriginY = Float.NaN
+        projectorShadowLastOriginZ = Float.NaN
+        projectorShadowLastAxisX = Float.NaN
+        projectorShadowLastAxisY = Float.NaN
+        projectorShadowLastAxisZ = Float.NaN
+        projectorShadowLastUpX = Float.NaN
+        projectorShadowLastUpY = Float.NaN
+        projectorShadowLastUpZ = Float.NaN
+        projectorShadowLastTanHalfFov = Float.NaN
+        projectorShadowLastAspect = Float.NaN
+        projectorShadowLastNear = Float.NaN
+        projectorShadowLastFar = Float.NaN
+        projectorShadowLastStructuralVersion = Long.MIN_VALUE
+        projectorShadowLastRenderTerrain = false
+        projectorShadowFramesSinceLastRedraw = 0
+        projectorShadowRedrawnThisFrame = false
+    }
+
+    private fun destroyProjectorShadowResources() {
+        if (projectorShadowFbo != 0) {
+            GLES20.glDeleteFramebuffers(1, intArrayOf(projectorShadowFbo), 0)
+            projectorShadowFbo = 0
+        }
+        if (projectorShadowDepthTex != 0) {
+            GLES20.glDeleteTextures(1, intArrayOf(projectorShadowDepthTex), 0)
+            projectorShadowDepthTex = 0
+        }
+        projectorShadowActiveThisFrame = false
+        invalidateProjectorShadowCache()
     }
 
     fun drawWater(
@@ -2708,6 +3082,9 @@ internal class GlesEnvironmentPasses(
         shadowDepthTex = 0
         shadowSize = 0
         shadowActiveThisFrame = false
+        projectorShadowFbo = 0
+        projectorShadowDepthTex = 0
+        projectorShadowActiveThisFrame = false
         particleVbo = 0
         particleIbo = 0
         particleData = null
@@ -2715,10 +3092,12 @@ internal class GlesEnvironmentPasses(
         weatherVbo = 0
         weatherIbo = 0
         invalidateShadowCache()
+        invalidateProjectorShadowCache()
     }
 
     fun destroy() {
         destroyShadowResources()
+        destroyProjectorShadowResources()
         terrainChunkUpdater.destroy()
         if (terrainCompTex != 0) {
             GLES20.glDeleteTextures(1, intArrayOf(terrainCompTex), 0)
@@ -5088,4 +5467,248 @@ internal fun allocateShadowDepthTextureWithFallback(
     if (getError() == glNoError) return true
     allocate16Bit()
     return getError() == glNoError
+}
+
+/** Minimum scalar delta on projector pose/frustum parameters that forces an immediate shadow redraw. */
+internal const val GLES_PROJECTOR_SHADOW_PARAM_EPSILON: Float = 1e-4f
+
+/**
+ * Pure-Kotlin gate deciding whether the ES 3.0 primary spotlight projector 512x512 depth shadow
+ * pass should execute, mirroring [ProjectorShadowPass.shouldRenderShadowMap].
+ */
+internal fun shouldRenderGlesProjectorShadowMap(
+    isEs3: Boolean,
+    hasActiveProjector: Boolean,
+    shadowDetail: Int,
+    batterySaverEnabled: Boolean,
+    gpuOverloaded: Boolean = false,
+): Boolean = isEs3 &&
+    ProjectorShadowPass.shouldRenderShadowMap(
+        hasBoundProjector = hasActiveProjector,
+        effectiveSpotShadowDetail = shadowDetail,
+        batterySaverEnabled = batterySaverEnabled,
+        gpuOverloaded = gpuOverloaded,
+    )
+
+/**
+ * Pure-Kotlin column-major perspective light-space matrix (`P * V`) for [projector] with standard
+ * OpenGL ES clip depth (`[-1, 1]` mapped to `[0, 1]` by the depth buffer), matching
+ * [ProjectorShadowPass.fovYDegreesFor], [ProjectorShadowPass.safeAspectFor],
+ * [ProjectorShadowPass.safeNearFor], and [ProjectorShadowPass.safeFarFor].
+ */
+internal fun buildGlesProjectorShadowViewProj(
+    projector: SpotProjector,
+    outViewProj: FloatArray = FloatArray(16),
+): FloatArray {
+    require(outViewProj.size >= 16) {
+        "outViewProj must have length >= 16, got ${outViewProj.size}"
+    }
+    val fwd = projector.axis.normalized(1e-6f, Vec3(1f, 0f, 0f))
+    val right = fwd.cross(projector.up).normalized(1e-6f, projector.right.normalized(1e-6f, Vec3(0f, 1f, 0f)))
+    val up = right.cross(fwd).normalized(1e-6f, Vec3(0f, 0f, 1f))
+
+    val fovYRad = Math.toRadians(ProjectorShadowPass.fovYDegreesFor(projector))
+    val f = 1.0 / tan(fovYRad * 0.5)
+    val aspect = ProjectorShadowPass.safeAspectFor(projector)
+    val near = ProjectorShadowPass.safeNearFor(projector)
+    val far = ProjectorShadowPass.safeFarFor(projector)
+
+    val sx = f / aspect
+    val sy = f
+    val invNearMinusFar = 1.0 / (near - far)
+    val zScale = -(far + near) * invNearMinusFar
+    val zTrans = 2.0 * far * near * invNearMinusFar
+
+    val ox = projector.origin.x.toDouble()
+    val oy = projector.origin.y.toDouble()
+    val oz = projector.origin.z.toDouble()
+    val rx = right.x.toDouble()
+    val ry = right.y.toDouble()
+    val rz = right.z.toDouble()
+    val ux = up.x.toDouble()
+    val uy = up.y.toDouble()
+    val uz = up.z.toDouble()
+    val ax = fwd.x.toDouble()
+    val ay = fwd.y.toDouble()
+    val az = fwd.z.toDouble()
+
+    val rDotO = rx * ox + ry * oy + rz * oz
+    val uDotO = ux * ox + uy * oy + uz * oz
+    val aDotO = ax * ox + ay * oy + az * oz
+
+    outViewProj[0] = (sx * rx).toFloat()
+    outViewProj[1] = (sy * ux).toFloat()
+    outViewProj[2] = (zScale * ax).toFloat()
+    outViewProj[3] = ax.toFloat()
+
+    outViewProj[4] = (sx * ry).toFloat()
+    outViewProj[5] = (sy * uy).toFloat()
+    outViewProj[6] = (zScale * ay).toFloat()
+    outViewProj[7] = ay.toFloat()
+
+    outViewProj[8] = (sx * rz).toFloat()
+    outViewProj[9] = (sy * uz).toFloat()
+    outViewProj[10] = (zScale * az).toFloat()
+    outViewProj[11] = az.toFloat()
+
+    outViewProj[12] = (-sx * rDotO).toFloat()
+    outViewProj[13] = (-sy * uDotO).toFloat()
+    outViewProj[14] = (-zScale * aDotO + zTrans).toFloat()
+    outViewProj[15] = (-aDotO).toFloat()
+    return outViewProj
+}
+
+/**
+ * Project [worldPos] by column-major standard-GLES [viewProj] into `(u, v, depth01, clipW)`.
+ */
+internal fun projectGlesProjectorShadowPoint(
+    viewProj: FloatArray,
+    worldPos: Vec3,
+): FloatArray {
+    val cx = viewProj[0] * worldPos.x + viewProj[4] * worldPos.y + viewProj[8] * worldPos.z + viewProj[12]
+    val cy = viewProj[1] * worldPos.x + viewProj[5] * worldPos.y + viewProj[9] * worldPos.z + viewProj[13]
+    val cz = viewProj[2] * worldPos.x + viewProj[6] * worldPos.y + viewProj[10] * worldPos.z + viewProj[14]
+    val cw = viewProj[3] * worldPos.x + viewProj[7] * worldPos.y + viewProj[11] * worldPos.z + viewProj[15]
+    if (cw <= 1e-5f) return floatArrayOf(-1f, -1f, -1f, cw)
+    val invW = 1f / cw
+    return floatArrayOf(
+        cx * invW * 0.5f + 0.5f,
+        cy * invW * 0.5f + 0.5f,
+        cz * invW * 0.5f + 0.5f,
+        cw,
+    )
+}
+
+/**
+ * Pure-Kotlin mirror of `sampleProjectorShadowPcf` (single tap) for verifying standard-GLES depth
+ * occlusion (`0f` = occluded, `1f` = lit).
+ */
+internal fun evaluateGlesProjectorShadowVisibility(
+    viewProj: FloatArray,
+    worldPos: Vec3,
+    surfaceNormal: Vec3,
+    projectorOrigin: Vec3,
+    sampledDepth: Float,
+    baseBias: Float = GLES_PROJECTOR_SHADOW_BIAS,
+    strength: Float = GLES_PROJECTOR_SHADOW_STRENGTH,
+): Float {
+    val proj = projectGlesProjectorShadowPoint(viewProj, worldPos)
+    val u = proj[0]
+    val v = proj[1]
+    val depth = proj[2]
+    val cw = proj[3]
+    if (cw <= 1e-5f || u < 0f || u > 1f || v < 0f || v > 1f || depth < 0f || depth > 1f) {
+        return 1f
+    }
+    val toLight = (projectorOrigin - worldPos).normalized()
+    val projNl = max(surfaceNormal.dot(toLight), 0f)
+    val bias = max(baseBias * (1f - projNl), baseBias * 0.35f)
+    val lit = if (depth - bias <= sampledDepth) 1f else 0f
+    return 1f + (lit - 1f) * strength
+}
+
+/**
+ * Pure-Kotlin change detector for primary [SpotProjector] pose and frustum parameters.
+ */
+internal fun hasGlesProjectorShadowParamsChanged(
+    prevOriginX: Float,
+    prevOriginY: Float,
+    prevOriginZ: Float,
+    prevAxisX: Float,
+    prevAxisY: Float,
+    prevAxisZ: Float,
+    prevUpX: Float,
+    prevUpY: Float,
+    prevUpZ: Float,
+    prevTanHalfFov: Float,
+    prevAspect: Float,
+    prevNear: Float,
+    prevFar: Float,
+    projector: SpotProjector,
+    epsilon: Float = GLES_PROJECTOR_SHADOW_PARAM_EPSILON,
+): Boolean {
+    if (!prevOriginX.isFinite() || !prevOriginY.isFinite() || !prevOriginZ.isFinite() ||
+        !prevAxisX.isFinite() || !prevAxisY.isFinite() || !prevAxisZ.isFinite() ||
+        !prevUpX.isFinite() || !prevUpY.isFinite() || !prevUpZ.isFinite() ||
+        !prevTanHalfFov.isFinite() || !prevAspect.isFinite() || !prevNear.isFinite() || !prevFar.isFinite()
+    ) {
+        return true
+    }
+    return abs(projector.origin.x - prevOriginX) > epsilon ||
+        abs(projector.origin.y - prevOriginY) > epsilon ||
+        abs(projector.origin.z - prevOriginZ) > epsilon ||
+        abs(projector.axis.x - prevAxisX) > epsilon ||
+        abs(projector.axis.y - prevAxisY) > epsilon ||
+        abs(projector.axis.z - prevAxisZ) > epsilon ||
+        abs(projector.up.x - prevUpX) > epsilon ||
+        abs(projector.up.y - prevUpY) > epsilon ||
+        abs(projector.up.z - prevUpZ) > epsilon ||
+        abs(projector.tanHalfFov - prevTanHalfFov) > epsilon ||
+        abs(projector.aspect - prevAspect) > epsilon ||
+        abs(projector.near - prevNear) > epsilon ||
+        abs(projector.far - prevFar) > epsilon
+}
+
+/**
+ * Pure-Kotlin dirty-cache policy deciding whether the ES 3.0 primary projector shadow map must be
+ * redrawn on the current frame, mirroring [shouldRedrawGlesSunShadowMap].
+ */
+internal fun shouldRedrawGlesProjectorShadowMap(
+    hasValidCachedShadow: Boolean,
+    targetReallocated: Boolean,
+    framesSinceLastRedraw: Int,
+    structuralVersionChanged: Boolean,
+    terrainVisibilityChanged: Boolean,
+    projectorPoseOrFrustumChanged: Boolean,
+    hasDynamicSceneMotion: Boolean,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    sunCascadeReduction: Int = 0,
+    maxStaleFrames: Int = GLES_SUN_SHADOW_MAX_STALE_FRAMES,
+): Boolean {
+    if (!hasValidCachedShadow || targetReallocated) return true
+    if (structuralVersionChanged || terrainVisibilityChanged || projectorPoseOrFrustumChanged) return true
+    if (hasDynamicSceneMotion) {
+        val cadence = resolveGlesSunShadowMotionCadence(
+            deviceTier = deviceTier,
+            sunCascadeReduction = sunCascadeReduction,
+        )
+        return framesSinceLastRedraw >= minOf(cadence, maxStaleFrames)
+    }
+    return framesSinceLastRedraw >= maxStaleFrames
+}
+
+/**
+ * Pure-Kotlin frustum culler collecting opaque draw items whose world bounding spheres intersect
+ * the primary projector's [frustumCuller]. Conservatively retains items with non-finite bounds or
+ * short matrices and adds [GLES_RIGGED_SHADOW_RADIUS_PADDING_METERS] for rigged casters.
+ */
+internal fun <T> collectGlesProjectorShadowCasters(
+    opaqueItems: List<GlesDrawItem<T>>,
+    frustumCuller: FrustumCuller,
+    outCasters: MutableList<GlesDrawItem<T>>,
+): Int {
+    outCasters.clear()
+    for (i in opaqueItems.indices) {
+        val item = opaqueItems[i]
+        val modelMatrix = item.modelMatrix
+        val inside =
+            if (modelMatrix.size < 16) {
+                true
+            } else {
+                val cx = modelMatrix[12]
+                val cy = modelMatrix[13]
+                val cz = modelMatrix[14]
+                val radius = item.worldBoundingRadius
+                if (!cx.isFinite() || !cy.isFinite() || !cz.isFinite() || !radius.isFinite() || radius < 0f) {
+                    true
+                } else {
+                    val effectiveRadius = radius + if (item.isRigged) GLES_RIGGED_SHADOW_RADIUS_PADDING_METERS else 0f
+                    frustumCuller.intersectsSphere(cx, cy, cz, effectiveRadius)
+                }
+            }
+        if (inside) {
+            val _ = outCasters.add(item)
+        }
+    }
+    return outCasters.size
 }
