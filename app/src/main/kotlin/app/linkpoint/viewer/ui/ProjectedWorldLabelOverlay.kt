@@ -244,8 +244,9 @@ fun ProjectedWorldLabelOverlay(
                     } else {
                         0f
                     }
-                    val arcHeight = if (complexityXRayEnabled && candidate.arcScore != null && candidate.complexitySeverity != null) {
-                        val compact = formatCompactArcScore(candidate.arcScore)
+                    val candidateArcScore = candidate.arcScore
+                    val arcHeight = if (complexityXRayEnabled && candidateArcScore != null && candidate.complexitySeverity != null) {
+                        val compact = formatCompactArcScore(candidateArcScore)
                         val arcText = if (candidate.isJellyDoll) {
                             arcPillJellyDollFormat.format(compact)
                         } else {
@@ -421,8 +422,9 @@ fun ProjectedWorldLabelOverlay(
                     }
                     val severity = if (complexityXRayEnabled) label.complexitySeverity else null
                     val arcColors = severity?.let { xraySeverityColors[it] }
-                    val arcLayout = if (complexityXRayEnabled && label.arcScore != null && arcColors != null) {
-                        val compact = formatCompactArcScore(label.arcScore)
+                    val labelArcScore = label.arcScore
+                    val arcLayout = if (complexityXRayEnabled && labelArcScore != null && arcColors != null) {
+                        val compact = formatCompactArcScore(labelArcScore)
                         val arcText = if (label.isJellyDoll) {
                             arcPillJellyDollFormat.format(compact)
                         } else {

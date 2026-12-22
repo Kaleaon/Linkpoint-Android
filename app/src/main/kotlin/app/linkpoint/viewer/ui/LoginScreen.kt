@@ -2515,6 +2515,15 @@ private fun ColumnScope.LoginStartLocationSection(
                 is PairingPayload.RoutineTrigger -> {
                     qrScanNotice = qrContext.getString(R.string.shell_login_qr_routine_hint)
                 }
+
+                is PairingPayload.HopTour -> {
+                    val imported = host.hopItineraryController.importTour(payload.tour)
+                    qrScanNotice = qrContext.getString(
+                        R.string.hop_itinerary_imported_status,
+                        imported.name,
+                        imported.stops.size,
+                    )
+                }
             }
         },
         onScanError = { message ->
@@ -3476,12 +3485,15 @@ private fun LoginResponsiveLayout(
         if (layout.navChrome == NavChrome.PSP_XMB) {
             XmbSilkWaveBackdrop(modifier = Modifier.fillMaxSize())
         }
-        val splitMode = resolveSplitCockpitMode(
-            availWidthDp = maxWidth.value,
+        val loginWindowClass = classifyLinkpointWindowClass(
+            widthDp = maxWidth.value,
+            heightDp = windowHeightDp,
             posture = posture,
-            availHeightDp = windowHeightDp,
+            fontScale = density.fontScale,
+            largeTypeEnabled = LocalLargeTypeEnabled.current,
         )
-        val wideLayout = splitMode == SplitCockpitMode.WIDE_HORIZONTAL
+        val splitMode = loginWindowClass.splitMode
+        val wideLayout = loginWindowClass.allowLoginSplit && splitMode == SplitCockpitMode.WIDE_HORIZONTAL
         val effectiveScale = effectiveFontScale(density.fontScale, LocalLargeTypeEnabled.current)
         val wrapTopBar = effectiveScale >= 1.3f || maxWidth < 480.dp
         val wideContentMaxWidth = effectiveResponsiveMaxWidth(

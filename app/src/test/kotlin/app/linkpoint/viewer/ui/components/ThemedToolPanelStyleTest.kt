@@ -9,15 +9,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.resolveDecoratedChromeSurfaceStyle
+import app.linkpoint.viewer.ui.resolveFrutigerAeroChromeBase
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.resolveWinampLoginHeaderColors
 import org.junit.Assert.assertEquals
@@ -651,6 +654,226 @@ class ThemedToolPanelStyleTest {
                     ratio >= ColorContrast.WCAG_AA_TEXT - 0.01,
                 )
             }
+        }
+    }
+
+    @Test
+    fun frutigerAeroGlossEnforcesOpaqueFallbackSingleOuterRimAndWcagRimContrast() {
+        val typo = Typography()
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val frostedPack = LayoutPacks.LIQUID_GLASS
+        val bevelPack = LayoutPacks.SKEUOMORPH
+
+        for (palette in Palettes.ALL) {
+            val aeroCs = buildLinkpointColorScheme(palette, aeroPack)
+            val aeroExtra = buildLinkpointExtraColors(palette, aeroPack)
+            val aeroLook = LookResolver.resolve(aeroPack, aeroCs, aeroExtra)
+
+            // 1. Opaque alpha = 1f fallback when glassEnabled is false
+            val glassOffPolicy = resolveThemedSurfaceBackdropPolicy(
+                surfaceTreatment = SurfaceTreatment.GLOSS,
+                colorScheme = aeroCs,
+                glassEnabled = false,
+                resolvedContainerColor = aeroLook.panelSurface,
+                defaultBorder = aeroLook.panelBorder,
+            )
+            assertFalse("${palette.key} GLOSS with glassEnabled=false must disable shader backdrop", glassOffPolicy.useShaderBackdrop)
+            assertEquals(
+                "${palette.key} GLOSS with glassEnabled=false must force opaque alpha=1f",
+                1f,
+                glassOffPolicy.surfaceColor.alpha,
+                0.001f,
+            )
+
+            val translucentBase = aeroCs.surfaceContainerHigh.copy(alpha = 0.88f)
+            assertEquals(
+                "${palette.key} resolveFrutigerAeroGlossBase(glass=false) must force alpha=1f",
+                1f,
+                resolveFrutigerAeroGlossBase(translucentBase, glassEnabled = false).alpha,
+                0.001f,
+            )
+            assertEquals(
+                "${palette.key} resolveFrutigerAeroGlossBase(glass=true) must preserve alpha",
+                translucentBase.alpha,
+                resolveFrutigerAeroGlossBase(translucentBase, glassEnabled = true).alpha,
+                0.001f,
+            )
+            assertEquals(
+                "${palette.key} resolveFrutigerAeroChromeBase(glass=false) must force alpha=1f",
+                1f,
+                resolveFrutigerAeroChromeBase(aeroCs.primaryContainer, 0.86f, glassEnabled = false).alpha,
+                0.001f,
+            )
+
+            // 2. Single 1dp outer rim painted by drawFrutigerAeroGloss (no stacked BorderStroke on GLOSS panels/dialogs)
+            val aeroPanel = panelChromeStyle(aeroPack, aeroCs.primary, aeroCs, typo, aeroExtra, aeroLook)
+            assertNull("${palette.key} CardStyle.GLOSS panel must omit stacked BorderStroke", aeroPanel.border)
+
+            val aeroModal = modalChromeTokens(aeroPack, aeroCs.primary, aeroCs, typo, aeroExtra, aeroLook)
+            assertNull("${palette.key} CardStyle.GLOSS modal must omit stacked BorderStroke", aeroModal.border)
+
+            // 3. Single outer rim stroke meets WCAG 2.2 AA 3.0:1 non-text contrast
+            val opaqueBase = aeroCs.surfaceContainerHigh.copy(alpha = 1f)
+            val rimColor = resolveFrutigerAeroOuterRimColor(opaqueBase, aeroCs.primary)
+            val rimContrast = ColorContrast.contrastRatio(rimColor, opaqueBase)
+            assertTrue(
+                "${palette.key} Frutiger Aero outer rim contrast ${"%.2f".format(rimContrast)}:1 < 3.0:1",
+                rimContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            )
+        }
+
+        // Non-Aero packs preserve existing borders and backdrop behavior
+        val firstPalette = Palettes.ALL.first()
+        val frostedCs = buildLinkpointColorScheme(firstPalette, frostedPack)
+        val frostedExtra = buildLinkpointExtraColors(firstPalette, frostedPack)
+        val frostedLook = LookResolver.resolve(frostedPack, frostedCs, frostedExtra)
+        assertNotNull(
+            "CardStyle.FROSTED panel must preserve its fallback border when glass is disabled",
+            panelChromeStyle(frostedPack, frostedCs.primary, frostedCs, typo, frostedExtra, frostedLook, glassEnabled = false).border,
+        )
+        assertNotNull(
+            "CardStyle.FROSTED modal must preserve its fallback border when glass is disabled",
+            modalChromeTokens(frostedPack, frostedCs.primary, frostedCs, typo, frostedExtra, frostedLook, glassEnabled = false).border,
+        )
+
+        val bevelCs = buildLinkpointColorScheme(firstPalette, bevelPack)
+        val bevelExtra = buildLinkpointExtraColors(firstPalette, bevelPack)
+        val bevelLook = LookResolver.resolve(bevelPack, bevelCs, bevelExtra)
+        assertNotNull(
+            "CardStyle.BEVEL (Skeuomorph) panel must preserve its border",
+            panelChromeStyle(bevelPack, bevelCs.primary, bevelCs, typo, bevelExtra, bevelLook).border,
+        )
+        assertNotNull(
+            "CardStyle.BEVEL (Skeuomorph) modal must preserve its border",
+            modalChromeTokens(bevelPack, bevelCs.primary, bevelCs, typo, bevelExtra, bevelLook).border,
+        )
+    }
+
+    @Test
+    fun themedHudChipIsBorderlessForTonalInactiveWhilePreservingStatefulActiveAndNonM3Borders() {
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+            val chipBorderColor = hudChipBorderColor(
+                active = false,
+                accent = cs.primary,
+                navChrome = pack.navChrome,
+                colorScheme = cs,
+            )
+            val activeCueColor = hudChipActiveBorderColor(
+                accent = cs.primary,
+                navChrome = pack.navChrome,
+                colorScheme = cs,
+                extra = extra,
+            )
+
+            val inactiveBorder = hudChipBorder(
+                showStatefulActiveCue = false,
+                navChrome = pack.navChrome,
+                resolvedLook = resolved,
+                chipBorderColor = chipBorderColor,
+                activeCueColor = activeCueColor,
+            )
+            when {
+                pack.navChrome == NavChrome.WINAMP_CLASSIC ||
+                    pack.navChrome == NavChrome.WIN95_CLASSIC ||
+                    pack.look.card == CardStyle.TONAL -> assertNull(
+                    "${pack.key} inactive HUD chip must be borderless",
+                    inactiveBorder,
+                )
+
+                pack.look.card == CardStyle.CAP -> assertEquals(
+                    "${pack.key} LCARS inactive HUD chip must keep 1.5.dp border",
+                    BorderStroke(1.5.dp, chipBorderColor),
+                    inactiveBorder,
+                )
+
+                else -> assertEquals(
+                    "${pack.key} non-M3 inactive HUD chip must keep resolved control border",
+                    BorderStroke(resolved.controlBorderWidth.coerceAtLeast(0.75.dp), chipBorderColor),
+                    inactiveBorder,
+                )
+            }
+
+            val activeBorder = hudChipBorder(
+                showStatefulActiveCue = true,
+                navChrome = pack.navChrome,
+                resolvedLook = resolved,
+                chipBorderColor = chipBorderColor,
+                activeCueColor = activeCueColor,
+            )
+            val expectedActiveBorder = if (pack.navChrome == NavChrome.TOP_PIVOT) {
+                BorderStroke(1.dp, chipBorderColor)
+            } else {
+                BorderStroke(hudChipActiveCueThickness(pack.navChrome), activeCueColor)
+            }
+            assertEquals(
+                "${pack.key} stateful active HUD chip must preserve its active cue border",
+                expectedActiveBorder,
+                activeBorder,
+            )
+        }
+
+        // WCAG 2.2 SC 1.4.11 contrast for floating HUD buttons on M3 Expressive remains >= 3.0:1
+        val m3Pack = LayoutPacks.M3_EXPRESSIVE
+        val m3Cs = buildLinkpointColorScheme(palette, m3Pack)
+        for (active in listOf(false, true)) {
+            val floatingBorder = resolveHudFloatingButtonBorderColor(
+                active = active,
+                accent = m3Cs.primary,
+                navChrome = m3Pack.navChrome,
+                colorScheme = m3Cs,
+            )
+            val ratio = ColorContrast.contrastRatio(floatingBorder, m3Cs.surface)
+            assertTrue(
+                "M3_EXPRESSIVE floating button border (active=$active) contrast ${"%.2f".format(ratio)}:1 < 3.0:1",
+                ratio >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            )
+        }
+    }
+
+    @Test
+    fun pressEditorialPanelChromeStyleUsesSerifMastheadWithNegativeTracking() {
+        val palette = Palettes.ALL.first()
+        val press = LayoutPacks.PRESS
+        assertEquals(HeadStyle.EDITORIAL, press.look.head)
+        val cs = buildLinkpointColorScheme(palette, press)
+        val extra = buildLinkpointExtraColors(palette, press)
+
+        for (largeType in listOf(false, true)) {
+            val typo = LayoutPacks.typographyFor(press, largeTypeEnabled = largeType)
+            val style = panelChromeStyle(
+                pack = press,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+
+            assertEquals(
+                "Press panel title must use Source Serif 4 (largeType=$largeType)",
+                PackFontRegistry.SOURCE_SERIF_4,
+                style.titleStyle.fontFamily,
+            )
+            assertEquals(FontWeight.SemiBold, style.titleStyle.fontWeight)
+            assertEquals((-0.25f).sp, style.titleStyle.letterSpacing)
+            assertTrue("Press panel title tracking must be negative", style.titleStyle.letterSpacing.value < 0f)
+            assertEquals(
+                typo.titleLarge.fontSize.value * 1.12f,
+                style.titleStyle.lineHeight.value,
+                0.01f,
+            )
+            assertEquals(
+                LayoutPacks.editorialMastheadTitleStyle(press, typo),
+                style.titleStyle,
+            )
+            assertEquals(PackFontRegistry.SOURCE_SERIF_4, style.subtitleStyle.fontFamily)
+            assertTrue(
+                "Press panel subtitle lineHeight must be >= 1.5x (largeType=$largeType)",
+                style.subtitleStyle.lineHeight.value / style.subtitleStyle.fontSize.value >= 1.5f,
+            )
         }
     }
 

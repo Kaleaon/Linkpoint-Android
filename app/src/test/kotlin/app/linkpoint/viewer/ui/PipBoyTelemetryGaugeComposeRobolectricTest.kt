@@ -10,6 +10,8 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -239,6 +241,90 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
             // ONLINE without degraded sample lights all 8 gauge bars.
             for (i in 0 until 8) {
                 val _ = composeRule.onNode(hasTestTag("shell_pipboy_link_bar_filled_$i")).assertIsDisplayed()
+            }
+        } finally {
+            app.host.setPresenceStatus(PresenceStatus.ONLINE)
+            setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", null)
+        }
+    }
+
+    @Test
+    fun wideCompactHeightRailTelemetryDisplaysShortBusyLabelAndUpdatesGaugeBars() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        try {
+            app.host.setPresenceStatus(PresenceStatus.BUSY)
+            setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", null)
+
+            val expectedBusyShort = PresenceStatus.BUSY.localizedShortLabel(app).uppercase(Locale.getDefault())
+            val verboseBusy = app.getString(R.string.social_presence_status_busy_dnd).uppercase(Locale.getDefault())
+            assertNotEquals("Short BUSY label must stay more concise than full DND label", verboseBusy, expectedBusyShort)
+
+            composeRule.setContent {
+                val snack = remember { SnackbarHostState() }
+                val state = ShellChromeState(
+                    title = "World",
+                    subtitle = "Connected",
+                    balance = "L$ 1,250",
+                    isWide = true,
+                    isCompactHeight = true,
+                    snack = snack,
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                )
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                    PipBoyConsoleShell(state) { Text("PipBoy body") }
+                }
+            }
+
+            composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").performScrollTo()
+            composeRule.waitForIdle()
+
+            val inRailTelemetry = hasAnyAncestor(hasTestTag("shell_pipboy_rail_telemetry"))
+            val _ = composeRule.onNode(inRailTelemetry and hasText(expectedBusyShort)).assertIsDisplayed()
+            composeRule.onAllNodes(inRailTelemetry and hasText(verboseBusy)).assertCountEquals(0)
+
+            // BUSY with no live sample lights 5 bars in the docked rail gauge.
+            for (i in 0 until 5) {
+                val _ = composeRule.onNode(inRailTelemetry and hasTestTag("shell_pipboy_link_bar_filled_$i")).assertIsDisplayed()
+            }
+            for (i in 5 until 8) {
+                val _ = composeRule.onNode(inRailTelemetry and hasTestTag("shell_pipboy_link_bar_empty_$i")).assertIsDisplayed()
+            }
+
+            // Degraded live telemetry lowers the rail gauge further (5 - 2 loss = 3 filled bars).
+            setSessionFlow(
+                app.host.session,
+                "_simTelemetry",
+                SimTelemetry(simFps = 45f, packetLossRatio = 0.08f, updatedAtMs = 2_000L),
+            )
+            composeRule.waitForIdle()
+            for (i in 0 until 3) {
+                val _ = composeRule.onNode(inRailTelemetry and hasTestTag("shell_pipboy_link_bar_filled_$i")).assertIsDisplayed()
+            }
+            for (i in 3 until 8) {
+                val _ = composeRule.onNode(inRailTelemetry and hasTestTag("shell_pipboy_link_bar_empty_$i")).assertIsDisplayed()
+            }
+
+            // Switching back to ONLINE with healthy telemetry restores all 8 filled bars.
+            app.host.setPresenceStatus(PresenceStatus.ONLINE)
+            setSessionFlow(
+                app.host.session,
+                "_simTelemetry",
+                SimTelemetry(simFps = 45f, packetLossRatio = 0.0f, updatedAtMs = 3_000L),
+            )
+            composeRule.waitForIdle()
+            val expectedOnlineShort = PresenceStatus.ONLINE.localizedShortLabel(app).uppercase(Locale.getDefault())
+            val _ = composeRule.onNode(inRailTelemetry and hasText(expectedOnlineShort)).assertIsDisplayed()
+            for (i in 0 until 8) {
+                val _ = composeRule.onNode(inRailTelemetry and hasTestTag("shell_pipboy_link_bar_filled_$i")).assertIsDisplayed()
             }
         } finally {
             app.host.setPresenceStatus(PresenceStatus.ONLINE)

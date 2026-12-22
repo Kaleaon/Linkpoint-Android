@@ -632,6 +632,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
             // Slot 3 (Top-Center): Single-item priority banner queue (only highest-priority banner renders at a time; MCP approval stays visible in Zen mode)
             val activeQuotaAlert by host.landWatchdog.activeQuotaAlert.collectAsStateWithLifecycle()
             val pendingLeasePrompt by host.landWatchdog.pendingLeasePrompt.collectAsStateWithLifecycle()
+            val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
             val activeTopBanner = WorldHudBannerQueue.selectHighestPriority(
                 hudAdjustActive = !zenMode && effectiveCanShowHuds && hudEditLayoutMode && displayedHud != null,
                 hud2dLayoutEditActive = !zenMode && hud2dEditLayoutMode,
@@ -644,6 +645,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
                 captureStatusVisible = !zenMode && !captureStatus.isNullOrBlank(),
                 worldFrozen = freezeFrameEnabled && !capturingPhoto && !capturing360 && !retakingSnapshotPreview,
+                hopItineraryActive = !zenMode && hopItineraryState.isHudVisible,
                 cameraDecoupled = !zenMode && isCameraDecoupled,
             )
             LaunchedEffect(activeTopBanner) {
@@ -697,7 +699,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     hasCustom2dHudPositions = hudOverlayLayout.hasCustomClusterPositions,
                     onReset2dHudLayout = {
                         performHaptic(HapticEffect.CHIP_TAP)
-                        host.resetHud2dClusterPositions()
+                        resetHud2dClusterPositionsWithUndo(host, ctx, scope, worldSnackbarHost)
                     },
                     onExitHud2dEditLayoutMode = {
                         performHaptic(HapticEffect.CONFIRM)

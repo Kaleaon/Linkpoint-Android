@@ -151,6 +151,7 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -179,6 +180,7 @@ import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
+import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -1124,10 +1126,12 @@ fun FriendsScreen(host: ViewerHost) {
                 ) {
                     LazyColumn(
                         modifier = Modifier
-                            .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                            .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                             .fillMaxSize()
                             .testTag("friends_list"),
-                        contentPadding = PaddingValues(bottom = 8.dp),
+                        contentPadding = PaddingValues(bottom = 8.dp).withAddedBottom(
+                            LocalShellOverlayInsets.current.calculateBottomPadding(),
+                        ),
                     ) {
                         item(key = "friends_header_section") {
                             Column(Modifier.fillMaxWidth()) {
@@ -1368,9 +1372,10 @@ fun FriendsScreen(host: ViewerHost) {
         }
 
         if (isExpanded) {
-            Row(Modifier.fillMaxSize()) {
-                friendListColumn(Modifier.weight(1f).fillMaxHeight())
-                selectedFriend?.let { activeFriend ->
+            val activeFriend = selectedFriend
+            if (activeFriend != null) {
+                Row(Modifier.fillMaxSize()) {
+                    friendListColumn(Modifier.weight(1f).fillMaxHeight())
                     ThemedVerticalDivider()
                     Box(
                         modifier = Modifier
@@ -1380,6 +1385,14 @@ fun FriendsScreen(host: ViewerHost) {
                     ) {
                         friendDetailContent(activeFriend, { selectedFriendId = null }, Modifier)
                     }
+                }
+            } else {
+                ResponsiveScreenContainer(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: friendListColumn applies section and list padding
+                    contentModifier = Modifier.testTag("friends_screen_content"),
+                ) {
+                    friendListColumn(Modifier.fillMaxSize())
                 }
             }
         } else {
@@ -4198,7 +4211,9 @@ private fun ColumnScope.RadarObjectListSection(
                 modifier = Modifier
                     .weight(1f)
                     .testTag("radar_object_list"),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp).withAddedBottom(
+                    LocalShellOverlayInsets.current.calculateBottomPadding(),
+                ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(displayedObjects, key = { it.localId }) { obj ->
@@ -4618,7 +4633,9 @@ private fun ColumnScope.RadarAvatarListSection(
                 modifier = Modifier
                     .weight(1f)
                     .onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp).withAddedBottom(
+                    LocalShellOverlayInsets.current.calculateBottomPadding(),
+                ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(displayedNearby, key = { it.id }) { a ->

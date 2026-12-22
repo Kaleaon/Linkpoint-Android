@@ -1071,15 +1071,18 @@ private fun PbrScannerSliderControls(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val invertNormalYLabel = stringResource(R.string.upload_pbr_invert_normal_y)
             Text(
-                text = stringResource(R.string.upload_pbr_invert_normal_y),
+                text = invertNormalYLabel,
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurface,
             )
             ThemedSwitch(
                 checked = params.invertNormalY,
                 onCheckedChange = { onParamsChange(params.copy(invertNormalY = it)) },
-                modifier = Modifier.testTag("camera_pbr_invert_normal_y"),
+                modifier = Modifier
+                    .testTag("camera_pbr_invert_normal_y")
+                    .semantics { contentDescription = invertNormalYLabel },
             )
         }
     }

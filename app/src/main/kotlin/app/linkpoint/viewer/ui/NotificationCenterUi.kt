@@ -108,6 +108,11 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
+import app.linkpoint.viewer.ui.components.AdaptiveActionItem
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
+import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -115,6 +120,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -945,14 +951,17 @@ fun NoticesScreen(host: ViewerHost) {
             .fillMaxSize()
             .testTag("notices_screen"),
     ) {
-        NotificationHubContent(
-            host = host,
-            fullScreen = true,
-            snack = snack,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(LocalLinkpointLook.current.densityTokens.screenContentPadding),
-        )
+        ResponsiveScreenContainer(
+            modifier = Modifier.fillMaxSize(),
+            contentModifier = Modifier.testTag("notices_screen_content"),
+        ) {
+            NotificationHubContent(
+                host = host,
+                fullScreen = true,
+                snack = snack,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         if (hostSnack == null) {
             LinkpointSnackbarHost(
                 hostState = localSnack,
@@ -1023,49 +1032,47 @@ fun NotificationCenterDrawer(
                         .padding(LocalLinkpointLook.current.densityTokens.screenContentPadding),
                 ) {
                     // Header
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = drawerTitle,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
-                            modifier = Modifier
-                                .linkpointFocusableHeader(headerFocusRequester)
-                                .linkpointHeading(),
+                    val fullScreenAction = onOpenFullScreen?.let { openFullScreen ->
+                        AdaptiveActionItem(
+                            label = stringResource(R.string.shell_notification_drawer_open_full_screen_cd),
+                            icon = Icons.Filled.OpenInFull,
+                            onClick = openFullScreen,
+                            testTag = "notification_drawer_open_full_screen",
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (onOpenFullScreen != null) {
-                                ThemedIconButton(
-                                    onClick = onOpenFullScreen,
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("notification_drawer_open_full_screen"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.OpenInFull,
-                                        contentDescription = stringResource(
-                                            R.string.shell_notification_drawer_open_full_screen_cd,
-                                        ),
-                                    )
-                                }
-                            }
-                            if (onOpenNotificationSettings != null) {
-                                ThemedIconButton(
-                                    onClick = onOpenNotificationSettings,
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("notification_drawer_settings"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Settings,
-                                        contentDescription = stringResource(R.string.settings_notification_drawer_settings_cd),
-                                    )
-                                }
-                            }
+                    }
+                    val settingsAction = onOpenNotificationSettings?.let { openSettings ->
+                        AdaptiveActionItem(
+                            label = stringResource(R.string.settings_notification_drawer_settings_cd),
+                            icon = Icons.Filled.Settings,
+                            onClick = openSettings,
+                            testTag = "notification_drawer_settings",
+                        )
+                    }
+                    val headerPrimaryAction = fullScreenAction ?: settingsAction
+                    val headerSecondaryActions = if (fullScreenAction != null && settingsAction != null) {
+                        listOf(settingsAction)
+                    } else {
+                        emptyList()
+                    }
+                    AdaptiveHeaderActionBar(
+                        title = {
+                            Text(
+                                text = drawerTitle,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .linkpointFocusableHeader(headerFocusRequester)
+                                    .linkpointHeading(),
+                            )
+                        },
+                        primaryAction = headerPrimaryAction,
+                        secondaryActions = headerSecondaryActions,
+                        overflowButtonTestTag = "notification_drawer_more_button",
+                        overflowMenuTestTag = "notification_drawer_more_menu",
+                        trailingPinnedAction = {
                             ThemedIconButton(
                                 onClick = dismissOverlay,
                                 modifier = Modifier
@@ -1075,8 +1082,8 @@ fun NotificationCenterDrawer(
                             ) {
                                 Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.social_notifications_close_cd))
                             }
-                        }
-                    }
+                        },
+                    )
 
                     NotificationHubContent(
                         host = host,
@@ -1989,74 +1996,69 @@ private fun NotificationCard(
                             } else {
                                 liveOffer.fromAgentId?.takeIf { it != UUID(0, 0) && it != host.session.selfId }
                             }
-                            val offerSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
-                            ThemedFlowActionRow(
-                                modifier = Modifier.padding(top = 4.dp),
-                                horizontalSpacing = offerSpacing,
-                                verticalSpacing = offerSpacing,
-                            ) {
-                                ThemedButton(
-                                    onClick = {
-                                        if (runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
-                                                host.session.acceptOffer(liveOffer)
-                                            } && liveOffer is PendingOffer.ConferenceInvitation
-                                        ) {
-                                            host.conferenceTarget.value = liveOffer.sessionId to liveOffer.sessionName
-                                            host.closeNotificationDrawer()
-                                        }
-                                    },
-                                    enabled = isConnected,
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notif_offer_accept_${item.id}"),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.shell_notification_center_accept),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                ThemedButton(
-                                    onClick = {
-                                        val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
-                                            host.session.declineOffer(liveOffer)
-                                        }
-                                    },
-                                    enabled = isConnected,
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notif_offer_decline_${item.id}"),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.shell_notification_center_decline),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                if (blockableId != null) {
-                                    ThemedButton(
+                            val offerActions = buildList {
+                                add(
+                                    AdaptiveCardButtonAction(
+                                        label = stringResource(R.string.shell_notification_center_accept),
                                         onClick = {
-                                            val blockType = offerBlockMuteType(liveOffer)
+                                            if (runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                                    host.session.acceptOffer(liveOffer)
+                                                } && liveOffer is PendingOffer.ConferenceInvitation
+                                            ) {
+                                                host.conferenceTarget.value = liveOffer.sessionId to liveOffer.sessionName
+                                                host.closeNotificationDrawer()
+                                            }
+                                        },
+                                        enabled = isConnected,
+                                        variant = ThemedButtonVariant.PRIMARY,
+                                        testTag = "notif_offer_accept_${item.id}",
+                                    ),
+                                )
+                                add(
+                                    AdaptiveCardButtonAction(
+                                        label = stringResource(R.string.shell_notification_center_decline),
+                                        onClick = {
                                             val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
-                                                host.session.muteEntity(
-                                                    blockableId,
-                                                    liveOffer.fromName.ifBlank { if (blockType == MuteType.GROUP) "Group" else "Resident" },
-                                                    muteType = blockType,
-                                                )
                                                 host.session.declineOffer(liveOffer)
                                             }
                                         },
                                         enabled = isConnected,
-                                        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.error.copy(alpha = 0.6f)),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notif_offer_block_${item.id}"),
                                         variant = ThemedButtonVariant.OUTLINED,
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.shell_more_block),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
+                                        testTag = "notif_offer_decline_${item.id}",
+                                    ),
+                                )
+                                if (blockableId != null) {
+                                    add(
+                                        AdaptiveCardButtonAction(
+                                            label = stringResource(R.string.shell_more_block),
+                                            onClick = {
+                                                val blockType = offerBlockMuteType(liveOffer)
+                                                val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                                    host.session.muteEntity(
+                                                        blockableId,
+                                                        liveOffer.fromName.ifBlank { if (blockType == MuteType.GROUP) "Group" else "Resident" },
+                                                        muteType = blockType,
+                                                    )
+                                                    host.session.declineOffer(liveOffer)
+                                                }
+                                            },
+                                            enabled = isConnected,
+                                            destructive = true,
+                                            border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.error.copy(alpha = 0.6f)),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                                            variant = ThemedButtonVariant.OUTLINED,
+                                            testTag = "notif_offer_block_${item.id}",
+                                        ),
+                                    )
                                 }
                             }
+                            AdaptiveCardActionBar(
+                                actions = offerActions,
+                                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
                         } else {
                             DismissActionRow { host.session.dismissNotification(item.id) }
                         }

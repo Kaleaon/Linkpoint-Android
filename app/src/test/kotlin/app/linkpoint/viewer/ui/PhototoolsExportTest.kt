@@ -26,6 +26,8 @@ class PhototoolsExportTest {
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
                 File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
+                File(file.parentFile, "WorldRendererPickEffects.kt"),
+                File(file.parentFile, "WorldToolAndSessionEffects.kt"),
             )
 
             else -> listOf(file)

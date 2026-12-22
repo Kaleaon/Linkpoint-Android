@@ -173,6 +173,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveActionItem
+import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -647,15 +649,37 @@ fun InventoryScreen(
             }
         }
 
-        fun handlePrimaryItemTap(item: InventoryItem) = handleInventoryPrimaryItemTap(
-            host = host,
-            inv = inv,
-            uiState = uiState,
-            item = item,
-            clearSearchAndFilters = ::clearSearchAndFilters,
-            onPathChange = { path = it },
-            onLibraryPathChange = { libraryPath = it },
-        )
+        val splitSelection = LocalNonWorldSplitSelection.current
+        fun handlePrimaryItemTap(item: InventoryItem) {
+            if (splitSelection?.isSplitDetailPaneActive == true) {
+                val decision = InventoryActionLogic.primaryTapDecision(inv, item)
+                if (decision == InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER) {
+                    val targetFolderId = inv.resolveLinkedFolderId(item)
+                    if (targetFolderId != null) {
+                        clearSearchAndFilters()
+                        if (inv.isLibraryFolder(targetFolderId)) {
+                            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "library")
+                            libraryPath = inv.navigationPathTo(targetFolderId)
+                        } else {
+                            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+                            path = inv.navigationPathTo(targetFolderId)
+                        }
+                        return
+                    }
+                }
+                splitSelection.selectInventoryItem(item)
+                return
+            }
+            handleInventoryPrimaryItemTap(
+                host = host,
+                inv = inv,
+                uiState = uiState,
+                item = item,
+                clearSearchAndFilters = ::clearSearchAndFilters,
+                onPathChange = { path = it },
+                onLibraryPathChange = { libraryPath = it },
+            )
+        }
 
         DisposableEffect(host.worldInput) {
             onDispose {
@@ -1641,76 +1665,123 @@ internal fun InventoryHeaderAndBreadcrumbs(
 ) {
     with(uiState) {
         if (selectionState.isMultiSelectMode) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 4.dp, end = 4.dp, top = 2.dp)
-                    .testTag("inventory_multi_select_toolbar"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedIconButton(
-                    onClick = { selectionState = selectionState.exitMultiSelect() },
-                    enabled = !mutationBusy,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("inventory_multi_select_close"),
-                ) {
-                    Icon(
-                        Icons.Filled.Clear,
-                        contentDescription = stringResource(R.string.inventory_multi_select_done),
-                    )
-                }
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.inventory_multi_select_count,
-                        selectionState.selectedCount,
-                        selectionState.selectedCount,
-                    ),
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 4.dp)
-                        .testTag("inventory_multi_select_count"),
-                )
-                val selectableVisibleIds = remember(inv, folders, items) {
-                    buildList {
-                        folders.forEach { folder ->
-                            if (!InventoryActionLogic.isProtectedForBulkDelete(inv, folder)) {
-                                add(folder.id)
-                            }
+            val selectableVisibleIds = remember(inv, folders, items) {
+                buildList {
+                    folders.forEach { folder ->
+                        if (!InventoryActionLogic.isProtectedForBulkDelete(inv, folder)) {
+                            add(folder.id)
                         }
-                        items.forEach { add(it.id) }
                     }
-                }
-                ThemedButton(
-                    onClick = {
-                        selectionState = selectionState.selectAll(selectableVisibleIds)
-                    },
-                    enabled = !mutationBusy && selectableVisibleIds.isNotEmpty(),
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("inventory_multi_select_select_all"),
-                ) {
-                    Icon(Icons.Filled.SelectAll, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.inventory_multi_select_select_all))
-                }
-                if (selectionState.hasSelection) {
-                    ThemedButton(
-                        onClick = { selectionState = selectionState.clearSelection() },
-                        enabled = !mutationBusy,
-                        variant = ThemedButtonVariant.TEXT,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_multi_select_clear"),
-                    ) {
-                        Text(stringResource(R.string.inventory_multi_select_clear))
-                    }
+                    items.forEach { add(it.id) }
                 }
             }
+            val selectAllLabel = stringResource(R.string.inventory_multi_select_select_all)
+            val clearSelectionLabel = stringResource(R.string.inventory_multi_select_clear)
+            val selectAllEnabled = !mutationBusy && selectableVisibleIds.isNotEmpty()
+            val clearActions = if (selectionState.hasSelection) {
+                listOf(
+                    AdaptiveActionItem(
+                        label = clearSelectionLabel,
+                        icon = Icons.Filled.Clear,
+                        enabled = !mutationBusy,
+                        onClick = { selectionState = selectionState.clearSelection() },
+                        testTag = "inventory_multi_select_clear",
+                        inlineContent = {
+                            ThemedButton(
+                                onClick = { selectionState = selectionState.clearSelection() },
+                                enabled = !mutationBusy,
+                                variant = ThemedButtonVariant.TEXT,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("inventory_multi_select_clear"),
+                            ) {
+                                Text(
+                                    text = clearSelectionLabel,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                    ),
+                )
+            } else {
+                emptyList()
+            }
+            AdaptiveHeaderActionBar(
+                modifier = Modifier.testTag("inventory_multi_select_toolbar"),
+                contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 2.dp),
+                leadingAction = {
+                    ThemedIconButton(
+                        onClick = { selectionState = selectionState.exitMultiSelect() },
+                        enabled = !mutationBusy,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("inventory_multi_select_close"),
+                    ) {
+                        Icon(
+                            Icons.Filled.Clear,
+                            contentDescription = stringResource(R.string.inventory_multi_select_done),
+                        )
+                    }
+                },
+                title = {
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.inventory_multi_select_count,
+                            selectionState.selectedCount,
+                            selectionState.selectedCount,
+                        ),
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .testTag("inventory_multi_select_count"),
+                    )
+                },
+                primaryAction = AdaptiveActionItem(
+                    label = selectAllLabel,
+                    icon = Icons.Filled.SelectAll,
+                    enabled = selectAllEnabled,
+                    onClick = { selectionState = selectionState.selectAll(selectableVisibleIds) },
+                    testTag = "inventory_multi_select_select_all",
+                    inlineContent = {
+                        ThemedButton(
+                            onClick = { selectionState = selectionState.selectAll(selectableVisibleIds) },
+                            enabled = selectAllEnabled,
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_multi_select_select_all"),
+                        ) {
+                            Icon(Icons.Filled.SelectAll, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = selectAllLabel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                ),
+                compactPrimaryActionContent = {
+                    ThemedIconButton(
+                        onClick = { selectionState = selectionState.selectAll(selectableVisibleIds) },
+                        enabled = selectAllEnabled,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("inventory_multi_select_select_all"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SelectAll,
+                            contentDescription = selectAllLabel,
+                        )
+                    }
+                },
+                secondaryActions = clearActions,
+                overflowButtonTestTag = "inventory_multi_select_more_button",
+                overflowMenuTestTag = "inventory_multi_select_more_menu",
+            )
         } else {
             BoxWithConstraints(
                 modifier = Modifier
@@ -2629,7 +2700,7 @@ internal fun ColumnScope.InventoryContentListSection(
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 136.dp),
                 state = gridState,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
@@ -2708,10 +2779,8 @@ internal fun ColumnScope.InventoryContentListSection(
         } else {
             LazyColumn(
                 state = listState,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .testTag("inventory_content_list"),
+                contentPadding = PaddingValues().withShellOverlayBottom(),
+                modifier = Modifier.weight(1f).fillMaxWidth().testTag("inventory_content_list"),
             ) {
                 items(folders, key = { "folder_${it.id}" }) { f ->
                     FolderRow(
