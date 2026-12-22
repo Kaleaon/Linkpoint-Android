@@ -4442,8 +4442,11 @@ class ViewerHost(
         buildGridSettings.value = next
     }
 
-    /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link): entries from the last Copy;
-     *  empty when nothing is copied. Never persisted. */
+    /**
+     * Session-scoped inventory clipboard (Copy/Paste/Paste as Link): the
+     * entries from the last Copy, single item or multi-selection; empty
+     * when nothing is copied. Never persisted.
+     */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
     private val navigationRequestSeq = java.util.concurrent.atomic.AtomicLong(0L)
     val activePeopleHubTab = MutableStateFlow<String?>(null)
