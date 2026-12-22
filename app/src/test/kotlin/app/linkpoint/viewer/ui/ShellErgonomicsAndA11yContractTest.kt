@@ -604,14 +604,26 @@ class ShellErgonomicsAndA11yContractTest {
             pipBoyBody.contains("shell_pipboy_rail_telemetry"),
         )
 
-        // 4. Win95ClassicShell constrains menu bar text with Modifier.weight(1f) beside HeaderActionIcons.
+        // 4. Win95ClassicShell preserves the bottom taskbar on wide screens and renders interactive weighted menus beside HeaderActionIcons.
         val win95Body = sliceFunction(classicSrc, "internal fun Win95ClassicShell(")
+        assertTrue(
+            "Win95ClassicShell must pass hideBottomBarOnWide = false to ShellScaffoldFrame",
+            win95Body.contains("hideBottomBarOnWide = false"),
+        )
+        assertFalse(
+            "Win95ClassicShell must not render static shell_classic_app_file_view_world_help text",
+            win95Body.contains("shell_classic_app_file_view_world_help"),
+        )
+        assertFalse(
+            "Win95ClassicShell must not render wide ScrollableShellRail (shell_win95_rail)",
+            win95Body.contains("shell_win95_rail"),
+        )
         val menuStrip =
             win95Body
-                .substringAfter("R.string.shell_classic_app_file_view_world_help")
+                .substringAfter("Win95MenuBarStrip(")
                 .substringBefore("HeaderActionIcons(state)")
         assertTrue(
-            "Win95ClassicShell menu Text must use Modifier.weight(1f)",
+            "Win95ClassicShell interactive menu strip must use Modifier.weight(1f) beside HeaderActionIcons(state)",
             menuStrip.contains("Modifier.weight(1f)"),
         )
     }

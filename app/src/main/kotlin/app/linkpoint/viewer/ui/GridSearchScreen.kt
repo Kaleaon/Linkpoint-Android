@@ -304,8 +304,6 @@ fun GridSearchScreen(host: ViewerHost) {
     val mainlandLabel = stringResource(R.string.commerce_grid_search_land_type_mainland)
     val estateLabel = stringResource(R.string.commerce_grid_search_land_type_estate)
     val parcelFallbackLabel = stringResource(R.string.commerce_grid_search_fallback_parcel)
-    val onlineStatusLabel = stringResource(R.string.presence_status_online)
-    val offlineHiddenStatusLabel = stringResource(R.string.commerce_grid_search_status_offline_hidden)
     val memberBadgeLabel = stringResource(R.string.commerce_grid_search_badge_member)
 
     val state = remember(host, ctx, scope) {
@@ -445,8 +443,6 @@ fun GridSearchScreen(host: ViewerHost) {
                     mainlandLabel = mainlandLabel,
                     estateLabel = estateLabel,
                     parcelFallbackLabel = parcelFallbackLabel,
-                    onlineStatusLabel = onlineStatusLabel,
-                    offlineHiddenStatusLabel = offlineHiddenStatusLabel,
                     memberBadgeLabel = memberBadgeLabel,
                 )
             }
@@ -1051,8 +1047,6 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
     mainlandLabel: String,
     estateLabel: String,
     parcelFallbackLabel: String,
-    onlineStatusLabel: String,
-    offlineHiddenStatusLabel: String,
     memberBadgeLabel: String,
 ) {
     with(columnScope) {
@@ -1067,6 +1061,14 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                 Text(stringResource(R.string.commerce_grid_search_clear_action))
             }
         }
+
+        val myFriends by host.session.friends.collectAsStateWithLifecycle()
+        val outgoingFriendRequests by host.session.outgoingFriendRequests.collectAsStateWithLifecycle()
+        val peopleFriendIds = remember(myFriends) { myFriends.mapTo(HashSet()) { it.id } }
+        val peopleFriendBadgeLabel = stringResource(R.string.social_people_badge_friend)
+        val peopleOfferedBadgeLabel = stringResource(R.string.commerce_grid_search_badge_offered)
+        val peopleAddFriendLabel = stringResource(R.string.social_people_add_friend)
+        val peopleImLabel = stringResource(R.string.social_profile_action_im)
 
         LazyColumn(
             modifier = Modifier
@@ -1271,11 +1273,49 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                     val peopleState = resolveGridSearchLoadState(searchState, GridSearchTab.PEOPLE, searchState.people)
                     if (peopleState is AsyncLoadState.Loaded) {
                         items(peopleState.data, key = { it.agentId }) { person ->
-                            SearchResultCard(
-                                title = person.fullName,
-                                subtitle = if (person.online) onlineStatusLabel else offlineHiddenStatusLabel,
-                                actionLabel = profileLabel,
-                                onAction = { host.openProfile(person.agentId, person.fullName) },
+                            val relationship = resolvePeopleSearchRelationship(
+                                agentId = person.agentId,
+                                selfId = host.session.selfId,
+                                friendIds = peopleFriendIds,
+                                outgoingFriendRequests = outgoingFriendRequests,
+                            )
+                            PeopleSearchResultRow(
+                                person = person,
+                                relationship = relationship,
+                                isConnected = isConnected,
+                                statusLabel = if (person.online) onlineStatusLabel else offlineHiddenStatusLabel,
+                                friendBadgeLabel = peopleFriendBadgeLabel,
+                                offeredBadgeLabel = peopleOfferedBadgeLabel,
+                                addFriendLabel = peopleAddFriendLabel,
+                                imLabel = peopleImLabel,
+                                profileLabel = profileLabel,
+                                onAddFriend = {
+                                    if (person.agentId != host.session.selfId) {
+                                        statusMessage = null
+                                        statusIsError = true
+                                        val dispatched = runConnectedSessionAction(
+                                            session = host.session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = {
+                                                statusMessage = it
+                                                statusIsError = true
+                                            },
+                                        ) {
+                                            host.session.sendFriendRequest(person.agentId)
+                                        }
+                                        if (dispatched) {
+                                            statusMessage = ctx.getString(
+                                                R.string.group_member_friend_request_sent,
+                                                LocaleFormatters.isolateBidi(person.fullName),
+                                            )
+                                            statusIsError = false
+                                        }
+                                    }
+                                },
+                                onOpenIm = {
+                                    host.imTarget.value = person.agentId to person.fullName.ifBlank { "—" }
+                                },
+                                onOpenProfile = { host.openProfile(person.agentId, person.fullName) },
                             )
                         }
                     } else {

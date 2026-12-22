@@ -77,6 +77,8 @@ class PruneActionsCachesTest(unittest.TestCase):
         caches = [
             _cache(1, "gradle-build-cache-v2-Linux-core-old-1", created_at="2026-12-21T01:00:00Z"),
             _cache(2, "gradle-build-cache-v2-Linux-core-new-1", created_at="2026-12-22T01:00:00Z"),
+            _cache(9, "gradle-build-cache-v2-Linux-app-debug-old-1", created_at="2026-12-21T01:00:00Z"),
+            _cache(10, "gradle-build-cache-v2-Linux-app-debug-new-1", created_at="2026-12-22T01:00:00Z"),
             _cache(3, "gradle-build-cache-v2-Linux-app-build-old-1", created_at="2026-12-21T01:00:00Z"),
             _cache(4, "gradle-build-cache-v2-Linux-app-build-new-1", created_at="2026-12-22T01:00:00Z"),
             _cache(5, "gradle-build-cache-v2-Linux-wear-test-old-1", created_at="2026-12-21T01:00:00Z"),
@@ -94,9 +96,10 @@ class PruneActionsCachesTest(unittest.TestCase):
 
         candidates = select_caches_to_delete(caches)
         deleted_ids = {c.cache_id for c in candidates}
-        self.assertEqual(deleted_ids, {1, 3, 5, 7})
+        self.assertEqual(deleted_ids, {1, 3, 5, 7, 9})
         reasons = {c.cache_id: c.reason for c in candidates}
         self.assertEqual(reasons[1], "superseded-gradle-build-cache:core")
+        self.assertEqual(reasons[9], "superseded-gradle-build-cache:app-debug")
         self.assertEqual(reasons[3], "superseded-gradle-build-cache:app-build")
         self.assertEqual(reasons[5], "superseded-gradle-build-cache:wear-test")
         self.assertEqual(reasons[7], "legacy-gradle-build-cache-scope")
