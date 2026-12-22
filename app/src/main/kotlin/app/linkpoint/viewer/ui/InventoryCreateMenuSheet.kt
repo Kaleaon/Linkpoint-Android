@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -75,6 +76,7 @@ internal fun InventoryCreateMenuBottomSheet(
         paneTitleText = sheetTitle,
         sheetState = sheetState,
         modifier = Modifier.testTag("inventory_create_menu_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier

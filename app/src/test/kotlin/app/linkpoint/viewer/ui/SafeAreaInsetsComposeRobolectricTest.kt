@@ -1195,8 +1195,8 @@ class SafeAreaInsetsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w520dp-h360dp-land")
     fun topOverlayStackClearsSafeAreaAndImeInsetsAndScrollsOverflowingQuickReplies() {
+        RuntimeEnvironment.setQualifiers("w520dp-h360dp-land")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         val wasDoNotDisturb = host.session.doNotDisturb.value
@@ -1343,8 +1343,8 @@ class SafeAreaInsetsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w420dp-h360dp-land")
     fun standaloneQuickReplyToastHostClearsImeInsetsAndScrollsStackedActions() {
+        RuntimeEnvironment.setQualifiers("w420dp-h360dp-land")
         val controller = QuickReplyToastController()
         val peerOne = UUID.fromString("33333333-3333-3333-3333-333333333333")
         val peerTwo = UUID.fromString("44444444-4444-4444-4444-444444444444")
