@@ -60,8 +60,6 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -79,6 +77,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -98,6 +97,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -153,6 +153,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -201,8 +202,6 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
-import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.crystal.localizedTeleportFailureNotice
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -250,6 +249,19 @@ fun LinkpointApp(
         }
     }
     val windowPosture = rememberWindowPosture()
+    val keypadModeOverride by host.keypadModeOverrideEnabled.collectAsStateWithLifecycle()
+    val keypadMode = rememberKeypadMode(developerOverrideEnabled = keypadModeOverride)
+    val windowDensity = LocalDensity.current
+    val windowContainerSize = LocalWindowInfo.current.containerSize
+    val windowLayoutClass = remember(windowContainerSize, windowDensity, windowPosture) {
+        with(windowDensity) {
+            classifyWindowLayout(
+                widthDp = windowContainerSize.width.toDp().value,
+                heightDp = windowContainerSize.height.toDp().value,
+                posture = windowPosture,
+            )
+        }
+    }
     val activePack = LayoutPacks.byKey(layoutKey)
     val uiAudioFeedback = remember(host, activePack.navChrome) {
         { sound: UiInteractionSound ->
@@ -262,6 +274,9 @@ fun LinkpointApp(
         LocalReduceMotionPreference provides reduceMotionEnabled,
         LocalLayoutDirection provides resolvedLayoutDirection,
         LocalWindowPosture provides windowPosture,
+        LocalWindowLayoutClass provides windowLayoutClass,
+        LocalKeypadMode provides keypadMode,
+        LocalSoftKeyRegistry provides host.softKeyHost,
     ) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
@@ -539,13 +554,13 @@ private fun Main(
     val session = host.session
     val layout = LocalLinkpointLayout.current
     val windowPosture = LocalWindowPosture.current
-    val windowWidthDp =
-        with(LocalDensity.current) {
-            LocalWindowInfo.current.containerSize.width
-                .toDp()
-        }
+    val windowLayoutClass = LocalWindowLayoutClass.current
     val initialSplitEligible =
-        resolveSplitCockpitMode(windowWidthDp.value, windowPosture) != SplitCockpitMode.NONE
+        resolveSplitCockpitMode(
+            availWidthDp = windowLayoutClass.widthDp,
+            posture = windowPosture,
+            availHeightDp = windowLayoutClass.heightDp,
+        ) != SplitCockpitMode.NONE
     var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
     var returnDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var zenMode by rememberSaveable { mutableStateOf(host.layoutState.value.zen) }
@@ -711,6 +726,8 @@ private fun Main(
     val backgroundWorldTeardownActive by host.backgroundWorldTeardownActive.collectAsStateWithLifecycle()
     val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsStateWithLifecycle()
     var worldVisited by rememberSaveable { mutableStateOf(destination == NavDestination.WORLD) }
+    var desktopCameraHudVisible by rememberSaveable { mutableStateOf(true) }
+    val floaterKeyboardController = remember { FloaterKeyboardController() }
     var lastHandledReleaseSignal by remember { mutableLongStateOf(releaseParkedWorldSignal) }
     LaunchedEffect(destination) {
         val isWorld = destination == NavDestination.WORLD
@@ -773,6 +790,9 @@ private fun Main(
                         splitPaneTab = pane
                     },
                     onFirstViewportFrameReady = onFirstViewportFrameReady,
+                    desktopCameraHudVisible = desktopCameraHudVisible,
+                    onToggleDesktopCameraHud = { desktopCameraHudVisible = !desktopCameraHudVisible },
+                    onDismissDesktopCameraHud = { desktopCameraHudVisible = false },
                 )
             }
         }
@@ -814,8 +834,11 @@ private fun Main(
                     }
                 val teleportSession by session.teleportSession.collectAsStateWithLifecycle()
                 val currentDensity = LocalDensity.current
-                val currentWindowInfo = LocalWindowInfo.current
                 val currentPostureForKeys = LocalWindowPosture.current
+                val currentWindowLayoutForKeys = LocalWindowLayoutClass.current
+                var activeContentWidthDp by remember {
+                    mutableFloatStateOf(currentWindowLayoutForKeys.widthDp)
+                }
                 val hasOpenModal = showAppearanceSheet ||
                     showBalanceDialog ||
                     inventoryShareTarget != null ||
@@ -829,15 +852,16 @@ private fun Main(
                 Box(
                     Modifier
                         .fillMaxSize()
+                        .onSizeChanged { size ->
+                            activeContentWidthDp = with(currentDensity) { size.width.toDp().value }
+                        }
                         .onPreviewKeyEvent { keyEvent ->
-                            val widthDp = with(currentDensity) {
-                                currentWindowInfo.containerSize.width.toDp().value
-                            }
                             val persistentRadarMapVisible = isSwitchableSecondaryPaneVisible(
                                 destination = currentDestination,
-                                availWidthDp = widthDp,
+                                availWidthDp = activeContentWidthDp,
                                 posture = currentPostureForKeys,
                                 sidePaneVisible = sidePaneVisible,
+                                availHeightDp = currentWindowLayoutForKeys.heightDp,
                             )
                             if (shouldCyclePersistentPaneOnKeyEvent(
                                     key = keyEvent.key,
@@ -857,7 +881,19 @@ private fun Main(
                                 explicitSidePaneModeDestination = currentDestination
                                 true
                             } else {
-                                false
+                                floaterKeyboardController.updateWorkspaceBounds(
+                                    DesktopWorkspaceBounds(
+                                        widthDp = currentWindowLayoutForKeys.widthDp,
+                                        heightDp = currentWindowLayoutForKeys.heightDp,
+                                    ),
+                                )
+                                floaterKeyboardController.handleKeyEvent(
+                                    key = keyEvent.key,
+                                    type = keyEvent.type,
+                                    isShiftPressed = keyEvent.isShiftPressed,
+                                    textInputFocused = host.worldInput.textInputFocused,
+                                    hasOpenModal = hasOpenModal,
+                                )
                             }
                         },
                 ) {
@@ -902,16 +938,18 @@ private fun Main(
                                     containerOriginInWindow = coords.positionInWindow()
                                 },
                         ) {
-                            val density = LocalDensity.current
                             val currentPosture = LocalWindowPosture.current
-                            val currentWindowWidthDp =
-                                with(density) {
-                                    LocalWindowInfo.current.containerSize.width
-                                        .toDp()
-                                }
-                            val splitMode = resolveSplitCockpitMode(currentWindowWidthDp.value, currentPosture)
-                            val canSplit = splitMode != SplitCockpitMode.NONE || isSplitCockpitEligible(currentWindowWidthDp)
-                            val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowWidthDp)
+                            val currentWindowLayout = LocalWindowLayoutClass.current
+                            val effectiveViewportWidthDp = maxWidth
+                            val currentWindowHeightDp = currentWindowLayout.heightDp.dp
+                            val splitMode = resolveSplitCockpitMode(
+                                availWidthDp = effectiveViewportWidthDp.value,
+                                posture = currentPosture,
+                                availHeightDp = currentWindowLayout.heightDp,
+                            )
+                            val canSplit = splitMode != SplitCockpitMode.NONE ||
+                                isSplitCockpitEligible(effectiveViewportWidthDp, currentWindowHeightDp)
+                            val (worldWeight, dockedWeight) = splitCockpitWeights(effectiveViewportWidthDp)
                             SideEffect { splitCockpitAvailable = canSplit }
                             val useSplitCockpit = currentDestination == NavDestination.WORLD && !isZen && canSplit && splitCockpitEnabled
                             val mountWorldViewport = shouldMountWorldViewport(
@@ -926,7 +964,7 @@ private fun Main(
                                     host = host,
                                     splitMode = splitMode,
                                     currentPosture = currentPosture,
-                                    currentWindowWidthDp = currentWindowWidthDp,
+                                    currentWindowWidthDp = effectiveViewportWidthDp,
                                     containerOriginInWindow = containerOriginInWindow,
                                     containerMaxWidthPx = constraints.maxWidth.toFloat(),
                                     containerMaxHeightPx = constraints.maxHeight.toFloat(),
@@ -947,7 +985,11 @@ private fun Main(
                                 )
                             } else {
                                 val nonWorldSplitMode = if (currentDestination != NavDestination.WORLD) {
-                                    resolveNonWorldSplitMode(currentWindowWidthDp.value, currentPosture)
+                                    resolveNonWorldSplitMode(
+                                        availWidthDp = effectiveViewportWidthDp.value,
+                                        posture = currentPosture,
+                                        availHeightDp = currentWindowLayout.heightDp,
+                                    )
                                 } else {
                                     SplitCockpitMode.NONE
                                 }
@@ -1046,7 +1088,10 @@ private fun Main(
         }
     }
 
-    CompositionLocalProvider(LocalSnackbarHostState provides snack) {
+    CompositionLocalProvider(
+        LocalSnackbarHostState provides snack,
+        LocalFloaterKeyboardController provides floaterKeyboardController,
+    ) {
         PredictiveBackHandler(enabled = zenMode && destination == NavDestination.WORLD) { progressFlow ->
             try {
                 progressFlow.collect { event ->
@@ -1147,6 +1192,15 @@ private fun Main(
                             look = LocalLinkpointLook.current,
                             packGeometry = packGeometry,
                             telemetry = shellTelemetry,
+                            desktopCameraHudVisible = desktopCameraHudVisible,
+                            onToggleDesktopCameraHud = if (
+                                destination == NavDestination.WORLD &&
+                                isDesktopHudViewport(maxWidth, shellHeight)
+                            ) {
+                                { desktopCameraHudVisible = !desktopCameraHudVisible }
+                            } else {
+                                null
+                            },
                         )
                     val shellBody: @Composable () -> Unit = {
                         val imeVisible = rememberImeVisible()
@@ -1169,6 +1223,34 @@ private fun Main(
                             }
                         }
                     }
+                    val softKeyOptionsLabel = stringResource(R.string.shell_soft_key_options)
+                    val softKeySelectLabel = stringResource(R.string.shell_soft_key_select)
+                    val softKeyBackLabel = stringResource(R.string.shell_soft_key_back)
+                    RegisterSoftKeys(
+                        left = SoftKeyAction(
+                            label = softKeyOptionsLabel,
+                            onInvoke = {
+                                if (destination != NavDestination.MORE) {
+                                    handleSelectDestination(NavDestination.MORE)
+                                } else {
+                                    showAppearanceSheet = true
+                                }
+                            },
+                        ),
+                        center = SoftKeyAction(
+                            label = softKeySelectLabel,
+                            enabled = false,
+                            onInvoke = {},
+                        ),
+                        right = if (destination != NavDestination.CHAT) {
+                            SoftKeyAction(
+                                label = softKeyBackLabel,
+                                onInvoke = { handleSelectDestination(NavDestination.CHAT) },
+                            )
+                        } else {
+                            null
+                        },
+                    )
                     LinkpointNavChromeShell(
                         navChrome = layout.navChrome,
                         state = chromeState,
@@ -2809,6 +2891,7 @@ internal fun HeaderActionIcons(
             sheetState = sheetState,
             paneTitleText = host?.activeAccountLabel() ?: stringResource(R.string.notif_fallback_resident),
             modifier = Modifier.testTag("account_hub_sheet"),
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
             Column(
                 modifier =
@@ -3077,6 +3160,7 @@ internal fun HeaderActionIcons(
             sheetState = voiceSheetState,
             delegateHeaderFocus = true,
             modifier = Modifier.testTag("topbar_voice_controls_sheet"),
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
             Box(
                 modifier =
@@ -3238,8 +3322,18 @@ internal fun ShellScaffoldFrame(
         },
         topBar = topBar,
         bottomBar = {
-            if (bottomBar != null && (!hideBottomBarOnWide || !state.isWide) && !imeVisible) {
+            val keypadActive = LocalKeypadMode.current.isKeypadActive
+            val showNavBottomBar = bottomBar != null && (!hideBottomBarOnWide || !state.isWide) && !imeVisible
+            val showSoftKeyBar = keypadActive && !imeVisible
+            if (showNavBottomBar && showSoftKeyBar) {
+                Column(Modifier.fillMaxWidth()) {
+                    bottomBar()
+                    SoftKeyBar()
+                }
+            } else if (showNavBottomBar) {
                 bottomBar()
+            } else if (showSoftKeyBar) {
+                SoftKeyBar()
             }
         },
     ) { pad ->
@@ -3298,98 +3392,101 @@ internal fun LinkpointNavChromeShell(
     state: ShellChromeState,
     content: @Composable () -> Unit,
 ) {
-    when (navChrome) {
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
+    val effectiveNavChrome = resolveEffectiveNavChrome(requested = navChrome, keypadActive = keypadActive)
+    val effectiveState = if (keypadActive && state.isWide) state.copy(isWide = false) else state
+    when (effectiveNavChrome) {
         NavChrome.LCARS_SPLIT_FRAME -> {
             LcarsSplitFrameShell(
-                state = state,
-                host = state.host,
+                state = effectiveState,
+                host = effectiveState.host,
                 content = content,
             )
         }
 
         NavChrome.TOP_PIVOT -> {
-            MetroPivotShell(state = state, content = content)
+            MetroPivotShell(state = effectiveState, content = content)
         }
 
         NavChrome.LEFT_RAIL -> {
-            RuleAndRailShell(state = state, content = content)
+            RuleAndRailShell(state = effectiveState, content = content)
         }
 
         NavChrome.BOTTOM_TERMINAL -> {
-            TerminalWireframeShell(state = state, content = content)
+            TerminalWireframeShell(state = effectiveState, content = content)
         }
 
         NavChrome.BOTTOM_EDITORIAL -> {
-            PressEditorialShell(state = state, content = content)
+            PressEditorialShell(state = effectiveState, content = content)
         }
 
         NavChrome.BOTTOM_DOCK -> {
-            PolishedGlassShell(state = state, content = content)
+            PolishedGlassShell(state = effectiveState, content = content)
         }
 
         NavChrome.ORBITAL_HUD -> {
-            OrbitalHudShell(state = state, content = content)
+            OrbitalHudShell(state = effectiveState, content = content)
         }
 
         NavChrome.COMPACT_DOCK -> {
-            CompactDockShell(state = state, content = content)
+            CompactDockShell(state = effectiveState, content = content)
         }
 
         NavChrome.PIP_BOY -> {
-            PipBoyConsoleShell(state = state, content = content)
+            PipBoyConsoleShell(state = effectiveState, content = content)
         }
 
         NavChrome.STARGATE_COMMAND -> {
-            StargateCommandShell(state = state, content = content)
+            StargateCommandShell(state = effectiveState, content = content)
         }
 
         NavChrome.LIQUID_GLASS -> {
-            LiquidGlassShell(state = state, content = content)
+            LiquidGlassShell(state = effectiveState, content = content)
         }
 
         NavChrome.M3_EXPRESSIVE -> {
-            M3ExpressiveShell(state = state, content = content)
+            M3ExpressiveShell(state = effectiveState, content = content)
         }
 
         NavChrome.WINAMP_CLASSIC -> {
-            WinampClassicShell(state = state, content = content)
+            WinampClassicShell(state = effectiveState, content = content)
         }
 
         NavChrome.WIN95_CLASSIC -> {
-            Win95ClassicShell(state = state, content = content)
+            Win95ClassicShell(state = effectiveState, content = content)
         }
 
         NavChrome.FRUTIGER_AERO -> {
-            FrutigerAeroShell(state = state, content = content)
+            FrutigerAeroShell(state = effectiveState, content = content)
         }
 
         NavChrome.PSP_XMB -> {
-            PspXmbShell(state = state, content = content)
+            PspXmbShell(state = effectiveState, content = content)
         }
 
         NavChrome.MAC_AQUA -> {
-            MacAquaShell(state = state, content = content)
+            MacAquaShell(state = effectiveState, content = content)
         }
 
         NavChrome.SWISS_GRID -> {
-            SwissGridShell(state = state, content = content)
+            SwissGridShell(state = effectiveState, content = content)
         }
 
         NavChrome.BRUTALIST -> {
-            BrutalistShell(state = state, content = content)
+            BrutalistShell(state = effectiveState, content = content)
         }
 
         NavChrome.SKEUOMORPH -> {
-            SkeuomorphShell(state = state, content = content)
+            SkeuomorphShell(state = effectiveState, content = content)
         }
 
         NavChrome.CYBERPUNK -> {
-            CyberpunkShell(state = state, content = content)
+            CyberpunkShell(state = effectiveState, content = content)
         }
     }
 }
 
-/** 1. Polished / Glass: rounded floating pill dock on mobile, sleek side NavigationRail on wide screens. */
+/** 1. Polished / Glass: rounded floating pill dock on mobile, sleek edge-docked side rail on wide screens. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PolishedGlassShell(
@@ -3406,65 +3503,65 @@ private fun PolishedGlassShell(
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
-    val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val chromeElevation = resolveShellChromeElevation(
+        shadowPolicy = state.look.shadowPolicy,
+        cardElevation = state.look.cardElevation,
+        surfaceTreatment = state.look.surfaceTreatment,
+        glassEnabled = glassEnabled,
+    )
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
-            NavigationRail(
-                containerColor = resolveChromeSurfaceContainerColor(
-                    pack = state.layout,
-                    fallbackContainerColor = cs.surfaceContainer,
-                    glassEnabled = glassEnabled,
+            DecoratedScrollableShellRail(
+                color = cs.surfaceContainer,
+                baseWidth = resolvePackRailBaseWidth(packGeometry),
+                applySurfaceTreatment = true,
+                modifier = Modifier.testTag("shell_polished_rail"),
+                contentPadding = PaddingValues(
+                    horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                    vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
                 ),
-                contentColor = cs.onSurface,
-                windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
-                modifier = Modifier
-                    .themedChromeSurfaceDecoration(
-                        pack = state.layout,
-                        accentColor = cs.primary,
-                        colorScheme = cs,
-                        glassEnabled = glassEnabled,
-                    )
-                    .widthIn(min = rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry)))
-                    .testTag("shell_polished_rail"),
+                verticalArrangement = Arrangement.spacedBy((panelGap * 0.5f).coerceIn(0.dp, 6.dp)),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(
-                    modifier =
-                    Modifier
-                        .verticalScroll(rememberScrollState())
-                        .selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy((panelGap * 0.5f).coerceIn(0.dp, 6.dp)),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Spacer(Modifier.height((spacingUnit * 0.75f).coerceIn(6.dp, 10.dp)))
-                    for (dest in NavDestination.ALL_ITEMS) {
-                        val active = state.isDestinationActive(dest)
-                        val badgeCount = state.badgeCount(dest)
-                        val interactionSource = remember { MutableInteractionSource() }
-                        NavigationRailItem(
-                            selected = active,
-                            onClick = { state.onSelectDestination(dest) },
-                            icon = {
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = badgeCount,
-                                    tint = if (active) cs.onSecondaryContainer else cs.onSurfaceVariant,
-                                    active = active,
-                                )
-                            },
-                            label = {
-                                Text(
-                                    localizedTabLabel(dest, useRailLabel = true),
-                                    maxLines = 2,
-                                    softWrap = true,
-                                    textAlign = TextAlign.Center,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            interactionSource = interactionSource,
-                            modifier = Modifier
-                                .shellTabFocusRing(interactionSource, navShape)
-                                .shellChatDropTarget(state, dest, navShape)
-                                .testTag("nav_tab_${dest.testTagKey}"),
+                for (dest in NavDestination.ALL_ITEMS) {
+                    val active = state.isDestinationActive(dest)
+                    val badgeCount = state.badgeCount(dest)
+                    val pillBg = if (active) cs.primaryContainer else Color.Transparent
+                    val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                            .clip(navShape)
+                            .background(pillBg, navShape)
+                            .shellTabSelectable(
+                                selected = active,
+                                shape = navShape,
+                                onClick = { state.onSelectDestination(dest) },
+                            )
+                            .shellChatDropTarget(state, dest, navShape)
+                            .padding(vertical = 8.dp, horizontal = 4.dp)
+                            .testTag("nav_tab_${dest.testTagKey}"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        ShellBadgedTabIcon(
+                            destination = dest,
+                            badgeCount = badgeCount,
+                            tint = pillFg,
+                            iconSize = 20.dp,
+                            active = active,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = localizedTabLabel(dest, useRailLabel = true),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = pillFg,
+                            maxLines = 2,
+                            softWrap = true,
+                            textAlign = TextAlign.Center,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -5348,11 +5445,13 @@ private fun CompactDockShell(
                 }
             },
             bottomBar = {
+                val keypadActive = LocalKeypadMode.current.isKeypadActive
                 ShellBottomBarContainer(
                     minHeight = dockBarHeight,
                     color = cs.surfaceContainerLow,
                     border = null,
                     shadowElevation = chromeElevation,
+                    applySystemBarPadding = !keypadActive,
                     modifier = Modifier.testTag("shell_compact_bar"),
                 ) {
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)

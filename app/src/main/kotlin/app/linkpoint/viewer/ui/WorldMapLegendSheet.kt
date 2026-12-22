@@ -34,6 +34,7 @@ import app.linkpoint.core.net.MapItemType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -229,6 +230,7 @@ internal fun WorldMapLegendSheet(
         sheetState = sheetState,
         paneTitleText = title,
         modifier = modifier.testTag("world_map_legend_sheet"),
+        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
     ) {
         Column(
             modifier = Modifier

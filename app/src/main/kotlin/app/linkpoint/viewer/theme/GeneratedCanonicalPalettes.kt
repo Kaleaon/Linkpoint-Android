@@ -305,7 +305,7 @@ private fun paletteInk(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 4.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 4.dp,
                     buttonRadius = 4.dp,
                     shadow = DesktopShadowSpec(
@@ -422,7 +422,7 @@ private fun palettePipboyGreen(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 2.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 2.dp,
                     buttonRadius = 2.dp,
                     shadow = DesktopShadowSpec(
@@ -539,7 +539,7 @@ private fun palettePipboyAmber(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 2.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 2.dp,
                     buttonRadius = 2.dp,
                     shadow = DesktopShadowSpec(
@@ -656,7 +656,7 @@ private fun paletteVaporwave(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 4.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 4.dp,
                     buttonRadius = 4.dp,
                     shadow = DesktopShadowSpec(
@@ -773,7 +773,7 @@ private fun paletteRetroOs(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 0.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 0.dp,
                     buttonRadius = 0.dp,
                     shadow = DesktopShadowSpec(
@@ -890,7 +890,7 @@ private fun paletteCassette(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 6.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 8.dp,
                     buttonRadius = 6.dp,
                     shadow = DesktopShadowSpec(
@@ -1007,7 +1007,7 @@ private fun paletteBauhaus(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 0.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 0.dp,
                     buttonRadius = 0.dp,
                     shadow = DesktopShadowSpec(
@@ -1124,7 +1124,7 @@ private fun paletteMidcentury(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -1241,7 +1241,7 @@ private fun paletteVaulttec(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 4.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 4.dp,
                     buttonRadius = 4.dp,
                     shadow = DesktopShadowSpec(
@@ -1358,7 +1358,7 @@ private fun paletteLcars(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 999.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 16.dp,
                     buttonRadius = 999.dp,
                     shadow = DesktopShadowSpec(
@@ -1464,7 +1464,7 @@ private fun paletteLcarsBlue(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 999.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 16.dp,
                     buttonRadius = 999.dp,
                     shadow = DesktopShadowSpec(
@@ -1581,7 +1581,7 @@ private fun paletteMetro(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 0.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 0.dp,
                     buttonRadius = 0.dp,
                     shadow = DesktopShadowSpec(
@@ -1687,7 +1687,7 @@ private fun paletteMetroZune(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 0.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 0.dp,
                     buttonRadius = 0.dp,
                     shadow = DesktopShadowSpec(
@@ -1793,7 +1793,7 @@ private fun paletteMetroMagenta(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 0.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 0.dp,
                     buttonRadius = 0.dp,
                     shadow = DesktopShadowSpec(
@@ -1935,7 +1935,7 @@ private fun paletteAero(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 12.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 16.dp,
                     buttonRadius = 10.dp,
                     shadow = DesktopShadowSpec(
@@ -2058,7 +2058,7 @@ private fun paletteNavy(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -2164,7 +2164,7 @@ private fun palettePaper(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 2.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 3.dp,
                     buttonRadius = 2.dp,
                     shadow = DesktopShadowSpec(
@@ -2287,7 +2287,7 @@ private fun paletteDeco(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 0.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 0.dp,
                     buttonRadius = 0.dp,
                     shadow = DesktopShadowSpec(
@@ -2410,7 +2410,7 @@ private fun paletteNoir(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -2527,7 +2527,7 @@ private fun paletteEmerald(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -2644,7 +2644,7 @@ private fun paletteAmber(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -2761,7 +2761,7 @@ private fun paletteCrimson(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -2873,7 +2873,7 @@ private fun paletteNouveau(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 999.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 18.dp,
                     buttonRadius = 999.dp,
                     shadow = DesktopShadowSpec(
@@ -3000,7 +3000,7 @@ private fun paletteAurora(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -3123,7 +3123,7 @@ private fun paletteBurgundy(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -3229,7 +3229,7 @@ private fun paletteCalm(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -3346,7 +3346,7 @@ private fun paletteCharcoal(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -3463,7 +3463,7 @@ private fun paletteDeep(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -3580,7 +3580,7 @@ private fun paletteForest(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -3703,7 +3703,7 @@ private fun paletteRose(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -3820,7 +3820,7 @@ private fun paletteRoyalb(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -3937,7 +3937,7 @@ private fun paletteRoyals(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -4054,7 +4054,7 @@ private fun paletteSlatec(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -4171,7 +4171,7 @@ private fun paletteSlateg(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -4313,7 +4313,7 @@ private fun paletteSolarpunk(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -4430,7 +4430,7 @@ private fun paletteCobalt(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -4547,7 +4547,7 @@ private fun paletteGold(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -4653,7 +4653,7 @@ private fun paletteLcarsTng(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 999.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 16.dp,
                     buttonRadius = 999.dp,
                     shadow = DesktopShadowSpec(
@@ -4759,7 +4759,7 @@ private fun paletteMetroCyan(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 0.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 0.dp,
                     buttonRadius = 0.dp,
                     shadow = DesktopShadowSpec(
@@ -4875,7 +4875,7 @@ private fun paletteStargateAtlantis(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 14.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 16.dp,
                     buttonRadius = 14.dp,
                     shadow = DesktopShadowSpec(
@@ -4981,7 +4981,7 @@ private fun paletteStargateSg1(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -5038,10 +5038,10 @@ private fun paletteMaterialDesign(): PaletteDef =
             ),
             surfaceDim = 0xFFE7E0EC,
             surfaceContainerLowest = 0xFFFFFFFF,
-            surfaceContainerLow = 0xFFFEF7FF,
-            surfaceContainer = 0xFFFEF7FF,
-            surfaceContainerHigh = 0xFFE7E0EC,
-            surfaceContainerHighest = 0xFFE7E0EC,
+            surfaceContainerLow = 0xFFF7F2FA,
+            surfaceContainer = 0xFFF3EDF7,
+            surfaceContainerHigh = 0xFFECE6F0,
+            surfaceContainerHighest = 0xFFE6E0E9,
             surfaceBright = 0xFFFEF7FF,
             effects = PaletteEffects(
                 shadows = ShadowEffect(
@@ -5087,7 +5087,7 @@ private fun paletteMaterialDesign(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -5143,11 +5143,11 @@ private fun paletteMaterialDesignDark(): PaletteDef =
                 "gnd2" to 0xFF141218,
             ),
             surfaceDim = 0xFF141218,
-            surfaceContainerLowest = 0xFF141218,
-            surfaceContainerLow = 0xFF141218,
-            surfaceContainer = 0xFF141218,
-            surfaceContainerHigh = 0xFF49454F,
-            surfaceContainerHighest = 0xFF49454F,
+            surfaceContainerLowest = 0xFF0F0D13,
+            surfaceContainerLow = 0xFF1D1B20,
+            surfaceContainer = 0xFF211F26,
+            surfaceContainerHigh = 0xFF2B2930,
+            surfaceContainerHighest = 0xFF36343B,
             surfaceBright = 0xFF49454F,
             effects = PaletteEffects(
                 shadows = ShadowEffect(
@@ -5193,7 +5193,7 @@ private fun paletteMaterialDesignDark(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -5309,7 +5309,7 @@ private fun paletteLiquidGlass(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 14.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 18.dp,
                     buttonRadius = 14.dp,
                     shadow = DesktopShadowSpec(
@@ -5425,7 +5425,7 @@ private fun paletteLiquidGlassDark(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 14.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 18.dp,
                     buttonRadius = 14.dp,
                     shadow = DesktopShadowSpec(
@@ -5531,7 +5531,7 @@ private fun paletteCyberv(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -5637,7 +5637,7 @@ private fun palettePhosphor(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -5743,7 +5743,7 @@ private fun paletteObsidianCopper(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -5860,7 +5860,7 @@ private fun paletteCelestial(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -5966,7 +5966,7 @@ private fun paletteFrost(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -6072,7 +6072,7 @@ private fun paletteParchment(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -6178,7 +6178,7 @@ private fun palettePipboyBlue(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -6284,7 +6284,7 @@ private fun palettePipboyWhite(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -6390,7 +6390,7 @@ private fun paletteSynthwave(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -6496,7 +6496,7 @@ private fun paletteCyberIce(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -6602,7 +6602,7 @@ private fun paletteLcarsPicard(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 999.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 16.dp,
                     buttonRadius = 999.dp,
                     shadow = DesktopShadowSpec(
@@ -6708,7 +6708,7 @@ private fun paletteStargateDestiny(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -6814,7 +6814,7 @@ private fun palettePipboyManual(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -6930,7 +6930,7 @@ private fun paletteLiquidSky(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -7036,7 +7036,7 @@ private fun paletteWinampClassic(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -7152,7 +7152,7 @@ private fun paletteAeroAurora(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -7269,7 +7269,7 @@ private fun paletteXmbWave(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -7375,7 +7375,7 @@ private fun paletteWin95Classic(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
@@ -7481,7 +7481,7 @@ private fun paletteAquaPinstripe(): PaletteDef =
                     dockAlignment = DesktopDockAlignment.LEFT,
                     quickChatBorderRadius = 8.dp,
                 ),
-                cameraHud = DesktopCameraHudTokens(
+                cameraHud = DesktopAdaptationCameraHudTokens(
                     panelRadius = 10.dp,
                     buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(

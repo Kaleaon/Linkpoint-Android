@@ -1494,7 +1494,7 @@ internal object DesignTokenCodegen {
         appendLine("$indent    dockAlignment = DesktopDockAlignment.$dockAlignment,")
         appendLine("$indent    quickChatBorderRadius = ${formatDp(tb["quickChatBorderRadiusDp"] as Number)},")
         appendLine("$indent),")
-        appendLine("${indent}cameraHud = DesktopCameraHudTokens(")
+        appendLine("${indent}cameraHud = DesktopAdaptationCameraHudTokens(")
         appendLine("$indent    panelRadius = ${formatDp(ch["panelRadiusDp"] as Number)},")
         appendLine("$indent    buttonRadius = ${formatDp(ch["buttonRadiusDp"] as Number)},")
         appendDesktopShadow("$indent    ", "shadow", ch["shadow"] as Map<String, Any?>, "$ownerLabel.cameraHud")

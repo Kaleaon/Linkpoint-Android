@@ -306,7 +306,7 @@ data class DesktopTaskbarTokens(
 
 /** Desktop camera HUD tokens (`desktopAdaptation.cameraHud`, 3 fields). */
 @Immutable
-data class DesktopCameraHudTokens(
+data class DesktopAdaptationCameraHudTokens(
     val panelRadius: Dp,
     val buttonRadius: Dp,
     val shadow: DesktopShadowSpec,
@@ -330,7 +330,7 @@ data class DesktopAdaptation(
     val windowChrome: DesktopWindowChromeTokens,
     val menuBar: DesktopMenuBarTokens,
     val taskbar: DesktopTaskbarTokens,
-    val cameraHud: DesktopCameraHudTokens,
+    val cameraHud: DesktopAdaptationCameraHudTokens,
     val sweep: DesktopSweepTokens,
 ) {
     companion object {
@@ -371,7 +371,7 @@ data class DesktopAdaptation(
                 dockAlignment = DesktopDockAlignment.LEFT,
                 quickChatBorderRadius = 8.dp,
             ),
-            cameraHud = DesktopCameraHudTokens(
+            cameraHud = DesktopAdaptationCameraHudTokens(
                 panelRadius = 10.dp,
                 buttonRadius = 8.dp,
                 shadow = DesktopShadowSpec(
@@ -389,6 +389,38 @@ data class DesktopAdaptation(
                 showElbowBar = true,
             ),
         )
+    }
+}
+
+/**
+ * Desktop floating Camera HUD geometry and shadow tokens matching
+ * `adaptation.desktopAdaptation.cameraHud` in `linkpoint-design/docs/layout-schema.v3.json`.
+ */
+@Immutable
+data class DesktopCameraHudTokens(
+    val panelRadius: Dp,
+    val buttonRadius: Dp,
+    val shadow: ShadowPolicy,
+) {
+    companion object {
+        /**
+         * Derives pack-consistent default [DesktopCameraHudTokens] from a layout pack's
+         * corner geometry and shadow policy.
+         */
+        fun defaultFor(
+            cornerSmall: Dp,
+            cornerMedium: Dp,
+            cornerProfile: CornerProfile,
+            shadowPolicy: ShadowPolicy,
+        ): DesktopCameraHudTokens {
+            val isSharp = cornerProfile == CornerProfile.SHARP ||
+                (cornerSmall == 0.dp && cornerMedium == 0.dp)
+            return DesktopCameraHudTokens(
+                panelRadius = if (isSharp) 0.dp else cornerMedium.coerceIn(4.dp, 16.dp),
+                buttonRadius = if (isSharp) 0.dp else cornerSmall.coerceIn(2.dp, 12.dp),
+                shadow = shadowPolicy,
+            )
+        }
     }
 }
 
@@ -419,6 +451,12 @@ data class LayoutPack(
     val shadowPolicy: ShadowPolicy = ShadowPolicy.ELEVATED,
     val look: LayoutLook,
     val desktopAdaptation: DesktopAdaptation = DesktopAdaptation.DEFAULT,
+    val cameraHud: DesktopCameraHudTokens = DesktopCameraHudTokens.defaultFor(
+        cornerSmall = cornerSmall,
+        cornerMedium = cornerMedium,
+        cornerProfile = cornerProfile,
+        shadowPolicy = shadowPolicy,
+    ),
 ) {
     /** True when this layout pack defines a sharp corner profile (e.g. Metro, Windows 95, Winamp). */
     val isSharpCorners: Boolean
@@ -484,6 +522,20 @@ data class LayoutPack(
         look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
         isSharpCorners -> RoundedCornerShape(0.dp)
         else -> RoundedCornerShape(999.dp)
+    }
+
+    /** Floating desktop camera HUD outer panel shape driven by [cameraHud] tokens. */
+    fun cameraHudPanelShape(): CornerBasedShape = when {
+        look.card == CardStyle.CHAMFER -> CutCornerShape(cameraHud.panelRadius.coerceAtLeast(4.dp))
+        cameraHud.panelRadius <= 0.dp -> RoundedCornerShape(0.dp)
+        else -> RoundedCornerShape(cameraHud.panelRadius)
+    }
+
+    /** Floating desktop camera HUD control button shape driven by [cameraHud] tokens. */
+    fun cameraHudButtonShape(): CornerBasedShape = when {
+        look.card == CardStyle.CHAMFER -> CutCornerShape(cameraHud.buttonRadius.coerceAtLeast(2.dp))
+        cameraHud.buttonRadius <= 0.dp -> RoundedCornerShape(0.dp)
+        else -> RoundedCornerShape(cameraHud.buttonRadius)
     }
 }
 
@@ -630,21 +682,44 @@ object LayoutPacks {
                     fontFamily = df,
                     fontWeight = headlineWeight,
                     letterSpacing = if (hasPositiveTracking) tracking else base.displayLarge.letterSpacing,
+                    lineHeight = if (isTerminal) 70.sp else base.displayLarge.lineHeight,
                 ),
                 displayMedium = base.displayMedium.copy(
                     fontFamily = df,
                     fontWeight = headlineWeight,
                     letterSpacing = if (hasPositiveTracking) tracking else base.displayMedium.letterSpacing,
+                    lineHeight = if (isTerminal) 56.sp else base.displayMedium.lineHeight,
                 ),
                 displaySmall = base.displaySmall.copy(
                     fontFamily = df,
                     fontWeight = headlineWeight,
                     letterSpacing = if (hasPositiveTracking) tracking else base.displaySmall.letterSpacing,
+                    lineHeight = if (isTerminal) 44.sp else base.displaySmall.lineHeight,
                 ),
-                headlineLarge = base.headlineLarge.copy(fontFamily = df, fontWeight = headlineWeight, letterSpacing = tracking),
-                headlineMedium = base.headlineMedium.copy(fontFamily = df, fontWeight = headlineWeight, letterSpacing = tracking),
-                headlineSmall = base.headlineSmall.copy(fontFamily = df, fontWeight = headlineWeight, letterSpacing = tracking),
-                titleLarge = base.titleLarge.copy(fontFamily = df, fontWeight = FontWeight.SemiBold, letterSpacing = tracking),
+                headlineLarge = base.headlineLarge.copy(
+                    fontFamily = df,
+                    fontWeight = headlineWeight,
+                    letterSpacing = tracking,
+                    lineHeight = if (isTerminal) 40.sp else base.headlineLarge.lineHeight,
+                ),
+                headlineMedium = base.headlineMedium.copy(
+                    fontFamily = df,
+                    fontWeight = headlineWeight,
+                    letterSpacing = tracking,
+                    lineHeight = if (isTerminal) 35.sp else base.headlineMedium.lineHeight,
+                ),
+                headlineSmall = base.headlineSmall.copy(
+                    fontFamily = df,
+                    fontWeight = headlineWeight,
+                    letterSpacing = tracking,
+                    lineHeight = if (isTerminal) 30.sp else base.headlineSmall.lineHeight,
+                ),
+                titleLarge = base.titleLarge.copy(
+                    fontFamily = df,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = tracking,
+                    lineHeight = if (isTerminal) 27.sp else base.titleLarge.lineHeight,
+                ),
                 titleMedium = base.titleMedium.copy(
                     fontFamily = df,
                     fontWeight = FontWeight.SemiBold,
@@ -665,7 +740,10 @@ object LayoutPacks {
                     fontFamily = bf,
                     lineHeight = if (isTerminal) 18.sp else base.bodyMedium.lineHeight,
                 ),
-                bodySmall = base.bodySmall.copy(fontFamily = bf),
+                bodySmall = base.bodySmall.copy(
+                    fontFamily = bf,
+                    lineHeight = if (isTerminal) 15.sp else base.bodySmall.lineHeight,
+                ),
                 labelLarge = base.labelLarge.copy(
                     fontFamily = df,
                     fontWeight = FontWeight.SemiBold,
@@ -676,10 +754,12 @@ object LayoutPacks {
                     fontFamily = bf,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = if (hasPositiveTracking) tracking else base.labelMedium.letterSpacing,
+                    lineHeight = if (isTerminal) 15.sp else base.labelMedium.lineHeight,
                 ),
                 labelSmall = base.labelSmall.copy(
                     fontFamily = bf,
                     letterSpacing = if (hasPositiveTracking) labelSmallTracking else base.labelSmall.letterSpacing,
+                    lineHeight = if (isTerminal) 14.sp else base.labelSmall.lineHeight,
                 ),
             )
         } else {

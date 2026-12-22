@@ -44,7 +44,7 @@ object CanonicalLayoutPacks {
             dockAlignment = DesktopDockAlignment.LEFT,
             quickChatBorderRadius = 8.dp,
         ),
-        cameraHud = DesktopCameraHudTokens(
+        cameraHud = DesktopAdaptationCameraHudTokens(
             panelRadius = 10.dp,
             buttonRadius = 8.dp,
             shadow = DesktopShadowSpec(

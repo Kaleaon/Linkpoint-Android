@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -79,6 +78,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -405,6 +405,7 @@ internal fun InventoryLinkManagerSheet(
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.link_manager_title),
         modifier = modifier.testTag("inventory_link_manager_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         InventoryLinkManagerSheetContent(
             inv = inv,
@@ -754,7 +755,6 @@ internal fun InventoryLinkManagerSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
-                        .heightIn(max = 420.dp)
                         .padding(horizontal = density.screenPadding),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
@@ -966,7 +966,6 @@ private fun ColumnScope.LinkManagerReplaceTab(
         modifier = Modifier
             .fillMaxWidth()
             .weight(1f, fill = false)
-            .heightIn(max = 420.dp)
             .padding(horizontal = 16.dp)
             .testTag("link_manager_replace_list"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1256,7 +1255,7 @@ private fun ColumnScope.LinkManagerBrokenLinksTab(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 380.dp)
+                .weight(1f, fill = false)
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -2109,6 +2108,7 @@ private fun LinkManagerItemPickerSheet(
         sheetState = sheetState,
         paneTitleText = title,
         modifier = Modifier.testTag("link_manager_item_picker_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier
@@ -2158,7 +2158,7 @@ private fun LinkManagerItemPickerSheet(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 360.dp),
+                    .weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (scanResult.items.isEmpty()) {

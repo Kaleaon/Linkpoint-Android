@@ -357,4 +357,34 @@ class J2kDecoderTest {
             J2kDecoder.installNativeDecoder(previous)
         }
     }
+
+    @Test
+    fun telemetryTracksRollingMegapixelsAndMegabytesPerSecAndResets() {
+        val cs = File(dir, "rev5.j2k").readBytes()
+        J2kDecoder.resetTelemetry()
+        val emptySnap = J2kDecoder.telemetrySnapshot()
+        assertEquals(0L, emptySnap.decodeCount)
+        assertNull(emptySnap.decodeMegapixelsPerSec)
+        assertNull(emptySnap.decodeMegabytesPerSec)
+
+        repeat(3) {
+            val img = J2kDecoder.decode(cs, discardLevels = 0)
+            assertTrue(img.width > 0 && img.height > 0)
+        }
+
+        val snap = J2kDecoder.telemetrySnapshot()
+        assertEquals(3L, snap.decodeCount)
+        val mpPerSec = snap.decodeMegapixelsPerSec
+        val mbPerSec = snap.decodeMegabytesPerSec
+        assertNotNull("Expected non-null rolling MP/s after decodes", mpPerSec)
+        assertNotNull("Expected non-null rolling MB/s after decodes", mbPerSec)
+        assertTrue("Expected finite positive MP/s, got $mpPerSec", mpPerSec!!.isFinite() && mpPerSec > 0f)
+        assertTrue("Expected finite positive MB/s, got $mbPerSec", mbPerSec!!.isFinite() && mbPerSec > 0f)
+
+        J2kDecoder.resetTelemetry()
+        val cleared = J2kDecoder.telemetrySnapshot()
+        assertEquals(0L, cleared.decodeCount)
+        assertNull(cleared.decodeMegapixelsPerSec)
+        assertNull(cleared.decodeMegabytesPerSec)
+    }
 }

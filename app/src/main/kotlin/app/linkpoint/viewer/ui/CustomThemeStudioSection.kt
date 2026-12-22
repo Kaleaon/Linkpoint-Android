@@ -319,8 +319,10 @@ internal fun CustomThemeStudioTabContent(
         }
     }
 
+    val windowLayoutClass = LocalWindowLayoutClass.current
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val useTwoColumn = adaptiveSpec.twoColumn || maxWidth >= 600.dp
+        val useTwoColumn = !windowLayoutClass.isCompactHeight &&
+            (adaptiveSpec.twoColumn || windowLayoutClass.supportsTwoPaneForContainer(maxWidth))
         if (useTwoColumn) {
             Row(
                 modifier = Modifier

@@ -14,6 +14,7 @@ import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.LiveFacialOverride
 import app.linkpoint.core.scene.PickHit
@@ -213,6 +214,9 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var auroraSettings: AuroraRenderSettings
     var weatherSettings: WeatherSettings
     var cinematicLook: CinematicLookSettings
+    var cinematicLookComparison: CinematicLookComparisonState
+        get() = CinematicLookComparisonState.DEFAULT
+        set(_) {}
     var avatarPoseState: AvatarPoseState
 
     /** Ephemeral live camera facial overrides for the local avatar (isolated from [avatarPoseState]). */
@@ -272,6 +276,9 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var showHoverTextLabels: Boolean
     var showAvatarNameplateLabels: Boolean
     var allowAvatarNameplateLabels: Boolean
+    var showComplexityXRay: Boolean
+        get() = false
+        set(_) = Unit
     var showLookAtCrosshairs: Boolean
         get() = false
         set(_) {}
@@ -371,6 +378,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     val visibleHudIds: List<Long>
     val displayedHudId: Long?
     var hudEditLayoutMode: Boolean
+    var showHudsInMouselook: Boolean
     val hudScaleFactor: Float
     val hudOffsetX: Float
     val hudOffsetY: Float
@@ -385,6 +393,10 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport?
     var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)?
     fun selfComplexityReport(): AvatarComplexityReport?
+    var onNearbyComplexityUpdated: ((Map<UUID, AvatarComplexityReport>) -> Unit)?
+        get() = null
+        set(_) = Unit
+    fun nearbyComplexityReports(): Map<UUID, AvatarComplexityReport> = emptyMap()
     fun resetAvatarSkeleton(ownAvatarId: UUID? = null)
 
     fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter)
@@ -397,6 +409,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun showAllHuds()
     fun hideAllHuds()
     fun onRlvaRestrictionsChanged() = Unit
+    fun onHudVisibilityPolicyChanged() = onRlvaRestrictionsChanged()
     fun suppressAllHudsTemporarily(): MultiHudState.HudVisibilitySnapshot = MultiHudState.HudVisibilitySnapshot(emptyList(), null)
     fun restoreTemporaryHudSuppression(snapshot: MultiHudState.HudVisibilitySnapshot) = Unit
     fun startEditingHud(id: Long)
