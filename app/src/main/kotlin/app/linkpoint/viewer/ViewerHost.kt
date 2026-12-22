@@ -1709,6 +1709,7 @@ class ViewerHost(
         capability = { session.capabilities.value["ViewerAsset"] },
         diskCache = caches.gltfAssets,
         maxCachedBytes = memoryBudgetProfile.materialCacheBytes,
+        localMaterialResolver = session.localTextures::resolvePbrMaterial,
     )
 
     /** Legacy Blinn-Phong material alpha modes & cutoffs fetched from the RenderMaterials capability. */
@@ -8671,6 +8672,44 @@ class ViewerHost(
         val updatedCount = session.promoteLocalTextureToServerAsset(localTextureId, serverAssetId)
         evictLocalTextureIds(listOf(localTextureId))
         return updatedCount
+    }
+
+    /**
+     * Route an active session Local PBR Material pack into Upload Studio (`AssetUploadScreen`)
+     * pre-filled for upfront multi-asset quoting and confirmed grid upload.
+     */
+    fun promoteLocalPbrMaterialToUpload(localMaterialId: UUID): Boolean {
+        val entry = session.localTextures.getPbrMaterial(localMaterialId) ?: return false
+        cleanupStagedPendingUpload(pendingInboundUpload.value)
+        pendingInboundUpload.value = PendingInboundUpload.LocalPbrMaterialPromotion(
+            localMaterialId = entry.id,
+            displayName = entry.displayName,
+        )
+        requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+        return true
+    }
+
+    /**
+     * Complete promotion of a Local PBR Material pack after Upload Studio receives a confirmed
+     * [serverMaterialAssetId], evicting the synthetic component GPU textures and returning the
+     * previously bound prim faces.
+     */
+    fun completeLocalPbrMaterialPromotion(
+        localMaterialId: UUID,
+        serverMaterialAssetId: UUID,
+    ): List<app.linkpoint.core.image.LocalPbrFacePromotion> {
+        val (removedTexIds, promotions) = session.promoteLocalPbrMaterialToServerAsset(
+            localMaterialId = localMaterialId,
+            serverMaterialAssetId = serverMaterialAssetId,
+        )
+        evictLocalTextureIds(removedTexIds)
+        return promotions
+    }
+
+    /** Remove a session Local PBR Material, restore affected prim faces locally, and evict its GPU textures. */
+    fun removeLocalPbrMaterial(localMaterialId: UUID) {
+        val removedTexIds = session.removeLocalPbrMaterial(localMaterialId)
+        evictLocalTextureIds(removedTexIds)
     }
 
     /** Remove a session Local Texture, restore affected prim faces locally, and evict its GPU allocation. */

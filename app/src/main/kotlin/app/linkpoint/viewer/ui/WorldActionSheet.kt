@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -97,6 +98,7 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.refreshEntityTextures
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -729,6 +731,7 @@ fun WorldActionSheet(
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_beacon"),
                         )
                     }
+                    add { WorldActionTextureRefreshChip(host, obj, isConnected, disconnectedMsg) { statusMsg = it } }
                 }
                 val topAvatarActions = avatarPrimaryActions.take(MAX_PRIMARY_ACTIONS)
                 val overflowAvatarActions = avatarPrimaryActions.drop(MAX_PRIMARY_ACTIONS)
@@ -1049,6 +1052,7 @@ fun WorldActionSheet(
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_beacon"),
                         )
                     }
+                    add { WorldActionTextureRefreshChip(host, obj, isConnected, disconnectedMsg) { statusMsg = it } }
                 }
                 val topObjectActions = objectPrimaryActions.take(MAX_PRIMARY_ACTIONS)
                 val overflowObjectActions = objectPrimaryActions.drop(MAX_PRIMARY_ACTIONS)
@@ -1636,7 +1640,7 @@ fun WorldActionSheet(
                     text = it,
                     style = MaterialTheme.typography.labelMedium,
                     color = if (isUnpackAlert) cs.error else cs.primary,
-                    modifier = Modifier.linkpointPoliteStatus(),
+                    modifier = Modifier.linkpointPoliteStatus().testTag("world_action_status"),
                 )
             }
         }
@@ -1694,6 +1698,36 @@ fun WorldActionSheet(
         ProfileDialog(host = host, id = targetId, name = displayName, onDismiss = { showProfile = false })
     }
     WorldActionTeleportPromptHost(host, pendingTeleportPrompt, disconnectedMsg, { statusMsg = it }) { pendingTeleportPrompt = null }
+}
+
+@Composable
+private fun WorldActionTextureRefreshChip(
+    host: ViewerHost,
+    target: SimObject,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    onStatus: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    ThemedHudChip(
+        label = stringResource(R.string.world_action_texture_refresh),
+        icon = Icons.Filled.Refresh,
+        onClick = {
+            if (!isConnected) {
+                onStatus(disconnectedMsg)
+            } else {
+                val count = host.refreshEntityTextures(target)
+                onStatus(
+                    if (count > 0) {
+                        context.resources.getQuantityString(R.plurals.world_action_status_textures_refreshed, count, count)
+                    } else {
+                        context.getString(R.string.world_action_status_no_textures_to_refresh)
+                    },
+                )
+            }
+        },
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_texture_refresh"),
+    )
 }
 
 @Composable
