@@ -135,6 +135,7 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -1917,10 +1918,11 @@ fun WorldChatBar(
         )
 
         val chatBarModifier = when (pack.navChrome) {
-            NavChrome.LIQUID_GLASS ->
-                Modifier
-                    .fillMaxWidth()
-                    .themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
+            NavChrome.LIQUID_GLASS -> if (glassEnabled) {
+                Modifier.fillMaxWidth().themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
+            } else {
+                Modifier.fillMaxWidth()
+            }
 
             NavChrome.WINAMP_CLASSIC ->
                 Modifier
@@ -1931,6 +1933,11 @@ fun WorldChatBar(
                 Modifier
                     .fillMaxWidth()
                     .stargateTacticalFrameForSurface(cs.primary, chatBarSurfaceConfig.containerColor, cs)
+
+            NavChrome.MAC_AQUA ->
+                Modifier
+                    .fillMaxWidth()
+                    .macAquaGel(tint = cs.surfaceContainerHigh, cornerRadius = pack.cornerSmall.coerceAtLeast(10.dp))
 
             NavChrome.PIP_BOY ->
                 Modifier

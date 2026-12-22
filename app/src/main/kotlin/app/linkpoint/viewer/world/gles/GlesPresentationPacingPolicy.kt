@@ -190,7 +190,7 @@ internal fun reportGlesFramePacingAndAdpf(
         geometryBytes = geometryBytes,
         shadowBufferBytes = shadowBufferBytes,
         cpuWorkNanos = frameResult.adpfCpuDurationNanos,
-        gpuWaitNanos = frameResult.adpfGpuDurationNanos,
+        gpuWaitNanos = frameResult.measuredGpuDurationNanos,
     )
     performanceHintController.reportActualWorkDuration(
         totalDurationNanos = frameResult.adpfTotalDurationNanos,
