@@ -562,6 +562,7 @@ class GlesSsaoSsrBounceExposureTest {
         assertTrue(es3Fs.contains("uPassMode == 5"))
         assertTrue(es3Fs.contains("uPassMode == 6"))
         assertTrue(es3Fs.contains("uPassMode == 7"))
+        assertTrue(es3Fs.contains("uPassMode == 8"))
         assertTrue(es3Fs.contains("reconstructViewNormal"))
     }
 
@@ -616,7 +617,7 @@ class GlesSsaoSsrBounceExposureTest {
 
         var boundFbo = 0
         var activeTexture = GLES20.GL_TEXTURE0
-        val boundTextures = IntArray(6)
+        val boundTextures = IntArray(7)
         val uniformInts = HashMap<Int, Int>()
         val executedModes = mutableListOf<Int>()
 
@@ -684,11 +685,11 @@ class GlesSsaoSsrBounceExposureTest {
         setField("ssrTex", ssrTexId)
         setField("activeColorTarget", GlesOffscreenFormatPolicy.SPEC_RGBA16F)
 
-        // Pre-seed stale unit 4 & 5 bindings to verify feedback-loop prevention across frames.
-        boundTextures[4] = ssaoTexAId
-        boundTextures[5] = ssrTexId
-        uniformInts[locSsao] = 4
-        uniformInts[locSsr] = 5
+        // Pre-seed stale unit 5 & 6 bindings to verify feedback-loop prevention across frames.
+        boundTextures[5] = ssaoTexAId
+        boundTextures[6] = ssrTexId
+        uniformInts[locSsao] = 5
+        uniformInts[locSsr] = 6
         setField("activeOffscreen", true)
 
         pass.finishAndComposite(
@@ -703,10 +704,10 @@ class GlesSsaoSsrBounceExposureTest {
             adaptiveExposureEv = -0.25f,
         )
 
-        // Expected pass order: SSAO (5), bilateral H (6), bilateral V (6), SSR (7), composite (2).
-        assertEquals(listOf(5, 6, 6, 7, 2), executedModes)
-        // Units 1..5 must be unbound after composite to avoid leaking FBO attachments.
-        for (unit in 1..5) {
+        // Expected pass order: SSAO (6), bilateral H (7), bilateral V (7), SSR (8), composite (2).
+        assertEquals(listOf(6, 7, 7, 8, 2), executedModes)
+        // Units 1..6 must be unbound after composite to avoid leaking FBO attachments.
+        for (unit in 1..6) {
             assertEquals("GL_TEXTURE$unit must be unbound after composite", 0, boundTextures[unit])
         }
     }
