@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -1371,6 +1372,72 @@ internal fun PspXmbShell(
                             titleColor = cs.onSurface,
                             subtitleColor = cs.primary,
                         )
+                        if (!state.isWide) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("shell_psp_xmb_pivot_strip"),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                AdaptiveCompactNavBar(
+                                    items = NavDestination.COMPACT_PIVOT_ITEMS,
+                                    selectedItem = state.selectedDestination.takeIf { it in NavDestination.COMPACT_PIVOT_ITEMS },
+                                    contentPadding = PaddingValues(
+                                        horizontal = (spacingUnit * 0.25f).coerceIn(2.dp, 6.dp),
+                                        vertical = 0.dp,
+                                    ),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.8f).coerceIn(6.dp, 12.dp)),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) { dest, itemModifier, isScrollable ->
+                                    val active = state.isDestinationActive(dest)
+                                    Box(
+                                        modifier = itemModifier
+                                            .minimumInteractiveComponentSize()
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .clip(navShape)
+                                            .shellTabSelectable(
+                                                selected = active,
+                                                shape = navShape,
+                                                onClick = { state.onSelectDestination(dest) },
+                                            )
+                                            .padding(horizontal = if (isScrollable) 10.dp else 4.dp, vertical = 4.dp)
+                                            .testTag("xmb_pivot_tab_${dest.testTagKey}"),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = localizedTabLabel(dest),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Light,
+                                            letterSpacing = layout.headerLetterSpacing.sp,
+                                            color = if (active) cs.onSurface else cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            softWrap = !isScrollable,
+                                            overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 2.dp, bottom = 4.dp)
+                                        .testTag("shell_psp_xmb_dot_axis"),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    NavDestination.COMPACT_PIVOT_ITEMS.forEach { dest ->
+                                        val active = state.isDestinationActive(dest)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(if (active) 7.dp else 5.dp)
+                                                .clip(CircleShape)
+                                                .background(if (active) cs.primary else cs.onSurfaceVariant)
+                                                .testTag("xmb_pivot_dot_${dest.testTagKey}"),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Spacer(Modifier.height((spacingUnit * 0.5f).coerceIn(2.dp, 6.dp)))
                         ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.onSurface.copy(alpha = 0.16f))
                     }

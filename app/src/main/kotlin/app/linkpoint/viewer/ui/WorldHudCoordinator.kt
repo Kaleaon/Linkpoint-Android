@@ -23,6 +23,7 @@ internal val HUD_MIN_TOP_END_WIDTH: Dp = 56.dp
 internal val HUD_MIN_TOP_BANNER_HEIGHT: Dp = 48.dp
 internal val HUD_COMPACT_PHONE_MAX_WIDTH: Dp = 600.dp
 internal val HUD_TABLET_MIN_WIDTH: Dp = 800.dp
+internal val HUD_DESKTOP_MIN_WIDTH: Dp = 840.dp
 internal val HUD_SHORT_VIEWPORT_MAX_HEIGHT: Dp = 480.dp
 internal val HUD_NARROW_ACTION_STACK_MAX_WIDTH: Dp = 430.dp
 internal val HUD_COMPACT_MINIMAP_MAX_WIDTH: Dp = 420.dp
@@ -148,6 +149,16 @@ internal fun isTabletHudViewport(
     viewportWidthDp: Dp,
     viewportHeightDp: Dp,
 ): Boolean = viewportWidthDp >= HUD_TABLET_MIN_WIDTH && viewportHeightDp >= HUD_SHORT_VIEWPORT_MAX_HEIGHT
+
+/**
+ * Returns true when the viewport qualifies for desktop HUD chrome (`>= 840.dp` wide and
+ * `>= 480.dp` tall), enabling the non-modal floating [DesktopCameraHud] and desktop taskbar
+ * toggle while keeping compact phone/tablet camera sheets unchanged below the desktop breakpoint.
+ */
+internal fun isDesktopHudViewport(
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+): Boolean = viewportWidthDp >= HUD_DESKTOP_MIN_WIDTH && viewportHeightDp >= HUD_SHORT_VIEWPORT_MAX_HEIGHT
 
 /**
  * Returns true when a short landscape viewport (`0 < viewportHeightDp < HUD_SHORT_VIEWPORT_MAX_HEIGHT`)
@@ -1974,6 +1985,17 @@ internal enum class DockedViewportDetent {
 }
 
 /**
+ * Outcome of a completed vertical drag or fling gesture on the docked viewport sheet handle.
+ */
+internal sealed interface DockedViewportDragOutcome {
+    /** Snap the docked sheet to [detent]. */
+    data class Snap(val detent: DockedViewportDetent) : DockedViewportDragOutcome
+
+    /** Dismiss the active docked tool after a downward fling or deep drag from [DockedViewportDetent.PEEK]. */
+    data object Dismiss : DockedViewportDragOutcome
+}
+
+/**
  * Pure, JVM-testable detent math for the interactive vertical drag handle on the unified
  * docked viewport host.
  */
@@ -1984,6 +2006,7 @@ internal object DockedViewportDetentMath {
     const val MIN_COMPACT_HEIGHT_DP: Float = 180f
     const val MIN_EXPANDED_HEIGHT_DP: Float = 240f
     const val FLING_VELOCITY_THRESHOLD_PX_PER_SEC: Float = 600f
+    const val DISMISS_DRAG_THRESHOLD_DP: Float = 56f
 
     fun heightForDetent(
         detent: DockedViewportDetent,
@@ -2008,6 +2031,44 @@ internal object DockedViewportDetentMath {
             DockedViewportDetent.COMPACT -> compact
             DockedViewportDetent.EXPANDED -> expanded
         }
+    }
+
+    /**
+     * Resolves a completed vertical drag/fling from [startDetent].
+     *
+     * Starting from [DockedViewportDetent.PEEK], a downward fling
+     * (`velocityPxPerSec >= FLING_VELOCITY_THRESHOLD_PX_PER_SEC` with non-negative downward drag)
+     * or a deep downward drag (`dragDeltaDp >= DISMISS_DRAG_THRESHOLD_DP`) returns
+     * [DockedViewportDragOutcome.Dismiss]. Drags starting from [DockedViewportDetent.COMPACT] or
+     * [DockedViewportDetent.EXPANDED] always snap between detents via [resolveSnapDetent].
+     */
+    fun resolveDragOutcome(
+        startDetent: DockedViewportDetent,
+        dragDeltaDp: Dp,
+        velocityPxPerSec: Float,
+        viewportHeight: Dp,
+        peekHeight: Dp = DEFAULT_PEEK_HEIGHT_DP.dp,
+    ): DockedViewportDragOutcome {
+        if (startDetent == DockedViewportDetent.PEEK) {
+            val isDownwardFling = velocityPxPerSec >= FLING_VELOCITY_THRESHOLD_PX_PER_SEC && dragDeltaDp >= 0.dp
+            val isDeepDownwardDrag = dragDeltaDp >= DISMISS_DRAG_THRESHOLD_DP.dp
+            if (isDownwardFling || isDeepDownwardDrag) {
+                return DockedViewportDragOutcome.Dismiss
+            }
+        }
+
+        val startHeight = heightForDetent(startDetent, viewportHeight, peekHeight)
+        val peekH = heightForDetent(DockedViewportDetent.PEEK, viewportHeight, peekHeight)
+        val expandedH = heightForDetent(DockedViewportDetent.EXPANDED, viewportHeight, peekHeight)
+        val finalHeight = (startHeight - dragDeltaDp).coerceIn(peekH, expandedH)
+        return DockedViewportDragOutcome.Snap(
+            resolveSnapDetent(
+                currentHeight = finalHeight,
+                velocityPxPerSec = velocityPxPerSec,
+                viewportHeight = viewportHeight,
+                peekHeight = peekHeight,
+            ),
+        )
     }
 
     /**

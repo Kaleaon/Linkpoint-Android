@@ -1117,7 +1117,7 @@ private fun PlanetHoldAction(
         stateDescription = stateDesc,
         shape = shape,
         border = border,
-        tonalElevation = look.cardElevation,
+        tonalElevation = look.cardTonalElevation,
         pointerInputKey = tag,
         modifier = modifier.testTag(tag),
     ) {
