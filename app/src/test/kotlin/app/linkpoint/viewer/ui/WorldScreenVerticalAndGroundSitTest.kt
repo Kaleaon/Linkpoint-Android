@@ -28,6 +28,7 @@ class WorldScreenVerticalAndGroundSitTest {
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
                 File(file.parentFile, "WorldCamFlyActionCluster.kt"),
+                File(file.parentFile, "WorldMovementPadOverlay.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(

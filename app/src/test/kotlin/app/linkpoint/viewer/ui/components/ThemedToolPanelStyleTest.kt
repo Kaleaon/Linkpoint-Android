@@ -145,6 +145,7 @@ class ThemedToolPanelStyleTest {
                     NavChrome.LCARS_SPLIT_FRAME,
                     NavChrome.TOP_PIVOT,
                     NavChrome.WIN95_CLASSIC,
+                    NavChrome.M3_EXPRESSIVE,
                     -> PanelDividerStyle.NONE
 
                     else -> PanelDividerStyle.SINGLE
