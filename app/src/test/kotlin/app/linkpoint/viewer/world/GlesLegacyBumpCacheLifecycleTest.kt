@@ -1,18 +1,22 @@
 package app.linkpoint.viewer.world
 
+import android.opengl.GLES20
 import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureCompressionProfile
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.LegacySurfaceMaterial
+import app.linkpoint.viewer.world.gles.GlesAnisotropyPolicy
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesLegacyBumpCache
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
+import app.linkpoint.viewer.world.gles.GlesTextureGlOps
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import app.linkpoint.viewer.world.gles.rebindOrClearDrawItemsTexture
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
@@ -27,6 +31,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
 import java.util.UUID
 
 /**
@@ -474,6 +479,247 @@ class GlesLegacyBumpCacheLifecycleTest {
         cache.destroy()
         assertEquals(0, callbackCount)
         assertEquals(setOf(proc2.glId, proc3.glId), deletedIds.toSet())
+    }
+
+    private data class RecordedTexImage2D(
+        val glId: Int,
+        val level: Int,
+        val internalFormat: Int,
+        val width: Int,
+        val height: Int,
+        val format: Int,
+        val type: Int,
+        val byteCount: Int,
+    )
+
+    private class RecordingGlesTextureGlOps(
+        private var nextHandle: Int = 500,
+    ) : GlesTextureGlOps {
+        var boundTextureId: Int = 0
+        var totalGlCalls: Int = 0
+        var generateMipmapCalls: Int = 0
+        val deletedIds = ArrayList<Int>()
+        val intParams = ArrayList<Triple<Int, Int, Int>>()
+        val floatParams = ArrayList<Triple<Int, Int, Float>>()
+        val uploads = ArrayList<RecordedTexImage2D>()
+
+        override fun glGenTexture(): Int {
+            totalGlCalls++
+            return nextHandle++
+        }
+
+        override fun glDeleteTexture(glId: Int) {
+            totalGlCalls++
+            deletedIds += glId
+        }
+
+        override fun glActiveTexture(texture: Int) {
+            totalGlCalls++
+        }
+
+        override fun glBindTexture(target: Int, texture: Int) {
+            totalGlCalls++
+            if (target == GLES20.GL_TEXTURE_2D) {
+                boundTextureId = texture
+            }
+        }
+
+        override fun glTexParameteri(target: Int, pname: Int, param: Int) {
+            totalGlCalls++
+            if (target == GLES20.GL_TEXTURE_2D) {
+                intParams += Triple(boundTextureId, pname, param)
+            }
+        }
+
+        override fun glTexParameterf(target: Int, pname: Int, param: Float) {
+            totalGlCalls++
+            if (target == GLES20.GL_TEXTURE_2D) {
+                floatParams += Triple(boundTextureId, pname, param)
+            }
+        }
+
+        override fun glPixelStorei(pname: Int, param: Int) {
+            totalGlCalls++
+        }
+
+        override fun glTexImage2D(
+            target: Int,
+            level: Int,
+            internalFormat: Int,
+            width: Int,
+            height: Int,
+            border: Int,
+            format: Int,
+            type: Int,
+            pixels: ByteBuffer,
+        ) {
+            totalGlCalls++
+            uploads += RecordedTexImage2D(
+                glId = boundTextureId,
+                level = level,
+                internalFormat = internalFormat,
+                width = width,
+                height = height,
+                format = format,
+                type = type,
+                byteCount = pixels.remaining(),
+            )
+        }
+
+        override fun glCompressedTexImage2D(
+            target: Int,
+            level: Int,
+            internalFormat: Int,
+            width: Int,
+            height: Int,
+            border: Int,
+            imageSize: Int,
+            data: ByteBuffer,
+        ) {
+            totalGlCalls++
+        }
+
+        override fun glGenerateMipmap(target: Int) {
+            totalGlCalls++
+            generateMipmapCalls++
+        }
+
+        override fun glGetError(): Int = GLES20.GL_NO_ERROR
+    }
+
+    @Test
+    fun proceduralUploadUploadsAllMipLevelsWithTrilinearAndAnisotropyUpdatesInPlace() {
+        val glOps = RecordingGlesTextureGlOps(nextHandle = 700)
+        val cache = GlesLegacyBumpCache(glOps = glOps)
+        cache.configureAnisotropy(maxHardwareAnisotropy = 8.0f)
+        assertTrue(cache.supportsAnisotropy)
+        assertTrue(cache.setAnisotropy(16.0f))
+        assertEquals(8.0f, cache.currentAnisotropy, 1e-6f)
+
+        val wood = cache.getOrCreate(LegacySurfaceMaterial.BUMP_WOODGRAIN, null)
+        assertNotNull(wood)
+        assertEquals(700, wood!!.glId)
+        assertEquals(0, glOps.boundTextureId)
+        assertEquals(0, glOps.generateMipmapCalls)
+
+        val expectedDims = listOf(64, 32, 16, 8, 4, 2, 1)
+        val woodUploads = glOps.uploads.filter { it.glId == wood.glId }
+        assertEquals(expectedDims.size, woodUploads.size)
+        for ((lvl, dim) in expectedDims.withIndex()) {
+            val u = woodUploads[lvl]
+            assertEquals(lvl, u.level)
+            assertEquals(dim, u.width)
+            assertEquals(dim, u.height)
+            assertEquals(GLES20.GL_RGBA, u.internalFormat)
+            assertEquals(GLES20.GL_RGBA, u.format)
+            assertEquals(GLES20.GL_UNSIGNED_BYTE, u.type)
+            assertEquals(dim * dim * 4, u.byteCount)
+        }
+
+        val woodIntParams = glOps.intParams.filter { it.first == wood.glId }.associate { it.second to it.third }
+        assertEquals(GLES20.GL_LINEAR_MIPMAP_LINEAR, woodIntParams[GLES20.GL_TEXTURE_MIN_FILTER])
+        assertEquals(GLES20.GL_LINEAR, woodIntParams[GLES20.GL_TEXTURE_MAG_FILTER])
+        assertEquals(GLES20.GL_REPEAT, woodIntParams[GLES20.GL_TEXTURE_WRAP_S])
+        assertEquals(GLES20.GL_REPEAT, woodIntParams[GLES20.GL_TEXTURE_WRAP_T])
+
+        val initialAniso = glOps.floatParams.filter {
+            it.first == wood.glId && it.second == GlesAnisotropyPolicy.GL_TEXTURE_MAX_ANISOTROPY_EXT
+        }
+        assertEquals(1, initialAniso.size)
+        assertEquals(8.0f, initialAniso[0].third, 1e-6f)
+
+        // Populate a second preset and verify live setAnisotropy updates both handles in place.
+        val bricks = cache.getOrCreate(LegacySurfaceMaterial.BUMP_BRICKS, null)!!
+        assertEquals(701, bricks.glId)
+
+        val floatCallsBefore = glOps.floatParams.size
+        assertFalse(cache.setAnisotropy(16.0f))
+        assertEquals(floatCallsBefore, glOps.floatParams.size)
+
+        assertTrue(cache.setAnisotropy(4.0f))
+        assertEquals(4.0f, cache.currentAnisotropy, 1e-6f)
+        val updatedParams = glOps.floatParams.subList(floatCallsBefore, glOps.floatParams.size)
+        assertEquals(2, updatedParams.size)
+        assertEquals(setOf(wood.glId, bricks.glId), updatedParams.map { it.first }.toSet())
+        assertTrue(updatedParams.all { it.second == GlesAnisotropyPolicy.GL_TEXTURE_MAX_ANISOTROPY_EXT && it.third == 4.0f })
+        assertEquals(0, glOps.boundTextureId)
+
+        // Context loss resets cached handles and anisotropy state without issuing any GL calls.
+        val glCallsBeforeReset = glOps.totalGlCalls
+        cache.resetAfterContextLoss()
+        assertEquals(glCallsBeforeReset, glOps.totalGlCalls)
+        assertFalse(cache.supportsAnisotropy)
+        assertEquals(GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY, cache.maxTextureAnisotropy, 1e-6f)
+        assertEquals(GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY, cache.currentAnisotropy, 1e-6f)
+    }
+
+    @Test
+    fun unsupportedOrNonFiniteAnisotropySkipsTexParameterf() {
+        for (invalidMax in listOf(1.0f, 0.5f, 0.0f, -4.0f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            val glOps = RecordingGlesTextureGlOps(nextHandle = 800)
+            val cache = GlesLegacyBumpCache(glOps = glOps, maxTextureAnisotropy = invalidMax)
+            assertFalse(cache.supportsAnisotropy)
+            assertEquals(GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY, cache.maxTextureAnisotropy, 1e-6f)
+            assertFalse(cache.setAnisotropy(8.0f))
+
+            val entry = cache.getOrCreate(LegacySurfaceMaterial.BUMP_WEAVE, null)
+            assertNotNull(entry)
+            assertTrue(
+                "No GL_TEXTURE_MAX_ANISOTROPY_EXT calls expected for max=$invalidMax",
+                glOps.floatParams.isEmpty(),
+            )
+        }
+    }
+
+    @Test
+    fun singleLevelAndNpotTexturesFallBackToLinearWithoutAnisotropy() {
+        val glOps = RecordingGlesTextureGlOps(nextHandle = 900)
+        val cache = GlesLegacyBumpCache(glOps = glOps, maxTextureAnisotropy = 8.0f)
+        val _ = cache.setAnisotropy(8.0f)
+
+        val singleLevelPot = TextureData(
+            width = 16,
+            height = 16,
+            levels = listOf(ByteArray(16 * 16 * 4)),
+            hasAlpha = false,
+            isFullyTransparent = false,
+            pixelFormat = TexturePixelFormat.RGBA8,
+            isTopDown = false,
+        )
+        val singleEntry = cache.uploadRgba8NormalGl(singleLevelPot)
+        assertNotNull(singleEntry)
+        assertEquals(1, glOps.uploads.count { it.glId == singleEntry!!.glId })
+        val singleIntParams = glOps.intParams.filter { it.first == singleEntry!!.glId }.associate { it.second to it.third }
+        assertEquals(GLES20.GL_LINEAR, singleIntParams[GLES20.GL_TEXTURE_MIN_FILTER])
+        assertEquals(GLES20.GL_REPEAT, singleIntParams[GLES20.GL_TEXTURE_WRAP_S])
+        assertTrue(glOps.floatParams.none { it.first == singleEntry!!.glId })
+
+        val npotData = TextureData(
+            width = 12,
+            height = 12,
+            levels = listOf(
+                ByteArray(12 * 12 * 4),
+                ByteArray(6 * 6 * 4),
+                ByteArray(3 * 3 * 4),
+                ByteArray(1 * 1 * 4),
+            ),
+            hasAlpha = false,
+            isFullyTransparent = false,
+            pixelFormat = TexturePixelFormat.RGBA8,
+            isTopDown = false,
+        )
+        val npotEntry = cache.uploadRgba8NormalGl(npotData)
+        assertNotNull(npotEntry)
+        assertEquals(1, glOps.uploads.count { it.glId == npotEntry!!.glId })
+        val npotIntParams = glOps.intParams.filter { it.first == npotEntry!!.glId }.associate { it.second to it.third }
+        assertEquals(GLES20.GL_LINEAR, npotIntParams[GLES20.GL_TEXTURE_MIN_FILTER])
+        assertEquals(GLES20.GL_CLAMP_TO_EDGE, npotIntParams[GLES20.GL_TEXTURE_WRAP_S])
+        assertEquals(GLES20.GL_CLAMP_TO_EDGE, npotIntParams[GLES20.GL_TEXTURE_WRAP_T])
+        assertTrue(glOps.floatParams.none { it.first == npotEntry!!.glId })
+
+        // Live anisotropy changes must not touch non-mipmapped fallback handles.
+        assertTrue(cache.setAnisotropy(2.0f))
+        assertTrue(glOps.floatParams.isEmpty())
     }
 
     companion object {
