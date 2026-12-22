@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.localizedLabel
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -937,6 +939,24 @@ internal fun LiquidGlassShell(
     }
 }
 
+internal fun resolveM3ExpressiveBodySheetShape(
+    selectedDestination: NavDestination,
+    cornerLarge: Dp,
+): Shape = if (selectedDestination == NavDestination.WORLD) {
+    RectangleShape
+} else {
+    RoundedCornerShape(topStart = cornerLarge, topEnd = cornerLarge)
+}
+
+internal fun resolveM3ExpressiveSelectedNavLabelColor(
+    onSurface: Color,
+    containerColor: Color,
+): Color = ColorContrast.ensureMinContrast(
+    fg = onSurface,
+    bg = containerColor,
+    minRatio = ColorContrast.WCAG_AA_TEXT,
+)
+
 /**
  * 12. Material 3 Expressive: bold tactile M3 NavigationBar/Rail with oversized pill
  * active indicators, expressive typography, and sculpted tonal surface contrast.
@@ -959,7 +979,9 @@ internal fun M3ExpressiveShell(
     val chromeBorder = look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
-    val bodySheetShape = RoundedCornerShape(topStart = layout.cornerLarge, topEnd = layout.cornerLarge)
+    val bodySheetShape = resolveM3ExpressiveBodySheetShape(state.selectedDestination, layout.cornerLarge)
+    val selectedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainer)
+    val selectedBarTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainerHigh)
 
     Row(
         modifier = Modifier
@@ -1012,7 +1034,7 @@ internal fun M3ExpressiveShell(
                             },
                             colors = NavigationRailItemDefaults.colors(
                                 selectedIconColor = cs.onPrimaryContainer,
-                                selectedTextColor = cs.primary,
+                                selectedTextColor = selectedRailTextColor,
                                 indicatorColor = cs.primaryContainer,
                                 unselectedIconColor = cs.onSurfaceVariant,
                                 unselectedTextColor = cs.onSurfaceVariant,
@@ -1128,7 +1150,7 @@ internal fun M3ExpressiveShell(
                                     text = localizedTabLabel(dest),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (active) cs.primary else cs.onSurfaceVariant,
+                                    color = if (active) selectedBarTextColor else cs.onSurfaceVariant,
                                     maxLines = 1,
                                     softWrap = false,
                                 )
@@ -1169,7 +1191,7 @@ internal fun M3ExpressiveShell(
                                 },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = cs.onPrimaryContainer,
-                                    selectedTextColor = cs.primary,
+                                    selectedTextColor = selectedBarTextColor,
                                     indicatorColor = cs.primaryContainer,
                                     unselectedIconColor = cs.onSurfaceVariant,
                                     unselectedTextColor = cs.onSurfaceVariant,
@@ -1188,7 +1210,9 @@ internal fun M3ExpressiveShell(
                 Surface(
                     shape = bodySheetShape,
                     color = cs.background,
-                    modifier = Modifier.keyboardSafeScaffoldBody(pad),
+                    modifier = Modifier
+                        .keyboardSafeScaffoldBody(pad)
+                        .testTag("shell_m3_expressive_body_sheet"),
                 ) {
                     body()
                 }

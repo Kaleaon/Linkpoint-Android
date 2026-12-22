@@ -1,10 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -689,6 +696,66 @@ class ShellErgonomicsAndA11yContractTest {
             "ParcelAudioBar.kt must pass look.surfaceTreatment and glassEnabled to resolveShellChromeElevation",
             "surfaceTreatment = look.surfaceTreatment" in audioBarSrc &&
                 "glassEnabled = glassEnabled" in audioBarSrc,
+        )
+    }
+
+    @Test
+    fun m3ExpressiveShell_bodySheetShapeIsRectangleForWorldAndRoundedForNonWorld() {
+        val m3Layout = LayoutPacks.byKey("m3_expressive")
+        val expectedRounded = RoundedCornerShape(topStart = m3Layout.cornerLarge, topEnd = m3Layout.cornerLarge)
+
+        assertEquals(
+            RectangleShape,
+            resolveM3ExpressiveBodySheetShape(NavDestination.WORLD, m3Layout.cornerLarge),
+        )
+        assertEquals(
+            expectedRounded,
+            resolveM3ExpressiveBodySheetShape(NavDestination.CHAT, m3Layout.cornerLarge),
+        )
+        for (dest in NavDestination.ALL_ITEMS) {
+            val resolved = resolveM3ExpressiveBodySheetShape(dest, m3Layout.cornerLarge)
+            if (dest == NavDestination.WORLD) {
+                assertEquals(RectangleShape, resolved)
+            } else {
+                assertEquals(expectedRounded, resolved)
+            }
+        }
+    }
+
+    @Test
+    fun m3ExpressiveShell_selectedNavLabelColorMeetsWcagAaAcrossAllPalettes() {
+        val m3Layout = LayoutPacks.byKey("m3_expressive")
+        val auditedKeys = mutableSetOf<String>()
+
+        for (palette in Palettes.ALL) {
+            auditedKeys.add(palette.key)
+            val cs = buildLinkpointColorScheme(palette, m3Layout)
+
+            val railLabel = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainer)
+            val railRatio = ColorContrast.contrastRatio(railLabel, cs.surfaceContainer)
+            assertTrue(
+                "Palette ${palette.key} rail selected label contrast $railRatio must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                railRatio >= ColorContrast.WCAG_AA_TEXT,
+            )
+
+            val barLabel = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainerHigh)
+            val barRatio = ColorContrast.contrastRatio(barLabel, cs.surfaceContainerHigh)
+            assertTrue(
+                "Palette ${palette.key} bottom bar selected label contrast $barRatio must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                barRatio >= ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+
+        assertTrue("Expected bauhaus palette in audit", "bauhaus" in auditedKeys)
+        assertTrue("Expected metro_magenta palette in audit", "metro_magenta" in auditedKeys)
+
+        // Synthetic low-contrast custom palette pair must still be lifted to WCAG AA 4.5:1.
+        val syntheticBg = Color(0xFF444444)
+        val syntheticFg = Color(0xFF666666)
+        val guarded = resolveM3ExpressiveSelectedNavLabelColor(syntheticFg, syntheticBg)
+        assertTrue(
+            "Guarded synthetic label contrast must be >= ${ColorContrast.WCAG_AA_TEXT}",
+            ColorContrast.contrastRatio(guarded, syntheticBg) >= ColorContrast.WCAG_AA_TEXT,
         )
     }
 }
