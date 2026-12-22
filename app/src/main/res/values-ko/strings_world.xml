@@ -1767,6 +1767,8 @@
     <string name="world_fire_button_state_firing">풋프링</string>
     <string name="world_fire_button_state_ready">지원하다</string>
     <string name="world_fly_parcel_restricted_cd">비행 (구획에서 비행이 제한됨)</string>
+    <string name="world_focus_mode_hint_hud">HUD 모드 · 메뉴/뒤로 이동 전환</string>
+    <string name="world_focus_mode_hint_move">이동 모드 · 메뉴/뒤로 HUD 전환</string>
     <string name="world_gesture_editor_action_create">만들기</string>
     <string name="world_gesture_editor_action_preview">미리 보기</string>
     <string name="world_gesture_editor_action_reload">다시 불러오기</string>

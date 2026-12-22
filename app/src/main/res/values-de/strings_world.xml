@@ -1837,6 +1837,8 @@
     <string name="world_fire_button_state_firing">Verfeuerung</string>
     <string name="world_fire_button_state_ready">Fertig</string>
     <string name="world_fly_parcel_restricted_cd">Fliegen (Parzelle schränkt Fliegen ein)</string>
+    <string name="world_focus_mode_hint_hud">HUD-Modus · Menü/Zurück zum Bewegen</string>
+    <string name="world_focus_mode_hint_move">Bewegungsmodus · Menü/Zurück für HUD</string>
     <string name="world_gesture_editor_action_create">Erstellen</string>
     <string name="world_gesture_editor_action_preview">Vorschau</string>
     <string name="world_gesture_editor_action_reload">Neu laden</string>

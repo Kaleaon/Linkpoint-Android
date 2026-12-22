@@ -304,6 +304,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
@@ -2087,8 +2088,19 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
         }
     }
 
-    // Back button closes diagnostic pick mode, 2D HUD layout edit mode, 3D HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, buy sheet, pick sheet, active bottom sheet, or expanded chat mini-feed first, then resets a decoupled camera.
-    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || visualLensTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded || isCameraDecoupled)) { progressFlow ->
+    // Back button closes diagnostic pick mode, 2D HUD layout edit mode, 3D HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, buy sheet, pick sheet, active bottom sheet, or expanded chat mini-feed first, then resets a decoupled camera, then releases 3D viewport focus to the HUD in non-touch mode.
+    val releaseViewportFocusOnBack = shouldReleaseViewportFocusOnBack(
+        isActive = isActive,
+        isInPip = isInPip,
+        isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+        theaterCockpitActive = theaterCockpitActive,
+        viewportHoldsFocus = viewportHoldsFocus,
+        composeHudFocused = composeHudFocused,
+        anyOverlayOpen = anyOverlayOpen,
+        textInputFocused = textInputFocused,
+        imeVisible = imeVisible,
+    )
+    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || visualLensTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded || isCameraDecoupled || releaseViewportFocusOnBack)) { progressFlow ->
         try {
             progressFlow.collect { event ->
                 worldBackPreviewState.onEvent(
@@ -2129,8 +2141,12 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
 
                 chatMiniFeedExpanded -> chatMiniFeedExpanded = false
 
-                else -> {
+                isCameraDecoupled -> {
                     renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
+                }
+
+                else -> {
+                    releaseViewportFocusToHud()
                 }
             }
             worldBackPreviewState.onCompleted()
@@ -2291,6 +2307,25 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
         if (!isWorldResumed) return@LaunchedEffect
         host.worldInput.mouseScrollZoom.collect { deltaMeters ->
             renderer.cameraRig.zoom(deltaMeters)
+        }
+    }
+
+    // Hardware keypad escape requests (Menu, Soft Left, Soft Right) release 3D viewport focus to the HUD.
+    LaunchedEffect(host.worldInput, isWorldResumed) {
+        if (!isWorldResumed) return@LaunchedEffect
+        host.worldInput.viewportFocusEscapeRequests.collect {
+            if (shouldReleaseViewportFocusToHud(
+                    isActive = latestIsActive,
+                    isInPip = latestIsInPip,
+                    theaterCockpitActive = theaterCockpitActive,
+                    composeHudFocused = composeHudFocused,
+                    anyOverlayOpen = currentAnyOverlayOpen,
+                    textInputFocused = host.worldInput.textInputFocused,
+                    imeVisible = imeVisible,
+                )
+            ) {
+                releaseViewportFocusToHud()
+            }
         }
     }
 
@@ -2920,6 +2955,15 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     trailingDrawerClearance = trailingDrawerClearance,
                 )
                 WorldHudTopOverlay(boxScope = this, metrics = metrics)
+                if (inputModeManager.inputMode != InputMode.Touch && !zenMode && !anyOverlayOpen) {
+                    ViewportFocusModeHintPill(
+                        hudFocused = composeHudFocused,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = hudTopClearance + extraHudPadTop + 6.dp)
+                            .testTag("world_viewport_focus_mode_hint"),
+                    )
+                }
                 WorldHudBottomControlsOverlay(boxScope = this, metrics = metrics)
                 WorldDockedOverlayBand(boxScope = this, metrics = metrics)
                 WorldModalToolSheetHost(boxScope = this, metrics = metrics)
@@ -6870,19 +6914,90 @@ internal fun shouldRestoreViewportFocusAfterTheaterCockpitTouch(
         textInputFocused = textInputFocused,
     )
 
+internal fun isHudReturnToViewportKey(event: androidx.compose.ui.input.key.KeyEvent): Boolean = event.type == KeyEventType.KeyDown &&
+    !event.isShiftPressed &&
+    !event.isCtrlPressed &&
+    !event.isAltPressed &&
+    (
+        event.key == Key.Escape ||
+            event.key == Key.Menu ||
+            event.key == Key.SoftLeft ||
+            event.key == Key.SoftRight ||
+            event.key == Key.Back
+        )
+
+internal fun shouldReleaseViewportFocusToHud(
+    isActive: Boolean,
+    isInPip: Boolean,
+    theaterCockpitActive: Boolean,
+    composeHudFocused: Boolean,
+    anyOverlayOpen: Boolean,
+    textInputFocused: Boolean,
+    imeVisible: Boolean,
+): Boolean = isActive &&
+    !isInPip &&
+    !theaterCockpitActive &&
+    !composeHudFocused &&
+    !anyOverlayOpen &&
+    !textInputFocused &&
+    !imeVisible
+
+internal fun shouldReleaseViewportFocusOnBack(
+    isActive: Boolean,
+    isInPip: Boolean,
+    isTouchMode: Boolean,
+    theaterCockpitActive: Boolean,
+    viewportHoldsFocus: Boolean,
+    composeHudFocused: Boolean,
+    anyOverlayOpen: Boolean,
+    textInputFocused: Boolean,
+    imeVisible: Boolean,
+): Boolean = !isTouchMode &&
+    viewportHoldsFocus &&
+    shouldReleaseViewportFocusToHud(
+        isActive = isActive,
+        isInPip = isInPip,
+        theaterCockpitActive = theaterCockpitActive,
+        composeHudFocused = composeHudFocused,
+        anyOverlayOpen = anyOverlayOpen,
+        textInputFocused = textInputFocused,
+        imeVisible = imeVisible,
+    )
+
+@Composable
+internal fun ViewportFocusModeHintPill(
+    hudFocused: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val hintText = stringResource(
+        if (hudFocused) R.string.world_focus_mode_hint_hud else R.string.world_focus_mode_hint_move,
+    )
+    ThemedHudSurface(
+        modifier = modifier,
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = hintText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
+        }
+    }
+}
+
 internal fun Modifier.worldHudFocusAndEscape(
     onFocusChanged: (Boolean) -> Unit,
     canClearFocusOnEscape: () -> Boolean,
     onClearFocusOnEscape: () -> Unit,
 ): Modifier = this
     .onKeyEvent { event ->
-        if (event.type == KeyEventType.KeyDown &&
-            event.key == Key.Escape &&
-            !event.isShiftPressed &&
-            !event.isCtrlPressed &&
-            !event.isAltPressed &&
-            canClearFocusOnEscape()
-        ) {
+        if (isHudReturnToViewportKey(event) && canClearFocusOnEscape()) {
             onClearFocusOnEscape()
             true
         } else {

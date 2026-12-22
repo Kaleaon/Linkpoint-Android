@@ -2,17 +2,26 @@ package app.linkpoint.viewer.ui
 
 import android.view.KeyEvent
 import android.view.View
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -21,8 +30,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
@@ -30,9 +41,12 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.LinkpointTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -41,6 +55,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.coroutines.cancellation.CancellationException
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = TestLinkpointApp::class)
@@ -406,5 +421,312 @@ class WorldHudEscapeFocusReturnTest {
         composeRule.waitForIdle()
         assertEquals(1, clearFocusCalls)
         assertFalse(composeHudFocused)
+    }
+
+    @Test
+    fun `keypad escape focus release predicates gate WorldScreen and PlanetScreen transitions`() {
+        assertTrue(
+            shouldReleaseViewportFocusToHud(
+                isActive = true,
+                isInPip = false,
+                theaterCockpitActive = false,
+                composeHudFocused = false,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            shouldReleaseViewportFocusToHud(
+                isActive = true,
+                isInPip = false,
+                theaterCockpitActive = false,
+                composeHudFocused = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            shouldReleaseViewportFocusToHud(
+                isActive = true,
+                isInPip = false,
+                theaterCockpitActive = false,
+                composeHudFocused = false,
+                anyOverlayOpen = true,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+        assertTrue(
+            shouldReleaseViewportFocusOnBack(
+                isActive = true,
+                isInPip = false,
+                isTouchMode = false,
+                theaterCockpitActive = false,
+                viewportHoldsFocus = true,
+                composeHudFocused = false,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            "Touch mode must not hijack Back to toggle HUD focus",
+            shouldReleaseViewportFocusOnBack(
+                isActive = true,
+                isInPip = false,
+                isTouchMode = true,
+                theaterCockpitActive = false,
+                viewportHoldsFocus = true,
+                composeHudFocused = false,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            "Back must fall through after HUD already has focus",
+            shouldReleaseViewportFocusOnBack(
+                isActive = true,
+                isInPip = false,
+                isTouchMode = false,
+                theaterCockpitActive = false,
+                viewportHoldsFocus = false,
+                composeHudFocused = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+        assertTrue(
+            shouldReleasePlanetViewportFocusOnBack(
+                isTouchMode = false,
+                hudControlFocused = false,
+                showLeaveConfirm = false,
+                textInputFocused = false,
+            ),
+        )
+        assertFalse(
+            shouldReleasePlanetViewportFocusOnBack(
+                isTouchMode = true,
+                hudControlFocused = false,
+                showLeaveConfirm = false,
+                textInputFocused = false,
+            ),
+        )
+        assertFalse(
+            shouldReleasePlanetViewportFocusOnBack(
+                isTouchMode = false,
+                hudControlFocused = true,
+                showLeaveConfirm = false,
+                textInputFocused = false,
+            ),
+        )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `non-touch D-pad flow toggles focus between viewport and HUD via Menu SoftKeys and Back`() {
+        val backOwner = object : OnBackPressedDispatcherOwner {
+            private val registry = LifecycleRegistry(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
+            override val lifecycle: Lifecycle
+                get() = registry
+            override val onBackPressedDispatcher: OnBackPressedDispatcher = OnBackPressedDispatcher()
+        }
+        val input = WorldInputController(InputConfig.DEFAULT)
+        input.worldActive = true
+        var composeHudFocused by mutableStateOf(false)
+        var surfaceHasViewFocus by mutableStateOf(true)
+        var viewportView: View? = null
+        var systemBackFallbackCount = 0
+
+        composeRule.setContent {
+            val focusManager = LocalFocusManager.current
+            val primaryHudFocusRequester = remember { FocusRequester() }
+            val viewportHoldsFocus = resolveViewportHoldsFocus(
+                theaterCockpitActive = false,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                composeHudFocused = composeHudFocused,
+                surfaceHasViewFocus = surfaceHasViewFocus,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            )
+
+            fun releaseToHud() {
+                input.clearHeld()
+                composeHudFocused = true
+                surfaceHasViewFocus = false
+                input.viewportFocused = false
+                primaryHudFocusRequester.requestFocus()
+            }
+
+            fun restoreViewport() {
+                focusManager.clearFocus()
+                composeHudFocused = false
+                surfaceHasViewFocus = true
+                input.viewportFocused = true
+                viewportView?.requestFocus()
+            }
+
+            LaunchedEffect(viewportHoldsFocus) {
+                input.viewportFocused = viewportHoldsFocus
+            }
+            LaunchedEffect(input) {
+                input.viewportFocusEscapeRequests.collect {
+                    if (!composeHudFocused) {
+                        releaseToHud()
+                    }
+                }
+            }
+
+            CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides backOwner) {
+                // Fallback outer handler to verify system back fallthrough once HUD has focus.
+                PredictiveBackHandler(enabled = true) { progressFlow ->
+                    try {
+                        progressFlow.collect { }
+                        systemBackFallbackCount++
+                    } catch (e: CancellationException) {
+                        throw e
+                    }
+                }
+                val releaseOnBack = shouldReleaseViewportFocusOnBack(
+                    isActive = true,
+                    isInPip = false,
+                    isTouchMode = false,
+                    theaterCockpitActive = false,
+                    viewportHoldsFocus = viewportHoldsFocus,
+                    composeHudFocused = composeHudFocused,
+                    anyOverlayOpen = false,
+                    textInputFocused = false,
+                    imeVisible = false,
+                )
+                PredictiveBackHandler(enabled = releaseOnBack) { progressFlow ->
+                    try {
+                        progressFlow.collect { }
+                        releaseToHud()
+                    } catch (e: CancellationException) {
+                        throw e
+                    }
+                }
+                LinkpointTheme {
+                    Box(Modifier.fillMaxSize()) {
+                        AndroidView(
+                            factory = { ctx ->
+                                View(ctx).apply {
+                                    isFocusable = true
+                                    isFocusableInTouchMode = true
+                                    viewportView = this
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .worldHudFocusAndEscape(
+                                    onFocusChanged = { hasFocus ->
+                                        composeHudFocused = hasFocus
+                                        if (!hasFocus) {
+                                            surfaceHasViewFocus = true
+                                        }
+                                    },
+                                    canClearFocusOnEscape = {
+                                        shouldClearStandardHudFocusOnEscape(
+                                            isActive = true,
+                                            isInPip = false,
+                                            theaterCockpitActive = false,
+                                            composeHudFocused = composeHudFocused,
+                                            anyOverlayOpen = false,
+                                            textInputFocused = false,
+                                            imeVisible = false,
+                                        )
+                                    },
+                                    onClearFocusOnEscape = { restoreViewport() },
+                                ),
+                        ) {
+                            Column {
+                                ViewportFocusModeHintPill(
+                                    hudFocused = composeHudFocused,
+                                    modifier = Modifier.testTag("world_viewport_focus_mode_hint"),
+                                )
+                                Button(
+                                    onClick = {},
+                                    modifier = Modifier
+                                        .focusRequester(primaryHudFocusRequester)
+                                        .testTag("hud_primary_btn"),
+                                ) {
+                                    Text("Quick")
+                                }
+                                Button(
+                                    onClick = {},
+                                    modifier = Modifier.testTag("hud_secondary_btn"),
+                                ) {
+                                    Text("Tools")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue(input.viewportFocused)
+        val _ = composeRule.onNodeWithTag("world_viewport_focus_mode_hint")
+            .assertIsDisplayed()
+            .assertTextContains("Move mode", substring = true)
+
+        // Start walking forward with D-pad Up, then press Menu to escape viewport to HUD.
+        assertTrue(input.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertTrue(input.axes.value.moveForward > 0.5f)
+        assertFalse(input.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU)))
+        composeRule.waitForIdle()
+
+        assertEquals("Held forward axis must be cleared on viewport escape", 0f, input.axes.value.moveForward, 1e-4f)
+        assertFalse("viewportFocused must drop when HUD takes focus", input.viewportFocused)
+        assertTrue(composeHudFocused)
+        val _ = composeRule.onNodeWithTag("hud_primary_btn").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("world_viewport_focus_mode_hint")
+            .assertTextContains("HUD mode", substring = true)
+
+        // While HUD has focus, D-pad arrows do not move avatar and instead traverse HUD buttons.
+        assertFalse(input.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertEquals(0f, input.axes.value.moveForward, 1e-4f)
+        val _ = composeRule.onNodeWithTag("hud_primary_btn").performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("hud_secondary_btn").assertIsFocused()
+
+        // Pressing Menu, SoftLeft, SoftRight, or Back from the HUD restores viewport focus.
+        for (returnKey in listOf(Key.Menu, Key.SoftLeft, Key.SoftRight, Key.Back)) {
+            val _ = composeRule.onNodeWithTag("hud_secondary_btn").performKeyInput { pressKey(returnKey) }
+            composeRule.waitForIdle()
+            assertFalse("Key $returnKey must return focus to viewport", composeHudFocused)
+            assertTrue("Key $returnKey must restore viewportFocused", input.viewportFocused)
+            assertTrue(input.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+            assertTrue(input.axes.value.moveForward > 0.5f)
+            val _ = input.onKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_UP))
+
+            // Re-enter HUD via SoftLeft or Back for the next iteration.
+            if (returnKey == Key.Menu) {
+                assertFalse(input.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)))
+            } else {
+                composeRule.runOnUiThread { backOwner.onBackPressedDispatcher.onBackPressed() }
+            }
+            composeRule.waitForIdle()
+            assertTrue(composeHudFocused)
+            assertFalse(input.viewportFocused)
+            val _ = composeRule.onNodeWithTag("hud_primary_btn").performKeyInput { pressKey(Key.DirectionDown) }
+            composeRule.waitForIdle()
+        }
+
+        // With HUD already focused, system Back falls through to the outer navigation handler.
+        assertEquals(0, systemBackFallbackCount)
+        composeRule.runOnUiThread { backOwner.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals("System Back must fall through after HUD already has focus", 1, systemBackFallbackCount)
     }
 }
