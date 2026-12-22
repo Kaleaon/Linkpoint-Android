@@ -1,0 +1,373 @@
+package app.linkpoint.viewer.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldColors
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.WorldChatBar
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * Behavioral unit and Robolectric Compose tests verifying Retro OS (`NavChrome.WIN95_CLASSIC`)
+ * bevel tokens, polarity, pressed inversion, 28dp close button sizing, and non-Win95 theme
+ * preservation across [ThemedTextField], [ThemedChip], [SkinRadioIndicator],
+ * [ToolPanelCloseButton], and [WorldChatBar].
+ */
+@RunWith(RobolectricTestRunner::class)
+class Win95ControlBevelComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun retroControlBevelTokensEnableOnlyForWin95ClassicWithCanonicalSpec() {
+        val palette = Palettes.byKey("win95_classic")
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val tokens = look.retroControlBevel
+            if (pack.navChrome == NavChrome.WIN95_CLASSIC) {
+                assertTrue("WIN95_CLASSIC must enable retroControlBevel", tokens.enabled)
+                assertEquals("WIN95_CLASSIC bevel thickness must be 2dp", 2.dp, tokens.thickness)
+                assertTrue("WIN95_CLASSIC raised polarity must be true", tokens.raisedPolarity)
+                assertFalse("WIN95_CLASSIC sunken polarity must be false", tokens.sunkenPolarity)
+                assertEquals("WIN95_CLASSIC close button must be 28dp", 28.dp, tokens.closeButtonSize)
+                assertEquals("WIN95_CLASSIC close corner radius must be 0dp", 0.dp, tokens.closeButtonCornerRadius)
+                assertEquals("WIN95_CLASSIC inputShape must have 0dp corners", RectangleShape, look.inputShape)
+                assertEquals("WIN95_CLASSIC chipShape must have 0dp corners", RectangleShape, look.chipShape)
+            } else {
+                assertFalse("${pack.key} must not enable retroControlBevel", tokens.enabled)
+                assertEquals("${pack.key} retroControlBevel thickness must be 0dp", 0.dp, tokens.thickness)
+            }
+        }
+    }
+
+    @Test
+    fun bevelPolarityHelpersInvertOnSelectedAndPressedStates() {
+        val win95Tokens = LookResolver.retroControlBevelFor(LayoutPacks.byKey("win95"))
+
+        // FilterChip / AssistChip bevel polarity
+        assertTrue(
+            "Idle unselected filter chip must be raised",
+            resolveRetroChipBevelRaised(selected = false, isPressed = false, tokens = win95Tokens),
+        )
+        assertTrue(
+            "Idle assist chip must be raised",
+            resolveRetroChipBevelRaised(selected = null, isPressed = false, tokens = win95Tokens),
+        )
+        assertFalse(
+            "Selected filter chip must invert to sunken",
+            resolveRetroChipBevelRaised(selected = true, isPressed = false, tokens = win95Tokens),
+        )
+        assertFalse(
+            "Pressed unselected filter chip must invert to sunken",
+            resolveRetroChipBevelRaised(selected = false, isPressed = true, tokens = win95Tokens),
+        )
+        assertFalse(
+            "Pressed assist chip must invert to sunken",
+            resolveRetroChipBevelRaised(selected = null, isPressed = true, tokens = win95Tokens),
+        )
+
+        // Close button bevel polarity
+        assertTrue(
+            "Idle close button must be raised",
+            resolveRetroCloseBevelRaised(isPressed = false, tokens = win95Tokens),
+        )
+        assertFalse(
+            "Pressed close button must invert to sunken",
+            resolveRetroCloseBevelRaised(isPressed = true, tokens = win95Tokens),
+        )
+    }
+
+    @Test
+    fun themedTextFieldBothOverloadsSuppressFlatIdleBordersInWin95WhilePreservingFocusErrorAndOtherThemes() {
+        var activePackKey by mutableStateOf("win95")
+        var capturedColors by mutableStateOf<TextFieldColors?>(null)
+        var capturedInputShape by mutableStateOf<Any?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                capturedColors = resolveThemedTextFieldColors(look, cs)
+                capturedInputShape = look.inputShape
+
+                Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                    ThemedTextField(
+                        value = "Search query",
+                        onValueChange = {},
+                        label = { Text("Query") },
+                        modifier = Modifier.fillMaxWidth().testTag("win95_string_field"),
+                    )
+                    ThemedTextField(
+                        value = TextFieldValue("Bad input"),
+                        onValueChange = {},
+                        label = { Text("Region") },
+                        errorMessage = "Region is required",
+                        modifier = Modifier.fillMaxWidth().testTag("win95_tfv_error_field"),
+                    )
+                    ThemedTextField(
+                        value = "Locked",
+                        onValueChange = {},
+                        enabled = false,
+                        label = { Text("Disabled") },
+                        modifier = Modifier.fillMaxWidth().testTag("win95_disabled_field"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val win95Colors = requireNotNull(capturedColors)
+        assertEquals("WIN95_CLASSIC input shape must be RectangleShape", RectangleShape, capturedInputShape)
+        assertEquals("WIN95_CLASSIC must suppress flat unfocused outline", Color.Transparent, win95Colors.unfocusedIndicatorColor)
+        assertEquals("WIN95_CLASSIC must suppress flat disabled outline", Color.Transparent, win95Colors.disabledIndicatorColor)
+        assertNotEquals("WIN95_CLASSIC must preserve focus border color", Color.Transparent, win95Colors.focusedIndicatorColor)
+        assertNotEquals("WIN95_CLASSIC must preserve error border color", Color.Transparent, win95Colors.errorIndicatorColor)
+
+        val _ = composeRule.onNodeWithTag("win95_string_field").assertIsDisplayed().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("win95_tfv_error_field").assertIsDisplayed().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("win95_disabled_field").assertIsDisplayed().assertIsNotEnabled()
+
+        for (nonWin95Key in listOf("liquid_glass", "frutiger_aero", "stargate", "winamp")) {
+            activePackKey = nonWin95Key
+            composeRule.waitForIdle()
+            val otherColors = requireNotNull(capturedColors)
+            assertNotEquals("$nonWin95Key must retain unfocused flat outline", Color.Transparent, otherColors.unfocusedIndicatorColor)
+            assertNotEquals("$nonWin95Key must retain disabled flat outline", Color.Transparent, otherColors.disabledIndicatorColor)
+        }
+    }
+
+    @Test
+    fun themedChipSuppressesFlatBorderInWin95PreservesTouchTargetsAndRetainsNonWin95Borders() {
+        var activePackKey by mutableStateOf("win95")
+        var selected by mutableStateOf(false)
+        var assistClicks = 0
+        var capturedFilterBorder by mutableStateOf<BorderStroke?>(null)
+        var capturedAssistBorder by mutableStateOf<BorderStroke?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                capturedFilterBorder = resolveThemedFilterChipBorder(
+                    enabled = true,
+                    selected = selected,
+                    look = look,
+                    colorScheme = cs,
+                )
+                capturedAssistBorder = resolveThemedAssistChipBorder(
+                    enabled = true,
+                    look = look,
+                    colorScheme = cs,
+                )
+
+                Column(modifier = Modifier.padding(12.dp)) {
+                    ThemedChip(
+                        onClick = { selected = !selected },
+                        label = { Text("Online") },
+                        selected = selected,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("win95_filter_chip"),
+                    )
+                    ThemedChip(
+                        onClick = { assistClicks++ },
+                        label = { Text("Reset") },
+                        selected = null,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("win95_assist_chip"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertNull("WIN95_CLASSIC FilterChip must omit flat BorderStroke in favor of 3D bevel", capturedFilterBorder)
+        assertNull("WIN95_CLASSIC AssistChip must omit flat BorderStroke in favor of 3D bevel", capturedAssistBorder)
+
+        val filterChip = composeRule.onNodeWithTag("win95_filter_chip")
+        val _ = filterChip.assertIsDisplayed().assertIsNotSelected()
+        val filterTouchHeight = with(composeRule.density) {
+            filterChip.fetchSemanticsNode().touchBoundsInRoot.height.toDp()
+        }
+        assertTrue("Win95 FilterChip touch target height ($filterTouchHeight) must be >= 48dp", filterTouchHeight >= 48.dp)
+        val _ = filterChip.performClick()
+        composeRule.waitForIdle()
+        val _ = filterChip.assertIsSelected()
+
+        val assistChip = composeRule.onNodeWithTag("win95_assist_chip")
+        val _ = assistChip.assertIsDisplayed()
+        val assistTouchHeight = with(composeRule.density) {
+            assistChip.fetchSemanticsNode().touchBoundsInRoot.height.toDp()
+        }
+        assertTrue("Win95 AssistChip touch target height ($assistTouchHeight) must be >= 48dp", assistTouchHeight >= 48.dp)
+        assistChip.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assistChip.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertEquals("AssistChip press/release must trigger click", 1, assistClicks)
+
+        for (nonWin95Key in listOf("liquid_glass", "frutiger_aero", "stargate", "winamp")) {
+            activePackKey = nonWin95Key
+            composeRule.waitForIdle()
+            assertNotNull("$nonWin95Key FilterChip must retain BorderStroke", capturedFilterBorder)
+            assertNotNull("$nonWin95Key AssistChip must retain BorderStroke", capturedAssistBorder)
+        }
+    }
+
+    @Test
+    fun skinRadioIndicatorWin95InsetRendersCircularSunkenWellAcrossStates() {
+        var selected by mutableStateOf(false)
+        var enabled by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.byKey("win95"),
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    SkinRadioIndicator(selected = selected, enabled = enabled)
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag("skin_radio_win95", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals("WIN95_INSET radio indicator width must be 18dp", 18.dp, bounds.width)
+        assertEquals("WIN95_INSET radio indicator height must be 18dp", 18.dp, bounds.height)
+
+        selected = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("skin_radio_win95", useUnmergedTree = true).assertIsDisplayed()
+
+        enabled = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("skin_radio_win95", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun toolPanelCloseButtonBeveledSquareMeasures28DpInside48DpTouchTargetAndHandlesPress() {
+        var closeClicks = 0
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.byKey("win95"),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    ToolPanelCloseButton(
+                        onClose = { closeClicks++ },
+                        contentDescription = "Close Panel",
+                        closeStyle = PanelCloseStyle.BEVELED_SQUARE,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        iconSize = 13.dp,
+                        closeTestTag = "win95_close_outer",
+                        playInteractionSound = false,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val outer = composeRule.onNodeWithContentDescription("Close Panel")
+        val _ = outer
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        val squareBounds = composeRule
+            .onNodeWithTag("tool_panel_close_bevel_square", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertEquals("Win95 beveled close square width must be 28dp", 28.dp, squareBounds.width)
+        assertEquals("Win95 beveled close square height must be 28dp", 28.dp, squareBounds.height)
+
+        // Exercise pressed state inversion and release click
+        outer.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        outer.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertEquals("Press and release on Win95 close button must invoke onClose", 1, closeClicks)
+    }
+
+    @Test
+    fun worldChatBarAppliesSunkenInputWellOnlyInWin95Classic() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var activePackKey by mutableStateOf("win95")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                WorldChatBar(
+                    host = app.host,
+                    focusRequester = remember { FocusRequester() },
+                    onOpenFullChat = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_chat_input_well").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_chat_input").assertIsDisplayed()
+
+        activePackKey = "liquid_glass"
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_chat_input_well").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_chat_input").assertIsDisplayed()
+    }
+}

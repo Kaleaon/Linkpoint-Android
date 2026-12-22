@@ -538,18 +538,6 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
     ),
 )
 
-private val COMBINING_DIACRITICAL_MARKS_REGEX = Regex("\\p{InCombiningDiacriticalMarks}+")
-private val SEARCH_TOKEN_SPLIT_REGEX = Regex("\\s+")
-
-internal fun normalizeSettingsSearchText(
-    text: String,
-    locale: Locale = Locale.getDefault(),
-): String {
-    val lowered = text.lowercase(locale)
-    val decomposed = Normalizer.normalize(lowered, Normalizer.Form.NFD)
-    return COMBINING_DIACRITICAL_MARKS_REGEX.replace(decomposed, "")
-}
-
 internal fun resolveSettingsPanelIndex(
     descriptors: List<SettingsPanelDescriptor>,
     targetKey: String,
@@ -569,71 +557,6 @@ internal fun isSettingsPanelExpanded(
     manualOverrides[descriptor.key]?.let { return it }
     if (selectedCategory != null || searchQuery.isNotBlank()) return true
     return descriptor.defaultExpanded
-}
-
-internal fun filterSettingsPanelsByCategory(
-    descriptors: List<SettingsPanelDescriptor>,
-    category: SettingsPanelCategory?,
-): List<SettingsPanelDescriptor> = if (category == null) {
-    descriptors
-} else {
-    descriptors.filter { it.category == category }
-}
-
-internal fun settingsCategoryPillTag(category: SettingsPanelCategory?): String = when (category) {
-    null -> "settings_category_pill_all"
-    SettingsPanelCategory.APPEARANCE -> "settings_category_pill_appearance"
-    SettingsPanelCategory.ACCOUNT_SAFETY -> "settings_category_pill_account_safety"
-    SettingsPanelCategory.CHAT_ALERTS -> "settings_category_pill_chat_alerts"
-    SettingsPanelCategory.GRAPHICS_CONTROLS -> "settings_category_pill_graphics_controls"
-    SettingsPanelCategory.CONNECTIONS_INTEGRATIONS -> "settings_category_pill_connections_integrations"
-    SettingsPanelCategory.SYSTEM_DATA -> "settings_category_pill_system_data"
-}
-
-internal fun filterSettingsPanels(
-    descriptors: List<SettingsPanelDescriptor>,
-    query: String,
-    titleProvider: (SettingsPanelDescriptor) -> String,
-    subtitleProvider: (SettingsPanelDescriptor) -> String = { "" },
-    keywordsProvider: (SettingsPanelDescriptor) -> String = { "" },
-    categoryProvider: (SettingsPanelDescriptor) -> String = { "" },
-    locale: Locale = Locale.getDefault(),
-): List<SettingsPanelDescriptor> {
-    val tokens = normalizeSettingsSearchText(query.trim(), locale)
-        .split(SEARCH_TOKEN_SPLIT_REGEX)
-        .filter { it.isNotEmpty() }
-    if (tokens.isEmpty()) return descriptors
-    return descriptors.filter { descriptor ->
-        val searchable = normalizeSettingsSearchText(
-            buildString {
-                append(titleProvider(descriptor))
-                append(' ')
-                append(subtitleProvider(descriptor))
-                val localizedKeywords = keywordsProvider(descriptor)
-                if (localizedKeywords.isNotEmpty()) {
-                    append(' ')
-                    append(localizedKeywords)
-                }
-                for (keyword in descriptor.keywords) {
-                    append(' ')
-                    append(keyword)
-                }
-                // Category is searchable too (pc searchable-preferences
-                // parity): "storage"/"connectivity"/"integrations" name
-                // no panel title or keyword, so without this they found
-                // nothing even though every panel carries a category.
-                append(' ')
-                append(descriptor.category.name)
-                val localizedCategory = categoryProvider(descriptor)
-                if (localizedCategory.isNotEmpty()) {
-                    append(' ')
-                    append(localizedCategory)
-                }
-            },
-            locale,
-        )
-        tokens.all { token -> searchable.contains(token) }
-    }
 }
 
 /**
