@@ -19,6 +19,7 @@ data class SceneDrawCandidate(
     val priorityTier: Int,
     val ownerAvatar: SimObject? = null,
     val attachRoot: SimObject? = null,
+    val reflectionOnly: Boolean = false,
 )
 
 /**
@@ -177,11 +178,13 @@ object SharedSceneCuller {
         priorVisibleLocalIds: Set<Long> = emptySet(),
         isHeadRiggedMesh: (UUID) -> Boolean = { false },
         cullWorldAnimeshByScreenSize: Boolean = false,
+        reflectionCuller: FrustumCuller? = null,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val sizeCull = SizeCullParams.create(minScreenSizePx, viewportHeightPx, fovYDegrees)
         val candidates = ArrayList<SceneDrawCandidate>(all.size.coerceAtMost(2048))
         val culledAvatarIds = HashSet<Long>()
+        var reflectionOnlyAvatarIds: HashSet<Long>? = null
         var avatars = 0
         var attachments = 0
         var culled = 0
@@ -204,10 +207,24 @@ object SharedSceneCuller {
                 culledAvatarIds += o.localId
                 continue
             }
-            if (!isIsolated && o.localId != selfLocalId && culler != null && d2 > NEAR_GUARD_DIST_SQ && !culler.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)) {
+            val inMainFrustum =
+                isIsolated ||
+                    o.localId == selfLocalId ||
+                    culler == null ||
+                    d2 <= NEAR_GUARD_DIST_SQ ||
+                    culler.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)
+            val inReflectionOnly =
+                !inMainFrustum &&
+                    reflectionCuller != null &&
+                    reflectionCuller.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)
+            if (!inMainFrustum && !inReflectionOnly) {
                 culledAvatarIds += o.localId
                 culled++
                 continue
+            }
+            if (inReflectionOnly) {
+                val reflSet = reflectionOnlyAvatarIds ?: HashSet<Long>(4).also { reflectionOnlyAvatarIds = it }
+                reflSet += o.localId
             }
             val isSelfAv = o.localId == selfLocalId
             if (!filter.shouldDrawObject(
@@ -231,7 +248,14 @@ object SharedSceneCuller {
                 isSelfAttachment = false,
                 distSq = d2,
             )
-            candidates += SceneDrawCandidate(o, wt.first, wt.second, d2, priorityTier = tier)
+            candidates += SceneDrawCandidate(
+                obj = o,
+                pos = wt.first,
+                rot = wt.second,
+                distSq = d2,
+                priorityTier = tier,
+                reflectionOnly = inReflectionOnly,
+            )
         }
 
         // Pass 2: body attachments and world prims/meshes/sculpts
@@ -311,6 +335,7 @@ object SharedSceneCuller {
                     isSelfAttachment = isSelfAtt,
                     distSq = d2,
                 )
+                val ownerReflOnly = reflectionOnlyAvatarIds?.contains(ownerAvatar.localId) == true
                 candidates += SceneDrawCandidate(
                     obj = o,
                     pos = avatarWt.first,
@@ -319,6 +344,7 @@ object SharedSceneCuller {
                     priorityTier = tier,
                     ownerAvatar = ownerAvatar,
                     attachRoot = attachRoot,
+                    reflectionOnly = ownerReflOnly,
                 )
                 continue
             }
@@ -342,7 +368,16 @@ object SharedSceneCuller {
             }
             val reach = drawDistanceMeters + radius
             if (!isIsolated && d2 > reach * reach) continue
-            if (!isIsolated && culler != null && d2 > NEAR_GUARD_DIST_SQ && !culler.intersectsSphere(cullWt.first, radius)) {
+            val inMainFrustum =
+                isIsolated ||
+                    culler == null ||
+                    d2 <= NEAR_GUARD_DIST_SQ ||
+                    culler.intersectsSphere(cullWt.first, radius)
+            val inReflectionOnly =
+                !inMainFrustum &&
+                    reflectionCuller != null &&
+                    reflectionCuller.intersectsSphere(cullWt.first, radius)
+            if (!inMainFrustum && !inReflectionOnly) {
                 culled++
                 continue
             }
@@ -376,7 +411,14 @@ object SharedSceneCuller {
                 culled++
                 continue
             }
-            candidates += SceneDrawCandidate(o, wt.first, wt.second, d2, priorityTier = 2)
+            candidates += SceneDrawCandidate(
+                obj = o,
+                pos = wt.first,
+                rot = wt.second,
+                distSq = d2,
+                priorityTier = 2,
+                reflectionOnly = inReflectionOnly,
+            )
         }
 
         candidates.sortWith(compareBy<SceneDrawCandidate> { it.priorityTier }.thenBy { it.distSq })
@@ -414,6 +456,7 @@ object SharedSceneCuller {
         priorVisibleLocalIds: Set<Long> = emptySet(),
         isHeadRiggedMesh: (UUID) -> Boolean = { false },
         cullWorldAnimeshByScreenSize: Boolean = false,
+        reflectionCuller: FrustumCuller? = null,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val isolatedId = filter.isolatedLocalId
@@ -470,7 +513,16 @@ object SharedSceneCuller {
                 culledAvatarIds += av.localId
                 continue
             }
-            if (av.localId != selfLocalId && culler != null && d2 > NEAR_GUARD_DIST_SQ && !culler.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)) {
+            val inMainFrustum =
+                av.localId == selfLocalId ||
+                    culler == null ||
+                    d2 <= NEAR_GUARD_DIST_SQ ||
+                    culler.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)
+            val inReflectionOnly =
+                !inMainFrustum &&
+                    reflectionCuller != null &&
+                    reflectionCuller.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)
+            if (!inMainFrustum && !inReflectionOnly) {
                 culledAvatarIds += av.localId
                 culled++
                 culled += scene.bodyAttachmentsOf(av.localId).size
@@ -496,7 +548,14 @@ object SharedSceneCuller {
                     isSelfAttachment = false,
                     distSq = d2,
                 )
-                candidates += SceneDrawCandidate(av, wt.first, wt.second, d2, priorityTier = avTier)
+                candidates += SceneDrawCandidate(
+                    obj = av,
+                    pos = wt.first,
+                    rot = wt.second,
+                    distSq = d2,
+                    priorityTier = avTier,
+                    reflectionOnly = inReflectionOnly,
+                )
             }
 
             val bodyAtts = scene.bodyAttachmentsOf(av.localId)
@@ -568,6 +627,7 @@ object SharedSceneCuller {
                     priorityTier = tier,
                     ownerAvatar = av,
                     attachRoot = attachRoot,
+                    reflectionOnly = inReflectionOnly,
                 )
             }
         }
@@ -583,10 +643,14 @@ object SharedSceneCuller {
             outObjects = visibleWorld,
             onCulled = { count -> culled += count },
         )
-        for (o in visibleWorld) {
-            if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(o, scene, derenderedIds, selfAvatarId)) continue
-            if (o.localId in waterHiddenLocalIds) continue
-            val wt = scene.worldTransform(o) ?: continue
+        val mainWorldIds = if (reflectionCuller != null && culler != null) HashSet<Long>(visibleWorld.size * 2) else null
+        fun appendWorldObjectCandidate(
+            o: SimObject,
+            reflectionOnly: Boolean,
+        ) {
+            if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(o, scene, derenderedIds, selfAvatarId)) return
+            if (o.localId in waterHiddenLocalIds) return
+            val wt = scene.worldTransform(o) ?: return
             val isMeshObj = o.sculpt?.kind == SculptKind.MESH
             val animeshRoot = scene.animeshRoot(o)
             val useAnimeshRootBounds = animeshRoot != null && (animeshRoot.localId == o.localId || isMeshObj)
@@ -605,7 +669,7 @@ object SharedSceneCuller {
                 worldObjectRadius(o)
             }
             val reach = drawDistanceMeters + radius
-            if (d2 > reach * reach) continue
+            if (d2 > reach * reach) return
             val isSculptObj = o.sculpt?.kind == SculptKind.SCULPT
             val isPrimObj = !isMeshObj && !isSculptObj
             if (!filter.shouldDrawObject(
@@ -621,7 +685,7 @@ object SharedSceneCuller {
                     isReflectionProbe = o.isReflectionProbe && o.reflectionProbe?.isMirror != true,
                 )
             ) {
-                continue
+                return
             }
             if (sizeCull.enabled &&
                 (cullWorldAnimeshByScreenSize || (!o.isAnimesh && animeshRoot == null)) &&
@@ -635,10 +699,39 @@ object SharedSceneCuller {
                     priorVisibleLocalIds = priorVisibleLocalIds,
                 )
             ) {
-                culled++
-                continue
+                if (!reflectionOnly) culled++
+                return
             }
-            candidates += SceneDrawCandidate(o, wt.first, wt.second, d2, priorityTier = 2)
+            candidates += SceneDrawCandidate(
+                obj = o,
+                pos = wt.first,
+                rot = wt.second,
+                distSq = d2,
+                priorityTier = 2,
+                reflectionOnly = reflectionOnly,
+            )
+        }
+        for (o in visibleWorld) {
+            if (mainWorldIds != null) {
+                val _ = mainWorldIds.add(o.localId)
+            }
+            appendWorldObjectCandidate(o, reflectionOnly = false)
+        }
+        if (reflectionCuller != null && culler != null) {
+            val visibleReflectionWorld = ArrayList<SimObject>(128)
+            scene.queryVisibleWorldObjects(
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
+                maxDistanceMeters = drawDistanceMeters,
+                culler = reflectionCuller,
+                outObjects = visibleReflectionWorld,
+                excludeCuller = culler,
+            )
+            for (o in visibleReflectionWorld) {
+                if (mainWorldIds != null && o.localId in mainWorldIds) continue
+                appendWorldObjectCandidate(o, reflectionOnly = true)
+            }
         }
 
         candidates.sortWith(compareBy<SceneDrawCandidate> { it.priorityTier }.thenBy { it.distSq })
