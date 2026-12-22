@@ -87,6 +87,12 @@ internal class AvatarRenderer(
             coordinator.onSelfComplexityUpdated = value
         }
 
+    var onNearbyComplexityUpdated: ((Map<UUID, AvatarComplexityReport>) -> Unit)?
+        get() = coordinator.onNearbyComplexityUpdated
+        set(value) {
+            coordinator.onNearbyComplexityUpdated = value
+        }
+
     fun updateJointOverrides(
         avatarSkins: Map<Long, List<LlMesh.MeshSkin>>,
         animeshSkins: Map<Long, List<LlMesh.MeshSkin>>,
@@ -198,6 +204,8 @@ internal class AvatarRenderer(
     fun jellyDollCount(): Int = coordinator.jellyDollCount()
     val jellyDollStateVersion: Long get() = coordinator.jellyDollStateVersion
     fun complexityReportFor(avatarFullId: UUID): AvatarComplexityReport? = coordinator.complexityReportFor(avatarFullId)
+    fun complexityReportForLocalId(avatarLocalId: Long): AvatarComplexityReport? = coordinator.complexityReportForLocalId(avatarLocalId)
+    fun nearbyComplexityReports(): Map<UUID, AvatarComplexityReport> = coordinator.nearbyComplexityReports()
     fun selfComplexityReport(): AvatarComplexityReport? = coordinator.selfComplexityReport()
 
     fun isClassicSlotHidden(avatarLocalId: Long, bakedSlot: Int): Boolean = coordinator.isClassicSlotHidden(avatarLocalId, bakedSlot)

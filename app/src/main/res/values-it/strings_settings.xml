@@ -723,6 +723,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Attivo — trasmetti lo stato di digitazione ai residenti vicini nella chat locale</string>
     <string name="settings_chat_send_local_typing_indicators_title">Invia stato di digitazione in chat locale</string>
     <string name="settings_chat_translation_downloaded_packs_header">Pacchetti offline scaricati</string>
+    <string name="settings_chat_translation_follow_app_language_summary">Segui la lingua dell\'app (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Traduci automaticamente in linea sul dispositivo i messaggi di chat locale in arrivo in lingua straniera</string>
     <string name="settings_chat_translation_local_auto_title">Traduci automaticamente la chat locale</string>
     <string name="settings_chat_translation_manage_packs_action">Gestisci pacchetti lingua offline</string>
@@ -904,6 +905,9 @@
     <string name="settings_controls_subtitle_haptics_off">Feedback tattile disattivato · Controlli SL %1$s</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
+    <string name="settings_desktop_floaters_summary_off">Usa il cockpit diviso in due pannelli su schermi da 1440dp o più larghi</string>
+    <string name="settings_desktop_floaters_summary_on">Mostra finestre strumenti mobili sovrapposte al mondo 3D su schermi da 1440dp o più larghi</string>
+    <string name="settings_desktop_floaters_title">Finestre mobili desktop</string>
     <string name="settings_dev_activate_3d_hud">Attiva HUD diagnostico 3D</string>
     <string name="settings_dev_activate_file_log_export">Attiva esportazione file di log in Download</string>
     <string name="settings_dev_activate_perf_overlay">Attiva sovrapposizione monitor prestazioni</string>
@@ -2173,6 +2177,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Toni gioiello profondi con oro, argento, bronzo e platino</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Temi scuri ad alto contrasto: telemetria, fosforo e neon</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">Mantieni visibili e interattivi gli HUD indossati in prima persona, salvo blocco RLVa.</string>
+    <string name="settings_show_huds_in_mouselook_title">Mostra HUD in mouselook</string>
     <string name="settings_sound_3d_ambient">Suoni ambientali e di oggetti 3D</string>
     <string name="settings_sound_music_stream_summary">Motore Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS e .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Flusso musicale</string>

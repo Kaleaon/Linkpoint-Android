@@ -24,7 +24,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
  * Behavioral Robolectric Compose tests verifying that [EepEditorDialog] pins its mode tabs and
@@ -32,7 +31,6 @@ import org.robolectric.annotation.Config
  * exposes inventory Load and Save actions from Sky, Water, and Day Cycle tabs.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class EepEditorDialogRobolectricTest {
 
     @get:Rule

@@ -3,11 +3,13 @@ package app.linkpoint.viewer.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.layout.FoldingFeature
@@ -58,6 +60,7 @@ enum class SplitCockpitMode {
     WIDE_HORIZONTAL,
     TABLETOP,
     BOOK,
+    DESKTOP_FLOATERS,
 }
 
 /**
@@ -89,11 +92,85 @@ data class ModalSafePanePx(
     val bottomPx: Float get() = topPx + heightPx
 }
 
+internal const val TWO_PANE_MIN_WIDTH_DP = 600f
 internal const val WIDE_SPLIT_MIN_WIDTH_DP = 840f
+internal const val DESKTOP_FLOATERS_MIN_WIDTH_DP = 1440f
+internal const val COMPACT_HEIGHT_MIN_DP = 480f
 internal const val DEFAULT_MIN_CREASE_GAP_DP = 16f
 internal const val DEFAULT_MIN_PANE_SIZE_DP = 120f
 
+/**
+ * Returns `true` when running in a ChromeOS, desktop PC, or Android freeform windowing
+ * environment where multi-window Desktop Floaters should default to enabled on `>= 1440dp`
+ * flat viewports.
+ */
+internal fun isDesktopFreeformEnvironment(context: Context): Boolean {
+    val pm = runCatching { context.packageManager }.getOrNull() ?: return false
+    return runCatching {
+        pm.hasSystemFeature(PackageManager.FEATURE_PC) ||
+            pm.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT) ||
+            pm.hasSystemFeature("org.chromium.arc") ||
+            pm.hasSystemFeature("org.chromium.arc.device_management")
+    }.getOrDefault(false)
+}
+
+/**
+ * Shared window-level adaptive layout classification combining window width, window height,
+ * and physical foldable [WindowPostureState].
+ *
+ * Height classification is derived from the top-level window container (`LocalWindowInfo`),
+ * never inner `BoxWithConstraints.maxHeight`, so opening the soft keyboard on a tablet does
+ * not collapse multi-pane screens mid-edit.
+ */
+data class WindowLayoutClass(
+    val widthDp: Float,
+    val heightDp: Float,
+    val posture: WindowPostureState = WindowPostureState.FLAT,
+) {
+    val isCompactHeight: Boolean
+        get() = heightDp < COMPACT_HEIGHT_MIN_DP
+
+    val supportsTwoPane: Boolean
+        get() = !isCompactHeight && widthDp >= TWO_PANE_MIN_WIDTH_DP
+
+    val supportsWideSplit: Boolean
+        get() = posture.isTabletop ||
+            posture.isBook ||
+            (!isCompactHeight && widthDp >= WIDE_SPLIT_MIN_WIDTH_DP)
+
+    val supportsSideSheet: Boolean
+        get() = !isCompactHeight && widthDp >= TWO_PANE_MIN_WIDTH_DP
+
+    /**
+     * Evaluates two-pane eligibility for a screen or panel with [containerWidthDp], combining
+     * the window-level compact-height guard with the container's available width.
+     */
+    fun supportsTwoPaneForContainer(containerWidthDp: Dp): Boolean = !isCompactHeight && containerWidthDp.value >= TWO_PANE_MIN_WIDTH_DP
+
+    companion object {
+        /** Safe flat-portrait phone default for isolated Compose tests that do not mount `Root`. */
+        val DEFAULT = WindowLayoutClass(
+            widthDp = 412f,
+            heightDp = 915f,
+            posture = WindowPostureState.FLAT,
+        )
+    }
+}
+
+/** Classifies window dimensions and [posture] into a shared [WindowLayoutClass]. */
+internal fun classifyWindowLayout(
+    widthDp: Float,
+    heightDp: Float,
+    posture: WindowPostureState = WindowPostureState.FLAT,
+): WindowLayoutClass = WindowLayoutClass(
+    widthDp = widthDp,
+    heightDp = heightDp,
+    posture = posture,
+)
+
 val LocalWindowPosture = compositionLocalOf { WindowPostureState.FLAT }
+
+val LocalWindowLayoutClass = compositionLocalOf { WindowLayoutClass.DEFAULT }
 
 /**
  * Pure classification helper mapping folding-feature flags and window-coordinate hinge bounds
@@ -139,18 +216,33 @@ internal fun classifyWindowLayoutInfo(layoutInfo: WindowLayoutInfo): WindowPostu
 }
 
 /**
- * Resolves the active [SplitCockpitMode] from the container width and current [WindowPostureState].
+ * Resolves the active [SplitCockpitMode] from the available viewport width, window height,
+ * current [WindowPostureState], and whether Desktop Floaters mode is enabled.
  *
- * Non-foldable devices and flat unfolded devices preserve the existing 840dp wide horizontal split.
- * Separating tabletop and book postures activate split mode regardless of the 840dp threshold.
+ * Separating tabletop and book postures take precedence regardless of flat-screen thresholds.
+ * On flat viewports with `availHeightDp >= 480dp`, widths `>= 1440dp` route to
+ * [SplitCockpitMode.DESKTOP_FLOATERS] when [desktopFloatersEnabled] is true; otherwise widths
+ * `>= 840dp` activate [SplitCockpitMode.WIDE_HORIZONTAL], keeping compact-height landscape
+ * phones single-pane.
  */
 internal fun resolveSplitCockpitMode(
     availWidthDp: Float,
     posture: WindowPostureState,
+    availHeightDp: Float = COMPACT_HEIGHT_MIN_DP,
+    desktopFloatersEnabled: Boolean = false,
 ): SplitCockpitMode = when {
     posture.isTabletop -> SplitCockpitMode.TABLETOP
+
     posture.isBook -> SplitCockpitMode.BOOK
-    availWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP -> SplitCockpitMode.WIDE_HORIZONTAL
+
+    desktopFloatersEnabled &&
+        availWidthDp >= DESKTOP_FLOATERS_MIN_WIDTH_DP &&
+        availHeightDp >= COMPACT_HEIGHT_MIN_DP ->
+        SplitCockpitMode.DESKTOP_FLOATERS
+
+    availWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP && availHeightDp >= COMPACT_HEIGHT_MIN_DP ->
+        SplitCockpitMode.WIDE_HORIZONTAL
+
     else -> SplitCockpitMode.NONE
 }
 

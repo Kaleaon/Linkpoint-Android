@@ -84,9 +84,9 @@ internal object OfflineCompanionHubLogic {
         gridKey: String,
         customGrids: List<Grid>,
     ): String {
-        val clean = gridKey.trim().lowercase(Locale.US)
+        val clean = gridKey.trim().lowercase(Locale.ROOT)
         if (clean.isEmpty() || clean == GridCacheKey.DEFAULT) return GridCacheKey.DEFAULT
-        val custom = customGrids.firstOrNull { it.key.trim().lowercase(Locale.US) == clean }
+        val custom = customGrids.firstOrNull { it.key.trim().lowercase(Locale.ROOT) == clean }
         if (custom != null) return GridCacheKey.fromGrid(custom)
         if (customGrids.any { GridCacheKey.fromGrid(it) == clean }) return clean
         return GridCacheKey.fromIdentity(clean)

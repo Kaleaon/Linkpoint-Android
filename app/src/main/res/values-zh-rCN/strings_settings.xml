@@ -685,6 +685,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">开启 — 在本地聊天中向附近居民广播输入状态</string>
     <string name="settings_chat_send_local_typing_indicators_title">发送本地聊天输入状态</string>
     <string name="settings_chat_translation_downloaded_packs_header">已下载的离线语言包</string>
+    <string name="settings_chat_translation_follow_app_language_summary">跟随应用语言 (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">在设备端自动内联翻译收到的外语附近聊天消息</string>
     <string name="settings_chat_translation_local_auto_title">自动翻译本地聊天</string>
     <string name="settings_chat_translation_manage_packs_action">管理离线语言包</string>
@@ -864,6 +865,9 @@
     <string name="settings_controls_subtitle_haptics_off">触觉振动已关闭 · %1$s SL 控制</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
+    <string name="settings_desktop_floaters_summary_off">在 1440dp 及更宽屏幕上使用双栏分屏驾驶舱</string>
+    <string name="settings_desktop_floaters_summary_on">在 1440dp 及更宽屏幕上于 3D 世界之上显示可重叠的浮动工具窗口</string>
+    <string name="settings_desktop_floaters_title">桌面浮动窗口</string>
     <string name="settings_dev_activate_3d_hud">启用 3D 诊断 HUD</string>
     <string name="settings_dev_activate_file_log_export">启用日志文件导出到下载目录</string>
     <string name="settings_dev_activate_perf_overlay">启用性能监控悬浮层</string>
@@ -2079,6 +2083,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">深邃宝石色调配金、银、铜与铂金</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">高对比度遥测、荧光与霓虹深色主题</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">在第一人称视角下保持已穿戴的 HUD 可见且可交互（除非被 RLVa 限制）。</string>
+    <string name="settings_show_huds_in_mouselook_title">第一人称下显示 HUD</string>
     <string name="settings_sound_3d_ambient">3D 对象与环境音效</string>
     <string name="settings_sound_music_stream_summary">Media3 引擎 · 支持 SHOUTcast、Icecast、MP3、AAC+、Ogg、HLS 与 .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">音乐流</string>

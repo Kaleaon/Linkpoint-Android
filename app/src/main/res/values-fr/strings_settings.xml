@@ -723,6 +723,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Activé — diffuser l\'état de saisie aux résidents proches dans le chat local</string>
     <string name="settings_chat_send_local_typing_indicators_title">Envoyer l\'état de saisie du chat local</string>
     <string name="settings_chat_translation_downloaded_packs_header">Packs hors ligne téléchargés</string>
+    <string name="settings_chat_translation_follow_app_language_summary">Suivre la langue de l\'application (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Traduit automatiquement en ligne sur l\'appareil les messages locaux reçus dans une autre langue</string>
     <string name="settings_chat_translation_local_auto_title">Traduire automatiquement le chat local</string>
     <string name="settings_chat_translation_manage_packs_action">Gérer les packs de langues hors ligne</string>
@@ -904,6 +905,9 @@
     <string name="settings_controls_subtitle_haptics_off">Haptique tactile désactivée · Contrôles SL %1$s</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
+    <string name="settings_desktop_floaters_summary_off">Utiliser le cockpit divisé en deux volets sur les écrans de 1440dp ou plus</string>
+    <string name="settings_desktop_floaters_summary_on">Afficher des fenêtres d\'outils flottantes superposées au-dessus du monde 3D sur les écrans de 1440dp ou plus</string>
+    <string name="settings_desktop_floaters_title">Fenêtres flottantes de bureau</string>
     <string name="settings_dev_activate_3d_hud">Activer le HUD de diagnostic 3D</string>
     <string name="settings_dev_activate_file_log_export">Activer l’exportation des journaux vers Téléchargements</string>
     <string name="settings_dev_activate_perf_overlay">Activer la superposition du moniteur de performances</string>
@@ -2173,6 +2177,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Tons bijoux profonds associés à l\'or, l\'argent, le bronze et le platine</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Thèmes sombres très contrastés : télémétrie, phosphore et néon</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">Garder les HUD portés visibles et interactifs en vue subjective, sauf blocage par RLVa.</string>
+    <string name="settings_show_huds_in_mouselook_title">Afficher les HUD en vue subjective</string>
     <string name="settings_sound_3d_ambient">Sons d’objets 3D et d’ambiance</string>
     <string name="settings_sound_music_stream_summary">Moteur Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS et .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Flux musical</string>

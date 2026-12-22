@@ -223,7 +223,7 @@ object McpRelayProtocol {
         if (frameType == "ping") {
             return McpRelayFrameOutcome.ReplyText("""{"type":"pong"}""")
         }
-        if (frameType == "pong" || frameType == "relay_ack" || frameType == "relay_peer" || isNonJsonRpcRelayControlFrame(root)) {
+        if (isNonJsonRpcRelayControlFrame(root)) {
             return McpRelayFrameOutcome.NoReply
         }
 
