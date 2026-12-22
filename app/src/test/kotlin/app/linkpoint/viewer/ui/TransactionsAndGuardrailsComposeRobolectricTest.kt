@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -219,8 +220,7 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
             }
         }
 
-        val actionTags = listOf(
-            "transactions_send_linden_button",
+        val overflowActionTags = listOf(
             "transactions_buy_linden_button",
             "transactions_export_csv_button",
         )
@@ -243,7 +243,6 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
             val _ = composeRule
                 .onNodeWithTag("transactions_primary_actions")
                 .assertIsDisplayed()
-                .assert(horizontalScrollMatcher)
             val _ = composeRule
                 .onNodeWithTag("transactions_time_window_chips")
                 .assertIsDisplayed()
@@ -254,13 +253,10 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
                 .onNodeWithTag("transactions_budget_alert_pill", useUnmergedTree = true)
                 .assertIsDisplayed()
 
-            for (tag in actionTags) {
-                val node = composeRule.onNodeWithTag(tag)
-                val _ = node.performScrollTo()
-                val _ = node.assertIsDisplayed()
-                val _ = node.assertHeightIsAtLeast(48.dp)
-                assertSingleLineUntruncatedLabel("$tag ($profile)", node)
-            }
+            val sendNode = composeRule.onNodeWithTag("transactions_send_linden_button")
+            val _ = sendNode.assertIsDisplayed()
+            val _ = sendNode.assertHeightIsAtLeast(48.dp)
+            assertSingleLineUntruncatedLabel("transactions_send_linden_button ($profile)", sendNode)
 
             val windowChipsRow = composeRule.onNodeWithTag("transactions_time_window_chips")
             for (tag in windowTags) {
@@ -279,6 +275,21 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
             val _ = composeRule
                 .onNode(hasText("30-Day Inflow") and hasAnyAncestor(hasTestTag("transactions_session_inflow_card")))
                 .assertIsDisplayed()
+
+            // Secondary actions (Buy L$, Export CSV) collapse into a 48dp overflow menu on compact 360dp phones.
+            val moreBtn = composeRule.onNodeWithTag("transactions_actions_more_button")
+            val _ = moreBtn.assertIsDisplayed()
+            val _ = moreBtn.assertWidthIsAtLeast(48.dp)
+            val _ = moreBtn.assertHeightIsAtLeast(48.dp)
+            val _ = moreBtn.performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("transactions_actions_more_menu").assertIsDisplayed()
+            for (tag in overflowActionTags) {
+                val node = composeRule.onNodeWithTag(tag)
+                val _ = node.assertIsDisplayed()
+                val _ = node.assertHeightIsAtLeast(48.dp)
+                assertSingleLineUntruncatedLabel("$tag ($profile)", node)
+            }
         }
     }
 

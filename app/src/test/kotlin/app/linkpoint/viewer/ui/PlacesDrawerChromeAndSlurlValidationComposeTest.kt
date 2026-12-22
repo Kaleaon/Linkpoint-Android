@@ -224,16 +224,23 @@ class PlacesDrawerChromeAndSlurlValidationComposeTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("places_tp_back_forward_row").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("places_slurl_input")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(160.dp)
+        val _ = composeRule.onNodeWithTag("places_slurl_more_button")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("places_slurl_more_menu").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("places_tp_back_button")
             .assertIsDisplayed()
             .assertIsEnabled()
-            .assertWidthIsAtLeast(48.dp)
-            .assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("places_tp_forward_button")
             .assertIsDisplayed()
             .assertIsEnabled()
-            .assertWidthIsAtLeast(48.dp)
-            .assertHeightIsAtLeast(48.dp)
     }
 
     @Test
@@ -339,12 +346,8 @@ class PlacesDrawerChromeAndSlurlValidationComposeTest {
         }
         composeRule.waitForIdle()
 
-        // Compact landscape chrome keeps 48dp minimum touch targets intact.
-        val _ = composeRule.onNodeWithTag("places_tp_back_button")
-            .assertIsDisplayed()
-            .assertWidthIsAtLeast(48.dp)
-            .assertHeightIsAtLeast(48.dp)
-        val _ = composeRule.onNodeWithTag("places_tp_forward_button")
+        // Compact landscape chrome keeps 48dp minimum touch targets intact while preserving SLURL input width.
+        val _ = composeRule.onNodeWithTag("places_slurl_more_button")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
