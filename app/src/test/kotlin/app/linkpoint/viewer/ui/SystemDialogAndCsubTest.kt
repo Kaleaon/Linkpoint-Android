@@ -960,7 +960,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_PEOPLE to "app/linkpoint/viewer/ui/PeopleScreens.kt",
             ScreenSubViewRegistry.SCREEN_RADAR to "app/linkpoint/viewer/ui/PeopleScreens.kt",
             ScreenSubViewRegistry.SCREEN_PROFILE to "app/linkpoint/viewer/ui/ProfileScreen.kt",
-            ScreenSubViewRegistry.SCREEN_GROUPS to "app/linkpoint/viewer/ui/InfoScreens.kt",
+            ScreenSubViewRegistry.SCREEN_GROUPS to "app/linkpoint/viewer/ui/GroupsScreen.kt",
             ScreenSubViewRegistry.SCREEN_NOTICES to "app/linkpoint/viewer/ui/NotificationCenterUi.kt",
             ScreenSubViewRegistry.SCREEN_MAP to "app/linkpoint/viewer/ui/MapScreen.kt",
             ScreenSubViewRegistry.SCREEN_INVENTORY to "app/linkpoint/viewer/ui/InfoScreens.kt",

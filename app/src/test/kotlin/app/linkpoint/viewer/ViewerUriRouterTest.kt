@@ -271,7 +271,7 @@ class ViewerUriRouterTest {
         val worldChatBar = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt").readText()
         assertTrue(worldChatBar.contains("LinkifiedMessageText("))
 
-        val infoScreens = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
-        assertTrue(infoScreens.contains("LinkifiedMessageText("))
+        val groupNoticeCard = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GroupNoticeCard.kt").readText()
+        assertTrue(groupNoticeCard.contains("LinkifiedMessageText("))
     }
 }

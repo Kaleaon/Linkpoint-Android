@@ -14,7 +14,13 @@ class GroupAdminUiContractTest {
 
     @Test
     fun groupsScreenExposesFiveTabsWithScrollableTabRowAndAdminWiring() {
-        val infoSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText() + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt").readText() + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt").readText() + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GroupsListAndDialogsHost.kt").readText()
+        val infoSource = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupsListAndDialogsHost.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(Regex("^(?=[\\s\\S]*ROLES)(?=[\\s\\S]*BANS)").containsMatchIn(infoSource))
         assertTrue(infoSource.contains("ThemedSegmentedSubViewBar("))
         assertTrue(infoSource.contains("scrollable = true"))
