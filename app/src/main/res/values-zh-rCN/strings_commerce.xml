@@ -65,6 +65,7 @@
     <string name="commerce_grid_search_badge_auction">拍卖</string>
     <string name="commerce_grid_search_badge_for_sale">出售中</string>
     <string name="commerce_grid_search_badge_member">成员</string>
+    <string name="commerce_grid_search_badge_offered">已发送</string>
     <string name="commerce_grid_search_cancel">取消</string>
     <string name="commerce_grid_search_category_any">任意</string>
     <string name="commerce_grid_search_category_chip">分类：%1$s</string>

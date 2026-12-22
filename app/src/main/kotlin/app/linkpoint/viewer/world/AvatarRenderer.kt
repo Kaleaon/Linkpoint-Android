@@ -365,11 +365,7 @@ internal class AvatarRenderer(
         jointBounds: MeshSkinner.JointBounds = AvatarBodyMesh.COMPACTED_JOINT_BOUNDS,
     ): Boolean {
         val pose = coordinator.poseFor(avatarLocalId) ?: AvatarRig.computePose(fallbackScaleZ)
-        val flat = if (activeJointIndices != null) {
-            coordinator.flattenCompactedBonePalette(AvatarBodyMesh.SKIN, pose, activeJointIndices, boneStaging.scratch)
-        } else {
-            coordinator.flattenBonePalette(AvatarBodyMesh.SKIN, pose, boneStaging.scratch)
-        }
+        val flat = coordinator.flattenBonePalette(AvatarBodyMesh.SKIN, pose, activeJointIndices, boneStaging.scratch)
         return coordinator.evaluatePosedBounds(jointBounds, flat, outBounds)
     }
 
@@ -386,11 +382,7 @@ internal class AvatarRenderer(
     ): Boolean {
         if (jointBounds == null) return false
         val pose = resolveRiggedPose(if (isAnimesh) objectLocalId else ownerAvatarLocalId, isAnimesh, fallbackScaleZ)
-        val flat = if (activeJointIndices != null) {
-            coordinator.flattenCompactedBonePalette(skin, pose, activeJointIndices, boneStaging.scratch)
-        } else {
-            coordinator.flattenBonePalette(skin, pose, boneStaging.scratch)
-        }
+        val flat = coordinator.flattenBonePalette(skin, pose, activeJointIndices, boneStaging.scratch)
         return coordinator.evaluatePosedBounds(jointBounds, flat, outBounds)
     }
 
@@ -569,11 +561,7 @@ internal class AvatarRenderer(
                 fallbackScaleZ = fallbackScaleZ,
             )
             val buf = staging.stage(boneCount) { scratch ->
-                if (activeJointIndices != null) {
-                    coordinator.flattenCompactedBonePalette(skin, pose, activeJointIndices, scratch)
-                } else {
-                    coordinator.flattenBonePalette(skin, pose, scratch)
-                }
+                coordinator.flattenBonePalette(skin, pose, activeJointIndices, scratch)
             } ?: return false
             upload(buf, boneCount)
             return true
@@ -646,6 +634,41 @@ internal class AvatarRenderer(
             }
             return any
         }
+
+        /** Coordinator-accepting alias delegating to [skinFacesCpuInto]. */
+        internal inline fun reskinCpuFacesInto(
+            coordinator: SharedAvatarPoseCoordinator,
+            skin: LlMesh.MeshSkin,
+            pose: AvatarPose,
+            cpuFaces: List<MeshFace>,
+            activeJointIndices: IntArray?,
+            paletteScratch: FloatArray?,
+            skinScratch: MeshSkinner.CpuSkinScratch,
+            onPaletteScratch: (FloatArray) -> Unit,
+            updateFace: (
+                faceIndex: Int,
+                vertexCount: Int,
+                positions: FloatArray,
+                normals: FloatArray,
+                uvs: FloatArray,
+                indices: IntArray,
+                outBoundsMinMax: FloatArray,
+            ) -> Boolean,
+            onBoundsComputed: (minX: Float, minY: Float, minZ: Float, maxX: Float, maxY: Float, maxZ: Float) -> Unit,
+        ): Boolean {
+            val _ = coordinator
+            return skinFacesCpuInto(
+                skin = skin,
+                pose = pose,
+                cpuFaces = cpuFaces,
+                paletteScratch = paletteScratch,
+                skinScratch = skinScratch,
+                activeJointIndices = activeJointIndices,
+                onPaletteScratch = onPaletteScratch,
+                updateFace = updateFace,
+                onUnionBounds = onBoundsComputed,
+            )
+        }
     }
 
     /**
@@ -694,13 +717,9 @@ internal class AvatarRenderer(
         if (boneCount !in 1..SharedBoneStagingBuffer.MAX_GPU_BONES) return
         val ri = rm.getInstance(drawn.entity)
         if (ri == 0) return
-        val activeJoints = drawn.activeJointIndices
+        val activeJointIndices = drawn.activeJointIndices
         val buf = boneStaging.stage(boneCount) { scratch ->
-            if (activeJoints != null) {
-                coordinator.flattenCompactedBonePalette(skin, pose, activeJoints, scratch)
-            } else {
-                coordinator.flattenBonePalette(skin, pose, scratch)
-            }
+            coordinator.flattenBonePalette(skin, pose, activeJointIndices, scratch)
         } ?: return
         rm.setBonesAsMatrices(ri, buf, boneCount, 0)
         if (drawn.blendEntity != 0) {
@@ -807,7 +826,7 @@ internal class AvatarRenderer(
             cpuFaces = cpuFaces,
             paletteScratch = cpuPaletteScratch,
             skinScratch = cpuSkinScratch,
-            activeJointIndices = null,
+            activeJointIndices = drawn.activeJointIndices,
             onPaletteScratch = { cpuPaletteScratch = it },
             updateFace = { faceIdx, vertexCount, positions, normals, uvs, indices, outBoundsMinMax ->
                 Geometry.updateVertices(engine, drawn.faces[faceIdx], vertexCount, positions, normals, uvs, indices, outBoundsMinMax)
