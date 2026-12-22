@@ -689,14 +689,20 @@
     <string name="world_action_status_detach_blocked_rlva">Detach blocked by RLVa</string>
     <string name="world_action_status_friend_request_sent">Friend request sent</string>
     <string name="world_action_status_move_to_trash_sent">Move to Trash request sent</string>
+    <string name="world_action_status_no_textures_to_refresh">No textures to refresh</string>
     <string name="world_action_status_return_sent">Return request sent</string>
     <string name="world_action_status_take_copy_sent">Take Copy request sent</string>
     <string name="world_action_status_take_sent">Take request sent</string>
+    <plurals name="world_action_status_textures_refreshed">
+        <item quantity="one">Refreshed %1$d texture</item>
+        <item quantity="other">Refreshed %1$d textures</item>
+    </plurals>
     <string name="world_action_status_touched_object">Touched %1$s</string>
     <string name="world_action_status_tp_offer_sent">Teleport offer sent</string>
     <string name="world_action_status_updated_name_desc">Updated name &amp; description</string>
     <string name="world_action_take_chip">Take</string>
     <string name="world_action_take_copy_chip">Take Copy</string>
+    <string name="world_action_texture_refresh">Texture Refresh</string>
     <string name="world_action_touch_fallback">Touch</string>
     <string name="world_action_touched_object">Touched object</string>
     <string name="world_action_unpack_chip">Unpack</string>
@@ -954,6 +960,8 @@
     <string name="world_avatar_health_offline_hint">Offline — skeleton reset is local; connect to revoke scripts or rebake</string>
     <string name="world_avatar_health_refresh_attachments_subtitle">Resync worn mesh and scripted attachments with the region</string>
     <string name="world_avatar_health_refresh_attachments_title">Refresh Attachments</string>
+    <string name="world_avatar_health_refresh_textures_subtitle">Reload your avatar and worn attachment textures</string>
+    <string name="world_avatar_health_refresh_textures_title">Refresh Textures</string>
     <string name="world_avatar_health_reset_skeleton_subtitle">Clear poser offsets and restore avatar joints to rest pose</string>
     <string name="world_avatar_health_reset_skeleton_title">Reset Skeleton &amp; Undeform</string>
     <string name="world_avatar_health_scripts_empty">No scripted attachments detected.</string>
@@ -1359,6 +1367,15 @@
     <string name="world_build_studio_pbr_emissive_color">Emissive Color</string>
     <string name="world_build_studio_pbr_green">Green</string>
     <string name="world_build_studio_pbr_loading_base">Loading base material asset…</string>
+    <string name="world_build_studio_pbr_local_applied_status">Local PBR preview applied: %1$s (L$0)</string>
+    <string name="world_build_studio_pbr_local_apply_failed">Could not apply local PBR preview to this face.</string>
+    <string name="world_build_studio_pbr_local_badge">Local PBR Preview (L$0 — visible only to you)</string>
+    <string name="world_build_studio_pbr_local_preview_btn">Preview</string>
+    <string name="world_build_studio_pbr_local_revert_btn">Revert</string>
+    <string name="world_build_studio_pbr_local_reverted_status">Local PBR preview reverted.</string>
+    <string name="world_build_studio_pbr_local_scan_btn">Scan PBR Material</string>
+    <string name="world_build_studio_pbr_local_section_title">On-Device PBR Scanner</string>
+    <string name="world_build_studio_pbr_local_upload_pack_btn">Upload Pack</string>
     <string name="world_build_studio_pbr_metallic">Metallic</string>
     <string name="world_build_studio_pbr_red">Red</string>
     <string name="world_build_studio_pbr_roughness">Roughness</string>
