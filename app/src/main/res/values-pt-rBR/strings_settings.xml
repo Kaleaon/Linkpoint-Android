@@ -885,6 +885,8 @@
     <string name="settings_controls_settings_binding_conflict">Conflito de ligação</string>
     <string name="settings_controls_settings_camera_look_sensitivity">Sensitividade da câmera %1$s</string>
     <string name="settings_controls_settings_clear_binding">Limpar a ligação</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict">%1$s está reservado para o atalho de área de trabalho “%2$s” e irá interceptá-lo enquanto a vista 3D estiver em foco. Vincular mesmo assim?</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict_inline">Conflito com atalho de área de trabalho: %1$s (%2$s)</string>
     <string name="settings_controls_settings_game_controller_second_life_twin">Controlador de jogos (Second Life Twin-Stick)</string>
     <string name="settings_controls_settings_hardware_keyboard_sl_standard">Teclado de Hardware (PadrãoSL)</string>
     <string name="settings_controls_settings_invert_look_x_yaw">Olhar Invertida X (Yaw)</string>

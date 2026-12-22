@@ -4407,6 +4407,22 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("Duplicate JSON key", result.stderr)
 
+    def test_fails_when_pss_soak_or_thermal_baseline_drifts_from_refresh_workflow(self) -> None:
+        cases = (
+            ("tools/ci/pss_soak_baseline.json", '"hardThresholdPct": 50.0', '"hardThresholdPct": 99.0'),
+            ("tools/ci/thermal_stability_baseline.json", '"hardThresholdPct": 30.0', '"hardThresholdPct": 99.0'),
+        )
+        for rel_path, old_str, new_str in cases:
+            with self.subTest(baseline=rel_path):
+                fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+                target = fixture / rel_path
+                content = target.read_text(encoding="utf-8")
+                self.assertIn(old_str, content)
+                target.write_text(content.replace(old_str, new_str, 1), encoding="utf-8")
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("drifted from", result.stderr)
+
     def test_fails_when_distinct_jobs_share_unallowlisted_config_cache_save_key(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         target = fixture / ".github/workflows/baseline-profile-refresh.yml"

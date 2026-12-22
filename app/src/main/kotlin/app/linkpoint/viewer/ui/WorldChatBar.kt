@@ -1999,8 +1999,12 @@ fun WorldChatBar(
             border = chatBarSurfaceConfig.border,
             useDefaultBorder = false,
             tonalElevation = resolveWorldChatBarTonalElevation(pack = pack, look = look),
-            shadowElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else null,
-            applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH,
+            shadowElevation = when (pack.navChrome) {
+                NavChrome.SKEUOMORPH -> look.cardElevation
+                NavChrome.MAC_AQUA -> 0.dp
+                else -> null
+            },
+            applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH && pack.navChrome != NavChrome.MAC_AQUA,
             modifier = surfaceModifier,
         ) {
             Row(

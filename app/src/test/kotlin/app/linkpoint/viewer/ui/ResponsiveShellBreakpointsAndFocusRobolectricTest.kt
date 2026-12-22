@@ -724,15 +724,16 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     startBounds.height >= 47.5.dp,
                 )
             } else {
-                // Wide rails stay within [68dp, 148dp] (or [148dp, 220dp] for Metro's text-only TOP_PIVOT rail).
+                // Wide rails stay within [68dp, 148dp] (or [148dp, 220dp] for Metro's TOP_PIVOT and Press's BOTTOM_EDITORIAL text-only rails).
                 val railTag = requireNotNull(railTags[chrome]) { "Missing rail tag for $chrome" }
                 val railBounds = composeRule.onNodeWithTag(railTag).getUnclippedBoundsInRoot()
-                val minRailWidth = if (chrome == NavChrome.TOP_PIVOT) {
+                val isTextOnlyRail = chrome == NavChrome.TOP_PIVOT || chrome == NavChrome.BOTTOM_EDITORIAL
+                val minRailWidth = if (isTextOnlyRail) {
                     SHELL_TEXT_RAIL_MIN_WIDTH
                 } else {
                     SHELL_PACK_RAIL_MIN_WIDTH
                 }
-                val maxRailWidth = if (chrome == NavChrome.TOP_PIVOT) {
+                val maxRailWidth = if (isTextOnlyRail) {
                     SHELL_TEXT_RAIL_MAX_WIDTH
                 } else {
                     SHELL_ADAPTIVE_RAIL_MAX_WIDTH
