@@ -165,6 +165,8 @@ import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
+import app.linkpoint.viewer.data.inventoryLayoutMode
+import app.linkpoint.viewer.data.inventoryLayoutModeOverride
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -240,8 +242,12 @@ private val UuidListSaver = listSaver<List<UUID>, String>(
 
 @Composable
 private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
-    val initialLayoutMode = remember(host) {
-        InventoryLayoutMode.fromPrefValue(host.prefs.inventoryLayoutMode)
+    val defaultLayoutMode = rememberPackDefaultInventoryLayoutMode()
+    val initialLayoutMode = remember(host, defaultLayoutMode) {
+        InventoryLayoutMode.fromPrefValue(
+            value = host.prefs.inventoryLayoutModeOverride,
+            defaultMode = defaultLayoutMode,
+        )
     }
     val initialRecentsStripCollapsed = remember(host) {
         host.prefs.inventoryRecentsStripCollapsed
@@ -256,7 +262,7 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
     var linkManagerRequest by rememberSaveable(stateSaver = LinkManagerLaunchRequestSaver) {
         mutableStateOf<LinkManagerLaunchRequest?>(null)
     }
-    return remember(host) {
+    val state = remember(host) {
         InventoryUiState(
             initialLayoutMode = initialLayoutMode,
             onPersistLayoutMode = { host.prefs.inventoryLayoutMode = it.prefValue },
@@ -270,6 +276,8 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
             setLinkManagerRequest = { linkManagerRequest = it },
         )
     }
+    SyncUnsetInventoryLayoutMode(host, defaultLayoutMode, state::applyPackDefaultLayoutMode)
+    return state
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

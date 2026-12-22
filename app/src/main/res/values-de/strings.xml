@@ -11193,6 +11193,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_places_tab_itineraries">Touren</string>
     <string name="world_places_tab_landmarks">Sehenswürdigkeiten</string>
     <string name="world_places_unpin_from_favorites">Aus Favoriten lösen</string>
+    <string name="world_places_view_mode_list">Liste</string>
+    <string name="world_places_view_mode_tiles">Kacheln</string>
+    <string name="world_places_view_mode_toggle_cd">Zwischen Kachel- und Listenansicht der Orte wechseln</string>
     <string name="world_planet_leave">Verlassen</string>
     <string name="world_planet_leave_confirm_message">%1$s verlassen und zum Anmeldebildschirm zurückkehren?</string>
     <string name="world_planet_leave_confirm_title">Welt verlassen?</string>

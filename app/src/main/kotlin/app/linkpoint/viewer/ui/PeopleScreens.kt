@@ -3488,7 +3488,7 @@ private fun RadarPlotCanvas(
             if (navChrome != NavChrome.PIP_BOY) {
                 val crosshairColor = when (navChrome) {
                     NavChrome.STARGATE_COMMAND -> reticleStroke.copy(alpha = 0.55f)
-                    NavChrome.CYBERPUNK -> primary.copy(alpha = 0.45f)
+                    NavChrome.CYBERPUNK, NavChrome.TOP_PIVOT -> primary.copy(alpha = 0.45f)
                     else -> outline.copy(alpha = 0.40f)
                 }
                 drawLine(
@@ -3544,14 +3544,7 @@ private fun RadarPlotCanvas(
             // Directional heading cone anchored at scope center
             val coneRadius = (chatRadius * 1.15f).coerceAtLeast(24f)
             val yawDeg = -Math.toDegrees(host.session.bodyYawRadians.toDouble()).toFloat()
-            val coneAlpha = when (navChrome) {
-                NavChrome.PIP_BOY -> if (crtEnabled) 0.30f else 0.22f
-                NavChrome.STARGATE_COMMAND -> 0.26f
-                NavChrome.CYBERPUNK -> 0.28f
-                NavChrome.LIQUID_GLASS -> 0.18f
-                NavChrome.M3_EXPRESSIVE -> 0.26f
-                else -> 0.22f
-            }
+            val coneAlpha = radarHeadingConeAlpha(navChrome = navChrome, crtEnabled = crtEnabled)
             drawArc(
                 color = primary.copy(alpha = coneAlpha),
                 startAngle = yawDeg - 25f,

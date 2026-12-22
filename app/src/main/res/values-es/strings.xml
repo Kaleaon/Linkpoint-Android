@@ -11528,6 +11528,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_places_tab_itineraries">Recorridos</string>
     <string name="world_places_tab_landmarks">Marcas históricas</string>
     <string name="world_places_unpin_from_favorites">Desfijar de favoritos</string>
+    <string name="world_places_view_mode_list">Lista</string>
+    <string name="world_places_view_mode_tiles">Mosaicos</string>
+    <string name="world_places_view_mode_toggle_cd">Alternar vista de mosaicos o lista de lugares</string>
     <string name="world_planet_leave">Salir</string>
     <string name="world_planet_leave_confirm_message">¿Salir de %1$s y volver a la pantalla de inicio de sesión?</string>
     <string name="world_planet_leave_confirm_title">¿Salir del mundo?</string>
