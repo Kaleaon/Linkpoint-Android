@@ -895,7 +895,13 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             steps[summary_idx].get("continue-on-error"),
             "${{ inputs.instrumentation_non_blocking }}",
         )
-        self.assertIn("--baseline tools/ci/pss_soak_baseline.json", str(steps[summary_idx].get("run") or ""))
+        self.assertEqual(
+            (steps[summary_idx].get("env") or {}).get("STEP_OUTCOME"),
+            "${{ steps.app-instrumentation-tests.outcome }}",
+        )
+        summary_run = str(steps[summary_idx].get("run") or "")
+        self.assertIn("--baseline tools/ci/pss_soak_baseline.json", summary_run)
+        self.assertIn('--step-outcome "$STEP_OUTCOME"', summary_run)
 
     def test_native_build_jobs_wire_ccache_restore_save_and_diagnostics(self) -> None:
         expected_jobs = {

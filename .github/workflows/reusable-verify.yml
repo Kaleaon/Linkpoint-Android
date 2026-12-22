@@ -850,11 +850,14 @@ jobs:
         id: pss-soak-report
         if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
         continue-on-error: ${{ inputs.instrumentation_non_blocking }}
+        env:
+          STEP_OUTCOME: ${{ steps.app-instrumentation-tests.outcome }}
         run: |
           python3 tools/ci/report_pss_soak.py \
             --title "Multi-Teleport PSS Soak & Trim Report" \
             --results-dir app/build/outputs/managed_device_android_test_additional_output \
-            --baseline tools/ci/pss_soak_baseline.json
+            --baseline tools/ci/pss_soak_baseline.json \
+            --step-outcome "$STEP_OUTCOME"
 
       - name: Upload thermal stability and SceneDiagnostics reports
         if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
