@@ -1,0 +1,369 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
+import app.linkpoint.viewer.ui.components.SkinRadioIndicator
+import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+class MacAquaChromeComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun testApp(): TestLinkpointApp = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+    private fun aquaPinstripePalette() = Palettes.byKey("aqua_pinstripe").also { palette ->
+        assertEquals("Expected canonical aqua_pinstripe palette", "aqua_pinstripe", palette.key)
+        assertTrue("Expected aqua_pinstripe to be a daylight (light) palette", palette.light)
+    }
+
+    @Composable
+    private fun makeShellState(
+        isWide: Boolean,
+        selected: NavDestination,
+        onSelect: (NavDestination) -> Unit,
+    ): ShellChromeState = ShellChromeState(
+        title = "Local Chat",
+        subtitle = "Welcome Island · 128,128",
+        balance = "L$1,250",
+        isWide = isWide,
+        snack = SnackbarHostState(),
+        host = testApp().host,
+        onOpenBalance = {},
+        onOpenMyProfile = {},
+        onOpenAppearance = {},
+        onLogout = {},
+        selectedDestination = selected,
+        onSelectDestination = onSelect,
+        layout = LocalLinkpointLayout.current,
+        look = LocalLinkpointLook.current,
+    )
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun macAquaShellRendersCompactDockAndWideRailWithAquaPinstripe() {
+        val palette = aquaPinstripePalette()
+        var isWide by mutableStateOf(false)
+        var glassEnabled by mutableStateOf(true)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val viewportWidth = if (isWide) 840.dp else 360.dp
+            LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = viewportWidth, height = 768.dp)) {
+                        MacAquaShell(
+                            state = makeShellState(
+                                isWide = isWide,
+                                selected = selected,
+                                onSelect = { selected = it },
+                            ),
+                        ) {
+                            Text("Aqua shell body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (effectsEnabled in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+                isWide = false
+                selected = NavDestination.CHAT
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("shell_mac_aqua_root").assertExists()
+            val _ = composeRule.onNodeWithTag("shell_mac_aqua_dock").assertExists()
+            composeRule.onNodeWithTag("shell_mac_aqua_rail").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("mac_aqua_traffic_lights", useUnmergedTree = true).assertExists()
+
+            val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").performClick()
+            composeRule.waitForIdle()
+            assertEquals("Compact dock click (glass=$effectsEnabled)", NavDestination.FRIENDS, selected)
+
+            composeRule.runOnUiThread {
+                isWide = true
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("shell_mac_aqua_rail").assertExists()
+            composeRule.onNodeWithTag("shell_mac_aqua_dock").assertDoesNotExist()
+
+            val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").performClick()
+            composeRule.waitForIdle()
+            assertEquals("Wide rail click (glass=$effectsEnabled)", NavDestination.WORLD, selected)
+        }
+    }
+
+    @Test
+    fun loginScreenRendersMacAquaHeaderWithAquaPinstripe() {
+        val app = testApp()
+        val palette = aquaPinstripePalette()
+        app.host.setLayout(LayoutPacks.MAC_AQUA.key)
+        app.host.setPalette(palette.key)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+                LoginScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val headerNode = composeRule.onNodeWithTag("login_header_mac_aqua")
+        val _ = headerNode.assertExists()
+        val headerBounds = headerNode.getUnclippedBoundsInRoot()
+        assertTrue("Expected positive header width, got ${headerBounds.width}", headerBounds.width > 0.dp)
+        assertTrue("Expected positive header height, got ${headerBounds.height}", headerBounds.height > 0.dp)
+
+        val _ = composeRule.onNodeWithTag("mac_aqua_traffic_lights", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("login_scroll_container").assertExists()
+        val _ = composeRule.onNodeWithTag("login_name_input").assertExists()
+        val _ = composeRule.onNodeWithTag("login_password_input").assertExists()
+    }
+
+    @Test
+    fun moreScreenRendersProfileCardAndQuickTilesWithoutClippingUnderMacAqua() {
+        val app = testApp()
+        val palette = aquaPinstripePalette()
+        app.host.setLayout(LayoutPacks.MAC_AQUA.key)
+        app.host.setPalette(palette.key)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+                Box(Modifier.fillMaxSize()) {
+                    MoreScreen(host = app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val listNode = composeRule.onNodeWithTag("more_menu_list")
+        val _ = listNode.assertExists()
+        val listBounds = listNode.getBoundsInRoot()
+        assertTrue("Expected non-zero list width, got ${listBounds.width}", listBounds.width > 0.dp)
+
+        val profileNode = composeRule.onNodeWithTag("more_item_my_profile")
+        val _ = profileNode.assertExists().assertIsDisplayed()
+        val profileBounds = profileNode.getBoundsInRoot()
+        assertTrue("Expected positive profile card width, got ${profileBounds.width}", profileBounds.width > 0.dp)
+        assertTrue("Expected positive profile card height, got ${profileBounds.height}", profileBounds.height > 0.dp)
+        assertTrue(
+            "Profile card right edge (${profileBounds.right}) must not overflow list right edge (${listBounds.right})",
+            profileBounds.right <= listBounds.right + 1.dp,
+        )
+
+        val tilesNode = composeRule.onNodeWithTag("more_quick_tiles")
+        val _ = tilesNode.assertExists().assertIsDisplayed()
+        val tilesBounds = tilesNode.getBoundsInRoot()
+        assertTrue("Expected positive quick tiles width, got ${tilesBounds.width}", tilesBounds.width > 0.dp)
+        assertTrue("Expected positive quick tiles height, got ${tilesBounds.height}", tilesBounds.height > 0.dp)
+        assertTrue(
+            "Quick tiles right edge (${tilesBounds.right}) must not overflow list right edge (${listBounds.right})",
+            tilesBounds.right <= listBounds.right + 1.dp,
+        )
+
+        val quickTiles = MoreScreen.entries.filter { it.isQuickTile }
+        assertTrue("Expected at least one quick tile", quickTiles.isNotEmpty())
+        for (tile in quickTiles) {
+            val tileNode = composeRule.onNodeWithTag("more_item_${tile.name.lowercase()}")
+            val _ = tileNode.assertExists()
+            val tileBounds = tileNode.getBoundsInRoot()
+            assertTrue("Expected positive width for ${tile.name}, got ${tileBounds.width}", tileBounds.width > 0.dp)
+            assertTrue("Expected positive height for ${tile.name}, got ${tileBounds.height}", tileBounds.height > 0.dp)
+            assertTrue(
+                "Tile ${tile.name} right edge (${tileBounds.right}) must not overflow list right edge (${listBounds.right})",
+                tileBounds.right <= listBounds.right + 1.dp,
+            )
+        }
+    }
+
+    @Test
+    fun themedHudChipRendersEnabledAndDisabledStatesWithGlassEffectsToggled() {
+        val palette = aquaPinstripePalette()
+        var glassEnabled by mutableStateOf(true)
+        var enabledActiveClicks by mutableIntStateOf(0)
+        var enabledInactiveClicks by mutableIntStateOf(0)
+        var disabledActiveClicks by mutableIntStateOf(0)
+        var disabledInactiveClicks by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemedHudChip(
+                            label = "Active Enabled",
+                            active = true,
+                            enabled = true,
+                            onClick = { enabledActiveClicks++ },
+                            modifier = Modifier.testTag("aqua_chip_active_enabled"),
+                        )
+                        ThemedHudChip(
+                            label = "Inactive Enabled",
+                            active = false,
+                            enabled = true,
+                            onClick = { enabledInactiveClicks++ },
+                            modifier = Modifier.testTag("aqua_chip_inactive_enabled"),
+                        )
+                        ThemedHudChip(
+                            label = "Active Disabled",
+                            active = true,
+                            enabled = false,
+                            onClick = { disabledActiveClicks++ },
+                            modifier = Modifier.testTag("aqua_chip_active_disabled"),
+                        )
+                        ThemedHudChip(
+                            label = "Inactive Disabled",
+                            active = false,
+                            enabled = false,
+                            onClick = { disabledInactiveClicks++ },
+                            modifier = Modifier.testTag("aqua_chip_inactive_disabled"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val allTags = listOf(
+            "aqua_chip_active_enabled",
+            "aqua_chip_inactive_enabled",
+            "aqua_chip_active_disabled",
+            "aqua_chip_inactive_disabled",
+        )
+
+        for ((index, effectsEnabled) in listOf(true, false).withIndex()) {
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+            }
+            composeRule.waitForIdle()
+
+            for (tag in allTags) {
+                val node = composeRule.onNodeWithTag(tag)
+                val _ = node.assertExists().assertIsDisplayed()
+                val bounds = node.getUnclippedBoundsInRoot()
+                assertTrue("$tag width (${bounds.width}) must be >= 48.dp (glass=$effectsEnabled)", bounds.width >= 48.dp)
+                assertTrue("$tag height (${bounds.height}) must be >= 48.dp (glass=$effectsEnabled)", bounds.height >= 48.dp)
+            }
+
+            val _ = composeRule.onNodeWithTag("aqua_chip_active_enabled").performClick()
+            val _ = composeRule.onNodeWithTag("aqua_chip_inactive_enabled").performClick()
+            val _ = composeRule.onNodeWithTag("aqua_chip_active_disabled").performClick()
+            val _ = composeRule.onNodeWithTag("aqua_chip_inactive_disabled").performClick()
+            composeRule.waitForIdle()
+
+            val expectedClicks = index + 1
+            assertEquals("Enabled active chip should handle clicks (glass=$effectsEnabled)", expectedClicks, enabledActiveClicks)
+            assertEquals("Enabled inactive chip should handle clicks (glass=$effectsEnabled)", expectedClicks, enabledInactiveClicks)
+            assertEquals("Disabled active chip must ignore clicks (glass=$effectsEnabled)", 0, disabledActiveClicks)
+            assertEquals("Disabled inactive chip must ignore clicks (glass=$effectsEnabled)", 0, disabledInactiveClicks)
+        }
+    }
+
+    @Test
+    fun skinNativeControlsRenderAquaGelIndicatorsAndSliderWithAquaPinstripe() {
+        val palette = aquaPinstripePalette()
+        var checked by mutableStateOf(true)
+        var enabled by mutableStateOf(true)
+        var glassEnabled by mutableStateOf(true)
+        var sliderValue by mutableFloatStateOf(0.5f)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SkinSwitchIndicator(checked = checked, enabled = enabled)
+                        SkinCheckboxIndicator(checked = checked, enabled = enabled)
+                        SkinRadioIndicator(selected = checked, enabled = enabled)
+                        SkinSlider(
+                            value = sliderValue,
+                            onValueChange = { sliderValue = it },
+                            enabled = enabled,
+                            modifier = Modifier.testTag("aqua_skin_slider"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val controlTags = listOf(
+            "skin_switch_glass",
+            "skin_checkbox_glass",
+            "skin_radio_glass",
+            "aqua_skin_slider",
+        )
+
+        for (effectsEnabled in listOf(true, false)) {
+            for (isChecked in listOf(true, false)) {
+                for (isEnabled in listOf(true, false)) {
+                    composeRule.runOnUiThread {
+                        glassEnabled = effectsEnabled
+                        checked = isChecked
+                        enabled = isEnabled
+                    }
+                    composeRule.waitForIdle()
+
+                    for (tag in controlTags) {
+                        val node = composeRule.onNodeWithTag(tag)
+                        val _ = node.assertExists()
+                        val bounds = node.getBoundsInRoot()
+                        assertTrue(
+                            "Expected positive width for $tag (glass=$effectsEnabled, checked=$isChecked, enabled=$isEnabled)",
+                            bounds.width > 0.dp,
+                        )
+                        assertTrue(
+                            "Expected positive height for $tag (glass=$effectsEnabled, checked=$isChecked, enabled=$isEnabled)",
+                            bounds.height > 0.dp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

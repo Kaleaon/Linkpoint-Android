@@ -146,7 +146,6 @@ private class GridSearchScreenState(
     var categoryMenuOpen by mutableStateOf(false)
     var regionDialogOpen by mutableStateOf(false)
     var regionDraft by regionDraftState
-    var profileTarget by mutableStateOf<Pair<UUID, String>?>(null)
     var eventReminderDraft by mutableStateOf<CalendarEventDraft?>(null)
     var selectedPlace by mutableStateOf<ParcelDirectoryInfo?>(null)
     var selectedEvent by mutableStateOf<Pair<EventDirectoryInfo, UUID>?>(null)
@@ -1269,7 +1268,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                                 title = person.fullName,
                                 subtitle = if (person.online) onlineStatusLabel else offlineHiddenStatusLabel,
                                 actionLabel = profileLabel,
-                                onAction = { profileTarget = person.agentId to person.fullName },
+                                onAction = { host.openProfile(person.agentId, person.fullName) },
                             )
                         }
                     }
@@ -1699,7 +1698,7 @@ private fun GridSearchScreenState.RegionAndPlaceInspectorSheets(
                             val ownerName = host.session.knownName(ownerId)
                                 ?: ctx.getString(R.string.notif_fallback_resident)
                             selectedPlace = null
-                            profileTarget = ownerId to ownerName
+                            host.openProfile(ownerId, ownerName)
                         },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -1929,7 +1928,7 @@ private fun GridSearchScreenState.EventInspectorSheetSection(
                                     ?: ctx.getString(R.string.commerce_grid_search_fallback_host)
                             }
                             selectedEvent = null
-                            profileTarget = ownerId to hostName
+                            host.openProfile(ownerId, hostName)
                         },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -2129,7 +2128,7 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
                                 ?: ctx.getString(R.string.commerce_grid_search_fallback_founder)
                             selectedGroup = null
                             confirmJoinFeeGroupId = null
-                            profileTarget = founderId to founderName
+                            host.openProfile(founderId, founderName)
                         },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -2386,7 +2385,7 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
                             val creatorName = host.session.knownName(creatorId)
                                 ?: ctx.getString(R.string.notif_fallback_resident)
                             selectedClassified = null
-                            profileTarget = creatorId to creatorName
+                            host.openProfile(creatorId, creatorName)
                         },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -2437,10 +2436,6 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
                 }
             }
         }
-    }
-
-    profileTarget?.let { (id, name) ->
-        ProfileDialog(host = host, id = id, name = name, onDismiss = { profileTarget = null })
     }
 }
 
