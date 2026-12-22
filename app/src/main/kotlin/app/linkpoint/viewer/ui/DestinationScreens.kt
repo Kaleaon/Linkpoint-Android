@@ -113,6 +113,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -1573,10 +1574,9 @@ fun OfflineGridScreen(
                             val gridEntries = cacheOverview?.gridEntries.orEmpty()
                             if (gridEntries.isNotEmpty()) {
                                 ThemedHorizontalDivider()
-                                Text(
-                                    text = stringResource(R.string.offline_grid_cached_grids_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
+                                ThemedSectionTitle(
+                                    title = stringResource(R.string.offline_grid_cached_grids_title),
+                                    fillMaxWidth = true,
                                 )
                                 gridEntries.forEach { entry ->
                                     val gridLabel = remember(entry.gridKey, customGrids, host) {
@@ -1877,10 +1877,9 @@ private fun OfflineGridAccountPanel(
                 Column(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Text(
-                        text = "${stringResource(R.string.offline_grid_reset_password_btn)}: ${target.fullName}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
+                    ThemedSectionTitle(
+                        title = "${stringResource(R.string.offline_grid_reset_password_btn)}: ${target.fullName}",
+                        fillMaxWidth = true,
                     )
                     ThemedTextField(
                         value = resetPasswordInput,
