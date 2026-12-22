@@ -3216,6 +3216,8 @@ class WorldRenderer(
         onDiagnosticPickProvider = { onDiagnosticPick },
         onWorldDoubleTapProvider = { onWorldDoubleTap },
         mouselookSelfVisibilityProvider = { renderDebugFilter.mouselookSelfVisibility },
+        mouselookSelfVisibilitySnapshotProvider = { mouselookSelfVisibilitySnapshot },
+        isHeadRiggedMesh = meshes::peekIsHeadRigged,
     )
 
     override val visibleHudIds: List<Long> get() = hudControls.visibleHudIds
@@ -6048,6 +6050,18 @@ class WorldRenderer(
             forceSync = true
         }
         val isMouselookNow = cameraRig.mode == CameraMode.MOUSELOOK
+        val frameSelfLocalId = ownLocalId ?: session.selfId?.let {
+            session.scene.findByFullId(it)?.takeIf { obj -> obj.isAvatar }?.localId
+        }
+        mouselookSelfVisibilitySnapshot = MouselookSelfVisibilitySnapshot.resolve(
+            scene = session.scene,
+            isMouselook = isMouselookNow,
+            visibility = renderDebugFilter.mouselookSelfVisibility,
+            selfLocalId = frameSelfLocalId,
+            selfAvatarId = session.selfId,
+            isHeadRiggedMesh = meshes::peekIsHeadRigged,
+            previous = mouselookSelfVisibilitySnapshot,
+        )
         val _ = hudControls.syncHudVisibilityIfChanged()
         if (isMouselookNow != lastSyncedMouselook &&
             renderDebugFilter.mouselookSelfVisibility != MouselookSelfVisibility.SHOW_ALL
@@ -6394,6 +6408,7 @@ class WorldRenderer(
                 maxScriptErrorBadges = effectsBudget.maxVisibleScriptErrorBadges,
                 maxDistanceMeters = effectsBudget.maxWorldLabelDistanceMeters,
                 positionChangeThresholdPx = effectsBudget.worldLabelPositionThresholdPx,
+                mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
                 avatarComplexityProvider = { avatarRenderer.complexityReportForLocalId(it) },
                 maxAvatarComplexity = avatarRenderer.maxAvatarComplexity,
             )
@@ -6417,6 +6432,9 @@ class WorldRenderer(
     }
 
     @Volatile private var ownLocalId: Long? = null
+
+    @Volatile private var mouselookSelfVisibilitySnapshot: MouselookSelfVisibilitySnapshot =
+        MouselookSelfVisibilitySnapshot.INACTIVE
     private var lastSyncedMouselook: Boolean = false
 
     @Volatile private var nearbyInteractiveTargets: List<VirtualAccessibilityTarget> = emptyList()
@@ -6620,6 +6638,20 @@ class WorldRenderer(
             baseFilter
         }
         val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
+        if (mouselookSelfVisibilitySnapshot.selfLocalId != ownLocalId ||
+            mouselookSelfVisibilitySnapshot.isMouselook != isMouselook ||
+            mouselookSelfVisibilitySnapshot.visibility != filter.mouselookSelfVisibility
+        ) {
+            mouselookSelfVisibilitySnapshot = MouselookSelfVisibilitySnapshot.resolve(
+                scene = session.scene,
+                isMouselook = isMouselook,
+                visibility = filter.mouselookSelfVisibility,
+                selfLocalId = ownLocalId,
+                selfAvatarId = me,
+                isHeadRiggedMesh = meshes::peekIsHeadRigged,
+                previous = mouselookSelfVisibilitySnapshot,
+            )
+        }
         lastSyncedMouselook = isMouselook
         updateWornHuds()
         syncWaterPrims(now / 1_000_000L)
@@ -6752,6 +6784,7 @@ class WorldRenderer(
             priorVisibleLocalIds = lastVisibleCandidateIds,
             isHeadRiggedMesh = meshes::peekIsHeadRigged,
             cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
+            mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
         )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
@@ -13821,6 +13854,8 @@ class WorldRenderer(
             },
             outBatches = particleStepBatches,
             griefGuard = griefGuard,
+            mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
+            isHeadRiggedMesh = meshes::peekIsHeadRigged,
         ).batches
         val l = particleLeftScratch
         val u = particleUpScratch

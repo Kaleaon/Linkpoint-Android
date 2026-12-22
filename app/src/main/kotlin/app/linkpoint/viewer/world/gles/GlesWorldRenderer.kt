@@ -76,6 +76,7 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MeshLod
 import app.linkpoint.core.scene.MeshSkinner
+import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.ObjectChange
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PCode
@@ -1064,7 +1065,12 @@ class GlesWorldRenderer(
         onDiagnosticPickProvider = { onDiagnosticPick },
         onWorldDoubleTapProvider = { onWorldDoubleTap },
         mouselookSelfVisibilityProvider = { renderDebugFilter.mouselookSelfVisibility },
+        mouselookSelfVisibilitySnapshotProvider = { mouselookSelfVisibilitySnapshot },
+        isHeadRiggedMesh = meshes::peekIsHeadRigged,
     )
+
+    @Volatile private var mouselookSelfVisibilitySnapshot: MouselookSelfVisibilitySnapshot =
+        MouselookSelfVisibilitySnapshot.INACTIVE
 
     override fun setVramBudgetMb(mb: Int) {
         if (destroyed) return
@@ -2366,6 +2372,15 @@ class GlesWorldRenderer(
             forceSync = true
         }
         val isMouselookNow = cameraRig.mode == CameraMode.MOUSELOOK
+        mouselookSelfVisibilitySnapshot = MouselookSelfVisibilitySnapshot.resolve(
+            scene = session.scene,
+            isMouselook = isMouselookNow,
+            visibility = renderDebugFilter.mouselookSelfVisibility,
+            selfLocalId = selfAv?.localId,
+            selfAvatarId = session.selfId,
+            isHeadRiggedMesh = meshes::peekIsHeadRigged,
+            previous = mouselookSelfVisibilitySnapshot,
+        )
         val _ = hudControls.syncHudVisibilityIfChanged()
         if (isMouselookNow != lastSyncedMouselook &&
             renderDebugFilter.mouselookSelfVisibility != MouselookSelfVisibility.SHOW_ALL
@@ -2454,6 +2469,7 @@ class GlesWorldRenderer(
                 maxScriptErrorBadges = labelEffectsBudget.maxVisibleScriptErrorBadges,
                 maxDistanceMeters = labelEffectsBudget.maxWorldLabelDistanceMeters,
                 positionChangeThresholdPx = labelEffectsBudget.worldLabelPositionThresholdPx,
+                mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
                 avatarComplexityProvider = { avatarTracker.complexityReportForLocalId(it) },
                 maxAvatarComplexity = avatarTracker.maxAvatarComplexity,
             )
@@ -2776,6 +2792,7 @@ class GlesWorldRenderer(
                 isHeadRiggedMesh = meshes::peekIsHeadRigged,
                 cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
                 reflectionCuller = reflCuller,
+                mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
             )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
@@ -4064,6 +4081,8 @@ class GlesWorldRenderer(
                 )?.let { it.first to it.second }
             },
             outBatches = particleBatches,
+            mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
+            isHeadRiggedMesh = meshes::peekIsHeadRigged,
             onSpritesEmitted = { textureId, d2 ->
                 if (textureId != FaceAppearance.NULL_ID &&
                     textureId != FaceAppearance.BLANK_ID &&
