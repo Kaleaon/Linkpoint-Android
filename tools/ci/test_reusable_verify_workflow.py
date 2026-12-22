@@ -548,24 +548,21 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         required_test_step_id: str,
         require_stats: bool,
     ) -> None:
-        setup_steps = [
-            (idx, s)
-            for idx, s in enumerate(steps)
+        inline_setup_steps = [
+            s
+            for s in steps
             if isinstance(s, dict) and "./tools/ci/install_ccache.sh" in str(s.get("run") or "")
         ]
-        self.assertEqual(len(setup_steps), 1, f"{job_label}: expected 1 ccache setup step")
-        setup_idx, setup_step = setup_steps[0]
-        setup_run = str(setup_step.get("run") or "")
-        self.assertIn("CCACHE_DIR=", setup_run)
-        self.assertIn("CCACHE_MAXSIZE=2G", setup_run)
-        self.assertIn("CCACHE_COMPRESS=1", setup_run)
+        self.assertEqual(
+            len(inline_setup_steps),
+            0,
+            f"{job_label}: expected centralized ./.github/actions/setup-ccache instead of inline install_ccache.sh",
+        )
 
         ccache_restores = [
             (idx, s)
             for idx, s in enumerate(steps)
-            if isinstance(s, dict)
-            and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
-            and s.get("with", {}).get("path") == "~/.cache/ccache"
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-ccache"
         ]
         ccache_saves = [
             (idx, s)
@@ -574,13 +571,13 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
             and s.get("with", {}).get("path") == "~/.cache/ccache"
         ]
-        self.assertEqual(len(ccache_restores), 1, f"{job_label}: expected 1 ccache restore step")
+        self.assertEqual(len(ccache_restores), 1, f"{job_label}: expected 1 setup-ccache step")
         self.assertEqual(len(ccache_saves), 1, f"{job_label}: expected 1 ccache save step")
 
         restore_idx, restore_step = ccache_restores[0]
         save_idx, save_step = ccache_saves[0]
         expected_key = (
-            f"ccache-v1-${{{{ runner.os }}}}-{scope}-ndk-28.2.13676358-"
+            f"ccache-v2-${{{{ runner.os }}}}-{scope}-ndk-28.2.13676358-"
             "${{ hashFiles('app/src/main/cpp/**') }}"
         )
         self.assertEqual(restore_step.get("id"), "restore-ccache")
@@ -588,14 +585,14 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(save_step["with"]["key"], expected_key)
         actual_fallbacks = [
             line.strip()
-            for line in str(restore_step["with"].get("restore-keys") or "").splitlines()
+            for line in str(restore_step["with"].get("restore_keys") or "").splitlines()
             if line.strip()
         ]
         self.assertEqual(
             actual_fallbacks,
             [
-                f"ccache-v1-${{{{ runner.os }}}}-{scope}-ndk-28.2.13676358-",
-                f"ccache-v1-${{{{ runner.os }}}}-{fallback_scope}-ndk-28.2.13676358-",
+                f"ccache-v2-${{{{ runner.os }}}}-{scope}-ndk-28.2.13676358-",
+                f"ccache-v2-${{{{ runner.os }}}}-{fallback_scope}-ndk-28.2.13676358-",
             ],
         )
 
@@ -618,7 +615,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
 
-        self.assertLess(setup_idx, gradle_idx)
         self.assertLess(restore_idx, gradle_idx)
         self.assertGreater(save_idx, gradle_idx)
 
@@ -1216,34 +1212,68 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         )
         self.assertIn("--baseline tools/ci/pss_soak_baseline.json", str(steps[summary_idx].get("run") or ""))
 
+    def test_setup_ccache_composite_action_exports_portable_env_and_restores_cache(self) -> None:
+        action_path = REPO_ROOT / ".github" / "actions" / "setup-ccache" / "action.yml"
+        self.assertTrue(action_path.is_file(), f"Missing {action_path}")
+        action = _load_workflow(action_path)
+        self.assertEqual(action.get("runs", {}).get("using"), "composite")
+        inputs = action.get("inputs", {})
+        self.assertIn("key", inputs)
+        self.assertIn("restore_keys", inputs)
+        self.assertIn("base_dir", inputs)
+        outputs = action.get("outputs", {})
+        self.assertIn("cache-hit", outputs)
+
+        steps = action["runs"]["steps"]
+        install_steps = [
+            s for s in steps
+            if isinstance(s, dict) and "./tools/ci/install_ccache.sh" in str(s.get("run") or "")
+        ]
+        self.assertEqual(len(install_steps), 1)
+        install_run = str(install_steps[0].get("run") or "")
+        for env_var in (
+            "CCACHE_DIR=",
+            "CCACHE_MAXSIZE=2G",
+            "CCACHE_COMPRESS=1",
+            "CCACHE_NOHASHDIR=1",
+            "CCACHE_BASEDIR=",
+            "CCACHE_PATH=",
+        ):
+            self.assertIn(env_var, install_run)
+
+        restore_steps = [
+            s for s in steps
+            if isinstance(s, dict)
+            and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
+            and s.get("with", {}).get("path") == "~/.cache/ccache"
+        ]
+        self.assertEqual(len(restore_steps), 1)
+        self.assertEqual(restore_steps[0].get("id"), "restore-ccache")
+        self.assertEqual(restore_steps[0]["with"].get("key"), "${{ inputs.key }}")
+        self.assertEqual(restore_steps[0]["with"].get("restore-keys"), "${{ inputs.restore_keys }}")
+
     def test_native_build_jobs_wire_ccache_restore_save_and_diagnostics(self) -> None:
         expected_jobs = {
-            "app-build": ("app-build", None),
-            "app-instrumentation": ("app-instrumentation", "app-instrumentation-tests"),
-            "app-macrobenchmark": ("app-macrobenchmark", "app-macrobenchmark-tests"),
+            "app-build": ("app-build", None, None),
+            "app-instrumentation": ("app-instrumentation", "app-instrumentation-tests", None),
+            "app-macrobenchmark": ("app-macrobenchmark", "app-macrobenchmark-tests", None),
+            "import-build-compile": (
+                "app-instrumentation",
+                None,
+                "${{ runner.temp }}/import-build-verify/import-build",
+            ),
         }
-        for job_id, (scope, required_test_step_id) in expected_jobs.items():
+        for job_id, (scope, required_test_step_id, expected_base_dir) in expected_jobs.items():
             with self.subTest(job=job_id):
                 steps = self._jobs[job_id]["steps"]
                 setup_steps = [
                     (idx, s)
                     for idx, s in enumerate(steps)
-                    if isinstance(s, dict) and "./tools/ci/install_ccache.sh" in str(s.get("run") or "")
+                    if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-ccache"
                 ]
                 self.assertEqual(len(setup_steps), 1)
-                setup_idx, setup_step = setup_steps[0]
-                setup_run = str(setup_step.get("run") or "")
-                self.assertIn("CCACHE_DIR=", setup_run)
-                self.assertIn("CCACHE_MAXSIZE=", setup_run)
-                self.assertIn("CCACHE_COMPRESS=1", setup_run)
+                restore_idx, restore_step = setup_steps[0]
 
-                ccache_restores = [
-                    (idx, s)
-                    for idx, s in enumerate(steps)
-                    if isinstance(s, dict)
-                    and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
-                    and s.get("with", {}).get("path") == "~/.cache/ccache"
-                ]
                 ccache_saves = [
                     (idx, s)
                     for idx, s in enumerate(steps)
@@ -1251,22 +1281,22 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
                     and s.get("with", {}).get("path") == "~/.cache/ccache"
                 ]
-                self.assertEqual(len(ccache_restores), 1)
                 self.assertEqual(len(ccache_saves), 1)
-
-                restore_idx, restore_step = ccache_restores[0]
                 save_idx, save_step = ccache_saves[0]
+
                 expected_key = (
-                    f"ccache-v1-${{{{ runner.os }}}}-{scope}-ndk-28.2.13676358-"
+                    f"ccache-v2-${{{{ runner.os }}}}-{scope}-ndk-28.2.13676358-"
                     "${{ hashFiles('app/src/main/cpp/**') }}"
                 )
                 self.assertEqual(restore_step.get("id"), "restore-ccache")
                 self.assertEqual(restore_step["with"]["key"], expected_key)
                 self.assertEqual(save_step["with"]["key"], expected_key)
                 self.assertIn(
-                    f"ccache-v1-${{{{ runner.os }}}}-{scope}-ndk-28.2.13676358-",
-                    str(restore_step["with"].get("restore-keys") or ""),
+                    f"ccache-v2-${{{{ runner.os }}}}-{scope}-ndk-28.2.13676358-",
+                    str(restore_step["with"].get("restore_keys") or ""),
                 )
+                if expected_base_dir is not None:
+                    self.assertEqual(restore_step["with"].get("base_dir"), expected_base_dir)
 
                 save_if = str(save_step.get("if") or "")
                 self.assertIn("success()", save_if)
@@ -1291,6 +1321,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     gradle_run = str(gradle_step.get("run") or "")
                     self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_run)
                     self.assertIn("--dependency-verification=strict", gradle_run)
+                    if job_id == "import-build-compile":
+                        self.assertIn("-Plinkpoint.debugAbis=x86_64", gradle_run)
 
                 stats_steps = [
                     (idx, s)
@@ -1305,10 +1337,91 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertIn("steps.restore-ccache.outcome != 'skipped'", stats_if)
 
                 for gradle_idx, _ in gradle_steps:
-                    self.assertLess(setup_idx, gradle_idx)
                     self.assertLess(restore_idx, gradle_idx)
                     self.assertGreater(stats_idx, gradle_idx)
                     self.assertGreater(save_idx, gradle_idx)
+
+    def test_all_other_native_ndk_workflows_adopt_setup_ccache(self) -> None:
+        sync_wf = _load_workflow(REPO_ROOT / ".github" / "workflows" / "sync-branches.yml")
+        sync_steps = sync_wf["jobs"]["verify-import-build"]["steps"]
+        sync_ccache = [
+            s for s in sync_steps
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-ccache"
+        ]
+        self.assertEqual(len(sync_ccache), 1)
+        self.assertEqual(
+            sync_ccache[0]["with"].get("base_dir"),
+            "${{ runner.temp }}/sync-verify-staging/import-build",
+        )
+        self.assertIn("ccache-v2-${{ runner.os }}-app-build-ndk-28.2.13676358-", sync_ccache[0]["with"]["restore_keys"])
+        self.assertIn(
+            "ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-",
+            sync_ccache[0]["with"]["restore_keys"],
+        )
+        sync_gradle = [
+            str(s.get("run") or "")
+            for s in sync_steps
+            if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+        ]
+        self.assertEqual(len(sync_gradle), 1)
+        self.assertEqual(sync_gradle[0].count("./gradlew"), 1)
+        self.assertIn(":app:assembleDebug", sync_gradle[0])
+        self.assertIn(":app:assembleRelease", sync_gradle[0])
+        self.assertIn("-Plinkpoint.debugAbis=x86_64", sync_gradle[0])
+        self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", sync_gradle[0])
+        self.assertTrue(
+            any(
+                isinstance(s, dict)
+                and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
+                and str(s.get("with", {}).get("path") or "").endswith(".gradle/configuration-cache")
+                for s in sync_steps
+            )
+        )
+        self.assertTrue(
+            any(
+                isinstance(s, dict)
+                and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+                and str(s.get("with", {}).get("path") or "").endswith(".gradle/configuration-cache")
+                for s in sync_steps
+            )
+        )
+
+        for wf_name, job_id, expect_save in (
+            ("pss-soak-baseline-refresh.yml", "refresh-pss-soak-baseline", True),
+            ("thermal-stability-baseline-refresh.yml", "refresh-thermal-stability-baseline", True),
+            ("baseline-profile-refresh.yml", "generate-baseline-profile", True),
+            ("macrobenchmark-baseline-refresh.yml", "refresh-macrobenchmark-baseline", True),
+            ("refresh-verification-metadata.yml", "compute-refresh", False),
+        ):
+            with self.subTest(workflow=wf_name, job=job_id):
+                wf = _load_workflow(REPO_ROOT / ".github" / "workflows" / wf_name)
+                steps = wf["jobs"][job_id]["steps"]
+                setup_steps = [
+                    s for s in steps
+                    if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-ccache"
+                ]
+                self.assertEqual(len(setup_steps), 1)
+                self.assertTrue(str(setup_steps[0]["with"].get("key") or "").startswith("ccache-v2-"))
+                gradle_runs = [
+                    str(s.get("run") or "")
+                    for s in steps
+                    if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+                ]
+                self.assertTrue(any("-Plinkpoint.ccachePath=$(command -v ccache)" in r for r in gradle_runs))
+                ccache_saves = [
+                    s for s in steps
+                    if isinstance(s, dict)
+                    and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+                    and s.get("with", {}).get("path") == "~/.cache/ccache"
+                ]
+                if expect_save:
+                    self.assertEqual(len(ccache_saves), 1)
+                    self.assertTrue(str(ccache_saves[0]["with"].get("key") or "").startswith("ccache-v2-"))
+                    self.assertTrue(
+                        any(isinstance(s, dict) and "ccache -s" in str(s.get("run") or "") for s in steps)
+                    )
+                else:
+                    self.assertEqual(len(ccache_saves), 0)
 
     def test_app_instrumentation_uploads_and_verifies_thermal_stability_reports(self) -> None:
         steps = self._jobs["app-instrumentation"]["steps"]
