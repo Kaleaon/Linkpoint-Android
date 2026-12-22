@@ -45,6 +45,7 @@ jobs:
             printf '%s' "$CACHES_JSON" | jq -r '
               def canonical_scope:
                 if (.key | startswith("gradle-build-cache-v2-Linux-core-")) then "core"
+                elif (.key | startswith("gradle-build-cache-v2-Linux-app-debug-")) then "app-debug"
                 elif (.key | startswith("gradle-build-cache-v2-Linux-app-build-")) then "app-build"
                 elif (.key | startswith("gradle-build-cache-v2-Linux-wear-test-")) then "wear-test"
                 else "legacy"

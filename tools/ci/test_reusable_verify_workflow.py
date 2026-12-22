@@ -28,6 +28,10 @@ CANONICAL_BUILD_CACHE_WRITERS = {
         "core",
         ["core-"],
     ),
+    "app-test-and-lint": (
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
+    ),
     "app-build": (
         "app-build",
         ["app-build-", "core-"],
@@ -40,33 +44,29 @@ CANONICAL_BUILD_CACHE_WRITERS = {
 
 EXPECTED_BUILD_CACHE_SPECS = {
     **CANONICAL_BUILD_CACHE_WRITERS,
-    "app-test-and-lint": (
-        "app-build",
-        ["app-build-", "core-"],
-    ),
     "app-lint-debug": (
-        "app-build",
-        ["app-build-", "core-"],
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
     ),
     "app-lint-release": (
         "app-build",
         ["app-build-", "core-"],
     ),
     "app-instrumentation": (
-        "app-build",
-        ["app-build-", "core-"],
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
     ),
     "app-macrobenchmark": (
-        "app-build",
-        ["app-build-", "core-"],
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
     ),
     "import-build-compile": (
-        "app-build",
-        ["app-build-", "core-"],
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
     ),
     "benchmarks": (
-        "app-build",
-        ["app-build-", "core-"],
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
     ),
 }
 
@@ -201,6 +201,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn("!cancelled()", build_save_if)
                     self.assertIn("github.event_name != 'pull_request'", build_save_if)
                     self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", build_save_if)
+                    if job_id == "app-test-and-lint":
+                        self.assertIn("needs.preflight.outputs.app == 'true'", build_save_if)
 
                     prune_steps = [
                         (idx, s)
@@ -299,6 +301,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("actions/caches?ref=refs/heads/main&per_page=100", run_script)
         self.assertIn("gradle-build-cache-v2-", run_script)
         self.assertIn("gh api -X DELETE", run_script)
+        for prefix, _ in CANONICAL_BUILD_CACHE_WRITERS.values():
+            self.assertIn(f"gradle-build-cache-v2-Linux-{prefix}-", run_script)
 
     def test_benchmark_baseline_refresh_uses_split_build_and_config_caches(self) -> None:
         wf = _load_workflow(BENCHMARK_BASELINE_REFRESH_YML)
