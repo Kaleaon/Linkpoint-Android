@@ -62,7 +62,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -138,7 +137,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
-import app.linkpoint.viewer.ui.components.sunkenWellBevel
+import app.linkpoint.viewer.ui.components.retroInputWell
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
@@ -2192,21 +2191,10 @@ fun WorldChatBar(
                             )
                         }
                     }
-                    val look = LocalLinkpointLook.current
-                    val retroBevel = look.retroControlBevel
-                    val inputWellModifier = if (retroBevel.enabled) {
-                        Modifier
-                            .weight(1f)
-                            .clip(RectangleShape)
-                            .background(look.inputContainer)
-                            .sunkenWellBevel(thickness = retroBevel.thickness)
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                            .testTag("world_chat_input_well")
-                    } else {
-                        Modifier.weight(1f)
-                    }
                     Box(
-                        modifier = inputWellModifier,
+                        modifier = Modifier
+                            .weight(1f)
+                            .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well"),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         if (text.isEmpty()) {

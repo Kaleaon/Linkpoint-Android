@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ColorScheme
@@ -35,6 +36,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
@@ -59,6 +61,7 @@ import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import kotlin.math.PI
 import kotlin.math.abs
@@ -1108,6 +1111,25 @@ fun Modifier.sunkenWellBevel(
     doubleBevel = thickness >= 2.dp,
     strokeWidth = thickness.coerceAtMost(1.5.dp),
 )
+
+/**
+ * Applies Retro OS (`NavChrome.WIN95_CLASSIC`) sunken input-well styling (sharp corners,
+ * `look.inputContainer` background, canonical sunken 2dp bevel, inner padding, and optional
+ * [testTag]) when [ResolvedLook.retroControlBevel] is enabled; leaves non-Win95 themes untouched.
+ */
+fun Modifier.retroInputWell(
+    look: ResolvedLook,
+    testTag: String? = null,
+): Modifier {
+    val retroBevel = look.retroControlBevel
+    if (!retroBevel.enabled) return this
+    val styled = this
+        .clip(RectangleShape)
+        .background(look.inputContainer)
+        .sunkenWellBevel(thickness = retroBevel.thickness)
+        .padding(horizontal = 6.dp, vertical = 4.dp)
+    return if (testTag != null) styled.testTag(testTag) else styled
+}
 
 /**
  * Reusable circular 3D sunken-bevel modifier for Retro OS circular wells (such as Win95 radio
