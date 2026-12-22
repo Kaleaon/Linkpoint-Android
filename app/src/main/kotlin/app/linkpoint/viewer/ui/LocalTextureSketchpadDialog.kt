@@ -1,0 +1,774 @@
+package app.linkpoint.viewer.ui
+
+import android.graphics.Bitmap
+import android.view.MotionEvent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.AutoFixNormal
+import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
+import app.linkpoint.core.image.LocalTextureEntry
+import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.util.UUID
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.roundToInt
+import android.graphics.Color as AndroidColor
+
+private val SKETCHPAD_SWATCHES: List<Int> = listOf(
+    0xFF1A1A1A.toInt(), // Jet black (eyeliner / ink)
+    0xFFFFFFFF.toInt(), // Pure white
+    0xFFE63946.toInt(), // Crimson / lip red
+    0xFFF4A261.toInt(), // Warm terracotta
+    0xFFE9C46A.toInt(), // Gold
+    0xFF2A9D8F.toInt(), // Teal
+    0xFF3A86FF.toInt(), // Cobalt blue
+    0xFF8338EC.toInt(), // Violet
+    0xFFFF66B3.toInt(), // Rose pink
+    0xFF8D5524.toInt(), // Skin / bronze brown
+)
+
+/**
+ * Compute the default power-of-two sketchpad canvas resolution bounded by [maxDimension].
+ * Constrained devices (`maxDimension == 256`) stay at 256 px; standard/high-end devices
+ * default to 512 px (capped at `maxDimension`, never exceeding [LocalTextureRegistry.MAX_DIMENSION]).
+ */
+internal fun resolveSketchpadCanvasDimension(maxDimension: Int): Int {
+    val capped = maxDimension.coerceIn(64, LocalTextureRegistry.MAX_DIMENSION)
+    val preferred = minOf(512, capped)
+    var pot = 64
+    while (pot * 2 <= preferred) {
+        pot *= 2
+    }
+    return pot
+}
+
+/**
+ * In-viewer pressure- and tilt-sensitive 2D UV sketchpad dialog with:
+ * - Android `MotionEvent` `AXIS_PRESSURE`, `AXIS_TILT`, `AXIS_ORIENTATION`, `TOOL_TYPE_ERASER`,
+ *   and `BUTTON_STYLUS_PRIMARY` support plus palm rejection for finger touches.
+ * - Toggleable Second Life classic UV wireframe overlays (Head, Upper Body, Lower Body).
+ * - Transparent alpha canvas with checkerboard backdrop, brush size/opacity/color controls,
+ *   eraser, bounded undo/redo history, and pan/zoom gestures.
+ * - Throttled in-place GPU hot-reload via [ViewerHost.hotReloadLocalTexture] without minting
+ *   duplicate synthetic UUIDs.
+ * - One-tap Promote to Upload Studio via [onPromoteToUpload].
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun LocalTextureSketchpadDialog(
+    host: ViewerHost,
+    displayName: String,
+    initialUvOverlay: SecondLifeUvOverlay = SecondLifeUvOverlay.NONE,
+    initialLocalTextureId: UUID? = null,
+    targetSubtitle: String? = null,
+    onBoundLocalTexture: (LocalTextureEntry) -> Unit,
+    onPromoteToUpload: (UUID) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    val maxTierDim = host.session.localTextures.maxDimension
+    val canvasDim = remember(maxTierDim) { resolveSketchpadCanvasDimension(maxTierDim) }
+
+    val strokeEngine = remember { StylusStrokeEngine() }
+    val hotReloadThrottler = remember { LocalTextureHotReloadThrottler() }
+    val reloadMutex = remember { Mutex() }
+
+    val initialBaseBitmap = remember(initialLocalTextureId, canvasDim) {
+        val existing = initialLocalTextureId?.let { host.session.localTextures.get(it) }
+        val decoded = existing?.let { LocalTextureBitmapHelper.createMutableBitmapFromTextureData(it.textureData) }
+        if (decoded != null && (decoded.width != canvasDim || decoded.height != canvasDim)) {
+            val scaled = LocalTextureBitmapHelper.scaleToPowerOfTwo(decoded, maxDimension = canvasDim)
+            if (!decoded.isRecycled && scaled !== decoded) decoded.recycle()
+            scaled
+        } else {
+            decoded
+        }
+    }
+
+    val workingBitmap = remember(canvasDim) {
+        createBitmap(canvasDim, canvasDim, Bitmap.Config.ARGB_8888).also { bmp ->
+            bmp.eraseColor(AndroidColor.TRANSPARENT)
+            if (initialBaseBitmap != null && !initialBaseBitmap.isRecycled) {
+                android.graphics.Canvas(bmp).drawBitmap(initialBaseBitmap, 0f, 0f, null)
+            }
+        }
+    }
+
+    var activeLocalTextureId by remember { mutableStateOf(initialLocalTextureId) }
+    var canvasRevision by remember { mutableLongStateOf(0L) }
+    var hotReloadCount by remember { mutableIntStateOf(0) }
+    var isFlushing by remember { mutableStateOf(false) }
+
+    var selectedColorArgb by remember { mutableIntStateOf(SKETCHPAD_SWATCHES.first()) }
+    var brushRadiusPx by remember { mutableFloatStateOf((canvasDim / 48f).coerceIn(3f, 24f)) }
+    var brushOpacity by remember { mutableFloatStateOf(1f) }
+    var isEraser by remember { mutableStateOf(false) }
+    var uvOverlay by remember { mutableStateOf(initialUvOverlay) }
+    var canUndo by remember { mutableStateOf(false) }
+    var canRedo by remember { mutableStateOf(false) }
+    var stylusModeActive by remember { mutableStateOf(false) }
+
+    // Pan/zoom viewport transform state
+    var viewScale by remember { mutableFloatStateOf(1f) }
+    var panX by remember { mutableFloatStateOf(0f) }
+    var panY by remember { mutableFloatStateOf(0f) }
+    var canvasBoxSize by remember { mutableStateOf(IntSize(1, 1)) }
+
+    // Active pan/pinch gesture tracking
+    var isPanning by remember { mutableStateOf(false) }
+    var lastPanFocusX by remember { mutableFloatStateOf(0f) }
+    var lastPanFocusY by remember { mutableFloatStateOf(0f) }
+    var lastPinchSpan by remember { mutableFloatStateOf(0f) }
+
+    fun currentBrushConfig(): SketchBrushConfig = SketchBrushConfig(
+        colorArgb = selectedColorArgb,
+        baseRadiusPx = brushRadiusPx,
+        baseOpacity = brushOpacity,
+        isEraser = isEraser,
+    )
+
+    fun syncHistoryFlags() {
+        canUndo = strokeEngine.canUndo
+        canRedo = strokeEngine.canRedo
+        stylusModeActive = strokeEngine.stylusDetected
+    }
+
+    fun rerasterizeCanvas() {
+        if (!workingBitmap.isRecycled) {
+            strokeEngine.rasterizeTo(workingBitmap, initialBaseBitmap)
+            canvasRevision += 1L
+        }
+    }
+
+    fun scheduleHotReload(forceImmediate: Boolean) {
+        if (workingBitmap.isRecycled) return
+        if (!forceImmediate && !hotReloadThrottler.shouldFlushMidStroke()) return
+        if (forceImmediate && !hotReloadThrottler.shouldFlushOnStrokeEnd() && activeLocalTextureId != null) return
+        val snapshot = runCatching { workingBitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: return
+        hotReloadThrottler.recordFlushed()
+        isFlushing = true
+        scope.launch {
+            try {
+                reloadMutex.withLock {
+                    val currentId = activeLocalTextureId
+                    if (currentId == null) {
+                        val (entry, evicted) = withContext(Dispatchers.Default) {
+                            val extracted = LocalTextureBitmapHelper.extractRgbaBottomUp(
+                                bitmap = snapshot,
+                                maxDimension = maxTierDim,
+                            )
+                            host.session.localTextures.register(
+                                displayName = displayName,
+                                width = extracted.width,
+                                height = extracted.height,
+                                rgbaBottomUp = extracted.rgbaBottomUp,
+                                hasAlpha = extracted.hasAlpha,
+                                pngBytes = ByteArray(0),
+                            )
+                        }
+                        host.evictLocalTextureIds(evicted)
+                        activeLocalTextureId = entry.id
+                        onBoundLocalTexture(entry)
+                    } else {
+                        val updated = withContext(Dispatchers.Default) {
+                            val extracted = LocalTextureBitmapHelper.extractRgbaBottomUp(
+                                bitmap = snapshot,
+                                maxDimension = maxTierDim,
+                            )
+                            host.hotReloadLocalTexture(
+                                localTextureId = currentId,
+                                width = extracted.width,
+                                height = extracted.height,
+                                rgbaBottomUp = extracted.rgbaBottomUp,
+                                hasAlpha = extracted.hasAlpha,
+                                pngBytes = ByteArray(0),
+                            )
+                        }
+                        if (updated != null) {
+                            hotReloadCount += 1
+                        }
+                    }
+                }
+            } finally {
+                if (!snapshot.isRecycled) snapshot.recycle()
+                isFlushing = false
+            }
+        }
+    }
+
+    // Register & bind initial local texture immediately on open so live 3D preview is active.
+    LaunchedEffect(Unit) {
+        val currentId = activeLocalTextureId
+        if (currentId == null) {
+            if (initialBaseBitmap == null) {
+                val blankRgba = ByteArray(canvasDim * canvasDim * 4)
+                val (entry, evicted) = host.session.localTextures.register(
+                    displayName = displayName,
+                    width = canvasDim,
+                    height = canvasDim,
+                    rgbaBottomUp = blankRgba,
+                    hasAlpha = true,
+                    pngBytes = ByteArray(0),
+                )
+                host.evictLocalTextureIds(evicted)
+                activeLocalTextureId = entry.id
+                onBoundLocalTexture(entry)
+            } else {
+                hotReloadThrottler.markDirty()
+                scheduleHotReload(forceImmediate = true)
+            }
+        } else {
+            host.session.localTextures.get(currentId)?.let(onBoundLocalTexture)
+        }
+    }
+
+    DisposableEffect(workingBitmap, initialBaseBitmap) {
+        onDispose {
+            if (!workingBitmap.isRecycled) workingBitmap.recycle()
+            if (initialBaseBitmap != null && !initialBaseBitmap.isRecycled) initialBaseBitmap.recycle()
+        }
+    }
+
+    fun viewToCanvasCoords(vx: Float, vy: Float): Pair<Float, Float> {
+        val boxW = max(1, canvasBoxSize.width).toFloat()
+        val boxH = max(1, canvasBoxSize.height).toFloat()
+        val cx = boxW / 2f
+        val cy = boxH / 2f
+        val unscaledX = (vx - cx - panX) / viewScale + cx
+        val unscaledY = (vy - cy - panY) / viewScale + cy
+        return (unscaledX / boxW) * canvasDim to (unscaledY / boxH) * canvasDim
+    }
+
+    val canPromote = activeLocalTextureId != null && !isFlushing
+
+    ThemedDialog(
+        title = stringResource(R.string.sketchpad_title),
+        onDismissRequest = onDismiss,
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("sketchpad_close_btn"),
+            ) {
+                Text(stringResource(R.string.world_build_studio_close))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                enabled = canPromote,
+                onClick = {
+                    val targetId = activeLocalTextureId ?: return@ThemedButton
+                    if (hotReloadThrottler.shouldFlushOnStrokeEnd()) {
+                        scheduleHotReload(forceImmediate = true)
+                    }
+                    onPromoteToUpload(targetId)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("sketchpad_promote_btn"),
+            ) {
+                Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.sketchpad_promote_action))
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("sketchpad_dialog_root"),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = targetSubtitle ?: stringResource(
+                    R.string.sketchpad_resolution_status,
+                    canvasDim,
+                    canvasDim,
+                    maxTierDim,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("sketchpad_resolution_badge"),
+            )
+
+            // Action toolbar: Brush/Eraser, Undo, Redo, Clear, Reset View
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedHudChip(
+                    label = stringResource(
+                        if (isEraser) R.string.sketchpad_tool_eraser else R.string.sketchpad_tool_brush,
+                    ),
+                    icon = if (isEraser) Icons.Filled.AutoFixNormal else Icons.Filled.Brush,
+                    selected = isEraser,
+                    active = isEraser,
+                    onClick = { isEraser = !isEraser },
+                    modifier = Modifier.testTag("sketchpad_eraser_toggle"),
+                )
+                Spacer(Modifier.weight(1f))
+                ThemedIconButton(
+                    enabled = canUndo,
+                    onClick = {
+                        if (strokeEngine.undo()) {
+                            rerasterizeCanvas()
+                            syncHistoryFlags()
+                            hotReloadThrottler.markDirty()
+                            scheduleHotReload(forceImmediate = true)
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("sketchpad_undo_btn"),
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Undo,
+                        contentDescription = stringResource(R.string.sketchpad_undo_cd),
+                    )
+                }
+                ThemedIconButton(
+                    enabled = canRedo,
+                    onClick = {
+                        if (strokeEngine.redo()) {
+                            rerasterizeCanvas()
+                            syncHistoryFlags()
+                            hotReloadThrottler.markDirty()
+                            scheduleHotReload(forceImmediate = true)
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("sketchpad_redo_btn"),
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Redo,
+                        contentDescription = stringResource(R.string.sketchpad_redo_cd),
+                    )
+                }
+                ThemedIconButton(
+                    onClick = {
+                        strokeEngine.clearAll()
+                        rerasterizeCanvas()
+                        syncHistoryFlags()
+                        hotReloadThrottler.markDirty()
+                        scheduleHotReload(forceImmediate = true)
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("sketchpad_clear_btn"),
+                ) {
+                    Icon(
+                        Icons.Filled.DeleteSweep,
+                        contentDescription = stringResource(R.string.sketchpad_clear_cd),
+                        tint = cs.error,
+                    )
+                }
+                ThemedIconButton(
+                    onClick = {
+                        viewScale = 1f
+                        panX = 0f
+                        panY = 0f
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("sketchpad_reset_view_btn"),
+                ) {
+                    Icon(
+                        Icons.Filled.CenterFocusStrong,
+                        contentDescription = stringResource(R.string.sketchpad_reset_view_cd),
+                    )
+                }
+            }
+
+            // UV overlay toggle bar: Off, Head, Upper, Lower
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (overlay in SecondLifeUvOverlay.entries) {
+                    val labelRes = when (overlay) {
+                        SecondLifeUvOverlay.NONE -> R.string.sketchpad_uv_none
+                        SecondLifeUvOverlay.HEAD -> R.string.sketchpad_uv_head
+                        SecondLifeUvOverlay.UPPER -> R.string.sketchpad_uv_upper
+                        SecondLifeUvOverlay.LOWER -> R.string.sketchpad_uv_lower
+                    }
+                    ThemedHudChip(
+                        label = stringResource(labelRes),
+                        icon = if (overlay != SecondLifeUvOverlay.NONE) Icons.Filled.GridOn else null,
+                        selected = uvOverlay == overlay,
+                        active = uvOverlay == overlay,
+                        onClick = { uvOverlay = overlay },
+                        modifier = Modifier.testTag("sketchpad_uv_${overlay.name.lowercase()}"),
+                    )
+                }
+            }
+
+            // Drawing surface with checkerboard alpha backdrop, bitmap, and non-destructive UV wireframe
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .clip(MaterialTheme.shapes.small)
+                    .border(BorderStroke(1.dp, cs.outlineVariant), MaterialTheme.shapes.small)
+                    .onSizeChanged { canvasBoxSize = it }
+                    .pointerInteropFilter { event ->
+                        val actionMasked = event.actionMasked
+                        val actionIndex = event.actionIndex
+                        val toolType = event.getToolType(actionIndex)
+                        val route = strokeEngine.routePointer(
+                            actionMasked = actionMasked,
+                            toolType = toolType,
+                            pointerCount = event.pointerCount,
+                        )
+                        syncHistoryFlags()
+
+                        when (route) {
+                            SketchPointerRoute.REJECT_PALM -> true
+
+                            SketchPointerRoute.PAN_ZOOM -> {
+                                if (strokeEngine.isStrokeInProgress) {
+                                    strokeEngine.cancelStroke()
+                                    rerasterizeCanvas()
+                                }
+                                when (actionMasked) {
+                                    MotionEvent.ACTION_DOWN,
+                                    MotionEvent.ACTION_POINTER_DOWN,
+                                    -> {
+                                        isPanning = true
+                                        val (fx, fy, span) = computeGestureFocusAndSpan(event)
+                                        lastPanFocusX = fx
+                                        lastPanFocusY = fy
+                                        lastPinchSpan = span
+                                    }
+
+                                    MotionEvent.ACTION_MOVE -> {
+                                        if (isPanning) {
+                                            val (fx, fy, span) = computeGestureFocusAndSpan(event)
+                                            panX += (fx - lastPanFocusX)
+                                            panY += (fy - lastPanFocusY)
+                                            if (event.pointerCount >= 2 && lastPinchSpan > 10f && span > 10f) {
+                                                viewScale = (viewScale * (span / lastPinchSpan)).coerceIn(0.75f, 6f)
+                                            }
+                                            lastPanFocusX = fx
+                                            lastPanFocusY = fy
+                                            lastPinchSpan = span
+                                        }
+                                    }
+
+                                    MotionEvent.ACTION_UP,
+                                    MotionEvent.ACTION_POINTER_UP,
+                                    MotionEvent.ACTION_CANCEL,
+                                    -> {
+                                        if (event.pointerCount <= 1 || actionMasked == MotionEvent.ACTION_CANCEL) {
+                                            isPanning = false
+                                        } else {
+                                            val (fx, fy, span) = computeGestureFocusAndSpan(event, ignoreIndex = actionIndex)
+                                            lastPanFocusX = fx
+                                            lastPanFocusY = fy
+                                            lastPinchSpan = span
+                                        }
+                                    }
+                                }
+                                true
+                            }
+
+                            SketchPointerRoute.DRAW -> {
+                                isPanning = false
+                                val cfg = currentBrushConfig()
+                                val samples = StylusStrokeEngine.extractMotionSamples(
+                                    event = event,
+                                    pointerIndex = 0,
+                                    viewToCanvas = ::viewToCanvasCoords,
+                                )
+                                when (actionMasked) {
+                                    MotionEvent.ACTION_DOWN -> {
+                                        samples.firstOrNull()?.let { first ->
+                                            val _ = strokeEngine.beginStroke(first, cfg)
+                                            rerasterizeCanvas()
+                                            hotReloadThrottler.markDirty()
+                                        }
+                                    }
+
+                                    MotionEvent.ACTION_MOVE -> {
+                                        if (!strokeEngine.isStrokeInProgress) {
+                                            samples.firstOrNull()?.let { val _ = strokeEngine.beginStroke(it, cfg) }
+                                        }
+                                        if (strokeEngine.appendSamples(samples, cfg)) {
+                                            rerasterizeCanvas()
+                                            hotReloadThrottler.markDirty()
+                                            scheduleHotReload(forceImmediate = false)
+                                        }
+                                    }
+
+                                    MotionEvent.ACTION_UP -> {
+                                        val _ = strokeEngine.appendSamples(samples, cfg)
+                                        val _ = strokeEngine.endStroke()
+                                        rerasterizeCanvas()
+                                        syncHistoryFlags()
+                                        hotReloadThrottler.markDirty()
+                                        scheduleHotReload(forceImmediate = true)
+                                    }
+
+                                    MotionEvent.ACTION_CANCEL -> {
+                                        strokeEngine.cancelStroke()
+                                        rerasterizeCanvas()
+                                        syncHistoryFlags()
+                                    }
+                                }
+                                true
+                            }
+                        }
+                    }
+                    .testTag("sketchpad_canvas"),
+            ) {
+                val rev = canvasRevision
+                val overlayColor = cs.primary.copy(alpha = 0.72f)
+                val uvPolylines = remember(uvOverlay) { SecondLifeUvTemplates.polylinesFor(uvOverlay) }
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    // 1. Alpha transparency checkerboard backdrop
+                    val tilePx = 16.dp.toPx().coerceAtLeast(8f)
+                    val cols = (size.width / tilePx).toInt() + 1
+                    val rows = (size.height / tilePx).toInt() + 1
+                    for (r in 0 until rows) {
+                        for (c in 0 until cols) {
+                            val light = ((r + c) and 1) == 0
+                            drawRect(
+                                color = if (light) Color(0xFFD9DCE0) else Color(0xFFB5BAC2),
+                                topLeft = Offset(c * tilePx, r * tilePx),
+                                size = Size(tilePx, tilePx),
+                            )
+                        }
+                    }
+
+                    // 2. Transformed canvas bitmap & non-destructive UV wireframe overlay
+                    withTransform({
+                        translate(left = panX, top = panY)
+                        scale(scaleX = viewScale, scaleY = viewScale, pivot = center)
+                    }) {
+                        // Read rev so Compose redraws whenever workingBitmap pixels update.
+                        if (rev >= 0L && !workingBitmap.isRecycled) {
+                            drawImage(
+                                image = workingBitmap.asImageBitmap(),
+                                srcOffset = IntOffset.Zero,
+                                srcSize = IntSize(workingBitmap.width, workingBitmap.height),
+                                dstOffset = IntOffset.Zero,
+                                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                            )
+                        }
+
+                        if (uvPolylines.isNotEmpty()) {
+                            val strokeW = (1.25.dp.toPx() / viewScale).coerceIn(0.75f, 3f)
+                            for (poly in uvPolylines) {
+                                val path = Path()
+                                poly.points.forEachIndexed { index, pt ->
+                                    val px = pt.u * size.width
+                                    val py = pt.v * size.height
+                                    if (index == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                                }
+                                if (poly.closed) path.close()
+                                drawPath(
+                                    path = path,
+                                    color = overlayColor,
+                                    style = Stroke(width = strokeW),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Color swatches
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SKETCHPAD_SWATCHES.forEachIndexed { index, argb ->
+                    val isSelected = !isEraser && selectedColorArgb == argb
+                    val swatchCd = stringResource(R.string.sketchpad_color_swatch_cd, index + 1)
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button) {
+                                selectedColorArgb = argb
+                                isEraser = false
+                            }
+                            .semantics { contentDescription = swatchCd }
+                            .testTag("sketchpad_color_$index"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(Color(argb))
+                                .border(
+                                    width = if (isSelected) 3.dp else 1.dp,
+                                    color = if (isSelected) cs.primary else cs.outline,
+                                    shape = CircleShape,
+                                ),
+                        )
+                    }
+                }
+            }
+
+            // Brush Size & Opacity sliders
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.sketchpad_brush_size_label, brushRadiusPx.roundToInt()),
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.width(74.dp),
+                )
+                Slider(
+                    value = brushRadiusPx,
+                    onValueChange = { brushRadiusPx = it },
+                    valueRange = 2f..40f,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("sketchpad_size_slider"),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.sketchpad_opacity_label, (brushOpacity * 100f).roundToInt()),
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.width(74.dp),
+                )
+                Slider(
+                    value = brushOpacity,
+                    onValueChange = { brushOpacity = it },
+                    valueRange = 0.1f..1f,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("sketchpad_opacity_slider"),
+                )
+            }
+
+            // Live status line (stylus palm-rejection mode + live hot-reload counter)
+            val statusText = if (stylusModeActive) {
+                stringResource(R.string.sketchpad_status_stylus_active, hotReloadCount)
+            } else {
+                stringResource(R.string.sketchpad_status_finger_fallback, hotReloadCount)
+            }
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("sketchpad_live_status"),
+            )
+        }
+    }
+}
+
+private fun computeGestureFocusAndSpan(
+    event: MotionEvent,
+    ignoreIndex: Int = -1,
+): Triple<Float, Float, Float> {
+    var sumX = 0f
+    var sumY = 0f
+    var count = 0
+    for (i in 0 until event.pointerCount) {
+        if (i == ignoreIndex) continue
+        sumX += event.getX(i)
+        sumY += event.getY(i)
+        count += 1
+    }
+    if (count == 0) return Triple(0f, 0f, 0f)
+    val fx = sumX / count
+    val fy = sumY / count
+    var spanSum = 0f
+    for (i in 0 until event.pointerCount) {
+        if (i == ignoreIndex) continue
+        spanSum += hypot((event.getX(i) - fx).toDouble(), (event.getY(i) - fy).toDouble()).toFloat()
+    }
+    val span = (spanSum / count) * 2f
+    return Triple(fx, fy, span)
+}
