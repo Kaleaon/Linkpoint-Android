@@ -252,7 +252,7 @@ class StargateTacticalSurfacesComposeRobolectricTest {
                         activeDisplayHeightPx = 1080,
                     ),
                     cameraRig = CameraRig(),
-                    bodyYawRadians = 0f,
+                    bodyYawRadiansProvider = { 0f },
                     onToggleShowWornHuds = {},
                     onExitTheaterMode = { exitCount++ },
                     chatContent = { Text("Chat") },
