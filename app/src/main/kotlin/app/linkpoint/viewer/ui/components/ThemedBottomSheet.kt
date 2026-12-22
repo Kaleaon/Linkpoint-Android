@@ -65,6 +65,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
 
@@ -128,18 +129,28 @@ val LocalAdaptiveSheetSpec = compositionLocalOf {
 }
 
 /**
- * Pure breakpoint resolver mapping [windowWidthDp], [archetype], and optional [safePaneWidthDp]
- * to an [AdaptiveSheetSpec].
+ * Pure breakpoint resolver mapping [windowWidthDp], [archetype], [windowHeightDp], and optional
+ * [safePaneWidthDp] to an [AdaptiveSheetSpec].
  *
- * When [safePaneWidthDp] is specified (separating foldable posture), `TRAILING_SIDE_SHEET` and
- * `CENTERED_MODAL` widths are clamped to [safePaneWidthDp], and `CREATIVE_STUDIO` drops back to
- * single-column layout when the safe pane is narrower than [ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP].
+ * Compact-height viewports (`< 480.dp`, such as phones in landscape) stay in single-column
+ * [AdaptiveSheetPresentation.BOTTOM_SHEET] mode. When [safePaneWidthDp] is specified (separating
+ * foldable posture), `TRAILING_SIDE_SHEET` and `CENTERED_MODAL` widths are clamped to
+ * [safePaneWidthDp], and `CREATIVE_STUDIO` drops back to single-column layout when the safe pane
+ * is narrower than [ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP].
  */
 fun resolveAdaptiveSheetSpec(
     windowWidthDp: Dp,
     archetype: AdaptiveSheetArchetype,
+    windowHeightDp: Dp = COMPACT_HEIGHT_MIN_DP.dp,
     safePaneWidthDp: Dp = Dp.Unspecified,
 ): AdaptiveSheetSpec {
+    if (windowHeightDp < COMPACT_HEIGHT_MIN_DP.dp) {
+        return AdaptiveSheetSpec(
+            presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+            maxWidth = Dp.Unspecified,
+            twoColumn = false,
+        )
+    }
     val baseSpec = when (archetype) {
         AdaptiveSheetArchetype.DEFAULT -> AdaptiveSheetSpec(
             presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
@@ -765,6 +776,7 @@ private fun ThemedBottomSheetImpl(
     val adaptiveSpec = resolveAdaptiveSheetSpec(
         windowWidthDp = windowWidthDp,
         archetype = archetype,
+        windowHeightDp = windowHeightDp,
         safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
     )
     val adaptiveSheetShape = adaptiveSheetShapeFor(

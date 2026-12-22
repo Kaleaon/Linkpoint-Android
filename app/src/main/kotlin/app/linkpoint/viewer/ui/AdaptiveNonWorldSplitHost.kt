@@ -136,25 +136,31 @@ internal fun isSwitchableSecondaryPaneVisible(
     availWidthDp: Float,
     posture: WindowPostureState,
     sidePaneVisible: Boolean,
+    availHeightDp: Float = COMPACT_HEIGHT_MIN_DP,
 ): Boolean = destination != NavDestination.WORLD &&
     sidePaneVisible &&
-    resolveNonWorldSplitMode(availWidthDp, posture) != SplitCockpitMode.NONE
+    resolveNonWorldSplitMode(availWidthDp, posture, availHeightDp) != SplitCockpitMode.NONE
 
 /**
  * Resolves the active split mode for non-world destinations.
  *
  * Tabletop-posture foldables activate a vertical hinge-aligned split; book-posture foldables
- * (including `600..839.dp`) and wide flat viewports (`>= 840.dp`) activate the horizontal
- * split. Narrow phone layouts (`< 600.dp`) and flat portrait layouts below `840.dp` remain
- * single-pane.
+ * (including `600..839.dp`) and wide flat viewports (`>= 840.dp` wide and `>= 480.dp` tall)
+ * activate the horizontal split. Compact-height landscape phones (`< 480.dp` tall), narrow phone
+ * layouts (`< 600.dp`), and flat portrait layouts below `840.dp` remain single-pane.
  */
 internal fun resolveNonWorldSplitMode(
     availWidthDp: Float,
     posture: WindowPostureState,
+    availHeightDp: Float = COMPACT_HEIGHT_MIN_DP,
 ): SplitCockpitMode = when {
     posture.isTabletop -> SplitCockpitMode.TABLETOP
+
     posture.isBook -> SplitCockpitMode.BOOK
-    availWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP -> SplitCockpitMode.WIDE_HORIZONTAL
+
+    availWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP && availHeightDp >= COMPACT_HEIGHT_MIN_DP ->
+        SplitCockpitMode.WIDE_HORIZONTAL
+
     else -> SplitCockpitMode.NONE
 }
 
