@@ -634,14 +634,22 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     val buyDisplayName = buyProps?.name?.takeIf { it.isNotBlank() }
                         ?: buyTargetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
                         ?: stringResource(R.string.world_unnamed_object)
+                    val saleDetailsFailedBanner = stringResource(
+                        R.string.world_quick_buy_sale_details_failed,
+                        buyDisplayName,
+                    )
+                    val notForSaleBanner = stringResource(
+                        R.string.world_quick_buy_not_for_sale,
+                        buyDisplayName,
+                    )
                     LaunchedEffect(buyHit, buyProps) {
                         if (buyProps == null) {
                             delay(5_000L)
                             quickBuyTarget = null
-                            quickTouchBanner = buyHit to "Unable to load sale details for $buyDisplayName"
+                            quickTouchBanner = buyHit to saleDetailsFailedBanner
                         } else if (!buyProps.isForSale) {
                             quickBuyTarget = null
-                            quickTouchBanner = buyHit to "$buyDisplayName is not for sale"
+                            quickTouchBanner = buyHit to notForSaleBanner
                         }
                     }
                     if (buyProps != null && buyProps.isForSale) {

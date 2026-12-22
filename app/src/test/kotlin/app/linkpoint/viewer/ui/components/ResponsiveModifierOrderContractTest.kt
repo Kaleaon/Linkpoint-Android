@@ -113,7 +113,8 @@ class ResponsiveModifierOrderContractTest {
             )
             val isSharp = pack.look.card == CardStyle.FLAT ||
                 ((pack.look.card == CardStyle.BOX || pack.look.card == CardStyle.CRT) && pack.cornerSmall == 0.dp) ||
-                (pack.look.card == CardStyle.BEVEL && LookResolver.isSharpBevel(pack))
+                (pack.look.card == CardStyle.BEVEL && LookResolver.isSharpBevel(pack)) ||
+                (pack.look.card != CardStyle.CAP && pack.look.card != CardStyle.CHAMFER && pack.isSharpCorners)
 
             if (isSharp) {
                 assertEquals(

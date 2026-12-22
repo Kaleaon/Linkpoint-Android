@@ -674,14 +674,19 @@
     <string name="world_action_status_detach_blocked_rlva">RLVaにより取り外しが制限されています</string>
     <string name="world_action_status_friend_request_sent">フレンド申請を送信しました</string>
     <string name="world_action_status_move_to_trash_sent">ゴミ箱への移動をリクエストしました</string>
+    <string name="world_action_status_no_textures_to_refresh">更新するテクスチャがありません</string>
     <string name="world_action_status_return_sent">返却リクエストを送信しました</string>
     <string name="world_action_status_take_copy_sent">コピー回収リクエストを送信しました</string>
     <string name="world_action_status_take_sent">回収リクエストを送信しました</string>
+    <plurals name="world_action_status_textures_refreshed">
+        <item quantity="other">%1$d件のテクスチャを更新しました</item>
+    </plurals>
     <string name="world_action_status_touched_object">%1$sをタッチしました</string>
     <string name="world_action_status_tp_offer_sent">テレポート招待を送信しました</string>
     <string name="world_action_status_updated_name_desc">名前と説明を更新しました</string>
     <string name="world_action_take_chip">取得</string>
     <string name="world_action_take_copy_chip">コピーを取得</string>
+    <string name="world_action_texture_refresh">テクスチャを更新</string>
     <string name="world_action_touch_fallback">タッチ</string>
     <string name="world_action_touched_object">オブジェクトにタッチしました</string>
     <string name="world_action_unpack_chip">展開</string>
@@ -918,6 +923,8 @@
     <string name="world_avatar_health_offline_hint">オフライン — スケルトン初期化はローカル実行です。スクリプト解除や再ベイクには接続してください</string>
     <string name="world_avatar_health_refresh_attachments_subtitle">装着中のメッシュとスクリプト付きアタッチメントをリージョンと再同期します</string>
     <string name="world_avatar_health_refresh_attachments_title">アタッチメントを更新</string>
+    <string name="world_avatar_health_refresh_textures_subtitle">アバターと装着中のアタッチメントのテクスチャを再読み込み</string>
+    <string name="world_avatar_health_refresh_textures_title">テクスチャを更新</string>
     <string name="world_avatar_health_reset_skeleton_subtitle">ポーズのオフセットを消去し、関節を基準位置に戻します</string>
     <string name="world_avatar_health_reset_skeleton_title">スケルトン初期化と変形解除</string>
     <string name="world_avatar_health_scripts_empty">スクリプト付き装着物は検出されませんでした。</string>
@@ -1718,8 +1725,11 @@
     <string name="world_gesture_editor_error_capability_unavailable">このリージョンはジェスチャーのアップロードに対応していません。</string>
     <string name="world_gesture_editor_error_create_timeout">シミュレーターによるジェスチャー「%1$s」の作成がタイムアウトしました。もう一度お試しください。</string>
     <string name="world_gesture_editor_error_gestures_disabled">ジェスチャーは無効です。ライブプレビューを送信するにはジェスチャーを有効にしてください。</string>
+    <string name="world_gesture_editor_error_in_trash">編集する前にこのジェスチャーをゴミ箱から復元してください。</string>
+    <string name="world_gesture_editor_error_invalid_asset_id">リージョンが無効なジェスチャーアセットIDを返しました。</string>
     <string name="world_gesture_editor_error_library_folder">ライブラリ内にはジェスチャーを作成できません。</string>
     <string name="world_gesture_editor_error_library_readonly">ライブラリのジェスチャーは読み取り専用です。編集するにはインベントリにコピーしてください。</string>
+    <string name="world_gesture_editor_error_link_not_loaded">このリンクされたジェスチャーの元のアイテムはまだ読み込まれていません。</string>
     <string name="world_gesture_editor_error_load_animations">アニメーションフォルダを読み込めませんでした。</string>
     <string name="world_gesture_editor_error_load_metadata">「%1$s」のインベントリメタデータを読み込めませんでした。</string>
     <string name="world_gesture_editor_error_load_sounds">サウンドフォルダを読み込めませんでした。</string>
@@ -1728,6 +1738,7 @@
     <string name="world_gesture_editor_error_preview_failed">ジェスチャーをプレビューできませんでした。</string>
     <string name="world_gesture_editor_error_save_failed">ジェスチャーの保存に失敗しました。</string>
     <string name="world_gesture_editor_error_save_state">ジェスチャーの保存に失敗しました（%1$s）。</string>
+    <string name="world_gesture_editor_error_trash_folder">ゴミ箱内にジェスチャーを作成することはできません。</string>
     <string name="world_gesture_editor_error_update_request_http">ジェスチャー更新リクエストに失敗しました（HTTP %1$d）。</string>
     <string name="world_gesture_editor_error_upload_denied">リージョンによってジェスチャーのアップロードが拒否されました。</string>
     <string name="world_gesture_editor_error_upload_denied_detail">リージョンによってジェスチャーのアップロードが拒否されました: %1$s</string>
@@ -2708,6 +2719,8 @@
     <string name="world_poser_section_quick_presets">クイックポーズプリセット</string>
     <string name="world_posture_controls_cd">姿勢コントロール</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · スケール %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s は販売されていません</string>
+    <string name="world_quick_buy_sale_details_failed">%1$s の販売詳細を読み込めませんでした</string>
     <string name="world_quick_prefs_always_run">常に走る</string>
     <string name="world_quick_prefs_audio_camera">カメラ</string>
     <string name="world_quick_prefs_audio_chat">チャット</string>

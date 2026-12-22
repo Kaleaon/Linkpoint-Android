@@ -4,6 +4,13 @@ import android.app.NotificationManager
 import android.content.Context
 import android.service.notification.StatusBarNotification
 import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlin.coroutines.coroutineContext
 
 /**
  * Device-local deferred cleanup queue for superseded Android `NotificationChannel` IDs.
@@ -117,5 +124,71 @@ object RetiredNotificationChannelCleanupQueue {
     fun pendingChannelIds(context: Context, prefs: Prefs? = null): Set<String> = synchronized(queueLock) {
         val resolvedPrefs = prefs ?: runCatching { Prefs(context) }.getOrNull()
         resolvedPrefs?.retiredNotificationChannelIds().orEmpty()
+    }
+}
+
+/**
+ * Serializes and conflates off-main-thread foreground notification cleanup passes so rapid
+ * foreground transitions cancel prior in-flight work before querying `NotificationManager`,
+ * cancelling non-bubble notifications, or refreshing the summary notification.
+ */
+internal class ForegroundNotificationCleanupCoordinator(
+    private val scope: CoroutineScope,
+    private val ioDispatcher: CoroutineDispatcher,
+    private val poster: BackgroundNotificationPoster,
+    private val store: UnreadNotificationStore,
+    private val openBubbleConversationKeys: () -> Set<String>,
+    private val seenWorldAlertKeys: MutableSet<String>,
+    private val lastAlertTimeByConversation: MutableMap<String, Long>,
+    private val syncSummary: () -> Unit,
+) {
+    private val lock = Any()
+    private var activeJob: Job? = null
+
+    fun schedule() {
+        val job = synchronized(lock) {
+            val previous = activeJob
+            previous?.cancel()
+            val next = scope.launch(ioDispatcher, CoroutineStart.LAZY) {
+                previous?.join()
+                coroutineContext.ensureActive()
+                val activeBubbleIds = poster.activeBubbleNotificationIds()
+                coroutineContext.ensureActive()
+                val openBubbleKeys = openBubbleConversationKeys()
+                val cancelledIds = store.clearAllExcept(
+                    preservedNotificationIds = activeBubbleIds,
+                    preservedConversationKeys = openBubbleKeys,
+                )
+                for (id in cancelledIds) {
+                    if (id != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
+                        poster.cancel(id)
+                    }
+                }
+                synchronized(seenWorldAlertKeys) {
+                    seenWorldAlertKeys.clear()
+                }
+                val remainingKeys = store.activeConversations().mapTo(HashSet()) { it.conversationKey }
+                synchronized(lastAlertTimeByConversation) {
+                    val _ = lastAlertTimeByConversation.keys.retainAll(remainingKeys)
+                }
+                coroutineContext.ensureActive()
+                syncSummary()
+            }
+            activeJob = next
+            next
+        }
+        val _ = job.start()
+    }
+
+    fun cancel() {
+        synchronized(lock) {
+            activeJob?.cancel()
+            activeJob = null
+        }
+    }
+
+    suspend fun await() {
+        val current = synchronized(lock) { activeJob }
+        current?.join()
     }
 }

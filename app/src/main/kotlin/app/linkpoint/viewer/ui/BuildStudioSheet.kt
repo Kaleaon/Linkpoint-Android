@@ -134,6 +134,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.EditHistoryStack
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -169,6 +170,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberBuildStudioUndoJournal
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -274,79 +276,6 @@ internal data class BuildObjectSnapshot(
     val sale: BuildSaleSnapshot,
     val kind: BuildEditKind,
 )
-
-private class BuildStudioExtendedFields(
-    initialFlags: BuildObjectFlagsSnapshot,
-    initialSaleType: Int,
-    initialSalePrice: Int,
-    initialTexture: BuildTextureSnapshot,
-    initialFeatures: BuildFeaturesSnapshot,
-    initialSnapshot: BuildObjectSnapshot?,
-) {
-    var historyRevision by mutableIntStateOf(0)
-    var physics by mutableStateOf(initialFlags.physics)
-    var phantom by mutableStateOf(initialFlags.phantom)
-    var temporary by mutableStateOf(initialFlags.temporary)
-    var castShadows by mutableStateOf(initialFlags.castShadows)
-    var saleType by mutableIntStateOf(initialSaleType)
-    var salePrice by mutableStateOf(initialSalePrice.toString())
-    var textureSnapshot by mutableStateOf(initialTexture)
-    var featuresSnapshot by mutableStateOf(initialFeatures)
-    var lastAppliedSnapshot by mutableStateOf(initialSnapshot)
-
-    fun currentFlags(): BuildObjectFlagsSnapshot = BuildObjectFlagsSnapshot(
-        physics = physics,
-        temporary = temporary,
-        phantom = phantom,
-        castShadows = castShadows,
-    )
-
-    fun applyExtended(snapshot: BuildObjectSnapshot) {
-        physics = snapshot.flags.physics
-        temporary = snapshot.flags.temporary
-        phantom = snapshot.flags.phantom
-        castShadows = snapshot.flags.castShadows
-        saleType = snapshot.sale.saleType
-        salePrice = snapshot.sale.salePrice.toString()
-        textureSnapshot = snapshot.texture
-        featuresSnapshot = snapshot.features
-        lastAppliedSnapshot = snapshot
-    }
-
-    fun recordTransition(
-        history: EditHistoryStack<BuildObjectSnapshot>?,
-        baselineObject: SimObject?,
-        initialEuler: Vec3,
-        shapeParams: PrimParams,
-        kind: BuildEditKind,
-        beforeTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot = { it },
-        afterTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot,
-    ) {
-        val base = lastAppliedSnapshot ?: baselineObject?.let { obj ->
-            BuildObjectSnapshot(
-                position = obj.position,
-                rotationEulerDeg = initialEuler,
-                scale = obj.scale,
-                params = shapeParams,
-                texture = textureSnapshot,
-                features = featuresSnapshot,
-                flags = currentFlags(),
-                sale = BuildSaleSnapshot(
-                    saleType = saleType,
-                    salePrice = salePrice.toIntOrNull() ?: 0,
-                ),
-                kind = kind,
-            )
-        } ?: return
-        val preSnapshot = beforeTransform(base)
-        val afterState = afterTransform(preSnapshot)
-        if (afterState == preSnapshot) return
-        val postSnapshot = afterState.copy(kind = kind)
-        history?.recordTransition(preSnapshot, postSnapshot)
-        lastAppliedSnapshot = postSnapshot
-        historyRevision += 1
-    }
-}
 
 private fun replayBuildSnapshotToSimulator(
     session: ViewerSession,
@@ -1277,7 +1206,8 @@ fun BuildStudioSheet(
         }
     }
 
-    val historyByObject = remember { mutableMapOf<Long, EditHistoryStack<BuildObjectSnapshot>>() }
+    val undoJournal = rememberBuildStudioUndoJournal(LocalContext.current)
+    val historyByObject = remember(undoJournal) { undoJournal.restoreAllHistories() }
     val activeHistory = selectedObjectId?.let { id ->
         historyByObject.getOrPut(id) { EditHistoryStack() }
     }
@@ -1378,6 +1308,7 @@ fun BuildStudioSheet(
             kind = kind,
             beforeTransform = beforeTransform,
             afterTransform = afterTransform,
+            onRecorded = { pre, post -> selectedObjectId?.let { id -> undoJournal.enqueueTransition(scope, id, pre, post) } },
         )
         lastEditWasBatch = false
     }
@@ -4491,7 +4422,7 @@ private fun TextureModeToggle(
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(shape)
-                        .background(if (active) cs.primaryContainer.copy(alpha = 0.22f) else Color.Transparent)
+                        .background(if (active) cs.subtleContainerTint(ContainerTone.PRIMARY) else Color.Transparent)
                         .then(
                             if (active) {
                                 Modifier.border(1.dp, cs.primaryContainer.copy(alpha = 0.65f), shape)
@@ -5947,6 +5878,7 @@ private fun BuildStudioTextureTab(
                 onStatus = onStatus,
                 onSceneVersionRefresh = { sceneVersion = session.scene.version },
                 colorSampler = colorSampler,
+                onClose = onClose,
             )
         }
 
@@ -6385,6 +6317,24 @@ private fun BuildStudioLegacyTextureCard(
 }
 
 @Composable
+private fun BuildStudioPbrCapabilityBanner(message: String) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.errorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().testTag("build_pbr_cap_unavailable"),
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onErrorContainer,
+            modifier = Modifier.padding(10.dp).linkpointPoliteStatus(),
+        )
+    }
+}
+
+@Composable
 private fun BuildStudioPbrSection(
     host: ViewerHost,
     liveObject: SimObject,
@@ -6399,6 +6349,7 @@ private fun BuildStudioPbrSection(
     onStatus: (String, Boolean) -> Unit,
     onSceneVersionRefresh: () -> Unit,
     colorSampler: BuildStudioColorSamplerState? = null,
+    onClose: () -> Unit = {},
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -6624,21 +6575,18 @@ private fun BuildStudioPbrSection(
         }
     }
 
-    if (!hasModifyCap) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.TILE,
-            containerColor = cs.errorContainer,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().testTag("build_pbr_cap_unavailable"),
-        ) {
-            Text(
-                text = capabilityUnavailableMsg,
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onErrorContainer,
-                modifier = Modifier.padding(10.dp).linkpointPoliteStatus(),
-            )
-        }
-    }
+    if (!hasModifyCap) BuildStudioPbrCapabilityBanner(capabilityUnavailableMsg)
+
+    // On-Device PBR Scanner & Local Preview Card (zero L$, client-only)
+    BuildStudioPbrScannerCard(
+        host = host,
+        liveObject = liveObject,
+        faceIdx = faceIdx,
+        inspectionFaceIdx = inspectionFaceIdx,
+        onStatus = onStatus,
+        onSceneVersionRefresh = onSceneVersionRefresh,
+        onClose = onClose,
+    )
 
     // Base Material Card
     ThemedSurface(
@@ -6667,7 +6615,7 @@ private fun BuildStudioPbrSection(
                         editorState.faceState == MaterialFaceState.BASE_ONLY
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    containerColor = if (isActiveBadge) cs.primaryContainer.copy(alpha = 0.18f) else cs.surfaceContainerHighest,
+                    containerColor = if (isActiveBadge) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f) else cs.surfaceContainerHighest,
                     shape = MaterialTheme.shapes.extraSmall,
                     borderColor = if (isActiveBadge) {
                         cs.primaryContainer.copy(alpha = 0.5f)

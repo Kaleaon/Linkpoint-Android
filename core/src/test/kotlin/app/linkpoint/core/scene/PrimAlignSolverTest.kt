@@ -3,6 +3,7 @@ package app.linkpoint.core.scene
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -244,5 +245,154 @@ class PrimAlignSolverTest {
         assertEquals(1, res.moves.size)
         // Unclamped target would be 259, must be clamped to 256
         assertEquals(256f, res.moves[0].targetPosition.x, 1e-3f)
+    }
+
+    @Test
+    fun extractLinksetSnapTargetsTransformsRotatedChildrenAndCustomPivots() {
+        val scene = SceneStore()
+        val root = prim(
+            localId = 10L,
+            position = Vec3(40f, 50f, 20f),
+            scale = Vec3(2f, 2f, 2f),
+            rotation = Quat.fromEulerDegrees(0f, 0f, 90f),
+        )
+        val child = prim(
+            localId = 11L,
+            parentId = 10L,
+            position = Vec3(3f, 0f, 0f), // World center: (40, 53, 20)
+            scale = Vec3(2f, 2f, 2f),
+            rotation = Quat.IDENTITY,
+        )
+        scene.putForTest(root)
+        scene.putForTest(child)
+
+        val targets = PrimAlignSolver.extractLinksetSnapTargets(
+            scene = scene,
+            root = root,
+            customRootLocalPivots = listOf(Vec3(0f, 2f, 0f)), // Rotates +90 deg Z to (-2, 0, 0) -> world (38, 50, 20)
+        )
+        assertTrue(targets.any { it.sourceLocalId == 10L && it.kind == GeometrySnapKind.VERTEX })
+        assertTrue(targets.any { it.sourceLocalId == 11L && it.kind == GeometrySnapKind.FACE_CENTER && (it.position - Vec3(40f, 54f, 20f)).length() < 1e-3f })
+        val pivot = targets.firstOrNull { it.kind == GeometrySnapKind.PIVOT }
+        assertNotNull(pivot)
+        assertEquals(38f, pivot!!.position.x, 1e-3f)
+        assertEquals(50f, pivot.position.y, 1e-3f)
+        assertEquals(20f, pivot.position.z, 1e-3f)
+    }
+
+    @Test
+    fun solveGeometrySnapAlignSupportsTranslationFaceNormalOpposeMatchAndRegionClamping() {
+        // Source box at (10, 10, 10) scale (2, 2, 2); top face center (10, 10, 11) with normal +Z.
+        val sourceRoot = prim(localId = 1L, position = Vec3(10f, 10f, 10f), scale = Vec3(2f, 2f, 2f))
+        val sourceTopFace = GeometrySnapTarget(
+            kind = GeometrySnapKind.FACE_NORMAL,
+            position = Vec3(10f, 10f, 11f),
+            normal = Vec3(0f, 0f, 1f),
+            sourceLocalId = 1L,
+            faceIndex = 0,
+        )
+        // Destination wall face at (20, 10, 10) with normal +X.
+        val destWallFace = GeometrySnapTarget(
+            kind = GeometrySnapKind.FACE_NORMAL,
+            position = Vec3(20f, 10f, 10f),
+            normal = Vec3(1f, 0f, 0f),
+            sourceLocalId = 2L,
+            faceIndex = 2,
+        )
+
+        // OPPOSE: source normal (+Z) rotates to -X; rotated source face offset becomes (-1, 0, 0),
+        // so root center must move to (21, 10, 10) so the mating face sits flush at (20, 10, 10).
+        val opposeMove = PrimAlignSolver.solveGeometrySnapAlign(
+            root = sourceRoot,
+            sourceTarget = sourceTopFace,
+            destinationTarget = destWallFace,
+            faceNormalMode = FaceNormalAlignMode.OPPOSE,
+        )
+        assertNotNull(opposeMove)
+        opposeMove!!
+        val rotatedNormal = opposeMove.targetRotation.rotate(Vec3(0f, 0f, 1f))
+        assertEquals(-1f, rotatedNormal.x, 1e-4f)
+        assertEquals(0f, rotatedNormal.y, 1e-4f)
+        assertEquals(0f, rotatedNormal.z, 1e-4f)
+        assertEquals(21f, opposeMove.targetPosition.x, 1e-3f)
+        assertEquals(10f, opposeMove.targetPosition.y, 1e-3f)
+        assertEquals(10f, opposeMove.targetPosition.z, 1e-3f)
+
+        // MATCH: source normal (+Z) rotates to +X; root center lands at (19, 10, 10).
+        val matchMove = PrimAlignSolver.solveGeometrySnapAlign(
+            root = sourceRoot,
+            sourceTarget = sourceTopFace,
+            destinationTarget = destWallFace,
+            faceNormalMode = FaceNormalAlignMode.MATCH,
+        )!!
+        val matchedNormal = matchMove.targetRotation.rotate(Vec3(0f, 0f, 1f))
+        assertEquals(1f, matchedNormal.x, 1e-4f)
+        assertEquals(19f, matchMove.targetPosition.x, 1e-3f)
+
+        // 180-degree anti-parallel normal alignment (normal +Z opposing +Z -> -Z) produces valid unit rotation.
+        val flipDest = GeometrySnapTarget(
+            kind = GeometrySnapKind.FACE_NORMAL,
+            position = Vec3(10f, 10f, 15f),
+            normal = Vec3(0f, 0f, 1f),
+            sourceLocalId = 3L,
+            faceIndex = 0,
+        )
+        val flipMove = PrimAlignSolver.solveGeometrySnapAlign(
+            root = sourceRoot,
+            sourceTarget = sourceTopFace,
+            destinationTarget = flipDest,
+            faceNormalMode = FaceNormalAlignMode.OPPOSE,
+        )!!
+        val flippedNormal = flipMove.targetRotation.rotate(Vec3(0f, 0f, 1f))
+        assertEquals(-1f, flippedNormal.z, 1e-4f)
+        assertEquals(16f, flipMove.targetPosition.z, 1e-3f)
+
+        // Region bounds clamping and locked root skipping.
+        val nearEdgeDest = GeometrySnapTarget(GeometrySnapKind.VERTEX, Vec3(260f, -5f, 5000f))
+        val clamped = PrimAlignSolver.solveGeometrySnapAlign(
+            root = sourceRoot,
+            sourceTarget = GeometrySnapTarget(GeometrySnapKind.PIVOT, sourceRoot.position),
+            destinationTarget = nearEdgeDest,
+            faceNormalMode = FaceNormalAlignMode.NONE,
+        )!!
+        assertEquals(256f, clamped.targetPosition.x, 1e-3f)
+        assertEquals(0f, clamped.targetPosition.y, 1e-3f)
+        assertEquals(4096f, clamped.targetPosition.z, 1e-3f)
+
+        assertNull(
+            PrimAlignSolver.solveGeometrySnapAlign(
+                root = sourceRoot,
+                sourceTarget = sourceTopFace,
+                destinationTarget = destWallFace,
+                isMovable = { false },
+            ),
+        )
+    }
+
+    @Test
+    fun solveNearestSnapAlignSnapsLinksetFacesWithinRadius() {
+        val scene = SceneStore()
+        // Destination box centered at (10, 10, 10), scale 2 -> +X face center at (11, 10, 10).
+        val dest = prim(localId = 1L, position = Vec3(10f, 10f, 10f), scale = Vec3(2f, 2f, 2f))
+        // Source box centered at (12.15, 10, 10), scale 2 -> -X face center at (11.15, 10, 10), 0.15m away.
+        val src = prim(localId = 2L, position = Vec3(12.15f, 10f, 10f), scale = Vec3(2f, 2f, 2f))
+        scene.putForTest(dest)
+        scene.putForTest(src)
+
+        val move = PrimAlignSolver.solveNearestSnapAlign(
+            scene = scene,
+            sourceLocalId = 2L,
+            destinationLocalIds = listOf(1L),
+            snapRadius = 0.25f,
+            sourceKinds = setOf(GeometrySnapKind.FACE_CENTER),
+            destinationKinds = setOf(GeometrySnapKind.FACE_CENTER),
+            faceNormalMode = FaceNormalAlignMode.OPPOSE,
+        )
+        assertNotNull(move)
+        assertEquals(2L, move!!.localId)
+        // Moving source center from 12.15 to 12.0 brings its -X face flush onto dest's +X face at x=11.0.
+        assertEquals(12f, move.targetPosition.x, 1e-3f)
+        assertEquals(10f, move.targetPosition.y, 1e-3f)
+        assertEquals(10f, move.targetPosition.z, 1e-3f)
     }
 }
