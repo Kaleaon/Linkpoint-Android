@@ -11,7 +11,7 @@ import java.util.UUID
  * destroyed, that retired material instances are reclaimed afterwards, and that evicted
  * textures are reloaded from disk cache once rendering resumes on a valid `SwapChain`.
  */
-internal class DressingRoomTrimCoordinator<T : Any>(
+class DressingRoomTrimCoordinator<T : Any>(
     private val textureCache: DressingRoomTextureCache<T>,
 ) {
     @Volatile

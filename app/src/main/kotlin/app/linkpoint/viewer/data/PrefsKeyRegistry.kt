@@ -542,30 +542,6 @@ var Prefs.voiceLiveCaptionsDisplayMode: VoiceCaptionDisplayMode
     }
     set(v) = sp.edit { putString("voice_live_captions_display_mode", v.name) }
 
-fun Prefs.loadCinematicLook(): app.linkpoint.core.scene.CinematicLookSettings = app.linkpoint.core.scene.CinematicLookCodec.decodeSettings(cinematicLookJson)
-
-fun Prefs.saveCinematicLook(settings: app.linkpoint.core.scene.CinematicLookSettings) {
-    cinematicLookJson = app.linkpoint.core.scene.CinematicLookCodec.encodeSettings(settings)
-}
-
-fun Prefs.loadSavedLookPresets(): List<app.linkpoint.core.scene.SavedLookPreset> = app.linkpoint.core.scene.CinematicLookCodec.decodePresets(savedLookPresetsJson)
-
-fun Prefs.saveSavedLookPresets(presets: List<app.linkpoint.core.scene.SavedLookPreset>) {
-    savedLookPresetsJson = app.linkpoint.core.scene.CinematicLookCodec.encodePresets(presets)
-}
-
-fun Prefs.registerOnSharedPreferenceChangeListener(
-    listener: SharedPreferences.OnSharedPreferenceChangeListener,
-) {
-    sp.registerOnSharedPreferenceChangeListener(listener)
-}
-
-fun Prefs.unregisterOnSharedPreferenceChangeListener(
-    listener: SharedPreferences.OnSharedPreferenceChangeListener,
-) {
-    sp.unregisterOnSharedPreferenceChangeListener(listener)
-}
-
 fun Prefs.loadBuildGridSettings(): BuildGridSettings = BuildGridSettings(
     frame = BuildCoordinateFrame.fromKey(sp.getString(Prefs.KEY_BUILD_GRID_FRAME, BuildCoordinateFrame.WORLD.name)),
     snapEnabled = sp.getBoolean(Prefs.KEY_BUILD_GRID_SNAP_ENABLED, false),

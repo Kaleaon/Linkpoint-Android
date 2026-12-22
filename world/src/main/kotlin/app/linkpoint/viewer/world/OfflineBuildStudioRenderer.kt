@@ -758,7 +758,7 @@ class OfflineBuildStudioSession(
  * [app.linkpoint.viewer.ui.OfflineBuildStudioViewport] can be unit-tested in Robolectric
  * without loading native Filament libraries.
  */
-internal interface BuildStudioViewportRenderer : RenderMemoryTrimmable {
+interface BuildStudioViewportRenderer : RenderMemoryTrimmable {
     val gizmoState: StateFlow<ProjectedGizmoState>
 
     fun attach(surfaceView: SurfaceView)

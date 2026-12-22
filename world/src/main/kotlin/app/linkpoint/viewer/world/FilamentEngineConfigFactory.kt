@@ -301,7 +301,7 @@ object FilamentEngineConfigFactory {
  * [shouldRender] is `true` (so callers never call `skipFrame` inside `beginFrame`/`endFrame` or
  * when `beginFrame` returns `false`).
  */
-internal inline fun shouldRenderOrSkipFilamentFrame(
+inline fun shouldRenderOrSkipFilamentFrame(
     destroyed: Boolean,
     hasRenderer: Boolean,
     shouldRender: Boolean,

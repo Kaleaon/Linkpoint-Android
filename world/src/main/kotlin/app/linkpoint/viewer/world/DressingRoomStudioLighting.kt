@@ -9,10 +9,10 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-internal const val STUDIO_POINT_LIGHT_RADIUS_METERS: Float = 4.0f
-internal const val STUDIO_POINT_LIGHT_FALLOFF_METERS: Float = 20.0f
-internal const val STUDIO_INDIRECT_LIGHT_INTENSITY: Float = 28_000f
-internal const val STUDIO_REFLECTIONS_CUBEMAP_SIZE: Int = 32
+const val STUDIO_POINT_LIGHT_RADIUS_METERS: Float = 4.0f
+const val STUDIO_POINT_LIGHT_FALLOFF_METERS: Float = 20.0f
+const val STUDIO_INDIRECT_LIGHT_INTENSITY: Float = 28_000f
+const val STUDIO_REFLECTIONS_CUBEMAP_SIZE: Int = 32
 
 /**
  * Pure-Kotlin placement and luminous power specification for a studio point light (fill or rim).
@@ -21,7 +21,7 @@ internal const val STUDIO_REFLECTIONS_CUBEMAP_SIZE: Int = 32
  * luminous power scaled by `4 * pi * r^2` to preserve the preset's target illuminance (lux) at
  * the avatar center.
  */
-internal data class StudioPointLightSpec(
+data class StudioPointLightSpec(
     val position: Vec3,
     val colorR: Float,
     val colorG: Float,
@@ -30,7 +30,7 @@ internal data class StudioPointLightSpec(
     val falloffMeters: Float,
 )
 
-internal data class StudioLightRig(
+data class StudioLightRig(
     val fillLight: StudioPointLightSpec,
     val rimLight: StudioPointLightSpec,
 )
@@ -40,7 +40,7 @@ internal fun normalizeStudioLightVec(x: Float, y: Float, z: Float): FloatArray {
     return floatArrayOf(x / len, y / len, z / len)
 }
 
-internal fun resolveStudioPointLightRig(
+fun resolveStudioPointLightRig(
     preset: DressingRoomLightingPreset,
     centerZ: Float = DressingRoomCameraState.DEFAULT_TARGET_Z,
     rigRadiusMeters: Float = STUDIO_POINT_LIGHT_RADIUS_METERS,
@@ -86,7 +86,7 @@ internal fun resolveStudioPointLightRig(
  * softbox lobes so metallic and glossy PBR surfaces receive smooth specular IBL across all
  * roughness values.
  */
-internal fun generateStudioReflectionsCubemap(
+fun generateStudioReflectionsCubemap(
     preset: DressingRoomLightingPreset,
     size: Int = STUDIO_REFLECTIONS_CUBEMAP_SIZE,
 ): DynamicCubemap.Cubemap {
@@ -181,7 +181,7 @@ internal fun generateStudioReflectionsCubemap(
  * Packs all 6 faces at [level] of [cubemap] contiguously (`+X -X +Y -Y +Z -Z`) as `RGBA8` bytes
  * for constrained GPUs that do not support `R11F_G11F_B10F` cubemap textures.
  */
-internal fun packStudioCubemapLevelRgba8(
+fun packStudioCubemapLevelRgba8(
     cubemap: DynamicCubemap.Cubemap,
     level: Int,
 ): ByteBuffer {

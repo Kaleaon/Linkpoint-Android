@@ -698,7 +698,7 @@ class GlesUniformBuffers {
         /** Sentinel `uWaterClipZ` value disabling horizontal water-plane fragment clipping. */
         const val NO_WATER_CLIP_Z: Float = -1_000_000f
 
-        internal fun packFrameArray(
+        fun packFrameArray(
             out: FloatArray,
             viewProj: FloatArray,
             fogColor: FloatArray,

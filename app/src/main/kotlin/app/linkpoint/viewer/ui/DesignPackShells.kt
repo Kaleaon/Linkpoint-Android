@@ -59,6 +59,7 @@ import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
@@ -263,7 +264,9 @@ internal fun PipBoyConsoleShell(
                             color = cs.primary.copy(alpha = 0.7f),
                         )
                         PipBoyRailTelemetryBlock(
+                            status = presence.status,
                             statusLabel = linkStatusLabel,
+                            simTelemetry = simTelemetry,
                             balanceValue = formattedBalance,
                             crtStateLabel = crtStateLabel,
                             borderWidth = chromeRuleWidth,
@@ -572,7 +575,9 @@ internal fun resolvePipBoyLinkGaugeBars(
 
 @Composable
 private fun PipBoyRailTelemetryBlock(
+    status: PresenceStatus,
     statusLabel: String,
+    simTelemetry: SimTelemetry,
     balanceValue: String,
     crtStateLabel: String,
     borderWidth: Dp,
@@ -583,7 +588,9 @@ private fun PipBoyRailTelemetryBlock(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         PipBoyLinkGaugeCell(
+            status = status,
             statusLabel = statusLabel,
+            simTelemetry = simTelemetry,
             borderWidth = borderWidth,
             modifier = Modifier.fillMaxWidth(),
         )
