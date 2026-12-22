@@ -452,6 +452,174 @@ class SharedReportJunitTest(unittest.TestCase):
             self.assertIn("`OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_send_a_to_b` | 120 | 100 | +20ms (+20.0%) | `PASS`", summary)
             self.assertIn("`OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_reply_b_to_a` | 1200 | 300 | +900ms (+300.0%) | `FAIL`", summary)
 
+    def test_validate_latency_baseline_accepts_committed_and_minimal_documents(self):
+        committed_path = os.path.join(
+            os.path.dirname(__file__),
+            "opensim_live_latency_baseline.json",
+        )
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = report_junit.main(["--validate-latency-baseline", committed_path])
+        self.assertEqual(rc, 0, err.getvalue())
+        self.assertEqual(err.getvalue(), "")
+        self.assertIn("[report_junit] OK: validated", out.getvalue())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            minimal_path = os.path.join(tmp, "minimal_baseline.json")
+            with open(minimal_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "schemaVersion": 1,\n'
+                    '  "defaults": {"softThresholdPct": 50, "hardThresholdPct": 150, "minDeltaMs": 0},\n'
+                    '  "metrics": {\n'
+                    '    "Suite.test::op_a": {"elapsedMs": 0},\n'
+                    '    "Suite.test::op_b": {"elapsedMs": 125.5, "softThresholdPct": 25.0, "hardThresholdPct": 75.0, "minDeltaMs": 100.0}\n'
+                    '  }\n'
+                    '}\n'
+                )
+            out = io.StringIO()
+            err = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = report_junit.main(["--validate-latency-baseline", minimal_path])
+            self.assertEqual(rc, 0, err.getvalue())
+            self.assertIn("2 metric(s)", out.getvalue())
+
+    def test_validate_latency_baseline_rejects_invalid_documents(self):
+        valid_base = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 50.0,
+                "hardThresholdPct": 150.0,
+                "minDeltaMs": 250.0,
+            },
+            "metrics": {
+                "Suite.test::op": {"elapsedMs": 100.0},
+            },
+        }
+        invalid_cases = [
+            ("non_object", []),
+            ("bad_schema_version", {**valid_base, "schemaVersion": 2}),
+            ("bool_schema_version", {**valid_base, "schemaVersion": True}),
+            ("invalid_commit", {**valid_base, "commit": "abc123"}),
+            ("invalid_environment", {**valid_base, "environment": ["Linux"]}),
+            ("missing_defaults", {"schemaVersion": 1, "metrics": valid_base["metrics"]}),
+            (
+                "inverted_default_thresholds",
+                {
+                    **valid_base,
+                    "defaults": {"softThresholdPct": 200.0, "hardThresholdPct": 100.0, "minDeltaMs": 250.0},
+                },
+            ),
+            (
+                "bool_default_threshold",
+                {
+                    **valid_base,
+                    "defaults": {"softThresholdPct": True, "hardThresholdPct": 150.0, "minDeltaMs": 250.0},
+                },
+            ),
+            (
+                "negative_default_min_delta",
+                {
+                    **valid_base,
+                    "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": -1.0},
+                },
+            ),
+            (
+                "nan_default_threshold",
+                {
+                    **valid_base,
+                    "defaults": {"softThresholdPct": float("nan"), "hardThresholdPct": 150.0, "minDeltaMs": 250.0},
+                },
+            ),
+            (
+                "inf_default_threshold",
+                {
+                    **valid_base,
+                    "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": float("inf"), "minDeltaMs": 250.0},
+                },
+            ),
+            ("empty_metrics", {**valid_base, "metrics": {}}),
+            ("blank_metric_key", {**valid_base, "metrics": {"   ": {"elapsedMs": 10.0}}}),
+            ("non_object_metric_entry", {**valid_base, "metrics": {"Suite.test::op": 10.0}}),
+            ("missing_elapsed_ms", {**valid_base, "metrics": {"Suite.test::op": {"minDeltaMs": 100.0}}}),
+            ("negative_elapsed_ms", {**valid_base, "metrics": {"Suite.test::op": {"elapsedMs": -5.0}}}),
+            ("bool_elapsed_ms", {**valid_base, "metrics": {"Suite.test::op": {"elapsedMs": False}}}),
+            (
+                "metric_soft_gt_default_hard",
+                {**valid_base, "metrics": {"Suite.test::op": {"elapsedMs": 100.0, "softThresholdPct": 200.0}}},
+            ),
+            (
+                "metric_hard_lt_default_soft",
+                {**valid_base, "metrics": {"Suite.test::op": {"elapsedMs": 100.0, "hardThresholdPct": 25.0}}},
+            ),
+            (
+                "metric_non_numeric_threshold",
+                {**valid_base, "metrics": {"Suite.test::op": {"elapsedMs": 100.0, "minDeltaMs": "fast"}}},
+            ),
+        ]
+
+        for name, doc in invalid_cases:
+            with self.subTest(case=name):
+                with self.assertRaises(ValueError):
+                    report_junit.validate_latency_baseline_document(doc, source=f"{name}.json")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_json = os.path.join(tmp, "malformed.json")
+            with open(bad_json, "w", encoding="utf-8") as f:
+                f.write("{not-valid-json")
+
+            for label, path in (
+                ("missing", os.path.join(tmp, "does_not_exist.json")),
+                ("malformed_json", bad_json),
+            ):
+                with self.subTest(cli_case=label):
+                    err = io.StringIO()
+                    with contextlib.redirect_stderr(err):
+                        rc = report_junit.main(["--validate-latency-baseline", path])
+                    self.assertEqual(rc, 1)
+                    self.assertIn("Latency baseline validation failed", err.getvalue())
+
+    def test_main_fails_closed_on_missing_malformed_or_invalid_latency_baseline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "results")
+            os.makedirs(results_dir)
+            with open(os.path.join(results_dir, "TEST-ok.xml"), "w", encoding="utf-8") as f:
+                f.write('<testsuite tests="1" failures="0"><testcase classname="Suite" name="ok"/></testsuite>')
+
+            malformed_path = os.path.join(tmp, "malformed.json")
+            with open(malformed_path, "w", encoding="utf-8") as f:
+                f.write("{broken")
+
+            invalid_schema_path = os.path.join(tmp, "invalid_schema.json")
+            with open(invalid_schema_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "schemaVersion": 1,\n'
+                    '  "defaults": {"softThresholdPct": "bad", "hardThresholdPct": 150.0, "minDeltaMs": 250.0},\n'
+                    '  "metrics": {"Suite.ok::op": {"elapsedMs": 100.0}}\n'
+                    '}\n'
+                )
+
+            missing_path = os.path.join(tmp, "missing.json")
+            summary_path = os.path.join(tmp, "summary.md")
+
+            for label, baseline_path in (
+                ("missing", missing_path),
+                ("malformed", malformed_path),
+                ("invalid_schema", invalid_schema_path),
+            ):
+                with self.subTest(case=label):
+                    err = io.StringIO()
+                    with contextlib.redirect_stderr(err):
+                        rc = report_junit.main([
+                            "--results-dir", results_dir,
+                            "--latency-baseline", baseline_path,
+                            "--summary-file", summary_path,
+                        ])
+                    self.assertEqual(rc, 1)
+                    self.assertIn("Latency baseline validation failed", err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
