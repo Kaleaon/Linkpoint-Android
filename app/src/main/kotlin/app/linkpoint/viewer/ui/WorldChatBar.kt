@@ -119,6 +119,7 @@ import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -142,6 +143,7 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import app.linkpoint.viewer.ui.components.retroInputWell
+import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
@@ -1936,6 +1938,11 @@ fun WorldChatBar(
                     .fillMaxWidth()
                     .worldChatBarTopPivotAccentBar(topPivotAccentBarHeight, topPivotAccentColor)
 
+            NavChrome.STARGATE_COMMAND ->
+                Modifier
+                    .fillMaxWidth()
+                    .stargateTacticalFrameForSurface(cs.primary, chatBarSurfaceConfig.containerColor, cs)
+
             NavChrome.MAC_AQUA ->
                 Modifier
                     .fillMaxWidth()
@@ -1973,6 +1980,9 @@ fun WorldChatBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                if (pack.navChrome == NavChrome.STARGATE_COMMAND) {
+                    StargateChevronTelemetryAccent(accentColor = cs.primary, containerColor = containerColor, compact = true, modifier = Modifier.padding(start = 4.dp))
+                }
                 // Toggle recent local chat mini-feed overlay with unread local badge
                 val unreadLocalCount = chatUnread.localCount
                 val unreadBadgeLabel = worldChatUnreadBadgeLabel(

@@ -1094,8 +1094,9 @@ fun FriendsScreen(host: ViewerHost) {
         )
     }
 
+    val windowLayoutClass = LocalWindowLayoutClass.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val isExpanded = maxWidth >= 600.dp
+        val isExpanded = windowLayoutClass.supportsTwoPaneForContainer(maxWidth)
         val cs = MaterialTheme.colorScheme
         val friendListColumn: @Composable (Modifier) -> Unit = { listMod ->
             Column(listMod) {
