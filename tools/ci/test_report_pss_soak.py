@@ -151,6 +151,22 @@ class ReportPssSoakTest(unittest.TestCase):
             doc = json.load(fh)
         self.assertEqual(doc["provenance"]["deviceProfile"], "pixel6Api34Atd")
         self.assertEqual(doc["provenance"]["gpuMode"], "swiftshader_indirect")
+        metric_thresholds = doc["defaults"].get("metricThresholds", {})
+        for peak_metric in ("peakTotalPssKb", "peakNativeAndGraphicsPssKb"):
+            self.assertIn(
+                peak_metric,
+                metric_thresholds,
+                f"Committed baseline must declare per-metric threshold override for {peak_metric}",
+            )
+            self.assertLessEqual(
+                metric_thresholds[peak_metric]["hardThresholdPct"],
+                20.0,
+                f"Committed baseline {peak_metric} hardThresholdPct must be <= 20.0%",
+            )
+            self.assertLessEqual(
+                metric_thresholds[peak_metric]["softThresholdPct"],
+                metric_thresholds[peak_metric]["hardThresholdPct"],
+            )
         # Both backends must stay strictly below the 512 MiB (524,288 KiB) calibrated ATD ceiling.
         for backend, metrics in doc["backends"].items():
             self.assertLess(
@@ -608,6 +624,108 @@ class ReportPssSoakTest(unittest.TestCase):
             with mock.patch.object(sys, "stdout", io.StringIO()):
                 val_rc = report_pss_soak.main(["--validate-baseline", out_baseline])
             self.assertEqual(val_rc, 0)
+
+    def test_per_metric_threshold_overrides_fail_hard_at_20_pct_while_preserving_global_defaults(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            report_dir = os.path.join(tmp, "reports")
+            baseline_path = os.path.join(tmp, "baseline.json")
+            summary_path = os.path.join(tmp, "summary.md")
+            out_baseline = os.path.join(tmp, "refreshed_baseline.json")
+
+            baseline = _sample_baseline()
+            baseline["defaults"]["metricThresholds"] = {
+                "peakTotalPssKb": {
+                    "softThresholdPct": 10.0,
+                    "hardThresholdPct": 20.0,
+                },
+                "peakNativeAndGraphicsPssKb": {
+                    "softThresholdPct": 10.0,
+                    "hardThresholdPct": 20.0,
+                },
+            }
+            _write_json(baseline_path, baseline)
+
+            # Filament: +25% peakTotalPssKb (300k -> 375k) must FAIL under 20% metric override,
+            # while -30% backgroundTrimCacheResidencyDeltaBytes (2M -> 1.4M) only WARNs under global 50% hard default.
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-filament.json"),
+                _sample_soak_report(
+                    "filament",
+                    peak_total_pss_kb=375_000,
+                    bg_trim_delta_bytes=1_400_000,
+                ),
+            )
+            # GLES: +15% peakNativeAndGraphicsPssKb (180k -> 207k) must WARN under 10% soft / 20% hard override.
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-gles.json"),
+                _sample_soak_report(
+                    "gles",
+                    peak_total_pss_kb=285_000,
+                    peak_native_graphics_pss_kb=207_000,
+                ),
+            )
+
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_pss_soak.main([
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", out_baseline,
+                    "--summary-file", summary_path,
+                ])
+
+            self.assertEqual(rc, 1)
+            out = stdout_buf.getvalue()
+            self.assertIn("::error title=filament%3A%3ApeakTotalPssKb::", out)
+            self.assertIn("hard threshold=20.0%", out)
+            self.assertIn("::warning title=filament%3A%3AbackgroundTrimCacheResidencyDeltaBytes::", out)
+            self.assertIn("::warning title=gles%3A%3ApeakNativeAndGraphicsPssKb::", out)
+            self.assertIn("soft threshold=10.0%", out)
+
+            # Refreshed baseline must preserve metricThresholds.
+            with open(out_baseline, encoding="utf-8") as fh:
+                refreshed = json.load(fh)
+            self.assertEqual(
+                refreshed["defaults"]["metricThresholds"]["peakTotalPssKb"]["hardThresholdPct"],
+                20.0,
+            )
+            self.assertEqual(
+                refreshed["defaults"]["metricThresholds"]["peakNativeAndGraphicsPssKb"]["hardThresholdPct"],
+                20.0,
+            )
+
+    def test_validate_baseline_rejects_invalid_metric_thresholds(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_doc = _sample_baseline()
+            bad_doc["defaults"]["metricThresholds"] = {
+                "peakTotalPssKb": {
+                    "softThresholdPct": 25.0,
+                    "hardThresholdPct": 20.0,
+                },
+            }
+            bad_path = os.path.join(tmp, "bad_metric_thresholds.json")
+            _write_json(bad_path, bad_doc)
+
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc = report_pss_soak.main(["--validate-baseline", bad_path])
+            self.assertEqual(rc, 1)
+            self.assertIn("must be <= hardThresholdPct", stderr_buf.getvalue())
+
+            bad_key_doc = _sample_baseline()
+            bad_key_doc["defaults"]["metricThresholds"] = {
+                "peakTotalPssKb": {
+                    "unknownThreshold": 10.0,
+                },
+            }
+            bad_key_path = os.path.join(tmp, "bad_metric_thresholds_key.json")
+            _write_json(bad_key_path, bad_key_doc)
+
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc = report_pss_soak.main(["--validate-baseline", bad_key_path])
+            self.assertEqual(rc, 1)
+            self.assertIn("unknown keys", stderr_buf.getvalue())
 
 
 if __name__ == "__main__":
