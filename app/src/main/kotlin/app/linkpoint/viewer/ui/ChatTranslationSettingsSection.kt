@@ -50,6 +50,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.PaletteFamily
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -285,6 +286,7 @@ internal fun TranslationTargetLanguageSheet(
         subtitle = stringResource(R.string.settings_chat_translation_picker_subtitle),
         onClose = onDismiss,
         modifier = Modifier.testTag("translation_language_picker_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         ThemedTextField(
             value = query,
@@ -366,6 +368,7 @@ private fun OfflineLanguagePacksSheet(
         subtitle = stringResource(R.string.settings_chat_translation_packs_subtitle),
         onClose = onDismiss,
         modifier = Modifier.testTag("offline_language_packs_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         ThemedTextField(
             value = query,

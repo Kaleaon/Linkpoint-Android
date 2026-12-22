@@ -80,6 +80,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -587,6 +588,7 @@ internal fun ChatMessageActionSheet(
         onClose = onDismiss,
         scrollableBody = true,
         modifier = modifier.testTag("chat_message_action_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         if (target.senderId != null) {
             ThemedButton(
@@ -1222,6 +1224,7 @@ internal fun ImComposeResidentSheet(
         subtitle = stringResource(R.string.chat_im_compose_subtitle),
         onClose = onDismiss,
         modifier = Modifier.testTag("im_compose_resident_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier

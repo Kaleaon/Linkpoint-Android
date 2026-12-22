@@ -282,6 +282,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
@@ -7615,6 +7616,7 @@ internal fun WorldModalToolSheet(
             headerFocusRequester = headerFocusRequester,
             modifier = modifier,
             content = content,
+            archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         )
     } else {
         ThemedBottomSheet(
@@ -7627,6 +7629,7 @@ internal fun WorldModalToolSheet(
             headerFocusRequester = headerFocusRequester,
             modifier = modifier,
             content = content,
+            archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         )
     }
 }

@@ -51,6 +51,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -174,6 +175,7 @@ fun MyEnvironmentsPickerSheet(
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.my_environments_title),
         modifier = Modifier.testTag("my_environments_picker_sheet"),
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
         Column(
             modifier = Modifier

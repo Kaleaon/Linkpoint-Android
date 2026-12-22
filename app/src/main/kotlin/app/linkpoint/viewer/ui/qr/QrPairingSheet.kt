@@ -63,6 +63,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -235,6 +236,7 @@ fun QrPairingSheet(
         closeContentDescription = stringResource(R.string.qr_action_close),
         scrollableBody = true,
         modifier = modifier.testTag("qr_pairing_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         SecureWindowEffect(enabled = isSensitive)
 

@@ -73,6 +73,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -430,6 +431,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                     paneTitleText = paneTitle,
                     sheetState = sheetState,
                     delegateHeaderFocus = true,
+                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 ) {
                     RecentPersonDetailPanel(
                         host = host,

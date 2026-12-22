@@ -170,6 +170,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointBadge
@@ -4959,6 +4960,7 @@ internal fun InventoryCreateMenuBottomSheet(
         paneTitleText = sheetTitle,
         sheetState = sheetState,
         modifier = Modifier.testTag("inventory_create_menu_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier
@@ -5145,6 +5147,7 @@ private fun InventoryFilterSheet(
         sheetState = sheetState,
         delegateHeaderFocus = true,
         modifier = Modifier.testTag("inventory_filter_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier
@@ -5774,6 +5777,7 @@ internal fun InventoryLandmarkInspectorSheet(
         title = stringResource(R.string.inventory_landmark_about_title),
         scrollableBody = true,
         modifier = Modifier.testTag("inventory_landmark_confirm_dialog"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier
@@ -6207,6 +6211,7 @@ internal fun InventoryActionBottomSheet(
         sheetState = sheetState,
         delegateHeaderFocus = true,
         modifier = Modifier.testTag("inventory_action_bottom_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier

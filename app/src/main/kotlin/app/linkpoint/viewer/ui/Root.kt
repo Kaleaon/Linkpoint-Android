@@ -149,6 +149,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -2762,6 +2763,7 @@ internal fun HeaderActionIcons(
             sheetState = sheetState,
             paneTitleText = host?.activeAccountLabel() ?: stringResource(R.string.notif_fallback_resident),
             modifier = Modifier.testTag("account_hub_sheet"),
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
             Column(
                 modifier =
@@ -3030,6 +3032,7 @@ internal fun HeaderActionIcons(
             sheetState = voiceSheetState,
             delegateHeaderFocus = true,
             modifier = Modifier.testTag("topbar_voice_controls_sheet"),
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
             Box(
                 modifier =
