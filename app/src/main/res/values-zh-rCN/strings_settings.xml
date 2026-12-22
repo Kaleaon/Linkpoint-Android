@@ -685,6 +685,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">开启 — 在本地聊天中向附近居民广播输入状态</string>
     <string name="settings_chat_send_local_typing_indicators_title">发送本地聊天输入状态</string>
     <string name="settings_chat_translation_downloaded_packs_header">已下载的离线语言包</string>
+    <string name="settings_chat_translation_follow_app_language_summary">跟随应用语言 (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">在设备端自动内联翻译收到的外语附近聊天消息</string>
     <string name="settings_chat_translation_local_auto_title">自动翻译本地聊天</string>
     <string name="settings_chat_translation_manage_packs_action">管理离线语言包</string>

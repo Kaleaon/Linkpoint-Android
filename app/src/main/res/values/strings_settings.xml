@@ -707,6 +707,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Enabled — broadcast typing status to nearby residents in local chat</string>
     <string name="settings_chat_send_local_typing_indicators_title">Send local chat typing status</string>
     <string name="settings_chat_translation_downloaded_packs_header">Downloaded offline packs</string>
+    <string name="settings_chat_translation_follow_app_language_summary">Follow app language (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Automatically translate incoming foreign-language nearby chat messages inline on device</string>
     <string name="settings_chat_translation_local_auto_title">Auto-translate Local Chat</string>
     <string name="settings_chat_translation_manage_packs_action">Manage Offline Language Packs</string>

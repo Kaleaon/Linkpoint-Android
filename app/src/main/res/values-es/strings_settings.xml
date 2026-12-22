@@ -723,6 +723,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Activado — transmitir el estado de escritura a residentes cercanos en el chat local</string>
     <string name="settings_chat_send_local_typing_indicators_title">Enviar estado de escritura del chat local</string>
     <string name="settings_chat_translation_downloaded_packs_header">Paquetes sin conexión descargados</string>
+    <string name="settings_chat_translation_follow_app_language_summary">Seguir el idioma de la aplicación (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Traduce automáticamente en línea y en el dispositivo los mensajes cercanos en otros idiomas</string>
     <string name="settings_chat_translation_local_auto_title">Traducir chat local automáticamente</string>
     <string name="settings_chat_translation_manage_packs_action">Administrar paquetes de idiomas sin conexión</string>
