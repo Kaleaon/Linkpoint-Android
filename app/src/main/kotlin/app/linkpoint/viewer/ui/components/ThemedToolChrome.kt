@@ -44,7 +44,6 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -300,18 +299,18 @@ internal fun panelChromeStyle(
             pack.navChrome == NavChrome.BOTTOM_DOCK ||
             look.card == CardStyle.FROSTED ||
             look.card == CardStyle.SOFT ->
-            BorderStroke(1.dp, colorScheme.outlineVariant)
+            resolved.borderStroke(color = colorScheme.outlineVariant, width = 1.dp)
 
         chromeProfile == ChromeProfile.TERMINAL_CRT ->
-            BorderStroke(pack.borderWidth.coerceAtLeast(1.dp), accentColor.copy(alpha = 0.78f))
+            resolved.borderStroke(color = accentColor.copy(alpha = 0.78f), width = pack.borderWidth.coerceAtLeast(1.dp))
 
-        look.card == CardStyle.CHAMFER -> BorderStroke(
-            1.25.dp,
-            ColorContrast.ensureMinContrast(
+        look.card == CardStyle.CHAMFER -> resolved.borderStroke(
+            color = ColorContrast.ensureMinContrast(
                 accentColor,
                 if (containerColor.alpha == 0f) resolved.panelSurface else containerColor,
                 ColorContrast.WCAG_AA_CHROME,
             ),
+            width = 1.25.dp,
         )
 
         look.card == CardStyle.FLAT -> resolved.viewportOverlayBorder
@@ -1290,7 +1289,7 @@ fun ThemedHudSurface(
     val borderPolicy = resolveHudSurfaceBorderPolicy(
         pack = pack,
         styleBorder = style.border,
-        fallbackBorder = resolvedLook.panelBorder ?: BorderStroke(1.dp, cs.outlineVariant),
+        fallbackBorder = resolvedLook.panelBorder ?: resolvedLook.borderStroke(color = cs.outlineVariant, width = 1.dp),
         borderOverride = borderOverride,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
@@ -1316,12 +1315,14 @@ fun ThemedHudSurface(
         resolvedCardElevation = resolvedLook.cardElevation,
     )
 
-    Surface(
+    ThemedSurface(
         modifier = surfaceModifier,
+        role = ThemedSurfaceRole.PANEL,
         shape = style.shape,
-        color = effectiveContainerColor,
+        containerColor = effectiveContainerColor,
         contentColor = contentColor,
         border = borderPolicy.surfaceBorder,
+        useDefaultBorder = false,
         tonalElevation = elevation.tonal,
         shadowElevation = elevation.shadow,
     ) {
@@ -1589,11 +1590,13 @@ fun ThemedToolPanel(
             cardStyle = pack.look.card,
             resolvedCardElevation = resolvedLook.cardElevation,
         )
-        Surface(
+        ThemedSurface(
             modifier = surfaceModifier,
+            role = ThemedSurfaceRole.PANEL,
             shape = style.shape,
-            color = effectiveContainerColor,
+            containerColor = effectiveContainerColor,
             border = effectiveBorder,
+            useDefaultBorder = false,
             tonalElevation = elevation.tonal,
             shadowElevation = elevation.shadow,
         ) {
@@ -1990,9 +1993,9 @@ internal fun hudChipBorder(
     activeCueColor: Color,
 ): BorderStroke? = if (showStatefulActiveCue) {
     if (navChrome == NavChrome.TOP_PIVOT) {
-        BorderStroke(1.dp, chipBorderColor)
+        resolvedLook.borderStroke(color = chipBorderColor, width = 1.dp)
     } else {
-        BorderStroke(hudChipActiveCueThickness(navChrome), activeCueColor)
+        resolvedLook.borderStroke(color = activeCueColor, width = hudChipActiveCueThickness(navChrome))
     }
 } else {
     when {
@@ -2001,9 +2004,12 @@ internal fun hudChipBorder(
 
         resolvedLook.look.card == CardStyle.TONAL -> null
 
-        resolvedLook.look.card == CardStyle.CAP -> BorderStroke(1.5.dp, chipBorderColor)
+        resolvedLook.look.card == CardStyle.CAP -> resolvedLook.borderStroke(color = chipBorderColor, width = 1.5.dp)
 
-        else -> BorderStroke(resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp), chipBorderColor)
+        else -> resolvedLook.borderStroke(
+            color = chipBorderColor,
+            width = resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp),
+        )
     }
 }
 
@@ -2076,9 +2082,9 @@ fun ThemedHudChip(
     val effectiveBorder = if (enabled || border == null) {
         border
     } else {
-        BorderStroke(
-            width = border.width,
+        resolvedLook.borderStroke(
             color = effectiveBorderColor.copy(alpha = effectiveBorderColor.alpha * 0.38f),
+            width = border.width,
         )
     }
     val topPivotBarModifier = if (showStatefulActiveCue && pack.navChrome == NavChrome.TOP_PIVOT) {

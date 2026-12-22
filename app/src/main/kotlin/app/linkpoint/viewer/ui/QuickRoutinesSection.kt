@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,7 +29,6 @@ import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,6 +53,7 @@ import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -63,6 +62,8 @@ import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
 /**
@@ -147,10 +148,10 @@ fun QuickRoutinesSection(
 
         if (killSwitchEngaged) {
             val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
-            Surface(
-                color = errorColors.container,
-                shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.5f)),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = errorColors.container,
+                borderColor = cs.error.copy(alpha = 0.5f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus(stringResource(R.string.quick_routines_kill_switch_notice))
@@ -205,10 +206,10 @@ fun QuickRoutinesSection(
                         fallbackLabel = st.stepLabel,
                     ),
                 )
-                Surface(
-                    color = cs.subtleContainerTint(ContainerTone.PRIMARY),
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                    borderColor = cs.primary.copy(alpha = 0.5f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(progressText)
@@ -258,10 +259,10 @@ fun QuickRoutinesSection(
 
             is QuickRoutineStatus.Completed -> {
                 val showUndo = canUndoQuickRoutine && st.stepsExecuted > 0
-                Surface(
-                    color = cs.subtleContainerTint(ContainerTone.SECONDARY),
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, cs.secondary.copy(alpha = 0.45f)),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
+                    borderColor = cs.secondary.copy(alpha = 0.45f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(st.summary)
@@ -332,10 +333,10 @@ fun QuickRoutinesSection(
                 val targetRoutine = allRoutines.firstOrNull { it.id == st.routineId }
                 val showRetry = targetRoutine != null && !killSwitchEngaged
                 val showUndo = canUndoQuickRoutine && st.completedSteps > 0
-                Surface(
-                    color = cs.subtleContainerTint(ContainerTone.ERROR),
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, cs.error.copy(alpha = 0.5f)),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                    borderColor = cs.error.copy(alpha = 0.5f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(cancelledText)
@@ -425,10 +426,10 @@ fun QuickRoutinesSection(
                 val targetRoutine = allRoutines.firstOrNull { it.id == st.routineId }
                 val showRetry = targetRoutine != null && !killSwitchEngaged
                 val showUndo = canUndoQuickRoutine && st.failedStepIndex > 1
-                Surface(
-                    color = cs.subtleContainerTint(ContainerTone.ERROR),
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                    borderColor = cs.error.copy(alpha = 0.6f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(failedText)
@@ -646,9 +647,9 @@ private fun QuickRoutineCard(
     ThemedClickableSurface(
         onClick = onClick,
         enabled = enabled,
-        shape = MaterialTheme.shapes.medium,
+        shape = LocalLinkpointLook.current.cardShape,
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        border = LocalLinkpointLook.current.borderStroke(borderColor),
         modifier = modifier
             .width(136.dp)
             .defaultMinSize(minHeight = 48.dp)
