@@ -472,6 +472,78 @@ class ParcelAudioMediaLibraryServiceTest {
     }
 
     @Test
+    fun offlineBrowseSnapshotLoadsSavedBookmarksWithoutViewerHostAndScrubsLegacyTracks() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertNull("Precondition: ViewerHost must start uninitialized", app.hostOrNull)
+        val libraryFile = StreamLibraryStore.defaultFile(app)
+        libraryFile.parentFile?.mkdirs()
+        libraryFile.writeText(
+            """
+            {
+              "schemaVersion": 1,
+              "trackJournal": [
+                {
+                  "id": "legacy-track",
+                  "title": "Should Be Scrubbed",
+                  "streamUrl": "https://radio.example/old.mp3",
+                  "recordedAtMs": 1700000100000,
+                  "parcelName": "Private Club",
+                  "regionName": "Private Region"
+                }
+              ],
+              "bookmarks": [
+                {
+                  "id": "fav-1",
+                  "label": "Offline Favorites Radio",
+                  "url": "https://radio.example/fav.mp3",
+                  "createdAtMs": 1700000000000
+                }
+              ]
+            }
+            """.trimIndent(),
+            Charsets.UTF_8,
+        )
+        try {
+            val controller = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java).create()
+            try {
+                val service = controller.get()
+                val session = requireNotNull(service.librarySession)
+                val callback = requireNotNull(service.libraryCallback)
+                val browser = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+                    "com.example.auto",
+                    1000,
+                    10000,
+                    1,
+                    1,
+                    true,
+                    Bundle.EMPTY,
+                )
+                val childrenResult = callback.onGetChildren(
+                    session,
+                    browser,
+                    ParcelAudioBrowseTree.MEDIA_ID_FAVORITES,
+                    0,
+                    20,
+                    null,
+                ).get(5, TimeUnit.SECONDS)
+                assertNull("Offline browse must not initialize ViewerHost", app.hostOrNull)
+                assertEquals(1, childrenResult.value?.size)
+                val bookmarkItem = requireNotNull(childrenResult.value?.single())
+                assertEquals(ParcelAudioBrowseTree.bookmarkMediaId("fav-1"), bookmarkItem.mediaId)
+                assertEquals("Offline Favorites Radio", bookmarkItem.mediaMetadata.title?.toString())
+
+                val scrubbedDisk = libraryFile.readText(Charsets.UTF_8)
+                assertFalse(scrubbedDisk.contains("Should Be Scrubbed"))
+                assertTrue(scrubbedDisk.contains("Offline Favorites Radio"))
+            } finally {
+                val _ = controller.destroy()
+            }
+        } finally {
+            val _ = libraryFile.delete()
+        }
+    }
+
+    @Test
     fun coldPlaybackHandlersDoNotInitializeViewerHostAndKeepBridgePlayerIdle() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         assertNull("Precondition: ViewerHost must start uninitialized", app.hostOrNull)
@@ -805,7 +877,6 @@ class ParcelAudioMediaLibraryServiceTest {
             val _ = controller.destroy()
         }
     }
-
 
     @Test
     fun manifestDeclaresMediaPlaybackForegroundServiceTypeOnlyOnViewerService() {

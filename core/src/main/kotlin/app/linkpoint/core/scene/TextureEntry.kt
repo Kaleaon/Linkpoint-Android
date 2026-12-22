@@ -112,6 +112,11 @@ class TextureEntry(val default: FaceAppearance, private val faces: Map<Int, Face
 
     fun copyWithDefault(newDefault: FaceAppearance, clearExplicit: Boolean = false): TextureEntry = TextureEntry(newDefault, if (clearExplicit) emptyMap() else faces)
 
+    override fun equals(other: Any?): Boolean = this === other ||
+        (other is TextureEntry && default == other.default && faces == other.faces)
+
+    override fun hashCode(): Int = 31 * default.hashCode() + faces.hashCode()
+
     /** Serialize to Second Life's compact bitfield-run TextureEntry wire encoding (inverse of [parse]). */
     fun serialize(): ByteArray {
         val out = java.io.ByteArrayOutputStream()

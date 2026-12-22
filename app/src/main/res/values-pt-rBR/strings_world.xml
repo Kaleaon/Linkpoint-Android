@@ -1815,8 +1815,11 @@
     <string name="world_gesture_editor_error_capability_unavailable">Esta região não oferece suporte ao envio de gestos.</string>
     <string name="world_gesture_editor_error_create_timeout">Tempo esgotado aguardando o simulador criar o gesto \"%1$s\". Tente novamente.</string>
     <string name="world_gesture_editor_error_gestures_disabled">Os gestos estão desativados. Ative os gestos para transmitir a prévia ao vivo.</string>
+    <string name="world_gesture_editor_error_in_trash">Restaure este gesto da Lixeira antes de editar.</string>
+    <string name="world_gesture_editor_error_invalid_asset_id">A região retornou um ID de recurso de gesto inválido.</string>
     <string name="world_gesture_editor_error_library_folder">Não é possível criar gestos dentro da Biblioteca.</string>
     <string name="world_gesture_editor_error_library_readonly">Gestos da Biblioteca são somente leitura. Copie o gesto para o seu inventário antes de editar.</string>
+    <string name="world_gesture_editor_error_link_not_loaded">O item original deste gesto vinculado ainda não foi carregado.</string>
     <string name="world_gesture_editor_error_load_animations">Não foi possível carregar a pasta Animações.</string>
     <string name="world_gesture_editor_error_load_metadata">Não foi possível carregar os metadados do inventário de \"%1$s\".</string>
     <string name="world_gesture_editor_error_load_sounds">Não foi possível carregar a pasta Sons.</string>
@@ -1825,6 +1828,7 @@
     <string name="world_gesture_editor_error_preview_failed">Não foi possível visualizar o gesto.</string>
     <string name="world_gesture_editor_error_save_failed">Falha ao salvar o gesto.</string>
     <string name="world_gesture_editor_error_save_state">Falha ao salvar o gesto (%1$s).</string>
+    <string name="world_gesture_editor_error_trash_folder">Não é possível criar gestos dentro da Lixeira.</string>
     <string name="world_gesture_editor_error_update_request_http">Falha na solicitação de atualização do gesto (HTTP %1$d).</string>
     <string name="world_gesture_editor_error_upload_denied">Envio do gesto negado pela região.</string>
     <string name="world_gesture_editor_error_upload_denied_detail">Envio do gesto negado pela região: %1$s</string>
@@ -2867,6 +2871,8 @@
     <string name="world_poser_section_quick_presets">Predefinições rápidas de pose</string>
     <string name="world_posture_controls_cd">Controles de postura</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · escala %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s não está à venda</string>
+    <string name="world_quick_buy_sale_details_failed">Não foi possível carregar os detalhes de venda de %1$s</string>
     <string name="world_quick_prefs_always_run">Correr sempre</string>
     <string name="world_quick_prefs_audio_camera">Câmera</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
