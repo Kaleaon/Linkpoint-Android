@@ -364,8 +364,6 @@ internal fun Win95ClassicShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val chromeBorder = state.look.panelBorder
-    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
 
     Row(
@@ -516,15 +514,12 @@ internal fun Win95ClassicShell(
                 ShellBottomBarContainer(
                     minHeight = dockBarHeight,
                     color = cs.surface,
-                    border = chromeBorder,
+                    border = null,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
-                    containerModifier = Modifier.bevel3DFrame(sunken = false, doubleBevel = false),
+                    containerModifier = Modifier.bevel3DFrame(raised = true, thickness = 2.dp),
                     modifier = Modifier.testTag("shell_win95_taskbar"),
                 ) {
-                    if (chromeRuleWidth > 0.dp) {
-                        ThemedHorizontalDivider(thickness = chromeRuleWidth)
-                    }
                     val compactTaskbarItems = NavDestination.COMPACT_ITEMS.filterNot { it == NavDestination.MORE }
                     AdaptiveCompactNavBar(
                         items = compactTaskbarItems,

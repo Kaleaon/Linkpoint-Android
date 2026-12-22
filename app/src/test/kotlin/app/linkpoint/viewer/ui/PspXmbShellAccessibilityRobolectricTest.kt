@@ -48,7 +48,7 @@ class PspXmbShellAccessibilityRobolectricTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun wideRailExposesLocalizedLabelsOnAllTabsWithoutDuplicateContentDescriptionAndMeetsTouchTargets() {
+    fun wideRailExposesVisibleLocalizedLabelsWithoutDuplicateContentDescriptionAndMeets48dpBounds() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val selected = NavDestination.WORLD
         val unreadCount = 3
@@ -123,7 +123,7 @@ class PspXmbShellAccessibilityRobolectricTest {
                 )
             } else {
                 assertNull(
-                    "Inactive tab ${dest.name} must not duplicate visible rail label in contentDescription",
+                    "Inactive tab ${dest.name} must not set duplicate contentDescription when Text label is visible",
                     contentDescriptions,
                 )
             }
@@ -131,7 +131,7 @@ class PspXmbShellAccessibilityRobolectricTest {
     }
 
     @Test
-    fun selectingInactiveWideRailTabUpdatesSelectionWhileKeepingVisibleLabelsWithoutDuplicateDescriptions() {
+    fun selectingInactiveWideRailTabUpdatesSelectionWhileKeepingVisibleLabelsWithoutDuplicateContentDescription() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
 
         composeRule.setContent {
@@ -181,7 +181,7 @@ class PspXmbShellAccessibilityRobolectricTest {
     }
 
     @Test
-    fun compactCrossbarTabsMeetMinimum48dpTouchTargets() {
+    fun compactCrossbarTabsMeet48dpMinimumTouchTargetBounds() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
 
         composeRule.setContent {

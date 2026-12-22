@@ -208,7 +208,7 @@ class SharedHudPassCoordinator(
             if (resolveEffectiveHudClickAction(liveObj, scene, fallbackRoot = liveRoot) == ClickAction.IGNORE) {
                 return@mapNotNull null
             }
-            val faces = cpuFacesFor(liveObj) ?: return@mapNotNull null
+            val faces = rawCpuFacesFor(liveObj) ?: return@mapNotNull null
             HudPickPrim(liveObj.localId, p, liveObj.scale, faces, appearancesFor(liveObj, faces))
         }
         val hit = HudLayout.pick(origin, dir, prims) ?: return null
@@ -588,7 +588,7 @@ class SharedHudPassCoordinator(
             paddingTop = transform.paddingTop,
             paddingBottom = transform.paddingBottom,
         )
-        val faces = cpuFacesFor(liveObj)
+        val faces = rawCpuFacesFor(liveObj)
         if (faces != null) {
             val ndcX = 2f * centerX / viewWidth.coerceAtLeast(1) - 1f
             val ndcY = 1f - 2f * centerY / viewHeight.coerceAtLeast(1)
@@ -867,7 +867,7 @@ class SharedHudPassCoordinator(
         return PrimVolume.build(o.params).faces
     }
 
-    /** CPU geometry lookup for HUD picking and GLES upload fallback. */
+    /** CPU geometry lookup with planar UV projection applied for GLES HUD render upload fallback. */
     fun cpuFacesFor(o: SimObject): List<MeshFace>? {
         val rawFaces = rawCpuFacesFor(o) ?: return null
         if (o.pcode != PCode.PRIM) return rawFaces
