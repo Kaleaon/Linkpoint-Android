@@ -3416,8 +3416,11 @@
     <string name="world_tools_teleport_history_title">Histórico de teleportes</string>
     <string name="world_tools_teleports">Teletransportes</string>
     <string name="world_tools_world_map">Mapa do mundo</string>
+    <string name="world_touch_cockpit_disconnected_state">Desconectado</string>
     <string name="world_touch_cockpit_exit">Sair do Teatro</string>
     <string name="world_touch_cockpit_exit_cd">Sair do modo Teatro e retornar o mundo 3D para esta tela</string>
+    <string name="world_touch_cockpit_exit_mouselook">Sair do Mouselook</string>
+    <string name="world_touch_cockpit_exit_mouselook_cd">Sair do Mouselook e voltar para a câmera em terceira pessoa</string>
     <string name="world_touch_cockpit_external_display_fallback">Tela externa</string>
     <string name="world_touch_cockpit_hud_free_badge">Projeção sem HUD</string>
     <string name="world_touch_cockpit_hud_visible_badge">Projeção HUD ativa</string>
@@ -3429,6 +3432,7 @@
     <string name="world_touch_cockpit_preset_front">Frente</string>
     <string name="world_touch_cockpit_preset_overhead">Acima</string>
     <string name="world_touch_cockpit_preset_reset">Redefinir</string>
+    <string name="world_touch_cockpit_release_keys_active_state">Controles capturados por script</string>
     <string name="world_touch_cockpit_show_hud">HUD externo</string>
     <string name="world_touch_cockpit_show_hud_cd">Mostrar HUDs vestidos do Second Life na tela externa</string>
     <string name="world_touch_cockpit_tab_chat">Chat</string>

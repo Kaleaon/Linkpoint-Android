@@ -14,8 +14,6 @@ import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
-import app.linkpoint.viewer.data.loadCinematicLook
-import app.linkpoint.viewer.data.loadSavedLookPresets
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
 import app.linkpoint.viewer.input.InputConfig
@@ -140,7 +138,6 @@ internal class ViewerHostSettingsBackupController(
         host.vsyncMode.value = VSyncMode.byKey(prefs.vsyncModeKey)
         host._frameRateCap.value = FrameRateCap.byKey(prefs.frameRateCapKey)
         host.predictiveTexturePreloading.value = prefs.predictiveTexturePreloading
-        host.predictivePreloader.enabled = prefs.predictiveTexturePreloading
         host.keepWorldSceneInBackground.value = prefs.keepWorldSceneInBackground
         host.pictureInPictureEnabled.value = prefs.pictureInPictureEnabled
         host.showRenderStats.value = prefs.showRenderStats
