@@ -90,7 +90,7 @@ class ShoppingSheetsAndUnpackTest {
     fun shoppingAndInventoryScreensEnforceThemeAndParityContracts() {
         val buySheetSrc = readAppSource("app/linkpoint/viewer/ui/ObjectBuySheet.kt")
         val worldActionSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt") +
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InventoryScreen.kt") +
             readAppSource("app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt") +
             readAppSource("app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt") +
             readAppSource("app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt")
