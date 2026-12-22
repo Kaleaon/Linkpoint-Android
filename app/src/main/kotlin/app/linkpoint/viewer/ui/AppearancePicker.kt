@@ -868,6 +868,7 @@ internal fun AppearanceStudioLauncherCard(
     crtEffectsEnabled: Boolean,
     onOpenStudio: () -> Unit,
     modifier: Modifier = Modifier,
+    crtPausedByPowerPolicy: Boolean = false,
     collapsible: Boolean = false,
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
@@ -880,6 +881,7 @@ internal fun AppearanceStudioLauncherCard(
     val activeGroup = activePalette.family()
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp)
     val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
+    val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
     val modeLabel = stringResource(
         if (activePalette.light) {
             R.string.settings_appearance_mode_light
@@ -887,17 +889,26 @@ internal fun AppearanceStudioLauncherCard(
             R.string.settings_appearance_mode_dark
         },
     )
-    val crtLabel = stringResource(
-        if (crtEffectsEnabled) {
-            R.string.settings_appearance_crt_on
-        } else {
-            R.string.settings_appearance_crt_off
-        },
-    )
+    val crtLabel = if (isPipBoy) {
+        stringResource(
+            when {
+                crtPausedByPowerPolicy -> R.string.settings_appearance_badge_crt_paused
+                crtEffectsEnabled -> R.string.settings_appearance_crt_on
+                else -> R.string.settings_appearance_crt_off
+            },
+        )
+    } else {
+        null
+    }
+    val subtitle = if (crtLabel != null) {
+        "${activeLayout.name} · ${activePalette.name} ($modeLabel) · $crtLabel"
+    } else {
+        "${activeLayout.name} · ${activePalette.name} ($modeLabel)"
+    }
 
     ThemedToolPanel(
         title = stringResource(R.string.settings_appearance_panel_title),
-        subtitle = "${activeLayout.name} · ${activePalette.name} ($modeLabel) · $crtLabel",
+        subtitle = subtitle,
         accentColor = panelAccent,
         collapsible = collapsible,
         expanded = expanded,
@@ -932,10 +943,16 @@ internal fun AppearanceStudioLauncherCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SettingsAccentBadge(text = stringResource(activeGroup.labelRes), accent = cs.secondary)
-                    SettingsAccentBadge(
-                        text = crtLabel,
-                        accent = if (crtEffectsEnabled) lp.ok else cs.onSurfaceVariant,
-                    )
+                    if (crtLabel != null) {
+                        SettingsAccentBadge(
+                            text = crtLabel,
+                            accent = when {
+                                crtPausedByPowerPolicy -> lp.warn
+                                crtEffectsEnabled -> lp.ok
+                                else -> cs.onSurfaceVariant
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -1187,8 +1204,10 @@ private fun LiveDesignPreviewCard(
                                                     when {
                                                         crtPausedByPowerPolicy ->
                                                             R.string.settings_appearance_badge_crt_paused
+
                                                         crtEffectsEnabled ->
                                                             R.string.settings_appearance_badge_crt_on
+
                                                         else -> R.string.settings_appearance_badge_crt_off
                                                     },
                                                 ),
@@ -1204,8 +1223,10 @@ private fun LiveDesignPreviewCard(
                                                     when {
                                                         glassPausedByPowerPolicy ->
                                                             R.string.settings_appearance_badge_glass_paused
+
                                                         glassEffectsEnabled ->
                                                             R.string.settings_appearance_badge_glass_on
+
                                                         else -> R.string.settings_appearance_badge_glass_off
                                                     },
                                                 ),
