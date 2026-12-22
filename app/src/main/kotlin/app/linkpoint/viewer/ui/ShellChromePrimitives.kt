@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
@@ -79,6 +81,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropEvent
@@ -182,11 +185,45 @@ internal val SHELL_TEXT_RAIL_MAX_WIDTH: Dp = 220.dp
 private val LocalCompactNavBarScrollable = compositionLocalOf<Boolean?> { null }
 
 /**
- * Extra inset padding reserved by floating shell chrome (for example the floating Orbital HUD
- * canopy, slim rail, and bottom capsule dock when overlaid on the full-bleed 3D world viewport).
- * Defaults to zero padding so non-floating shells and non-world destinations are unaffected.
+ * Measured chrome insets for floating overlay shells (such as [LiquidGlassShell] and the floating
+ * Orbital HUD) that render translucent top canopy, bottom dock, and wide rail capsules above
+ * edge-to-edge content.
+ *
+ * Non-overlay shells leave this at `PaddingValues(0.dp)`. When non-zero:
+ * - [WorldScreen] renders full-bleed underneath the floating capsules.
+ * - Non-World scrollable screens apply bottom (and top/start) content padding so scrollable lists
+ *   pass visibly beneath translucent glass capsules without clipping first/last items or composers.
  */
 internal val LocalShellOverlayInsets = compositionLocalOf<PaddingValues> { PaddingValues(0.dp) }
+
+/**
+ * Optional callback provided by [Main] so floating overlay shells can report their measured
+ * top-chrome height (including status bar / cutout padding) for positioning [TopOverlayStack]
+ * cleanly below the floating top canopy without overlapping glass chrome.
+ */
+internal val LocalShellTopOverlayInsetReporter = staticCompositionLocalOf<((Dp) -> Unit)?> { null }
+
+/**
+ * Returns a copy of this [PaddingValues] with [extraBottom] added to its bottom padding.
+ * When [extraBottom] is `0.dp`, returns this instance unchanged.
+ */
+@Composable
+internal fun PaddingValues.withAddedBottom(extraBottom: Dp): PaddingValues {
+    if (extraBottom <= 0.dp) return this
+    val layoutDirection = LocalLayoutDirection.current
+    return PaddingValues(
+        start = calculateStartPadding(layoutDirection),
+        top = calculateTopPadding(),
+        end = calculateEndPadding(layoutDirection),
+        bottom = calculateBottomPadding() + extraBottom,
+    )
+}
+
+@Composable
+internal fun PaddingValues.withShellOverlayBottom(): PaddingValues = withAddedBottom(LocalShellOverlayInsets.current.calculateBottomPadding())
+
+@Composable
+internal fun Modifier.shellOverlayBottomPadding(): Modifier = padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())
 
 /**
  * Shared responsive scaling policy aligned with [shouldCollapseHeaderActions] on wide viewports.
@@ -2256,6 +2293,7 @@ internal fun ShellTabSurface(
         }
     }
 }
+
 internal val METRO_COMPACT_APPBAR_MIN_HEIGHT: Dp = 48.dp
 
 /**
@@ -2436,4 +2474,56 @@ internal fun MetroCompactAppBarRow(
             triggerTestTag = "metro_appbar_more_button",
         )
     }
+}
+
+/**
+ * Global outer-shell Lovense consent banner is suppressed on [NavDestination.WORLD] where
+ * [WorldHudBannerQueue] renders a single coordinated top-center banner, while remaining
+ * active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
+ */
+internal fun shouldShowRootLovenseConsentBanner(
+    isZen: Boolean,
+    destination: NavDestination,
+): Boolean = !isZen && destination != NavDestination.WORLD
+
+/**
+ * Global outer-shell Auto-Pilot chip is suppressed on [NavDestination.WORLD] (handled by
+ * [WorldHudBannerQueue]), as well as RADAR and FRIENDS where inline navigation strips exist,
+ * while remaining active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
+ */
+internal fun shouldShowRootAutoPilotChip(
+    isZen: Boolean,
+    destination: NavDestination,
+): Boolean = !isZen &&
+    destination != NavDestination.WORLD &&
+    destination != NavDestination.RADAR &&
+    destination != NavDestination.FRIENDS
+
+/**
+ * Global outer-shell [PlacesDrawer] modal overlay is suppressed on [NavDestination.WORLD] where
+ * [WorldScreen] hosts [PlacesDrawer] non-modally inside `world_docked_tool_host`, while remaining
+ * active as a modal fallback on non-World destinations (MAP, MORE, etc.).
+ */
+internal fun shouldShowRootPlacesDrawerOverlay(
+    placesDrawerOpen: Boolean,
+    destination: NavDestination,
+): Boolean = placesDrawerOpen && destination != NavDestination.WORLD
+
+/**
+ * Determines whether `worldViewport` should remain composed in `Root`.
+ * Unmounts the 3D viewport once the background grace timer expires while [appInForeground] is false
+ * and [keepWorldInBackground] is false, so `WorldScreen`'s `DisposableEffect(renderer)` invokes
+ * `renderer.destroy()` for both Filament and OpenGL ES backends.
+ */
+internal fun shouldMountWorldViewport(
+    isWorldDestination: Boolean,
+    worldVisited: Boolean,
+    keepWorldInBackground: Boolean,
+    appInForeground: Boolean,
+    backgroundWorldTeardownActive: Boolean,
+): Boolean {
+    if (!appInForeground && !keepWorldInBackground && backgroundWorldTeardownActive) {
+        return false
+    }
+    return isWorldDestination || (keepWorldInBackground && worldVisited)
 }

@@ -16,7 +16,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -77,6 +76,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -298,10 +299,11 @@ fun GridSplashPanel(
         }
 
         if (selectedDestination != null) {
-            Surface(
-                color = cs.primaryContainer,
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                containerColor = cs.primaryContainer,
                 contentColor = cs.onPrimaryContainer,
-                shape = MaterialTheme.shapes.small,
+                useDefaultBorder = false,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -336,10 +338,10 @@ fun GridSplashPanel(
                         color = cs.onSurfaceVariant,
                     )
                 } else {
-                    Surface(
-                        color = cs.surfaceContainerLow,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
-                        shape = MaterialTheme.shapes.small,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainerLow,
+                        borderColor = cs.outlineVariant,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
@@ -382,10 +384,10 @@ fun GridSplashPanel(
                         color = cs.onSurfaceVariant,
                     )
                 } else {
-                    Surface(
-                        color = cs.surfaceContainerLow,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
-                        shape = MaterialTheme.shapes.small,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainerLow,
+                        borderColor = cs.outlineVariant,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
@@ -522,10 +524,10 @@ internal fun GridInfoDetails(
         if (showSectionTitle) {
             ThemedSectionTitle(stringResource(R.string.shell_help_live_grid_status_title))
         }
-        Surface(
-            shape = MaterialTheme.shapes.small,
-            color = cs.surfaceContainerHighest.copy(alpha = 0.6f),
-            border = BorderStroke(1.dp, cs.outlineVariant),
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = cs.surfaceContainerHighest.copy(alpha = 0.6f),
+            borderColor = cs.outlineVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -560,10 +562,10 @@ internal fun GridInfoDetails(
         }
 
         if (error != null && !loading) {
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = cs.subtleContainerTint(ContainerTone.ERROR),
-                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                borderColor = cs.error.copy(alpha = 0.45f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus()
@@ -608,9 +610,10 @@ internal fun GridInfoDetails(
         if (!info?.activeIncidents.isNullOrEmpty()) {
             ThemedSectionTitle(stringResource(R.string.shell_help_active_incidents_title))
             for (incident in info.activeIncidents) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.subtleContainerTint(ContainerTone.ERROR),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                    useDefaultBorder = false,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
@@ -807,11 +810,11 @@ internal fun SlurlWebViewErrorFallback(
     var browserLaunchError by remember(url, errorMessage) { mutableStateOf<String?>(null) }
     var linkCopied by remember(url, errorMessage) { mutableStateOf(false) }
 
-    Surface(
+    ThemedSurface(
         modifier = modifier,
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        role = ThemedSurfaceRole.PANEL,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
+        borderColor = MaterialTheme.colorScheme.outlineVariant,
     ) {
         Column(
             modifier = Modifier
@@ -873,10 +876,10 @@ internal fun SlurlWebViewErrorFallback(
             }
             browserLaunchError?.let { errMsg ->
                 Spacer(Modifier.height(10.dp))
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.opaqueContainerColors(ContainerTone.ERROR).container,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = MaterialTheme.colorScheme.opaqueContainerColors(ContainerTone.ERROR).container,
+                    borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus()
