@@ -61,7 +61,9 @@ private fun PoseStandStance.labelRes(): Int = when (this) {
  *   and an optional `Auto-Stand` switch (enabled in Body Shape Studio).
  * - Second row: horizontally scrollable neutral stance chips (T-Pose, Arms Down, Arms Forward,
  *   Arms Straight, Arms Up, Stand, Sit).
- * - Optional non-blocking hint if a worn scripted HUD AO is actively animating the avatar.
+ * - Local-preview row naming the previewed stance while an offline preview is showing
+ *   (no packets sent), and an optional non-blocking hint if a worn scripted HUD AO is
+ *   actively animating the avatar.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -199,6 +201,21 @@ fun PoseStandControlCard(
                         }
                     }
                 }
+            }
+
+            poseStand.localPreviewStance?.let { previewStance ->
+                Text(
+                    text = stringResource(
+                        R.string.world_pose_stand_local_preview,
+                        stringResource(previewStance.labelRes()),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointPoliteStatus()
+                        .testTag("${tagPrefix}_pose_stand_local_preview"),
+                )
             }
 
             if (poseStand.active && aoRuntime.hudAoConflictDetected) {

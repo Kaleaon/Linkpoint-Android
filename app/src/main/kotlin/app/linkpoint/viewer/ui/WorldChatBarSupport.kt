@@ -9,6 +9,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -52,7 +53,11 @@ internal fun resolveWorldChatBarSurfaceConfig(
         )
     }
     val isFrostedGlassBarActive = (navChrome == NavChrome.LIQUID_GLASS || navChrome == NavChrome.ORBITAL_HUD) && glassEnabled
-    val shape = if (navChrome == NavChrome.FRUTIGER_AERO) look.panelShape else look.inputShape
+    val shape = when {
+        worldChatBarUsesTopPivotChrome(navChrome) -> RectangleShape
+        navChrome == NavChrome.FRUTIGER_AERO -> look.panelShape
+        else -> look.inputShape
+    }
     val containerColor = when {
         isFrostedGlassBarActive -> Color.Transparent
         navChrome == NavChrome.SKEUOMORPH -> look.panelSurface

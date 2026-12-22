@@ -3118,6 +3118,7 @@ fun Modifier.themedLiquidGlass(
     refractionStrength: Float = 1.0f,
     bottomCornerRadius: Dp = cornerRadius,
     borderColor: Color? = null,
+    tintOverride: Color? = null,
     rimWidth: Dp = 1.dp,
     drawRim: Boolean = true,
 ): Modifier = this then ThemedLiquidGlassElement(
@@ -3126,6 +3127,7 @@ fun Modifier.themedLiquidGlass(
     refractionStrength = refractionStrength,
     bottomCornerRadius = bottomCornerRadius,
     borderColor = borderColor,
+    tintOverride = tintOverride,
     rimWidth = rimWidth,
     drawRim = drawRim,
 )
@@ -3136,6 +3138,7 @@ private data class ThemedLiquidGlassElement(
     val refractionStrength: Float,
     val bottomCornerRadius: Dp,
     val borderColor: Color?,
+    val tintOverride: Color?,
     val rimWidth: Dp,
     val drawRim: Boolean,
 ) : ModifierNodeElement<ThemedLiquidGlassNode>() {
@@ -3146,6 +3149,7 @@ private data class ThemedLiquidGlassElement(
         refractionStrength = refractionStrength,
         bottomCornerRadius = bottomCornerRadius,
         borderColor = borderColor,
+        tintOverride = tintOverride,
         rimWidth = rimWidth,
         drawRim = drawRim,
     )
@@ -3157,6 +3161,7 @@ private data class ThemedLiquidGlassElement(
             refractionStrength = refractionStrength,
             bottomCornerRadius = bottomCornerRadius,
             borderColor = borderColor,
+            tintOverride = tintOverride,
             rimWidth = rimWidth,
             drawRim = drawRim,
         )
@@ -3169,6 +3174,7 @@ private data class ThemedLiquidGlassElement(
         properties["refractionStrength"] = refractionStrength
         properties["bottomCornerRadius"] = bottomCornerRadius
         properties["borderColor"] = borderColor
+        properties["tintOverride"] = tintOverride
         properties["rimWidth"] = rimWidth
         properties["drawRim"] = drawRim
     }
@@ -3180,6 +3186,7 @@ private class ThemedLiquidGlassNode(
     private var refractionStrength: Float,
     private var bottomCornerRadius: Dp,
     private var borderColor: Color?,
+    private var tintOverride: Color?,
     private var rimWidth: Dp,
     private var drawRim: Boolean,
 ) : Modifier.Node(),
@@ -3196,6 +3203,7 @@ private class ThemedLiquidGlassNode(
         refractionStrength: Float,
         bottomCornerRadius: Dp,
         borderColor: Color?,
+        tintOverride: Color?,
         rimWidth: Dp,
         drawRim: Boolean,
     ) {
@@ -3204,6 +3212,7 @@ private class ThemedLiquidGlassNode(
             this.refractionStrength != refractionStrength ||
             this.bottomCornerRadius != bottomCornerRadius ||
             this.borderColor != borderColor ||
+            this.tintOverride != tintOverride ||
             this.rimWidth != rimWidth ||
             this.drawRim != drawRim
         this.cornerRadius = cornerRadius
@@ -3211,6 +3220,7 @@ private class ThemedLiquidGlassNode(
         this.refractionStrength = refractionStrength
         this.bottomCornerRadius = bottomCornerRadius
         this.borderColor = borderColor
+        this.tintOverride = tintOverride
         this.rimWidth = rimWidth
         this.drawRim = drawRim
         if (changed && isAttached) {
@@ -3221,7 +3231,8 @@ private class ThemedLiquidGlassNode(
     override fun ContentDrawScope.draw() {
         val cs = currentValueOf(LocalLinkpointColorScheme)
         val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
-        val opaqueSurfaceColor = cs.surfaceContainerHigh.copy(alpha = 1f)
+        val resolvedBaseColor = tintOverride ?: cs.surfaceContainerHigh
+        val opaqueSurfaceColor = resolvedBaseColor.copy(alpha = 1f)
         val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
         val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
         val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
@@ -3256,13 +3267,13 @@ private class ThemedLiquidGlassNode(
         val isLight = lp.isLight
         val rawBaseTint = if (look.paletteOverlayEnabled) {
             applyLiquidGlassOverlayTint(
-                tint = cs.surfaceContainerHigh,
+                tint = resolvedBaseColor,
                 overlayColor = look.paletteOverlayColor,
                 overlayOpacity = look.paletteOverlayOpacity,
                 overlayBlendMode = look.paletteOverlayBlendMode,
             )
         } else {
-            cs.surfaceContainerHigh
+            resolvedBaseColor
         }
         val tint = ColorContrast.resolveLiquidGlassTint(
             baseTint = rawBaseTint,

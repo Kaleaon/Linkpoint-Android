@@ -1266,6 +1266,7 @@ internal fun Main(
                             look = LocalLinkpointLook.current,
                             packGeometry = packGeometry,
                             telemetry = shellTelemetry,
+                            viewportWidthDp = maxWidth,
                             desktopCameraHudVisible = desktopCameraHudVisible,
                             onToggleDesktopCameraHud = if (
                                 destination == NavDestination.WORLD &&
@@ -3358,6 +3359,7 @@ internal fun ShellScaffoldFrame(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.background,
     hideBottomBarOnWide: Boolean = true,
+    hideTopBarWhenHeaderMerged: Boolean = true,
     topBar: @Composable () -> Unit = {},
     bottomBar: (@Composable () -> Unit)? = null,
     bodyWrapper: @Composable (PaddingValues, @Composable () -> Unit) -> Unit = { pad, body ->
@@ -3366,6 +3368,8 @@ internal fun ShellScaffoldFrame(
     content: @Composable () -> Unit,
 ) {
     val imeVisible = rememberImeVisible()
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val mergeHeaderIntoRail = hideTopBarWhenHeaderMerged && compactPolicy.mergeHeaderIntoRail
     Scaffold(
         modifier = modifier,
         containerColor = containerColor,
@@ -3378,10 +3382,14 @@ internal fun ShellScaffoldFrame(
                     .only(WindowInsetsSides.Bottom),
             )
         },
-        topBar = topBar,
+        topBar = {
+            if (!mergeHeaderIntoRail) {
+                topBar()
+            }
+        },
         bottomBar = {
             val keypadActive = LocalKeypadMode.current.isKeypadActive
-            val showNavBottomBar = bottomBar != null && (!hideBottomBarOnWide || !state.isWide) && !imeVisible
+            val showNavBottomBar = bottomBar != null && (!hideBottomBarOnWide || !compactPolicy.hideBottomBar) && !imeVisible
             val showSoftKeyBar = keypadActive && !imeVisible
             if (showNavBottomBar && showSoftKeyBar) {
                 Column(Modifier.fillMaxWidth()) {
@@ -3395,7 +3403,13 @@ internal fun ShellScaffoldFrame(
             }
         },
     ) { pad ->
-        bodyWrapper(pad, content)
+        bodyWrapper(pad) {
+            ShellCompactMergedHeaderContent(
+                host = state.host,
+                merged = mergeHeaderIntoRail,
+                content = content,
+            )
+        }
     }
 }
 
@@ -3415,10 +3429,20 @@ internal fun ShellHeaderRow(
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
     minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
 ) {
+    val compactHeight = state.isCompactHeight
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = minHeight)
+            .then(
+                if (compactHeight) {
+                    Modifier.heightIn(
+                        min = SHELL_COMPACT_HEADER_MIN_HEIGHT,
+                        max = SHELL_COMPACT_HEADER_MAX_HEIGHT,
+                    )
+                } else {
+                    Modifier.heightIn(min = minHeight)
+                },
+            )
             .then(modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -3435,7 +3459,7 @@ internal fun ShellHeaderRow(
                 fontWeight = titleFontWeight,
                 letterSpacing = titleLetterSpacing,
             )
-            if (subtitleText.isNotBlank()) {
+            if (!compactHeight && subtitleText.isNotBlank()) {
                 Text(
                     text = subtitleText,
                     style = subtitleStyle,
@@ -3573,8 +3597,9 @@ private fun PolishedGlassShell(
         surfaceTreatment = state.look.surfaceTreatment,
         glassEnabled = glassEnabled,
     )
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
     Row(Modifier.fillMaxSize().background(cs.background)) {
-        if (state.isWide) {
+        if (compactPolicy.useStartRail) {
             DecoratedScrollableShellRail(
                 color = cs.surfaceContainer,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
@@ -3589,6 +3614,10 @@ private fun PolishedGlassShell(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    ShellCompactRailHeaderSection(state = state)
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth)
+                }
                 for (dest in NavDestination.ALL_ITEMS) {
                     val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
@@ -3672,34 +3701,43 @@ private fun PolishedGlassShell(
                     applySurfaceTreatment = true,
                     containerColor = cs.surfaceContainer,
                 ) {
-                    TopAppBar(
-                        modifier = Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        colors =
-                        TopAppBarDefaults.topAppBarColors(
-                            containerColor = Color.Transparent,
-                            titleContentColor = cs.onSurface,
-                            actionIconContentColor = cs.onSurface,
-                        ),
-                        title = {
-                            Column {
-                                ShellTitleHeading(
-                                    text = state.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                                if (state.subtitle.isNotBlank()) {
-                                    Text(
-                                        state.subtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                    if (compactPolicy.collapseHeaderToSingleLine) {
+                        ShellHeaderRow(
+                            state = state,
+                            titleStyle = MaterialTheme.typography.titleMedium,
+                            titleColor = cs.onSurface,
+                            modifier = Modifier.padding(start = 12.dp, end = 4.dp),
+                        )
+                    } else {
+                        TopAppBar(
+                            modifier = Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp),
+                            windowInsets = WindowInsets(0, 0, 0, 0),
+                            colors =
+                            TopAppBarDefaults.topAppBarColors(
+                                containerColor = Color.Transparent,
+                                titleContentColor = cs.onSurface,
+                                actionIconContentColor = cs.onSurface,
+                            ),
+                            title = {
+                                Column {
+                                    ShellTitleHeading(
+                                        text = state.title,
+                                        style = MaterialTheme.typography.titleMedium,
                                     )
+                                    if (state.subtitle.isNotBlank()) {
+                                        Text(
+                                            state.subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
-                            }
-                        },
-                        actions = { HeaderActionIcons(state) },
-                    )
+                            },
+                            actions = { HeaderActionIcons(state) },
+                        )
+                    }
                 }
             },
             bottomBar = {
@@ -3797,8 +3835,9 @@ private fun TerminalWireframeShell(
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
     Row(Modifier.fillMaxSize().background(cs.background)) {
-        if (state.isWide) {
+        if (compactPolicy.useStartRail) {
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier =
@@ -3813,6 +3852,10 @@ private fun TerminalWireframeShell(
                 baseHeaderHeight = 24.dp,
                 overflowFadeColor = cs.surface,
             ) {
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    ShellCompactRailHeaderSection(state = state)
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.5f))
+                }
                 Text(
                     stringResource(R.string.shell_root_nav),
                     style = MaterialTheme.typography.labelSmall,
@@ -3875,27 +3918,43 @@ private fun TerminalWireframeShell(
                     modifier =
                     Modifier
                         .background(cs.surface)
-                        .heightIn(min = packGeometry.toolbarHeightDp.dp),
+                        .then(
+                            if (compactPolicy.collapseHeaderToSingleLine) {
+                                Modifier.heightIn(
+                                    min = SHELL_COMPACT_HEADER_MIN_HEIGHT,
+                                    max = SHELL_COMPACT_HEADER_MAX_HEIGHT,
+                                )
+                            } else {
+                                Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp)
+                            },
+                        ),
                 ) {
-                    ShellHeaderRow(
-                        state = state,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        titleText =
-                        if (state.layout.uppercaseHeaders) {
-                            "[ ${state.title.uppercase()} ]"
-                        } else {
-                            "[ ${state.title} ]"
-                        },
-                        subtitleText =
-                        if (state.subtitle.isNotBlank()) {
-                            stringResource(R.string.shell_root_uid, state.subtitle.uppercase())
-                        } else {
-                            ""
-                        },
-                        titleStyle = MaterialTheme.typography.titleSmall,
-                        titleColor = cs.primary,
-                    )
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
+                    ShellHeaderWithBottomRule(
+                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f)) },
+                    ) {
+                        ShellHeaderRow(
+                            state = state,
+                            modifier = Modifier.padding(
+                                horizontal = 10.dp,
+                                vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
+                            ),
+                            titleText =
+                            if (state.layout.uppercaseHeaders) {
+                                "[ ${state.title.uppercase()} ]"
+                            } else {
+                                "[ ${state.title} ]"
+                            },
+                            subtitleText =
+                            if (state.subtitle.isNotBlank()) {
+                                stringResource(R.string.shell_root_uid, state.subtitle.uppercase())
+                            } else {
+                                ""
+                            },
+                            titleStyle = MaterialTheme.typography.titleSmall,
+                            titleColor = cs.primary,
+                        )
+                    }
                 }
             },
             bottomBar = {
@@ -4021,7 +4080,8 @@ private fun LcarsSplitFrameShell(
         )
 
     val isWorldMode = state.selectedDestination == NavDestination.WORLD
-    val showCompactBottomBar = !state.isWide && !imeVisible
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val showCompactBottomBar = !compactPolicy.hideBottomBar && !imeVisible
     Scaffold(
         containerColor = cs.background,
         snackbarHost = {
@@ -4065,9 +4125,16 @@ private fun LcarsSplitFrameShell(
                         val active = state.selectedDestination.compactSelection() == dest
                         val badgeCount = state.badgeCount(dest)
                         val blockIndex = NavDestination.COMPACT_ITEMS.indexOf(dest).coerceAtLeast(0)
-                        val blockColor = lcarsColors.primaryBlockFor(blockIndex, active)
-                        val pillBg = blockColor.background
-                        val pillFg = blockColor.foreground
+                        val blockColors = lcarsColors.primaryBlockFor(blockIndex, active)
+                        val pillBg = blockColors.background
+                        val preferredPillFg = blockColors.foreground
+                        val pillFg =
+                            ColorContrast.bestOnColor(
+                                container = pillBg,
+                                preferred = preferredPillFg,
+                                alternate = cs.scrim,
+                                minRatio = ColorContrast.WCAG_AA_TEXT,
+                            )
                         Column(
                             modifier =
                             itemModifier
@@ -4123,115 +4190,131 @@ private fun LcarsSplitFrameShell(
                 host = state.host,
                 applyStatusBarsPadding = false,
             ) {
-                if (state.isWide) {
-                    // Top LCARS authentic swept concave-inner-radius elbow bar
-                    LcarsElbowHeader(
-                        spineWidth = spineWidth,
-                        barHeight = if (isWorldMode) 12.dp else lcars.sweepBarHeight,
-                        outerRadius = if (isWorldMode) 20.dp else lcars.elbowOuterRadius,
-                        innerRadius = if (isWorldMode) 12.dp else lcars.elbowInnerRadius,
-                        gap = panelGap,
-                        elbowOverhang = lcars.elbowOverhang,
-                        minHeight = if (isWorldMode) packGeometry.toolbarHeightDp.dp else lcars.wideHeaderMinHeight,
-                        elbowLabel = stringResource(R.string.shell_root_lcars_47),
-                        accentBlockWidth = lcars.sweepAccentBlockWidth,
-                        endCapWidth = lcars.sweepEndCapWidth,
-                        endCapShape = look.navIndicatorShape,
-                        showSweepBar = !isWorldMode,
-                        modifier = Modifier.padding(
-                            horizontal = if (isWorldMode) 2.dp else 4.dp,
-                            vertical = if (isWorldMode) 0.dp else 2.dp,
-                        ),
-                    ) {
+                if (!compactPolicy.mergeHeaderIntoRail) {
+                    if (compactPolicy.collapseHeaderToSingleLine) {
                         ShellHeaderRow(
                             state = state,
-                            modifier = Modifier.padding(start = 4.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp),
                             titleText = state.title.uppercase(),
-                            subtitleText = if (isWorldMode) "" else state.subtitle.uppercase(),
+                            subtitleText = "",
                             titleStyle = MaterialTheme.typography.titleSmall,
                             titleColor = cs.primary,
                             titleFontWeight = FontWeight.Bold,
                             titleLetterSpacing = 1.2.sp,
                             subtitleColor = cs.secondary,
                         )
-                    }
-                } else {
-                    val compactHeaderContent: @Composable () -> Unit = {
-                        ShellHeaderRow(
-                            state = state,
-                            modifier = Modifier.padding(horizontal = if (isWorldMode) 0.dp else 4.dp),
-                            titleText = state.title.uppercase(),
-                            subtitleText = if (isWorldMode) "" else state.subtitle.uppercase(),
-                            titleStyle = MaterialTheme.typography.titleSmall,
-                            titleColor = cs.primary,
-                            titleFontWeight = FontWeight.Bold,
-                            titleLetterSpacing = 1.2.sp,
-                            subtitleColor = cs.secondary,
-                            leadingContent =
-                            if (isWorldMode && !state.isUltraCompactWidth) {
-                                {
-                                    Box(
-                                        modifier =
-                                        Modifier
-                                            .clip(
-                                                RoundedCornerShape(
-                                                    topStart = layout.cornerMedium,
-                                                    bottomStart = layout.cornerMedium,
-                                                ),
-                                            ).background(cs.primary)
-                                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.shell_root_lcars_47),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.8.sp,
-                                            color = cs.onPrimary,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                    Spacer(Modifier.width(panelGap))
-                                }
-                            } else {
-                                null
-                            },
-                        )
-                    }
-                    if (isWorldMode) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 0.dp),
-                        ) {
-                            compactHeaderContent()
-                        }
-                    } else {
-                        // Compact LCARS concave elbow header + sweep bar (no side rail on phones)
+                    } else if (state.isWide) {
+                        // Top LCARS authentic swept concave-inner-radius elbow bar
                         LcarsElbowHeader(
-                            spineWidth = lcars.compactSpineWidth,
-                            barHeight = lcars.compactSweepBarHeight,
-                            outerRadius = lcars.compactElbowOuterRadius,
-                            innerRadius = lcars.compactElbowInnerRadius,
+                            spineWidth = spineWidth,
+                            barHeight = if (isWorldMode) 12.dp else lcars.sweepBarHeight,
+                            outerRadius = if (isWorldMode) 20.dp else lcars.elbowOuterRadius,
+                            innerRadius = if (isWorldMode) 12.dp else lcars.elbowInnerRadius,
                             gap = panelGap,
-                            elbowOverhang = lcars.compactElbowInnerRadius,
-                            minHeight = lcars.compactHeaderMinHeight,
+                            elbowOverhang = lcars.elbowOverhang,
+                            minHeight = if (isWorldMode) packGeometry.toolbarHeightDp.dp else lcars.wideHeaderMinHeight,
                             elbowLabel = stringResource(R.string.shell_root_lcars_47),
                             accentBlockWidth = lcars.sweepAccentBlockWidth,
                             endCapWidth = lcars.sweepEndCapWidth,
                             endCapShape = look.navIndicatorShape,
-                            showLeadingElbow = !state.isUltraCompactWidth,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            headerContent = compactHeaderContent,
-                        )
+                            showSweepBar = !isWorldMode,
+                            modifier = Modifier.padding(
+                                horizontal = if (isWorldMode) 2.dp else 4.dp,
+                                vertical = if (isWorldMode) 0.dp else 2.dp,
+                            ),
+                        ) {
+                            ShellHeaderRow(
+                                state = state,
+                                modifier = Modifier.padding(start = 4.dp),
+                                titleText = state.title.uppercase(),
+                                subtitleText = if (isWorldMode) "" else state.subtitle.uppercase(),
+                                titleStyle = MaterialTheme.typography.titleSmall,
+                                titleColor = cs.primary,
+                                titleFontWeight = FontWeight.Bold,
+                                titleLetterSpacing = 1.2.sp,
+                                subtitleColor = cs.secondary,
+                            )
+                        }
+                    } else {
+                        val compactHeaderContent: @Composable () -> Unit = {
+                            ShellHeaderRow(
+                                state = state,
+                                modifier = Modifier.padding(horizontal = if (isWorldMode) 0.dp else 4.dp),
+                                titleText = state.title.uppercase(),
+                                subtitleText = if (isWorldMode) "" else state.subtitle.uppercase(),
+                                titleStyle = MaterialTheme.typography.titleSmall,
+                                titleColor = cs.primary,
+                                titleFontWeight = FontWeight.Bold,
+                                titleLetterSpacing = 1.2.sp,
+                                subtitleColor = cs.secondary,
+                                leadingContent =
+                                if (isWorldMode && !state.isUltraCompactWidth) {
+                                    {
+                                        Box(
+                                            modifier =
+                                            Modifier
+                                                .clip(
+                                                    RoundedCornerShape(
+                                                        topStart = layout.cornerMedium,
+                                                        bottomStart = layout.cornerMedium,
+                                                    ),
+                                                ).background(cs.primary)
+                                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.shell_root_lcars_47),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 0.8.sp,
+                                                color = cs.onPrimary,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                        Spacer(Modifier.width(panelGap))
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                        if (isWorldMode) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 0.dp),
+                            ) {
+                                compactHeaderContent()
+                            }
+                        } else {
+                            // Compact LCARS concave elbow header + sweep bar (no side rail on phones)
+                            LcarsElbowHeader(
+                                spineWidth = lcars.compactSpineWidth,
+                                barHeight = lcars.compactSweepBarHeight,
+                                outerRadius = lcars.compactElbowOuterRadius,
+                                innerRadius = lcars.compactElbowInnerRadius,
+                                gap = panelGap,
+                                elbowOverhang = lcars.compactElbowInnerRadius,
+                                minHeight = lcars.compactHeaderMinHeight,
+                                elbowLabel = stringResource(R.string.shell_root_lcars_47),
+                                accentBlockWidth = lcars.sweepAccentBlockWidth,
+                                endCapWidth = lcars.sweepEndCapWidth,
+                                endCapShape = look.navIndicatorShape,
+                                showLeadingElbow = !state.isUltraCompactWidth,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                headerContent = compactHeaderContent,
+                            )
+                        }
                     }
                 }
             }
 
-            Spacer(Modifier.height(if (isWorldMode) panelGap / 2 else panelGap))
+            if (!compactPolicy.isCompactHeight) {
+                Spacer(Modifier.height(if (isWorldMode) panelGap / 2 else panelGap))
+            }
 
             // Split-frame body on wide screens; full-width viewport on compact phones
-            val railHostedSubViewKey: String? = if (state.isWide) {
+            val railHostedSubViewKey: String? = if (compactPolicy.useStartRail) {
                 val activeMoreSubscreen by host.activeMoreSubscreen.collectAsStateWithLifecycle()
                 val activeWorldToolName by host.activeWorldToolName.collectAsStateWithLifecycle()
                 val activePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
@@ -4261,7 +4344,7 @@ private fun LcarsSplitFrameShell(
                     .padding(
                         start = if (isWorldMode) 2.dp else 4.dp,
                         end = if (isWorldMode) 2.dp else 4.dp,
-                        bottom = if (isWorldMode) {
+                        bottom = if (isWorldMode || compactPolicy.isCompactHeight) {
                             0.dp
                         } else if (state.isWide) {
                             4.dp
@@ -4270,7 +4353,7 @@ private fun LcarsSplitFrameShell(
                         },
                     ),
             ) {
-                if (state.isWide) {
+                if (compactPolicy.useStartRail) {
                     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
                     val activeSubEntries = if (railHostedSubViewKey != null) {
                         host.subViews.entriesFor(railHostedSubViewKey)
@@ -4301,6 +4384,9 @@ private fun LcarsSplitFrameShell(
                         val isCompressed = fitMetrics.compressionPass > 0
                         val itemVerticalPadding = if (isCompressed) 1.dp else 5.dp
                         val solvedSubItemHeight = subItemHeight
+                        if (compactPolicy.mergeHeaderIntoRail) {
+                            ShellCompactRailHeaderSection(state = state)
+                        }
                         NavDestination.ALL_ITEMS.forEachIndexed { idx, dest ->
                             val isPrimaryActive = state.selectedDestination == dest
                             val active = state.isDestinationActive(dest)
@@ -4647,7 +4733,8 @@ private fun MetroPivotShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val compactWorldMode = isMetroCompactWorldMode(state)
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val compactWorldMode = isMetroCompactWorldMode(state) && !compactPolicy.useStartRail
     val compactAppBarMinHeight = resolveMetroCompactAppBarMinHeight(
         isWide = state.isWide,
         dockBarHeight = dockBarHeight,
@@ -4656,7 +4743,7 @@ private fun MetroPivotShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     Row(Modifier.fillMaxSize().background(cs.background)) {
-        if (state.isWide) {
+        if (compactPolicy.useStartRail) {
             ScrollableShellRail(
                 baseWidth = resolveTextOnlyPackRailBaseWidth(packGeometry),
                 maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
@@ -4674,6 +4761,10 @@ private fun MetroPivotShell(
                 baseItemHeight = 48.dp,
                 overflowFadeColor = cs.background,
             ) {
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    ShellCompactRailHeaderSection(state = state)
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth)
+                }
                 for (dest in NavDestination.ALL_ITEMS) {
                     val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
@@ -4750,7 +4841,11 @@ private fun MetroPivotShell(
                         // Crisp WP7/Zune uppercase app eyebrow row
                         ShellHeaderRow(
                             state = state,
-                            modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 6.dp),
+                            modifier = Modifier.padding(
+                                start = 16.dp,
+                                end = 6.dp,
+                                top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
+                            ),
                             titleText = stringResource(R.string.shell_root_linkpoint, state.title.uppercase()),
                             subtitleText = state.subtitle.lowercase(),
                             titleStyle = MaterialTheme.typography.labelMedium,
@@ -4759,7 +4854,7 @@ private fun MetroPivotShell(
                             titleLetterSpacing = 1.4.sp,
                         )
                     }
-                    if (!state.isWide && !state.isUltraCompact) {
+                    if (!compactPolicy.useStartRail && !state.isUltraCompact) {
                         // Zune/WP7 horizontal panorama pivot strip (5 canonical compactPivotSections, 0dp accent rule)
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_PIVOT_ITEMS,
@@ -4897,6 +4992,7 @@ private fun RuleAndRailShell(
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
 
     Row(
         modifier =
@@ -4905,7 +5001,7 @@ private fun RuleAndRailShell(
             .background(cs.background)
             .testTag("shell_rule_rail"),
     ) {
-        if (state.isWide) {
+        if (compactPolicy.useStartRail) {
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier =
@@ -4923,6 +5019,9 @@ private fun RuleAndRailShell(
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    ShellCompactRailHeaderSection(state = state)
+                }
                 val accentSpacer = if (isCompressed) 2.dp else 10.dp
                 Spacer(Modifier.height(accentSpacer))
                 Box(
@@ -5034,22 +5133,41 @@ private fun RuleAndRailShell(
                     host = state.host,
                     modifier = Modifier.background(cs.surface),
                 ) {
-                    // Signature leading double hairline architectural stepped rule with metallic gold highlights
-                    ArtDecoRuleHeaderDivider(
-                        modifier = Modifier.testTag("shell_rule_rail_top_divider"),
-                        metallic = LocalLinkpoint.current.metallic,
-                        fallbackAccent = cs.primary,
-                        showSteppedTicks = true,
-                    )
-                    ShellHeaderRow(
-                        state = state,
-                        modifier =
-                        Modifier
-                            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
-                            .testTag("shell_rule_rail_header_row"),
-                        subtitleText = state.subtitle.uppercase(),
-                        titleStyle = MaterialTheme.typography.titleSmall,
-                    )
+                    val topRule: @Composable () -> Unit = {
+                        // Signature leading double hairline architectural stepped rule with metallic gold highlights
+                        ArtDecoRuleHeaderDivider(
+                            modifier = Modifier.testTag("shell_rule_rail_top_divider"),
+                            metallic = LocalLinkpoint.current.metallic,
+                            fallbackAccent = cs.primary,
+                            showSteppedTicks = true,
+                        )
+                    }
+                    val headerRow: @Composable () -> Unit = {
+                        ShellHeaderRow(
+                            state = state,
+                            modifier =
+                            Modifier
+                                .padding(
+                                    start = 12.dp,
+                                    end = 4.dp,
+                                    top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
+                                    bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
+                                ).testTag("shell_rule_rail_header_row"),
+                            subtitleText = state.subtitle.uppercase(),
+                            titleStyle = MaterialTheme.typography.titleSmall,
+                        )
+                    }
+                    if (compactPolicy.collapseHeaderToSingleLine) {
+                        Box(Modifier.fillMaxWidth()) {
+                            headerRow()
+                            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+                                topRule()
+                            }
+                        }
+                    } else {
+                        topRule()
+                        headerRow()
+                    }
                 }
             },
             bottomBar = {
@@ -5143,8 +5261,9 @@ private fun PressEditorialShell(
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
     Row(Modifier.fillMaxSize().background(cs.background)) {
-        if (state.isWide) {
+        if (compactPolicy.useStartRail) {
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier =
@@ -5163,6 +5282,10 @@ private fun PressEditorialShell(
                 extraFixedHeight = 12.dp,
                 overflowFadeColor = cs.background,
             ) {
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    ShellCompactRailHeaderSection(state = state)
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth)
+                }
                 Text(
                     stringResource(R.string.shell_root_contents),
                     style = MaterialTheme.typography.labelSmall,
@@ -5222,16 +5345,27 @@ private fun PressEditorialShell(
                     modifier = Modifier.background(cs.background),
                 ) {
                     val typography = MaterialTheme.typography
-                    ShellHeaderRow(
-                        state = state,
-                        modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 6.dp),
-                        titleStyle = LayoutPacks.editorialMastheadTitleStyle(state.layout, typography),
-                        subtitleStyle = LayoutPacks.editorialMastheadSubtitleStyle(state.layout, typography),
-                    )
-                    ThemedHorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        style = ThemedDividerStyle.DOUBLE_EDITORIAL,
-                    )
+                    ShellHeaderWithBottomRule(
+                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        rule = {
+                            ThemedHorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                            )
+                        },
+                    ) {
+                        ShellHeaderRow(
+                            state = state,
+                            modifier = Modifier.padding(
+                                start = 16.dp,
+                                end = 6.dp,
+                                top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 8.dp,
+                                bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
+                            ),
+                            titleStyle = LayoutPacks.editorialMastheadTitleStyle(state.layout, typography),
+                            subtitleStyle = LayoutPacks.editorialMastheadSubtitleStyle(state.layout, typography),
+                        )
+                    }
                 }
             },
             bottomBar = {
@@ -5339,11 +5473,12 @@ private fun OrbitalHudShell(
     val accentBorderColor = resolveOrbitalCapsuleBorderColor(cs)
     val capsuleBorder = look.borderStroke(accentBorderColor, width = chromeRuleWidth)
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
     val floatOverWorld = state.selectedDestination == NavDestination.WORLD
     val imeVisible = rememberImeVisible()
     val density = LocalDensity.current
     val adaptiveRailWidth = rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry))
-    val canopyVerticalMargin = (panelGap * 0.6f).coerceAtLeast(4.dp)
+    val canopyVerticalMargin = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else (panelGap * 0.6f).coerceAtLeast(4.dp)
     var canopyHeightPx by remember { mutableIntStateOf(0) }
     var dockHeightPx by remember { mutableIntStateOf(0) }
 
@@ -5363,6 +5498,10 @@ private fun OrbitalHudShell(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val isCompressed = fitMetrics.compressionPass > 0
+            if (compactPolicy.mergeHeaderIntoRail) {
+                ShellCompactRailHeaderSection(state = state)
+                ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.25f))
+            }
             Box(
                 Modifier
                     .size(10.dp)
@@ -5462,7 +5601,7 @@ private fun OrbitalHudShell(
             ShellHeaderRow(
                 state = state,
                 modifier = Modifier.padding(start = 14.dp, end = 6.dp),
-                subtitleText = if (floatOverWorld && state.isWide) "" else state.subtitle.uppercase(),
+                subtitleText = if (floatOverWorld && compactPolicy.useStartRail) "" else state.subtitle.uppercase(),
                 titleStyle = MaterialTheme.typography.titleSmall,
                 subtitleColor = resolveOrbitalCanopySubtitleColor(cs),
                 leadingContent = {
@@ -5477,7 +5616,7 @@ private fun OrbitalHudShell(
                 trailingActions = {
                     HeaderActionIcons(
                         state = state,
-                        forceCollapseSecondary = floatOverWorld && state.isWide,
+                        forceCollapseSecondary = floatOverWorld && compactPolicy.useStartRail,
                     )
                 },
             )
@@ -5565,15 +5704,19 @@ private fun OrbitalHudShell(
     }
 
     if (floatOverWorld) {
-        val topInset = (if (canopyHeightPx > 0) with(density) { canopyHeightPx.toDp() } else packGeometry.toolbarHeightDp.dp) +
-            canopyVerticalMargin * 2
-        val bottomInset = if (!state.isWide && !imeVisible) {
+        val topInset = if (compactPolicy.mergeHeaderIntoRail) {
+            0.dp
+        } else {
+            (if (canopyHeightPx > 0) with(density) { canopyHeightPx.toDp() } else packGeometry.toolbarHeightDp.dp) +
+                canopyVerticalMargin * 2
+        }
+        val bottomInset = if (!compactPolicy.useStartRail && !imeVisible) {
             (if (dockHeightPx > 0) with(density) { dockHeightPx.toDp() } else dockBarHeight) + canopyVerticalMargin * 2
         } else {
             0.dp
         }
         val floatingInsets = PaddingValues(
-            start = if (state.isWide) adaptiveRailWidth else 0.dp,
+            start = if (compactPolicy.useStartRail) adaptiveRailWidth else 0.dp,
             top = topInset,
             end = 0.dp,
             bottom = bottomInset,
@@ -5584,17 +5727,31 @@ private fun OrbitalHudShell(
                     content()
                 }
             }
-            if (state.isWide) {
+            if (compactPolicy.useStartRail) {
                 orbitalRail(Modifier.align(Alignment.CenterStart))
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = adaptiveRailWidth)
-                        .safeTopBarPadding()
-                        .padding(horizontal = panelGap, vertical = canopyVerticalMargin)
-                        .widthIn(max = ORBITAL_WIDE_CANOPY_MAX_WIDTH),
-                ) {
-                    orbitalCanopy(Modifier.onSizeChanged { canopyHeightPx = it.height })
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = adaptiveRailWidth)
+                            .safeTopBarPadding(),
+                    ) {
+                        ShellTopBarFrame(
+                            host = state.host,
+                            applyStatusBarsPadding = false,
+                        ) {}
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = adaptiveRailWidth)
+                            .safeTopBarPadding()
+                            .padding(horizontal = panelGap, vertical = canopyVerticalMargin)
+                            .widthIn(max = ORBITAL_WIDE_CANOPY_MAX_WIDTH),
+                    ) {
+                        orbitalCanopy(Modifier.onSizeChanged { canopyHeightPx = it.height })
+                    }
                 }
             } else {
                 Box(
@@ -5622,7 +5779,7 @@ private fun OrbitalHudShell(
         }
     } else {
         Row(Modifier.fillMaxSize().background(cs.background)) {
-            if (state.isWide) {
+            if (compactPolicy.useStartRail) {
                 orbitalRail(Modifier)
                 ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.25f))
             }
@@ -5674,8 +5831,9 @@ private fun CompactDockShell(
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 0.75.dp)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
     Row(Modifier.fillMaxSize().background(cs.background)) {
-        if (state.isWide) {
+        if (compactPolicy.useStartRail) {
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier =
@@ -5694,6 +5852,10 @@ private fun CompactDockShell(
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    ShellCompactRailHeaderSection(state = state)
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth)
+                }
                 for (dest in NavDestination.ALL_ITEMS) {
                     val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
@@ -5776,18 +5938,21 @@ private fun CompactDockShell(
                         .background(cs.surfaceContainerLow)
                         .testTag("shell_compact_topbar"),
                 ) {
-                    ShellHeaderRow(
-                        state = state,
-                        modifier = Modifier.padding(
-                            start = 12.dp,
-                            end = 4.dp,
-                            top = if (state.isCompactHeight) 0.dp else 2.dp,
-                            bottom = if (state.isCompactHeight) 0.dp else 2.dp,
-                        ),
-                        subtitleText = if (state.isCompactHeight) "" else state.subtitle,
-                        titleStyle = MaterialTheme.typography.titleSmall,
-                    )
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth)
+                    ShellHeaderWithBottomRule(
+                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth) },
+                    ) {
+                        ShellHeaderRow(
+                            state = state,
+                            modifier = Modifier.padding(
+                                start = 12.dp,
+                                end = 4.dp,
+                                top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
+                                bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
+                            ),
+                            titleStyle = MaterialTheme.typography.titleSmall,
+                        )
+                    }
                 }
             },
             bottomBar = {

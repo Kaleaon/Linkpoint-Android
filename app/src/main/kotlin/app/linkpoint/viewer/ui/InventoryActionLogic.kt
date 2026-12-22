@@ -120,16 +120,6 @@ enum class InventoryViewMode(val label: String, @param:StringRes val labelRes: I
     RECENT("Recent", labelRes = R.string.enum_inventory_view_mode_recent),
 }
 
-enum class InventoryLayoutMode(val prefValue: String) {
-    LIST("list"),
-    GRID("grid"),
-    ;
-
-    companion object {
-        fun fromPrefValue(value: String?): InventoryLayoutMode = entries.firstOrNull { it.prefValue.equals(value, ignoreCase = true) } ?: LIST
-    }
-}
-
 enum class RecentTimeWindow(
     val label: String,
     val durationSeconds: Long?,

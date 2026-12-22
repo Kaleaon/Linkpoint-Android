@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -47,12 +48,16 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.drawPipBoyJoystickReticle
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
+import app.linkpoint.viewer.ui.components.liquidGlassSurface
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -592,6 +597,35 @@ fun VirtualTouchJoystick(
                 }
             },
     ) {
+        val look = LocalLinkpointLook.current
+        val glassEnabled = LocalGlassEffectsEnabled.current
+        val useFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+        val contrastColors = resolveJoystickContrastColors(
+            colorScheme = cs,
+            extra = lp,
+            isPressed = isPressed,
+            isRunDetent = isRunDetent,
+        )
+        if (useFrostedGlass) {
+            val frostedDiameter = diameter * 0.92f
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(frostedDiameter)
+                    .clip(CircleShape)
+                    .liquidGlassSurface(
+                        tint = contrastColors.baseFill.copy(alpha = 0.72f),
+                        accent = cs.primary,
+                        highlight = lp.specularHighlight,
+                        cornerRadius = frostedDiameter / 2f,
+                        isLight = lp.isLight,
+                        refractionStrength = 0.85f,
+                        glassEnabled = true,
+                        borderColor = contrastColors.outerBorder,
+                    )
+                    .testTag("virtual_touch_joystick_frosted_backdrop"),
+            )
+        }
         val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
         val strokePx = with(density) { layout.borderWidth.coerceAtLeast(1.dp).toPx() }
         val outerStrokeWidth = if (isRunDetent) strokePx * 2.2f else strokePx * 1.6f
@@ -610,17 +644,11 @@ fun VirtualTouchJoystick(
         }
         val pipBoyKnobHaloStroke = remember(strokePx) { Stroke(width = strokePx * 3.4f) }
         val pipBoyKnobRingStroke = remember(strokePx) { Stroke(width = strokePx * 1.8f) }
-
         Canvas(modifier = Modifier.size(diameter)) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val outerRadius = size.minDimension * 0.46f
             val runRingRadius = VirtualJoystickMath.runRingRadiusPx(maxRadiusPx)
-            val colors = resolveJoystickContrastColors(
-                colorScheme = cs,
-                extra = lp,
-                isPressed = isPressed,
-                isRunDetent = isRunDetent,
-            )
+            val colors = contrastColors
             val knobCenter = Offset(
                 x = center.x + knobNormX * maxRadiusPx,
                 y = center.y - knobNormY * maxRadiusPx,
@@ -658,12 +686,15 @@ fun VirtualTouchJoystick(
                 return@Canvas
             }
 
-            // High-opacity themed base fill for strong separation over bright/dark 3D scenes
-            drawCircle(
-                color = colors.baseFill,
-                radius = outerRadius,
-                center = center,
-            )
+            // High-opacity themed base fill for strong separation over bright/dark 3D scenes;
+            // when frosted glass backdrop is active, keep base fill subtle so refraction shows through.
+            if (!useFrostedGlass) {
+                drawCircle(
+                    color = colors.baseFill,
+                    radius = outerRadius,
+                    center = center,
+                )
+            }
             // Dual-ring outer halo + border (matching WorldCenterReticle) for >= 3.0:1 over black & white scenes
             drawCircle(
                 color = colors.outerHalo,
