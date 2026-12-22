@@ -2107,12 +2107,8 @@ class McpSessionBridgeImpl(
             jankFrames = stats.jankFrames,
             sampleCount = stats.frameSampleCount,
             jankPercent = stats.jankPercent,
-            uiToSwapMs = stats.uiToSwapMs,
-            source = if (stats.frameMetricsActive) {
-                FramePerformanceTelemetry.SOURCE_FRAME_METRICS
-            } else {
-                FramePerformanceTelemetry.SOURCE_RENDER_LOOP_FALLBACK
-            },
+            uiToSwapMs = 0f,
+            source = FramePerformanceTelemetry.SOURCE_RENDER_LOOP,
             syncPhaseMs = stats.syncPhaseMs,
             avatarSkinPhaseMs = stats.avatarSkinPhaseMs,
             uiPhaseMs = stats.uiPhaseMs,
@@ -2129,9 +2125,10 @@ class McpSessionBridgeImpl(
             gpuDurationMeanMs = stats.gpuDurationMeanMs,
             gpuDurationP50Ms = stats.gpuDurationP50Ms,
             gpuDurationP95Ms = stats.gpuDurationP95Ms,
+            gpuDurationSampleCount = stats.gpuDurationSampleCount,
             gpuDurationSource = stats.gpuDurationSource,
         )
-        val thermalGovernor = ThermalGovernorTelemetry(
+        val thermalGovernor = stats.thermalGovernor ?: ThermalGovernorTelemetry(
             budgetTier = stats.budgetTier ?: if (stats.batterySaverActive) "CONSERVE" else "FULL",
             emaFrameTimeMs = if (stats.emaFrameTimeMs > 0f) stats.emaFrameTimeMs else stats.frameTimeMs,
             targetFrameTimeMs = if (stats.targetFps > 0) 1000f / stats.targetFps else 16.67f,
@@ -2168,8 +2165,11 @@ class McpSessionBridgeImpl(
             materialStatuses = runCatching { MobileMaterialCompiler.records.value }.getOrDefault(emptyList()),
             objects = emptyList(),
             frameTelemetry = frameTelemetry,
+            uiFrameTelemetry = stats.uiFrameTelemetry,
             assetTelemetry = host.assetPipelineTelemetrySnapshot(),
             networkTelemetry = host.networkTelemetrySnapshot(),
+            networkDiagnosticsTelemetry = host.networkDiagnosticsTelemetrySnapshot(),
+            textureDecodeTelemetry = host.textureDecodeTelemetrySnapshot(),
             streamerStats = host.textureStreamerTelemetrySnapshot(),
             simTelemetry = sim.takeIf { it.hasLiveSample },
             thermalGovernor = thermalGovernor,
