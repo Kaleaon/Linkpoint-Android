@@ -477,9 +477,10 @@ class ShellErgonomicsAndA11yContractTest {
             for (token in requiredShellTokens) {
                 assertTrue("$sig must reference $token", body.contains(token))
             }
+            val usesSharpBevelChrome = sig == "internal fun Win95ClassicShell("
             assertTrue(
-                "$sig must apply look.panelBorder or layout.borderWidth on chrome frames",
-                "panelBorder" in body || "borderWidth" in body,
+                "$sig must apply look.panelBorder, layout.borderWidth, or bevel3DFrame on chrome frames",
+                "panelBorder" in body || "borderWidth" in body || (usesSharpBevelChrome && "bevel3DFrame" in body),
             )
             assertTrue(
                 "$sig must apply look.cardElevation or look.shadowPolicy on chrome frames",
@@ -588,15 +589,19 @@ class ShellErgonomicsAndA11yContractTest {
         assertTrue("HeaderActionIcons must open VoiceControlsSheet", headerFn.contains("VoiceControlsSheet("))
         assertTrue("HeaderActionIcons must gate voice status on host != null", headerFn.contains("if (host != null)"))
 
-        // 3. PipBoyConsoleShell retains telemetry footer on wide screens while keeping IME hiding via ShellScaffoldFrame.
+        // 3. PipBoyConsoleShell hides the bottom telemetry bar on compact-height wide screens and docks telemetry into the left rail.
         val pipBoyBody = sliceFunction(designPackSrc, "internal fun PipBoyConsoleShell(")
         assertTrue(
-            "PipBoyConsoleShell must pass hideBottomBarOnWide = false to ShellScaffoldFrame",
-            pipBoyBody.contains("hideBottomBarOnWide = false"),
+            "PipBoyConsoleShell must pass height-aware hideBottomBarOnWide = state.isCompactHeight to ShellScaffoldFrame",
+            pipBoyBody.contains("hideBottomBarOnWide = state.isCompactHeight"),
         )
         assertTrue(
             "PipBoyConsoleShell must render shell_pipboy_telemetry_bar",
             pipBoyBody.contains("shell_pipboy_telemetry_bar"),
+        )
+        assertTrue(
+            "PipBoyConsoleShell must render shell_pipboy_rail_telemetry when docking telemetry in the left rail",
+            pipBoyBody.contains("shell_pipboy_rail_telemetry"),
         )
 
         // 4. Win95ClassicShell constrains menu bar text with Modifier.weight(1f) beside HeaderActionIcons.
@@ -700,11 +705,37 @@ class ShellErgonomicsAndA11yContractTest {
             Regex("""(spacedBy|Spacer\(Modifier\.(height|width))\s*\(\s*3\.dp\b""").find(lcarsBody),
         )
 
-        // 5. PspXmbShell removes .shadow(...) from its background-less ScrollableShellRail.
+        // 5. PspXmbShell removes .shadow(...) from its background-less ScrollableShellRail,
+        //    enforces 48dp touch targets on rail and crossbar tabs, applies activeHaloShape on
+        //    both rail and crossbar, and derives top-bar padding/spacer from spacingUnit.
         val pspBody = sliceFunction(classicSrc, "internal fun PspXmbShell(")
         assertNull(
             "PspXmbShell ScrollableShellRail must not apply .shadow(",
             Regex("""ScrollableShellRail\([\s\S]*?\.shadow\([\s\S]*?\)\s*\{""").find(pspBody),
+        )
+        assertTrue(
+            "PspXmbShell wide rail must apply minimumInteractiveComponentSize(), minWidth = 48.dp, and activeHaloShape",
+            Regex(
+                """shell_psp_xmb_rail[\s\S]*?\.minimumInteractiveComponentSize\(\)[\s\S]*?\.defaultMinSize\(minWidth\s*=\s*48\.dp,\s*minHeight\s*=\s*52\.dp\)[\s\S]*?\.clip\(activeHaloShape\)[\s\S]*?ShellScaffoldFrame\(""",
+            ).find(pspBody) != null,
+        )
+        assertTrue(
+            "PspXmbShell compact crossbar must apply minimumInteractiveComponentSize(), minWidth = 48.dp, and non-zero horizontal padding",
+            Regex(
+                """shell_psp_xmb_crossbar[\s\S]*?\.minimumInteractiveComponentSize\(\)[\s\S]*?\.defaultMinSize\(minWidth\s*=\s*48\.dp,\s*minHeight\s*=\s*52\.dp\)[\s\S]*?horizontal\s*=\s*if\s*\(isScrollable\)\s*10\.dp\s*else\s*2\.dp""",
+            ).find(pspBody) != null,
+        )
+        assertNull(
+            "PspXmbShell topBar must not hardcode padding(horizontal = 14.dp, vertical = 4.dp)",
+            Regex("""padding\(\s*horizontal\s*=\s*14\.dp\s*,\s*vertical\s*=\s*4\.dp\s*\)""").find(pspBody),
+        )
+        assertNull(
+            "PspXmbShell topBar must not hardcode Spacer(Modifier.height(4.dp))",
+            Regex("""Spacer\(Modifier\.height\(4\.dp\)\)""").find(pspBody),
+        )
+        assertTrue(
+            "PspXmbShell topBar must derive padding and spacer height from spacingUnit",
+            Regex("""ShellTopBarFrame\([\s\S]*?spacingUnit[\s\S]*?Spacer\(Modifier\.height\(\(spacingUnit""").find(pspBody) != null,
         )
 
         // 6. All 21 shells honor toolbarHeightDp (via ShellHeaderRow or explicit toolbarHeightDp on custom top bars).

@@ -134,8 +134,28 @@ class SpotProjectorMaterialTest {
         for ((name, src) in listOf("prim_lit_blend.mat" to blend, "prim_lit_blend_2pass.mat" to blend2Pass)) {
             assertTrue("$name: defines PBR_LIT_ALPHA_SCALE_POST_ADD", src.contains("#define PBR_LIT_ALPHA_SCALE_POST_ADD 1"))
             assertTrue(
+                "$name: derives projF0 from unpremultiplied c.rgb under PBR_LIT_ALPHA_SCALE_POST_ADD",
+                src.contains(
+                    "#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD\n" +
+                        "                    vec3 projF0 = mix(vec3(0.04), c.rgb, material.metallic);\n" +
+                        "#else\n" +
+                        "                    vec3 projF0 = mix(vec3(0.04), material.baseColor.rgb, material.metallic);\n" +
+                        "#endif",
+                ),
+            )
+            assertTrue(
                 "$name: alpha-scales projSpec under PBR_LIT_ALPHA_SCALE_POST_ADD",
                 src.contains("#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD\n                    projSpec *= material.baseColor.a;\n#endif"),
+            )
+            assertTrue(
+                "$name: derives probeF0 from unpremultiplied c.rgb under PBR_LIT_ALPHA_SCALE_POST_ADD",
+                src.contains(
+                    "#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD\n" +
+                        "                vec3 probeF0 = mix(vec3(probeDielectricF0), c.rgb, material.metallic);\n" +
+                        "#else\n" +
+                        "                vec3 probeF0 = mix(vec3(probeDielectricF0), material.baseColor.rgb, material.metallic);\n" +
+                        "#endif",
+                ),
             )
             assertTrue(
                 "$name: alpha-scales local box-probe contribution under PBR_LIT_ALPHA_SCALE_POST_ADD",
