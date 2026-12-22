@@ -18548,7 +18548,7 @@ class ViewerSession(
                                     }
 
                                     is WearingLinkResolution.Resolved -> {
-                                        val _ = wearResolvedItem(refreshed.targetItem, replace)
+                                        val _ = wearResolvedItem(refreshed.targetItem, replace, sourceItemId = item.id)
                                     }
 
                                     is WearingLinkResolution.Broken,
@@ -18581,16 +18581,20 @@ class ViewerSession(
                     _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.ItemInTrashBeforeAction(resolved.name, TrashBlockedAction.WEAR)))
                     return OutfitActionResult.Failed(msg)
                 }
-                return wearResolvedItem(resolved, replace)
+                return wearResolvedItem(resolved, replace, sourceItemId = item.id)
             }
 
             is WearingLinkResolution.Resolved -> {
-                return wearResolvedItem(resolution.targetItem, replace)
+                return wearResolvedItem(resolution.targetItem, replace, sourceItemId = item.id)
             }
         }
     }
 
-    private fun wearResolvedItem(resolved: InventoryItem, replace: Boolean = false): OutfitActionResult {
+    private fun wearResolvedItem(
+        resolved: InventoryItem,
+        replace: Boolean = false,
+        sourceItemId: UUID? = null,
+    ): OutfitActionResult {
         val slot = resolveWearableType(resolved)
         if (slot == null) {
             return if (resolved.assetType == 6 || resolved.assetType == 49) {
@@ -18779,7 +18783,12 @@ class ViewerSession(
                         emptyMap()
                     }
                     committedStackableOrder = buildStackableOrderBySlot(updated, setOf(slot))
-                    clearDirtyAppearanceSlots(setOf(slot))
+                    val invalidatedItemIds = if (!effectiveReplace && slot.allowsMultipleLayers) {
+                        setOfNotNull(sourceItemId, resolved.id)
+                    } else {
+                        emptySet()
+                    }
+                    clearDirtyAppearanceSlots(setOf(slot), itemIds = invalidatedItemIds)
                     WornWearablesStore.MutationDecision(updated, Unit, commit = true, transmit = true)
                 }
             },
@@ -20713,7 +20722,23 @@ class ViewerSession(
                         if (replace) {
                             resetAppearanceEditingDirty()
                         } else {
-                            clearDirtyAppearanceSlots(touchedWearableSlots)
+                            val nonStackableTouchedSlots = touchedWearableSlots.filterNotTo(HashSet()) { it.allowsMultipleLayers }
+                            if (nonStackableTouchedSlots.isNotEmpty()) {
+                                clearDirtyAppearanceSlots(nonStackableTouchedSlots)
+                            }
+                            val stackableTouchedSlots = touchedWearableSlots.filterTo(HashSet()) { it.allowsMultipleLayers }
+                            if (stackableTouchedSlots.isNotEmpty()) {
+                                val appliedStackableItemIds = LinkedHashSet<UUID>()
+                                for ((slot, item) in plan.appliedWearableEntries) {
+                                    if (!slot.allowsMultipleLayers) continue
+                                    val _ = appliedStackableItemIds.add(item.id)
+                                    val targetId = activeInv.linkTargetId(item)
+                                    if (targetId != Messages.NULL_UUID) {
+                                        val _ = appliedStackableItemIds.add(targetId)
+                                    }
+                                }
+                                clearDirtyAppearanceSlots(stackableTouchedSlots, itemIds = appliedStackableItemIds)
+                            }
                         }
                     }
 
@@ -21304,12 +21329,19 @@ class ViewerSession(
     }
 
     private data class AppearanceDirtyState(
-        val slots: Set<WearableType> = emptySet(),
+        val layers: Set<Pair<WearableType, UUID?>> = emptySet(),
         val allSlotsLegacy: Boolean = false,
-    )
+    ) {
+        val slots: Set<WearableType> = layers.mapTo(LinkedHashSet()) { it.first }
+    }
 
     private val appearanceDirtyLock = Any()
     private var appearanceDirtyState = AppearanceDirtyState()
+
+    private val _dirtyAppearanceLayers = MutableStateFlow<Set<Pair<WearableType, UUID?>>>(emptySet())
+
+    /** Wearable layers (`(WearableType, itemId?)`) currently holding unsaved local edits in the Appearance Editor. */
+    val dirtyAppearanceLayers: StateFlow<Set<Pair<WearableType, UUID?>>> = _dirtyAppearanceLayers.asStateFlow()
 
     private val _dirtyAppearanceSlots = MutableStateFlow<Set<WearableType>>(emptySet())
 
@@ -21355,15 +21387,21 @@ class ViewerSession(
 
     private fun updateAppearanceDirtyStateLocked(next: AppearanceDirtyState) {
         appearanceDirtyState = next
+        _dirtyAppearanceLayers.value = next.layers
         _dirtyAppearanceSlots.value = next.slots
-        _appearanceEditingDirty.value = next.slots.isNotEmpty() || next.allSlotsLegacy
+        _appearanceEditingDirty.value = next.layers.isNotEmpty() || next.allSlotsLegacy
+    }
+
+    /** Synchronize the active dirty wearable layers from the Appearance Editor draft controller. */
+    fun setDirtyAppearanceLayers(layers: Set<Pair<WearableType, UUID?>>) {
+        synchronized(appearanceDirtyLock) {
+            updateAppearanceDirtyStateLocked(AppearanceDirtyState(layers = layers.toSet(), allSlotsLegacy = false))
+        }
     }
 
     /** Synchronize the active dirty wearable slots from the Appearance Editor draft controller. */
     fun setDirtyAppearanceSlots(slots: Set<WearableType>) {
-        synchronized(appearanceDirtyLock) {
-            updateAppearanceDirtyStateLocked(AppearanceDirtyState(slots = slots.toSet(), allSlotsLegacy = false))
-        }
+        setDirtyAppearanceLayers(slots.mapTo(LinkedHashSet()) { it to null })
     }
 
     /**
@@ -21381,10 +21419,28 @@ class ViewerSession(
         }
     }
 
-    private fun clearDirtyAppearanceSlot(slot: WearableType) {
+    private fun shouldClearDirtyLayer(
+        entry: Pair<WearableType, UUID?>,
+        slots: Set<WearableType>,
+        itemIds: Set<UUID>,
+    ): Boolean {
+        val (slot, itemId) = entry
+        if (slot !in slots) return false
+        if (itemIds.isEmpty() || !slot.allowsMultipleLayers) return true
+        return itemId == null || itemId in itemIds
+    }
+
+    private fun clearDirtyAppearanceSlot(
+        slot: WearableType,
+        itemIds: Set<UUID> = emptySet(),
+    ) {
+        val slots = setOf(slot)
+        val normalizedItemIds = itemIds.toSet()
         synchronized(appearanceDirtyLock) {
-            val nextSlots = appearanceDirtyState.slots - slot
-            updateAppearanceDirtyStateLocked(AppearanceDirtyState(slots = nextSlots, allSlotsLegacy = false))
+            val nextLayers = appearanceDirtyState.layers.filterNotTo(LinkedHashSet()) { entry ->
+                shouldClearDirtyLayer(entry, slots, normalizedItemIds)
+            }
+            updateAppearanceDirtyStateLocked(AppearanceDirtyState(layers = nextLayers, allSlotsLegacy = false))
         }
     }
 
@@ -21396,8 +21452,10 @@ class ViewerSession(
         val normalizedSlots = slots.toSet()
         val normalizedItemIds = itemIds.toSet()
         synchronized(appearanceDirtyLock) {
-            val nextSlots = appearanceDirtyState.slots - normalizedSlots
-            updateAppearanceDirtyStateLocked(AppearanceDirtyState(slots = nextSlots, allSlotsLegacy = false))
+            val nextLayers = appearanceDirtyState.layers.filterNotTo(LinkedHashSet()) { entry ->
+                shouldClearDirtyLayer(entry, normalizedSlots, normalizedItemIds)
+            }
+            updateAppearanceDirtyStateLocked(AppearanceDirtyState(layers = nextLayers, allSlotsLegacy = false))
         }
         val _ = _appearanceDraftSlotInvalidations.tryEmit(
             AppearanceSlotInvalidation(
@@ -22652,7 +22710,12 @@ class ViewerSession(
         if (syncState is AppearanceSyncState.Succeeded ||
             (syncState is AppearanceSyncState.Failed && syncState.persisted)
         ) {
-            clearDirtyAppearanceSlot(wearableType)
+            val savedItemIds = if (wearableType.allowsMultipleLayers) {
+                setOfNotNull(itemId, worn.itemId, targetItemId)
+            } else {
+                emptySet()
+            }
+            clearDirtyAppearanceSlot(wearableType, itemIds = savedItemIds)
         }
         system("Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"")
         newAssetId
@@ -22790,7 +22853,12 @@ class ViewerSession(
         if (syncState is AppearanceSyncState.Succeeded ||
             (syncState is AppearanceSyncState.Failed && syncState.persisted)
         ) {
-            clearDirtyAppearanceSlot(wearableType)
+            val savedItemIds = if (wearableType.allowsMultipleLayers) {
+                setOfNotNull(itemId, existingInSlot?.itemId, newItem.id)
+            } else {
+                emptySet()
+            }
+            clearDirtyAppearanceSlot(wearableType, itemIds = savedItemIds)
         }
         system("Saved copy \"$cleanName\" and equipped it")
         newWorn
