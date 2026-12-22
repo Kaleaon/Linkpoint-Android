@@ -591,7 +591,13 @@ fun EstateAdminTabs(
                 }
             }
 
-            EstateAdminTab.TERRAIN -> EstateTerrainTabContent(host, isConnected, canManageEstate, disconnectedMsg, onStatus)
+            EstateAdminTab.TERRAIN -> EstateTerrainTabContent(
+                host = host,
+                isConnected = isConnected,
+                canEdit = canEdit,
+                disconnectedMsg = disconnectedMsg,
+                onStatus = onStatus,
+            )
 
             EstateAdminTab.DEBUG -> EstateDebugTabContent(
                 host = host,

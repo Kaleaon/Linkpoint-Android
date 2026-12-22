@@ -432,7 +432,7 @@ object Msg {
     val RezMultipleAttachmentsFromInv = low(396)
     val DetachAttachmentIntoInv = low(397)
 
-    /** InitiateDownload: Low 403, NotTrusted, Unencoded (message_template.msg). Simulator prompt to start an inbound Xfer (e.g. RAW terrain download). */
+    /** InitiateDownload: Low 403, NotTrusted, Unencoded (message_template.msg). Simulator initiates RAW terrain Xfer download. */
     val InitiateDownload = low(403)
     val MapBlockRequest = low(407)
     val MapNameRequest = low(408)

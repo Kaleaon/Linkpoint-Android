@@ -710,7 +710,7 @@ class RegionEstateAdminTest {
             val terrainMsg = Messages.parse(Msg.EstateOwnerMessage, terrainBody) as Incoming.EstateOwnerMessage
             assertEquals(9, terrainMsg.params.size)
             assertEquals(
-                listOf("100.0000", "100.0000", "-100.0000", "N", "Y", "14.5000", "N", "Y", "10.0000"),
+                listOf("100.00", "100.00", "-100.00", "N", "Y", "14.50", "N", "Y", "10.00"),
                 terrainMsg.params,
             )
 

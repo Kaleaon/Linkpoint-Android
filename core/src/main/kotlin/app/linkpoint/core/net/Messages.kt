@@ -582,7 +582,7 @@ sealed class Incoming {
     /** AbortXfer (Low 157): simulator aborted an Xfer transfer. */
     data class AbortXfer(val xferId: Long, val result: Int) : Incoming()
 
-    /** InitiateDownload (Low 403): simulator telling viewer to request a file via `RequestXfer` (e.g. terrain RAW download). */
+    /** InitiateDownload (Low 403): simulator ready for viewer to Xfer-download a file (e.g. RAW terrain). */
     data class InitiateDownload(
         val agentId: UUID,
         val simFilename: String,
@@ -837,7 +837,7 @@ data class MapItemInfo(
 object Messages {
     val NULL_UUID: UUID = UUID(0L, 0L)
 
-    /** `ELLPath::LL_PATH_NONE` (`lldir.h`), used by `RequestXfer` for simulator-generated files like RAW terrain downloads. */
+    /** `ELLPath::LL_PATH_NONE` (`lldir.h`), used by `RequestXfer` for simulator RAW terrain downloads. */
     const val XFER_FILE_PATH_NONE = 0
 
     /** `ELLPath::LL_PATH_CACHE` (`lldir.h`), used by `RequestXfer` when fetching mute list files. */

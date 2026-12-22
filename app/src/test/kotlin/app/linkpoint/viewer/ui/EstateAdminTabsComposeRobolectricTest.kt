@@ -417,9 +417,9 @@ class EstateAdminTabsComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("estate_terrain_mode_diffuse").performScrollTo().assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("estate_terrain_mode_pbr").assertHeightIsAtLeast(48.dp)
-        val _ = composeRule.onNodeWithTag("estate_terrain_water_height").performScrollTo().assertIsNotEnabled()
-        val _ = composeRule.onNodeWithTag("estate_terrain_raise_limit").performScrollTo().assertIsNotEnabled()
-        val _ = composeRule.onNodeWithTag("estate_terrain_lower_limit").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("estate_terrain_water_height_input").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("estate_terrain_raise_limit_input").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("estate_terrain_lower_limit_input").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("estate_terrain_apply_btn").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("estate_terrain_bake_btn").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("estate_terrain_download_raw_btn").performScrollTo().assertIsNotEnabled()
@@ -477,13 +477,13 @@ class EstateAdminTabsComposeRobolectricTest {
         // Switch to PBR mode without ModifyRegion capability -> notice visible, UV fields disabled
         val _ = composeRule.onNodeWithTag("estate_terrain_mode_pbr").performScrollTo().performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("estate_terrain_pbr_unavailable_notice").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("estate_terrain_pbr_unavailable_note").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("estate_terrain_uv_scale_u").performScrollTo().assertIsNotEnabled()
 
         // Grant ModifyRegion capability -> notice disappears and UV fields become enabled
         capsFlow.value = mapOf("ModifyRegion" to "https://cap.test/modify-region")
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("estate_terrain_pbr_unavailable_notice").assertDoesNotExist()
+        composeRule.onNodeWithTag("estate_terrain_pbr_unavailable_note").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("estate_terrain_uv_scale_u").performScrollTo().assertIsEnabled()
 
         // Apply, Download RAW, Upload RAW, and Bake buttons are enabled for managers
