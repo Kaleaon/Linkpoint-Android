@@ -1104,7 +1104,7 @@ private fun ColumnScope.LoginBrandHeader(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(if (idx == 3) 6.dp else 4.dp)
-                                .clip(RoundedCornerShape(layout.cornerSmall / 2))
+                                .clip(ChamferedCornerShape(layout.cornerSmall / 2))
                                 .background(
                                     if (idx == 0 || idx == 3 || idx == 6) {
                                         cs.primary

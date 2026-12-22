@@ -764,7 +764,9 @@ class GlesWorldRenderer(
         isHapticsEnabled = { hapticsEnabled },
         surfaceProvider = { attachedSurface },
         pickAt = { x, y, w, h -> hudPass?.pickAt(effectiveVisibleHudIds, ::hudTransformFor, x, y, w, h) },
-        pickHud = { hudRootId, x, y, w, h -> hudPass?.pickHud(hudRootId, hudTransformFor(hudRootId), x, y, w, h) },
+        pickHud = { hudRootId, x, y, w, h, targetLocalId ->
+            hudPass?.pickHud(hudRootId, hudTransformFor(hudRootId), x, y, w, h, targetLocalId)
+        },
         onTap = { x, y, w, h ->
             hudPass?.onTap(effectiveVisibleHudIds, ::hudTransformFor, x, y, w, h)
                 ?: app.linkpoint.viewer.world.shared.HudTapOutcome.MISS
