@@ -700,8 +700,8 @@ class WorldHudEscapeFocusReturnTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("hud_secondary_btn").assertIsFocused()
 
-        // Pressing Menu, SoftLeft, SoftRight, or Back from the HUD restores viewport focus.
-        for (returnKey in listOf(Key.Menu, Key.SoftLeft, Key.SoftRight, Key.Back)) {
+        // Pressing Menu, SoftLeft, SoftRight, or Escape from the HUD restores viewport focus.
+        for (returnKey in listOf(Key.Menu, Key.SoftLeft, Key.SoftRight, Key.Escape)) {
             val _ = composeRule.onNodeWithTag("hud_secondary_btn").performKeyInput { pressKey(returnKey) }
             composeRule.waitForIdle()
             assertFalse("Key $returnKey must return focus to viewport", composeHudFocused)
@@ -722,6 +722,12 @@ class WorldHudEscapeFocusReturnTest {
             val _ = composeRule.onNodeWithTag("hud_primary_btn").performKeyInput { pressKey(Key.DirectionDown) }
             composeRule.waitForIdle()
         }
+
+        // Hardware Key.Back must NOT be swallowed by worldHudFocusAndEscape (so docked sheets and system Back work).
+        val _ = composeRule.onNodeWithTag("hud_secondary_btn").performKeyInput { pressKey(Key.Back) }
+        composeRule.waitForIdle()
+        assertTrue("Key.Back must not clear composeHudFocused inside worldHudFocusAndEscape", composeHudFocused)
+        assertFalse("Key.Back must not hijack viewport focus from HUD or docked sheets", input.viewportFocused)
 
         // With HUD already focused, system Back falls through to the outer navigation handler.
         assertEquals(0, systemBackFallbackCount)

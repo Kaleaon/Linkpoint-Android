@@ -377,6 +377,7 @@ fun PlanetScreen(
         inputController.setFly(fly)
     }
 
+    val latestIsInPip by rememberUpdatedState(isInPip)
     val latestShowLeaveConfirm by rememberUpdatedState(showLeaveConfirm)
     val primaryHudFocusRequester = remember { FocusRequester() }
 
@@ -520,7 +521,7 @@ fun PlanetScreen(
 
     LaunchedEffect(host.worldInput) {
         host.worldInput.viewportFocusEscapeRequests.collect {
-            if (!isInPip && !latestShowLeaveConfirm && !hudControlFocused && !host.worldInput.textInputFocused) {
+            if (!latestIsInPip && !latestShowLeaveConfirm && !hudControlFocused && !host.worldInput.textInputFocused) {
                 releaseViewportFocusToHud()
             }
         }

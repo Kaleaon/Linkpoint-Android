@@ -1937,7 +1937,7 @@
     <string name="world_fire_button_state_firing">Feu</string>
     <string name="world_fire_button_state_ready">Prêt</string>
     <string name="world_fly_parcel_restricted_cd">Voler (la parcelle restreint le vol)</string>
-    <string name="world_focus_mode_hint_hud">Mode HUD · Menu/Retour pour bouger</string>
+    <string name="world_focus_mode_hint_hud">Mode HUD · Menu pour bouger</string>
     <string name="world_focus_mode_hint_move">Mode déplacement · Menu/Retour pour HUD</string>
     <string name="world_gesture_editor_action_create">Créer</string>
     <string name="world_gesture_editor_action_preview">Aperçu</string>

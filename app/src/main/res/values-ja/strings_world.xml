@@ -1797,7 +1797,7 @@
     <string name="world_fire_button_state_firing">フィリング</string>
     <string name="world_fire_button_state_ready">レディー</string>
     <string name="world_fly_parcel_restricted_cd">飛行（区画で飛行が制限されています）</string>
-    <string name="world_focus_mode_hint_hud">HUDモード・メニュー/戻るで移動</string>
+    <string name="world_focus_mode_hint_hud">HUDモード・メニューで移動</string>
     <string name="world_focus_mode_hint_move">移動モード・メニュー/戻るでHUD</string>
     <string name="world_gesture_editor_action_create">作成</string>
     <string name="world_gesture_editor_action_preview">プレビュー</string>
