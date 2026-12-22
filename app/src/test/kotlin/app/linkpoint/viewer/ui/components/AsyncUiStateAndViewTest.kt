@@ -215,7 +215,10 @@ class AsyncUiStateAndViewTest {
         assertTrue(inventoryDialogs.contains("actionFeedback: AsyncActionFeedback"))
         assertTrue(inventoryDialogs.contains("LinkpointInlineStatusBanner("))
 
-        val infoScreens = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
+        val infoScreens = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(infoScreens.contains("propertiesFeedback"))
         assertTrue(infoScreens.contains("R.string.inventory_attach_failed"))
         assertTrue(infoScreens.contains("R.string.inventory_takeoff_failed"))
