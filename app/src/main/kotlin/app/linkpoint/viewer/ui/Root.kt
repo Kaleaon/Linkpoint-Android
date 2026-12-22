@@ -94,6 +94,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
@@ -148,6 +149,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
@@ -1048,8 +1050,8 @@ private fun Main(
                 val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val isWide = maxWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp
-                    val isCompactHeight = maxHeight < 480.dp
                     val shellHeight = maxHeight
+                    val isCompactHeight = shellHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
                     val isConnected = state == ConnectionState.CONNECTED
                     val onOpenBalancePill: () -> Unit = {
                         if (isConnected) {
@@ -3811,9 +3813,9 @@ private fun LcarsSplitFrameShell(
                         val active = state.selectedDestination.compactSelection() == dest
                         val badgeCount = state.badgeCount(dest)
                         val blockIndex = NavDestination.COMPACT_ITEMS.indexOf(dest).coerceAtLeast(0)
-                        val pillColors = lcarsColors.primaryBlockFor(blockIndex, active)
-                        val pillBg = pillColors.background
-                        val pillFg = pillColors.foreground
+                        val blockColor = lcarsColors.primaryBlockFor(blockIndex, active)
+                        val pillBg = blockColor.background
+                        val pillFg = blockColor.foreground
                         Column(
                             modifier =
                             itemModifier
@@ -4655,11 +4657,11 @@ private fun RuleAndRailShell(
                         subtitleText = state.subtitle.uppercase(),
                         titleStyle = MaterialTheme.typography.titleSmall,
                     )
-                    // Signature double hairline architectural rule
-                    ThemedHorizontalDivider(
-                        thickness = chromeRuleWidth,
-                        color = cs.primary,
-                        style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                    // Signature double hairline architectural stepped rule with metallic gold highlights
+                    ArtDecoRuleHeaderDivider(
+                        metallic = LocalLinkpoint.current.metallic,
+                        fallbackAccent = cs.primary,
+                        showSteppedTicks = true,
                     )
                 }
             },
@@ -4963,9 +4965,11 @@ private fun OrbitalHudShell(
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
                             .clip(navShape)
-                            .border(
-                                width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
-                                color = if (active) cs.primary else cs.outlineVariant,
+                            .orbitalNavPillBorder(
+                                active = active,
+                                chromeRuleWidth = chromeRuleWidth,
+                                activeColor = cs.primary,
+                                inactiveColor = cs.outlineVariant,
                                 shape = navShape,
                             ).background(
                                 if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f),
@@ -5046,7 +5050,7 @@ private fun OrbitalHudShell(
                         .fillMaxWidth()
                         .background(cs.background)
                         .safeBottomBarPadding()
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .padding(horizontal = panelGap, vertical = (panelGap * 0.6f).coerceAtLeast(4.dp)),
                 ) {
                     ShellBottomBarContainer(
                         minHeight = dockBarHeight,
@@ -5080,12 +5084,19 @@ private fun OrbitalHudShell(
                                     .minimumInteractiveComponentSize()
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(navShape)
-                                    .background(if (active) cs.primaryContainer else Color.Transparent)
+                                    .orbitalNavPillBorder(
+                                        active = active,
+                                        chromeRuleWidth = chromeRuleWidth,
+                                        activeColor = cs.primary,
+                                        inactiveColor = cs.outlineVariant,
+                                        shape = navShape,
+                                    ).background(if (active) cs.primaryContainer else Color.Transparent)
                                     .shellTabSelectable(
                                         selected = active,
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
-                                    ).padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
+                                    ).shellChatDropTarget(state, dest, capsuleShape)
+                                    .padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
@@ -5114,6 +5125,18 @@ private fun OrbitalHudShell(
         )
     }
 }
+
+private fun Modifier.orbitalNavPillBorder(
+    active: Boolean,
+    chromeRuleWidth: Dp,
+    activeColor: Color,
+    inactiveColor: Color,
+    shape: Shape,
+): Modifier = this.border(
+    width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
+    color = if (active) activeColor else inactiveColor,
+    shape = shape,
+)
 
 /** 8. Compact Dock: ultra-slim spatial rail & micro top header for maximum 3D viewport area. */
 @Composable
@@ -5291,6 +5314,30 @@ internal fun SubViewBarHost(
     val activeSubId = subViewSelections[screenKey] ?: subEntries.first().id
     val isChat = screenKey == ScreenSubViewRegistry.SCREEN_CHAT
     val isInventory = screenKey == ScreenSubViewRegistry.SCREEN_INVENTORY
+    val gridProfile = if (isInventory) {
+        host.session.gridCapabilityProfile.collectAsStateWithLifecycle().value
+    } else {
+        null
+    }
+    val hideMarketplaceTab = isInventory &&
+        (
+            gridProfile?.platform == app.linkpoint.core.net.GridPlatform.LOCAL ||
+                gridProfile?.platform == app.linkpoint.core.net.GridPlatform.OPENSIM
+            )
+    val visibleSubEntries = remember(subEntries, hideMarketplaceTab) {
+        if (hideMarketplaceTab) subEntries.filterNot { it.id == "marketplace" } else subEntries
+    }
+    if (visibleSubEntries.isEmpty()) return
+    LaunchedEffect(hideMarketplaceTab, activeSubId) {
+        if (hideMarketplaceTab && activeSubId == "marketplace") {
+            host.subViews.select(screenKey, "all")
+        }
+    }
+    val effectiveActiveSubId = if (hideMarketplaceTab && activeSubId == "marketplace") {
+        visibleSubEntries.first().id
+    } else {
+        activeSubId
+    }
     val unreadLocal: Int
     val unreadImTotal: Int
     val unreadGroupTotal: Int
@@ -5313,8 +5360,8 @@ internal fun SubViewBarHost(
     }
 
     ThemedSegmentedSubViewBar(
-        entries = subEntries,
-        selectedId = activeSubId,
+        entries = visibleSubEntries,
+        selectedId = effectiveActiveSubId,
         onSelect = { selected ->
             host.subViews.select(screenKey, selected)
             if (isChat && selected == "local") {
@@ -5336,6 +5383,7 @@ internal fun SubViewBarHost(
                     "recent" -> stringResource(R.string.inventory_tab_recent)
                     "worn" -> stringResource(R.string.inventory_tab_worn)
                     "inbox" -> stringResource(R.string.inventory_tab_inbox)
+                    "marketplace" -> stringResource(R.string.inventory_tab_marketplace)
                     "library" -> stringResource(R.string.inventory_tab_library)
                     else -> entry.label
                 }
