@@ -12,6 +12,8 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -1179,6 +1181,87 @@ class MonotonicCircuitAndPauseTest {
             assertEquals("Window loss ratio must decay to 0 after 10s", 0f, decayedSnap.windowPacketLossRatio, 0.001f)
             assertTrue("Lifetime packet loss must remain preserved", decayedSnap.packetsLost >= 1L)
             assertTrue("Lifetime loss ratio must remain positive", decayedSnap.packetLossRatio > 0f)
+        } finally {
+            circuit.close()
+            peer.close()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun circuitConcurrentSendsPreserveStrictMonotonicSequenceOrder(): Unit = runBlocking {
+        val peer = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply {
+            receiveBufferSize = 1 shl 20
+        }
+        val sc = scope()
+        val circuit = Circuit(
+            scope = sc,
+            remote = InetSocketAddress("127.0.0.1", peer.localPort),
+            resendIntervalMs = 60_000,
+            ackIntervalMs = 20,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        circuit.start()
+        try {
+            val threads = 4
+            val perThread = 25
+            val total = threads * perThread
+            val agentId = UUID.randomUUID()
+            val sessionId = UUID.randomUUID()
+            val serial = AtomicInteger(0)
+
+            val receivedSequences = ArrayList<Int>(total)
+            val receiver = sc.launch(Dispatchers.IO) {
+                val buf = ByteArray(2048)
+                val deadline = System.currentTimeMillis() + 5_000L
+                while (receivedSequences.size < total && System.currentTimeMillis() < deadline) {
+                    peer.soTimeout = 200
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        peer.receive(dp)
+                        val pkt = PacketCodec.decode(dp.data, dp.length)
+                        if (pkt.messageId == Msg.AgentPause) {
+                            receivedSequences += pkt.sequence
+                        }
+                    } catch (_: java.net.SocketTimeoutException) {
+                        // Retry until deadline.
+                    }
+                }
+            }
+
+            val ready = CountDownLatch(threads)
+            val start = CountDownLatch(1)
+            withContext(Dispatchers.IO) {
+                val workers = (1..threads).map {
+                    async {
+                        ready.countDown()
+                        assertTrue(
+                            "Concurrent send worker timed out waiting for start signal",
+                            start.await(5, TimeUnit.SECONDS),
+                        )
+                        repeat(perThread) {
+                            circuit.send(Messages.agentPause(agentId, sessionId, serial.incrementAndGet()))
+                        }
+                    }
+                }
+                try {
+                    assertTrue(
+                        "All $threads concurrent send workers must reach the start barrier",
+                        ready.await(5, TimeUnit.SECONDS),
+                    )
+                } finally {
+                    start.countDown()
+                }
+                workers.forEach { it.await() }
+            }
+            receiver.join()
+
+            assertEquals("All $total reliable packets must arrive", total, receivedSequences.size)
+            assertEquals(
+                "UDP packets must be queued and transmitted in strict monotonic sequence order",
+                (1..total).toList(),
+                receivedSequences,
+            )
         } finally {
             circuit.close()
             peer.close()
