@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.EventDirectoryInfo
@@ -1069,6 +1070,8 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
         val peopleOfferedBadgeLabel = stringResource(R.string.commerce_grid_search_badge_offered)
         val peopleAddFriendLabel = stringResource(R.string.social_people_add_friend)
         val peopleImLabel = stringResource(R.string.social_profile_action_im)
+        val onlineStatusLabel = stringResource(R.string.presence_status_online)
+        val offlineHiddenStatusLabel = stringResource(R.string.commerce_grid_search_status_offline_hidden)
 
         LazyColumn(
             modifier = Modifier

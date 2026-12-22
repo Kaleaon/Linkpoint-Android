@@ -1757,6 +1757,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
             item(key = "places_favorites_empty") {
                 LinkpointStateBlock(
                     message = stringResource(R.string.world_places_empty_favorites),
+                    scrollable = false,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 24.dp)
@@ -1949,6 +1950,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                         message = stringResource(R.string.world_places_landmarks_empty_filter),
                         actionLabel = stringResource(R.string.world_places_clear_filter),
                         onAction = { onLandmarkFilterChange("") },
+                        scrollable = false,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 24.dp)
@@ -2024,6 +2026,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
             item(key = "places_landmarks_empty") {
                 LinkpointStateBlock(
                     message = stringResource(R.string.world_places_empty_landmarks),
+                    scrollable = false,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 24.dp)

@@ -443,6 +443,7 @@ internal fun BlockedListScreen(host: ViewerHost) {
                         } else {
                             stringResource(R.string.social_blocked_list_filter_empty)
                         },
+                        scrollable = false,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 24.dp),
