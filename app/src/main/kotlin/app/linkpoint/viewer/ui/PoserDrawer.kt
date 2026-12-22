@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.scene.AvatarPoseState
@@ -129,7 +130,7 @@ fun PoserDrawer(
     val scope = rememberCoroutineScope()
     val snack = LocalSnackbarHostState.current
     val poseState by host.avatarPoseState.collectAsState()
-    val timelineState by host.avatarPoseTimelineState.collectAsState()
+    val timelineState by host.avatarPoseTimelineState.collectAsStateWithLifecycle()
     val canUndoPose by host.canUndoAvatarPose.collectAsState()
     val canRedoPose by host.canRedoAvatarPose.collectAsState()
     val customPresets by host.customPosePresets.collectAsState()
