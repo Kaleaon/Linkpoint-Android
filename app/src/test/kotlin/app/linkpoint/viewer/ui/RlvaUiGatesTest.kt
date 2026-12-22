@@ -60,6 +60,7 @@ class RlvaUiGatesTest {
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
                 File(file.parentFile, "WorldViewportLabelsAndReticle.kt"),
                 File(file.parentFile, "WorldRendererPickEffects.kt"),
+                File(file.parentFile, "WorldInputHandlerEffects.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(

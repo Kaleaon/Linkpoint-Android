@@ -26,6 +26,7 @@ class ScriptControlHudTest {
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
                 File(file.parentFile, "WorldCamFlyActionCluster.kt"),
                 File(file.parentFile, "WorldHudTopOverlay.kt"),
+                File(file.parentFile, "WorldInputHandlerEffects.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(
