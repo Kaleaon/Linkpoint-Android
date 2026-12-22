@@ -3927,6 +3927,10 @@ private fun WorldScreenState.WorldDockedOverlayBand(
     with(boxScope) {
         with(metrics) {
             if (!zenMode && (isSeated || banner != null || pick != null || dockedViewportHostActive)) {
+                val movementPadAtBottom = hudVisibility.showMovementPad &&
+                    isBottomClusterInBottomRow(hudOverlayLayout.clusterPositions[Hud2dClusterId.MOVEMENT_PAD])
+                val actionClusterAtBottom = hudVisibility.showActionCluster &&
+                    isBottomClusterInBottomRow(hudOverlayLayout.clusterPositions[Hud2dClusterId.ACTION_CLUSTER])
                 val (fallbackMovementPadWidth, fallbackMovementPadHeight) = computeMovementPadFallbackSizeDp(
                     isNarrowToolbar = isNarrowActionStack,
                     useDpad = movementControlStyle == MovementControlStyle.DPAD,
@@ -3934,6 +3938,7 @@ private fun WorldScreenState.WorldDockedOverlayBand(
                     movementPadRevealed = movementPadRevealed,
                     joystickDiameterDp = joystickDiameter,
                     isTabletViewport = maxWidth >= HUD_TABLET_MIN_WIDTH,
+                    movementPadScale = hudOverlayLayout.movementPadScale,
                 )
                 val fallbackActionClusterWidth = computeActionClusterFallbackWidthDp(
                     compactActionRows = isNarrowActionStack,
@@ -3943,23 +3948,31 @@ private fun WorldScreenState.WorldDockedOverlayBand(
                     hasWornHud = displayedHud != null && rlvaCanShowHud,
                     hudAdjustActive = hudEditLayoutMode,
                 )
-                val estimatedMinClusterHeight = if (bottomSlots.autoHideWhenIdle && !movementPadRevealed) {
-                    102.dp
-                } else {
-                    fallbackMovementPadHeight
+                val estimatedMinClusterHeight = when {
+                    movementPadAtBottom && bottomSlots.autoHideWhenIdle && !movementPadRevealed -> {
+                        if (actionClusterAtBottom) 102.dp else fallbackMovementPadHeight
+                    }
+
+                    movementPadAtBottom -> fallbackMovementPadHeight
+
+                    actionClusterAtBottom -> actionChipMinHeight
+
+                    else -> 0.dp
                 }
                 val bottomCenterBandBottomPadding = computeBottomCenterBandBottomPadding(
                     hudBottomClearance = hudBottomClearance,
                     measuredMovementPadHeight = with(density) { movementPadHeightPx.toDp() },
                     measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
                     isCompactPhone = isCompactPhone,
-                    bottomClustersVisible = !imeVisible,
+                    bottomClustersVisible = !imeVisible && (movementPadAtBottom || actionClusterAtBottom),
                     minClusterHeight = estimatedMinClusterHeight,
                     viewportWidthDp = maxWidth,
                     measuredMovementPadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else fallbackMovementPadWidth,
                     measuredActionClusterWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else fallbackActionClusterWidth,
                     clusterEdgePadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH,
                     trailingOcclusionWidthDp = trailingDrawerClearance,
+                    movementPadVisible = movementPadAtBottom,
+                    actionClusterVisible = actionClusterAtBottom,
                 )
                 val dockedBottomSheetActive = dockedViewportHostActive && !dockedTrailingDrawerActive
                 val showBottomCenterBand = isSeated || banner != null || pick != null || dockedBottomSheetActive
