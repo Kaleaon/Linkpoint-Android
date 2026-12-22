@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
+import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.StarField
 import app.linkpoint.core.env.WaterFog
 import app.linkpoint.core.env.WaterRippleTierConfig
@@ -12,16 +13,22 @@ import app.linkpoint.core.env.resolveHaloRainbowBind
 import app.linkpoint.core.env.resolveStarBind
 import app.linkpoint.core.env.resolveSunMoonBind
 import app.linkpoint.core.env.starAlpha
+import app.linkpoint.core.scene.AdaptiveExposure
+import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.DisplacerCut
+import app.linkpoint.core.scene.FilamentCameraExposurePlan
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.WaterPrimRender
 import app.linkpoint.core.scene.WaterRenderLayers
+import app.linkpoint.core.scene.exposureLuminanceProxy
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Box
+import com.google.android.filament.Camera
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.IndexBuffer
+import com.google.android.filament.LightManager
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Scene
@@ -63,6 +70,78 @@ internal fun setAtmosphereUniforms(mi: MaterialInstance, s: EnvSample) {
     mi.setParameter("uCloudShadow", sky.cloudShadow.toFloat())
     mi.setParameter("uSunUp", if (st.sunUp) 1f else 0f)
     mi.setParameter("uSunMoonGlow", st.sunMoonGlowFactor.toFloat())
+}
+
+/**
+ * Update the Filament directional sun light direction/color (when [lighting] is provided) and
+ * EEP v2 `sun_brightness`-scaled intensity, returning the newly applied intensity.
+ */
+internal fun applyDirectionalSunLight(
+    lm: LightManager,
+    sunEntity: Int,
+    sky: Sky,
+    baseSunIntensity: Float,
+    lightningBoost: Float,
+    previousIntensity: Float,
+    lighting: Lighting? = null,
+): Float {
+    val sunInst = lm.getInstance(sunEntity)
+    if (sunInst == 0) return previousIntensity
+    if (lighting != null) {
+        lm.setDirection(sunInst, -lighting.lightDir[0], -lighting.lightDir[1], -lighting.lightDir[2])
+        lm.setColor(sunInst, lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
+    }
+    val target = FilamentRenderPolicy.resolveSunLightIntensity(sky, baseSunIntensity, lightningBoost)
+    if (lighting == null || abs(target - previousIntensity) > 1e-4f) {
+        lm.setIntensity(sunInst, target)
+    }
+    return target
+}
+
+/** Update [adaptiveExposure] with EEP v2 exposure bounds and return the new EV compensation. */
+internal fun updateAdaptiveExposureForSky(
+    adaptiveExposure: AdaptiveExposure,
+    enabled: Boolean,
+    lighting: Lighting,
+    dtSeconds: Float,
+    sky: Sky,
+    look: CinematicLookSettings,
+): Float {
+    if (!enabled) {
+        adaptiveExposure.reset()
+        return 0f
+    }
+    val b = FilamentRenderPolicy.resolveEepCameraExposureBounds(sky, look)
+    return adaptiveExposure.update(
+        exposureLuminanceProxy(lighting.ambient, lighting.lightColor),
+        dtSeconds,
+        b.minEv,
+        b.maxEv,
+        b.offsetEv,
+    )
+}
+
+/** Resolve and apply Filament `Camera.setExposure` for EEP v2 + adaptive exposure when changed. */
+internal fun applyCameraExposureForSky(
+    camera: Camera,
+    previousPlan: FilamentCameraExposurePlan?,
+    adaptiveExposureEnabled: Boolean,
+    adaptiveExposureEv: Float,
+    dofEnabled: Boolean,
+    look: CinematicLookSettings,
+    sky: Sky,
+): FilamentCameraExposurePlan? {
+    val safeLook = look.sanitized()
+    val plan = FilamentRenderPolicy.resolveCameraExposure(
+        adaptiveExposureEnabled,
+        adaptiveExposureEv,
+        dofEnabled,
+        safeLook.dofApertureFStop,
+        FilamentRenderPolicy.resolveEepCameraExposureBounds(sky, safeLook),
+    )
+    if (!FilamentRenderPolicy.shouldUpdateCameraExposure(previousPlan, plan)) return previousPlan
+    camera.setExposure(plan.aperture, plan.shutterSpeed, plan.sensitivity)
+    return plan
 }
 
 /**
