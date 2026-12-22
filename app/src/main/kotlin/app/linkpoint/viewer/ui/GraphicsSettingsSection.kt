@@ -90,8 +90,6 @@ private enum class GraphicsSettingsTab(val label: String, @param:StringRes val l
     HARDWARE("Hardware & XR", labelRes = R.string.enum_graphics_settings_tab_hardware),
 }
 
-private const val FILAMENT_ONLY_BADGE = "Filament only"
-
 /** User-visible backend-capability copy; English defaults keep the pure resolver testable. */
 internal data class RenderBackendLabels(
     val sunMoonSummaryEs2: String = "Requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)",
@@ -110,6 +108,7 @@ internal data class RenderBackendLabels(
         "OpenGL ES 2.0 active \u00b7 Dynamic resolution requires ES 3.0+; Sky IBL and spot projectors require Filament PBR",
     val phototoolsNoticeGles: String =
         "OpenGL ES active \u00b7 Sky IBL and spot projectors require Filament PBR",
+    val filamentOnlyBadge: String = "Filament only",
 )
 
 @Composable
@@ -126,6 +125,7 @@ internal fun rememberRenderBackendLabels(): RenderBackendLabels = RenderBackendL
     dynamicSkyIblUnsupported = stringResource(R.string.settings_graphics_backend_dynamic_sky_ibl_unsupported),
     phototoolsNoticeEs2 = stringResource(R.string.settings_graphics_backend_phototools_notice_es2),
     phototoolsNoticeGles = stringResource(R.string.settings_graphics_backend_phototools_notice_gles),
+    filamentOnlyBadge = stringResource(R.string.settings_graphics_badge_filament_only),
 )
 
 internal fun resolveDetectedTierLabelRes(
@@ -201,7 +201,7 @@ internal fun resolveRenderBackendCapabilities(
     } else {
         null
     }
-    val filamentBadge = if (isGles) FILAMENT_ONLY_BADGE else null
+    val filamentBadge = if (isGles) labels.filamentOnlyBadge else null
     return RenderBackendCapabilities(
         isGlesActive = isGles,
         isGles2Only = isEs2Only,
