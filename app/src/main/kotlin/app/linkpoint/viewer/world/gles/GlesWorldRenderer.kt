@@ -4555,7 +4555,7 @@ class GlesWorldRenderer(
                 reflPass.releaseTargets()
             } else if (!canRunPlanarReflection) {
                 reflPass.markSkippedThisFrame()
-            } else if (reflPass.beginPass(vw, vh, wantHdrColorTarget = linearSceneOutput)) {
+            } else if (reflPass.beginPass(vw, vh, wantHdrColorTarget = linearSceneOutput, restoreFbo = post?.activeSceneFboId ?: 0)) {
                 GlesWaterPlanarReflectionPass.buildMirroredViewProj(
                     viewMat = viewMat,
                     projMat = projMat,
