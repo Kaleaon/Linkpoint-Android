@@ -62,7 +62,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
-import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import kotlin.math.hypot
@@ -197,54 +197,84 @@ fun VisualLensCropOverlay(
                         },
                     )
                 }
-                .linkpointFocusable(shape = look.cardShape)
-                .onKeyEvent { event ->
-                    if (shouldDismissOverlayOnKeyEvent(event.key, event.type, canDismiss = true)) {
-                        onCancel()
-                        return@onKeyEvent true
-                    }
-                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                    val updated = when {
-                        event.isShiftPressed && event.key == Key.DirectionLeft ->
-                            resizeCropRect(latestCrop, deltaWidth = -CROP_RESIZE_STEP, deltaHeight = 0f)
-
-                        event.isShiftPressed && event.key == Key.DirectionRight ->
-                            resizeCropRect(latestCrop, deltaWidth = CROP_RESIZE_STEP, deltaHeight = 0f)
-
-                        event.isShiftPressed && event.key == Key.DirectionUp ->
-                            resizeCropRect(latestCrop, deltaWidth = 0f, deltaHeight = -CROP_RESIZE_STEP)
-
-                        event.isShiftPressed && event.key == Key.DirectionDown ->
-                            resizeCropRect(latestCrop, deltaWidth = 0f, deltaHeight = CROP_RESIZE_STEP)
-
-                        event.key == Key.Plus || event.key == Key.Equals || event.key == Key.NumPadAdd ->
-                            expandCropRect(latestCrop)
-
-                        event.key == Key.Minus || event.key == Key.NumPadSubtract ->
-                            shrinkCropRect(latestCrop)
-
-                        event.key == Key.DirectionLeft ->
-                            nudgeCropRect(latestCrop, dx = -CROP_NUDGE_STEP, dy = 0f)
-
-                        event.key == Key.DirectionRight ->
-                            nudgeCropRect(latestCrop, dx = CROP_NUDGE_STEP, dy = 0f)
-
-                        event.key == Key.DirectionUp ->
-                            nudgeCropRect(latestCrop, dx = 0f, dy = -CROP_NUDGE_STEP)
-
-                        event.key == Key.DirectionDown ->
-                            nudgeCropRect(latestCrop, dx = 0f, dy = CROP_NUDGE_STEP)
-
-                        event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.DirectionCenter -> {
-                            onConfirmScan()
-                            return@onKeyEvent true
+                .linkpointDpadCapture(
+                    shape = look.cardShape,
+                    onNavigationKeyEvent = { event ->
+                        if (shouldDismissOverlayOnKeyEvent(event.key, event.type, canDismiss = true)) {
+                            onCancel()
+                            return@linkpointDpadCapture true
                         }
+                        if (event.type != KeyEventType.KeyDown) {
+                            return@linkpointDpadCapture false
+                        }
+                        val resized = when {
+                            event.isShiftPressed && event.key == Key.DirectionLeft ->
+                                resizeCropRect(latestCrop, deltaWidth = -CROP_RESIZE_STEP, deltaHeight = 0f)
 
-                        else -> return@onKeyEvent false
-                    }
-                    updateCrop(updated)
-                    true
-                }
+                            event.isShiftPressed && event.key == Key.DirectionRight ->
+                                resizeCropRect(latestCrop, deltaWidth = CROP_RESIZE_STEP, deltaHeight = 0f)
+
+                            event.isShiftPressed && event.key == Key.DirectionUp ->
+                                resizeCropRect(latestCrop, deltaWidth = 0f, deltaHeight = -CROP_RESIZE_STEP)
+
+                            event.isShiftPressed && event.key == Key.DirectionDown ->
+                                resizeCropRect(latestCrop, deltaWidth = 0f, deltaHeight = CROP_RESIZE_STEP)
+
+                            event.key == Key.Plus || event.key == Key.Equals || event.key == Key.NumPadAdd ->
+                                expandCropRect(latestCrop)
+
+                            event.key == Key.Minus || event.key == Key.NumPadSubtract ->
+                                shrinkCropRect(latestCrop)
+
+                            else -> return@linkpointDpadCapture false
+                        }
+                        updateCrop(resized)
+                        true
+                    },
+                    onCapturedKeyEvent = { event ->
+                        if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
+                        val updated = when {
+                            event.isShiftPressed && event.key == Key.DirectionLeft ->
+                                resizeCropRect(latestCrop, deltaWidth = -CROP_RESIZE_STEP, deltaHeight = 0f)
+
+                            event.isShiftPressed && event.key == Key.DirectionRight ->
+                                resizeCropRect(latestCrop, deltaWidth = CROP_RESIZE_STEP, deltaHeight = 0f)
+
+                            event.isShiftPressed && event.key == Key.DirectionUp ->
+                                resizeCropRect(latestCrop, deltaWidth = 0f, deltaHeight = -CROP_RESIZE_STEP)
+
+                            event.isShiftPressed && event.key == Key.DirectionDown ->
+                                resizeCropRect(latestCrop, deltaWidth = 0f, deltaHeight = CROP_RESIZE_STEP)
+
+                            event.key == Key.Plus || event.key == Key.Equals || event.key == Key.NumPadAdd ->
+                                expandCropRect(latestCrop)
+
+                            event.key == Key.Minus || event.key == Key.NumPadSubtract ->
+                                shrinkCropRect(latestCrop)
+
+                            event.key == Key.DirectionLeft ->
+                                nudgeCropRect(latestCrop, dx = -CROP_NUDGE_STEP, dy = 0f)
+
+                            event.key == Key.DirectionRight ->
+                                nudgeCropRect(latestCrop, dx = CROP_NUDGE_STEP, dy = 0f)
+
+                            event.key == Key.DirectionUp ->
+                                nudgeCropRect(latestCrop, dx = 0f, dy = -CROP_NUDGE_STEP)
+
+                            event.key == Key.DirectionDown ->
+                                nudgeCropRect(latestCrop, dx = 0f, dy = CROP_NUDGE_STEP)
+
+                            event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.DirectionCenter -> {
+                                onConfirmScan()
+                                return@linkpointDpadCapture true
+                            }
+
+                            else -> return@linkpointDpadCapture false
+                        }
+                        updateCrop(updated)
+                        true
+                    },
+                )
                 .pointerInput(Unit) {
                     detectDragGestures(
                         onDragStart = { start ->
