@@ -197,6 +197,33 @@ class DeveloperSettingsTest {
     }
 
     @Test
+    fun `showHudsInMouselook defaults to false, persists, and round-trips through settings backup`() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+        assertFalse(prefs.showHudsInMouselook)
+
+        prefs.showHudsInMouselook = true
+        val reloaded = Prefs(sp)
+        assertTrue(reloaded.showHudsInMouselook)
+
+        val exportedDoc = reloaded.exportSettingsBackup(
+            categories = setOf(SettingsCategory.CONTROLS_AUDIO),
+            appVersion = "test",
+        )
+        val encodedJson = SettingsBackupCodec.encode(exportedDoc)
+        val parsed = SettingsBackupCodec.decode(encodedJson)
+        assertTrue("Expected backup JSON to decode cleanly", parsed is SettingsBackupParseResult.Success)
+
+        val restoredPrefs = Prefs(InMemorySharedPreferences())
+        assertFalse(restoredPrefs.showHudsInMouselook)
+        val _ = restoredPrefs.importSettingsBackup(
+            document = (parsed as SettingsBackupParseResult.Success).document,
+            selectedCategories = setOf(SettingsCategory.CONTROLS_AUDIO),
+        )
+        assertTrue(restoredPrefs.showHudsInMouselook)
+    }
+
+    @Test
     fun `session log export redacts credentials and writes markdown to Downloads exporter`() {
         val reportsDir = Files.createTempDirectory("linkpoint-dev-log-export").toFile()
         try {

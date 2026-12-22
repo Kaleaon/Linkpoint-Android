@@ -376,6 +376,7 @@ import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.GizmoMode
+import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoKind
@@ -1413,17 +1414,23 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
         containsControls = true,
         onDismiss = { captureStatus = null },
     )
-    LaunchedEffect(rlvaEnabled, rlvaRestrictions) {
+    LaunchedEffect(renderer, rlvaEnabled, rlvaRestrictions, camMode, showHudsInMouselook) {
         if (!canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
             if (activeTool == ActiveWorldTool.EEP_EDITOR) {
                 activeTool = ActiveWorldTool.NONE
             }
         }
-        if (rlvaEnabled && !host.session.rlva.canShowHud()) {
+        val rlvaAllowsHud = !rlvaEnabled || host.session.rlva.canShowHud()
+        val canShowHuds = SharedHudControlCoordinator.canShowHuds(
+            rlvaCanShowHud = rlvaAllowsHud,
+            cameraMode = camMode,
+            showHudsInMouselook = showHudsInMouselook,
+        )
+        if (!canShowHuds) {
             hudEditLayoutMode = false
             hudPanExpanded = false
         }
-        renderer.onRlvaRestrictionsChanged()
+        renderer.onHudVisibilityPolicyChanged()
     }
     LaunchedEffect(pendingOpenEepEditor, rlvaEnabled, rlvaRestrictions) {
         if (pendingOpenEepEditor && host.consumePendingOpenEepEditor()) {
@@ -3781,13 +3788,18 @@ private fun WorldScreenState.WorldHudTopOverlay(
             }
 
             // Non-interactive safe-margin guide when adjusting a 3D HUD attachment
-            if (!zenMode && rlvaCanShowHud && hudEditLayoutMode && displayedHud != null) {
+            val effectiveCanShowHuds = SharedHudControlCoordinator.canShowHuds(
+                rlvaCanShowHud = rlvaCanShowHud,
+                cameraMode = camMode,
+                showHudsInMouselook = showHudsInMouselook,
+            )
+            if (!zenMode && effectiveCanShowHuds && hudEditLayoutMode && displayedHud != null) {
                 World3dHudSafeRectGuide(hudOverlayLayout = hudOverlayLayout)
             }
 
             // Slot 3 (Top-Center): Single-item priority banner queue (only highest-priority banner renders at a time; MCP approval stays visible in Zen mode)
             val activeTopBanner = WorldHudBannerQueue.selectHighestPriority(
-                hudAdjustActive = !zenMode && rlvaCanShowHud && hudEditLayoutMode && displayedHud != null,
+                hudAdjustActive = !zenMode && effectiveCanShowHuds && hudEditLayoutMode && displayedHud != null,
                 hud2dLayoutEditActive = !zenMode && hud2dEditLayoutMode,
                 diagnosticPickActive = !zenMode && diagnosticPickMode,
                 mcpApprovalPending = mcpPendingApprovals.isNotEmpty(),
@@ -7390,8 +7402,8 @@ internal const val STEP_TURN_RAD = 0.28f
 private const val KEY_TAP_PULSE_MS = 160L
 private const val KEY_TAP_TURN_RAD = 0.08f
 private const val DPAD_HOLD_THRESHOLD_MS = 220L
-private const val CAMERA_ZOOM_STEP_METERS = 1.4f
-private const val CAMERA_PITCH_STEP_RADIANS = 0.14f
+internal const val CAMERA_ZOOM_STEP_METERS = 1.4f
+internal const val CAMERA_PITCH_STEP_RADIANS = 0.14f
 private const val HUD_SCALE_STEP = 0.15f
 private const val HUD_PAN_STEP = 0.12f
 private const val MAX_FOCUS_PILL_NAME_CHARS = 24
@@ -8652,9 +8664,13 @@ internal fun WorldWornHudSheet(
     }
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val showHudsInMouselook by host.showHudsInMouselook.collectAsStateWithLifecycle()
+    val camMode by renderer.cameraRig.modeFlow.collectAsStateWithLifecycle()
     val rlvaCanShowHuds = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canShowHud()
     }
+    val hiddenByMouselook = rlvaCanShowHuds && camMode == CameraMode.MOUSELOOK && !showHudsInMouselook
+    val canShowHuds = rlvaCanShowHuds && !hiddenByMouselook
     val rlvaTouchHudRestricted = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canTouchHud(null)
     }
@@ -8662,6 +8678,11 @@ internal fun WorldWornHudSheet(
         !rlvaCanShowHuds -> stringResource(R.string.world_hud_rlva_hidden_notice)
         rlvaTouchHudRestricted -> stringResource(R.string.world_hud_rlva_touch_locked_notice)
         else -> null
+    }
+    val mouselookHiddenNotice = if (hiddenByMouselook) {
+        stringResource(R.string.world_hud_mouselook_hidden_notice)
+    } else {
+        null
     }
     val hudSceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
     val hudMediaByLocalId = remember(host.session.scene, wornHuds, hudSceneStructuralRevision) {
@@ -8710,21 +8731,22 @@ internal fun WorldWornHudSheet(
                 },
                 statusMessage = hudPanelStatusMessage,
                 statusIsError = hudPanelStatusIsError,
-                canShowHuds = rlvaCanShowHuds,
+                canShowHuds = canShowHuds,
                 canTouchHud = { option -> !rlvaEnabled || host.session.rlva.canTouchHud(option.fullId) },
                 rlvaRestrictionNotice = rlvaRestrictionNotice,
+                mouselookHiddenNotice = mouselookHiddenNotice,
                 canMutateAttachments = canMutateAttachments,
                 mutationBlockedNotice = mutationBlockedNotice,
                 showAllTestTag = "world_hud_show_all",
                 hideAllTestTag = "world_hud_hide_all",
                 onShowAll = {
-                    if (!rlvaCanShowHuds) return@WornHudPanel
+                    if (!canShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.showAllHuds()
                     onSyncHudState()
                 },
                 onHideAll = {
-                    if (!rlvaCanShowHuds) return@WornHudPanel
+                    if (!canShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.hideAllHuds()
                     onHideAllHuds()
@@ -8734,20 +8756,20 @@ internal fun WorldWornHudSheet(
                     onOpenScaleAndPadding()
                 },
                 onToggleHudVisibility = { option ->
-                    if (!rlvaCanShowHuds) return@WornHudPanel
+                    if (!canShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.toggleHudVisibility(option.localId)
                     onSyncHudState()
                 },
                 onBringHudToFront = { option ->
-                    if (!rlvaCanShowHuds) return@WornHudPanel
+                    if (!canShowHuds) return@WornHudPanel
                     if (renderer.bringHudToFront(option.localId)) {
                         performHaptic(HapticEffect.CHIP_TAP)
                     }
                     onSyncHudState()
                 },
                 onOpenHudMedia = { option ->
-                    if (!rlvaCanShowHuds || (rlvaEnabled && !host.session.rlva.canTouchHud(option.fullId))) {
+                    if (!canShowHuds || (rlvaEnabled && !host.session.rlva.canTouchHud(option.fullId))) {
                         return@WornHudPanel
                     }
                     val hudMediaMatch = hudMediaByLocalId[option.localId]
@@ -8769,7 +8791,7 @@ internal fun WorldWornHudSheet(
                     }
                 },
                 onAdjustHud = { option ->
-                    if (!rlvaCanShowHuds) return@WornHudPanel
+                    if (!canShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.startEditingHud(option.localId)
                     onStartEditingHud()

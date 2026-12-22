@@ -2016,6 +2016,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">ゴールド、シルバー、ブロンズ、プラチナと深いジュエルトーン</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">高コントラストのテレメトリ、蛍光体、ネオンのダークテーマ</string>
     <string name="settings_settings_theme_style_v">%1$s・v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">RLVaで制限されていない限り、マウスルック中も装着中のHUDを表示・操作可能にします。</string>
+    <string name="settings_show_huds_in_mouselook_title">マウスルック時にHUDを表示</string>
     <string name="settings_sound_3d_ambient">3D オブジェクトと環境音</string>
     <string name="settings_sound_music_stream_summary">Media3 エンジン · SHOUTcast、Icecast、MP3、AAC+、Ogg、HLS、.pls/.m3u 対応</string>
     <string name="settings_sound_music_stream_title">音楽ストリーム</string>

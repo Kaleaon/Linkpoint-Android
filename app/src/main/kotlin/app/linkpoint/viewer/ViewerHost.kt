@@ -293,6 +293,8 @@ import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.loadBuildGridSettings
+import app.linkpoint.viewer.data.loadCinematicLook
+import app.linkpoint.viewer.data.loadSavedLookPresets
 import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
@@ -4009,6 +4011,9 @@ class ViewerHost(
 
     /** Backward-compatible boolean flow; prefer [mouselookSelfVisibility]. */
     val hideSelfInMouselook = MutableStateFlow(prefs.hideSelfInMouselook)
+
+    /** Controls whether worn HUD attachments remain visible and interactive while in Mouselook. */
+    val showHudsInMouselook = MutableStateFlow(prefs.showHudsInMouselook)
 
     /** Shared predictive frustum texture preloader synced by WorldRenderer and observed in Settings. */
     val predictivePreloader = PredictiveTexturePreloader().apply {
@@ -12446,6 +12451,11 @@ class ViewerHost(
         setMouselookSelfVisibility(
             if (enabled) MouselookSelfVisibility.HIDE_ALL else MouselookSelfVisibility.SHOW_ALL,
         )
+    }
+
+    fun setShowHudsInMouselook(enabled: Boolean) {
+        prefs.showHudsInMouselook = enabled
+        showHudsInMouselook.value = enabled
     }
 
     /**

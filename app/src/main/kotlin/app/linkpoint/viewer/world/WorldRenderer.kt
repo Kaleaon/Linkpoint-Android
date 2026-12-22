@@ -3081,6 +3081,19 @@ class WorldRenderer(
         mediaEnabledProvider = { sharedMediaEnabled },
         translucentBlendSupported = postProcessingSupported,
     )
+
+    @Volatile
+    private var _showHudsInMouselook: Boolean = false
+
+    override var showHudsInMouselook: Boolean
+        get() = _showHudsInMouselook
+        set(value) {
+            if (_showHudsInMouselook != value) {
+                _showHudsInMouselook = value
+                val _ = hudControls.syncHudVisibilityRestrictions()
+            }
+        }
+
     private val hudControls = SharedHudControlCoordinator(
         session = session,
         multiHudState = multiHudState,
@@ -3096,6 +3109,8 @@ class WorldRenderer(
         onHudMediaPickProvider = { onHudMediaPick },
         onHudClickActionProvider = { onHudClickAction },
         mediaEnabledProvider = { sharedMediaEnabled },
+        cameraModeProvider = { cameraRig.mode },
+        showHudsInMouselookProvider = { showHudsInMouselook },
         onHudStateMutated = onHudStateMutated,
     )
     private val viewportPicker = SharedViewportPickCoordinator(
@@ -3127,8 +3142,10 @@ class WorldRenderer(
 
     internal val effectiveVisibleHudIds: List<Long> get() = hudControls.effectiveVisibleHudIds
 
+    internal fun canShowHuds(): Boolean = hudControls.canShowHud()
+
     override fun onRlvaRestrictionsChanged() {
-        val _ = hudControls.syncRlvaHudRestrictions()
+        val _ = hudControls.syncHudVisibilityRestrictions()
     }
 
     internal val hudStateRevision: Long get() = hudControls.hudStateRevision
@@ -4174,7 +4191,7 @@ class WorldRenderer(
                     activeHeight = extH,
                     activeAspect = extAspect,
                 )
-                if (showWornHudsOnExternalDisplay && !pictureInPictureMode && session.rlva.canShowHud()) {
+                if (showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds()) {
                     val uiRenderStartNs = System.nanoTime()
                     hudRenderer.setViewport(extW, extH)
                     hudRenderer.render(renderer)
@@ -4670,7 +4687,7 @@ class WorldRenderer(
             if (renderer.beginFrame(extSc, frameTimeNanos)) {
                 try {
                     renderer.render(view)
-                    if (showWornHudsOnExternalDisplay && !pictureInPictureMode && session.rlva.canShowHud()) {
+                    if (showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds()) {
                         hudRenderer.setViewport(extW, extH)
                         hudRenderer.render(renderer)
                     }
@@ -5335,7 +5352,7 @@ class WorldRenderer(
                                 activeAspect = aspect,
                             )
                         }
-                        if (!pictureInPictureMode && session.rlva.canShowHud()) {
+                        if (!pictureInPictureMode && canShowHuds()) {
                             val uiRenderStartNs = System.nanoTime()
                             CoreTrace.section("Linkpoint.HudRender") {
                                 hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
@@ -5763,6 +5780,7 @@ class WorldRenderer(
             forceSync = true
         }
         val isMouselookNow = cameraRig.mode == CameraMode.MOUSELOOK
+        val _ = hudControls.syncHudVisibilityIfChanged()
         if (isMouselookNow != lastSyncedMouselook &&
             renderDebugFilter.mouselookSelfVisibility != MouselookSelfVisibility.SHOW_ALL
         ) {

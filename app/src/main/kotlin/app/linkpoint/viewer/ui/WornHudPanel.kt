@@ -173,6 +173,7 @@ internal fun WornHudPanel(
     canShowHuds: Boolean = true,
     canTouchHud: (HudOption) -> Boolean = { true },
     rlvaRestrictionNotice: String? = null,
+    mouselookHiddenNotice: String? = null,
     canMutateAttachments: Boolean = true,
     mutationBlockedNotice: String? = null,
     reattachAvailability: (HudOption) -> HudReattachAvailability = { option ->
@@ -203,6 +204,17 @@ internal fun WornHudPanel(
                     .fillMaxWidth()
                     .linkpointPoliteStatus()
                     .testTag("world_hud_rlva_notice"),
+            )
+        }
+        if (!mouselookHiddenNotice.isNullOrBlank()) {
+            Text(
+                text = mouselookHiddenNotice,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.secondary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .linkpointPoliteStatus()
+                    .testTag("world_hud_mouselook_notice"),
             )
         }
         if (!mutationBlockedNotice.isNullOrBlank()) {

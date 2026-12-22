@@ -1898,6 +1898,7 @@
     <string name="world_hud_live_face_inactive_cd">开启相机实时面部捕捉</string>
     <string name="world_hud_live_face_on">实时面部 · 相机</string>
     <string name="world_hud_menu_scale_padding">全局缩放与边距…</string>
+    <string name="world_hud_mouselook_hidden_notice">第一人称视角下已隐藏穿戴的 HUD。请退出第一人称视角，或在控制设置中开启“第一人称下显示 HUD”。</string>
     <string name="world_hud_pan_down_cd">向下移动 HUD</string>
     <string name="world_hud_pan_left_cd">将 HUD 左移</string>
     <string name="world_hud_pan_right_cd">将 HUD 右移</string>
