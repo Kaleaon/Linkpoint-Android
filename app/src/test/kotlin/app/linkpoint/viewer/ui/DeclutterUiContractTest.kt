@@ -26,6 +26,7 @@ class DeclutterUiContractTest {
                 File(file.parentFile, "WorldCamFlyActionCluster.kt"),
                 File(file.parentFile, "WorldMovementPadOverlay.kt"),
                 File(file.parentFile, "WorldToolsMenuSheet.kt"),
+                File(file.parentFile, "WorldHudTopOverlay.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(
