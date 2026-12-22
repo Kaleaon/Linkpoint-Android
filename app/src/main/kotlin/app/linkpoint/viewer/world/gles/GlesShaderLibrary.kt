@@ -951,6 +951,7 @@ object GlesShaderCatalog {
             ${d.header}
             ${d.fragPrecisionPreamble("            ")}
             precision mediump sampler2DArray;
+            precision mediump samplerCube;
             ${d.vIn} ${d.highp} vec3 vWorldPos;
             ${d.vIn} vec3 vNormal;
             ${d.vIn} vec2 vUv;
@@ -1018,12 +1019,14 @@ object GlesShaderCatalog {
             uniform highp vec4 uShadowParams;
             uniform float uLinearOutput;
             ${spotProjectorDeclsSnippet("            ")}
+            ${GlesSkyIblShaderSnippets.iblUniformsDeclsSnippet("            ")}
             ${d.outDecl}
             ${acesFilmSnippet("            ")}
             ${srgbToLinearSnippet("            ")}
             ${linearToSrgbSnippet("            ")}
             ${sampleShadowPcfSnippet("            ")}
             ${evalPbrLightF0Snippet("            ")}
+            ${GlesSkyIblShaderSnippets.evalShIrradianceSnippet("            ")}
             ${spotProjectorCommonHelpersSnippet("            ")}
             ${spotProjectorPbrHelperSnippet("            ")}
             ${applyWaterFogSnippet(d.highp, "            ", linearSpace = true)}
@@ -1496,8 +1499,7 @@ object GlesShaderCatalog {
                 float ndv = max(dot(n, viewDir), 0.0);
                 vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
                 vec3 fogLin = srgbToLinear(uFogColor);
-                vec3 envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * ambEnv;
-                vec3 envSpec = Fenv * mix(uAmbientColor, fogLin, 0.45) * (1.0 - roughness * 0.7) * ao;
+                ${GlesSkyIblShaderSnippets.iblEnvDiffuseSpecSnippet("                ")}
                 for (int i = 0; i < $MAX_POINT_LIGHTS; i++) {
                     if (i >= uLightCount) break;
                     highp vec3 toLight = uLightPosRange[i].xyz - vWorldPos;
@@ -3004,6 +3006,7 @@ object GlesShaderCatalog {
         return """
             ${d.header}
             ${d.fragPrecisionPreamble("            ")}
+            precision mediump samplerCube;
             ${d.vIn} ${d.highp} vec3 vWorldPos;
             ${d.vIn} vec3 vNormal;
             ${d.vIn} vec2 vUv;
@@ -3015,6 +3018,7 @@ object GlesShaderCatalog {
             uniform sampler2D uNormalMap;
             uniform sampler2D uMetallicRoughnessMap;
             uniform sampler2D uEmissiveMap;
+            uniform sampler2D uOcclusionMap;
             uniform highp sampler2D uShadowMap;
             uniform highp mat4 uLightViewProj;
             uniform highp vec4 uShadowParams;
@@ -3042,7 +3046,10 @@ object GlesShaderCatalog {
             uniform vec2 uKhrMrRot;
             uniform vec4 uKhrEmissiveXform;
             uniform vec2 uKhrEmissiveRot;
+            uniform vec4 uKhrOcclusionXform;
+            uniform vec2 uKhrOcclusionRot;
             ${spotProjectorDeclsSnippet("            ")}
+            ${GlesSkyIblShaderSnippets.iblUniformsDeclsSnippet("            ")}
             ${d.outDecl}
 
             ${acesFilmSnippet("            ")}
@@ -3079,6 +3086,8 @@ object GlesShaderCatalog {
             ${sampleShadowPcfSnippet("            ")}
 
             ${evalPbrLightF0Snippet("            ")}
+
+            ${GlesSkyIblShaderSnippets.evalShIrradianceSnippet("            ")}
 
             vec3 evalPbrLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness) {
                 return evalPbrLightF0(N, V, L, radiance, albedo, metallic, roughness, mix(vec3(0.04), albedo, metallic));
@@ -3136,6 +3145,7 @@ object GlesShaderCatalog {
                 vec3 lit;
                 if (uPbrParams.z > 0.5) {
                     float ao = 1.0;
+                    float packedOcc = 1.0;
                     float roughness = clamp(uPbrParams.y, 0.04, 1.0);
                     float metallic = clamp(uPbrParams.x, 0.0, 1.0);
                     vec3 texLin = (uColorTexLinear.x > 0.5) ? srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) : clamp(tex.rgb, 0.0, 1.0);
@@ -3158,14 +3168,24 @@ object GlesShaderCatalog {
                         float f0Scalar = 0.16 * reflectance * reflectance;
                         vec3 specChroma = (specPeak > 0.001) ? (specTint / specPeak) : vec3(1.0);
                         F0 = vec3(f0Scalar) * srgbToLinear(clamp(specChroma, 0.0, 1.0));
-                    } else if (uPbrMapFlags.y > 0.5) {
-                        vec2 mrUv = khrUv(vUv, uKhrMrXform, uKhrMrRot);
-                        vec2 mrSampleUv = vec2(mrUv.x, mix(mrUv.y, 1.0 - mrUv.y, uPbrMapFlipY.y));
-                        vec3 mr = ${d.texFn}(uMetallicRoughnessMap, mrSampleUv).rgb;
-                        ao = mix(1.0, mr.r, uOcclusionStrength);
-                        roughness = clamp(mr.g * uPbrParams.y, 0.04, 1.0);
-                        metallic = clamp(mr.b * uPbrParams.x, 0.0, 1.0);
-                        F0 = mix(vec3(0.04), albedoLin, metallic);
+                    } else {
+                        if (uPbrMapFlags.y > 0.5) {
+                            vec2 mrUv = khrUv(vUv, uKhrMrXform, uKhrMrRot);
+                            vec2 mrSampleUv = vec2(mrUv.x, mix(mrUv.y, 1.0 - mrUv.y, uPbrMapFlipY.y));
+                            vec3 mr = ${d.texFn}(uMetallicRoughnessMap, mrSampleUv).rgb;
+                            packedOcc = mr.r;
+                            roughness = clamp(mr.g * uPbrParams.y, 0.04, 1.0);
+                            metallic = clamp(mr.b * uPbrParams.x, 0.0, 1.0);
+                            F0 = mix(vec3(0.04), albedoLin, metallic);
+                        }
+                        if (uPbrMapFlags.w > 1.5) {
+                            vec2 occUv = khrUv(vUv, uKhrOcclusionXform, uKhrOcclusionRot);
+                            vec2 occSampleUv = vec2(occUv.x, mix(occUv.y, 1.0 - occUv.y, uPbrMapFlipY.w));
+                            float occSample = ${d.texFn}(uOcclusionMap, occSampleUv).r;
+                            ao = mix(1.0, occSample, uOcclusionStrength);
+                        } else if (uPbrMapFlags.w > 0.5 && uPbrMapFlags.y > 0.5) {
+                            ao = mix(1.0, packedOcc, uOcclusionStrength);
+                        }
                     }
                     if (uEmissiveMask > 0.5) {
                         emissive += albedoLin * tex.a;
@@ -3187,23 +3207,7 @@ object GlesShaderCatalog {
                     vec3 ambEnv = uAmbientColor * mix(0.68, 1.18, hemi) * ao;
                     float ndv = max(dot(n, viewDir), 0.0);
                     vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
-                    vec3 envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * ambEnv;
-                    vec3 reflDir = reflect(-viewDir, n);
-                    float reflUp = clamp(reflDir.z, -1.0, 1.0);
-                    vec3 skyHorizon = mix(fogLin, uAmbientColor, 0.35);
-                    vec3 skyZenith = max(uAmbientColor * 1.45, fogLin * 0.75);
-                    vec3 groundBounce = uAmbientColor * 0.42;
-                    float skyT = pow(clamp(reflUp, 0.0, 1.0), 0.55);
-                    float groundT = clamp(-reflUp, 0.0, 1.0);
-                    vec3 sharpEnv = mix(skyHorizon, skyZenith, skyT);
-                    sharpEnv = mix(sharpEnv, groundBounce, smoothstep(0.0, 0.65, groundT));
-                    float sunSpecDot = max(dot(reflDir, lDir), 0.0);
-                    float sunPower = mix(96.0, 4.0, roughness * roughness);
-                    float sunSheenWeight = (1.0 - roughness * 0.85) * (0.28 * shadow + 0.06);
-                    vec3 sunSheen = uLightColor * (pow(sunSpecDot, sunPower) * sunSheenWeight);
-                    vec3 roughEnv = mix(uAmbientColor, skyHorizon, 0.5);
-                    vec3 envColor = mix(sharpEnv, roughEnv, roughness * roughness) + sunSheen;
-                    vec3 envSpec = Fenv * envColor * (1.0 - roughness * 0.55) * ao;
+                    ${GlesSkyIblShaderSnippets.iblEnvDiffuseSpecSnippet("                    ")}
                     vec3 pbrLin = envDiff + envSpec + direct;
                     lit = mix(pbrLin, albedoLin, clamp(uFullbright, 0.0, 1.0)) + emissive + albedoLin * (uGlow * (0.85 + uBloomStrength * 0.55));
                 } else {

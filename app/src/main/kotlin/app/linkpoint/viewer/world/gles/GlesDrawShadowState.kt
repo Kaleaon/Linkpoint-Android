@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.gles
 
 import android.opengl.GLES20
+import app.linkpoint.viewer.world.LitMaterial
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -148,7 +149,7 @@ internal class GlesDrawShadowState {
     }
 
     /**
-     * Returns true if a non-zero texture unit (1..4) is currently active so `drawBucket()` can
+     * Returns true if a non-zero texture unit (1..7) is currently active so `drawBucket()` can
      * restore `GL_TEXTURE0` before returning to downstream passes (water, particles, HUD).
      */
     fun shouldRestoreTextureUnit0(): Boolean {
@@ -215,12 +216,20 @@ internal class GlesDrawShadowState {
         hasNormalMap: Boolean,
         hasMrMap: Boolean,
         hasEmissiveMap: Boolean,
+        occlusionMode: Float = LitMaterial.OCCLUSION_MODE_NONE,
     ): Boolean {
         if (loc < 0) return false
+        val occBits =
+            when {
+                occlusionMode > 1.5f -> 2
+                occlusionMode > 0.5f -> 1
+                else -> 0
+            }
         val mask =
             (if (hasNormalMap) 1 else 0) or
                 (if (hasMrMap) 2 else 0) or
-                (if (hasEmissiveMap) 4 else 0)
+                (if (hasEmissiveMap) 4 else 0) or
+                (occBits shl 3)
         if (mask == lastPbrMapFlagsMask) return false
         lastPbrMapFlagsMask = mask
         return true
@@ -231,12 +240,14 @@ internal class GlesDrawShadowState {
         normalFlip: Boolean,
         mrFlip: Boolean,
         emissiveFlip: Boolean,
+        occlusionFlip: Boolean = false,
     ): Boolean {
         if (loc < 0) return false
         val mask =
             (if (normalFlip) 1 else 0) or
                 (if (mrFlip) 2 else 0) or
-                (if (emissiveFlip) 4 else 0)
+                (if (emissiveFlip) 4 else 0) or
+                (if (occlusionFlip) 8 else 0)
         if (mask == lastPbrMapFlipYMask) return false
         lastPbrMapFlipYMask = mask
         return true
@@ -457,7 +468,8 @@ internal class GlesDrawShadowState {
         const val KHR_SLOT_NORMAL = 1
         const val KHR_SLOT_MR = 2
         const val KHR_SLOT_EMISSIVE = 3
-        const val KHR_SLOT_COUNT = 4
+        const val KHR_SLOT_OCCLUSION = 4
+        const val KHR_SLOT_COUNT = 5
     }
 }
 

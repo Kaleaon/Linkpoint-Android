@@ -47,6 +47,10 @@ internal class GlesProgram(
         private set
     var uKhrEmissiveRotLoc: Int = -1
         private set
+    var uKhrOcclusionXformLoc: Int = -1
+        private set
+    var uKhrOcclusionRotLoc: Int = -1
+        private set
     var uEmissiveFactorLoc: Int = -1
         private set
     var uEmissiveMaskLoc: Int = -1
@@ -126,6 +130,8 @@ internal class GlesProgram(
         uKhrMrRotLoc = uniformLookup("uKhrMrRot")
         uKhrEmissiveXformLoc = uniformLookup("uKhrEmissiveXform")
         uKhrEmissiveRotLoc = uniformLookup("uKhrEmissiveRot")
+        uKhrOcclusionXformLoc = uniformLookup("uKhrOcclusionXform")
+        uKhrOcclusionRotLoc = uniformLookup("uKhrOcclusionRot")
         uEmissiveFactorLoc = uniformLookup("uEmissiveFactor")
         uEmissiveMaskLoc = uniformLookup("uEmissiveMask")
         uLegacyNormalUvLoc = uniformLookup("uLegacyNormalUv")
@@ -185,6 +191,8 @@ internal class GlesProgram(
         uKhrMrRotLoc = -1
         uKhrEmissiveXformLoc = -1
         uKhrEmissiveRotLoc = -1
+        uKhrOcclusionXformLoc = -1
+        uKhrOcclusionRotLoc = -1
         uEmissiveFactorLoc = -1
         uEmissiveMaskLoc = -1
         uLegacyNormalUvLoc = -1
