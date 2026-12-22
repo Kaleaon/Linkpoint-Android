@@ -2366,9 +2366,13 @@ exit 2
             any("/actions/workflows/main-push-guardrail.yml/runs" in (r["path"] or "") for r in requests),
             msg=f"Expected push run to query checkpoint workflow runs. requests={requests}",
         )
+        self.assertTrue(
+            all("/actions/workflows/" in (r["path"] or "") for r in requests),
+            msg=f"Only checkpoint workflow lookup requests are expected on valid merge push; requests={requests}",
+        )
         self.assertFalse(
-            any(f"/commits/{historical_direct_push_sha}/pulls" in (r["path"] or "") for r in requests),
-            msg=f"Expected no PR provenance query for historical base commit. requests={requests}",
+            any(historical_direct_push_sha in (r["path"] or "") for r in requests),
+            msg=f"Stale historical direct push should not be audited on push; requests={requests}",
         )
 
         # 2. Manual workflow_dispatch without baseline_sha STILL loads baseline file and audits full range
