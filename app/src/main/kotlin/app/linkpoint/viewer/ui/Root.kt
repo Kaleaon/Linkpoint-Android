@@ -547,7 +547,6 @@ private fun Main(
     SyncPersistedZenMode(host = host, zenMode = zenMode, onZenModeSync = { zenMode = it })
     val region by session.region.collectAsStateWithLifecycle()
     val balance by session.balance.collectAsStateWithLifecycle()
-    val profileTarget by host.profileTarget.collectAsStateWithLifecycle()
     val inventoryShareTarget by host.inventoryShareTarget.collectAsStateWithLifecycle()
     val abuseReportTarget by host.abuseReportTarget.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
@@ -604,6 +603,12 @@ private fun Main(
         NavDestination.fromRouteName(req.second)?.let { target ->
             if (target == NavDestination.RADAR) {
                 host.peopleHubTab.value = PeopleHubTab.NEARBY
+            }
+            if (target == NavDestination.MORE &&
+                destination != NavDestination.MORE &&
+                host.pendingTabReturnPreserve.value == req.first
+            ) {
+                returnDestination = destination
             }
             if (target != NavDestination.MORE) {
                 host.pendingMoreNavigation.value
@@ -798,7 +803,6 @@ private fun Main(
                 val currentPostureForKeys = LocalWindowPosture.current
                 val hasOpenModal = showAppearanceSheet ||
                     showBalanceDialog ||
-                    profileTarget != null ||
                     inventoryShareTarget != null ||
                     abuseReportTarget != null ||
                     teleportSession != null
@@ -1147,7 +1151,6 @@ private fun Main(
         if (!isInPictureInPictureMode) {
             RootModalDialogs(
                 host = host,
-                profileTarget = profileTarget,
                 abuseReportTarget = abuseReportTarget,
                 inventoryShareTarget = inventoryShareTarget,
             )
@@ -1295,18 +1298,9 @@ private fun RootAutoPilotChipOverlay(
 @Composable
 private fun RootModalDialogs(
     host: ViewerHost,
-    profileTarget: Pair<java.util.UUID, String>?,
     abuseReportTarget: ViewerHost.AbuseReportTarget?,
     inventoryShareTarget: ViewerHost.InventoryShareTarget?,
 ) {
-    profileTarget?.let { (id, name) ->
-        ProfileDialog(
-            host = host,
-            id = id,
-            name = name,
-            onDismiss = host::dismissProfile,
-        )
-    }
     abuseReportTarget?.let { target ->
         ReportAbuseDialog(
             host = host,
