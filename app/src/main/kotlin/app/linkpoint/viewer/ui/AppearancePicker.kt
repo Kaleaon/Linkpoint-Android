@@ -16,10 +16,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -1455,10 +1453,9 @@ private fun FeaturedDesignCombosStrip(
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ThemedSectionTitle(stringResource(R.string.settings_appearance_featured_combos_title))
-        Row(
+        FocusableHorizontalStrip(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .testTag("appearance_featured_combos"),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1485,6 +1482,7 @@ private fun FeaturedDesignCombosStrip(
                     },
                     useDefaultBorder = !isArtDecoStepped,
                     modifier = Modifier
+                        .stripFocusableItem()
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(shape)
                         .then(

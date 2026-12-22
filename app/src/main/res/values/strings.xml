@@ -1,4 +1,5 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="a11y_dpad_capture_active">Control captured. Use arrows to adjust, Back to exit.</string>
     <string name="a11y_state_collapsed">Collapsed</string>
     <string name="a11y_state_expanded">Expanded</string>
     <string name="action_cancel">Cancel</string>
