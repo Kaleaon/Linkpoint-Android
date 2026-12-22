@@ -1503,11 +1503,7 @@ internal fun resolveWorldChatBarSurfaceConfig(
     }
     val isFrostedGlassBar = navChrome == NavChrome.LIQUID_GLASS || navChrome == NavChrome.ORBITAL_HUD
     val shape = if (navChrome == NavChrome.FRUTIGER_AERO) look.panelShape else look.inputShape
-    val containerColor = if (isFrostedGlassBar) {
-        Color.Transparent
-    } else {
-        look.panelSurface.copy(alpha = 0.90f)
-    }
+    val containerColor = if (isFrostedGlassBar) Color.Transparent else look.panelSurface.copy(alpha = 0.90f)
     val border = when {
         isFrostedGlassBar -> null
         navChrome == NavChrome.FRUTIGER_AERO && glassEnabled && !inputFocused -> null
