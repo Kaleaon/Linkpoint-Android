@@ -1179,6 +1179,8 @@ private fun LiveDesignPreviewCard(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
+                                    val activeLayoutName = activeLayout.localizedName()
+                                    val activePaletteName = activePalette.localizedName()
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1189,7 +1191,7 @@ private fun LiveDesignPreviewCard(
                                         val useBracketedTitle = isPipBoy || chrome == NavChrome.BOTTOM_TERMINAL
                                         Text(
                                             text = SettingsThemeStyle.formatTitle(
-                                                if (useBracketedTitle) "[ ${activeLayout.name} · ${activePalette.name} ]" else "${activeLayout.name} · ${activePalette.name}",
+                                                if (useBracketedTitle) "[ $activeLayoutName · $activePaletteName ]" else "$activeLayoutName · $activePaletteName",
                                                 activeLayout,
                                             ),
                                             style = MaterialTheme.typography.labelLarge,
@@ -1201,7 +1203,7 @@ private fun LiveDesignPreviewCard(
                                         )
                                     }
                                     Text(
-                                        text = activeLayout.subtitle,
+                                        text = activeLayout.localizedSubtitle(),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = cs.onSurfaceVariant,
                                         maxLines = 2,
@@ -1457,7 +1459,7 @@ private fun FeaturedDesignCombosStrip(
                             }
                         }
                         Text(
-                            text = SettingsThemeStyle.formatTitle(combo.label, layout),
+                            text = SettingsThemeStyle.formatTitle(combo.localizedLabel(), layout),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             color = if (isSelected) cs.onPrimaryContainer else cs.onSurface,
@@ -1706,7 +1708,10 @@ private fun AppearanceColourPackSection(
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.settings_appearance_picker_active, SettingsThemeStyle.formatTitle(activePalette.name, layout)),
+                        text = stringResource(
+                            R.string.settings_appearance_picker_active,
+                            SettingsThemeStyle.formatTitle(activePalette.localizedName(), layout),
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurface,
                         maxLines = 1,
@@ -1860,8 +1865,9 @@ internal fun resolveLayoutPackTileTypography(
     pack: LayoutPack,
     baseTitleStyle: TextStyle,
     baseSubtitleStyle: TextStyle,
+    displayName: String = pack.name,
 ): LayoutPackTileTypography = LayoutPackTileTypography(
-    formattedTitle = SettingsThemeStyle.formatTitle(pack.name, pack),
+    formattedTitle = SettingsThemeStyle.formatTitle(displayName, pack),
     titleStyle = baseTitleStyle.copy(
         fontFamily = pack.displayFontFamily,
         letterSpacing = pack.headerLetterSpacing.sp,
@@ -1944,6 +1950,7 @@ private fun LayoutPackTile(
                 pack = pack,
                 baseTitleStyle = MaterialTheme.typography.labelLarge,
                 baseSubtitleStyle = MaterialTheme.typography.labelSmall,
+                displayName = pack.localizedName(),
             )
             Text(
                 text = tileTypography.formattedTitle,
@@ -1952,7 +1959,7 @@ private fun LayoutPackTile(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = pack.subtitle,
+                text = pack.localizedSubtitle(),
                 style = tileTypography.subtitleStyle,
                 color = cs.onSurfaceVariant,
                 maxLines = 2,
@@ -2381,8 +2388,8 @@ private fun PaletteRow(
         border = if (selected) LocalLinkpointLook.current.borderStroke(borderColor, width = 2.dp) else null,
     ) {
         ThemedRadioRow(
-            title = SettingsThemeStyle.formatTitle(palette.name, activeLayout),
-            summary = palette.note,
+            title = SettingsThemeStyle.formatTitle(palette.localizedName(), activeLayout),
+            summary = palette.localizedNote(),
             selected = selected,
             onClick = onClick,
             modifier = Modifier
