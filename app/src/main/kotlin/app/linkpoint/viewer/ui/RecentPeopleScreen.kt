@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -205,7 +204,7 @@ private fun formatRecentRelativeTime(lastSeenAtMs: Long, nowMs: Long): String {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RecentPeopleScreen(host: ViewerHost) {
     val sessionState by host.session.state.collectAsState()
@@ -458,7 +457,6 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RecentPeopleControlsHeader(
     host: ViewerHost,
@@ -748,7 +746,6 @@ private fun RecentPersonRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RecentPersonDetailPanel(
     host: ViewerHost,

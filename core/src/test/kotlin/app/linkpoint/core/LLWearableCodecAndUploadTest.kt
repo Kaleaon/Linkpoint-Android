@@ -27,10 +27,12 @@ import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableSaleInfo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -1014,27 +1016,49 @@ class LLWearableCodecAndUploadTest {
             val appliedOutfitHeight = session.scene.avatarAppearance(sim.agent)!!.visualParams[VisualParams.IDX_HEIGHT].toInt() and 0xFF
             assertEquals("Incoming AvatarAppearance must update SceneStore after outfit switch", 142, appliedOutfitHeight)
 
-            // wearItemResult equipping a wearable also clears dirty flag and increments reset revision.
-            session.setAppearanceEditingDirty(true)
-            val revBeforeItem = session.appearanceDraftResetRevision.value
-            val wearableItem = InventoryItem(
-                id = shapeItemId,
-                parentId = bodyPartsFolderId,
-                name = "My Shape",
-                assetType = 13,
-                invType = 18,
-                description = "",
-                assetId = shapeAssetId,
-                flags = WearableType.SHAPE.code,
-                creatorId = sim.agent,
-                ownerId = sim.agent,
-                baseMask = InventoryItem.PERM_ALL,
-                ownerMask = InventoryItem.PERM_ALL,
-            )
-            val wornItemResult = session.wearItemResult(wearableItem, replace = true)
-            assertTrue("Expected Success, got $wornItemResult", wornItemResult is OutfitActionResult.Success)
-            assertFalse("wearItemResult equipping a wearable must clear dirty flag", session.isAppearanceEditingDirty.value)
-            assertTrue(session.appearanceDraftResetRevision.value > revBeforeItem)
+            // wearItemResult equipping a wearable clears the affected slot and emits a slot-scoped
+            // invalidation without triggering a global appearanceDraftResetRevision increment.
+            val slotInvalidations = CopyOnWriteArrayList<ViewerSession.AppearanceSlotInvalidation>()
+            val invalidationJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                session.appearanceDraftSlotInvalidations.collect { val _ = slotInvalidations.add(it) }
+            }
+            try {
+                session.setAppearanceEditingDirty(true)
+                val revBeforeItem = session.appearanceDraftResetRevision.value
+                val wearableItem = InventoryItem(
+                    id = shapeItemId,
+                    parentId = bodyPartsFolderId,
+                    name = "My Shape",
+                    assetType = 13,
+                    invType = 18,
+                    description = "",
+                    assetId = shapeAssetId,
+                    flags = WearableType.SHAPE.code,
+                    creatorId = sim.agent,
+                    ownerId = sim.agent,
+                    baseMask = InventoryItem.PERM_ALL,
+                    ownerMask = InventoryItem.PERM_ALL,
+                )
+                val wornItemResult = session.wearItemResult(wearableItem, replace = true)
+                assertTrue("Expected Success, got $wornItemResult", wornItemResult is OutfitActionResult.Success)
+                assertFalse("wearItemResult equipping a wearable must clear dirty flag", session.isAppearanceEditingDirty.value)
+                assertEquals(
+                    "Single-item wear must not trigger global appearanceDraftResetRevision",
+                    revBeforeItem,
+                    session.appearanceDraftResetRevision.value,
+                )
+                val deadline = System.currentTimeMillis() + 2_000L
+                while (slotInvalidations.isEmpty() && System.currentTimeMillis() < deadline) {
+                    delay(10)
+                }
+                assertEquals(
+                    "wearItemResult must emit slot-scoped invalidation for SHAPE",
+                    listOf(ViewerSession.AppearanceSlotInvalidation(setOf(WearableType.SHAPE))),
+                    slotInvalidations.toList(),
+                )
+            } finally {
+                invalidationJob.cancel()
+            }
         } finally {
             session.logout()
             scope.cancel()
@@ -2494,5 +2518,199 @@ class LLWearableCodecAndUploadTest {
             .u8(1) // AppearanceHover block count
             .vec3(0f, 0f, 0f)
         sim.inject(Outgoing(Msg.AvatarAppearance, w.toByteArray(), true))
+    }
+
+    @Test
+    fun slotScopedWearTakeOffAndPartialOutfitMutationsPreserveUnrelatedDirtySlots() = runBlocking {
+        val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000150")
+        val shirt1Id = UUID.fromString("11111111-1111-4000-8000-000000000151")
+        val shirt1AssetId = UUID.fromString("22222222-1111-4000-8000-000000000151")
+        val shirt2Id = UUID.fromString("11111111-1111-4000-8000-000000000152")
+        val shirt2AssetId = UUID.fromString("22222222-1111-4000-8000-000000000152")
+        val pantsId = UUID.fromString("11111111-1111-4000-8000-000000000153")
+        val pantsAssetId = UUID.fromString("22222222-1111-4000-8000-000000000153")
+        val jacketId = UUID.fromString("11111111-1111-4000-8000-000000000154")
+        val jacketAssetId = UUID.fromString("22222222-1111-4000-8000-000000000154")
+
+        val sim = FakeSim()
+        val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+        val baseHttp = buildMockHttp(calls = calls, includeUpdateCap = true)
+        val http = object : Http by baseHttp {
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url == "https://sim.test/inv") {
+                    val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                    val folders = (req["folders"] as List<*>).map { entry ->
+                        val folderId = (entry as Map<*, *>)["folder_id"] as UUID
+                        val items = when (folderId) {
+                            outfitFolderId -> listOf(
+                                mapOf(
+                                    "item_id" to shirt1Id,
+                                    "parent_id" to outfitFolderId,
+                                    "name" to "Outfit Shirt",
+                                    "type" to 5,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.SHIRT.code,
+                                    "desc" to "",
+                                    "asset_id" to shirt1AssetId,
+                                    "permissions" to mapOf(
+                                        "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                                        "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                    ),
+                                ),
+                                mapOf(
+                                    "item_id" to jacketId,
+                                    "parent_id" to outfitFolderId,
+                                    "name" to "Outfit Jacket",
+                                    "type" to 5,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.JACKET.code,
+                                    "desc" to "",
+                                    "asset_id" to jacketAssetId,
+                                    "permissions" to mapOf(
+                                        "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                                        "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                    ),
+                                ),
+                            )
+
+                            else -> emptyList()
+                        }
+                        mapOf(
+                            "folder_id" to folderId,
+                            "categories" to emptyList<Any>(),
+                            "items" to items,
+                        )
+                    }
+                    return HttpResponse(200, Llsd.toXml(mapOf("folders" to folders)).toByteArray())
+                }
+                return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val invalidations = CopyOnWriteArrayList<ViewerSession.AppearanceSlotInvalidation>()
+        val collectJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            session.appearanceDraftSlotInvalidations.collect { val _ = invalidations.add(it) }
+        }
+        try {
+            val login = buildLogin(sim).copy(
+                inventorySkeleton = skeleton() + InventoryFolder(outfitFolderId, rootId, "Layer Pack", 47, 1),
+            )
+            session.connect(login)
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] != null }
+            sendAgentWearablesUpdate(
+                sim,
+                listOf(
+                    WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId, "My Shape"),
+                    WornWearable(WearableType.SHIRT, shirt1Id, shirt1AssetId, "Shirt 1"),
+                    WornWearable(WearableType.SHIRT, shirt2Id, shirt2AssetId, "Shirt 2"),
+                    WornWearable(WearableType.PANTS, pantsId, pantsAssetId, "Pants"),
+                    WornWearable(WearableType.JACKET, jacketId, jacketAssetId, "Jacket"),
+                ),
+            )
+            val _ = session.wornWearables.awaitState(what = "initial wearables") {
+                it[WearableType.JACKET]?.firstOrNull()?.itemId == jacketId
+            }
+
+            val revStart = session.appearanceDraftResetRevision.value
+
+            // 1. Single-item wear on SHIRT clears SHIRT only and preserves dirty SHAPE.
+            session.setDirtyAppearanceSlots(setOf(WearableType.SHAPE, WearableType.SHIRT))
+            val newShirtItem = InventoryItem(
+                id = shirt1Id,
+                parentId = outfitFolderId,
+                name = "Shirt 1",
+                assetType = 5,
+                invType = 18,
+                description = "",
+                assetId = shirt1AssetId,
+                flags = WearableType.SHIRT.code,
+                creatorId = sim.agent,
+                ownerId = sim.agent,
+                baseMask = InventoryItem.PERM_ALL,
+                ownerMask = InventoryItem.PERM_ALL,
+            )
+            val wearRes = session.wearItemResult(newShirtItem, replace = false)
+            assertTrue("Expected Success, got $wearRes", wearRes is OutfitActionResult.Success)
+            assertEquals(setOf(WearableType.SHAPE), session.dirtyAppearanceSlots.value)
+            assertEquals(revStart, session.appearanceDraftResetRevision.value)
+
+            // 2. takeOffWearableItemResult on one of two SHIRT layers clears SHIRT with itemId scope and preserves SHAPE.
+            invalidations.clear()
+            session.setDirtyAppearanceSlots(setOf(WearableType.SHAPE, WearableType.SHIRT))
+            val takeOffOneShirt = session.takeOffWearableItemResult(shirt1Id)
+            assertTrue("Expected Success, got $takeOffOneShirt", takeOffOneShirt is OutfitActionResult.Success)
+            assertEquals(setOf(WearableType.SHAPE), session.dirtyAppearanceSlots.value)
+            val deadline1 = System.currentTimeMillis() + 2_000L
+            while (invalidations.isEmpty() && System.currentTimeMillis() < deadline1) delay(10)
+            assertEquals(setOf(WearableType.SHIRT), invalidations.last().slots)
+            assertTrue("Removed stacked layer ID must be included", shirt1Id in invalidations.last().itemIds)
+
+            // 3. takeOffWearableResult clears PANTS and preserves SHAPE.
+            session.setDirtyAppearanceSlots(setOf(WearableType.SHAPE, WearableType.PANTS))
+            val takeOffPants = session.takeOffWearableResult(WearableType.PANTS)
+            assertTrue("Expected Success, got $takeOffPants", takeOffPants is OutfitActionResult.Success)
+            assertEquals(setOf(WearableType.SHAPE), session.dirtyAppearanceSlots.value)
+
+            // 4. removeAllClothesResult skips RLVa-locked JACKET and preserves SHAPE + locked JACKET dirty state.
+            val rlvSource = UUID.randomUUID()
+            session.rlva.enabled = true
+            val _ = session.rlva.processCommand(rlvSource, "RLV Relay", "@remoutfit:jacket=n")
+            session.setDirtyAppearanceSlots(setOf(WearableType.SHAPE, WearableType.SHIRT, WearableType.JACKET))
+            val removeAllRes = session.removeAllClothesResult()
+            assertTrue("Expected Success, got $removeAllRes", removeAllRes is OutfitActionResult.Success)
+            assertEquals(
+                "removeAllClothesResult must clear removed SHIRT but preserve SHAPE and RLVa-locked JACKET",
+                setOf(WearableType.SHAPE, WearableType.JACKET),
+                session.dirtyAppearanceSlots.value,
+            )
+            assertEquals(revStart, session.appearanceDraftResetRevision.value)
+
+            // 5. Additive wearOutfitFolderResult (replace = false) clears touched clothing slots without wiping SHAPE.
+            session.rlva.clearAll()
+            session.setDirtyAppearanceSlots(setOf(WearableType.SHAPE, WearableType.SHIRT, WearableType.PANTS))
+            val addOutfitRes = session.wearOutfitFolderResult(outfitFolderId, replace = false)
+            assertTrue("Expected Success, got $addOutfitRes", addOutfitRes is OutfitActionResult.Success)
+            assertEquals(
+                "Additive outfit wear must clear only touched SHIRT/JACKET slots and preserve SHAPE and PANTS",
+                setOf(WearableType.SHAPE, WearableType.PANTS),
+                session.dirtyAppearanceSlots.value,
+            )
+            assertEquals(revStart, session.appearanceDraftResetRevision.value)
+
+            // 6. removeOutfitFolderResult clears removed clothing slots, skips RLVa-locked JACKET, preserves SHAPE.
+            val _ = session.rlva.processCommand(rlvSource, "RLV Relay", "@remoutfit:jacket=n")
+            session.setDirtyAppearanceSlots(setOf(WearableType.SHAPE, WearableType.SHIRT, WearableType.JACKET))
+            val removeOutfitRes = session.removeOutfitFolderResult(outfitFolderId)
+            assertTrue("Expected Success, got $removeOutfitRes", removeOutfitRes is OutfitActionResult.Success)
+            assertEquals(
+                "removeOutfitFolderResult must clear removed SHIRT while preserving SHAPE and RLVa-locked JACKET",
+                setOf(WearableType.SHAPE, WearableType.JACKET),
+                session.dirtyAppearanceSlots.value,
+            )
+            assertEquals(revStart, session.appearanceDraftResetRevision.value)
+        } finally {
+            collectJob.cancel()
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
     }
 }

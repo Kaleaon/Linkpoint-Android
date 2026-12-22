@@ -917,6 +917,10 @@
     <string name="settings_estate_admin_confirm_kick_action">Kick</string>
     <string name="settings_estate_admin_confirm_kick_message">Kick %1$s out of this estate immediately?</string>
     <string name="settings_estate_admin_confirm_kick_title">Kick from Estate?</string>
+    <string name="settings_estate_admin_confirm_return_action">Return Objects</string>
+    <string name="settings_estate_admin_confirm_return_estate_message">Return matching objects owned by %1$s in every region of this estate? This cannot be undone.</string>
+    <string name="settings_estate_admin_confirm_return_region_message">Return matching objects owned by %1$s in this region? This cannot be undone.</string>
+    <string name="settings_estate_admin_confirm_return_title">Return Resident\'s Objects?</string>
     <string name="settings_estate_admin_confirm_tp_all_action">Teleport All Home</string>
     <string name="settings_estate_admin_confirm_tp_all_message">Send every resident currently in this region back to their home location?</string>
     <string name="settings_estate_admin_confirm_tp_all_title">Teleport All Residents Home?</string>
@@ -924,6 +928,15 @@
     <string name="settings_estate_admin_debug_disable_collisions">Disable Collisions</string>
     <string name="settings_estate_admin_debug_disable_physics">Disable Physics</string>
     <string name="settings_estate_admin_debug_disable_scripts">Disable Scripts</string>
+    <string name="settings_estate_admin_debug_return_all_estate">In every region of this estate</string>
+    <string name="settings_estate_admin_debug_return_btn">Return Objects</string>
+    <string name="settings_estate_admin_debug_return_choose">Choose</string>
+    <string name="settings_estate_admin_debug_return_others_land">On someone else\'s land only</string>
+    <string name="settings_estate_admin_debug_return_scripts_only">With scripts only</string>
+    <string name="settings_estate_admin_debug_return_status_estate">Requested estate-wide object return for %1$s.</string>
+    <string name="settings_estate_admin_debug_return_status_region">Requested sim-wide object return for %1$s.</string>
+    <string name="settings_estate_admin_debug_return_target_label">Resident name or UUID</string>
+    <string name="settings_estate_admin_debug_return_title">Object Return</string>
     <string name="settings_estate_admin_empty_list">No entries in this list.</string>
     <string name="settings_estate_admin_estate_allow_voice">Allow Voice Chat</string>
     <string name="settings_estate_admin_estate_apply">Apply Estate Settings</string>

@@ -553,9 +553,13 @@ internal class ParcelAudioBridgePlayer(
 }
 
 /**
- * Exported Media3 [MediaLibraryService] exposing Linkpoint's parcel audio and custom radio stream
- * to Android Auto, Bluetooth AVRCP, and [app.linkpoint.viewer.ViewerService] through one
- * authoritative [MediaLibrarySession] (`linkpoint_parcel_audio`).
+ * Exported bound-only Media3 [MediaLibraryService] exposing Linkpoint's parcel audio and custom
+ * radio stream to Android Auto, Bluetooth AVRCP, and [app.linkpoint.viewer.ViewerService] through
+ * one authoritative [MediaLibrarySession] (`linkpoint_parcel_audio`).
+ *
+ * [app.linkpoint.viewer.ViewerService] is the sole owner of `FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK`
+ * and publishes `MEDIA_NOTIFICATION_ID = 4`; this service suppresses Media3's default foreground
+ * promotion and default notification publishing via [onUpdateNotification].
  */
 @OptIn(UnstableApi::class)
 class ParcelAudioMediaLibraryService : MediaLibraryService() {
@@ -645,6 +649,16 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = librarySession
+
+    override fun onUpdateNotification(
+        session: MediaSession,
+        startInForegroundRequired: Boolean,
+    ) {
+        // Intentionally suppressed: ViewerService is the sole owner of the mediaPlayback
+        // foreground service type and publishes MEDIA_NOTIFICATION_ID = 4 via
+        // ViewerService.syncMediaNotification(). Skipping super ensures Media3 never invokes
+        // DefaultMediaNotificationProvider, startForegroundService(), or startForeground().
+    }
 
     override fun onDestroy() {
         val scope = serviceScope
