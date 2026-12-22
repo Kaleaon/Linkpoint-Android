@@ -6285,7 +6285,9 @@ class ViewerSession(
         if (expectedCircuit != null && root !== expectedCircuit) return@withLock null
         if (snapshotSessionIdentity() == null) return@withLock null
         val rebindStartedAt = monotonicClock()
-        if (!root.rebind()) return@withLock null
+        if (!root.rebindSafely(errorRecoveryManager, "ROOT_CIRCUIT_REBIND_FAILED", "Root UDP circuit rebind")) {
+            return@withLock null
+        }
         if (tearingDown) return@withLock null
         if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) return@withLock null
         if (circuit !== root) return@withLock null
@@ -6321,12 +6323,25 @@ class ViewerSession(
         root.send(buildAgentUpdate(identity, snapshot, effectiveFlags))
         root.send(Messages.startPingCheck(pingSeq.incrementAndGet()))
         val rootHandle = currentRootRegionHandle()
-        for (child in children.values) {
-            if (child.circuit.rebind()) {
+        for ((childKey, child) in children) {
+            val childRebound = child.circuit.rebindSafely(
+                errorRecoveryManager = errorRecoveryManager,
+                telemetryCode = "CHILD_CIRCUIT_REBIND_FAILED",
+                failureContext = "Child UDP circuit $childKey rebind",
+                details = mapOf("child" to childKey),
+            )
+            if (childRebound) {
                 child.circuit.send(Messages.useCircuitCode(child.circuitCode, identity.sessionId, identity.agentId))
                 child.circuit.send(Messages.agentThrottle(identity.agentId, identity.sessionId, child.circuitCode, throttleBps))
                 child.circuit.send(buildChildAgentUpdate(identity, snapshot, child, rootHandle))
                 child.circuit.send(Messages.startPingCheck(pingSeq.incrementAndGet()))
+            } else {
+                val _ = errorRecoveryManager?.logTelemetry(
+                    "session",
+                    "CHILD_CIRCUIT_REBIND_SKIPPED",
+                    "Skipped child UDP circuit $childKey after rebind failure",
+                    mapOf("child" to childKey),
+                )
             }
         }
         agentUpdateCoordinator.recordSent(snapshot)
@@ -6470,6 +6485,19 @@ class ViewerSession(
                     }
                     if (done) break
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Exception) {
+                transportRecoveryCoordinator.reset()
+                val _ = errorRecoveryManager?.logTelemetry(
+                    "session",
+                    "TRANSPORT_RECOVERY_FAILED",
+                    "Transport recovery failed with ${t::class.simpleName ?: "Exception"}: ${t.message ?: "unknown error"}",
+                )
+                if (_state.value == ConnectionState.RECONNECTING && !tearingDown) {
+                    teardown(preserveVoiceIntent = true)
+                    val _ = _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+                }
             } finally {
                 synchronized(transportRecoveryJobLock) {
                     if (transportRecoveryJob === selfJob) {
@@ -6519,15 +6547,7 @@ class ViewerSession(
             }
             _state.value = ConnectionState.RECONNECTING
             if (!recovery.isOnline.value) {
-                val _ = withTimeoutOrNull(silenceTimeoutMs.coerceAtLeast(0L)) {
-                    combine(
-                        recovery.isOnline,
-                        _state,
-                        transportRecoveryCoordinator.interruptActiveProbeFlow,
-                    ) { online, state, interrupted ->
-                        online || state != ConnectionState.RECONNECTING || interrupted
-                    }.first { it }
-                }
+                transportRecoveryCoordinator.awaitOnlineForRecovery(silenceTimeoutMs, recovery.isOnline, _state, wakeOnConnected = true)
             }
             if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
                 return TransportRecoveryCycleResult.INTERRUPTED
@@ -6559,12 +6579,7 @@ class ViewerSession(
                             return TransportRecoveryCycleResult.DISCONNECTED
                         }
                         if (targetCircuit != null && live !== targetCircuit && !live.isClosed) {
-                            if (_state.value == ConnectionState.RECONNECTING) {
-                                _state.value = ConnectionState.CONNECTED
-                                recovery.clearActiveError()
-                                syncAgentPauseOnConnected()
-                                syncSimulatorAlwaysRun()
-                            }
+                            markTransportRecovered()
                             return TransportRecoveryCycleResult.RECOVERED
                         }
                     } else {
@@ -6591,19 +6606,11 @@ class ViewerSession(
                             if (live == null || live.isClosed) {
                                 return TransportRecoveryCycleResult.DISCONNECTED
                             }
-                            if (_state.value == ConnectionState.RECONNECTING) {
-                                _state.value = ConnectionState.CONNECTED
-                                recovery.clearActiveError()
-                                syncAgentPauseOnConnected()
-                                syncSimulatorAlwaysRun()
-                            }
+                            markTransportRecovered()
                             return TransportRecoveryCycleResult.RECOVERED
                         }
                         if (probed.lastReceivedOnCurrentSocketAt != 0L) {
-                            _state.value = ConnectionState.CONNECTED
-                            recovery.clearActiveError()
-                            syncAgentPauseOnConnected()
-                            syncSimulatorAlwaysRun()
+                            markTransportRecovered()
                             val _ = recovery.logTelemetry(
                                 "session",
                                 "CIRCUIT_TIMEOUT_SUCCESS",
@@ -6626,12 +6633,7 @@ class ViewerSession(
                 if (liveAfterAttempts == null || liveAfterAttempts.isClosed) {
                     return TransportRecoveryCycleResult.DISCONNECTED
                 }
-                if (_state.value == ConnectionState.RECONNECTING) {
-                    _state.value = ConnectionState.CONNECTED
-                    recovery.clearActiveError()
-                    syncAgentPauseOnConnected()
-                    syncSimulatorAlwaysRun()
-                }
+                markTransportRecovered()
                 return TransportRecoveryCycleResult.RECOVERED
             }
             if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
@@ -6653,7 +6655,14 @@ class ViewerSession(
         if (onlineFlow != null && !onlineFlow.value) {
             awaitOnlineForTransportRecovery(trigger, onlineFlow)?.let { return it }
         }
-        val probed = rebindActiveTransportCircuit() ?: return TransportRecoveryCycleResult.DISCONNECTED
+        val probed = rebindActiveTransportCircuit()
+        if (probed == null) {
+            escalateFailedTransportRebind(
+                trigger = trigger,
+                reason = "Failed to rebind active transport circuit; escalating to full reconnect",
+            )
+            return TransportRecoveryCycleResult.DISCONNECTED
+        }
         val deadline = lastRebindStartedAt + reconnectProbeMs
         while (
             !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
@@ -6675,21 +6684,11 @@ class ViewerSession(
             if (liveAfterFirstProbe == null || liveAfterFirstProbe.isClosed) {
                 return TransportRecoveryCycleResult.DISCONNECTED
             }
-            if (_state.value == ConnectionState.RECONNECTING) {
-                _state.value = ConnectionState.CONNECTED
-                errorRecoveryManager?.clearActiveError()
-                syncAgentPauseOnConnected()
-                syncSimulatorAlwaysRun()
-            }
+            markTransportRecovered()
             return TransportRecoveryCycleResult.RECOVERED
         }
         if (probed.lastReceivedOnCurrentSocketAt != 0L) {
-            if (_state.value == ConnectionState.RECONNECTING) {
-                _state.value = ConnectionState.CONNECTED
-                errorRecoveryManager?.clearActiveError()
-                syncAgentPauseOnConnected()
-                syncSimulatorAlwaysRun()
-            }
+            markTransportRecovered()
             return TransportRecoveryCycleResult.RECOVERED
         }
 
@@ -6720,6 +6719,10 @@ class ViewerSession(
             return TransportRecoveryCycleResult.DISCONNECTED
         }
         if (retryProbed == null) {
+            escalateFailedTransportRebind(
+                trigger = trigger,
+                reason = "Failed to rebind active transport circuit on retry; escalating to full reconnect",
+            )
             return TransportRecoveryCycleResult.DISCONNECTED
         }
         val liveAfterRetry = circuit
@@ -6727,64 +6730,58 @@ class ViewerSession(
             if (liveAfterRetry == null || liveAfterRetry.isClosed) {
                 return TransportRecoveryCycleResult.DISCONNECTED
             }
-            if (_state.value == ConnectionState.RECONNECTING) {
-                _state.value = ConnectionState.CONNECTED
-                errorRecoveryManager?.clearActiveError()
-                syncAgentPauseOnConnected()
-                syncSimulatorAlwaysRun()
-            }
+            markTransportRecovered()
             return TransportRecoveryCycleResult.RECOVERED
         }
         if (retryProbed.lastReceivedOnCurrentSocketAt != 0L || _state.value == ConnectionState.CONNECTED) {
-            if (_state.value == ConnectionState.RECONNECTING) {
-                _state.value = ConnectionState.CONNECTED
-                errorRecoveryManager?.clearActiveError()
-                syncAgentPauseOnConnected()
-                syncSimulatorAlwaysRun()
-            }
+            markTransportRecovered()
             return TransportRecoveryCycleResult.RECOVERED
         }
-        if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
-            errorRecoveryManager?.logTelemetry(
+        escalateFailedTransportRebind(
+            trigger = trigger,
+            reason = "Simulator did not answer after network handover; escalating to full reconnect",
+        )
+        return TransportRecoveryCycleResult.DISCONNECTED
+    }
+
+    private fun markTransportRecovered() {
+        if (_state.value == ConnectionState.RECONNECTING) {
+            _state.value = ConnectionState.CONNECTED
+            errorRecoveryManager?.clearActiveError()
+            syncAgentPauseOnConnected()
+            syncSimulatorAlwaysRun()
+        }
+    }
+
+    private suspend fun escalateFailedTransportRebind(
+        trigger: TransportRecoveryTrigger,
+        reason: String,
+    ) {
+        if (
+            !tearingDown &&
+            (_state.value == ConnectionState.CONNECTED || _state.value == ConnectionState.RECONNECTING)
+        ) {
+            val _ = errorRecoveryManager?.logTelemetry(
                 "session",
                 if (trigger == TransportRecoveryTrigger.MANUAL) "MANUAL_RECONNECT_ESCALATED" else "HANDOVER_RECONNECT_ESCALATED",
-                "Simulator did not answer after network handover; escalating to full reconnect",
+                reason,
             )
             teardown(preserveVoiceIntent = true)
-            _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+            val _ = _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
         }
-        return TransportRecoveryCycleResult.DISCONNECTED
     }
 
     private suspend fun awaitOnlineForTransportRecovery(
         trigger: TransportRecoveryTrigger,
         onlineFlow: StateFlow<Boolean>,
     ): TransportRecoveryCycleResult? {
-        val _ = withTimeoutOrNull(silenceTimeoutMs.coerceAtLeast(0L)) {
-            combine(
-                onlineFlow,
-                _state,
-                transportRecoveryCoordinator.interruptActiveProbeFlow,
-            ) { online, state, interrupted ->
-                online ||
-                    (state != ConnectionState.CONNECTED && state != ConnectionState.RECONNECTING) ||
-                    interrupted
-            }.first { it }
-        }
-        if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
-            return TransportRecoveryCycleResult.INTERRUPTED
-        }
+        transportRecoveryCoordinator.awaitOnlineForRecovery(silenceTimeoutMs, onlineFlow, _state)
+        if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) return TransportRecoveryCycleResult.INTERRUPTED
         if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) {
             return TransportRecoveryCycleResult.DISCONNECTED
         }
         if (!onlineFlow.value) {
-            val _ = errorRecoveryManager?.logTelemetry(
-                "session",
-                if (trigger == TransportRecoveryTrigger.MANUAL) "MANUAL_RECONNECT_ESCALATED" else "HANDOVER_RECONNECT_ESCALATED",
-                "Device remained offline past silence timeout; escalating to full reconnect",
-            )
-            teardown(preserveVoiceIntent = true)
-            val _ = _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+            escalateFailedTransportRebind(trigger, "Device remained offline past silence timeout; escalating to full reconnect")
             return TransportRecoveryCycleResult.DISCONNECTED
         }
         return null
