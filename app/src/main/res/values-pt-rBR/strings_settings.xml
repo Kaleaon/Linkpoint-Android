@@ -1953,7 +1953,6 @@
     <string name="settings_parcel_admin_deny_anonymous_summary">Exige informações de pagamento registradas para entrar nesta parcela</string>
     <string name="settings_parcel_admin_deny_anonymous_title">Negar residentes sem informações de pagamento</string>
     <string name="settings_parcel_admin_description">Descrição</string>
-    <string name="settings_parcel_admin_details_section_title">Detalhes da parcela</string>
     <string name="settings_parcel_admin_discard_and_load_new">Descartar e carregar novo terreno</string>
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Digite um UUID de residente válido (ex.: 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Pesquise e selecione um residente primeiro.</string>
@@ -1998,7 +1997,6 @@
     <string name="settings_parcel_admin_open_shared_media">Abrir mídia compartilhada</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">Grupo · Prims: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">Prims: %1$d</string>
-    <string name="settings_parcel_admin_owner_uuid">Proprietário: %1$s</string>
     <string name="settings_parcel_admin_parcel_fallback_with_id">Parcela #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">URL de mídia de parcels</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">URL do fluxo de música parcel</string>

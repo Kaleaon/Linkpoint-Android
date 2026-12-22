@@ -5035,8 +5035,8 @@ private fun MetroPivotShell(
                                 badgeCount = state.badgeCount(dest),
                                 compactWorldMode = compactWorldMode,
                                 navShape = navShape,
-                                itemModifier = itemModifier,
                                 onSelect = { state.onSelectDestination(dest) },
+                                modifier = itemModifier,
                             )
                         }
                     }

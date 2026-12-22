@@ -543,7 +543,7 @@ internal fun shouldUseNativeFirstFrameCallback(
  * out (invoking [onTimeout]). Used by instrumentation teardown to prevent an abandoned Filament
  * SwapChain from wedging `ActivityScenario.close()` indefinitely after `PAUSED`.
  */
-internal fun runBoundedCloseAction(
+fun runBoundedCloseAction(
     timeoutMs: Long,
     threadName: String = "bounded-close",
     action: () -> Unit,

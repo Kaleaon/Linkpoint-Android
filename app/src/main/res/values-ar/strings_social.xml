@@ -280,6 +280,7 @@
     <string name="inventory_action_new_notecard">بطاقة ملاحظة جديدة</string>
     <string name="inventory_action_sheet_close_cd">إغلاق %1$s</string>
     <string name="inventory_action_upload_local_asset">رفع أصل محلي</string>
+    <string name="inventory_create_bulk_upload_assets">رفع الأصول دفعة واحدة</string>
     <string name="inventory_create_menu">إنشاء</string>
     <string name="inventory_create_menu_title">إنشاء في %1$s</string>
     <string name="inventory_create_new_body_parts">أجزاء جسم جديدة</string>
@@ -1338,7 +1339,7 @@
     <string name="social_profile_current_region">المنطقة الحالية: %1$s</string>
     <string name="social_profile_delete_classified_confirm">حذف الإعلان المبوب</string>
     <string name="social_profile_delete_classified_message">هل تريد حذف الإعلان المبوب \"%1$s\" نهائيًا؟ سيؤدي هذا إلى إزالة الإعلان من ملفك الشخصي ومن البحث. رسوم الإعلان الأسبوعية بـ L$ غير قابلة للاسترداد.</string>
-    <string name="social_profile_delete_classified_message_with_fee">هل تريد حذف الإعلان المبوب \"%1$s\" (L$%2$d/أسبوعيًا) نهائيًا؟ سيؤدي هذا إلى إزالة الإعلان من ملفك الشخصي ومن البحث. رسوم الإعلان الأسبوعية بـ L$ غير قابلة للاسترداد.</string>
+    <string name="social_profile_delete_classified_message_with_fee">هل تريد حذف الإعلان المبوب \"%1$s\" (⁦L$%2$d⁩/أسبوعيًا) نهائيًا؟ سيؤدي هذا إلى إزالة الإعلان من ملفك الشخصي ومن البحث. رسوم الإعلان الأسبوعية بـ L$ غير قابلة للاسترداد.</string>
     <string name="social_profile_delete_classified_title">حذف الإعلان المبوب؟</string>
     <string name="social_profile_delete_pick_confirm">حذف المختار</string>
     <string name="social_profile_delete_pick_message">هل تريد حذف المختار \"%1$s\" نهائيًا؟ سيؤدي هذا إلى إزالته من ملفك الشخصي ولا يمكن التراجع عنه.</string>

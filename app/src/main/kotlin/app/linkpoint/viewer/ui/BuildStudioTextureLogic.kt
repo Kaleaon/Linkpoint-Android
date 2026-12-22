@@ -6,6 +6,7 @@ import androidx.annotation.StringRes
 import androidx.camera.core.ImageProxy
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import androidx.core.graphics.get
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.InventoryFolder
@@ -1024,7 +1025,7 @@ internal object BuildStudioColorSamplerLogic {
             val y = (cy + dy).coerceIn(0, h - 1)
             for (dx in -1..1) {
                 val x = (cx + dx).coerceIn(0, w - 1)
-                val argb = bitmap.getPixel(x, y)
+                val argb = bitmap[x, y]
                 sumR += (argb ushr 16) and 0xFF
                 sumG += (argb ushr 8) and 0xFF
                 sumB += argb and 0xFF

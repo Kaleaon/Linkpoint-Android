@@ -3292,17 +3292,18 @@ private class ThemedLiquidGlassNode(
             refractionStrength = refractionStrength,
         )
 
-        val agslShader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val (agslShader, shaderBrush) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (!shaderInitialized) {
                 cachedAgslShader = runCatching { RuntimeShader(LiquidGlassShaderSources.REFRACTIVE_GLASS_AGSL) }.getOrNull()
                 shaderInitialized = true
             }
-            cachedAgslShader
+            val shader = cachedAgslShader
+            val brush = shader?.let { activeShader ->
+                drawCache.shaderBrush(shaderKey = activeShader) { ShaderBrush(activeShader) }
+            }
+            shader to brush
         } else {
-            null
-        }
-        val shaderBrush = agslShader?.let { shader ->
-            drawCache.shaderBrush(shaderKey = shader) { ShaderBrush(shader) }
+            null to null
         }
 
         val fallbackFillBrush = drawCache.fallbackFillBrush(tint)

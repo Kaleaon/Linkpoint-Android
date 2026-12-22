@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_dpad_capture_active">Controle capturado. Use as setas para ajustar e Voltar para sair.</string>
     <string name="a11y_state_collapsed">Recolhido</string>
     <string name="a11y_state_expanded">Expandido</string>
     <string name="action_cancel">Cancelar</string>
@@ -171,6 +172,7 @@
     <string name="core_login_tos_required">Você precisa aceitar os Termos de Serviço da grade antes de entrar</string>
     <string name="core_login_update_required">Esta grade exige uma versão mais recente do visualizador</string>
     <string name="core_login_xmlrpc_fault">Falha XML-RPC do servidor de login: %1$s</string>
+    <string name="core_notice_ancestor_contains_protected_folder">A pasta %1$s contém a pasta protegida %2$s e não pode ser modificada.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">%1$d link quebrado ignorado no traje.</item>
         <item quantity="many">%1$d links quebrados ignorados no traje.</item>
@@ -392,12 +394,27 @@
         <item quantity="other">Traje atualizado parcialmente (%1$d salvos, %2$d falharam).</item>
     </plurals>
     <string name="core_notice_use_move_to_trash">Use Mover para a Lixeira para colocar itens na Lixeira.</string>
+    <string name="core_notice_user_folder_cannot_empty">A pasta protegida %1$s não pode ser esvaziada. Remova a proteção primeiro.</string>
+    <string name="core_notice_user_folder_protected">A pasta protegida %1$s não pode ser modificada. Remova a proteção primeiro.</string>
     <string name="core_notice_wearables_syncing">Os vestíveis ainda estão sincronizando com o servidor. Tente novamente em instantes.</string>
     <string name="core_recovery_attempts_progress">Tentativa %1$d de %2$d</string>
     <string name="core_recovery_custom_error">Erro de recuperação (%1$s) após atingir o limite de tentativas (%2$d)</string>
     <string name="core_recovery_hide_technical_details">Ocultar detalhes técnicos</string>
     <string name="core_recovery_retries_exhausted">A operação falhou após atingir o limite de tentativas (%1$d)</string>
     <string name="core_recovery_show_technical_details">Mostrar detalhes técnicos</string>
+    <string name="desktop_camera_hud_close_cd">Fechar HUD de controles da câmera</string>
+    <string name="desktop_camera_hud_mode_look">OLHAR</string>
+    <string name="desktop_camera_hud_mode_orb">ÓRBITA</string>
+    <string name="desktop_camera_hud_mode_toggle_cd">Alternar entre modo de câmera orbital e primeira pessoa</string>
+    <string name="desktop_camera_hud_orbit_down_cd">Orbitar câmera para baixo</string>
+    <string name="desktop_camera_hud_orbit_left_cd">Orbitar câmera para a esquerda</string>
+    <string name="desktop_camera_hud_orbit_right_cd">Orbitar câmera para a direita</string>
+    <string name="desktop_camera_hud_orbit_up_cd">Orbitar câmera para cima</string>
+    <string name="desktop_camera_hud_reset_cd">Redefinir câmera para a visualização padrão</string>
+    <string name="desktop_camera_hud_title">Controles da câmera</string>
+    <string name="desktop_floater_resize_handle_cd">Redimensionar janela flutuante</string>
+    <string name="desktop_taskbar_cam_hud">CÂMERA</string>
+    <string name="desktop_taskbar_cam_hud_cd">Alternar HUD flutuante de controles da câmera</string>
     <string name="diagnostics_active_agents_label">Agentes ativos</string>
     <string name="diagnostics_active_scripts_label">Scripts ativos</string>
     <string name="diagnostics_copy_system_info">Copiar informações do sistema</string>
@@ -815,7 +832,6 @@
     <string name="inbound_share_login_ready_text_choose">Texto compartilhado pronto para escolher o destino após entrar.</string>
     <string name="inbound_share_login_ready_texture_mode">O estúdio de envio de texturas será aberto após o login.</string>
     <string name="inbound_share_preview_quoted">«%1$s»</string>
-    <string name="inbound_share_queue_complete">Lote concluído: %1$d de %2$d enviadas.</string>
     <string name="inbound_share_queue_progress">Foto %1$d de %2$d (%3$d concluídas)</string>
     <string name="inbound_share_queue_skip">Pular</string>
     <string name="inbound_share_queue_uploaded_cd">Enviada</string>
@@ -1074,6 +1090,22 @@
     <string name="inventory_properties_save_failed">Não foi possível salvar as propriedades do item.</string>
     <string name="inventory_properties_saved">Propriedades guardadas para \"%1$s\".</string>
     <string name="inventory_properties_title">Propriedades do Item</string>
+    <string name="inventory_protect_folder">Proteger pasta</string>
+    <string name="inventory_protected_badge">Pasta protegida</string>
+    <string name="inventory_protected_folder_lock_cd">Pasta protegida</string>
+    <string name="inventory_protected_folders_close_cd">Fechar pastas protegidas</string>
+    <plurals name="inventory_protected_folders_count">
+        <item quantity="one">%1$d pasta protegida</item>
+        <item quantity="many">%1$d pastas protegidas</item>
+        <item quantity="other">%1$d pastas protegidas</item>
+    </plurals>
+    <string name="inventory_protected_folders_empty">Nenhuma pasta protegida ainda. Abra o menu de ações de qualquer pasta personalizada e toque em Proteger pasta para bloqueá-la.</string>
+    <string name="inventory_protected_folders_empty_search">Nenhuma pasta protegida corresponde ao seu filtro.</string>
+    <string name="inventory_protected_folders_helper">Toque em uma pasta para abri-la no inventário. Pastas protegidas não podem ser renomeadas, movidas nem excluídas.</string>
+    <string name="inventory_protected_folders_search_placeholder">Filtrar pastas protegidas…</string>
+    <string name="inventory_protected_folders_title">Pastas protegidas</string>
+    <string name="inventory_protected_folders_unprotect">Desproteger</string>
+    <string name="inventory_protected_folders_unprotect_cd">Desproteger %1$s</string>
     <string name="inventory_quick_recents_collapse_cd">Recolher itens recentes</string>
     <string name="inventory_quick_recents_expand_cd">Expandir itens recentes</string>
     <string name="inventory_search_placeholder">Pesquise todo o inventário…</string>
@@ -1107,6 +1139,7 @@
     <string name="inventory_share_blocked_system_folder">Pastas do sistema não podem ser compartilhadas.</string>
     <string name="inventory_share_blocked_trash_folder">Mova esta pasta para fora da Lixeira antes de compartilhá-la.</string>
     <string name="inventory_share_blocked_trash_item">Mova este item para fora da Lixeira antes de compartilhá-lo.</string>
+    <string name="inventory_share_blocked_user_protected_folder">Pastas protegidas não podem ser compartilhadas. Remova a proteção da pasta primeiro.</string>
     <string name="inventory_share_clear_search_cd">Limpar busca</string>
     <string name="inventory_share_dialog_title">Compartilhe \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Pesquisar diretório por nome ou UUID…</string>
@@ -1153,6 +1186,7 @@
     <string name="inventory_tab_recent">Recente.</string>
     <string name="inventory_tab_worn">Usado</string>
     <string name="inventory_takeoff_failed">Não foi possível retirar %1$s. Tente novamente.</string>
+    <string name="inventory_unprotect_folder">Desproteger pasta</string>
     <string name="link_manager_action_clean_up">Limpar</string>
     <string name="link_manager_affected_folders">Visuais e pastas afetados (%1$d)</string>
     <string name="link_manager_broken_reason_cycle">Link cíclico</string>
