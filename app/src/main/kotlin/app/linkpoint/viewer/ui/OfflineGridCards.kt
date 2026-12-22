@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,12 +21,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -61,6 +66,8 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.sim.LocalGridAccountInfo
 import app.linkpoint.core.sim.LocalGridServer
+import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.StudioProjectRecoveryStatus
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridService
@@ -68,6 +75,7 @@ import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -75,6 +83,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -92,7 +101,9 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.ceil
@@ -1249,6 +1260,312 @@ internal fun OfflineGridCacheSizingCard(
                 modifier = Modifier
                     .linkpointPoliteStatus()
                     .testTag("offline_grid_cache_budget_announcement"),
+            )
+        }
+    }
+}
+
+/**
+ * PrimForge Studio `.pfs` project open, save, and crash-recovery panel displayed alongside
+ * OpenSim `.oar` tools in `OfflineGridScreen`.
+ */
+@Composable
+internal fun OfflineGridPfsProjectPanel(
+    onScenePrimsUpdated: (List<LocalScenePrim>) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val density = LocalLinkpointLook.current.densityTokens
+    var pfsWorking by remember { mutableStateOf(false) }
+    var pfsNotice by remember { mutableStateOf<String?>(null) }
+    var recoveryStatus by remember {
+        mutableStateOf(
+            StudioProjectRecoveryStatus(
+                hasProjectFile = false,
+                hasBackupFile = false,
+                hasUncommittedTempFile = false,
+                journalEntryCount = 0,
+            ),
+        )
+    }
+
+    LaunchedEffect(ctx.filesDir) {
+        recoveryStatus = withContext(Dispatchers.IO) {
+            runCatching { LocalGridRuntime.inspectProjectRecovery(ctx.filesDir) }
+                .getOrDefault(recoveryStatus)
+        }
+    }
+
+    val openPfsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        pfsWorking = true
+        pfsNotice = null
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    val fileName = resolveDocumentDisplayName(ctx, uri)
+                    val imported = ctx.contentResolver.openInputStream(uri)?.use { input ->
+                        LocalGridRuntime.importPfs(input)
+                    } ?: error(ctx.getString(R.string.shell_dest_oar_import_open_failed))
+                    Result.success(fileName to imported)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+            }
+            pfsWorking = false
+            result.fold(
+                onSuccess = { (fileName, imported) ->
+                    val updated = LocalGridRuntime.sceneObjects().ifEmpty { imported.project.prims }
+                    onScenePrimsUpdated(updated)
+                    val label = fileName ?: imported.project.manifest.projectName
+                    pfsNotice = ctx.getString(
+                        R.string.shell_dest_pfs_opened,
+                        label,
+                        imported.project.prims.size,
+                        imported.project.assets.size,
+                    )
+                },
+                onFailure = { err ->
+                    pfsNotice = ctx.getString(
+                        R.string.shell_dest_pfs_failed,
+                        err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                    )
+                },
+            )
+        }
+    }
+
+    val savePfsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        pfsWorking = true
+        pfsNotice = null
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                SafDocumentWriter.writeStream(
+                    context = ctx,
+                    uri = uri,
+                    openErrorMessage = ctx.getString(R.string.shell_dest_oar_open_failed),
+                ) { output ->
+                    LocalGridRuntime.exportPfs(output)
+                }
+            }
+            pfsWorking = false
+            result.fold(
+                onSuccess = { exported ->
+                    pfsNotice = ctx.getString(
+                        R.string.shell_dest_pfs_saved,
+                        exported.primCount,
+                        AssetCacheManager.formatBytes(exported.bytesWritten),
+                    )
+                },
+                onFailure = { err ->
+                    pfsNotice = ctx.getString(
+                        R.string.shell_dest_pfs_failed,
+                        err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                    )
+                },
+            )
+        }
+    }
+
+    ThemedToolPanel(
+        title = stringResource(R.string.dest_offline_grid_pfs_title),
+        subtitle = stringResource(R.string.dest_offline_grid_pfs_subtitle),
+        accentColor = cs.primary,
+        modifier = modifier.testTag("offline_grid_pfs_panel"),
+    ) {
+        Text(
+            text = stringResource(R.string.dest_offline_grid_pfs_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        if (recoveryStatus.hasRecoveryData) {
+            Text(
+                text = stringResource(R.string.offline_grid_pfs_recovery_available),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.secondary,
+                modifier = Modifier.testTag("offline_grid_pfs_recovery_banner"),
+            )
+            ThemedButton(
+                enabled = !pfsWorking,
+                onClick = {
+                    pfsWorking = true
+                    pfsNotice = null
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            try {
+                                Result.success(LocalGridRuntime.recoverProject(ctx.filesDir))
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Result.failure(e)
+                            }
+                        }
+                        pfsWorking = false
+                        result.fold(
+                            onSuccess = { recovered ->
+                                val prims = recovered.project?.prims.orEmpty()
+                                if (prims.isNotEmpty()) {
+                                    onScenePrimsUpdated(prims)
+                                }
+                                recoveryStatus = withContext(Dispatchers.IO) {
+                                    LocalGridRuntime.inspectProjectRecovery(ctx.filesDir)
+                                }
+                                pfsNotice = ctx.getString(
+                                    R.string.shell_dest_pfs_recovered,
+                                    prims.size,
+                                    recovered.replayedJournalEntries.size,
+                                )
+                            },
+                            onFailure = { err ->
+                                pfsNotice = ctx.getString(
+                                    R.string.shell_dest_pfs_failed,
+                                    err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                )
+                            },
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("offline_grid_pfs_recover_button"),
+                variant = ThemedButtonVariant.TONAL,
+            ) {
+                Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(density.listSpacing))
+                Text(stringResource(R.string.offline_grid_pfs_recover_btn))
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            ThemedButton(
+                enabled = !pfsWorking,
+                onClick = {
+                    val _ = openPfsLauncher.safeLaunch(arrayOf("application/zip", "application/octet-stream", "*/*")) {
+                        pfsNotice = ctx.getString(R.string.picker_file_unavailable)
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("offline_grid_pfs_open_button"),
+            ) {
+                Icon(Icons.Filled.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(density.listSpacing))
+                Text(stringResource(R.string.offline_grid_pfs_open_btn))
+            }
+            ThemedButton(
+                enabled = !pfsWorking,
+                onClick = {
+                    val _ = savePfsLauncher.safeLaunch("linkpoint-studio-project.pfs") {
+                        pfsNotice = ctx.getString(R.string.picker_file_unavailable)
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("offline_grid_pfs_save_button"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Icon(Icons.Filled.Archive, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(density.listSpacing))
+                Text(stringResource(R.string.offline_grid_pfs_save_btn))
+            }
+        }
+        pfsNotice?.let { msg ->
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("offline_grid_pfs_notice"),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun OfflineGridOarPanel(
+    oarPreview: OfflineGridOarPreview,
+    statusLabel: String,
+    oarWorking: Boolean,
+    oarNotice: String?,
+    onImportOarClick: () -> Unit,
+    onExportOarClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedToolPanel(
+        title = stringResource(R.string.dest_offline_grid_oar_title),
+        subtitle = stringResource(R.string.dest_offline_grid_oar_subtitle),
+        accentColor = cs.primary,
+        modifier = modifier,
+    ) {
+        OfflineGridOarPreviewCard(preview = oarPreview)
+        Text(
+            text = stringResource(R.string.dest_offline_grid_oar_runtime_status, statusLabel),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            text = stringResource(R.string.dest_offline_grid_oar_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        if (oarWorking) {
+            SkeletonDetail(
+                contentDescription = stringResource(R.string.offline_grid_oar_working),
+                modifier = Modifier.fillMaxWidth().testTag("offline_grid_oar_loading"),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            ThemedButton(
+                enabled = !oarWorking,
+                onClick = onImportOarClick,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("offline_grid_oar_import_button"),
+            ) {
+                Icon(Icons.Filled.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(density.listSpacing))
+                Text(stringResource(R.string.offline_grid_oar_import_btn))
+            }
+            ThemedButton(
+                enabled = !oarWorking,
+                onClick = onExportOarClick,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("offline_grid_oar_export_button"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Icon(Icons.Filled.Archive, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(density.listSpacing))
+                Text(stringResource(R.string.offline_grid_oar_export_btn))
+            }
+        }
+        oarNotice?.let { msg ->
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
+                modifier = Modifier.linkpointPoliteStatus(),
             )
         }
     }

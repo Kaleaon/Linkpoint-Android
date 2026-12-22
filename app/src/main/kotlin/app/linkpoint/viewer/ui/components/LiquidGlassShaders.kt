@@ -170,6 +170,7 @@ fun Modifier.liquidGlassSurface(
     glassEnabled: Boolean = true,
     borderColor: Color = highlight,
     bottomCornerRadius: Dp = cornerRadius,
+    drawRim: Boolean = true,
 ): Modifier = drawWithCache {
     val topRadiusPx = cornerRadius.toPx()
     val bottomRadiusPx = bottomCornerRadius.toPx()
@@ -208,6 +209,7 @@ fun Modifier.liquidGlassSurface(
             borderColor = borderColor,
             fallbackFillBrush = fallbackFillBrush,
             specularCapBrush = specularCapBrush,
+            drawRim = drawRim,
         )
     }
 }
@@ -268,8 +270,9 @@ private fun DrawScope.drawLiquidGlassSurface(
     borderColor: Color,
     fallbackFillBrush: Brush,
     specularCapBrush: Brush,
+    drawRim: Boolean = true,
 ) {
-    val rimStroke = Stroke(width = 1.dp.toPx())
+    val rimStroke = if (drawRim) Stroke(width = 1.dp.toPx()) else null
     // RuntimeShader throws on software canvases (Robolectric draw, bitmap
     // capture, HW acceleration off); fall back to the frosted brushes there.
     if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -285,24 +288,30 @@ private fun DrawScope.drawLiquidGlassSurface(
         val shaderBrush = ShaderBrush(agslShader)
         if (asymmetricPath != null) {
             drawPath(path = asymmetricPath, brush = shaderBrush)
-            // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
-            drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
+            if (rimStroke != null) {
+                // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
+                drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
+            }
         } else {
             drawRoundRect(
                 brush = shaderBrush,
                 cornerRadius = topCorner,
             )
-            // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
-            drawRoundRect(
-                color = borderColor,
-                cornerRadius = topCorner,
-                style = rimStroke,
-            )
+            if (rimStroke != null) {
+                // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
+                drawRoundRect(
+                    color = borderColor,
+                    cornerRadius = topCorner,
+                    style = rimStroke,
+                )
+            }
         }
     } else if (asymmetricPath != null) {
         drawPath(path = asymmetricPath, brush = fallbackFillBrush)
         drawPath(path = asymmetricPath, brush = specularCapBrush)
-        drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
+        if (rimStroke != null) {
+            drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
+        }
     } else {
         drawRoundRect(
             brush = fallbackFillBrush,
@@ -312,11 +321,13 @@ private fun DrawScope.drawLiquidGlassSurface(
             brush = specularCapBrush,
             cornerRadius = topCorner,
         )
-        drawRoundRect(
-            color = borderColor,
-            cornerRadius = topCorner,
-            style = rimStroke,
-        )
+        if (rimStroke != null) {
+            drawRoundRect(
+                color = borderColor,
+                cornerRadius = topCorner,
+                style = rimStroke,
+            )
+        }
     }
 }
 
@@ -1384,12 +1395,14 @@ fun Modifier.themedLiquidGlass(
     refractionStrength: Float = 1.0f,
     bottomCornerRadius: Dp = cornerRadius,
     borderColor: Color? = null,
+    drawRim: Boolean = true,
 ): Modifier = this then ThemedLiquidGlassElement(
     cornerRadius = cornerRadius,
     alpha = alpha,
     refractionStrength = refractionStrength,
     bottomCornerRadius = bottomCornerRadius,
     borderColor = borderColor,
+    drawRim = drawRim,
 )
 
 private data class ThemedLiquidGlassElement(
@@ -1398,6 +1411,7 @@ private data class ThemedLiquidGlassElement(
     val refractionStrength: Float,
     val bottomCornerRadius: Dp,
     val borderColor: Color?,
+    val drawRim: Boolean,
 ) : ModifierNodeElement<ThemedLiquidGlassNode>() {
 
     override fun create(): ThemedLiquidGlassNode = ThemedLiquidGlassNode(
@@ -1406,6 +1420,7 @@ private data class ThemedLiquidGlassElement(
         refractionStrength = refractionStrength,
         bottomCornerRadius = bottomCornerRadius,
         borderColor = borderColor,
+        drawRim = drawRim,
     )
 
     override fun update(node: ThemedLiquidGlassNode) {
@@ -1415,6 +1430,7 @@ private data class ThemedLiquidGlassElement(
             refractionStrength = refractionStrength,
             bottomCornerRadius = bottomCornerRadius,
             borderColor = borderColor,
+            drawRim = drawRim,
         )
     }
 
@@ -1425,6 +1441,7 @@ private data class ThemedLiquidGlassElement(
         properties["refractionStrength"] = refractionStrength
         properties["bottomCornerRadius"] = bottomCornerRadius
         properties["borderColor"] = borderColor
+        properties["drawRim"] = drawRim
     }
 }
 
@@ -1434,6 +1451,7 @@ private class ThemedLiquidGlassNode(
     private var refractionStrength: Float,
     private var bottomCornerRadius: Dp,
     private var borderColor: Color?,
+    private var drawRim: Boolean,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -1456,17 +1474,20 @@ private class ThemedLiquidGlassNode(
         refractionStrength: Float,
         bottomCornerRadius: Dp,
         borderColor: Color?,
+        drawRim: Boolean,
     ) {
         val changed = this.cornerRadius != cornerRadius ||
             this.alpha != alpha ||
             this.refractionStrength != refractionStrength ||
             this.bottomCornerRadius != bottomCornerRadius ||
-            this.borderColor != borderColor
+            this.borderColor != borderColor ||
+            this.drawRim != drawRim
         this.cornerRadius = cornerRadius
         this.alpha = alpha
         this.refractionStrength = refractionStrength
         this.bottomCornerRadius = bottomCornerRadius
         this.borderColor = borderColor
+        this.drawRim = drawRim
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -1552,6 +1573,7 @@ private class ThemedLiquidGlassNode(
             borderColor = resolvedBorderColor,
             fallbackFillBrush = fallbackFillBrush,
             specularCapBrush = specularCapBrush,
+            drawRim = drawRim,
         )
         drawContent()
     }

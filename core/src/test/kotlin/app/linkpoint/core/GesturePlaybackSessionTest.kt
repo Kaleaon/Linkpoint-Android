@@ -3,12 +3,14 @@ package app.linkpoint.core
 import app.linkpoint.core.chat.LocalChatCommandParser
 import app.linkpoint.core.chat.ParsedLocalChat
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
@@ -1041,6 +1043,63 @@ class GesturePlaybackSessionTest {
                 withContext(Dispatchers.Default) {
                     session.logout()
                 }
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun activateGestureAndPlayGestureItemIgnoreUnresolvedLinksAndNullAssetIds() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val httpRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
+            val trackingHttp = FakeHttp { url, _ ->
+                httpRequests += url
+                HttpResponse(404, ByteArray(0))
+            }
+            val session = ViewerSession(trackingHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(login(sim.socket.localPort, sim.agent))
+                val folderId = UUID.randomUUID()
+                val unresolvedLink = InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = folderId,
+                    name = "Broken Gesture Link",
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 20,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                )
+                val nullAssetGesture = InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = folderId,
+                    name = "Nil Asset Gesture",
+                    assetType = ViewerSession.AT_GESTURE,
+                    invType = 20,
+                    description = "",
+                    assetId = Messages.NULL_UUID,
+                )
+
+                session.activateGesture(unresolvedLink)
+                session.activateGesture(nullAssetGesture)
+                session.playGestureItem(unresolvedLink)
+                session.playGestureItem(nullAssetGesture)
+                delay(100L)
+
+                assertTrue(
+                    "activateGesture must not pollute activeGestures for broken links or NULL_UUID",
+                    session.activeGestures.value.isEmpty(),
+                )
+                assertTrue(
+                    "activateGesture must not send ActivateGestures UDP packets for broken links or NULL_UUID",
+                    sim.packets.none { (msgId, _) -> msgId == Msg.ActivateGestures },
+                )
+                assertTrue(
+                    "playGestureItem must not start HTTP fetches for broken links or NULL_UUID",
+                    httpRequests.none { it.contains("gesture_id=") },
+                )
+            } finally {
+                session.logout()
                 sc.cancel()
             }
         }
