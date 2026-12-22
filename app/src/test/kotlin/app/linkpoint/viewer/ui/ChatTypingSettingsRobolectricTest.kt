@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -103,7 +104,7 @@ class ChatTypingSettingsRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val listNode = composeRule.onNodeWithTag("settings_prefs_section")
+        val listNode = composeRule.onNode(hasScrollAction())
         val _ = listNode.performScrollToNode(hasTestTag("settings_play_typing_animation_toggle"))
         composeRule.waitForIdle()
 

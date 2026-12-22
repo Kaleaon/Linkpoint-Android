@@ -146,7 +146,6 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
-import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -747,6 +746,7 @@ internal fun SettingsScreen(
     val worldHapticsQuietMode by host.worldHapticsQuietMode.collectAsStateWithLifecycle()
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsStateWithLifecycle()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
+    val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsStateWithLifecycle()
     val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsStateWithLifecycle()
     val developerMode by host.developerModeEnabled.collectAsStateWithLifecycle()
@@ -1286,47 +1286,13 @@ internal fun SettingsScreen(
                                         enabled = hapticsEnabled,
                                         modifier = Modifier.testTag("settings_world_haptics_toggle"),
                                     )
-                                    ThemedSwitchRow(
-                                        title = stringResource(R.string.settings_gamepad_rumble_title),
-                                        summary =
-                                        stringResource(
-                                            if (gamepadRumbleEnabled) {
-                                                R.string.settings_gamepad_rumble_summary_on
-                                            } else {
-                                                R.string.settings_gamepad_rumble_summary_off
-                                            },
-                                        ),
-                                        checked = gamepadRumbleEnabled,
-                                        onCheckedChange = { enabled -> host.setGamepadRumbleEnabled(enabled) },
-                                        enabled = hapticsEnabled && worldHapticsEnabled,
-                                        modifier = Modifier.testTag("settings_gamepad_rumble_toggle"),
-                                    )
-                                    ThemedLabeledSlider(
-                                        label = stringResource(R.string.settings_world_haptics_intensity_label),
-                                        value = worldHapticsIntensity,
-                                        onValueChange = { host.setWorldHapticsIntensity(it) },
-                                        sliderModifier = Modifier.testTag("settings_world_haptics_intensity_slider"),
-                                        valueRange = 0f..1f,
-                                        steps = 9,
-                                        unit = SliderValueUnit.PERCENT,
-                                        valueFormatter = { v -> "${(v * 100f).roundToInt()}%" },
-                                        summary = stringResource(R.string.settings_world_haptics_intensity_summary),
-                                        enabled = hapticsEnabled && worldHapticsEnabled && !worldHapticsQuietMode,
-                                    )
-                                    ThemedSwitchRow(
-                                        title = stringResource(R.string.settings_world_haptics_quiet_mode_title),
-                                        summary =
-                                        stringResource(
-                                            if (worldHapticsQuietMode) {
-                                                R.string.settings_world_haptics_quiet_mode_summary_on
-                                            } else {
-                                                R.string.settings_world_haptics_quiet_mode_summary_off
-                                            },
-                                        ),
-                                        checked = worldHapticsQuietMode,
-                                        onCheckedChange = { enabled -> host.setWorldHapticsQuietMode(enabled) },
-                                        enabled = hapticsEnabled && worldHapticsEnabled,
-                                        modifier = Modifier.testTag("settings_world_haptics_quiet_mode_toggle"),
+                                    WorldAndBeatHapticsSettingsControls(
+                                        host = host,
+                                        hapticsEnabled = hapticsEnabled,
+                                        worldHapticsEnabled = worldHapticsEnabled,
+                                        gamepadRumbleEnabled = gamepadRumbleEnabled,
+                                        worldHapticsIntensity = worldHapticsIntensity,
+                                        worldHapticsQuietMode = worldHapticsQuietMode,
                                     )
                                     ThemedSwitchRow(
                                         title = stringResource(R.string.settings_large_type_title),
@@ -1355,6 +1321,20 @@ internal fun SettingsScreen(
                                         checked = reduceMotionEnabled,
                                         onCheckedChange = { enabled -> host.setReduceMotionEnabled(enabled) },
                                         modifier = Modifier.testTag("settings_reduce_motion_toggle"),
+                                    )
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.settings_auto_send_dictated_chat_title),
+                                        summary =
+                                        stringResource(
+                                            if (autoSendDictatedChat) {
+                                                R.string.settings_auto_send_dictated_chat_summary_on
+                                            } else {
+                                                R.string.settings_auto_send_dictated_chat_summary_off
+                                            },
+                                        ),
+                                        checked = autoSendDictatedChat,
+                                        onCheckedChange = { enabled -> host.setAutoSendDictatedChat(enabled) },
+                                        modifier = Modifier.testTag("settings_auto_send_dictated_chat_toggle"),
                                     )
                                     SettingsChatTypingSection(host = host)
                                     SettingsChatCommandAndAutoReplaceSection(
@@ -2039,25 +2019,10 @@ private fun SettingsDiagnosticsPanel(
 
 @Composable
 private fun SettingsChatTypingSection(host: ViewerHost) {
-    val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
     val playTypingAnimation by host.playTypingAnimation.collectAsStateWithLifecycle()
     val sendLocalTypingIndicators by host.sendLocalTypingIndicators.collectAsStateWithLifecycle()
     val sendImTypingIndicators by host.sendImTypingIndicators.collectAsStateWithLifecycle()
 
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_auto_send_dictated_chat_title),
-        summary =
-        stringResource(
-            if (autoSendDictatedChat) {
-                R.string.settings_auto_send_dictated_chat_summary_on
-            } else {
-                R.string.settings_auto_send_dictated_chat_summary_off
-            },
-        ),
-        checked = autoSendDictatedChat,
-        onCheckedChange = { enabled -> host.setAutoSendDictatedChat(enabled) },
-        modifier = Modifier.testTag("settings_auto_send_dictated_chat_toggle"),
-    )
     ThemedSwitchRow(
         title = stringResource(R.string.settings_chat_play_typing_animation_title),
         summary =
