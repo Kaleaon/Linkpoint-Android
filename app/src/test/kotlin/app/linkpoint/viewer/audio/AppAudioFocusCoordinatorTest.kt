@@ -2906,4 +2906,243 @@ class AppAudioFocusCoordinatorTest {
         assertEquals(0, bridge.dictationRequestCount)
         assertEquals(0, bridge.dictationAbandonCount)
     }
+
+    @Test
+    fun worldAudioCoMixesWithParcelMediaAndOverlayMediaSharingSingleGrant() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        // 3D world audio starts alone -> acquires the single AUDIOFOCUS_GAIN grant.
+        assertEquals(MediaFocusState.GAINED, coordinator.setWorldAudioWanted(true))
+        assertTrue(coordinator.isWorldAudioWanted)
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertEquals(1, bridge.mediaRequestCount)
+        assertEquals(0, bridge.mediaAbandonCount)
+
+        // Parcel media starts -> shares the single grant without a second OS request.
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(MediaFocusState.GAINED, coordinator.worldAudioFocusState.value)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertEquals(1, bridge.mediaRequestCount)
+
+        // Overlay media starts -> pauses parcel media, co-mixes with 3D world audio at full gain.
+        val overlayLease = coordinator.acquireOverlayMediaLease()
+        assertEquals(MediaFocusState.GAINED, coordinator.overlayMediaFocusState.value)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(MediaFocusState.GAINED, coordinator.worldAudioFocusState.value)
+        assertEquals(1, bridge.mediaRequestCount)
+        assertEquals(0, bridge.mediaAbandonCount)
+
+        // Overlay media releases -> parcel media returns to GAINED, 3D world audio stays GAINED.
+        coordinator.releaseOverlayMediaLease(overlayLease)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertEquals(MediaFocusState.GAINED, coordinator.worldAudioFocusState.value)
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertEquals(1, bridge.mediaRequestCount)
+        assertEquals(0, bridge.mediaAbandonCount)
+
+        // Parcel media stops -> 3D world audio retains the shared grant.
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(false))
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertEquals(MediaFocusState.GAINED, coordinator.worldAudioFocusState.value)
+        assertEquals(0, bridge.mediaAbandonCount)
+
+        // 3D world audio stops -> abandons the shared grant cleanly.
+        assertEquals(MediaFocusState.GAINED, coordinator.setWorldAudioWanted(false))
+        assertFalse(coordinator.isWorldAudioWanted)
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertEquals(1, bridge.mediaAbandonCount)
+    }
+
+    @Test
+    fun worldAudioDucksForVoiceRingtoneTonePreviewSpokenReadoutAndExternalDuck() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setWorldAudioWanted(true))
+        assertEquals(1, bridge.mediaRequestCount)
+
+        // Raw voice call -> DUCKED, normal release -> GAINED.
+        val voiceOwner = Any()
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestVoiceFocus(voiceOwner) {})
+        assertEquals(MediaFocusState.DUCKED, coordinator.worldAudioFocusState.value)
+        assertFalse(coordinator.isMediaFocusHeld)
+        coordinator.abandonVoiceFocus(voiceOwner, externalLoss = false)
+        assertEquals(MediaFocusState.GAINED, coordinator.worldAudioFocusState.value)
+        assertTrue(coordinator.isMediaFocusHeld)
+
+        // Telecom voice call -> DUCKED, end -> GAINED.
+        coordinator.setTelecomVoiceActive(true)
+        assertEquals(MediaFocusState.DUCKED, coordinator.worldAudioFocusState.value)
+        coordinator.setTelecomVoiceActive(false)
+        assertEquals(MediaFocusState.GAINED, coordinator.worldAudioFocusState.value)
+
+        // Foreground ringtone -> DUCKED, release -> GAINED.
+        val ringtoneOwner = Any()
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestRingtoneFocus(ringtoneOwner) {})
+        assertEquals(MediaFocusState.DUCKED, coordinator.worldAudioFocusState.value)
+        coordinator.abandonRingtoneFocus(ringtoneOwner)
+        assertEquals(MediaFocusState.GAINED, coordinator.worldAudioFocusState.value)
+
+        // Tone preview -> DUCKED, release -> GAINED.
+        val previewOwner = Any()
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestTonePreviewFocus(previewOwner) {})
+        assertEquals(MediaFocusState.DUCKED, coordinator.worldAudioFocusState.value)
+        coordinator.abandonTonePreviewFocus(previewOwner)
+        assertEquals(MediaFocusState.GAINED, coordinator.worldAudioFocusState.value)
+
+        // Spoken readout -> DUCKED, release -> GAINED.
+        val readoutOwner = Any()
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestSpokenReadoutFocus(readoutOwner) {})
+        assertEquals(MediaFocusState.DUCKED, coordinator.worldAudioFocusState.value)
+        coordinator.abandonSpokenReadoutFocus(readoutOwner)
+        assertEquals(MediaFocusState.GAINED, coordinator.worldAudioFocusState.value)
+
+        // External transient duck -> DUCKED, GAIN -> GAINED.
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertEquals(MediaFocusState.DUCKED, coordinator.worldAudioFocusState.value)
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(MediaFocusState.GAINED, coordinator.worldAudioFocusState.value)
+    }
+
+    @Test
+    fun worldAudioPausesForMicCaptureDictationTelecomHoldVoiceLossAndExternalLoss() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setWorldAudioWanted(true))
+
+        // Mic capture -> PAUSED, release -> GAINED.
+        val micOwner = Any()
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestMicCaptureFocus(micOwner) {})
+        assertEquals(MediaFocusState.PAUSED, coordinator.worldAudioFocusState.value)
+        coordinator.abandonMicCaptureFocus(micOwner)
+        assertEquals(MediaFocusState.GAINED, coordinator.worldAudioFocusState.value)
+
+        // Speech dictation -> PAUSED, release -> GAINED.
+        val dictationOwner = Any()
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestDictationFocus(dictationOwner) {})
+        assertEquals(MediaFocusState.PAUSED, coordinator.worldAudioFocusState.value)
+        coordinator.abandonDictationFocus(dictationOwner)
+        assertEquals(MediaFocusState.GAINED, coordinator.worldAudioFocusState.value)
+
+        // Telecom voice hold -> PAUSED, unhold -> DUCKED, call end -> GAINED.
+        coordinator.setTelecomVoiceActive(true)
+        assertEquals(MediaFocusState.DUCKED, coordinator.worldAudioFocusState.value)
+        coordinator.setTelecomVoiceHeld(true)
+        assertEquals(MediaFocusState.PAUSED, coordinator.worldAudioFocusState.value)
+        coordinator.setTelecomVoiceHeld(false)
+        assertEquals(MediaFocusState.DUCKED, coordinator.worldAudioFocusState.value)
+        coordinator.setTelecomVoiceActive(false)
+        assertEquals(MediaFocusState.GAINED, coordinator.worldAudioFocusState.value)
+
+        // Transient voice focus loss -> PAUSED, gain -> DUCKED, end -> GAINED.
+        val voiceOwner = Any()
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestVoiceFocus(voiceOwner) {})
+        assertEquals(MediaFocusState.DUCKED, coordinator.worldAudioFocusState.value)
+        bridge.dispatchVoiceFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(MediaFocusState.PAUSED, coordinator.worldAudioFocusState.value)
+        bridge.dispatchVoiceFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(MediaFocusState.DUCKED, coordinator.worldAudioFocusState.value)
+        coordinator.abandonVoiceFocus(voiceOwner, externalLoss = false)
+        assertEquals(MediaFocusState.GAINED, coordinator.worldAudioFocusState.value)
+
+        // External transient loss -> PAUSED, gain -> GAINED.
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(MediaFocusState.PAUSED, coordinator.worldAudioFocusState.value)
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(MediaFocusState.GAINED, coordinator.worldAudioFocusState.value)
+
+        // External permanent AUDIOFOCUS_LOSS -> PAUSED until explicit recovery.
+        val requestsBeforeLoss = bridge.mediaRequestCount
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        assertEquals(MediaFocusState.PAUSED, coordinator.worldAudioFocusState.value)
+        assertFalse(coordinator.isMediaFocusHeld)
+
+        // Passive re-apply while still wanted must NOT steal focus back.
+        assertEquals(MediaFocusState.PAUSED, coordinator.setWorldAudioWanted(true))
+        assertEquals(requestsBeforeLoss, bridge.mediaRequestCount)
+
+        // Explicit recovery re-acquires focus cleanly.
+        assertEquals(MediaFocusState.GAINED, coordinator.requestWorldAudioFocusRecovery())
+        assertEquals(requestsBeforeLoss + 1, bridge.mediaRequestCount)
+        assertTrue(coordinator.isMediaFocusHeld)
+    }
+
+    @Test
+    fun noisyReceiverRegistersForWorldAudioOnlyAndPausesUntilExplicitRecovery() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertFalse(bridge.isNoisyReceiverRegistered)
+
+        // Starting only 3D world audio registers the noisy disconnect receiver.
+        assertEquals(MediaFocusState.GAINED, coordinator.setWorldAudioWanted(true))
+        assertTrue(bridge.isNoisyReceiverRegistered)
+        assertEquals(1, bridge.noisyRegisterCount)
+        assertTrue(coordinator.isMediaFocusHeld)
+
+        // Headphone/Bluetooth disconnect abandons media focus and permanently pauses 3D world audio.
+        bridge.dispatchAudioBecomingNoisy()
+        assertEquals(MediaFocusState.PAUSED, coordinator.worldAudioFocusState.value)
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertEquals(1, bridge.mediaAbandonCount)
+
+        // Passive setWorldAudioWanted(true) does not auto-resume after noisy disconnect.
+        assertEquals(MediaFocusState.PAUSED, coordinator.setWorldAudioWanted(true))
+        assertEquals(1, bridge.mediaRequestCount)
+
+        // Explicit user recovery resumes 3D world audio.
+        assertEquals(MediaFocusState.GAINED, coordinator.requestWorldAudioFocusRecovery())
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertEquals(2, bridge.mediaRequestCount)
+
+        // Stopping or backgrounding 3D world audio unregisters the noisy receiver.
+        assertEquals(MediaFocusState.GAINED, coordinator.setWorldAudioWanted(false))
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        assertEquals(1, bridge.noisyUnregisterCount)
+        assertFalse(coordinator.isMediaFocusHeld)
+
+        // Re-enabling and releasing coordinator also unregisters the noisy receiver cleanly.
+        assertEquals(MediaFocusState.GAINED, coordinator.setWorldAudioWanted(true))
+        assertTrue(bridge.isNoisyReceiverRegistered)
+        coordinator.release()
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        assertFalse(coordinator.isWorldAudioWanted)
+    }
+
+    @Test
+    fun uiChimeLeaseCoMixesWithWorldAudioAndRemainsUnaffectedOnNoisyDisconnect() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setWorldAudioWanted(true))
+        assertTrue(coordinator.isMediaFocusHeld)
+
+        // UI chime co-mixes with active 3D world audio without requesting external focus or ducking world audio.
+        val coMixLease = coordinator.acquireUiChimeLease()
+        assertTrue(coMixLease != null)
+        assertEquals(0, bridge.uiChimeRequestCount)
+        assertFalse(coordinator.isUiChimeExternalFocusHeld)
+        assertEquals(MediaFocusState.GAINED, coordinator.worldAudioFocusState.value)
+
+        coordinator.releaseUiChimeLease(coMixLease!!)
+        assertEquals(0, bridge.uiChimeAbandonCount)
+        assertEquals(MediaFocusState.GAINED, coordinator.worldAudioFocusState.value)
+
+        // Noisy disconnect pauses 3D world audio; UI chimes continue working independently via external focus.
+        bridge.dispatchAudioBecomingNoisy()
+        assertEquals(MediaFocusState.PAUSED, coordinator.worldAudioFocusState.value)
+        assertFalse(coordinator.isMediaFocusHeld)
+
+        val externalLease = coordinator.acquireUiChimeLease()
+        assertTrue(externalLease != null)
+        assertEquals(1, bridge.uiChimeRequestCount)
+        assertTrue(coordinator.isUiChimeExternalFocusHeld)
+        assertEquals(MediaFocusState.PAUSED, coordinator.worldAudioFocusState.value)
+
+        coordinator.releaseUiChimeLease(externalLease!!)
+        assertEquals(1, bridge.uiChimeAbandonCount)
+        assertFalse(coordinator.isUiChimeExternalFocusHeld)
+    }
 }
