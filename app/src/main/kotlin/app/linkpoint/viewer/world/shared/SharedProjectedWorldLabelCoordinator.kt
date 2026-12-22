@@ -4,6 +4,8 @@ import app.linkpoint.core.LookAtTargetState
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.OverheadChatUtterance
 import app.linkpoint.core.model.ScriptDebugObjectGroup
+import app.linkpoint.core.scene.AvatarComplexity
+import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
@@ -62,6 +64,17 @@ class SharedProjectedWorldLabelCoordinator {
                 if (!value) {
                     pruneProjectedLabelsImmediate()
                     pruneLookAtNamesImmediate()
+                }
+            }
+        }
+
+    @Volatile var showComplexityXRay: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (!value) {
+                    pruneProjectedLabelsImmediate()
                 }
             }
         }
@@ -198,6 +211,8 @@ class SharedProjectedWorldLabelCoordinator {
         positionChangeThresholdPx: Float = WorldLabelProjector.POSITION_CHANGE_THRESHOLD_PX,
         nowMs: Long = System.currentTimeMillis(),
         mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
+        avatarComplexityProvider: (Long) -> AvatarComplexityReport? = { null },
+        maxAvatarComplexity: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
     ) {
         val includeBubbles = showChatBubbleLabels && allowChatBubbleLabels
         val activeUtterances = if (includeBubbles) {
@@ -241,6 +256,8 @@ class SharedProjectedWorldLabelCoordinator {
             overheadChatUtterances = activeUtterances,
             nowMs = nowMs,
             mouselookSelfVisibility = mouselookSelfVisibility,
+            avatarComplexityProvider = avatarComplexityProvider,
+            maxAvatarComplexity = maxAvatarComplexity,
         )
     }
 
@@ -280,11 +297,14 @@ class SharedProjectedWorldLabelCoordinator {
         overheadChatUtterances: Map<UUID, List<OverheadChatUtterance>> = emptyMap(),
         nowMs: Long = 0L,
         mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
+        avatarComplexityProvider: (Long) -> AvatarComplexityReport? = { null },
+        maxAvatarComplexity: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
     ) {
         val allowHover = showHoverTextLabels
         val showAvatars = showAvatarNameplateLabels
         val allowAvatarNames = allowAvatarNameplateLabels
-        val allowAvatars = showAvatars && allowAvatarNames
+        val xrayEnabled = showComplexityXRay
+        val allowAvatars = (showAvatars && allowAvatarNames) || xrayEnabled
         val showBubbles = showChatBubbleLabels
         val allowBubbles = allowChatBubbleLabels
         val includeBubbles = showBubbles && allowBubbles
@@ -357,6 +377,9 @@ class SharedProjectedWorldLabelCoordinator {
                 nowMs = nowMs,
                 overheadChatUtterances = overheadChatUtterances,
                 mouselookSelfVisibility = mouselookSelfVisibility,
+                showComplexityXRay = xrayEnabled,
+                avatarComplexityProvider = avatarComplexityProvider,
+                maxAvatarComplexity = maxAvatarComplexity,
             )
             val hudLabels = if (allowHover && !stereoPreviewEnabled && hudHoverLabelsProvider != null) {
                 hudHoverLabelsProvider()
@@ -455,20 +478,39 @@ class SharedProjectedWorldLabelCoordinator {
         val current = _projectedWorldLabels.value
         if (current.isEmpty()) return
         val allowHover = showHoverTextLabels
-        val allowAvatars = showAvatarNameplateLabels && allowAvatarNameplateLabels
+        val allowAvatars = (showAvatarNameplateLabels && allowAvatarNameplateLabels) || showComplexityXRay
         val allowBubbles = showChatBubbleLabels && allowChatBubbleLabels
         val filtered = if (!allowHover && !allowAvatars && !allowBubbles) {
             emptyList()
         } else {
-            current.filter { label ->
+            current.mapNotNull { label ->
                 when (label.kind) {
-                    ProjectedWorldLabelKind.HOVER_TEXT -> allowHover
-                    ProjectedWorldLabelKind.AVATAR_NAMEPLATE -> allowAvatars
-                    ProjectedWorldLabelKind.CHAT_BUBBLE -> allowBubbles
+                    ProjectedWorldLabelKind.HOVER_TEXT -> label.takeIf { allowHover }
+
+                    ProjectedWorldLabelKind.AVATAR_NAMEPLATE -> {
+                        if (!allowAvatars) {
+                            null
+                        } else if (!allowAvatarNameplateLabels && label.arcScore == null) {
+                            null
+                        } else {
+                            val stripped = if (!showComplexityXRay && label.arcScore != null) {
+                                label.copy(arcScore = null, complexitySeverity = null, isJellyDoll = false)
+                            } else {
+                                label
+                            }
+                            if (!allowAvatarNameplateLabels && stripped.text.isNotEmpty()) {
+                                stripped.copy(text = "")
+                            } else {
+                                stripped
+                            }
+                        }
+                    }
+
+                    ProjectedWorldLabelKind.CHAT_BUBBLE -> label.takeIf { allowBubbles }
                 }
             }
         }
-        if (filtered.size != current.size) {
+        if (filtered != current) {
             _projectedWorldLabels.value = filtered
         }
     }

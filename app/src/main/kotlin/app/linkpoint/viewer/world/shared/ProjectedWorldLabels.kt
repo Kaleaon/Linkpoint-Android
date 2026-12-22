@@ -8,6 +8,9 @@ import app.linkpoint.core.model.ScriptDebugObjectGroup
 import app.linkpoint.core.net.ChatType
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.AvatarComplexity
+import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraPose
@@ -47,6 +50,10 @@ data class ProjectedWorldLabel(
     val screenY: Float,
     val distanceMeters: Float,
     val alpha: Float = 1f,
+    val avatarFullId: UUID? = null,
+    val arcScore: Int? = null,
+    val complexitySeverity: AvatarComplexitySeverity? = null,
+    val isJellyDoll: Boolean = false,
 )
 
 /**
@@ -198,6 +205,9 @@ object WorldLabelProjector {
         chatBubbleFadeDurationMs: Long = DEFAULT_CHAT_BUBBLE_FADE_DURATION_MS,
         nowMs: Long = System.currentTimeMillis(),
         mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
+        showComplexityXRay: Boolean = false,
+        avatarComplexityProvider: (Long) -> AvatarComplexityReport? = { null },
+        maxAvatarComplexity: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
     ): List<ProjectedWorldLabel> = projectLabels(
         scene = session.scene,
         selfAvatarId = session.selfId,
@@ -236,6 +246,9 @@ object WorldLabelProjector {
             emptyMap()
         },
         mouselookSelfVisibility = mouselookSelfVisibility,
+        showComplexityXRay = showComplexityXRay,
+        avatarComplexityProvider = avatarComplexityProvider,
+        maxAvatarComplexity = maxAvatarComplexity,
     )
 
     /**
@@ -272,8 +285,11 @@ object WorldLabelProjector {
         nowMs: Long = 0L,
         overheadChatUtterances: Map<UUID, List<OverheadChatUtterance>> = emptyMap(),
         mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
+        showComplexityXRay: Boolean = false,
+        avatarComplexityProvider: (Long) -> AvatarComplexityReport? = { null },
+        maxAvatarComplexity: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
     ): List<ProjectedWorldLabel> {
-        val includeNameplates = showAvatarNameplates && allowAvatarNames
+        val includeNameplates = (showAvatarNameplates && allowAvatarNames) || showComplexityXRay
         val includeChatBubbles = showChatBubbles &&
             allowChatBubbles &&
             overheadChatUtterances.isNotEmpty() &&
@@ -326,18 +342,36 @@ object WorldLabelProjector {
                         height = height,
                     )
                     if (projected != null) {
-                        val resolvedName = avatar.fullId?.let(knownNameProvider)?.trim()?.takeIf { it.isNotEmpty() }
-                            ?: "Resident"
-                        candidates += ProjectedWorldLabel(
-                            localId = avatar.localId,
-                            kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
-                            text = resolvedName,
-                            secondaryText = formatDistanceMeters(distMeters),
-                            textColorArgb = SimObject.DEFAULT_TEXT_COLOR,
-                            screenX = projected.x,
-                            screenY = projected.y,
-                            distanceMeters = distMeters,
-                        )
+                        val complexityReport = if (showComplexityXRay) {
+                            avatarComplexityProvider(avatar.localId)
+                        } else {
+                            null
+                        }
+                        if (allowAvatarNames || complexityReport != null) {
+                            val resolvedName = if (allowAvatarNames) {
+                                avatar.fullId?.let(knownNameProvider)?.trim()?.takeIf { it.isNotEmpty() }
+                                    ?: "Resident"
+                            } else {
+                                ""
+                            }
+                            val severity = complexityReport?.let {
+                                AvatarComplexity.classifySeverity(it, maxAvatarComplexity)
+                            }
+                            candidates += ProjectedWorldLabel(
+                                localId = avatar.localId,
+                                kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                                text = resolvedName,
+                                secondaryText = formatDistanceMeters(distMeters),
+                                textColorArgb = SimObject.DEFAULT_TEXT_COLOR,
+                                screenX = projected.x,
+                                screenY = projected.y,
+                                distanceMeters = distMeters,
+                                avatarFullId = avatar.fullId,
+                                arcScore = complexityReport?.score,
+                                complexitySeverity = severity,
+                                isJellyDoll = complexityReport?.isJellyDoll == true,
+                            )
+                        }
                     }
                 }
 
@@ -588,7 +622,11 @@ object WorldLabelProjector {
                 a.kind != b.kind ||
                 a.textColorArgb != b.textColorArgb ||
                 a.text != b.text ||
-                a.secondaryText != b.secondaryText
+                a.secondaryText != b.secondaryText ||
+                a.avatarFullId != b.avatarFullId ||
+                a.arcScore != b.arcScore ||
+                a.complexitySeverity != b.complexitySeverity ||
+                a.isJellyDoll != b.isJellyDoll
             ) {
                 return true
             }

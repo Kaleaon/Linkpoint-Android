@@ -686,6 +686,12 @@ class GlesWorldRenderer(
             projectedLabels.allowAvatarNameplateLabels = value
         }
 
+    override var showComplexityXRay: Boolean
+        get() = projectedLabels.showComplexityXRay
+        set(value) {
+            projectedLabels.showComplexityXRay = value
+        }
+
     override var showLookAtCrosshairs: Boolean
         get() = projectedLabels.showLookAtCrosshairs
         set(value) {
@@ -749,6 +755,18 @@ class GlesWorldRenderer(
     @Volatile override var stats: WorldStats = WorldStats(engineLabel = "GLES 3.0")
         private set
 
+    @Volatile
+    private var _showHudsInMouselook: Boolean = false
+
+    override var showHudsInMouselook: Boolean
+        get() = _showHudsInMouselook
+        set(value) {
+            if (_showHudsInMouselook != value) {
+                _showHudsInMouselook = value
+                val _ = hudControls.syncHudVisibilityRestrictions()
+            }
+        }
+
     private val hudControls = SharedHudControlCoordinator(
         session = session,
         multiHudState = multiHudState,
@@ -771,6 +789,8 @@ class GlesWorldRenderer(
         onHudMediaPickProvider = { onHudMediaPick },
         onHudClickActionProvider = { onHudClickAction },
         mediaEnabledProvider = { sharedMediaEnabled },
+        cameraModeProvider = { cameraRig.mode },
+        showHudsInMouselookProvider = { showHudsInMouselook },
         onHudStateMutated = onHudStateMutated,
     )
 
@@ -779,7 +799,7 @@ class GlesWorldRenderer(
     private val effectiveVisibleHudIds: List<Long> get() = hudControls.effectiveVisibleHudIds
 
     override fun onRlvaRestrictionsChanged() {
-        val _ = hudControls.syncRlvaHudRestrictions()
+        val _ = hudControls.syncHudVisibilityRestrictions()
     }
     override val displayedHudId: Long? get() = hudControls.displayedHudId
     override var hudEditLayoutMode: Boolean
@@ -1107,6 +1127,14 @@ class GlesWorldRenderer(
         }
 
     override fun selfComplexityReport(): AvatarComplexityReport? = avatarTracker.selfComplexityReport()
+
+    override var onNearbyComplexityUpdated: ((Map<UUID, AvatarComplexityReport>) -> Unit)?
+        get() = avatarTracker.onNearbyComplexityUpdated
+        set(value) {
+            avatarTracker.onNearbyComplexityUpdated = value
+        }
+
+    override fun nearbyComplexityReports(): Map<UUID, AvatarComplexityReport> = avatarTracker.nearbyComplexityReports()
 
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
         val prevHighlight = renderDebugFilter.highlightTransparent
@@ -1618,6 +1646,8 @@ class GlesWorldRenderer(
                 onHudMediaPickProvider = { onHudMediaPick },
                 onHudClickActionProvider = { onHudClickAction },
                 mediaEnabledProvider = { sharedMediaEnabled },
+                cameraModeProvider = { cameraRig.mode },
+                showHudsInMouselookProvider = { showHudsInMouselook },
                 materialFetcher = materialFetcher,
                 legacyMaterialFetcher = legacyMaterialFetcher,
             ).also {
@@ -2347,6 +2377,7 @@ class GlesWorldRenderer(
             isHeadRiggedMesh = meshes::peekIsHeadRigged,
             previous = mouselookSelfVisibilitySnapshot,
         )
+        val _ = hudControls.syncHudVisibilityIfChanged()
         if (isMouselookNow != lastSyncedMouselook &&
             renderDebugFilter.mouselookSelfVisibility != MouselookSelfVisibility.SHOW_ALL
         ) {
@@ -2435,6 +2466,8 @@ class GlesWorldRenderer(
                 maxDistanceMeters = labelEffectsBudget.maxWorldLabelDistanceMeters,
                 positionChangeThresholdPx = labelEffectsBudget.worldLabelPositionThresholdPx,
                 mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
+                avatarComplexityProvider = { avatarTracker.complexityReportForLocalId(it) },
+                maxAvatarComplexity = avatarTracker.maxAvatarComplexity,
             )
             gizmoController.updateFrame(
                 pose = pose,
@@ -4609,7 +4642,7 @@ class GlesWorldRenderer(
                 godRaysStrength = aurora.godRaysStrength,
                 refractionPassActive = refractionCapturedThisFrame,
             )
-            if (!pictureInPictureMode && session.rlva.canShowHud()) {
+            if (!pictureInPictureMode && hudControls.canShowHud()) {
                 val hudDrawStartNs = System.nanoTime()
                 val hudChanged = glesTraceSection("Linkpoint.HudRender") {
                     hudPass?.syncAndDraw(
