@@ -637,6 +637,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">Хранить кэш во внешнем приватном хранилище приложения</string>
     <string name="settings_cache_shared_appsearch_index_label">Устаревший поисковый индекс</string>
     <string name="settings_cache_shared_bug_reports_label">Диагностические отчёты об ошибках</string>
+    <string name="settings_cache_shared_build_studio_projects_label">Проекты Build Studio</string>
     <string name="settings_cache_shared_chat_logs_label">Устаревшие журналы чата</string>
     <string name="settings_cache_shared_filamat_cache_label">Скомпилированные материалы шейдеров</string>
     <string name="settings_cache_shared_linden_ledger_label">Журнал транзакций L$</string>
@@ -1056,7 +1057,12 @@
     <string name="settings_estate_admin_terrain_status_download_failed">Ошибка загрузки RAW-рельефа: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">RAW-рельеф сохранён (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">Загрузка RAW-рельефа (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">Недопустимый размер RAW-файла (%1$d байт). Ожидается %2$d байт для региона 256×256.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="one">Недопустимый размер RAW-файла (%1$d байт). Ожидается %2$d байт для региона 256×256.</item>
+        <item quantity="few">Недопустимый размер RAW-файла (%1$d байта). Ожидается %2$d байт для региона 256×256.</item>
+        <item quantity="many">Недопустимый размер RAW-файла (%1$d байт). Ожидается %2$d байт для региона 256×256.</item>
+        <item quantity="other">Недопустимый размер RAW-файла (%1$d байта). Ожидается %2$d байт для региона 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Не удалось обновить PBR-материалы рельефа через ModifyRegion.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">Ошибка отправки RAW-рельефа: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW-рельеф отправлен (%1$s)</string>
@@ -1678,6 +1684,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">Скрывает голову, глаза и прикрепления области головы, оставляя тело и предметы в руках видимыми.</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">Отображает всё тело аватара и все прикрепления в режиме от первого лица.</string>
     <string name="settings_mouselook_self_visibility_title">Видимость аватара от первого лица</string>
+    <string name="settings_music_beat_haptics_intensity_label">Интенсивность вибрации в ритм</string>
+    <string name="settings_music_beat_haptics_intensity_summary">Регулирует силу ритмичных басовых импульсов на телефоне или Bluetooth-геймпаде</string>
+    <string name="settings_music_beat_haptics_summary_off">Выключено — музыкальный поток участка не вызывает ритмичную вибрацию</string>
+    <string name="settings_music_beat_haptics_summary_on">Включено — басовые импульсы музыки участка ощущаются на телефоне или геймпаде в активном окне</string>
+    <string name="settings_music_beat_haptics_title">Тактильный отклик в ритм музыки</string>
     <string name="settings_notification_channel_shortcut">Настройки канала Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Настройки уведомлений</string>
     <string name="settings_notifications_allow_button">Разрешить уведомления</string>
@@ -1856,7 +1867,12 @@
     <string name="settings_outfits_group_clothing_layers">Одежда и слои</string>
     <string name="settings_outfits_hero_active_badge">АКТИВЕН</string>
     <string name="settings_outfits_hero_custom_look">Свой образ</string>
-    <string name="settings_outfits_hero_hud_count">Панелей HUD: %1$d</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="one">%1$d панель HUD</item>
+        <item quantity="few">%1$d панели HUD</item>
+        <item quantity="many">%1$d панелей HUD</item>
+        <item quantity="other">Панелей HUD: %1$d</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">Сбросить скелет</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Сбросить скелет и позу аватара</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Скелет и поза аватара сброшены.</string>
@@ -2136,7 +2152,7 @@
     <string name="settings_search_keywords_chat_ai">чат ии сводка быстрые ответы aicore локально</string>
     <string name="settings_search_keywords_chat_translation">чат перевод перевести офлайн языковой пакет</string>
     <string name="settings_search_keywords_connection">подключение переподключение вайфай батарея фон сеть</string>
-    <string name="settings_search_keywords_controls">управление ввод геймпад контроллер клавиатура тактильный отклик вибрация уменьшение движения крупный шрифт диктовка набор печать анимация индикатор typing animation indicator</string>
+    <string name="settings_search_keywords_controls">управление ввод геймпад контроллер клавиатура тактильный отклик вибрация уменьшение движения крупный шрифт диктовка набор печать анимация индикатор</string>
     <string name="settings_search_keywords_diagnostics">разработчик диагностика ошибка отчёт журналы сбой производительность монитор</string>
     <string name="settings_search_keywords_display_name">отображаемое имя логин старое аватар формат</string>
     <string name="settings_search_keywords_graphics">графика качество кадры дальность прорисовки тени детализация экономия батареи память сглаживание</string>
