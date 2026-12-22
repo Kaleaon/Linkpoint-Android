@@ -652,9 +652,13 @@ data class NetworkTelemetry(
     val eventQueueAvgPollMs: Float? = null,
     val eventQueueMaxPollMs: Long? = null,
     val eventQueueIdleTimeouts: Long = 0L,
+    val eventQueueErrorPollCount: Long = 0L,
 ) {
     val hasUdpActivity: Boolean get() = packetsSent > 0L || packetsReceived > 0L || bytesIn > 0L || bytesOut > 0L
     val hasEventQueueSamples: Boolean get() = eventQueuePollCount > 0L
+
+    /** Alias for [eventQueueIdleTimeouts] (held HTTP 499/502 idle long-poll expirations). */
+    val eventQueueIdleHoldCount: Long get() = eventQueueIdleTimeouts
 }
 
 data class ThermalGovernorTelemetry(
@@ -1310,6 +1314,7 @@ object SceneDiagnosticsFormatter {
                     eventQueueAvgPollMs = nt.eventQueueAvgPollMs?.let(::cleanFloat),
                     eventQueueMaxPollMs = nt.eventQueueMaxPollMs,
                     eventQueueIdleTimeouts = nt.eventQueueIdleTimeouts,
+                    eventQueueErrorPollCount = nt.eventQueueErrorPollCount,
                 )
             },
             streamerStats = snapshot.streamerStats?.let { st ->
@@ -1572,7 +1577,8 @@ object SceneDiagnosticsFormatter {
                             "resent=`${nt.packetsResent}`, lost=`${nt.packetsLost}`, ping=`$ping`",
                     )
                     appendLine(
-                        "- **EventQueue:** polls=`${nt.eventQueuePollCount}`, last=`$eqLast`, avg=`$eqAvg`, max=`$eqMax`, idleTimeouts=`${nt.eventQueueIdleTimeouts}`",
+                        "- **EventQueue:** polls=`${nt.eventQueuePollCount}`, last=`$eqLast`, avg=`$eqAvg`, max=`$eqMax`, " +
+                            "idleTimeouts=`${nt.eventQueueIdleTimeouts}`, errorPolls=`${nt.eventQueueErrorPollCount}`",
                     )
                 }
                 snapshot.simTelemetry?.let { sim ->
@@ -2070,6 +2076,7 @@ object SceneDiagnosticsFormatter {
         val eventQueueAvgPollMs: Float?,
         val eventQueueMaxPollMs: Long?,
         val eventQueueIdleTimeouts: Long = 0L,
+        val eventQueueErrorPollCount: Long = 0L,
     )
 
     @Serializable
