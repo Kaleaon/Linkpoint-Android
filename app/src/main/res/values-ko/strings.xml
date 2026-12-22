@@ -1010,7 +1010,7 @@
     <string name="inventory_tab_all">전체</string>
     <string name="inventory_tab_inbox">받은 편지함</string>
     <string name="inventory_tab_library">라이브러리</string>
-    <string name="inventory_tab_marketplace">Marketplace</string>
+    <string name="inventory_tab_marketplace">마켓플레이스</string>
     <string name="inventory_tab_recent">최근</string>
     <string name="inventory_tab_worn">착용 중</string>
     <string name="inventory_takeoff_failed">%1$s을(를) 벗을 수 없습니다. 다시 시도해 주세요.</string>
