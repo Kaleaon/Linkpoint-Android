@@ -38,6 +38,9 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,6 +64,7 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.DragAndDropTargetModifierNode
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -75,6 +80,7 @@ import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -88,6 +94,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
@@ -295,52 +302,67 @@ internal fun AdaptiveCompactNavBar(
     ),
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     forceScroll: Boolean = false,
+    overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
     content: @Composable AdaptiveCompactNavBarScope.() -> Unit,
 ) {
     val isScrollable = forceScroll || rememberShouldScrollCompactNavBar()
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
+    val showStartOverflow by remember(scrollState, isScrollable) {
+        derivedStateOf { isScrollable && scrollState.canScrollBackward }
+    }
+    val showEndOverflow by remember(scrollState, isScrollable) {
+        derivedStateOf { isScrollable && scrollState.canScrollForward }
+    }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
-            .padding(contentPadding)
-            .selectableGroup(),
-        horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
-        verticalAlignment = verticalAlignment,
-    ) {
-        val rowScope: RowScope = this
-        val navScope = object : AdaptiveCompactNavBarScope, RowScope by rowScope {
-            override val isScrollable: Boolean = isScrollable
+    Box(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
+                .padding(contentPadding)
+                .selectableGroup(),
+            horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
+            verticalAlignment = verticalAlignment,
+        ) {
+            val rowScope: RowScope = this
+            val navScope = object : AdaptiveCompactNavBarScope, RowScope by rowScope {
+                override val isScrollable: Boolean = isScrollable
 
-            @Composable
-            override fun Modifier.adaptiveItemModifier(
-                selected: Boolean,
-                minScrollItemWidth: Dp,
-            ): Modifier {
-                val bringIntoViewRequester = remember { BringIntoViewRequester() }
-                LaunchedEffect(selected, isScrollable) {
-                    if (isScrollable && selected) {
-                        bringIntoViewRequester.bringIntoView()
-                    }
-                }
-                return if (isScrollable) {
-                    defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
-                        .bringIntoViewRequester(bringIntoViewRequester)
-                        .onFocusChanged { focusState ->
-                            if (focusState.isFocused) {
-                                scope.launch { bringIntoViewRequester.bringIntoView() }
-                            }
+                @Composable
+                override fun Modifier.adaptiveItemModifier(
+                    selected: Boolean,
+                    minScrollItemWidth: Dp,
+                ): Modifier {
+                    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+                    LaunchedEffect(selected, isScrollable) {
+                        if (isScrollable && selected) {
+                            bringIntoViewRequester.bringIntoView()
                         }
-                } else {
-                    with(rowScope) {
-                        weight(1f).defaultMinSize(minHeight = 48.dp)
+                    }
+                    return if (isScrollable) {
+                        defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
+                            .bringIntoViewRequester(bringIntoViewRequester)
+                            .onFocusChanged { focusState ->
+                                if (focusState.isFocused) {
+                                    scope.launch { bringIntoViewRequester.bringIntoView() }
+                                }
+                            }
+                    } else {
+                        with(rowScope) {
+                            weight(1f).defaultMinSize(minHeight = 48.dp)
+                        }
                     }
                 }
             }
+            navScope.content()
         }
-        navScope.content()
+        AdaptiveNavBarOverflowOverlay(
+            showStart = showStartOverflow,
+            showEnd = showEndOverflow,
+            fadeColor = overflowFadeColor,
+            modifier = Modifier.matchParentSize(),
+        )
     }
 }
 
@@ -350,8 +372,9 @@ internal fun AdaptiveCompactNavBar(
  * At default font scale (`<= 1.3f`) on standard viewports (`>= 360.dp`), items occupy equal-width
  * `weight(1f)` slots preserving each shell's exact default layout. When [shouldScrollCompactNavBar]
  * triggers (or [forceScroll] is true), the bar switches to a horizontally scrollable [Row] where
- * tabs size to their intrinsic label width (minimum [minScrollItemWidth] x `48.dp`) and
- * automatically bring the selected or keyboard/TalkBack-focused tab into view.
+ * tabs size to their intrinsic label width (minimum [minScrollItemWidth] x `48.dp`), automatically
+ * bring the selected or keyboard/TalkBack-focused tab into view, and display directional edge fades
+ * with subtle chevron cues whenever content overflows either side.
  */
 @Composable
 internal fun <T> AdaptiveCompactNavBar(
@@ -369,46 +392,123 @@ internal fun <T> AdaptiveCompactNavBar(
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     minScrollItemWidth: Dp = 48.dp,
     forceScroll: Boolean = false,
+    overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
 ) {
     val isScrollable = forceScroll || rememberShouldScrollCompactNavBar()
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
+    val showStartOverflow by remember(scrollState, isScrollable) {
+        derivedStateOf { isScrollable && scrollState.canScrollBackward }
+    }
+    val showEndOverflow by remember(scrollState, isScrollable) {
+        derivedStateOf { isScrollable && scrollState.canScrollForward }
+    }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
-            .padding(contentPadding)
-            .selectableGroup(),
-        horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
-        verticalAlignment = verticalAlignment,
-    ) {
-        leadingContent?.invoke(this)
-        items.forEach { item ->
-            val isSelected = item == selectedItem
-            val bringIntoViewRequester = remember { BringIntoViewRequester() }
-            LaunchedEffect(isSelected, isScrollable) {
-                if (isScrollable && isSelected) {
-                    bringIntoViewRequester.bringIntoView()
-                }
-            }
-            val slotModifier = if (isScrollable) {
-                Modifier
-                    .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
-                    .bringIntoViewRequester(bringIntoViewRequester)
-                    .onFocusChanged { focusState ->
-                        if (focusState.isFocused) {
-                            scope.launch { bringIntoViewRequester.bringIntoView() }
-                        }
+    Box(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
+                .padding(contentPadding)
+                .selectableGroup(),
+            horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
+            verticalAlignment = verticalAlignment,
+        ) {
+            leadingContent?.invoke(this)
+            items.forEach { item ->
+                val isSelected = item == selectedItem
+                val bringIntoViewRequester = remember { BringIntoViewRequester() }
+                LaunchedEffect(isSelected, isScrollable) {
+                    if (isScrollable && isSelected) {
+                        bringIntoViewRequester.bringIntoView()
                     }
-            } else {
-                Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
+                }
+                val slotModifier = if (isScrollable) {
+                    Modifier
+                        .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
+                        .bringIntoViewRequester(bringIntoViewRequester)
+                        .onFocusChanged { focusState ->
+                            if (focusState.isFocused) {
+                                scope.launch { bringIntoViewRequester.bringIntoView() }
+                            }
+                        }
+                } else {
+                    Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                }
+                itemContent(item, slotModifier, isScrollable)
             }
-            itemContent(item, slotModifier, isScrollable)
+        }
+        AdaptiveNavBarOverflowOverlay(
+            showStart = showStartOverflow,
+            showEnd = showEndOverflow,
+            fadeColor = overflowFadeColor,
+            modifier = Modifier.matchParentSize(),
+        )
+    }
+}
+
+@Composable
+private fun AdaptiveNavBarOverflowOverlay(
+    showStart: Boolean,
+    showEnd: Boolean,
+    fadeColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    if (!showStart && !showEnd) return
+    val cs = MaterialTheme.colorScheme
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val chevronTint = cs.primary.copy(alpha = 0.88f)
+    val startColors = listOf(
+        fadeColor.copy(alpha = 0.94f),
+        fadeColor.copy(alpha = 0.58f),
+        Color.Transparent,
+    )
+    val endColors = listOf(
+        Color.Transparent,
+        fadeColor.copy(alpha = 0.58f),
+        fadeColor.copy(alpha = 0.94f),
+    )
+
+    Box(modifier = modifier) {
+        if (showStart) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .width(26.dp)
+                    .background(Brush.horizontalGradient(if (isRtl) endColors else startColors))
+                    .testTag("adaptive_nav_overflow_start"),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = null,
+                    tint = chevronTint,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+        if (showEnd) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .width(26.dp)
+                    .background(Brush.horizontalGradient(if (isRtl) startColors else endColors))
+                    .testTag("adaptive_nav_overflow_end"),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = chevronTint,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }

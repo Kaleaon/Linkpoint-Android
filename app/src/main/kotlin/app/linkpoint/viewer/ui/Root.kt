@@ -150,6 +150,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -187,6 +188,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -768,9 +770,18 @@ private fun Main(
 
     val performUiAudio = rememberUiAudioPerformer()
     val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val performHaptic = rememberHapticPerformer()
+    val currentPerformHaptic by rememberUpdatedState(performHaptic)
     val handleSelectDestination: (NavDestination) -> Unit = { tapped ->
         val splitCockpitOpen = destination == NavDestination.WORLD && !zenMode && splitCockpitAvailable && splitCockpitEnabled
-        val resolved = selectShellDestinationWithAudio(tapped, destination, splitPaneTab, splitCockpitOpen, currentPerformUiAudio)
+        val resolved = selectShellDestinationWithAudio(
+            tapped = tapped,
+            currentDestination = destination,
+            currentSplitPane = splitPaneTab,
+            isSplitCockpitOpen = splitCockpitOpen,
+            performUiAudio = currentPerformUiAudio,
+            performHaptic = currentPerformHaptic,
+        )
         destination = resolved.destination
         splitPaneTab = resolved.splitPaneTab
     }
@@ -1472,12 +1483,13 @@ private fun RootSplitCockpitContent(
     }
 }
 
-private fun selectShellDestinationWithAudio(
+internal fun selectShellDestinationWithAudio(
     tapped: NavDestination,
     currentDestination: NavDestination,
     currentSplitPane: SplitCockpitPane,
     isSplitCockpitOpen: Boolean,
     performUiAudio: (UiInteractionSound) -> Unit,
+    performHaptic: (HapticEffect) -> Unit = {},
 ): ShellDestinationSelectionResult {
     val resolved =
         resolveShellDestinationSelection(
@@ -1488,6 +1500,7 @@ private fun selectShellDestinationWithAudio(
         )
     if (resolved.destination != currentDestination || resolved.splitPaneTab != currentSplitPane) {
         performUiAudio(UiInteractionSound.TAB_SWITCH)
+        performHaptic(HapticEffect.SELECTION_TICK)
     }
     return resolved
 }
