@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
@@ -273,7 +274,6 @@ import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
-import app.linkpoint.viewer.media.HudSharedMediaWebViewProducer
 import app.linkpoint.viewer.resolveActiveDisplayRotation
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -989,15 +989,24 @@ private fun WorldScreenActiveContent(
     state.imeVisible = imeBottomPx > 0
     state.imeBottomInsetDp = with(density) { imeBottomPx.toDp() }
 
+    var hudSharedMediaHost by remember { mutableStateOf<ViewGroup?>(null) }
+
     with(state) {
         SyncRendererSettingsAndFlows()
         SyncSessionAndControlFlows()
         WorldToolAndSessionEffects()
         WorldRendererPickEffects()
         WorldEngineLifecycleEffects()
-        HudSharedMediaProducerEffect()
+        HudSharedMediaProducerEffect(hostContainer = hudSharedMediaHost)
         WorldInputHandlerEffects()
-        WorldViewportAndOverlayHost()
+        WorldViewportAndOverlayHost(
+            onHudSharedMediaHostChanged = { hudSharedMediaHost = it },
+            onHudSharedMediaHostReleased = { released ->
+                if (hudSharedMediaHost === released) {
+                    hudSharedMediaHost = null
+                }
+            },
+        )
     }
 }
 
@@ -1928,38 +1937,6 @@ private fun WorldScreenState.WorldRendererPickEffects() {
 }
 
 @Composable
-private fun WorldScreenState.HudSharedMediaProducerEffect() {
-    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
-    val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
-    val latestLanguageTag by rememberUpdatedState(appLanguageTag)
-    val producer = remember(ctx, host, activeGridCacheKey) {
-        HudSharedMediaWebViewProducer.createAndroid(
-            context = ctx,
-            session = host.session,
-            deviceTierProvider = { host.deviceTier },
-            webViewStorage = host.webViewStorage,
-            gridCacheKeyProvider = { activeGridCacheKey },
-            appLanguageTagProvider = { latestLanguageTag },
-        )
-    }
-    DisposableEffect(producer) {
-        onDispose {
-            producer.dispose()
-        }
-    }
-    LaunchedEffect(producer, isActive, isLifecycleResumed, audioSettings.mediaOn) {
-        if (!isActive || !isLifecycleResumed || !audioSettings.mediaOn) {
-            producer.clear()
-            return@LaunchedEffect
-        }
-        while (true) {
-            val _ = producer.pollAndProduce()
-            delay(producer.effectiveCaptureIntervalMs)
-        }
-    }
-}
-
-@Composable
 private fun WorldScreenState.WorldEngineLifecycleEffects() {
     DisposableEffect(host.worldInput) {
         val listener: (Boolean) -> Unit = { hasCapture ->
@@ -2673,7 +2650,10 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
 }
 
 @Composable
-private fun WorldScreenState.WorldViewportAndOverlayHost() {
+private fun WorldScreenState.WorldViewportAndOverlayHost(
+    onHudSharedMediaHostChanged: (ViewGroup) -> Unit,
+    onHudSharedMediaHostReleased: (ViewGroup) -> Unit,
+) {
     val shellOverlayInsets = LocalShellOverlayInsets.current
     val hudInsetModifier = Modifier
         .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -2712,6 +2692,10 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                 target = worldDropTarget,
             ),
     ) {
+        HudSharedMediaOffscreenHost(
+            onHostChanged = onHudSharedMediaHostChanged,
+            onHostReleased = onHudSharedMediaHostReleased,
+        )
         WorldViewportSurface(boxScope = this)
         val showStandardWorldHud = isActive && !isInPip && !theaterCockpitActive
         if (showStandardWorldHud) {
