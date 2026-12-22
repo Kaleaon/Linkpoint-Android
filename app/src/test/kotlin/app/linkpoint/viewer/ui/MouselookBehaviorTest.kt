@@ -607,6 +607,7 @@ class MouselookBehaviorTest {
             "WorldScreen.kt" -> listOf(
                 file,
                 File(file.parentFile, "WorldCameraControlsSheet.kt"),
+                File(file.parentFile, "WorldInputHandlerEffects.kt"),
             )
 
             else -> listOf(file)

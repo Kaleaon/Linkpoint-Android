@@ -327,12 +327,22 @@ data class ResolvedAvatarTexture(
 )
 
 object AvatarAppearanceResolver {
-    /** Look up the concrete texture UUID for one avatar baked slot, checking both [state] and [avatarObjectTextures]. */
+    /**
+     * Look up the concrete texture UUID for one avatar baked slot, checking client-only
+     * [localBomOverride] first (for self-avatar local BoM preview), then [state] and [avatarObjectTextures].
+     */
     fun bakedTextureFor(
         slot: Int,
         state: AvatarAppearanceState?,
         avatarObjectTextures: TextureEntry?,
+        localBomOverride: ((Int) -> UUID?)? = null,
     ): UUID? {
+        localBomOverride?.invoke(slot)?.let { overrideId ->
+            if (!AvatarTextureSlots.isUnsetTexture(overrideId) && overrideId != FaceAppearance.BLANK_ID) {
+                return overrideId
+            }
+        }
+
         fun lookup(te: TextureEntry?, faceIndex: Int): UUID? {
             if (te == null) return null
             val id = te.face(faceIndex).textureId
@@ -355,13 +365,14 @@ object AvatarAppearanceResolver {
 
     /**
      * Resolve any texture UUID on an avatar or body attachment, substituting Bakes on Mesh
-     * sentinels (`IMG_USE_BAKED_*`) with the owning avatar's real baked texture UUID and
-     * flagging `IMG_INVISIBLE`.
+     * sentinels (`IMG_USE_BAKED_*`) with the owning avatar's real baked texture UUID (or
+     * client-only [localBomOverride] for self-avatar preview) and flagging `IMG_INVISIBLE`.
      */
     fun resolveTexture(
         id: UUID?,
         state: AvatarAppearanceState?,
         avatarObjectTextures: TextureEntry?,
+        localBomOverride: ((Int) -> UUID?)? = null,
     ): ResolvedAvatarTexture {
         if (id == null || id == FaceAppearance.NULL_ID || id == FaceAppearance.BLANK_ID) {
             return ResolvedAvatarTexture(null, isBom = false, isInvisible = false)
@@ -372,7 +383,7 @@ object AvatarAppearanceResolver {
         val slot = AvatarTextureSlots.BOM_UUID_TO_SLOT[id]
             ?: return ResolvedAvatarTexture(id, isBom = false, isInvisible = false)
 
-        val baked = bakedTextureFor(slot, state, avatarObjectTextures)
+        val baked = bakedTextureFor(slot, state, avatarObjectTextures, localBomOverride)
         if (AvatarTextureSlots.isInvisibleTexture(baked)) {
             return ResolvedAvatarTexture(null, isBom = true, isInvisible = true, bomSlot = slot)
         }
@@ -398,9 +409,10 @@ object AvatarAppearanceResolver {
         hasOwnerAvatar: Boolean = false,
         state: AvatarAppearanceState? = null,
         avatarObjectTextures: TextureEntry? = null,
+        localBomOverride: ((Int) -> UUID?)? = null,
     ): ResolvedAvatarTexture {
         if (hasOwnerAvatar) {
-            return resolveTexture(id, state, avatarObjectTextures)
+            return resolveTexture(id, state, avatarObjectTextures, localBomOverride)
         }
         if (id == null || id == FaceAppearance.NULL_ID || id == FaceAppearance.BLANK_ID) {
             return ResolvedAvatarTexture(null, isBom = false, isInvisible = false)
@@ -427,11 +439,13 @@ object AvatarAppearanceResolver {
         hasOwnerAvatar: Boolean = false,
         state: AvatarAppearanceState? = null,
         avatarObjectTextures: TextureEntry? = null,
+        localBomOverride: ((Int) -> UUID?)? = null,
     ): UUID? = resolveFaceTexture(
         id = id,
         hasOwnerAvatar = hasOwnerAvatar,
         state = state,
         avatarObjectTextures = avatarObjectTextures,
+        localBomOverride = localBomOverride,
     ).textureId
 
     /**

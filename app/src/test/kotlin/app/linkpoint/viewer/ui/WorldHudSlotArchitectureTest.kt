@@ -36,6 +36,7 @@ class WorldHudSlotArchitectureTest {
                 File(file.parentFile, "WorldCamFlyActionCluster.kt"),
                 File(file.parentFile, "WorldMovementPadOverlay.kt"),
                 File(file.parentFile, "WorldDockedOverlayBand.kt"),
+                File(file.parentFile, "WorldToolAndSessionEffects.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(
