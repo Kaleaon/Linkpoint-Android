@@ -34,7 +34,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
@@ -48,7 +47,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -108,7 +106,6 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
-import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -1373,66 +1370,22 @@ fun OfflineGridScreen(
 
                 "oar" -> {
                     item(key = "offline_grid_oar") {
-                        ThemedToolPanel(
-                            title = stringResource(R.string.dest_offline_grid_oar_title),
-                            subtitle = stringResource(R.string.dest_offline_grid_oar_subtitle),
-                            accentColor = cs.primary,
-                        ) {
-                            OfflineGridOarPreviewCard(preview = oarPreview)
-                            Text(
-                                text = stringResource(R.string.dest_offline_grid_oar_runtime_status, statusLabel),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Text(
-                                text = stringResource(R.string.dest_offline_grid_oar_body),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                            if (oarWorking) {
-                                SkeletonDetail(
-                                    contentDescription = stringResource(R.string.offline_grid_oar_working),
-                                    modifier = Modifier.fillMaxWidth().testTag("offline_grid_oar_loading"),
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                ThemedButton(
-                                    enabled = !oarWorking,
-                                    onClick = { val _ = importOarLauncher.safeLaunch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream", "*/*")) { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_grid_oar_import_button"),
-                                ) {
-                                    Icon(Icons.Filled.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.offline_grid_oar_import_btn))
-                                }
-                                ThemedButton(
-                                    enabled = !oarWorking,
-                                    onClick = { val _ = exportOarLauncher.safeLaunch("linkpoint-local-region.oar") { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_grid_oar_export_button"),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) {
-                                    Icon(Icons.Filled.Archive, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.offline_grid_oar_export_btn))
-                                }
-                            }
-                            oarNotice?.let { msg ->
-                                Text(
-                                    text = msg,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.primary,
-                                    modifier = Modifier.linkpointPoliteStatus(),
-                                )
-                            }
-                        }
+                        OfflineGridOarPanel(
+                            oarPreview = oarPreview,
+                            statusLabel = statusLabel,
+                            oarWorking = oarWorking,
+                            oarNotice = oarNotice,
+                            onImportOarClick = { val _ = importOarLauncher.safeLaunch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream", "*/*")) { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
+                            onExportOarClick = { val _ = exportOarLauncher.safeLaunch("linkpoint-local-region.oar") { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
+                        )
+                    }
+                    item(key = "offline_grid_pfs") {
+                        OfflineGridPfsProjectPanel(
+                            onScenePrimsUpdated = { updated ->
+                                scenePrims = updated
+                                oarPreview = oarPreview.copy(primCount = maxOf(oarPreview.primCount, updated.size))
+                            },
+                        )
                     }
                 }
 
