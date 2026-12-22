@@ -10,6 +10,7 @@ import com.google.android.filament.Engine
 import com.google.android.filament.RenderableManager
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.FloatBuffer
 import java.util.UUID
 import kotlin.math.abs
 
@@ -29,6 +30,8 @@ internal class AvatarRenderer(
     private val coordinator = SharedAvatarPoseCoordinator(animFetcher)
     private val boneStaging = SharedBoneStagingBuffer()
     private val posedBoundsScratch = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
+    private val cpuSkinScratch = MeshSkinner.CpuSkinScratch()
+    private var cpuPaletteScratch: FloatArray? = null
 
     var maxAvatarComplexity: Int
         get() = coordinator.maxAvatarComplexity
@@ -247,15 +250,21 @@ internal class AvatarRenderer(
         }
     }
 
-    /** Upload bind-pose [AvatarBodyMesh.FACES] with GPU bone weights for hardware skinning via [AvatarBodyMesh.SKIN]. */
-    fun buildGpuSkinnedAvatarBodyFaces(): List<GpuFace> {
-        val maxIdx = (AvatarBodyMesh.SKIN.jointNames.size - 1).coerceIn(0, 255)
+    /** Upload bind-pose [AvatarBodyMesh.FACES] (compacted when available) with GPU bone weights for hardware skinning via [AvatarBodyMesh.SKIN]. */
+    fun buildGpuSkinnedAvatarBodyFaces(
+        compacted: MeshSkinner.CompactedRiggedMesh? = AvatarBodyMesh.COMPACTED,
+    ): List<GpuFace> {
+        val facesToUpload = compacted?.faces ?: AvatarBodyMesh.FACES
+        val boneCount = compacted?.boneCount ?: AvatarBodyMesh.SKIN.jointNames.size
+        val maxIdx = (boneCount - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
+        val isCompacted = compacted != null
         if (sharedPool != null) {
             val key = SharedGeometryKey.RiggedMesh(
                 assetId = SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID,
                 lod = SharedGeometryKey.RiggedMesh.AVATAR_BODY_LOD,
                 maxBoneIndex = maxIdx,
-                maxBonesLimit = 255,
+                maxBonesLimit = SharedBoneStagingBuffer.MAX_GPU_BONES,
+                meshLevelCompacted = isCompacted,
             )
             val entry = sharedPool.getGeometry(key)
             val existingPacked = entry?.currentFilamentPacked()
@@ -267,16 +276,16 @@ internal class AvatarRenderer(
                 return uploaded
             }
             if (sharedPool.isBackendSwapPinned) {
-                val packed = AvatarBodyMesh.FACES.map { Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool) }
+                val packed = facesToUpload.map { Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool) }
                 val uploaded = Geometry.uploadPacked(engine, packed, stagingPool = null)
-                sharedPool.attachFilamentPacked(key, AvatarBodyMesh.FACES, packed)
+                sharedPool.attachFilamentPacked(key, facesToUpload, packed)
                 return uploaded
             }
-            val uploaded = Geometry.uploadConsolidatedRigged(engine, AvatarBodyMesh.FACES, maxIdx, sharedPool.geometryScratchPool)
+            val uploaded = Geometry.uploadConsolidatedRigged(engine, facesToUpload, maxIdx, sharedPool.geometryScratchPool)
             sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
             return uploaded
         }
-        return Geometry.uploadConsolidatedRigged(engine, AvatarBodyMesh.FACES, maxIdx)
+        return Geometry.uploadConsolidatedRigged(engine, facesToUpload, maxIdx)
     }
 
     /** Push initial GPU bone palette onto a freshly built GPU-skinned system avatar body. */
@@ -315,13 +324,22 @@ internal class AvatarRenderer(
         decoded: LlMesh.Decoded,
         assetId: UUID? = null,
         lod: String? = null,
+        compacted: MeshSkinner.CompactedRiggedMesh? = null,
     ): List<GpuFace>? {
         val skin = decoded.skin ?: return null
-        val boneCount = skin.jointNames.size
-        if (boneCount !in 1..255) return null
+        val facesToUpload = compacted?.faces ?: decoded.faces
+        val boneCount = compacted?.boneCount ?: skin.jointNames.size
+        if (boneCount !in 1..SharedBoneStagingBuffer.MAX_GPU_BONES) return null
         val maxIdx = boneCount - 1
+        val isCompacted = compacted != null
         if (sharedPool != null && assetId != null && lod != null) {
-            val key = SharedGeometryKey.RiggedMesh(assetId, lod, maxIdx, maxBonesLimit = 255)
+            val key = SharedGeometryKey.RiggedMesh(
+                assetId = assetId,
+                lod = lod,
+                maxBoneIndex = maxIdx,
+                maxBonesLimit = SharedBoneStagingBuffer.MAX_GPU_BONES,
+                meshLevelCompacted = isCompacted,
+            )
             val entry = sharedPool.getGeometry(key)
             val existingPacked = entry?.currentFilamentPacked()
             if (existingPacked != null) {
@@ -332,16 +350,16 @@ internal class AvatarRenderer(
                 return uploaded
             }
             if (sharedPool.isBackendSwapPinned) {
-                val packed = decoded.faces.map { Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool) }
+                val packed = facesToUpload.map { Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool) }
                 val uploaded = Geometry.uploadPacked(engine, packed, stagingPool = null)
-                sharedPool.attachFilamentPacked(key, decoded.faces, packed)
+                sharedPool.attachFilamentPacked(key, facesToUpload, packed)
                 return uploaded
             }
-            val uploaded = Geometry.uploadConsolidatedRigged(engine, decoded.faces, maxIdx, sharedPool.geometryScratchPool)
+            val uploaded = Geometry.uploadConsolidatedRigged(engine, facesToUpload, maxIdx, sharedPool.geometryScratchPool)
             sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
             return uploaded
         }
-        return Geometry.uploadConsolidatedRigged(engine, decoded.faces, maxIdx)
+        return Geometry.uploadConsolidatedRigged(engine, facesToUpload, maxIdx)
     }
 
     /** Evaluate initial posed bounds `[cx, cy, cz, hx, hy, hz]` for a system avatar body into [outBounds]. */
@@ -349,10 +367,12 @@ internal class AvatarRenderer(
         avatarLocalId: Long,
         fallbackScaleZ: Float,
         outBounds: FloatArray,
+        activeJointIndices: IntArray? = null,
+        jointBounds: MeshSkinner.JointBounds = AvatarBodyMesh.JOINT_BOUNDS,
     ): Boolean {
         val pose = coordinator.poseFor(avatarLocalId) ?: AvatarRig.computePose(fallbackScaleZ)
-        val flat = coordinator.flattenBonePalette(AvatarBodyMesh.SKIN, pose, boneStaging.scratch)
-        return coordinator.evaluatePosedBounds(AvatarBodyMesh.JOINT_BOUNDS, flat, outBounds)
+        val flat = coordinator.flattenBonePalette(AvatarBodyMesh.SKIN, pose, activeJointIndices, boneStaging.scratch)
+        return coordinator.evaluatePosedBounds(jointBounds, flat, outBounds)
     }
 
     /** Evaluate initial posed bounds `[cx, cy, cz, hx, hy, hz]` for a rigged attachment or Animesh into [outBounds]. */
@@ -364,10 +384,11 @@ internal class AvatarRenderer(
         skin: LlMesh.MeshSkin,
         jointBounds: MeshSkinner.JointBounds?,
         outBounds: FloatArray,
+        activeJointIndices: IntArray? = null,
     ): Boolean {
         if (jointBounds == null) return false
         val pose = resolveRiggedPose(if (isAnimesh) objectLocalId else ownerAvatarLocalId, isAnimesh, fallbackScaleZ)
-        val flat = coordinator.flattenBonePalette(skin, pose, boneStaging.scratch)
+        val flat = coordinator.flattenBonePalette(skin, pose, activeJointIndices, boneStaging.scratch)
         return coordinator.evaluatePosedBounds(jointBounds, flat, outBounds)
     }
 
@@ -531,6 +552,7 @@ internal class AvatarRenderer(
             animeshRootLocalId: Long?,
             ownerAvatarLocalId: Long?,
             fallbackScaleZ: Float,
+            activeJointIndices: IntArray? = null,
             upload: (ByteBuffer, Int) -> Unit,
         ): Boolean {
             if (!isGpuSkinned || boneCount !in 1..SharedBoneStagingBuffer.MAX_GPU_BONES) return false
@@ -545,10 +567,89 @@ internal class AvatarRenderer(
                 fallbackScaleZ = fallbackScaleZ,
             )
             val buf = staging.stage(boneCount) { scratch ->
-                coordinator.flattenBonePalette(skin, pose, scratch)
+                coordinator.flattenBonePalette(skin, pose, activeJointIndices, scratch)
             } ?: return false
             upload(buf, boneCount)
             return true
+        }
+
+        /**
+         * Allocation-free CPU skinning helper for Filament fallback paths: evaluates the bone
+         * palette directly into [paletteScratch], skins each face in [cpuFaces] via
+         * [MeshSkinner.skinFaceInto] using [skinScratch], invokes [updateFace] with raw vertex
+         * arrays and [MeshSkinner.CpuSkinScratch.boundsMinMax], and unions all updated face bounds.
+         */
+        internal inline fun reskinCpuFacesInto(
+            coordinator: SharedAvatarPoseCoordinator,
+            skin: LlMesh.MeshSkin,
+            pose: AvatarPose,
+            cpuFaces: List<MeshFace>,
+            activeJointIndices: IntArray?,
+            paletteScratch: FloatArray?,
+            skinScratch: MeshSkinner.CpuSkinScratch,
+            onPaletteScratch: (FloatArray) -> Unit,
+            updateFace: (
+                faceIndex: Int,
+                vertexCount: Int,
+                positions: FloatArray,
+                normals: FloatArray,
+                uvs: FloatArray,
+                indices: IntArray,
+                outBoundsMinMax: FloatArray,
+            ) -> Boolean,
+            onBoundsComputed: (
+                minX: Float,
+                minY: Float,
+                minZ: Float,
+                maxX: Float,
+                maxY: Float,
+                maxZ: Float,
+            ) -> Unit,
+        ): Boolean {
+            val flatPalette = coordinator.flattenBonePalette(skin, pose, activeJointIndices, paletteScratch)
+            onPaletteScratch(flatPalette)
+            val paletteJointCount = activeJointIndices?.size ?: skin.jointNames.size
+            var minX = Float.MAX_VALUE
+            var minY = Float.MAX_VALUE
+            var minZ = Float.MAX_VALUE
+            var maxX = -Float.MAX_VALUE
+            var maxY = -Float.MAX_VALUE
+            var maxZ = -Float.MAX_VALUE
+            var any = false
+            val bounds = skinScratch.boundsMinMax
+            for (i in cpuFaces.indices) {
+                val face = cpuFaces[i]
+                val vertexCount = MeshSkinner.skinFaceInto(
+                    face = face,
+                    skin = skin,
+                    pose = pose,
+                    flatPalette = flatPalette,
+                    scratch = skinScratch,
+                    paletteJointCount = paletteJointCount,
+                )
+                if (vertexCount <= 0) continue
+                val updated = updateFace(
+                    i,
+                    vertexCount,
+                    skinScratch.positions,
+                    skinScratch.normals,
+                    face.uvs,
+                    face.indices,
+                    bounds,
+                )
+                if (!updated) continue
+                if (bounds[0] < minX) minX = bounds[0]
+                if (bounds[1] < minY) minY = bounds[1]
+                if (bounds[2] < minZ) minZ = bounds[2]
+                if (bounds[3] > maxX) maxX = bounds[3]
+                if (bounds[4] > maxY) maxY = bounds[4]
+                if (bounds[5] > maxZ) maxZ = bounds[5]
+                any = true
+            }
+            if (any) {
+                onBoundsComputed(minX, minY, minZ, maxX, maxY, maxZ)
+            }
+            return any
         }
     }
 
@@ -582,6 +683,7 @@ internal class AvatarRenderer(
             animeshRootLocalId = drawn.animeshRootLocalId,
             ownerAvatarLocalId = drawn.ownerAvatarLocalId,
             fallbackScaleZ = fallbackScaleZ,
+            activeJointIndices = drawn.activeJointIndices,
         ) { buf, count ->
             rm.setBonesAsMatrices(ri, buf, count, 0)
         }
@@ -597,8 +699,9 @@ internal class AvatarRenderer(
         if (boneCount !in 1..SharedBoneStagingBuffer.MAX_GPU_BONES) return
         val ri = rm.getInstance(drawn.entity)
         if (ri == 0) return
+        val activeJointIndices = drawn.activeJointIndices
         val buf = boneStaging.stage(boneCount) { scratch ->
-            coordinator.flattenBonePalette(skin, pose, scratch)
+            coordinator.flattenBonePalette(skin, pose, activeJointIndices, scratch)
         } ?: return
         rm.setBonesAsMatrices(ri, buf, boneCount, 0)
         if (drawn.blendEntity != 0) {
@@ -648,9 +751,34 @@ internal class AvatarRenderer(
             drawn.appliedPoseRevision = st.poseRevision
             return
         }
-        val skinned = AvatarBodyMesh.skinFor(st.pose)
-        if (skinned.size != drawn.faces.size) return
-        updateFacesAndBounds(drawn, skinned, rm)
+        val compacted = AvatarBodyMesh.COMPACTED
+        val cpuFaces = compacted?.faces ?: AvatarBodyMesh.FACES
+        if (cpuFaces.size != drawn.faces.size) return
+        val _ = reskinCpuFacesInto(
+            coordinator = coordinator,
+            skin = AvatarBodyMesh.SKIN,
+            pose = st.pose,
+            cpuFaces = cpuFaces,
+            activeJointIndices = compacted?.activeJointIndices,
+            paletteScratch = cpuPaletteScratch,
+            skinScratch = cpuSkinScratch,
+            onPaletteScratch = { cpuPaletteScratch = it },
+            updateFace = { faceIdx, vertexCount, positions, normals, uvs, indices, outBoundsMinMax ->
+                Geometry.updateVertices(
+                    engine = engine,
+                    gpuFace = drawn.faces[faceIdx],
+                    vertexCount = vertexCount,
+                    positions = positions,
+                    normals = normals,
+                    uvs = uvs,
+                    indices = indices,
+                    outBoundsMinMax = outBoundsMinMax,
+                )
+            },
+            onBoundsComputed = { minX, minY, minZ, maxX, maxY, maxZ ->
+                applyCpuSkinnedBounds(drawn, minX, minY, minZ, maxX, maxY, maxZ, rm)
+            },
+        )
         drawn.appliedPoseRevision = st.poseRevision
     }
 
@@ -685,71 +813,77 @@ internal class AvatarRenderer(
             return
         }
         if (cpuFaces == null || cpuFaces.size != drawn.faces.size) return
-        val pal = MeshSkinner.palette(skin, pose)
-        val skinned = cpuFaces.map { MeshSkinner.skinFace(it, skin, pose, pal) }
-        updateFacesAndBounds(drawn, skinned, rm)
+        val _ = reskinCpuFacesInto(
+            coordinator = coordinator,
+            skin = skin,
+            pose = pose,
+            cpuFaces = cpuFaces,
+            activeJointIndices = drawn.activeJointIndices,
+            paletteScratch = cpuPaletteScratch,
+            skinScratch = cpuSkinScratch,
+            onPaletteScratch = { cpuPaletteScratch = it },
+            updateFace = { faceIdx, vertexCount, positions, normals, uvs, indices, outBoundsMinMax ->
+                Geometry.updateVertices(
+                    engine = engine,
+                    gpuFace = drawn.faces[faceIdx],
+                    vertexCount = vertexCount,
+                    positions = positions,
+                    normals = normals,
+                    uvs = uvs,
+                    indices = indices,
+                    outBoundsMinMax = outBoundsMinMax,
+                )
+            },
+            onBoundsComputed = { minX, minY, minZ, maxX, maxY, maxZ ->
+                applyCpuSkinnedBounds(drawn, minX, minY, minZ, maxX, maxY, maxZ, rm)
+            },
+        )
         drawn.appliedPoseRevision = poseRevision
     }
 
-    private fun updateFacesAndBounds(drawn: WorldRenderer.Drawn, skinned: List<MeshFace>, rm: RenderableManager) {
-        var minX = Float.MAX_VALUE
-        var minY = Float.MAX_VALUE
-        var minZ = Float.MAX_VALUE
-        var maxX = -Float.MAX_VALUE
-        var maxY = -Float.MAX_VALUE
-        var maxZ = -Float.MAX_VALUE
-        var any = false
-        for (i in drawn.faces.indices) {
-            val box = if (sharedPool != null) {
-                Geometry.updateVertices(engine, drawn.faces[i], skinned[i], sharedPool.geometryScratchPool)
-            } else {
-                Geometry.updateVertices(engine, drawn.faces[i], skinned[i])
-            } ?: continue
-            val ctr = box.center
-            val h = box.halfExtent
-            minX = minOf(minX, ctr[0] - h[0])
-            minY = minOf(minY, ctr[1] - h[1])
-            minZ = minOf(minZ, ctr[2] - h[2])
-            maxX = maxOf(maxX, ctr[0] + h[0])
-            maxY = maxOf(maxY, ctr[1] + h[1])
-            maxZ = maxOf(maxZ, ctr[2] + h[2])
-            any = true
-        }
-        if (any) {
-            val hx = ((maxX - minX) / 2f).coerceAtLeast(1e-3f)
-            val hy = ((maxY - minY) / 2f).coerceAtLeast(1e-3f)
-            val hz = ((maxZ - minZ) / 2f).coerceAtLeast(1e-3f)
-            val box = Box(
-                (minX + maxX) / 2f,
-                (minY + maxY) / 2f,
-                (minZ + maxZ) / 2f,
-                hx,
-                hy,
-                hz,
-            )
-            val localHalf = Vec3(hx.coerceAtLeast(0.02f), hy.coerceAtLeast(0.02f), hz.coerceAtLeast(0.02f))
-            val cullingLocalHalf = cullingLocalHalfExtentsFromBox(localHalf, box)
-            val sx = abs(drawn.appliedScale.x)
-            val sy = abs(drawn.appliedScale.y)
-            val sz = abs(drawn.appliedScale.z)
-            drawn.localBoundingBox = box
-            drawn.localHalfExtents = localHalf
-            drawn.cullingLocalHalfExtents = cullingLocalHalf
-            drawn.worldHalfExtents = Vec3(
-                maxOf(0.04f, sx * localHalf.x),
-                maxOf(0.04f, sy * localHalf.y),
-                maxOf(0.04f, sz * localHalf.z),
-            )
-            drawn.cullingWorldHalfExtents = Vec3(
-                maxOf(0.04f, sx * cullingLocalHalf.x),
-                maxOf(0.04f, sy * cullingLocalHalf.y),
-                maxOf(0.04f, sz * cullingLocalHalf.z),
-            )
-            WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(drawn.entity, drawn.blendEntity) { ent ->
-                val ri = rm.getInstance(ent)
-                if (ri != 0) {
-                    rm.setAxisAlignedBoundingBox(ri, box)
-                }
+    private fun applyCpuSkinnedBounds(
+        drawn: WorldRenderer.Drawn,
+        minX: Float,
+        minY: Float,
+        minZ: Float,
+        maxX: Float,
+        maxY: Float,
+        maxZ: Float,
+        rm: RenderableManager,
+    ) {
+        val hx = ((maxX - minX) / 2f).coerceAtLeast(1e-3f)
+        val hy = ((maxY - minY) / 2f).coerceAtLeast(1e-3f)
+        val hz = ((maxZ - minZ) / 2f).coerceAtLeast(1e-3f)
+        val box = Box(
+            (minX + maxX) / 2f,
+            (minY + maxY) / 2f,
+            (minZ + maxZ) / 2f,
+            hx,
+            hy,
+            hz,
+        )
+        val localHalf = Vec3(hx.coerceAtLeast(0.02f), hy.coerceAtLeast(0.02f), hz.coerceAtLeast(0.02f))
+        val cullingLocalHalf = cullingLocalHalfExtentsFromBox(localHalf, box)
+        val sx = abs(drawn.appliedScale.x)
+        val sy = abs(drawn.appliedScale.y)
+        val sz = abs(drawn.appliedScale.z)
+        drawn.localBoundingBox = box
+        drawn.localHalfExtents = localHalf
+        drawn.cullingLocalHalfExtents = cullingLocalHalf
+        drawn.worldHalfExtents = Vec3(
+            maxOf(0.04f, sx * localHalf.x),
+            maxOf(0.04f, sy * localHalf.y),
+            maxOf(0.04f, sz * localHalf.z),
+        )
+        drawn.cullingWorldHalfExtents = Vec3(
+            maxOf(0.04f, sx * cullingLocalHalf.x),
+            maxOf(0.04f, sy * cullingLocalHalf.y),
+            maxOf(0.04f, sz * cullingLocalHalf.z),
+        )
+        WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(drawn.entity, drawn.blendEntity) { ent ->
+            val ri = rm.getInstance(ent)
+            if (ri != 0) {
+                rm.setAxisAlignedBoundingBox(ri, box)
             }
         }
     }
@@ -806,20 +940,22 @@ internal class AvatarRenderer(
     /** Release the shared bone upload staging buffers; they are reallocated lazily on the next upload. */
     fun trimBoneStagingBuffers() {
         boneStaging.clear()
+        cpuPaletteScratch = null
     }
 
     fun clear() {
         boneStaging.clear()
+        cpuPaletteScratch = null
         coordinator.clear()
     }
 }
 
 /**
- * Single reusable render-thread staging pair (`FloatArray` + off-heap direct `ByteBuffer`) for
- * synchronous Filament `RenderableManager.setBonesAsMatrices` uploads.
+ * Single reusable render-thread staging pair (`FloatArray` + off-heap direct `ByteBuffer` with
+ * cached `FloatBuffer` view) for synchronous Filament `RenderableManager.setBonesAsMatrices` uploads.
  *
  * Grows lazily up to [MAX_GPU_BONES] (255 joints = 16,320 B heap + 16,320 B direct native =
- * 31.875 KiB total) and releases both references on [clear] (aggressive memory trim / teardown).
+ * 31.875 KiB total) and releases all references on [clear] (aggressive memory trim / teardown).
  *
  * Render-thread only; intentionally unsynchronized.
  */
@@ -827,6 +963,8 @@ internal class SharedBoneStagingBuffer {
     internal var scratch: FloatArray? = null
         private set
     internal var directBuffer: ByteBuffer? = null
+        private set
+    internal var floatView: FloatBuffer? = null
         private set
 
     inline fun stage(
@@ -840,9 +978,17 @@ internal class SharedBoneStagingBuffer {
         if (flat.size < neededFloats) return null
         val neededBytes = boneCount * BYTES_PER_BONE
         val buf = directBuffer?.takeIf { it.capacity() >= neededBytes }
-            ?: ByteBuffer.allocateDirect(neededBytes).order(ByteOrder.nativeOrder()).also { directBuffer = it }
+            ?: ByteBuffer.allocateDirect(neededBytes).order(ByteOrder.nativeOrder()).also {
+                directBuffer = it
+                floatView = it.asFloatBuffer()
+            }
+        val fv = floatView ?: buf.let {
+            it.clear()
+            it.asFloatBuffer()
+        }.also { floatView = it }
+        fv.clear()
+        fv.put(flat, 0, neededFloats)
         buf.clear()
-        buf.asFloatBuffer().put(flat, 0, neededFloats)
         buf.limit(neededBytes)
         return buf
     }
@@ -850,6 +996,7 @@ internal class SharedBoneStagingBuffer {
     fun clear() {
         scratch = null
         directBuffer = null
+        floatView = null
     }
 
     companion object {

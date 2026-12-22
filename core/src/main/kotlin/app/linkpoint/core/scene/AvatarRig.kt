@@ -2136,6 +2136,76 @@ object MeshSkinner {
     }
 
     /**
+     * Remap [jointBounds]'s original skin joint indices to compacted palette indices defined by
+     * [compactedActiveJointIndices], so [evaluatePosedBounds] can run directly on a compacted
+     * flat bone palette without computing unused joints.
+     */
+    fun remapJointBounds(
+        jointBounds: JointBounds,
+        compactedActiveJointIndices: IntArray,
+    ): JointBounds {
+        val srcJoints = jointBounds.activeJointIndices
+        if (srcJoints.isEmpty() || compactedActiveJointIndices.isEmpty()) {
+            return JointBounds(IntArray(0), FloatArray(0), jointBounds.uninfluencedMinMax)
+        }
+        var maxOrig = -1
+        for (orig in compactedActiveJointIndices) {
+            if (orig > maxOrig) maxOrig = orig
+        }
+        if (maxOrig < 0) {
+            return JointBounds(IntArray(0), FloatArray(0), jointBounds.uninfluencedMinMax)
+        }
+        val oldToNew = IntArray(maxOrig + 1) { -1 }
+        for (i in compactedActiveJointIndices.indices) {
+            val orig = compactedActiveJointIndices[i]
+            if (orig >= 0) {
+                oldToNew[orig] = i
+            }
+        }
+        var mappedCount = 0
+        for (orig in srcJoints) {
+            if (orig in oldToNew.indices && oldToNew[orig] >= 0) {
+                mappedCount++
+            }
+        }
+        if (mappedCount == 0) {
+            return JointBounds(IntArray(0), FloatArray(0), jointBounds.uninfluencedMinMax)
+        }
+        val remappedJoints = IntArray(mappedCount)
+        if (mappedCount == srcJoints.size) {
+            for (i in srcJoints.indices) {
+                remappedJoints[i] = oldToNew[srcJoints[i]]
+            }
+            return JointBounds(
+                activeJointIndices = remappedJoints,
+                jointMinMax = jointBounds.jointMinMax,
+                uninfluencedMinMax = jointBounds.uninfluencedMinMax,
+            )
+        }
+        val remappedMinMax = FloatArray(mappedCount * 6)
+        var outIdx = 0
+        for (i in srcJoints.indices) {
+            val orig = srcJoints[i]
+            if (orig !in oldToNew.indices) continue
+            val mapped = oldToNew[orig]
+            if (mapped < 0) continue
+            remappedJoints[outIdx] = mapped
+            jointBounds.jointMinMax.copyInto(
+                destination = remappedMinMax,
+                destinationOffset = outIdx * 6,
+                startIndex = i * 6,
+                endIndex = i * 6 + 6,
+            )
+            outIdx++
+        }
+        return JointBounds(
+            activeJointIndices = remappedJoints,
+            jointMinMax = remappedMinMax,
+            uninfluencedMinMax = jointBounds.uninfluencedMinMax,
+        )
+    }
+
+    /**
      * Static per-skin bind invariants computed once per [LlMesh.MeshSkin]:
      * - [jointIndices]: index into [AvatarRig.JOINTS] for each skin joint, or `-1` for unknown/custom joints.
      * - [preparedBind]: flat `jointCount * 16` array storing `diag(scale) * inverseBind[j] * bindShape`
@@ -2271,6 +2341,57 @@ object MeshSkinner {
     }
 
     /**
+     * Compute column-major 4x4 affine skinning matrices only for [activeJointIndices] in [skin]
+     * and write them into a contiguous compacted flat buffer (`activeJointIndices.size * 16` floats).
+     * Reuses [outFlat] when non-null and large enough; otherwise allocates a new array.
+     *
+     * Preserves non-uniform fitted-mesh collision-volume scale baked into [skin]'s prepared bind
+     * matrices while skipping all unreferenced Bento joints.
+     */
+    fun paletteInto(
+        skin: LlMesh.MeshSkin,
+        pose: AvatarPose,
+        activeJointIndices: IntArray,
+        outFlat: FloatArray? = null,
+    ): FloatArray {
+        val prepared = skin.prepared
+        val jointIndices = prepared.jointIndices
+        val preparedBind = prepared.preparedBind
+        val skinJointCount = jointIndices.size
+        val activeCount = activeJointIndices.size
+        val needed = activeCount * 16
+        val dst = if (outFlat != null && outFlat.size >= needed) outFlat else FloatArray(needed)
+        val poseMatrices = pose.matricesFlat
+        for (i in 0 until activeCount) {
+            val origJoint = activeJointIndices[i]
+            val dstBase = i * 16
+            if (origJoint in 0 until skinJointCount) {
+                val idx = jointIndices[origJoint]
+                val aOffset = if (idx >= 0) idx * 16 else 0
+                mul4AffineFromFlat(poseMatrices, aOffset, preparedBind, origJoint * 16, dst, dstBase)
+            } else {
+                dst[dstBase] = 1f
+                dst[dstBase + 1] = 0f
+                dst[dstBase + 2] = 0f
+                dst[dstBase + 3] = 0f
+                dst[dstBase + 4] = 0f
+                dst[dstBase + 5] = 1f
+                dst[dstBase + 6] = 0f
+                dst[dstBase + 7] = 0f
+                dst[dstBase + 8] = 0f
+                dst[dstBase + 9] = 0f
+                dst[dstBase + 10] = 1f
+                dst[dstBase + 11] = 0f
+                dst[dstBase + 12] = 0f
+                dst[dstBase + 13] = 0f
+                dst[dstBase + 14] = 0f
+                dst[dstBase + 15] = 1f
+            }
+        }
+        return dst
+    }
+
+    /**
      * Precompute one column-major 4x4 skinning matrix per joint in [skin]:
      * `M[j] = JointWorld[j] * InverseBind[j] * BindShape`.
      *
@@ -2400,6 +2521,103 @@ object MeshSkinner {
         val activeJointIndices: IntArray,
     ) {
         val boneCount: Int get() = activeJointIndices.size
+    }
+
+    /**
+     * A multi-face rigged mesh whose per-vertex joint indices across all [faces] have been
+     * remapped into a single shared contiguous palette (`0 until activeJointIndices.size`)
+     * containing only joints actively weighted by at least one vertex.
+     */
+    data class CompactedRiggedMesh(
+        val faces: List<MeshFace>,
+        val activeJointIndices: IntArray,
+    ) {
+        val boneCount: Int get() = activeJointIndices.size
+    }
+
+    /**
+     * Compact actively weighted joints across all [faces] of a Filament renderable into a single
+     * shared `0..N-1` palette so multi-face rigged attachments, Animesh, and `AvatarBodyMesh`
+     * evaluate and upload only joints that actually influence their vertices.
+     *
+     * Returns `null` if [faces] is empty, any face lacks valid skinning data, [skinJointCount] <= 0,
+     * [maxBones] <= 0, zero weighted joints are referenced, or more than [maxBones] distinct
+     * weighted joints are referenced (allowing callers to fall back safely to uncompacted or CPU
+     * skinning).
+     */
+    fun compactMeshJoints(
+        faces: List<MeshFace>,
+        skinJointCount: Int,
+        maxBones: Int = 255,
+    ): CompactedRiggedMesh? {
+        if (faces.isEmpty() || skinJointCount <= 0 || maxBones <= 0) return null
+
+        val oldToNew = IntArray(skinJointCount) { -1 }
+        val active = IntArray(minOf(skinJointCount, maxBones))
+        var activeCount = 0
+
+        for (face in faces) {
+            val joints = face.skinJoints ?: return null
+            val weights = face.skinWeights ?: return null
+            val n = face.vertexCount
+            if (n <= 0 || joints.size < n * 4 || weights.size < n * 4) return null
+            for (v in 0 until n) {
+                val base = v * 4
+                for (k in 0 until 4) {
+                    val w = weights[base + k]
+                    if (!w.isFinite() || w <= 1e-6f) continue
+                    val orig = joints[base + k]
+                    if (orig !in 0 until skinJointCount) continue
+                    if (oldToNew[orig] < 0) {
+                        if (activeCount >= maxBones) return null
+                        oldToNew[orig] = activeCount
+                        active[activeCount++] = orig
+                    }
+                }
+            }
+        }
+
+        if (activeCount == 0) return null
+
+        val compactedFaces = ArrayList<MeshFace>(faces.size)
+        for (face in faces) {
+            val joints = face.skinJoints!!
+            val weights = face.skinWeights!!
+            val n = face.vertexCount
+            val remappedJoints = IntArray(joints.size)
+            for (v in 0 until n) {
+                val base = v * 4
+                for (k in 0 until 4) {
+                    val w = weights[base + k]
+                    if (w.isFinite() && w > 1e-6f) {
+                        val orig = joints[base + k]
+                        remappedJoints[base + k] = if (orig in 0 until skinJointCount && oldToNew[orig] >= 0) {
+                            oldToNew[orig]
+                        } else {
+                            0
+                        }
+                    } else {
+                        remappedJoints[base + k] = 0
+                    }
+                }
+            }
+            compactedFaces.add(
+                MeshFace(
+                    faceIndex = face.faceIndex,
+                    positions = face.positions,
+                    normals = face.normals,
+                    uvs = face.uvs,
+                    indices = face.indices,
+                    skinJoints = remappedJoints,
+                    skinWeights = weights,
+                ),
+            )
+        }
+
+        return CompactedRiggedMesh(
+            faces = compactedFaces,
+            activeJointIndices = active.copyOf(activeCount),
+        )
     }
 
     /**
@@ -2657,6 +2875,7 @@ object MeshSkinner {
         pose: AvatarPose,
         flatPalette: FloatArray,
         scratch: CpuSkinScratch,
+        paletteJointCount: Int = flatPalette.size / 16,
     ): Int {
         val n = face.vertexCount
         if (n <= 0) return 0
@@ -2669,6 +2888,7 @@ object MeshSkinner {
             outPositions = scratch.positions,
             outNormals = scratch.normals,
             scratch = scratch,
+            paletteJointCount = paletteJointCount,
         )
     }
 
@@ -2691,13 +2911,14 @@ object MeshSkinner {
         outPositions: FloatArray,
         outNormals: FloatArray,
         scratch: CpuSkinScratch? = null,
+        paletteJointCount: Int = flatPalette.size / 16,
     ): Int {
         val n = face.vertexCount
         if (n <= 0) return 0
         require(outPositions.size >= n * 3) { "outPositions too small: ${outPositions.size} < ${n * 3}" }
         require(outNormals.size >= n * 3) { "outNormals too small: ${outNormals.size} < ${n * 3}" }
 
-        val jointCount = flatPalette.size / 16
+        val jointCount = minOf(paletteJointCount.coerceAtLeast(0), flatPalette.size / 16)
         val nrmMats =
             if (scratch != null) {
                 scratch.ensureJointCapacity(jointCount)

@@ -56,6 +56,20 @@ object AvatarBodyMesh {
             ?: MeshSkinner.JointBounds(IntArray(0), FloatArray(0), floatArrayOf(-0.35f, -0.35f, -1.0f, 0.35f, 0.35f, 1.0f))
     }
 
+    /**
+     * Precomputed mesh-level joint compaction of [FACES] across all four classic body regions
+     * (`HEAD`, `UPPER`, `LOWER`, `EYES`), sharing one contiguous active-bone palette for Filament
+     * GPU skinning and pooled CPU fallback.
+     */
+    val COMPACTED: MeshSkinner.CompactedRiggedMesh? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        MeshSkinner.compactMeshJoints(FACES, SKIN.jointNames.size, maxBones = 255)
+    }
+
+    /** Precomputed per-joint bind-space bounding boxes remapped to [COMPACTED]'s palette indices. */
+    val COMPACTED_JOINT_BOUNDS: MeshSkinner.JointBounds? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        COMPACTED?.let { MeshSkinner.remapJointBounds(JOINT_BOUNDS, it.activeJointIndices) }
+    }
+
     /** Skin the four system avatar body faces for [pose]. */
     fun skinFor(pose: AvatarPose): List<MeshFace> {
         val pal = MeshSkinner.palette(SKIN, pose)

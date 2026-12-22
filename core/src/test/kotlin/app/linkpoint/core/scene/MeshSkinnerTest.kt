@@ -269,4 +269,191 @@ class MeshSkinnerTest {
             }
         }
     }
+
+    @Test
+    fun compactMeshJointsRemapsMultiFaceIndicesAndMatchesUncompactedFittedMeshSkinning() {
+        val skin = AvatarBodyMesh.SKIN
+        // Pick scattered skeleton joints + non-uniform fitted-mesh collision volumes across 2 faces.
+        val pelvis = AvatarRig.JOINT_INDEX.getValue("mPelvis")
+        val chestVol = AvatarRig.JOINT_INDEX.getValue("CHEST")
+        val upperArmLVol = AvatarRig.JOINT_INDEX.getValue("L_UPPER_ARM")
+        val head = AvatarRig.JOINT_INDEX.getValue("mHead")
+        val kneeR = AvatarRig.JOINT_INDEX.getValue("mKneeRight")
+
+        val faceA = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(
+                0.05f, 0.02f, 0.30f,
+                0.10f, 0.18f, 0.44f,
+                -0.02f, 0.0f, 0.65f,
+            ),
+            normals = floatArrayOf(
+                1f, 0f, 0f,
+                0f, 1f, 0f,
+                0f, 0f, 1f,
+            ),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2),
+            skinJoints = intArrayOf(
+                pelvis, chestVol, 0, 0,
+                chestVol, upperArmLVol, 0, 0,
+                head, chestVol, 0, 0,
+            ),
+            skinWeights = floatArrayOf(
+                0.4f, 0.6f, 0f, 0f,
+                0.35f, 0.65f, 0f, 0f,
+                0.7f, 0.3f, 0f, 0f,
+            ),
+        )
+        val faceB = MeshFace(
+            faceIndex = 1,
+            positions = floatArrayOf(
+                0.02f, -0.09f, -0.53f,
+                0.08f, 0.25f, 0.44f,
+                0.0f, 0.0f, 0.05f,
+            ),
+            normals = floatArrayOf(
+                0f, -1f, 0f,
+                1f, 0f, 0f,
+                0f, 0f, 1f,
+            ),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2),
+            skinJoints = intArrayOf(
+                kneeR, pelvis, 0, 0,
+                upperArmLVol, 0, 0, 0,
+                pelvis, 0, 0, 0,
+            ),
+            skinWeights = floatArrayOf(
+                0.75f, 0.25f, 0f, 0f,
+                1f, 0f, 0f, 0f,
+                1f, 0f, 0f, 0f,
+            ),
+        )
+
+        val faces = listOf(faceA, faceB)
+        val compacted = MeshSkinner.compactMeshJoints(faces, skin.jointNames.size, maxBones = 255)
+        assertTrue("Expected non-null compacted mesh", compacted != null)
+        compacted!!
+        assertEquals(5, compacted.boneCount)
+        assertTrue("Compacted bone count must be strictly smaller than full skeleton", compacted.boneCount < skin.jointNames.size)
+        for (cFace in compacted.faces) {
+            val joints = cFace.skinJoints!!
+            for (j in joints) {
+                assertTrue("Remapped joint index $j must be in 0 until ${compacted.boneCount}", j in 0 until compacted.boneCount)
+            }
+        }
+
+        // Apply non-uniform fitted-mesh collision-volume scales and a dynamic pose.
+        val morph = AvatarShapeMorph(
+            jointScales = mapOf(
+                "CHEST" to Vec3(1.35f, 0.85f, 1.15f),
+                "L_UPPER_ARM" to Vec3(1.25f, 0.90f, 1.10f),
+            ),
+            hasVisualParams = true,
+        )
+        val pose = AvatarRig.computePose(
+            avatarScaleZ = 2.05f,
+            motion = AvatarMotionPose.WALK,
+            phaseSeconds = 0.6f,
+            shapeMorph = morph,
+        )
+
+        val fullArrayPal = MeshSkinner.palette(skin, pose)
+        val compactedFlatPal = MeshSkinner.paletteInto(skin, pose, compacted.activeJointIndices)
+        assertEquals(compacted.boneCount * 16, compactedFlatPal.size)
+
+        val scratch = MeshSkinner.CpuSkinScratch()
+        for (i in faces.indices) {
+            val expected = MeshSkinner.skinFace(faces[i], skin, pose, fullArrayPal)
+            val written = MeshSkinner.skinFaceInto(
+                face = compacted.faces[i],
+                skin = skin,
+                pose = pose,
+                flatPalette = compactedFlatPal,
+                scratch = scratch,
+                paletteJointCount = compacted.boneCount,
+            )
+            assertEquals(faces[i].vertexCount, written)
+            for (k in 0 until written * 3) {
+                assertEquals(
+                    "Position mismatch on face $i float $k",
+                    expected.positions[k],
+                    scratch.positions[k],
+                    1e-5f,
+                )
+                assertEquals(
+                    "Normal mismatch on face $i float $k",
+                    expected.normals[k],
+                    scratch.normals[k],
+                    1e-5f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun compactMeshJointsReturnsNullForZeroWeightedJointsAndExcessActiveJoints() {
+        val zeroWeightFace = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
+            normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2),
+            skinJoints = IntArray(12),
+            skinWeights = FloatArray(12),
+        )
+        assertEquals(
+            "Zero weighted joints must return null so caller falls back safely",
+            null,
+            MeshSkinner.compactMeshJoints(listOf(zeroWeightFace), skinJointCount = 16, maxBones = 255),
+        )
+
+        val threeJointFace = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
+            normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2),
+            skinJoints = intArrayOf(0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0),
+            skinWeights = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f),
+        )
+        assertEquals(
+            "Active joint count exceeding maxBones must return null",
+            null,
+            MeshSkinner.compactMeshJoints(listOf(threeJointFace), skinJointCount = 16, maxBones = 2),
+        )
+    }
+
+    @Test
+    fun avatarBodyMeshCompactedReducesJointsAndMatchesUncompactedSkinning() {
+        val compacted = AvatarBodyMesh.COMPACTED
+        assertTrue("AvatarBodyMesh.COMPACTED must be non-null", compacted != null)
+        compacted!!
+        assertTrue(
+            "AvatarBodyMesh compacted bone count (${compacted.boneCount}) must be much smaller than full skeleton (${AvatarBodyMesh.SKIN.jointNames.size})",
+            compacted.boneCount < AvatarBodyMesh.SKIN.jointNames.size / 2,
+        )
+        val pose = AvatarRig.computePose(avatarScaleZ = 1.95f, motion = AvatarMotionPose.RUN, phaseSeconds = 0.45f)
+        val uncompacted = AvatarBodyMesh.skinFor(pose)
+        val compactedPal = MeshSkinner.paletteInto(AvatarBodyMesh.SKIN, pose, compacted.activeJointIndices)
+        val scratch = MeshSkinner.CpuSkinScratch()
+
+        assertEquals(uncompacted.size, compacted.faces.size)
+        for (i in uncompacted.indices) {
+            val written = MeshSkinner.skinFaceInto(
+                face = compacted.faces[i],
+                skin = AvatarBodyMesh.SKIN,
+                pose = pose,
+                flatPalette = compactedPal,
+                scratch = scratch,
+                paletteJointCount = compacted.boneCount,
+            )
+            assertEquals(uncompacted[i].vertexCount, written)
+            for (k in 0 until written * 3) {
+                assertEquals(uncompacted[i].positions[k], scratch.positions[k], 1e-5f)
+                assertEquals(uncompacted[i].normals[k], scratch.normals[k], 1e-5f)
+            }
+        }
+    }
 }
