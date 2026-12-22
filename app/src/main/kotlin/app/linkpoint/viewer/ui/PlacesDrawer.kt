@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLocationAlt
@@ -111,6 +111,8 @@ import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.HopItineraryStop
+import app.linkpoint.core.tools.HopTourShareCodec
 import app.linkpoint.core.tools.LandmarkAssetData
 import app.linkpoint.core.tools.LandmarkAssetParser
 import app.linkpoint.core.tools.MapTiles
@@ -180,6 +182,7 @@ enum class PlacesTab {
     LANDMARKS,
     HISTORY,
     DESTINATIONS,
+    ITINERARIES,
 }
 
 internal data class QuickTeleportTarget(
@@ -648,7 +651,7 @@ fun FavoritesBar(
                         onClick = host::openPlacesDrawer,
                         shape = LocalLinkpointLook.current.chipShape,
                         color = cs.surfaceContainerHigh,
-                        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.6f)),
+                        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.6f)),
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
@@ -688,7 +691,7 @@ fun FavoritesBar(
                                 enabled = isConnected && resolvedAssetId != null,
                                 shape = LocalLinkpointLook.current.chipShape,
                                 color = cs.surfaceContainerHigh,
-                                border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.6f)),
+                                border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.6f)),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("favorites_bar_chip_${item.id}"),
@@ -715,7 +718,7 @@ fun FavoritesBar(
                     onClick = host::openPlacesDrawer,
                     shape = LocalLinkpointLook.current.chipShape,
                     color = cs.surfaceContainerHigh,
-                    border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.6f)),
+                    border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.6f)),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("favorites_bar_places_button"),
@@ -756,6 +759,22 @@ fun FavoritesBar(
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         }
     }
+}
+
+@Composable
+private fun PlacesDrawerStargateAccent(effectiveTab: PlacesTab) {
+    if (LocalLinkpointLayout.current.navChrome != NavChrome.STARGATE_COMMAND) return
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    StargateChevronTelemetryAccent(
+        activeIndex = effectiveTab.ordinal % 7,
+        accentColor = cs.primary,
+        surfaceBackground = look.panelSurface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .testTag("places_drawer_stargate_chevron_accent"),
+    )
 }
 
 /**
@@ -801,6 +820,7 @@ fun PlacesDrawer(
         canTeleportLocation = locationTeleportAllowed,
     )
     val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
+    val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
     val destinationsUrl = remember(activeGrid) {
         PlacesUiLogic.destinationsUrlForGrid(activeGrid)
     }
@@ -862,6 +882,32 @@ fun PlacesDrawer(
     val unresolvedMsg = stringResource(R.string.world_places_landmark_unresolved)
     val readOnlyMsg = stringResource(R.string.world_places_landmark_readonly)
     val otherFoldersLabel = stringResource(R.string.world_places_folder_other)
+    val defaultTourName = stringResource(R.string.hop_itinerary_default_name)
+    val addedToTourTemplate = stringResource(R.string.hop_itinerary_added_stop_status)
+    val activeGridScope = remember(activeGrid) { host.prefs.resolveGridScope(host.activeGridCacheKey.value) }
+
+    fun addHistoryToTour(entry: TeleportHistoryEntry) {
+        val sx = entry.x.toInt()
+        val sy = entry.y.toInt()
+        val sz = entry.z.toInt()
+        val slurl = PairingPayloadCodec.encodeSlurl(entry.regionName, sx, sy, sz)
+            ?: HopTourShareCodec.canonicalSlurl(entry.regionName, sx, sy, sz)
+        val itinerary = host.hopItineraryController.addStop(
+            itineraryId = null,
+            stop = HopItineraryStop(
+                title = entry.regionName,
+                regionName = entry.regionName,
+                x = sx,
+                y = sy,
+                z = sz,
+                slurl = slurl,
+                gridScope = activeGridScope,
+            ),
+            defaultItineraryName = defaultTourName,
+        )
+        statusIsError = false
+        statusMessage = String.format(addedToTourTemplate, entry.regionName, itinerary.name)
+    }
 
     fun openCreateLandmarkDialog(
         pinDefault: Boolean,
@@ -931,6 +977,62 @@ fun PlacesDrawer(
         currentRegion = currentRegion,
         fetchLandmarkAsset = host.session::fetchLandmarkAsset,
     )
+
+    fun addLandmarkToTour(item: InventoryItem) {
+        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
+        val assetId = target.assetId ?: item.assetId
+        val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
+        val immediate = PlacesUiLogic.resolveCachedLandmarkDestination(
+            item = item,
+            inv = inv,
+            resolvedLandmarks = resolvedLandmarks,
+        )
+        if (immediate != null) {
+            val dest = immediate.destination
+            val itinerary = host.hopItineraryController.addStop(
+                itineraryId = null,
+                stop = HopItineraryStop(
+                    title = item.name.ifBlank { dest.region },
+                    regionName = dest.region,
+                    x = dest.x,
+                    y = dest.y,
+                    z = dest.z,
+                    slurl = immediate.slurl,
+                    gridScope = activeGridScope,
+                    landmarkAssetId = assetId?.toString(),
+                ),
+                defaultItineraryName = defaultTourName,
+            )
+            statusIsError = false
+            statusMessage = String.format(addedToTourTemplate, item.name.ifBlank { dest.region }, itinerary.name)
+            return
+        }
+        scope.launch {
+            val resolved = resolveLandmarkLocation(item)
+            if (resolved != null) {
+                val dest = resolved.destination
+                val itinerary = host.hopItineraryController.addStop(
+                    itineraryId = null,
+                    stop = HopItineraryStop(
+                        title = item.name.ifBlank { dest.region },
+                        regionName = dest.region,
+                        x = dest.x,
+                        y = dest.y,
+                        z = dest.z,
+                        slurl = resolved.slurl,
+                        gridScope = activeGridScope,
+                        landmarkAssetId = assetId?.toString(),
+                    ),
+                    defaultItineraryName = defaultTourName,
+                )
+                statusIsError = false
+                statusMessage = String.format(addedToTourTemplate, item.name.ifBlank { dest.region }, itinerary.name)
+            } else {
+                statusIsError = true
+                statusMessage = if (PlacesUiLogic.isPendingResolution(cached)) pendingMsg else unresolvedMsg
+            }
+        }
+    }
 
     fun copyLandmarkSlurl(item: InventoryItem) {
         val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
@@ -1134,6 +1236,7 @@ fun PlacesDrawer(
             bodySpacingOverride = if (isCompactHeight) 2.dp else null,
             modifier = panelModifier,
         ) {
+            PlacesDrawerStargateAccent(effectiveTab)
             val placesQuickHeaderContent: @Composable () -> Unit = {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -1347,6 +1450,50 @@ fun PlacesDrawer(
                         },
                     )
                 }
+                ThemedIconButton(
+                    enabled = slurlInput.isNotBlank(),
+                    onClick = {
+                        val parsed = SlurlParser.parse(slurlInput)
+                        if (parsed != null) {
+                            slurlError = null
+                            val slurl = HopTourShareCodec.canonicalSlurl(
+                                regionName = parsed.region,
+                                x = parsed.x,
+                                y = parsed.y,
+                                z = parsed.z,
+                                gridHost = parsed.gridHost,
+                            )
+                            val itinerary = host.hopItineraryController.addStop(
+                                itineraryId = null,
+                                stop = HopItineraryStop(
+                                    title = parsed.region,
+                                    regionName = parsed.region,
+                                    x = parsed.x,
+                                    y = parsed.y,
+                                    z = parsed.z,
+                                    slurl = slurl,
+                                    gridScope = parsed.gridHost.orEmpty().ifBlank { activeGridScope },
+                                ),
+                                defaultItineraryName = defaultTourName,
+                            )
+                            statusIsError = false
+                            statusMessage = String.format(addedToTourTemplate, parsed.region, itinerary.name)
+                        } else {
+                            slurlError = invalidSlurlMsg
+                            statusIsError = true
+                            statusMessage = null
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("places_slurl_add_tour_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                        contentDescription = stringResource(R.string.hop_itinerary_add_to_tour),
+                        tint = if (slurlInput.isNotBlank()) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                    )
+                }
             }
 
             // Horizontally scrollable tab selector (48.dp minimum touch target, unclipped labels)
@@ -1391,6 +1538,7 @@ fun PlacesDrawer(
                         onMove = ::requestMoveLandmark,
                         onDelete = ::requestDeleteLandmark,
                         headerContent = placesQuickHeaderContent,
+                        onAddToTour = ::addLandmarkToTour,
                     )
                 }
 
@@ -1440,6 +1588,7 @@ fun PlacesDrawer(
                         onMove = ::requestMoveLandmark,
                         onDelete = ::requestDeleteLandmark,
                         headerContent = placesQuickHeaderContent,
+                        onAddToTour = ::addLandmarkToTour,
                     )
                 }
 
@@ -1471,6 +1620,7 @@ fun PlacesDrawer(
                             qrLocationToShare = label to slurl
                         },
                         headerContent = placesQuickHeaderContent,
+                        onAddHistoryToTour = ::addHistoryToTour,
                     )
                 }
 
@@ -1487,6 +1637,40 @@ fun PlacesDrawer(
                         onDismiss = onDismiss,
                         isCompactHeight = isCompactHeight,
                         headerContent = placesQuickHeaderContent,
+                    )
+                }
+
+                PlacesTab.ITINERARIES -> {
+                    HopItineraryPanel(
+                        state = hopItineraryState,
+                        canTeleport = canLocationTeleport,
+                        onCreateItinerary = { name ->
+                            val _ = host.hopItineraryController.createItinerary(name)
+                        },
+                        onRenameItinerary = host.hopItineraryController::renameItinerary,
+                        onMoveItinerary = host.hopItineraryController::moveItinerary,
+                        onDuplicateItinerary = { id ->
+                            val _ = host.hopItineraryController.duplicateItinerary(id)
+                        },
+                        onDeleteItinerary = host.hopItineraryController::deleteItinerary,
+                        onStartItinerary = host.hopItineraryController::startItinerary,
+                        onExitItinerary = host.hopItineraryController::exitActiveItinerary,
+                        onToggleStopVisited = host.hopItineraryController::toggleStopVisited,
+                        onMoveStop = host.hopItineraryController::moveStop,
+                        onRemoveStop = host.hopItineraryController::removeStop,
+                        onTeleportToStop = { itineraryId, stopId ->
+                            val launched = host.hopItineraryController.teleportToStop(itineraryId, stopId)
+                            if (launched) {
+                                onDismiss()
+                            }
+                        },
+                        onImportTour = { decoded ->
+                            val _ = host.hopItineraryController.importTour(decoded)
+                        },
+                        onStatusMessage = { msg, isErr ->
+                            statusIsError = isErr
+                            statusMessage = msg
+                        },
                     )
                 }
             }
@@ -1751,6 +1935,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
     onMove: (InventoryItem) -> Unit,
     onDelete: (InventoryItem) -> Unit,
     headerContent: @Composable () -> Unit,
+    onAddToTour: (InventoryItem) -> Unit = {},
 ) {
     val showTileGrid = tileView && !favoritesReorderMode
     val controlsRow: @Composable () -> Unit = {
@@ -1875,6 +2060,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
             onEdit = { onEdit(item) },
             onMove = { onMove(item) },
             onDelete = { onDelete(item) },
+            onAddToTour = { onAddToTour(item) },
         )
     }
     if (showTileGrid) {
@@ -1979,6 +2165,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
     onMove: (InventoryItem) -> Unit,
     onDelete: (InventoryItem) -> Unit,
     headerContent: @Composable () -> Unit,
+    onAddToTour: (InventoryItem) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val isSearchingLandmarks = landmarkFilter.isNotBlank()
@@ -2117,6 +2304,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
             onEdit = { onEdit(item) },
             onMove = { onMove(item) },
             onDelete = { onDelete(item) },
+            onAddToTour = { onAddToTour(item) },
         )
     }
     val renderTreeDisplayRow: @Composable (LandmarkTreeDisplayRow, Boolean) -> Unit = { row, isTileLayout ->
@@ -2222,6 +2410,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                         onEdit = { onEdit(item) },
                         onMove = { onMove(item) },
                         onDelete = { onDelete(item) },
+                        onAddToTour = { onAddToTour(item) },
                     )
                 }
             }
@@ -2256,7 +2445,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = LocalLinkpointLook.current.chipShape,
                                 containerColor = cs.surfaceContainerHigh,
-                                border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.6f)),
+                                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                             ) {
                                 Text(
                                     text = fav.name,
@@ -2423,6 +2612,7 @@ private fun ColumnScope.PlacesHistoryTabContent(
     onSaveHistoryAsLandmark: (TeleportHistoryEntry) -> Unit,
     onShareHistoryQr: (label: String, slurl: String) -> Unit,
     headerContent: @Composable () -> Unit,
+    onAddHistoryToTour: (TeleportHistoryEntry) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     LazyColumn(
@@ -2543,6 +2733,7 @@ private fun ColumnScope.PlacesHistoryTabContent(
                                 onShareHistoryQr("${entry.regionName} ($sx, $sy, $sz)", slurl)
                             }
                         },
+                        onAddToTour = { onAddHistoryToTour(entry) },
                     )
                 }
             }
@@ -3098,7 +3289,7 @@ private fun PlacesMoveLandmarkDialog(
                     enabled = isConnected && !isCurrent,
                     shape = LocalLinkpointLook.current.tileShape,
                     color = if (isCurrent) cs.surfaceContainerHigh else cs.surfaceContainerLow,
-                    border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.5f)),
+                    border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -3263,12 +3454,14 @@ private fun PlacesTabStrip(
     val landmarksLabel = stringResource(R.string.world_places_tab_landmarks)
     val historyLabel = stringResource(R.string.world_places_tab_history)
     val destinationsLabel = stringResource(R.string.world_places_tab_destinations)
-    val tabEntries = remember(favoritesLabel, landmarksLabel, historyLabel, destinationsLabel) {
+    val itinerariesLabel = stringResource(R.string.world_places_tab_itineraries)
+    val tabEntries = remember(favoritesLabel, landmarksLabel, historyLabel, destinationsLabel, itinerariesLabel) {
         listOf(
             SubViewEntry(id = "favorites", label = favoritesLabel),
             SubViewEntry(id = "landmarks", label = landmarksLabel),
             SubViewEntry(id = "history", label = historyLabel),
             SubViewEntry(id = "destinations", label = destinationsLabel),
+            SubViewEntry(id = "itineraries", label = itinerariesLabel),
         )
     }
     ThemedSegmentedSubViewBar(
@@ -3399,7 +3592,7 @@ private fun LandmarkDestinationFolderPicker(
             onClick = { onExpandedChange(true) },
             shape = LocalLinkpointLook.current.tileShape,
             color = cs.surfaceContainerLow,
-            border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.7f)),
+            border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.7f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -3497,7 +3690,7 @@ private fun PlacesLandmarkFolderRow(
         onClick = onToggle,
         shape = LocalLinkpointLook.current.tileShape,
         color = cs.surfaceContainer,
-        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.55f)),
+        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.55f)),
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = (indentLevel * 16).dp)
@@ -3553,9 +3746,6 @@ private fun PlacesPanelHeaderActions(
     onToggleCollapsed: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    if (LocalLinkpointLayout.current.navChrome == NavChrome.STARGATE_COMMAND) {
-        StargateChevronTelemetryAccent(accentColor = cs.primary, containerColor = LocalLinkpointLook.current.panelSurface, compact = true, modifier = Modifier.padding(end = 4.dp))
-    }
     val regionName = currentRegion?.name?.takeIf { it.isNotBlank() }
     if (regionName != null) {
         ThemedIconButton(
@@ -3600,7 +3790,7 @@ internal fun PlacesHomeActionsBar(
     ThemedSurface(
         shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerLow,
-        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.4f)),
+        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
         modifier = modifier
             .fillMaxWidth()
             .testTag("places_home_actions_bar"),
@@ -3704,12 +3894,13 @@ internal fun PlacesLandmarkRow(
     onMoveDown: (() -> Unit)? = null,
     regionHealth: MapTiles.RegionHealth = MapTiles.RegionHealth.UNKNOWN,
     resolvedDestination: ResolvedLandmarkDestination? = null,
+    onAddToTour: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
         shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerLow,
-        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.4f)),
+        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("places_landmark_row_${item.id}"),
@@ -3740,6 +3931,7 @@ internal fun PlacesLandmarkRow(
                 onMove = onMove,
                 onEdit = onEdit,
                 onDelete = onDelete,
+                onAddToTour = onAddToTour,
             )
             if (!reorderMode) {
                 PlacesLandmarkActionFooter(
@@ -3775,6 +3967,7 @@ private fun PlacesLandmarkCardHeader(
     onMove: (() -> Unit)?,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onAddToTour: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     var menuExpanded by remember { mutableStateOf(false) }
@@ -3897,6 +4090,23 @@ private fun PlacesLandmarkCardHeader(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
                 ) {
+                    if (onAddToTour != null) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.hop_itinerary_add_to_tour)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onAddToTour()
+                            },
+                            modifier = Modifier.testTag("places_landmark_action_add_tour_${item.id}"),
+                        )
+                    }
                     ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.world_places_action_share_qr)) },
                         leadingIcon = {

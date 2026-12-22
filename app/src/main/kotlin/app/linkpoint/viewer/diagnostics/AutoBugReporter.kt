@@ -102,7 +102,21 @@ class AutoBugReporter(
     maxReportsDirBytes: Long = DEFAULT_MAX_REPORTS_DIR_BYTES,
     private val endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     deferStartupActivation: Boolean = false,
-) {
+) : app.linkpoint.viewer.world.WorldErrorReporter {
+    override fun captureRendererError(
+        throwable: Throwable,
+        title: String,
+        syncToDisk: Boolean,
+    ) {
+        val _ =
+            captureException(
+                throwable = throwable,
+                severity = BugReportSeverity.RENDERER_ERROR,
+                title = title,
+                syncToDisk = syncToDisk,
+            )
+    }
+
     @Volatile
     private var effectiveMaxReportsDirBytes: Long = maxReportsDirBytes.coerceAtLeast(0L)
 
@@ -2340,7 +2354,13 @@ class AutoBugReporter(
                     message = exitMessage,
                 )
             ) {
-                RenderBackendProbe.recordVulkanAutoFallback(prefs, currentAppVersion = RenderBackendProbe.formatAppVersionToken(appVersion))
+                RenderBackendProbe.recordVulkanAutoFallback(
+                    prefs,
+                    currentAppVersion = RenderBackendProbe.formatAppVersionToken(
+                        versionName = appVersion.versionName,
+                        versionCode = appVersion.versionCode,
+                    ),
+                )
                 Log.w(
                     TAG,
                     "Detected Filament Vulkan native crash in previous run; latching Auto mode to Filament OpenGL ES for current build fingerprint",

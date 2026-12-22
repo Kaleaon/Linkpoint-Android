@@ -290,6 +290,42 @@ fun ChatScreen(host: ViewerHost) {
         "im" -> chatNavState.hasOpenImOrConference || isImOrConferenceThreadOpen || target != null || conferenceTarget != null
         else -> chatNavState.activeGroup != null || isGroupThreadOpen || groupTarget != null
     }
+    val splitSelection = LocalNonWorldSplitSelection.current
+    LaunchedEffect(
+        splitSelection,
+        splitSelection?.isSplitDetailPaneActive,
+        activeSubView,
+        chatNavState.activeImPeer,
+        chatNavState.activeConferenceId,
+        chatNavState.activeGroup,
+        activeImThreadName,
+        activeGroupThreadName,
+    ) {
+        if (splitSelection?.isSplitDetailPaneActive != true) return@LaunchedEffect
+        val threadSelection = when (activeSubView) {
+            "im" -> {
+                val peer = chatNavState.activeImPeer
+                val confId = chatNavState.activeConferenceId
+                when {
+                    peer != null -> ChatDetailSelection.Im(peer.peerId, peer.peerName)
+                    confId != null -> ChatDetailSelection.Conference(confId, activeImThreadName.orEmpty())
+                    else -> ChatDetailSelection.Local
+                }
+            }
+
+            "group" -> {
+                val grp = chatNavState.activeGroup
+                if (grp != null) {
+                    ChatDetailSelection.Group(grp.groupId, grp.groupName)
+                } else {
+                    ChatDetailSelection.Local
+                }
+            }
+
+            else -> ChatDetailSelection.Local
+        }
+        splitSelection.selectChatThread(threadSelection)
+    }
 
     DisposableEffect(host) {
         host.setChatScreenVisible(true)
@@ -1936,7 +1972,7 @@ private fun Messages(
                         .weight(1f)
                         .fillMaxWidth()
                         .testTag("im_inbox_list"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
                     verticalArrangement = Arrangement.spacedBy(look.listSpacing),
                 ) {
                     items(filteredConferenceInvites, key = { "conf_invite_${it.id}" }) { invite ->
@@ -3318,7 +3354,7 @@ private fun GroupsChat(
                         .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                         .fillMaxSize()
                         .testTag("group_conversations_list"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
                     verticalArrangement = Arrangement.spacedBy(look.listSpacing),
                 ) {
                     items(displayedGroups, key = { it.id }) { g ->
@@ -5208,11 +5244,13 @@ private fun Composer(
     val composerBarModifier = if (isPipBoy) {
         Modifier
             .fillMaxWidth()
+            .shellOverlayBottomPadding()
             .pipBoyCornerBrackets(color = cs.primary)
             .testTag("chat_composer_bar")
     } else {
         Modifier
             .fillMaxWidth()
+            .shellOverlayBottomPadding()
             .testTag("chat_composer_bar")
     }
     ThemedSurface(

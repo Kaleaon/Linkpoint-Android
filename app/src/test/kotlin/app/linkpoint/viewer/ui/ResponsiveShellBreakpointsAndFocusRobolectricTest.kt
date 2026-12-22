@@ -29,6 +29,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -459,12 +461,18 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     )
                 }
 
-                // Wide layout always exposes all 12 ALL_ITEMS destinations (Win95 uses win95_start_button for MORE)
+                // Wide layout always exposes all 12 ALL_ITEMS destinations (Win95 uses win95_start_button and Frutiger Aero uses aero_start_orb_button for MORE)
                 if (wide && chrome == NavChrome.WIN95_CLASSIC) {
                     for (dest in NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }) {
                         val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
                     }
                     val _ = composeRule.onNodeWithTag("win95_start_button").assertExists()
+                } else if (wide && chrome == NavChrome.FRUTIGER_AERO) {
+                    for (dest in NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }) {
+                        val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+                    }
+                    val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertExists()
+                    composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").assertDoesNotExist()
                 } else if (wide) {
                     for (dest in NavDestination.ALL_ITEMS) {
                         val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
@@ -840,6 +848,96 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 composeRule.waitForIdle()
                 assertEquals("$chrome wide tab click (glass=$effectsEnabled)", NavDestination.WORLD, selected)
             }
+        }
+    }
+
+    @Test
+    fun frutigerAeroShell_rendersStartOrbInCompact360dpAndWideRailWithoutDuplicateMoreTab() {
+        var isWide by mutableStateOf(false)
+        var glassEnabled by mutableStateOf(true)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val viewportWidth = if (isWide) 840.dp else 360.dp
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.FRUTIGER_AERO) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.FRUTIGER_AERO,
+                            state = makeState(
+                                isWide = isWide,
+                                selected = selected,
+                                onSelect = { selected = it },
+                            ),
+                        ) {
+                            Text("Frutiger Aero body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (effectsEnabled in listOf(true, false)) {
+            // Compact (360dp): Start orb + 5 primary tabs; no duplicate nav_tab_more
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+                isWide = false
+                selected = NavDestination.CHAT
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("shell_frutiger_aero_dock").assertExists()
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertExists()
+            composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").assertDoesNotExist()
+
+            val orbBounds = composeRule.onNodeWithTag("aero_start_orb_button").getUnclippedBoundsInRoot()
+            assertTrue("Compact Aero orb width ${orbBounds.width} >= 48.dp (glass=$effectsEnabled)", orbBounds.width >= 47.5.dp)
+            assertTrue("Compact Aero orb height ${orbBounds.height} >= 48.dp (glass=$effectsEnabled)", orbBounds.height >= 47.5.dp)
+
+            val expectedPrimary = NavDestination.COMPACT_ITEMS.filter { it != NavDestination.MORE }
+            assertEquals(5, expectedPrimary.size)
+            for (dest in expectedPrimary) {
+                val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+                val bounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                assertTrue("Aero tab ${dest.testTagKey} width ${bounds.width} >= 48.dp (glass=$effectsEnabled)", bounds.width >= 47.5.dp)
+                assertTrue("Aero tab ${dest.testTagKey} height ${bounds.height} >= 48.dp (glass=$effectsEnabled)", bounds.height >= 47.5.dp)
+            }
+
+            // Orb accepts keyboard focus, routes to NavDestination.MORE, and reflects active selected state
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertIsNotSelected()
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertIsFocused()
+
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").performClick()
+            composeRule.waitForIdle()
+            assertEquals(NavDestination.MORE, selected)
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertIsSelected()
+
+            // Wide (840dp): Start orb pinned at top of rail + 11 remaining destinations; no duplicate nav_tab_more
+            composeRule.runOnUiThread {
+                isWide = true
+                selected = NavDestination.CHAT
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("shell_frutiger_aero_rail").assertExists()
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertExists()
+            composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").assertDoesNotExist()
+
+            val railOrbBounds = composeRule.onNodeWithTag("aero_start_orb_button").getUnclippedBoundsInRoot()
+            assertTrue("Wide Aero orb width ${railOrbBounds.width} >= 48.dp (glass=$effectsEnabled)", railOrbBounds.width >= 47.5.dp)
+            assertTrue("Wide Aero orb height ${railOrbBounds.height} >= 48.dp (glass=$effectsEnabled)", railOrbBounds.height >= 47.5.dp)
+
+            for (dest in NavDestination.ALL_ITEMS.filter { it != NavDestination.MORE }) {
+                val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+            }
+
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertIsNotSelected()
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").performClick()
+            composeRule.waitForIdle()
+            assertEquals(NavDestination.MORE, selected)
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertIsSelected()
         }
     }
 

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.History
@@ -109,7 +109,7 @@ internal fun rememberPlacesTileViewState(
     val isEffectiveTileViewActive = when (effectiveTab) {
         PlacesTab.FAVORITES -> placesTileView && !favoritesReorderMode
         PlacesTab.LANDMARKS -> placesTileView
-        PlacesTab.HISTORY, PlacesTab.DESTINATIONS -> false
+        PlacesTab.HISTORY, PlacesTab.DESTINATIONS, PlacesTab.ITINERARIES -> false
     }
     val drawerMaxWidth = resolvePlacesDrawerMaxWidth(
         windowWidthDp = windowWidthDp,
@@ -133,6 +133,7 @@ internal fun PlacesHistoryRow(
     onCopySlurl: () -> Unit = {},
     onSaveAsLandmark: () -> Unit = {},
     regionHealth: MapTiles.RegionHealth = MapTiles.RegionHealth.UNKNOWN,
+    onAddToTour: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     var menuExpanded by remember { mutableStateOf(false) }
@@ -142,7 +143,7 @@ internal fun PlacesHistoryRow(
         enabled = canTeleport,
         shape = LocalLinkpointLook.current.tileShape,
         color = cs.surfaceContainerLow,
-        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.4f)),
+        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.4f)),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
@@ -232,6 +233,23 @@ internal fun PlacesHistoryRow(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
                     ) {
+                        if (onAddToTour != null) {
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.hop_itinerary_add_to_tour)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onAddToTour()
+                                },
+                                modifier = Modifier.testTag("places_history_action_add_tour_$rowKey"),
+                            )
+                        }
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.world_places_action_copy_slurl)) },
                             leadingIcon = {

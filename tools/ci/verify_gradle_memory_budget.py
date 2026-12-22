@@ -37,15 +37,33 @@ DEFAULT_CGROUP_DIR = Path("/sys/fs/cgroup")
 DEFAULT_GRADLE_PHASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         "compileDebugKotlin",
-        ("./gradlew", ":app:compileDebugKotlin", "--dependency-verification=strict", "--build-cache"),
+        (
+            "./gradlew",
+            ":world:compileDebugKotlin",
+            ":app:compileDebugKotlin",
+            "--dependency-verification=strict",
+            "--build-cache",
+        ),
     ),
     (
         "testDebugUnitTest",
-        ("./gradlew", ":app:testDebugUnitTest", "--dependency-verification=strict", "--build-cache"),
+        (
+            "./gradlew",
+            ":world:testDebugUnitTest",
+            ":app:testDebugUnitTest",
+            "--dependency-verification=strict",
+            "--build-cache",
+        ),
     ),
     (
         "lintDebug",
-        ("./gradlew", ":app:lintDebug", "--dependency-verification=strict", "--build-cache"),
+        (
+            "./gradlew",
+            ":world:lintDebug",
+            ":app:lintDebug",
+            "--dependency-verification=strict",
+            "--build-cache",
+        ),
     ),
 )
 
@@ -53,8 +71,11 @@ DEFAULT_COMBINED_PHASE: tuple[str, tuple[str, ...]] = (
     "compile+test+lint",
     (
         "./gradlew",
+        ":world:compileDebugKotlin",
         ":app:compileDebugKotlin",
+        ":world:testDebugUnitTest",
         ":app:testDebugUnitTest",
+        ":world:lintDebug",
         ":app:lintDebug",
         "--dependency-verification=strict",
         "--build-cache",
