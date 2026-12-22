@@ -58,6 +58,9 @@
         <item quantity="many">REPRENDRE (+%1$d nouveaux)</item>
         <item quantity="other">REPRENDRE (+%1$d nouveaux)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">ERREUR</string>
+    <string name="dest_grid_console_severity_info">INFO</string>
+    <string name="dest_grid_console_severity_warn">AVERT.</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Journal de télémétrie en direct (entrée %1$d)</item>
         <item quantity="many">Journal de télémétrie en direct (entrées %1$d)</item>

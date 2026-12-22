@@ -50,6 +50,9 @@
     <plurals name="dest_grid_console_resume_buffered">
         <item quantity="other">继续 (+%1$d 条新日志)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">错误</string>
+    <string name="dest_grid_console_severity_info">信息</string>
+    <string name="dest_grid_console_severity_warn">警告</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="other">实况遥测日志(%1$d条目)</item>
     </plurals>

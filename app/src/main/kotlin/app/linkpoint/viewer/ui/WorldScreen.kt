@@ -170,7 +170,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -996,7 +995,9 @@ private fun WorldScreenActiveContent(
     state.performHaptic = performHaptic
     state.performUiAudio = performUiAudio
     state.worldReducedMotion = worldReducedMotion
-    state.imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    state.imeVisible = imeBottomPx > 0
+    state.imeBottomInsetDp = with(density) { imeBottomPx.toDp() }
 
     with(state) {
         SyncRendererSettingsAndFlows()
@@ -2858,6 +2859,17 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     extraTopPadding = extraHudPadTop,
                 )
 
+                val resolved2dClusterPlacements = solveActive2dClusterPlacements(
+                    viewportWidthDp = maxWidth,
+                    viewportHeightDp = maxHeight,
+                    anyBottomSheetExpanded = anyBottomSheetExpanded,
+                    dockedTrailingDrawerActive = dockedTrailingDrawerActive,
+                    chatBarVisible = chatBarVisible,
+                    liveCaptionHeightPx = liveCaptionHeightPx,
+                    protectedTopEndBounds = protectedTopEndBounds,
+                    trailingDrawerClearance = trailingDrawerClearance,
+                )
+
                 val metrics = WorldHudLayoutMetrics(
                     maxWidth = maxWidth,
                     maxHeight = maxHeight,
@@ -2893,11 +2905,15 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     hudBottomClearance = hudBottomClearance,
                     anyBottomSheetExpanded = anyBottomSheetExpanded,
                     protectedTopEndBounds = protectedTopEndBounds,
+                    imeBottomInsetDp = imeBottomInsetDp,
+                    resolved2dClusterPlacements = resolved2dClusterPlacements,
                 )
                 if (!zenMode && hud2dEditLayoutMode) {
                     Hud2dSnapGridOverlay(
                         layoutSettings = hudOverlayLayout,
                         activeDragGuide = active2dDragGuide,
+                        trailingDrawerClearanceDp = trailingDrawerClearance,
+                        imeBottomInsetDp = imeBottomInsetDp,
                     )
                 }
                 val radarSuppressed = zenMode || capturing360 || dockedViewportHostActive
@@ -3598,24 +3614,18 @@ private fun WorldScreenState.WorldHudTopOverlay(
                             topHudHeightPx = topEndHudHeightPx
                         }
                     }
-                    Hud2dClusterSlotBox(
+                    val topEssentialsTopPadPx = with(density) { (8.dp + extraHudPadTop).roundToPx() }
+                    WorldHud2dClusterSlot(
+                        boxScope = boxScope,
+                        metrics = metrics,
                         clusterId = Hud2dClusterId.TOP_ESSENTIALS,
-                        editMode = hud2dEditLayoutMode,
-                        viewportWidthDp = maxWidth,
-                        viewportHeightDp = maxHeight,
-                        layoutSettings = hudOverlayLayout,
-                        thumbstickPlacement = thumbstickPlacement,
-                        protectedTopEndBounds = protectedTopEndBounds,
                         defaultAlignment = Alignment.TopStart,
-                        modifier = Modifier
-                            .onSizeChanged {
-                                topEssentialsHeightPx = it.height
-                                topHudHeightPx = maxOf(if (topEssentialsCustom) 0 else it.height, topEndHudHeightPx)
-                            }
-                            .padding(start = 8.dp + extraHudPadH, top = 8.dp + extraHudPadTop, end = topStartEndPadding),
-                        onCommitPosition = host::setHud2dClusterPosition,
-                        onResetClusterPosition = host::clearHud2dClusterPosition,
-                        onDragGuideChange = { active2dDragGuide = it },
+                        modifier = Modifier.onSizeChanged {
+                            val measuredHeightPx = if (!hud2dEditLayoutMode && !topEssentialsCustom) it.height + topEssentialsTopPadPx else it.height
+                            topEssentialsHeightPx = measuredHeightPx
+                            topHudHeightPx = maxOf(if (topEssentialsCustom) 0 else measuredHeightPx, topEndHudHeightPx)
+                        },
+                        defaultModeModifier = Modifier.padding(start = 8.dp + extraHudPadH, top = 8.dp + extraHudPadTop, end = topStartEndPadding),
                     ) {
                         if (hudVisibility.showTopEssentialsBar) {
                             WorldHudTopEssentialsChips(metrics = metrics)
@@ -3663,24 +3673,16 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         topOffsetDp = if (perfLagCustom) 8.dp + extraHudPadTop else perfLagTopOffsetDp,
                         bottomClearanceDp = hudBottomClearance,
                     )
-                    Hud2dClusterSlotBox(
+                    WorldHud2dClusterSlot(
+                        boxScope = boxScope,
+                        metrics = metrics,
                         clusterId = Hud2dClusterId.PERF_LAG,
-                        editMode = hud2dEditLayoutMode,
-                        viewportWidthDp = maxWidth,
-                        viewportHeightDp = maxHeight,
-                        layoutSettings = hudOverlayLayout,
-                        thumbstickPlacement = thumbstickPlacement,
-                        protectedTopEndBounds = protectedTopEndBounds,
                         defaultAlignment = Alignment.TopStart,
-                        modifier = Modifier
-                            .padding(
-                                start = startPad,
-                                top = perfLagTopOffsetDp,
-                                end = perfLagEndPadding,
-                            ),
-                        onCommitPosition = host::setHud2dClusterPosition,
-                        onResetClusterPosition = host::clearHud2dClusterPosition,
-                        onDragGuideChange = { active2dDragGuide = it },
+                        defaultModeModifier = Modifier.padding(
+                            start = startPad,
+                            top = perfLagTopOffsetDp,
+                            end = perfLagEndPadding,
+                        ),
                     ) {
                         if (perfLagActive) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -3887,19 +3889,12 @@ private fun WorldScreenState.WorldHudTopOverlay(
             if (!zenMode) {
                 val minimapContentVisible = miniMapState.visible && !anyBottomSheetExpanded && !dockedTrailingDrawerActive
                 if (minimapContentVisible || hud2dEditLayoutMode) {
-                    Hud2dClusterSlotBox(
+                    WorldHud2dClusterSlot(
+                        boxScope = boxScope,
+                        metrics = metrics,
                         clusterId = Hud2dClusterId.MINIMAP,
-                        editMode = hud2dEditLayoutMode,
-                        viewportWidthDp = maxWidth,
-                        viewportHeightDp = maxHeight,
-                        layoutSettings = hudOverlayLayout,
-                        thumbstickPlacement = thumbstickPlacement,
-                        protectedTopEndBounds = protectedTopEndBounds,
                         defaultAlignment = Alignment.TopEnd,
-                        modifier = Modifier.padding(top = minimapTopClearance, end = 10.dp + extraHudPadH),
-                        onCommitPosition = host::setHud2dClusterPosition,
-                        onResetClusterPosition = host::clearHud2dClusterPosition,
-                        onDragGuideChange = { active2dDragGuide = it },
+                        defaultModeModifier = Modifier.padding(top = minimapTopClearance, end = 10.dp + extraHudPadH),
                     ) {
                         if (minimapContentVisible) {
                             Box {

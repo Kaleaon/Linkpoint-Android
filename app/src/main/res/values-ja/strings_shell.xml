@@ -50,6 +50,9 @@
     <plurals name="dest_grid_console_resume_buffered">
         <item quantity="other">再開 (+%1$d 件の新着)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">エラー</string>
+    <string name="dest_grid_console_severity_info">情報</string>
+    <string name="dest_grid_console_severity_warn">警告</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="other">ライブテレメトリーログ(%1$dエントリー)</item>
     </plurals>

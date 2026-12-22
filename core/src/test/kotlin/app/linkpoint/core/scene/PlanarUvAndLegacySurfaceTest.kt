@@ -343,6 +343,38 @@ class PlanarUvAndLegacySurfaceTest {
     }
 
     @Test
+    fun all15ProceduralBumpPresetsEmitCompletePreRenormalizedMipChains() {
+        val expectedDims = listOf(64, 32, 16, 8, 4, 2, 1)
+        for (preset in LegacySurfaceMaterial.BUMP_WOODGRAIN..LegacySurfaceMaterial.BUMP_WEAVE) {
+            val tex = LegacySurfaceMaterial.generateProceduralBumpNormalMap(preset)
+            assertNotNull("preset $preset should generate normal map", tex)
+            assertEquals(LegacySurfaceMaterial.DEFAULT_PROCEDURAL_SIZE, tex!!.width)
+            assertEquals(LegacySurfaceMaterial.DEFAULT_PROCEDURAL_SIZE, tex.height)
+            assertEquals(TexturePixelFormat.RGBA8, tex.pixelFormat)
+            assertEquals("preset $preset should emit full mip chain down to 1x1", expectedDims.size, tex.levels.size)
+
+            for ((levelIndex, dim) in expectedDims.withIndex()) {
+                val bytes = tex.levels[levelIndex]
+                assertEquals(
+                    "preset $preset level $levelIndex byte count",
+                    dim * dim * 4,
+                    bytes.size,
+                )
+                for (i in 0 until dim * dim) {
+                    val r = (bytes[i * 4].toInt() and 0xFF) / 255f * 2f - 1f
+                    val g = (bytes[i * 4 + 1].toInt() and 0xFF) / 255f * 2f - 1f
+                    val b = (bytes[i * 4 + 2].toInt() and 0xFF) / 255f * 2f - 1f
+                    val a = bytes[i * 4 + 3].toInt() and 0xFF
+                    assertEquals("preset $preset level $levelIndex alpha", 255, a)
+                    assertTrue("preset $preset level $levelIndex z > 0", b > 0f)
+                    val len = sqrt(r * r + g * g + b * b)
+                    assertEquals("preset $preset level $levelIndex unit normal", 1f, len, 0.04f)
+                }
+            }
+        }
+    }
+
+    @Test
     fun luminanceBumpBrightnessAndDarknessProduceInvertedNormalSlopes() {
         val w = 16
         val h = 16
