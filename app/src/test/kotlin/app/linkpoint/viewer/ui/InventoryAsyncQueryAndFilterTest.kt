@@ -286,11 +286,11 @@ class InventoryAsyncQueryAndFilterTest {
     @Test
     fun inventoryScreenWiresBrowseFastPathAsyncDispatchAndCachedIndexedCount() {
         val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
+            File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt"),
         )
         val infoFile = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate InfoScreens.kt from ${File(".").absolutePath}")
+            ?: error("Could not locate InventoryScreen.kt from ${File(".").absolutePath}")
         // Contextual action sheet host lives in its own file; join it so the
         // filter-chip transition pins below still span the moved block.
         val infoSrc = listOf(
