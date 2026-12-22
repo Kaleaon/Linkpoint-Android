@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -13,7 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -24,9 +28,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.world.ViewportHoverTarget
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
@@ -63,29 +71,13 @@ fun ViewportHoverTooltipOverlay(
     val safeRightPx = safeDrawingInsets.getRight(density, layoutDirection).toFloat()
     val safeBottomPx = safeDrawingInsets.getBottom(density).toFloat()
     val textMeasurer = rememberTextMeasurer(cacheSize = 16)
+    val frameStyle = remember(layout, look, cs) {
+        resolveViewportHoverTooltipFrameStyle(layout = layout, look = look, colorScheme = cs)
+    }
     val textStyle = MaterialTheme.typography.labelMedium.copy(
         fontWeight = FontWeight.Medium,
-        color = cs.onSurface,
+        color = frameStyle.textColor,
     )
-    val cornerMode = resolveWorldHudCanvasCornerMode(layout)
-    val roundedCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 8.dp)
-    val fillColor = when (cornerMode) {
-        WorldHudCanvasCornerMode.CHAMFER -> look.panelSurface
-
-        WorldHudCanvasCornerMode.SHARP,
-        WorldHudCanvasCornerMode.ROUNDED,
-        -> cs.surfaceContainerHigh.copy(alpha = 0.92f)
-    }
-    val borderColor = when (cornerMode) {
-        WorldHudCanvasCornerMode.CHAMFER -> resolvePanelBorderColor(look, look.controlBorder)
-        WorldHudCanvasCornerMode.SHARP -> resolvePanelBorderColor(look, cs.outlineVariant.copy(alpha = 0.65f))
-        WorldHudCanvasCornerMode.ROUNDED -> cs.outlineVariant.copy(alpha = 0.65f)
-    }
-    val borderWidthDp = when (cornerMode) {
-        WorldHudCanvasCornerMode.CHAMFER -> resolvePanelBorderWidth(look, look.controlBorderWidth)
-        WorldHudCanvasCornerMode.SHARP -> resolvePanelBorderWidth(look, 1.dp)
-        WorldHudCanvasCornerMode.ROUNDED -> 1.dp
-    }
     val framePath = remember { Path() }
 
     Canvas(
@@ -101,7 +93,8 @@ fun ViewportHoverTooltipOverlay(
         val minTopBound = safeTopPx + edgeInset
         val cursorOffsetX = 14.dp.toPx()
         val cursorOffsetY = 18.dp.toPx()
-        val borderWidth = borderWidthDp.toPx()
+        val cornerSizePx = frameStyle.cornerSizeDp.toPx()
+        val borderWidth = frameStyle.borderWidthDp.toPx()
         val safeWidth = (size.width - safeLeftPx - safeRightPx - edgeInset * 2f).coerceAtLeast(48f)
         val maxPillWidth = minOf(240.dp.toPx(), safeWidth).coerceAtLeast(48f)
         val maxTextWidth = (maxPillWidth - padH * 2f).roundToInt().coerceAtLeast(16)
@@ -129,34 +122,39 @@ fun ViewportHoverTooltipOverlay(
 
         val topLeft = Offset(left, top)
         val pillSize = Size(pillW, pillH)
-        when (cornerMode) {
-            WorldHudCanvasCornerMode.CHAMFER -> {
-                val cutPx = minOf(6.dp.toPx(), minOf(pillW, pillH) * 0.25f)
-                framePath.setWorldHudChamferedRect(left, top, pillW, pillH, cutPx)
-                drawPath(path = framePath, color = fillColor)
+        when (frameStyle.cornerStyle) {
+            HudOverlayCornerStyle.CHAMFER -> {
+                buildChamferedRectPath(
+                    path = framePath,
+                    left = left,
+                    top = top,
+                    width = pillW,
+                    height = pillH,
+                    cutPx = cornerSizePx,
+                )
+                drawPath(path = framePath, color = frameStyle.fillColor)
                 drawPath(
                     path = framePath,
-                    color = borderColor,
+                    color = frameStyle.borderColor,
                     style = Stroke(width = borderWidth),
                 )
             }
 
-            WorldHudCanvasCornerMode.SHARP -> {
-                drawRect(color = fillColor, topLeft = topLeft, size = pillSize)
+            HudOverlayCornerStyle.SHARP -> {
+                drawRect(color = frameStyle.fillColor, topLeft = topLeft, size = pillSize)
                 drawRect(
-                    color = borderColor,
+                    color = frameStyle.borderColor,
                     topLeft = topLeft,
                     size = pillSize,
                     style = Stroke(width = borderWidth),
                 )
             }
 
-            WorldHudCanvasCornerMode.ROUNDED -> {
-                val cornerRadiusPx = roundedCornerDp.toPx()
-                val radius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
-                drawRoundRect(color = fillColor, topLeft = topLeft, size = pillSize, cornerRadius = radius)
+            HudOverlayCornerStyle.ROUNDED -> {
+                val radius = CornerRadius(cornerSizePx, cornerSizePx)
+                drawRoundRect(color = frameStyle.fillColor, topLeft = topLeft, size = pillSize, cornerRadius = radius)
                 drawRoundRect(
-                    color = borderColor,
+                    color = frameStyle.borderColor,
                     topLeft = topLeft,
                     size = pillSize,
                     cornerRadius = radius,
@@ -168,5 +166,110 @@ fun ViewportHoverTooltipOverlay(
             textLayoutResult = textLayout,
             topLeft = Offset(left + padH, top + padV),
         )
+    }
+}
+
+internal enum class HudOverlayCornerStyle {
+    CHAMFER,
+    SHARP,
+    ROUNDED,
+}
+
+internal data class ViewportHoverTooltipFrameStyle(
+    val cornerStyle: HudOverlayCornerStyle,
+    val fillColor: Color,
+    val borderColor: Color,
+    val borderWidthDp: Dp,
+    val cornerSizeDp: Dp,
+    val textColor: Color,
+)
+
+internal fun resolveViewportHoverTooltipFrameStyle(
+    layout: LayoutPack,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): ViewportHoverTooltipFrameStyle = when {
+    layout.look.card == CardStyle.CHAMFER -> ViewportHoverTooltipFrameStyle(
+        cornerStyle = HudOverlayCornerStyle.CHAMFER,
+        fillColor = look.panelSurface,
+        borderColor = (look.panelBorder?.brush as? SolidColor)?.value ?: look.controlBorder,
+        borderWidthDp = look.panelBorder?.width ?: look.controlBorderWidth,
+        cornerSizeDp = layout.cornerSmall.coerceAtLeast(4.dp),
+        textColor = look.cardContentColor,
+    )
+
+    layout.isSharpCorners -> ViewportHoverTooltipFrameStyle(
+        cornerStyle = HudOverlayCornerStyle.SHARP,
+        fillColor = colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+        borderColor = colorScheme.outlineVariant.copy(alpha = 0.65f),
+        borderWidthDp = 1.dp,
+        cornerSizeDp = 0.dp,
+        textColor = colorScheme.onSurface,
+    )
+
+    else -> ViewportHoverTooltipFrameStyle(
+        cornerStyle = HudOverlayCornerStyle.ROUNDED,
+        fillColor = colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+        borderColor = colorScheme.outlineVariant.copy(alpha = 0.65f),
+        borderWidthDp = 1.dp,
+        cornerSizeDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 8.dp),
+        textColor = colorScheme.onSurface,
+    )
+}
+
+/**
+ * Resets [path] and builds a closed 45-degree chamfered octagon within `[left, left + width]` by
+ * `[top, top + height]` so callers can reuse a remembered [Path] instance per Canvas draw frame.
+ */
+internal fun buildChamferedRectPath(
+    path: Path,
+    left: Float,
+    top: Float,
+    width: Float,
+    height: Float,
+    cutPx: Float,
+) {
+    path.reset()
+    val safeW = width.coerceAtLeast(0f)
+    val safeH = height.coerceAtLeast(0f)
+    val cut = cutPx.coerceIn(0f, minOf(safeW, safeH) * 0.25f)
+    val right = left + safeW
+    val bottom = top + safeH
+    path.moveTo(left + cut, top)
+    path.lineTo(right - cut, top)
+    path.lineTo(right, top + cut)
+    path.lineTo(right, bottom - cut)
+    path.lineTo(right - cut, bottom)
+    path.lineTo(left + cut, bottom)
+    path.lineTo(left, bottom - cut)
+    path.lineTo(left, top + cut)
+    path.close()
+}
+
+internal data class MinimapResidentCalloutChrome(
+    val containerColor: Color,
+    val border: BorderStroke,
+)
+
+internal fun resolveMinimapResidentCalloutChrome(
+    layout: LayoutPack,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): MinimapResidentCalloutChrome = MinimapResidentCalloutChrome(
+    containerColor = if (layout.look.card == CardStyle.CHAMFER) {
+        look.panelSurface
+    } else {
+        colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
+    },
+    border = look.panelBorder ?: look.borderStroke(color = colorScheme.outlineVariant.copy(alpha = 0.65f)),
+)
+
+@Composable
+internal fun rememberMinimapResidentCalloutChrome(): MinimapResidentCalloutChrome {
+    val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    return remember(layout, look, cs) {
+        resolveMinimapResidentCalloutChrome(layout = layout, look = look, colorScheme = cs)
     }
 }

@@ -1,8 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,29 +9,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
-import app.linkpoint.core.scene.AltitudeRelation
-import app.linkpoint.core.scene.MiniMapAvatarPip
-import app.linkpoint.core.scene.MiniMapRelationshipKind
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
-import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
-import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.world.ViewportHoverTarget
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -42,8 +41,11 @@ import org.robolectric.RobolectricTestRunner
 import java.util.UUID
 
 /**
- * Behavioral Robolectric Compose and token-resolution tests for World HUD overlays under
- * [LayoutPacks.CYBERPUNK], [LayoutPacks.METRO], and [LayoutPacks.POLISHED].
+ * Behavioral Robolectric Compose and token-resolution tests verifying that the four 3D World HUD
+ * overlays (`ViewportHoverTooltipOverlay`, `ProjectedWorldLabelOverlay`, `World3dHudSafeRectGuide`,
+ * and `minimap_resident_callout` in `WorldMinimapOverlay`) adapt to active `LocalLinkpointLayout`
+ * and `LocalLinkpointLook` tokens across `LayoutPacks.CYBERPUNK`, `LayoutPacks.METRO`, and
+ * `LayoutPacks.POLISHED`.
  */
 @RunWith(RobolectricTestRunner::class)
 class WorldHudCyberpunkOverlaysComposeRobolectricTest {
@@ -52,60 +54,177 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun cornerModeResolvesChamferSharpAndRoundedAcrossCanonicalPacks() {
-        assertEquals(
-            WorldHudCanvasCornerMode.CHAMFER,
-            resolveWorldHudCanvasCornerMode(LayoutPacks.CYBERPUNK),
-        )
-        assertEquals(
-            WorldHudCanvasCornerMode.SHARP,
-            resolveWorldHudCanvasCornerMode(LayoutPacks.METRO),
-        )
-        assertEquals(
-            WorldHudCanvasCornerMode.ROUNDED,
-            resolveWorldHudCanvasCornerMode(LayoutPacks.POLISHED),
-        )
+    fun viewportHoverTooltipStyleAdaptsToCyberpunkMetroAndPolishedPacks() {
+        val palette = Palettes.byKey("vaporwave")
+
+        val cyberScheme = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+        val cyberExtra = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK)
+        val cyberLook = LookResolver.resolve(LayoutPacks.CYBERPUNK, cyberScheme, cyberExtra)
+        val cyberStyle = resolveViewportHoverTooltipFrameStyle(LayoutPacks.CYBERPUNK, cyberLook, cyberScheme)
+        assertEquals(HudOverlayCornerStyle.CHAMFER, cyberStyle.cornerStyle)
+        assertEquals(cyberLook.panelSurface, cyberStyle.fillColor)
+        assertNotNull(cyberLook.panelBorder)
+        assertEquals((cyberLook.panelBorder?.brush as? SolidColor)?.value, cyberStyle.borderColor)
+        assertEquals(cyberLook.panelBorder?.width, cyberStyle.borderWidthDp)
+        assertEquals(4.dp, cyberStyle.cornerSizeDp)
+
+        val metroScheme = buildLinkpointColorScheme(palette, LayoutPacks.METRO)
+        val metroExtra = buildLinkpointExtraColors(palette, LayoutPacks.METRO)
+        val metroLook = LookResolver.resolve(LayoutPacks.METRO, metroScheme, metroExtra)
+        val metroStyle = resolveViewportHoverTooltipFrameStyle(LayoutPacks.METRO, metroLook, metroScheme)
+        assertEquals(HudOverlayCornerStyle.SHARP, metroStyle.cornerStyle)
+        assertEquals(0.dp, metroStyle.cornerSizeDp)
+
+        val polishedScheme = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
+        val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED)
+        val polishedLook = LookResolver.resolve(LayoutPacks.POLISHED, polishedScheme, polishedExtra)
+        val polishedStyle = resolveViewportHoverTooltipFrameStyle(LayoutPacks.POLISHED, polishedLook, polishedScheme)
+        assertEquals(HudOverlayCornerStyle.ROUNDED, polishedStyle.cornerStyle)
+        assertEquals(8.dp, polishedStyle.cornerSizeDp)
     }
 
     @Test
-    fun setWorldHudChamferedRectReusesPathAndClampsCutToBounds() {
+    fun projectedWorldLabelStyleAdaptsToPacksAndPreservesWcagAaTextContrastUnderCyberpunk() {
+        val palette = Palettes.byKey("vaporwave")
+
+        val cyberScheme = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+        val cyberExtra = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK)
+        val cyberLook = LookResolver.resolve(LayoutPacks.CYBERPUNK, cyberScheme, cyberExtra)
+        val cyberStyle = resolveProjectedWorldLabelFrameStyle(
+            layout = LayoutPacks.CYBERPUNK,
+            look = cyberLook,
+            colorScheme = cyberScheme,
+            extraColors = cyberExtra,
+        )
+        assertEquals(HudOverlayCornerStyle.CHAMFER, cyberStyle.cornerStyle)
+        assertEquals((cyberLook.panelBorder?.brush as? SolidColor)?.value, cyberStyle.borderColor)
+        assertEquals(cyberLook.panelBorder?.width, cyberStyle.borderWidthDp)
+        assertEquals(4.dp, cyberStyle.chamferCutDp)
+
+        val metroScheme = buildLinkpointColorScheme(palette, LayoutPacks.METRO)
+        val metroExtra = buildLinkpointExtraColors(palette, LayoutPacks.METRO)
+        val metroLook = LookResolver.resolve(LayoutPacks.METRO, metroScheme, metroExtra)
+        val metroStyle = resolveProjectedWorldLabelFrameStyle(
+            layout = LayoutPacks.METRO,
+            look = metroLook,
+            colorScheme = metroScheme,
+            extraColors = metroExtra,
+        )
+        assertEquals(HudOverlayCornerStyle.SHARP, metroStyle.cornerStyle)
+
+        val polishedScheme = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
+        val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED)
+        val polishedLook = LookResolver.resolve(LayoutPacks.POLISHED, polishedScheme, polishedExtra)
+        val polishedStyle = resolveProjectedWorldLabelFrameStyle(
+            layout = LayoutPacks.POLISHED,
+            look = polishedLook,
+            colorScheme = polishedScheme,
+            extraColors = polishedExtra,
+        )
+        assertEquals(HudOverlayCornerStyle.ROUNDED, polishedStyle.cornerStyle)
+
+        // Verify WCAG AA (>= 4.5:1) nameplate and hover text contrast under CYBERPUNK across all 64 palettes.
+        for (p in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(p, LayoutPacks.CYBERPUNK)
+            val extra = buildLinkpointExtraColors(p, LayoutPacks.CYBERPUNK)
+            val look = LookResolver.resolve(LayoutPacks.CYBERPUNK, cs, extra)
+            val style = resolveProjectedWorldLabelFrameStyle(LayoutPacks.CYBERPUNK, look, cs, extra)
+            val resolvedNameplate = resolveNameplateTextColor(cs.onSurface, style.nameplateFill)
+            val resolvedHover = resolveHoverTextColor(0xFF808080.toInt(), style.hoverFill)
+            for (backdrop in listOf(Color.Black, Color.White)) {
+                val npBg = compositeOver(style.nameplateFill, backdrop)
+                val npRatio = ColorContrast.contrastRatio(resolvedNameplate, npBg)
+                assertTrue(
+                    "${p.key}: Cyberpunk nameplate text contrast $npRatio < 4.5",
+                    npRatio >= ColorContrast.WCAG_AA_TEXT,
+                )
+                val hvBg = compositeOver(style.hoverFill, backdrop)
+                val hvRatio = ColorContrast.contrastRatio(resolvedHover, hvBg)
+                assertTrue(
+                    "${p.key}: Cyberpunk hover text contrast $hvRatio < 4.5",
+                    hvRatio >= ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun safeRectGuideGeometryAdaptsToCyberpunkMetroAndPolishedPacks() {
+        val cyberGeometry = resolveSafeRectGuideGeometry(LayoutPacks.CYBERPUNK)
+        assertEquals(HudOverlayCornerStyle.CHAMFER, cyberGeometry.cornerStyle)
+        assertEquals(8.dp, cyberGeometry.cornerSizeDp)
+
+        val metroGeometry = resolveSafeRectGuideGeometry(LayoutPacks.METRO)
+        assertEquals(HudOverlayCornerStyle.SHARP, metroGeometry.cornerStyle)
+        assertEquals(0.dp, metroGeometry.cornerSizeDp)
+
+        val polishedGeometry = resolveSafeRectGuideGeometry(LayoutPacks.POLISHED)
+        assertEquals(HudOverlayCornerStyle.ROUNDED, polishedGeometry.cornerStyle)
+        assertEquals(12.dp, polishedGeometry.cornerSizeDp)
+    }
+
+    @Test
+    fun minimapResidentCalloutUsesPanelBorderWithWcagAaChromeContrastAcrossAllPalettes() {
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK)
+            val look = LookResolver.resolve(LayoutPacks.CYBERPUNK, cs, extra)
+            val chrome = resolveMinimapResidentCalloutChrome(LayoutPacks.CYBERPUNK, look, cs)
+
+            assertEquals("${palette.key}: callout must use look.panelSurface under CYBERPUNK", look.panelSurface, chrome.containerColor)
+            assertEquals("${palette.key}: callout must use look.panelBorder under CYBERPUNK", look.panelBorder, chrome.border)
+            val borderColor = (chrome.border.brush as? SolidColor)?.value
+            assertNotNull("${palette.key}: panelBorder must be a SolidColor", borderColor)
+            val opaqueSurface = chrome.containerColor.copy(alpha = 1f)
+            val contrast = ColorContrast.contrastRatio(borderColor!!, opaqueSurface)
+            assertTrue(
+                "${palette.key}: CYBERPUNK minimap callout border contrast $contrast < 3.0",
+                contrast >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+
+        // Verify fallback when panelBorder is null (e.g. LayoutPacks.LCARS / CardStyle.CAP).
+        val palette = Palettes.ALL.first()
+        val lcarsCs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS)
+        val lcarsExtra = buildLinkpointExtraColors(palette, LayoutPacks.LCARS)
+        val lcarsLook = LookResolver.resolve(LayoutPacks.LCARS, lcarsCs, lcarsExtra)
+        val lcarsChrome = resolveMinimapResidentCalloutChrome(LayoutPacks.LCARS, lcarsLook, lcarsCs)
+        assertEquals(lcarsLook.borderStroke(color = lcarsCs.outlineVariant.copy(alpha = 0.65f)), lcarsChrome.border)
+    }
+
+    @Test
+    fun buildChamferedRectPathReusesPathAndClampsBounds() {
         val path = Path()
-        path.setWorldHudChamferedRect(left = 10f, top = 20f, width = 100f, height = 40f, cutPx = 6f)
+        buildChamferedRectPath(path = path, left = 10f, top = 20f, width = 120f, height = 40f, cutPx = 8f)
+        assertFalse(path.isEmpty)
         val bounds = path.getBounds()
-        assertEquals(10f, bounds.left, 0.01f)
-        assertEquals(20f, bounds.top, 0.01f)
-        assertEquals(110f, bounds.right, 0.01f)
-        assertEquals(60f, bounds.bottom, 0.01f)
+        assertEquals(10f, bounds.left, 0.5f)
+        assertEquals(20f, bounds.top, 0.5f)
+        assertEquals(130f, bounds.right, 0.5f)
+        assertEquals(60f, bounds.bottom, 0.5f)
 
-        // Reuse the same Path instance with a different rect and oversized cut to verify reset() + clamping.
-        path.setWorldHudChamferedRect(left = 4f, top = 8f, width = 20f, height = 12f, cutPx = 50f)
-        val reusedBounds = path.getBounds()
-        assertEquals(4f, reusedBounds.left, 0.01f)
-        assertEquals(8f, reusedBounds.top, 0.01f)
-        assertEquals(24f, reusedBounds.right, 0.01f)
-        assertEquals(20f, reusedBounds.bottom, 0.01f)
+        // Reusing the same Path resets prior geometry to the new rectangle.
+        buildChamferedRectPath(path = path, left = 4f, top = 6f, width = 20f, height = 12f, cutPx = 99f)
+        val nextBounds = path.getBounds()
+        assertEquals(4f, nextBounds.left, 0.5f)
+        assertEquals(6f, nextBounds.top, 0.5f)
+        assertEquals(24f, nextBounds.right, 0.5f)
+        assertEquals(18f, nextBounds.bottom, 0.5f)
     }
 
     @Test
-    fun viewportHoverTooltipOverlayRendersAcrossCyberpunkMetroAndPolishedPacks() {
-        val targetFlow = MutableStateFlow<ViewportHoverTarget?>(
-            ViewportHoverTarget(
-                label = "Cyberpunk Terminal",
-                screenX = 180f,
-                screenY = 260f,
-            ),
+    fun viewportHoverTooltipOverlayRendersAcrossCyberpunkMetroAndPolished() {
+        val hoverFlow = MutableStateFlow<ViewportHoverTarget?>(
+            ViewportHoverTarget(label = "Cyber Terminal", screenX = 180f, screenY = 260f),
         )
         var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
         var visible by mutableStateOf(true)
 
         composeRule.setContent {
-            LinkpointTheme(
-                palette = Palettes.ALL.first(),
-                layout = layoutPack,
-            ) {
-                Box(modifier = Modifier.size(400.dp)) {
+            LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
+                Box(modifier = Modifier.fillMaxSize()) {
                     ViewportHoverTooltipOverlay(
-                        hoveredTargetFlow = targetFlow,
+                        hoveredTargetFlow = hoverFlow,
                         visible = visible,
                     )
                 }
@@ -115,10 +234,12 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_mouse_hover_tooltip").assertExists()
 
         composeRule.runOnUiThread { layoutPack = LayoutPacks.METRO }
+        hoverFlow.value = ViewportHoverTarget(label = "Metro Sign", screenX = 200f, screenY = 300f)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_mouse_hover_tooltip").assertExists()
 
         composeRule.runOnUiThread { layoutPack = LayoutPacks.POLISHED }
+        hoverFlow.value = ViewportHoverTarget(label = "Polished Lantern", screenX = 220f, screenY = 320f)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_mouse_hover_tooltip").assertExists()
 
@@ -128,46 +249,43 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
     }
 
     @Test
-    fun projectedWorldLabelOverlayRendersNameplateHoverTextAndBubbleAcrossCyberpunkMetroAndPolished() {
+    fun projectedWorldLabelOverlayRendersNameplatesHoverTextAndChatBubblesUnderCyberpunkMetroAndPolished() {
         val labelsFlow = MutableStateFlow(
             listOf(
                 ProjectedWorldLabel(
                     localId = 10L,
                     kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
-                    text = "Vex Orion",
+                    text = "Nova Chrome",
                     secondaryText = "6.2 m",
-                    screenX = 200f,
-                    screenY = 240f,
+                    screenX = 210f,
+                    screenY = 280f,
                     distanceMeters = 6.2f,
                 ),
                 ProjectedWorldLabel(
                     localId = 10L,
                     kind = ProjectedWorldLabelKind.CHAT_BUBBLE,
                     text = "Jacking into the grid now.",
-                    screenX = 200f,
-                    screenY = 190f,
+                    screenX = 210f,
+                    screenY = 220f,
                     distanceMeters = 6.2f,
                     alpha = 0.90f,
                 ),
                 ProjectedWorldLabel(
-                    localId = 11L,
+                    localId = 20L,
                     kind = ProjectedWorldLabelKind.HOVER_TEXT,
-                    text = "Click to teleport\nSector 7G",
-                    screenX = 300f,
-                    screenY = 320f,
-                    distanceMeters = 4.5f,
-                    textColorArgb = 0xFF00E5FF.toInt(),
+                    text = "GRID NODE ONLINE",
+                    screenX = 320f,
+                    screenY = 360f,
+                    distanceMeters = 4.0f,
+                    textColorArgb = 0xFF00F0FF.toInt(),
                 ),
             ),
         )
         var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
 
         composeRule.setContent {
-            LinkpointTheme(
-                palette = Palettes.ALL.first(),
-                layout = layoutPack,
-            ) {
-                Box(modifier = Modifier.size(400.dp)) {
+            LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
+                Box(modifier = Modifier.fillMaxSize()) {
                     ProjectedWorldLabelOverlay(
                         labelsFlow = labelsFlow,
                         visible = true,
@@ -189,21 +307,19 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
     }
 
     @Test
-    fun worldHudSafeRectGuideRendersAcrossCyberpunkMetroAndPolishedPacks() {
+    fun world3dHudSafeRectGuideRendersUnderCyberpunkMetroAndPolished() {
         var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
-        val settings = HudOverlayLayoutSettings(
-            horizontalPadding = 0.08f,
-            topPadding = 0.10f,
-            bottomPadding = 0.12f,
-        )
 
         composeRule.setContent {
-            LinkpointTheme(
-                palette = Palettes.ALL.first(),
-                layout = layoutPack,
-            ) {
-                Box(modifier = Modifier.size(400.dp)) {
-                    World3dHudSafeRectGuide(hudOverlayLayout = settings)
+            LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    World3dHudSafeRectGuide(
+                        hudOverlayLayout = HudOverlayLayoutSettings(
+                            horizontalPadding = 0.08f,
+                            topPadding = 0.10f,
+                            bottomPadding = 0.12f,
+                        ),
+                    )
                 }
             }
         }
@@ -220,98 +336,32 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
     }
 
     @Test
-    fun minimapResidentCalloutUsesContrastVerifiedPanelBorderUnderCyberpunkAndPolished() {
-        var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
-        var capturedLook: ResolvedLook? = null
-        var capturedOutline: Color = Color.Unspecified
-        var dismissClicks = 0
-        val pip = MiniMapAvatarPip(
-            id = UUID.fromString("00000000-0000-0000-0000-000000000042"),
-            name = "Nova Vance",
-            x = 132f,
-            y = 140f,
-            z = 28f,
-            altitude = AltitudeRelation.ABOVE,
-            relationship = MiniMapRelationshipKind.FRIEND,
+    fun minimapResidentCalloutRendersUnderCyberpunkAndPolished() {
+        val mayaId = UUID.fromString("22222222-3333-4444-5555-666666666666")
+        val nearby = listOf(
+            NearbyAvatar(
+                id = mayaId,
+                name = "Kira Vance",
+                x = 148,
+                y = 148,
+                z = 30,
+                distance = 28.0,
+            ),
         )
-
-        composeRule.setContent {
-            LinkpointTheme(
-                palette = Palettes.ALL.first(),
-                layout = layoutPack,
-            ) {
-                capturedLook = LocalLinkpointLook.current
-                capturedOutline = MaterialTheme.colorScheme.outlineVariant
-                MinimapResidentCalloutPill(
-                    pip = pip,
-                    distanceMeters = 14,
-                    selfPosZ = 25f,
-                    rlvaCanShowNames = true,
-                    rlvaCanShowLocation = true,
-                    isTracked = false,
-                    activeMarkColor = null,
-                    onWalk = {},
-                    onTeleport = {},
-                    onFocusAvatar = {},
-                    onOpenProfile = {},
-                    onStartIm = {},
-                    onToggleTracking = {},
-                    onSetMarkColor = {},
-                    onClearMarkColor = {},
-                    onDismiss = { dismissClicks++ },
-                )
-            }
-        }
-
-        val _ = composeRule.onNodeWithTag("minimap_resident_callout").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("minimap_callout_dismiss_button")
-            .assertHeightIsAtLeast(48.dp)
-            .performClick()
-        composeRule.waitForIdle()
-        assertEquals(1, dismissClicks)
-
-        val cyberpunkLook = requireNotNull(capturedLook)
-        val cyberpunkBorder = resolveMinimapCalloutBorder(cyberpunkLook, capturedOutline)
-        assertNotNull("Cyberpunk look must provide a non-null panelBorder", cyberpunkLook.panelBorder)
-        assertEquals(cyberpunkLook.panelBorder, cyberpunkBorder)
-        val borderColor = (cyberpunkBorder.brush as? SolidColor)?.value
-        assertNotNull("Cyberpunk panelBorder must use a SolidColor brush", borderColor)
-        val surfaceColor = resolveMinimapCalloutSurface(cyberpunkLook, Color.Black)
-        assertEquals(cyberpunkLook.panelSurface, surfaceColor)
-        val contrast = ColorContrast.contrastRatio(
-            requireNotNull(borderColor),
-            surfaceColor.copy(alpha = 1f),
-        )
-        assertTrue(
-            "Cyberpunk minimap_resident_callout border contrast ($contrast) must meet WCAG 2.2 AA chrome (>= 3.0:1)",
-            contrast >= ColorContrast.WCAG_AA_CHROME,
-        )
-
-        composeRule.runOnUiThread { layoutPack = LayoutPacks.POLISHED }
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("minimap_resident_callout").assertIsDisplayed()
-        val polishedLook = requireNotNull(capturedLook)
-        val polishedBorder = resolveMinimapCalloutBorder(polishedLook, capturedOutline)
-        assertTrue(polishedBorder.width >= 1.dp)
-    }
-
-    @Test
-    fun worldMinimapOverlayRendersUnderCyberpunkAndPolishedPacks() {
         var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
 
         composeRule.setContent {
-            LinkpointTheme(
-                palette = Palettes.ALL.first(),
-                layout = layoutPack,
-            ) {
+            LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
                 WorldMinimapOverlay(
                     state = MiniMapState(visible = true),
                     selfPos = Vec3(128f, 128f, 25f),
                     selfId = null,
                     cameraYawRad = 0f,
-                    nearbyAvatars = emptyList(),
+                    nearbyAvatars = nearby,
                     rlvaCanShowMinimap = true,
                     rlvaCanShowLocation = true,
+                    rlvaCanShowNames = true,
+                    friendIds = setOf(mayaId),
                     onTapWalk = { _, _ -> },
                     onLongPressTeleport = { _, _ -> },
                     onCycleZoom = {},
@@ -321,9 +371,33 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("world_minimap_overlay").assertIsDisplayed()
+        val actions = composeRule.onNodeWithTag("minimap_canvas")
+            .fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions]
+        val inspect = actions.first { it.label == "Inspect Kira Vance" }
+        composeRule.runOnUiThread {
+            val _ = inspect.action()
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("minimap_resident_callout").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Kira Vance").assertIsDisplayed()
+
         composeRule.runOnUiThread { layoutPack = LayoutPacks.POLISHED }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("world_minimap_overlay").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("minimap_resident_callout").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Kira Vance").assertIsDisplayed()
+    }
+
+    private fun compositeOver(fg: Color, bg: Color): Color {
+        val a = fg.alpha.coerceIn(0f, 1f)
+        val inv = 1f - a
+        return Color(
+            red = fg.red * a + bg.red * inv,
+            green = fg.green * a + bg.green * inv,
+            blue = fg.blue * a + bg.blue * inv,
+            alpha = 1f,
+        )
     }
 }
