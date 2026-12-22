@@ -55,6 +55,7 @@ import app.linkpoint.core.tools.AoSlotConfig
 import app.linkpoint.core.tools.AoStepDirection
 import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
@@ -79,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -307,17 +309,25 @@ fun WorldAoDrawer(
                     }
                 }
             }
+            val aoSetEntries = remember(profile.sets) {
+                profile.sets.map { set ->
+                    SubViewEntry(
+                        id = set.id,
+                        label = "${set.name} (${set.totalAnimationCount()})",
+                    )
+                }
+            }
+            ThemedSegmentedSubViewBar(
+                entries = aoSetEntries,
+                selectedId = activeSet.id,
+                onSelect = { setId -> host.selectAoSet(setId) },
+                compact = true,
+                hideOnLcars = false,
+                testTagProvider = { entry -> "ao_set_chip_${entry.id}" },
+            )
             ThemedFlowActionRow(
                 horizontalSpacing = 6.dp,
             ) {
-                for (set in profile.sets) {
-                    ThemedChip(
-                        selected = set.id == activeSet.id,
-                        onClick = { host.selectAoSet(set.id) },
-                        label = { Text("${set.name} (${set.totalAnimationCount()})") },
-                        modifier = Modifier.testTag("ao_set_chip_${set.id}"),
-                    )
-                }
                 ThemedHudChip(
                     label = stringResource(R.string.world_ao_new_set_chip),
                     icon = Icons.Filled.Add,
