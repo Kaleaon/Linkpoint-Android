@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,14 +31,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.ui.audio.audioClickable
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.audioClickable
 
 @Composable
 internal fun BuildStudioPbrColorCards(
@@ -153,14 +151,13 @@ internal fun PbrColorCard(
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     val swatchShape = MaterialTheme.shapes.extraSmall
-                    Box(
-                        modifier =
-                        Modifier
-                            .size(26.dp)
-                            .clip(swatchShape)
-                            .background(swatchColor)
-                            .border(1.dp, cs.outlineVariant, swatchShape),
-                    )
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = swatchColor,
+                        shape = swatchShape,
+                        borderColor = cs.outlineVariant,
+                        modifier = Modifier.size(26.dp),
+                    ) {}
                     Text(
                         text = stringResource(
                             R.string.world_build_studio_rgb_channels,

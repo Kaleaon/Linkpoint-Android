@@ -316,8 +316,8 @@ internal fun ViewportColorLoupeDialog(
 
                         val touchX = normX * size.width
                         val touchY = normY * size.height
-                        val crosshairColor = Color.White
-                        val crosshairShadow = Color.Black.copy(alpha = 0.65f)
+                        val crosshairColor = cs.inverseOnSurface
+                        val crosshairShadow = cs.scrim.copy(alpha = 0.65f)
 
                         // Touch point reticle
                         val reticleRadius = 10.dp.toPx()

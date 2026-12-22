@@ -390,7 +390,7 @@ internal fun CameraColorEyedropperDialog(
                             val center = Offset(size.width / 2f, size.height / 2f)
                             val ringRadius = 26.dp.toPx()
                             drawCircle(
-                                color = Color.Black.copy(alpha = 0.6f),
+                                color = cs.scrim.copy(alpha = 0.6f),
                                 radius = ringRadius + 4.dp.toPx(),
                                 center = center,
                                 style = Stroke(width = 3.dp.toPx()),
@@ -402,7 +402,7 @@ internal fun CameraColorEyedropperDialog(
                                 style = Stroke(width = 6.dp.toPx()),
                             )
                             drawCircle(
-                                color = Color.White,
+                                color = cs.inverseOnSurface,
                                 radius = 3.dp.toPx(),
                                 center = center,
                             )
