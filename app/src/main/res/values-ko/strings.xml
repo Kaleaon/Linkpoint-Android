@@ -47,7 +47,10 @@
     <string name="chat_link_copy_link">관련 링크</string>
     <string name="chat_link_copy_message">본문 바로가기</string>
     <string name="chat_link_copy_specific_link">복사 링크: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">링크 작업</string>
     <string name="chat_link_open_copy_menu_a11y">비밀번호 *</string>
+    <string name="chat_link_open_link">링크 열기</string>
+    <string name="chat_link_open_specific_link">링크 열기: %1$s</string>
     <string name="chat_logs_channels_more_cd">더 많은 로그 채널 (%1$d)</string>
     <string name="contacts_open_link_failed">이 링크를 열 수 있는 앱이 없습니다.</string>
     <string name="core_appearance_bake_in_progress">외형 베이크 중…</string>
@@ -350,6 +353,7 @@
     <string name="core_notice_teleport_failed">텔레포트에 실패했습니다</string>
     <string name="core_notice_teleport_failed_detail">텔레포트 실패: %1$s</string>
     <string name="core_notice_teleport_timed_out">텔레포트 시간이 초과되었습니다</string>
+    <string name="core_notice_temp_attachment_cannot_drop">임시 부착물은 지면에 내려놓을 수 없습니다.</string>
     <string name="core_notice_trash_folder_cannot_remove">휴지통에 있는 의상은 제거할 수 없습니다.</string>
     <string name="core_notice_trash_folder_cannot_update">휴지통에 있는 의상은 업데이트할 수 없습니다.</string>
     <string name="core_notice_trash_folder_cannot_wear">휴지통에 있는 의상은 착용할 수 없습니다.</string>
@@ -1253,7 +1257,6 @@
     <string name="offline_grid_assets_refresh">장면 새로고침</string>
     <string name="offline_grid_assets_search">장면 오브젝트 필터링</string>
     <string name="offline_grid_cache_budget_announced">오프라인 캐시 한도가 %1$s(으)로 업데이트되었습니다.</string>
-    <string name="offline_grid_cache_clear_all">모든 그리드 캐시 지우기</string>
     <string name="offline_grid_cache_clear_bucket">지우기</string>
     <string name="offline_grid_cache_gauge_cd">오프라인 캐시 용량 사용량</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -1283,7 +1286,9 @@
     <string name="offline_grid_recovery_cancel_btn">취소</string>
     <string name="offline_grid_recovery_cancelled_notice">자동 복구가 취소되었습니다.</string>
     <string name="offline_grid_recovery_exhausted_badge">소진됨</string>
-    <string name="offline_grid_recovery_exhausted_body">%1$d회 시도 후 자동 재연결이 중지되었습니다. 수동으로 재시도하거나 로컬 서버를 다시 시작하세요.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="other">%1$d회 시도 후 자동 재연결이 중지되었습니다. 수동으로 재시도하거나 로컬 서버를 다시 시작하세요.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">자동 복구 백오프 진행률</string>
     <string name="offline_grid_recovery_progress_state">복구 진행률 %1$d%%</string>
     <string name="offline_grid_recovery_retry_btn">지금 재연결 재시도</string>
@@ -1978,7 +1983,9 @@
     <string name="world_eep_slider_cloud_coverage">구름량</string>
     <string name="world_eep_slider_cloud_scale">구름 크기</string>
     <string name="world_eep_slider_day_length">하루 길이</string>
-    <string name="world_eep_slider_day_length_hours">%1$d시간</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="other">%1$d시간</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">안개 밀도</string>
     <string name="world_eep_slider_fresnel_offset">프레넬 오프셋</string>
     <string name="world_eep_slider_fresnel_scale">프레넬 크기</string>
