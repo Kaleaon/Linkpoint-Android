@@ -1882,6 +1882,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">グループ · プリム数: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">プリム数: %1$d</string>
     <string name="settings_parcel_admin_owner_uuid">所有者: %1$s</string>
+    <string name="settings_parcel_admin_parcel_fallback_with_id">区画 #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">パーセル メディア URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel ミュージックストリーム URL</string>
     <string name="settings_parcel_admin_parcel_name">小包の名前</string>

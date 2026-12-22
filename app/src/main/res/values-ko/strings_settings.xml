@@ -1882,6 +1882,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">그룹 · 프림: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">프림: %1$d</string>
     <string name="settings_parcel_admin_owner_uuid">소유자: %1$s</string>
+    <string name="settings_parcel_admin_parcel_fallback_with_id">구획 #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">Parcel 미디어 URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel 음악 스트림 URL</string>
     <string name="settings_parcel_admin_parcel_name">파스텔 이름</string>
