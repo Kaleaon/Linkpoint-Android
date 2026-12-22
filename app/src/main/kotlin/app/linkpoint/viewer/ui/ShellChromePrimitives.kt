@@ -159,6 +159,13 @@ internal fun rememberWindowWidthDp(): Dp {
 }
 
 @Composable
+internal fun rememberWindowHeightDp(): Dp {
+    val density = LocalDensity.current
+    val containerHeightPx = LocalWindowInfo.current.containerSize.height
+    return with(density) { containerHeightPx.toDp() }
+}
+
+@Composable
 internal fun rememberShouldScrollCompactNavBar(): Boolean {
     val density = LocalDensity.current
     val largeTypeEnabled = LocalLargeTypeEnabled.current
@@ -613,6 +620,7 @@ internal data class ShellChromeState(
     val subtitle: String,
     val balance: String,
     val isWide: Boolean,
+    val isCompactHeight: Boolean = false,
     val snack: SnackbarHostState,
     val host: ViewerHost,
     val destinationBadges: Map<NavDestination, Int> = emptyMap(),
