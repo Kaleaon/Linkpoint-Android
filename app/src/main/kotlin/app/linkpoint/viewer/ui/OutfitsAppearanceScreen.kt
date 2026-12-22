@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -2605,7 +2606,7 @@ private fun ActiveOutfitHeroCard(
                             modifier = Modifier.testTag("outfits_hero_worn_count"),
                         )
                         Text(
-                            text = stringResource(R.string.settings_outfits_hero_hud_count, wornHudCount),
+                            text = pluralStringResource(R.plurals.settings_outfits_hero_hud_count, wornHudCount, wornHudCount),
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                             color = if (wornHudCount > 0) cs.primary else cs.onSurfaceVariant,
                             modifier = Modifier.testTag("outfits_hero_hud_count"),
@@ -5040,7 +5041,7 @@ internal fun recordAppearanceWearableSaved(
 }
 
 @Composable
-private fun AppearanceTexturePickerDialog(
+internal fun AppearanceTexturePickerDialog(
     host: ViewerHost,
     activeTextureSlot: WearableTextureSlotSpec,
     canEditTextures: Boolean,
@@ -5088,7 +5089,7 @@ private fun AppearanceTexturePickerDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+        Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             if (inventoryTextures.isEmpty()) {
                 Text(
                     text = stringResource(R.string.settings_outfits_appearance_no_inventory_textures),
@@ -5096,7 +5097,7 @@ private fun AppearanceTexturePickerDialog(
                     color = cs.onSurfaceVariant,
                 )
             } else {
-                LazyColumn(modifier = Modifier.height(220.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 220.dp)) {
                     items(inventoryTextures, key = { it.id }) { texItem ->
                         SafeListItem(
                             headlineContent = {

@@ -18,8 +18,6 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -47,8 +45,12 @@ import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.data.SpendGuardrailEvaluation
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -662,8 +664,9 @@ object PbrPackUploadCoordinator {
             name = quotedPack.packName,
             uploadPrice = quotedPack.totalRemainingFeeLinden,
         )
-        val notice = ctx.getString(
-            R.string.upload_pbr_pack_quoted_notice,
+        val notice = ctx.resources.getQuantityString(
+            R.plurals.upload_pbr_pack_quoted_notice,
+            quotedPack.remainingUploadCount,
             quotedPack.remainingUploadCount,
             AssetUploadLogic.formatLindenOrPlaceholder(quotedPack.totalRemainingFeeLinden),
             quotedPack.packName,
@@ -708,7 +711,12 @@ object PbrPackUploadCoordinator {
             }
             val folderLabel = host.session.inventory.value.folders[outcome.materialResult.folderId]?.name ?: targetFolderName
             val notice = if (outcome.appliedFaceCount > 0) {
-                ctx.getString(R.string.upload_pbr_pack_uploaded_applied_notice, outcome.session.packName, outcome.appliedFaceCount)
+                ctx.resources.getQuantityString(
+                    R.plurals.upload_pbr_pack_uploaded_applied_notice,
+                    outcome.appliedFaceCount,
+                    outcome.session.packName,
+                    outcome.appliedFaceCount,
+                )
             } else {
                 ctx.getString(R.string.upload_pbr_pack_uploaded_notice, outcome.session.packName, folderLabel)
             }
@@ -880,10 +888,12 @@ internal fun PbrPackUploadSummaryCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    Surface(
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.65f)),
+        containerColor = cs.surfaceContainerLow,
+        border = BorderStroke(look.controlBorderWidth.coerceAtLeast(1.dp), cs.outlineVariant.copy(alpha = 0.65f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("upload_pbr_pack_card"),
@@ -939,7 +949,7 @@ internal fun PbrPackUploadSummaryCard(
                         color = cs.onSurface,
                         modifier = Modifier.weight(1f),
                     )
-                    Switch(
+                    ThemedSwitch(
                         checked = pack.applyToPreviewedFacesAfterUpload,
                         onCheckedChange = onToggleApplyAfterUpload,
                         modifier = Modifier.testTag("upload_pbr_apply_after_switch"),

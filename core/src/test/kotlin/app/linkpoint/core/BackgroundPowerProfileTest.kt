@@ -34,6 +34,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -881,6 +882,151 @@ class BackgroundPowerProfileTest {
             }
             for (i in 4 until avatarTextures.size) {
                 assertFalse("Farther avatar #$i texture must not be prefetched beyond cap", requestedTextures.contains(avatarTextures[i]))
+            }
+
+            engine.stop()
+        } finally {
+            sc.cancel()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun startAvatarPrefetcherAppliesReactiveMaxAvatarsDowngradeFrom24To8(): Unit = runTest {
+        val tempDir = Files.createTempDirectory("prefetch-reactive-cap-test").toFile()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sc = CoroutineScope(SupervisorJob() + dispatcher)
+        try {
+            val manager = AssetCacheManager(
+                initialRootDir = tempDir,
+                initialTotalLimitBytes = 16L * 1024L * 1024L,
+                freeSpaceProvider = { 2L * 1024L * 1024L * 1024L },
+            )
+            val engine = BackgroundAssetCacheEngine(
+                cacheManager = manager,
+                scope = sc,
+                ioDispatcher = dispatcher,
+                sweepIntervalMs = 60_000L,
+            )
+
+            fun avatarTextureEntry(slot: Int, textureId: UUID): TextureEntry = TextureEntry.parse(
+                TextureEntry(
+                    default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = mapOf(
+                        slot to FaceAppearance(textureId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    ),
+                ).serialize(),
+            )!!
+
+            val totalAvatars = 24
+            val firstPassScene = SceneStore()
+            val selfId = UUID.randomUUID()
+            val firstPassTextures = List(totalAvatars) { UUID.randomUUID() }
+            firstPassScene.putForTest(
+                SimObject(
+                    localId = 1L,
+                    fullId = selfId,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(128f, 128f, 25f),
+                    textures = avatarTextureEntry(AvatarTextureSlots.HEAD_BAKED, firstPassTextures[0]),
+                ),
+            )
+            for (i in 1 until totalAvatars) {
+                firstPassScene.putForTest(
+                    SimObject(
+                        localId = (i + 1).toLong(),
+                        fullId = UUID.randomUUID(),
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f + i * 2f, 128f, 25f),
+                        textures = avatarTextureEntry(AvatarTextureSlots.HEAD_BAKED, firstPassTextures[i]),
+                    ),
+                )
+            }
+
+            var activeScene = firstPassScene
+            val maxAvatarsFlow = MutableStateFlow(BackgroundAssetCacheEngine.DEFAULT_PREFETCH_MAX_AVATARS)
+            val enabledFlow = MutableStateFlow(true)
+            val requestedTextures = ConcurrentHashMap.newKeySet<UUID>()
+            engine.startAvatarPrefetcher(
+                sceneProvider = { activeScene },
+                selfIdProvider = { selfId },
+                hooks = AvatarPrefetchHooks(
+                    requestTexture = { val _ = requestedTextures.add(it) },
+                ),
+                pollIntervalMs = 50L,
+                enabled = enabledFlow,
+                maxAvatars = maxAvatarsFlow,
+            )
+
+            runCurrent()
+            advanceTimeBy(100L)
+            runCurrent()
+            assertEquals(
+                "Initial pass under DEFAULT_PREFETCH_MAX_AVATARS must warm all 24 avatars",
+                BackgroundAssetCacheEngine.DEFAULT_PREFETCH_MAX_AVATARS,
+                requestedTextures.size,
+            )
+
+            // Pause briefly, emit reactive tier downgrade to CONSTRAINED (8), swap in a fresh scene
+            // with 24 new avatars, and resume without restarting the prefetcher.
+            enabledFlow.value = false
+            runCurrent()
+            requestedTextures.clear()
+            maxAvatarsFlow.value = BackgroundAssetCacheEngine.CONSTRAINED_PREFETCH_MAX_AVATARS
+
+            val secondPassScene = SceneStore()
+            val secondPassTextures = List(totalAvatars) { UUID.randomUUID() }
+            secondPassScene.putForTest(
+                SimObject(
+                    localId = 101L,
+                    fullId = selfId,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(128f, 128f, 25f),
+                    textures = avatarTextureEntry(AvatarTextureSlots.HEAD_BAKED, secondPassTextures[0]),
+                ),
+            )
+            for (i in 1 until totalAvatars) {
+                secondPassScene.putForTest(
+                    SimObject(
+                        localId = (101 + i).toLong(),
+                        fullId = UUID.randomUUID(),
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f + i * 2f, 128f, 25f),
+                        textures = avatarTextureEntry(AvatarTextureSlots.HEAD_BAKED, secondPassTextures[i]),
+                    ),
+                )
+            }
+            // Advance structuralVersion beyond firstPassScene so the prefetcher runs a pass.
+            secondPassScene.putForTest(
+                SimObject(
+                    localId = 999L,
+                    fullId = UUID.randomUUID(),
+                    position = Vec3(128f, 128f, 25f),
+                ),
+            )
+            activeScene = secondPassScene
+            enabledFlow.value = true
+
+            runCurrent()
+            advanceTimeBy(100L)
+            runCurrent()
+            assertEquals(
+                "Downgraded pass must cap requests to CONSTRAINED_PREFETCH_MAX_AVATARS (8)",
+                BackgroundAssetCacheEngine.CONSTRAINED_PREFETCH_MAX_AVATARS,
+                requestedTextures.size,
+            )
+            for (i in 0 until BackgroundAssetCacheEngine.CONSTRAINED_PREFETCH_MAX_AVATARS) {
+                assertTrue(
+                    "Expected self/nearest avatar #$i texture to be prefetched after downgrade",
+                    requestedTextures.contains(secondPassTextures[i]),
+                )
+            }
+            for (i in BackgroundAssetCacheEngine.CONSTRAINED_PREFETCH_MAX_AVATARS until totalAvatars) {
+                assertFalse(
+                    "Farther avatar #$i texture must not be prefetched after downgrade to 8",
+                    requestedTextures.contains(secondPassTextures[i]),
+                )
             }
 
             engine.stop()

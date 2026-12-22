@@ -608,7 +608,7 @@ class UiLocalizationCoverageTest {
         WrapperSpec("FlagToggle", setOf("label"), setOf(0)),
         WrapperSpec("PipBoyTelemetryCell", setOf("label", "value"), setOf(0, 1)),
         WrapperSpec("EepSliderRow", setOf("label"), setOf(0)),
-        WrapperSpec("SubViewEntry", setOf("label"), setOf(1)),
+        WrapperSpec("SubViewEntry", setOf("label", "shortLabel"), setOf(1, 2)),
         WrapperSpec("ShapeSlider", setOf("label"), setOf(0)),
         WrapperSpec("AnalogStickCard", setOf("title", "subtitle"), setOf(0, 1)),
         WrapperSpec("PipelineStepPill", setOf("label"), setOf(0)),
@@ -812,9 +812,7 @@ class UiLocalizationCoverageTest {
         for (file in ktFiles) {
             val src = file.readText()
             val fileHits = findWrapperAndAccessibilityHardcodedLiterals(src)
-            val isUiFile = file.path.replace('\\', '/').contains("/viewer/ui/")
             for ((category, literals) in fileHits) {
-                if (category == "SubViewEntry" && !isUiFile) continue
                 for (literal in literals) {
                     totalHardcoded++
                     breakdown[category] = breakdown.getValue(category) + 1
@@ -874,6 +872,14 @@ class UiLocalizationCoverageTest {
                 hits[expectedCategory].orEmpty().isNotEmpty(),
             )
         }
+
+        val subViewShortLabelHits = findWrapperAndAccessibilityHardcodedLiterals(
+            """SubViewEntry(id = "marketplace", labelRes = R.string.inventory_tab_marketplace, shortLabel = "Marketplace")""",
+        )
+        assertTrue(
+            "Expected hardcoded SubViewEntry shortLabel to be flagged, got $subViewShortLabelHits",
+            subViewShortLabelHits["SubViewEntry"].orEmpty().isNotEmpty(),
+        )
     }
 
     internal fun discoverBaseStringCatalogs(valuesDir: File): List<String> {
@@ -1096,10 +1102,11 @@ class UiLocalizationCoverageTest {
         "アイデンティティ",
         "オーバーレイ レイアウト",
         "오버레이 레이아웃",
+        "プライバシーシールド",
     )
     private val uriStripRegex = Regex("""(?:https?|wss?|secondlife|hop|sl)://\S+|mailto:\S+""", RegexOption.IGNORE_CASE)
     private val exemptEnglishPhrasesRegex = Regex(
-        """\b(?:Bakes on Mesh|Second Life\s*/\s*OpenSim|Second Life ModifyLand|Second Life Twin-Stick|AES-GCM Keystore|Lovense Standard API|Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|SendUserReportWithScreenshot|Multi-LOD LLMesh|kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android)\b""",
+        """\b(?:Bakes on Mesh|Second Life Marketplace|Second Life\s*/\s*OpenSim|Second Life ModifyLand|Second Life Twin-Stick|AES-GCM Keystore|Lovense Standard API|Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|SendUserReportWithScreenshot|Multi-LOD LLMesh|kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val embeddedEnglishRunRegex = Regex("""\b[A-Za-z]{2,}(?:[\s\-/]+[A-Za-z]{2,}){2,}\b""")
@@ -1864,6 +1871,42 @@ class UiLocalizationCoverageTest {
         )
         assertTrue(arRtlArrowViolations.any { "[unflipped_rtl_arrow]" in it && "unflipped_arrow" in it })
         assertTrue(arRtlArrowViolations.any { "[embedded_english]" in it && "embedded_en_ar" in it })
+
+        val koMarketplaceExemptViolations = findSemanticQualityViolations(
+            localeDirName = "values-ko",
+            fileName = "strings.xml",
+            localizedStrings = mapOf(
+                "exempt_marketplace" to "Second Life Marketplace에서 \"%1\$s\" (ID #%2\$d)을(를) 활성화하시겠습니까?",
+                "non_exempt_english" to "Second Life Marketplace에서 Activate this listing now",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "exempt_marketplace" to "Activate \"%1\$s\" (ID #%2\$d) on Second Life Marketplace?",
+                "non_exempt_english" to "Activate this listing on Second Life Marketplace?",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertTrue(koMarketplaceExemptViolations.none { "exempt_marketplace" in it })
+        assertTrue(koMarketplaceExemptViolations.any { "[embedded_english]" in it && "non_exempt_english" in it })
+
+        val jaPrivacyShieldViolations = findSemanticQualityViolations(
+            localeDirName = "values-ja",
+            fileName = "strings_social.xml",
+            localizedStrings = mapOf(
+                "exempt_compound" to "返信は送信されませんでした — プライバシーシールドまたはRLVaによってブロックされました。",
+                "genuine_loop" to "返信は送信されませんでした — シーシーまたはRLVaによってブロックされました。",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "exempt_compound" to "Reply not sent — blocked by Privacy Shield or RLVa.",
+                "genuine_loop" to "Reply not sent — blocked by Privacy Shield or RLVa.",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertTrue(jaPrivacyShieldViolations.none { "exempt_compound" in it })
+        assertTrue(jaPrivacyShieldViolations.any { "[repetition_loop]" in it && "genuine_loop" in it })
     }
 
     @Test

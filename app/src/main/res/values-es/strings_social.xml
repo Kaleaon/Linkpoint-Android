@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_eep_lighting_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y muestrear la iluminación real para tu cielo EEP.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">Acceso a la cámara para igualar luz EEP</string>
     <string name="camera_permission_recovery_live_face_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y transmitir expresiones faciales en directo a tu avatar.</string>
     <string name="camera_permission_recovery_live_face_title">Acceso a la cámara para expresión facial en directo</string>
     <string name="camera_permission_recovery_passthrough_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y usar el fondo de cámara en directo en Herramientas de foto.</string>
@@ -539,7 +541,6 @@
     <string name="social_chat_announce_you_sender">Tú</string>
     <string name="social_chat_auto_replace_banner_summary">Expandido «%1$s» → «%2$s»</string>
     <string name="social_chat_auto_replace_undo">Deshacer</string>
-    <string name="social_chat_auto_translate_cd">Traducir mensajes entrantes automáticamente</string>
     <string name="social_chat_auto_translate_chip">Traducir automáticamente</string>
     <string name="social_chat_auto_translate_pair">Traducción automática: %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">Traducción automática -&gt; %1$s</string>
@@ -610,7 +611,11 @@
     <string name="social_chat_logs_loading">Cargando registros de chat…</string>
     <string name="social_chat_lure_from">De %1$s</string>
     <string name="social_chat_mention_chip_cd">Mencionar a %1$s</string>
-    <string name="social_chat_mention_chip_distance_cd">Mencionar a %1$s, a %2$d metros</string>
+    <plurals name="social_chat_mention_chip_distance_cd">
+        <item quantity="one">Mencionar a %1$s, a %2$d metro</item>
+        <item quantity="many">Mencionar a %1$s, a %2$d metros</item>
+        <item quantity="other">Mencionar a %1$s, a %2$d metros</item>
+    </plurals>
     <string name="social_chat_mention_distance_short">· %1$d m</string>
     <string name="social_chat_message_actions">Acciones del mensaje</string>
     <string name="social_chat_messages">Mensajes</string>
@@ -1138,6 +1143,13 @@
     <string name="social_profile_copy_name">Copiar nombre</string>
     <string name="social_profile_create_classified_ad">Crear anuncio clasificado</string>
     <string name="social_profile_current_region">Región actual: %1$s</string>
+    <string name="social_profile_delete_classified_confirm">Eliminar clasificado</string>
+    <string name="social_profile_delete_classified_message">¿Eliminar permanentemente el clasificado \"%1$s\"? Esto lo quitará de tu perfil y de la búsqueda. Las tarifas semanales en L$ no son reembolsables.</string>
+    <string name="social_profile_delete_classified_message_with_fee">¿Eliminar permanentemente el clasificado \"%1$s\" (L$%2$d/semana)? Esto lo quitará de tu perfil y de la búsqueda. Las tarifas semanales en L$ no son reembolsables.</string>
+    <string name="social_profile_delete_classified_title">¿Eliminar clasificado?</string>
+    <string name="social_profile_delete_pick_confirm">Eliminar destacado</string>
+    <string name="social_profile_delete_pick_message">¿Eliminar permanentemente el destacado \"%1$s\"? Se quitará de tu perfil y no se puede deshacer.</string>
+    <string name="social_profile_delete_pick_title">¿Eliminar destacado?</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life permite cambiar su nombre de pantalla una vez cada 7 días.</string>
     <string name="social_profile_display_name_cooldown_until">Siguiente cambio disponible después de %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Editar nombre de pantalla</string>

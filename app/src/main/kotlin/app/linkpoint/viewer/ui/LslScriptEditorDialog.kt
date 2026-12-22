@@ -121,6 +121,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -1297,6 +1298,7 @@ private fun LslScriptEditorDialogContent(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = cs.onSurface,
                                 textAlign = TextAlign.Center,
+                                modifier = Modifier.linkpointHeading(),
                             )
                             Spacer(Modifier.height(8.dp))
                             Text(
@@ -1344,6 +1346,7 @@ private fun LslScriptEditorDialogContent(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = cs.onSurface,
                                 textAlign = TextAlign.Center,
+                                modifier = Modifier.linkpointHeading(),
                             )
                             Spacer(Modifier.height(8.dp))
                             Text(

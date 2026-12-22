@@ -621,6 +621,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">Armazenar caches no armazenamento externo privado de aplicativos</string>
     <string name="settings_cache_shared_appsearch_index_label">Índice de pesquisa legado</string>
     <string name="settings_cache_shared_bug_reports_label">Relatórios de diagnóstico de erros</string>
+    <string name="settings_cache_shared_build_studio_projects_label">Projetos do Build Studio</string>
     <string name="settings_cache_shared_chat_logs_label">Transcrições de chat legadas</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiais de shader compilados</string>
     <string name="settings_cache_shared_linden_ledger_label">Registro de transações L$</string>
@@ -1034,7 +1035,11 @@
     <string name="settings_estate_admin_terrain_status_download_failed">Falha ao baixar terreno RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">Terreno RAW salvo (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">Baixando terreno RAW (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">Tamanho de arquivo RAW inválido (%1$d bytes). Esperado: %2$d bytes para região 256×256.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="one">Tamanho de arquivo RAW inválido (%1$d byte). Esperado: %2$d bytes para região 256×256.</item>
+        <item quantity="many">Tamanho de arquivo RAW inválido (%1$d bytes). Esperado: %2$d bytes para região 256×256.</item>
+        <item quantity="other">Tamanho de arquivo RAW inválido (%1$d bytes). Esperado: %2$d bytes para região 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Falha ao atualizar materiais PBR do terreno via ModifyRegion.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">Falha ao enviar terreno RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Terreno RAW enviado (%1$s)</string>
@@ -1640,6 +1645,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">Oculta cabeça, olhos e anexos da cabeça mantendo visíveis o corpo e os itens segurados.</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">Exibe o corpo completo do avatar e todos os anexos durante a visão em primeira pessoa.</string>
     <string name="settings_mouselook_self_visibility_title">Visibilidade própria em visão em primeira pessoa</string>
+    <string name="settings_music_beat_haptics_intensity_label">Intensidade da háptica de ritmo</string>
+    <string name="settings_music_beat_haptics_intensity_summary">Ajusta a força dos pulsos rítmicos de graves no telefone ou controle Bluetooth</string>
+    <string name="settings_music_beat_haptics_summary_off">Desativada — fluxos de música do terreno não acionam vibrações rítmicas</string>
+    <string name="settings_music_beat_haptics_summary_on">Ativada — graves da música do terreno pulsam no telefone ou controle em primeiro plano</string>
+    <string name="settings_music_beat_haptics_title">Háptica musical reativa ao ritmo</string>
     <string name="settings_notification_channel_shortcut">Configurações do canal do Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Configurações de notificação</string>
     <string name="settings_notifications_allow_button">Permitir notificações</string>
@@ -1815,7 +1825,11 @@
     <string name="settings_outfits_group_clothing_layers">Roupas e camadas</string>
     <string name="settings_outfits_hero_active_badge">ATIVO</string>
     <string name="settings_outfits_hero_custom_look">Visual personalizado</string>
-    <string name="settings_outfits_hero_hud_count">%1$d HUDs</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="one">%1$d HUD</item>
+        <item quantity="many">%1$d HUDs</item>
+        <item quantity="other">%1$d HUDs</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">Redefinir esqueleto</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Redefinir esqueleto e pose do avatar</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Esqueleto e pose do avatar redefinidos.</string>
@@ -2092,7 +2106,7 @@
     <string name="settings_search_keywords_chat_ai">chat ia resumo respostas inteligentes aicore local</string>
     <string name="settings_search_keywords_chat_translation">bate-papo tradução traduzir offline pacote idioma</string>
     <string name="settings_search_keywords_connection">conexão reconectar wifi bateria segundo plano rede conectividade</string>
-    <string name="settings_search_keywords_controls">controles entrada controle teclado tátil vibração reduzir movimento texto grande ditado digitação animação indicador typing animation indicator</string>
+    <string name="settings_search_keywords_controls">controles entrada controle teclado tátil vibração reduzir movimento texto grande ditado digitação animação indicador</string>
     <string name="settings_search_keywords_diagnostics">desenvolvedor diagnóstico erro relatório registros falha desempenho monitor</string>
     <string name="settings_search_keywords_display_name">nome de exibição nome de usuário legado avatar formato</string>
     <string name="settings_search_keywords_graphics">gráficos qualidade quadros distância desenho sombras detalhe economia bateria memória</string>

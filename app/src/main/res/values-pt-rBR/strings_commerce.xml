@@ -65,6 +65,7 @@
     <string name="commerce_grid_search_badge_auction">Leilão</string>
     <string name="commerce_grid_search_badge_for_sale">À venda</string>
     <string name="commerce_grid_search_badge_member">Membro</string>
+    <string name="commerce_grid_search_badge_offered">Enviado</string>
     <string name="commerce_grid_search_cancel">Cancelar</string>
     <string name="commerce_grid_search_category_any">Qualquer</string>
     <string name="commerce_grid_search_category_chip">Categoria: %1$s</string>
@@ -263,7 +264,11 @@
     <string name="commerce_mesh_upload_inventory_item_name">Inventário Nome do Item</string>
     <string name="commerce_mesh_upload_next_owner_permissions">Permissões do próximo dom</string>
     <string name="commerce_mesh_upload_photo_picker">Foto-seletor</string>
-    <string name="commerce_notecard_body_too_large">A nota excede o limite de %1$d bytes em %2$d bytes.</string>
+    <plurals name="commerce_notecard_body_too_large">
+        <item quantity="one">A nota excede o limite de %1$d bytes em %2$d byte.</item>
+        <item quantity="many">A nota excede o limite de %1$d bytes em %2$d bytes.</item>
+        <item quantity="other">A nota excede o limite de %1$d bytes em %2$d bytes.</item>
+    </plurals>
     <string name="commerce_notecard_create_action">Criar</string>
     <string name="commerce_notecard_discard_body">Suas edições em \"%1$s\" ainda não foram salvas. Fechar agora irá descartá-las.</string>
     <string name="commerce_notecard_discard_title">Descartar alterações não salvas?</string>
@@ -546,8 +551,16 @@
     <string name="upload_pbr_pack_banner">Pacote PBR local: %1$s</string>
     <string name="upload_pbr_pack_card_title">Pacote de material PBR sintetizado (3 texturas + material glTF)</string>
     <string name="upload_pbr_pack_partial_retry">Envio pausado em %1$s (%2$s). As texturas confirmadas são preservadas — tente novamente para enviar apenas os ativos restantes.</string>
-    <string name="upload_pbr_pack_quoted_notice">Pacote PBR cotado (%1$d ativos): %2$s no total para %3$s</string>
-    <string name="upload_pbr_pack_uploaded_applied_notice">Pacote de material PBR %1$s enviado e aplicado a %2$d face(s)</string>
+    <plurals name="upload_pbr_pack_quoted_notice">
+        <item quantity="one">Pacote PBR cotado (%1$d recurso): %2$s no total para %3$s</item>
+        <item quantity="many">Pacote PBR cotado (%1$d recursos): %2$s no total para %3$s</item>
+        <item quantity="other">Pacote PBR cotado (%1$d recursos): %2$s no total para %3$s</item>
+    </plurals>
+    <plurals name="upload_pbr_pack_uploaded_applied_notice">
+        <item quantity="one">Pacote de material PBR %1$s enviado e aplicado a %2$d face</item>
+        <item quantity="many">Pacote de material PBR %1$s enviado e aplicado a %2$d faces</item>
+        <item quantity="other">Pacote de material PBR %1$s enviado e aplicado a %2$d faces</item>
+    </plurals>
     <string name="upload_pbr_pack_uploaded_notice">Pacote de material PBR %1$s enviado para %2$s</string>
     <string name="upload_pbr_roughness_bias">Rugosidade</string>
     <string name="upload_pbr_scan_button">Escanear material PBR</string>

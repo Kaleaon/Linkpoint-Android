@@ -29,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -58,6 +57,7 @@ import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
+import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LcarsPillCap
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -368,7 +368,7 @@ fun PresetGroupHeaderStrip(
                 Box(
                     Modifier
                         .size(width = 14.dp, height = 6.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .clip(ChamferedCornerShape(2.dp))
                         .background(groupAccent),
                 )
             }
