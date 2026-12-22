@@ -110,6 +110,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -865,9 +866,10 @@ fun WorldActionSheet(
                         modifier = Modifier.testTag("world_action_accordion_render_override"),
                     ) {
                         val curOverride = overrides[targetId] ?: AvatarRenderOverride.AUTO
-                        Row(
+                        ThemedFlowActionRow(
                             modifier = Modifier.selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalSpacing = 6.dp,
+                            verticalSpacing = 6.dp,
                         ) {
                             for ((ov, lblRes) in listOf(
                                 AvatarRenderOverride.AUTO to R.string.world_action_render_override_auto,
@@ -878,7 +880,9 @@ fun WorldActionSheet(
                                     selected = curOverride == ov,
                                     onClick = { host.setAvatarOverride(targetId, ov) },
                                     label = { Text(stringResource(lblRes)) },
-                                    modifier = Modifier.testTag("avatar_override_${ov.name.lowercase()}"),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("avatar_override_${ov.name.lowercase()}"),
                                 )
                             }
                         }
