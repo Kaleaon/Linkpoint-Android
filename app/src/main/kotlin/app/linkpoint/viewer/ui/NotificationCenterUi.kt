@@ -136,6 +136,8 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
+import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -871,6 +873,8 @@ fun LoadUrlCautionModal(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("load_url_copy_link"),
                         variant = ThemedButtonVariant.OUTLINED,
+                        colors = themedContainerOutlinedButtonColors(contentColor = cs.onErrorContainer),
+                        border = themedContainerOutlinedButtonBorder(borderColor = cs.onErrorContainer),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.ContentCopy,
