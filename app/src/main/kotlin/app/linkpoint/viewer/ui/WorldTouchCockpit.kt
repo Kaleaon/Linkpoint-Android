@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.ControlCamera
 import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.KeyOff
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
@@ -101,6 +102,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -140,6 +142,8 @@ data class TouchCockpitDriveState(
     val rlvaCanUnsit: Boolean = true,
     val scriptControls: ScriptControlState = ScriptControlState(),
     val inputEnabled: Boolean = true,
+    val touchFirePressed: Boolean = false,
+    val isMouselookForced: Boolean = false,
 )
 
 /** Callbacks for touch locomotion and posture actions inside [WorldTouchCockpit]. */
@@ -156,6 +160,9 @@ data class TouchCockpitDriveCallbacks(
     val onStandUp: () -> Unit = {},
     val onToggleMovementStyle: () -> Unit = {},
     val onToggleHorizontalMode: () -> Unit = {},
+    val onTouchFirePressedChange: (Boolean) -> Unit = {},
+    val onReleaseScriptControls: () -> Unit = {},
+    val onToggleMouselook: () -> Unit = {},
 )
 
 /** Shared press interaction sources so sustained holds on cockpit buttons drive continuous movement. */
@@ -242,6 +249,19 @@ fun WorldTouchCockpit(
                     isConnected = driveState.isConnected,
                     rlvaCanUnsit = driveState.rlvaCanUnsit,
                     onStandUp = driveCallbacks.onStandUp,
+                )
+                ThemedHorizontalDivider()
+            }
+            val showExitMouselook = driveState.camMode == CameraMode.MOUSELOOK
+            val showReleaseKeys = shouldShowReleaseKeysChip(driveState.scriptControls)
+            if (showExitMouselook || showReleaseKeys) {
+                TouchCockpitContextualActionsBanner(
+                    showExitMouselook = showExitMouselook,
+                    isMouselookForced = driveState.isMouselookForced,
+                    showReleaseKeys = showReleaseKeys,
+                    isConnected = driveState.isConnected,
+                    onToggleMouselook = driveCallbacks.onToggleMouselook,
+                    onReleaseScriptControls = driveCallbacks.onReleaseScriptControls,
                 )
                 ThemedHorizontalDivider()
             }
@@ -397,6 +417,78 @@ private fun TouchCockpitSeatedStandBanner(
                     maxLines = 1,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun TouchCockpitContextualActionsBanner(
+    showExitMouselook: Boolean,
+    isMouselookForced: Boolean,
+    showReleaseKeys: Boolean,
+    isConnected: Boolean,
+    onToggleMouselook: () -> Unit,
+    onReleaseScriptControls: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val exitMouselookLabel = stringResource(R.string.world_touch_cockpit_exit_mouselook)
+    val exitMouselookCd = stringResource(R.string.world_touch_cockpit_exit_mouselook_cd)
+    val exitMouselookState = stringResource(
+        if (isMouselookForced) {
+            R.string.world_rlva_locked_state
+        } else {
+            R.string.camera_mode_mouselook
+        },
+    )
+    val releaseKeysLabel = stringResource(R.string.world_release_keys_chip)
+    val releaseKeysCd = stringResource(R.string.world_release_keys_cd)
+    val releaseKeysState = stringResource(
+        if (isConnected) {
+            R.string.world_touch_cockpit_release_keys_active_state
+        } else {
+            R.string.world_touch_cockpit_disconnected_state
+        },
+    )
+
+    ThemedFlowActionRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(look.panelSurface)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .testTag("world_touch_cockpit_contextual_banner"),
+        horizontalSpacing = 8.dp,
+        verticalSpacing = 6.dp,
+    ) {
+        if (showExitMouselook) {
+            ThemedHudChip(
+                label = exitMouselookLabel,
+                icon = if (isMouselookForced) Icons.Filled.Lock else Icons.Filled.Close,
+                active = !isMouselookForced,
+                accent = if (isMouselookForced) cs.tertiary else cs.primary,
+                enabled = !isMouselookForced,
+                contentDescription = exitMouselookCd,
+                stateDescription = exitMouselookState,
+                onClick = onToggleMouselook,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_exit_mouselook_button"),
+            )
+        }
+        if (showReleaseKeys) {
+            ThemedHudChip(
+                label = releaseKeysLabel,
+                icon = Icons.Filled.KeyOff,
+                active = isConnected,
+                accent = cs.primary,
+                enabled = isConnected,
+                contentDescription = releaseKeysCd,
+                stateDescription = releaseKeysState,
+                onClick = onReleaseScriptControls,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_release_keys_chip"),
+            )
         }
     }
 }
@@ -626,6 +718,7 @@ private fun CameraTrackpadPane(
         onDispose {
             driveCallbacks.onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
             driveCallbacks.onCancelVerticalStep()
+            driveCallbacks.onTouchFirePressedChange(false)
         }
     }
 
@@ -1148,6 +1241,14 @@ private fun TouchCockpitPostureRow(
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
     ) {
+        if (shouldShowFireButton(driveState.camMode == CameraMode.MOUSELOOK, driveState.scriptControls)) {
+            ContextualFireButton(
+                pressed = driveState.touchFirePressed,
+                onPressedChanged = driveCallbacks.onTouchFirePressedChange,
+                enabled = driveState.inputEnabled,
+            )
+        }
+
         if (shouldShowVerticalButtons(driveState.isSeated, driveState.scriptControls)) {
             val useFlightLabels = shouldUseFlightVerticalLabels(
                 driveState.isFlying,

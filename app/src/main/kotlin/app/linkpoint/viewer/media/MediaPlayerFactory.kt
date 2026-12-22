@@ -4,10 +4,14 @@ import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import app.linkpoint.core.DeviceTier
@@ -42,6 +46,7 @@ class MediaPlayerFactory internal constructor(
         handleAudioFocus: Boolean = false,
         handleAudioBecomingNoisy: Boolean = false,
         isPrimaryAudio: Boolean = false,
+        audioProcessors: List<AudioProcessor> = emptyList(),
         configureBuilder: (ExoPlayer.Builder) -> Unit = {},
     ): ExoPlayer {
         val budget = currentBudget(role)
@@ -55,7 +60,23 @@ class MediaPlayerFactory internal constructor(
         val effectiveHandleAudioBecomingNoisy =
             handleAudioBecomingNoisy || role == MediaPlayerRole.VIDEO_OVERLAY
 
-        val builder = ExoPlayer.Builder(context)
+        val builder = if (role == MediaPlayerRole.AUDIO_STREAM && audioProcessors.isNotEmpty()) {
+            val processorsArray = audioProcessors.toTypedArray()
+            val renderersFactory = object : DefaultRenderersFactory(context) {
+                override fun buildAudioSink(
+                    context: Context,
+                    enableFloatOutput: Boolean,
+                    enableAudioTrackPlaybackParams: Boolean,
+                ): AudioSink = DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(processorsArray)
+                    .build()
+            }
+            ExoPlayer.Builder(context, renderersFactory)
+        } else {
+            ExoPlayer.Builder(context)
+        }
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .setLoadControl(loadControl)
             .setTrackSelector(trackSelector)
