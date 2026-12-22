@@ -4640,6 +4640,9 @@ class ViewerHost(
     /** Quick-touch mode toggle: short 3D taps send ObjectGrab/ObjectDeGrab directly instead of opening the sheet. */
     val quickTouchEnabled = MutableStateFlow(prefs.quickTouchEnabled)
 
+    /** Hardware key bound to foreground spatial voice Push-to-Talk (defaults to OFF). */
+    val voiceHardwarePttBinding = MutableStateFlow(prefs.voiceHardwarePttBinding)
+
     /** Anchored 8-slice radial pie menu toggle for in-world object/avatar picks. */
     val radialPieMenuEnabled = MutableStateFlow(prefs.radialPieMenuEnabled)
 
@@ -7167,6 +7170,18 @@ class ViewerHost(
     fun setVoicePttToggleMode(toggle: Boolean) {
         prefs.voicePttToggleMode = toggle
         session.voice.setPttToggleMode(toggle)
+    }
+
+    fun setVoiceHardwarePttBinding(binding: app.linkpoint.viewer.voice.HardwarePttBinding) {
+        if (voiceHardwarePttBinding.value != binding &&
+            session.voice.pttEnabled.value &&
+            !session.voice.pttToggleMode.value &&
+            session.voice.pttActive.value
+        ) {
+            session.voice.setUserPttState(false)
+        }
+        prefs.voiceHardwarePttBinding = binding
+        voiceHardwarePttBinding.value = binding
     }
 
     fun login(
