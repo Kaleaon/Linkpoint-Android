@@ -203,7 +203,11 @@ class InventoryRefreshUiTest {
 
     @Test
     fun inventoryScreenBindsToolbarUploadOutfitAndRetryToTabFolderContext() {
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt") + readAppSource("app/linkpoint/viewer/ui/InventoryModalsHost.kt")
+        // InventorySearchAndStatusSection lives in its own file; join it so
+        // the tab-context pins below still span the moved block.
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt") +
+            readAppSource("app/linkpoint/viewer/ui/InventoryModalsHost.kt") +
+            readAppSource("app/linkpoint/viewer/ui/InventorySearchAndStatusSection.kt")
 
         assertTrue(
             "InventoryScreen must compute tabContext via InventoryActionLogic.resolveTabFolderContext",
