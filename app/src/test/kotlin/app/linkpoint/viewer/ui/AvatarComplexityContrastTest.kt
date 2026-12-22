@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.graphics.Color
+import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -120,5 +123,91 @@ class AvatarComplexityContrastTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun severityBadgeAndOverlayArcColorsMeetWcagAaAcrossAll64PalettesAndAllTiers() {
+        assertEquals(64, Palettes.ALL.size)
+        val darkBackdrop = Color(red = 0f, green = 0f, blue = 0f, alpha = 1f)
+        val brightBackdrop = Color(red = 1f, green = 1f, blue = 1f, alpha = 1f)
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette)
+            val lpColors = buildLinkpointExtraColors(palette)
+            val hostSurfaces = listOf(
+                "surfaceContainer" to scheme.surfaceContainer,
+                "surfaceContainerLow" to scheme.surfaceContainerLow,
+                "surface" to scheme.surface,
+            )
+            val pillFill = scheme.surfaceContainer.copy(alpha = NAMEPLATE_PILL_ALPHA)
+            val pillOverBlack = ColorContrast.compositeOver(pillFill, darkBackdrop)
+            val pillOverWhite = ColorContrast.compositeOver(pillFill, brightBackdrop)
+
+            for (severity in AvatarComplexitySeverity.entries) {
+                for ((surfaceName, hostSurface) in hostSurfaces) {
+                    val tag = "${palette.key} [$surfaceName, $severity]"
+                    val badgeColors = resolveAvatarComplexitySeverityColors(
+                        colorScheme = scheme,
+                        lpColors = lpColors,
+                        severity = severity,
+                        containerSurface = hostSurface,
+                    )
+                    val textRatio = ColorContrast.contrastRatio(badgeColors.badgeTextColor, badgeColors.effectiveBadgeBackground)
+                    assertTrue(
+                        "$tag severity badge text contrast was $textRatio (< ${ColorContrast.WCAG_AA_TEXT})",
+                        textRatio >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val borderSurfaceRatio = ColorContrast.contrastRatio(badgeColors.badgeBorderColor, hostSurface)
+                    assertTrue(
+                        "$tag severity badge border vs $surfaceName was $borderSurfaceRatio (< ${ColorContrast.WCAG_AA_CHROME})",
+                        borderSurfaceRatio >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                    val borderInnerRatio = ColorContrast.contrastRatio(badgeColors.badgeBorderColor, badgeColors.effectiveBadgeBackground)
+                    assertTrue(
+                        "$tag severity badge border vs bg was $borderInnerRatio (< ${ColorContrast.WCAG_AA_CHROME})",
+                        borderInnerRatio >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+
+                val overlayTag = "${palette.key} [overlay, $severity]"
+                val overlayColors = resolveOverlayArcBadgeColors(
+                    colorScheme = scheme,
+                    lpColors = lpColors,
+                    severity = severity,
+                    pillFill = pillFill,
+                )
+                val bgOverBlack = ColorContrast.compositeOver(overlayColors.badgeContainerColor, pillOverBlack)
+                val bgOverWhite = ColorContrast.compositeOver(overlayColors.badgeContainerColor, pillOverWhite)
+                val overlayTextBlack = ColorContrast.contrastRatio(overlayColors.badgeTextColor, bgOverBlack)
+                val overlayTextWhite = ColorContrast.contrastRatio(overlayColors.badgeTextColor, bgOverWhite)
+                assertTrue(
+                    "$overlayTag overlay ARC text vs dark backdrop was $overlayTextBlack (< ${ColorContrast.WCAG_AA_TEXT})",
+                    overlayTextBlack >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "$overlayTag overlay ARC text vs bright backdrop was $overlayTextWhite (< ${ColorContrast.WCAG_AA_TEXT})",
+                    overlayTextWhite >= ColorContrast.WCAG_AA_TEXT,
+                )
+                val overlayBorderBlack = ColorContrast.contrastRatio(overlayColors.badgeBorderColor, pillOverBlack)
+                val overlayBorderWhite = ColorContrast.contrastRatio(overlayColors.badgeBorderColor, pillOverWhite)
+                assertTrue(
+                    "$overlayTag overlay ARC border vs dark backdrop was $overlayBorderBlack (< ${ColorContrast.WCAG_AA_CHROME})",
+                    overlayBorderBlack >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$overlayTag overlay ARC border vs bright backdrop was $overlayBorderWhite (< ${ColorContrast.WCAG_AA_CHROME})",
+                    overlayBorderWhite >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun formatCompactArcScoreFormatsSubThousandAndThousandsDeterministically() {
+        assertEquals("0", formatCompactArcScore(0, java.util.Locale.US))
+        assertEquals("850", formatCompactArcScore(850, java.util.Locale.US))
+        assertEquals("1K", formatCompactArcScore(1_000, java.util.Locale.US))
+        assertEquals("4.2K", formatCompactArcScore(4_200, java.util.Locale.US))
+        assertEquals("142K", formatCompactArcScore(142_400, java.util.Locale.US))
+        assertEquals("1.2M", formatCompactArcScore(1_200_000, java.util.Locale.US))
     }
 }

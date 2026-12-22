@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v1.json",
   "schemaVersion": 1,
   "sourceCommit": "001dacaafbdeafeb6152995c9c4143a31b4a3187",
-  "contentHash": "sha256:e7271d252bc7b4d376925a660c8c8e3794c2283309229c452ee6d1750952ed52",
-  "sourceContentHash": "sha256:e7271d252bc7b4d376925a660c8c8e3794c2283309229c452ee6d1750952ed52",
+  "contentHash": "sha256:d392fc04ef47ecfa8e5f0d76245a2a527efb2615e5a5eb89501383bc5f1e8e4c",
+  "sourceContentHash": "sha256:d392fc04ef47ecfa8e5f0d76245a2a527efb2615e5a5eb89501383bc5f1e8e4c",
   "metadata": {
     "id": "linkpoint-skin-contracts",
     "name": "Linkpoint Canonical Skin-Control & AGSL Shader Contracts",
@@ -42,7 +42,16 @@
           "min": 0,
           "max": 128,
           "default": 22,
-          "description": "Rounded-rectangle SDF corner radius in pixels, clamped to min(halfSize.x, halfSize.y) in shader."
+          "description": "Top rounded-rectangle SDF corner radius in pixels, clamped to min(halfSize.x, halfSize.y) and 128px."
+        },
+        {
+          "name": "uBottomCornerRadius",
+          "glslType": "float",
+          "unit": "px",
+          "min": 0,
+          "max": 128,
+          "default": 22,
+          "description": "Bottom rounded-rectangle SDF corner radius in pixels (0 for flat-bottom docked sheets), clamped to min(halfSize.x, halfSize.y) and 128px."
         },
         {
           "name": "uTint",

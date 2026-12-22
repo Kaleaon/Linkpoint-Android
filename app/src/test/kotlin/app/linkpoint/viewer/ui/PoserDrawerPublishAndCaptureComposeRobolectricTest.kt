@@ -53,6 +53,7 @@ import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.core.scene.FaceHeadEulerDeg
+import app.linkpoint.core.scene.MocapProcessResult
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -1311,5 +1312,238 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         analyzer?.analyze(lateFrame)
         assertTrue("Late ImageProxy must be closed immediately after disposal", lateFrame.closed)
         assertEquals("Closed detector must not be invoked for late frames", 1, analyzedFrames)
+    }
+
+    @Test
+    fun timelineControlsManageKeyframesAndPublishMultiKeyframeAnim() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetAvatarPose()
+
+        var uploadedBytes: ByteArray? = null
+        val animationsFolderId = UUID.randomUUID()
+        val uploadedAssetId = UUID.randomUUID()
+
+        val fakeActions = object : PoserPublishActions {
+            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim = host.compileCurrentPoseAnim(options)
+
+            override suspend fun requestAnimationUploadQuote(name: String, description: String): AssetUploadQuote = AssetUploadQuote(
+                assetType = "animation",
+                inventoryType = "animation",
+                assetTypeCode = 20,
+                invTypeCode = 19,
+                folderId = animationsFolderId,
+                name = name,
+                description = description,
+                nextOwnerMask = 581632,
+                uploaderUrl = "https://example.invalid/upload",
+                uploadPrice = 10,
+            )
+
+            override suspend fun uploadAnimationAsset(
+                name: String,
+                animBytes: ByteArray,
+                description: String,
+                quote: AssetUploadQuote,
+            ): UploadedAssetResult {
+                uploadedBytes = animBytes
+                return UploadedAssetResult(
+                    assetId = uploadedAssetId,
+                    inventoryItemId = UUID.randomUUID(),
+                    folderId = animationsFolderId,
+                )
+            }
+
+            override fun finishPublish(assetId: UUID, playInWorld: Boolean) {
+                if (playInWorld) {
+                    host.setAvatarPoserEnabled(false)
+                }
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(412.dp, 900.dp)) {
+                    PoserDrawer(
+                        host = host,
+                        onClose = {},
+                        publishActionsOverride = fakeActions,
+                    )
+                }
+            }
+        }
+
+        // Apply preset 1 and add keyframe #1
+        val _ = composeRule.onNodeWithTag("poser_preset_relaxed").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("poser_timeline_add_keyframe_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, host.avatarPoseTimelineState.value.keyframes.size)
+
+        // Apply preset 2 and add keyframe #2
+        val _ = composeRule.onNodeWithTag("poser_preset_wave").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("poser_timeline_add_keyframe_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, host.avatarPoseTimelineState.value.keyframes.size)
+
+        // Duplicate and move keyframe #3 later, then toggle play/pause
+        val _ = composeRule.onNodeWithTag("poser_timeline_duplicate_keyframe_button")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(3, host.avatarPoseTimelineState.value.keyframes.size)
+
+        val timeBeforeMove = host.avatarPoseTimelineState.value.keyframes.last().timeSec
+        val _ = composeRule.onNodeWithTag("poser_timeline_move_later_button")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.avatarPoseTimelineState.value.keyframes.last().timeSec > timeBeforeMove)
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            val _ = composeRule.onNodeWithTag("poser_timeline_play_button")
+                .performScrollTo()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.mainClock.advanceTimeBy(64L)
+            assertTrue(host.avatarPoseTimelineState.value.isPlaying)
+            val _ = composeRule.onNodeWithTag("poser_timeline_play_button").performClick()
+            composeRule.mainClock.advanceTimeByFrame()
+            assertFalse(host.avatarPoseTimelineState.value.isPlaying)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+
+        // Publish the multi-keyframe timeline through the two-step fee quote dialog
+        val _ = composeRule.onNodeWithTag("poser_publish_anim_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("poser_publish_request_quote_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("poser_publish_fee_confirm_section").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("poser_publish_confirm_upload_button").performClick()
+        composeRule.waitForIdle()
+
+        val payload = uploadedBytes
+        assertNotNull("Multi-keyframe animation payload must be uploaded", payload)
+        val decoded = AnimDecoder.decode(payload!!)
+        assertTrue("Multi-keyframe animation duration should exceed 0.5s", decoded.duration > 0.5f)
+        assertTrue(
+            "Expected multiple rotation keyframes in compiled .anim",
+            decoded.joints.any { it.rotations.size >= 2 },
+        )
+    }
+
+    @Test
+    fun poseCaptureDialogRecordsBodyAndFaceMocapClipsAndStopsAt60sLimit() {
+        var fakeClockMs = 1_000L
+        var capturedClip: MocapProcessResult? = null
+        var liveLandmarksCb: ((Map<BodyLandmarkType, BodyLandmark3D>) -> Unit)? = null
+        var liveFaceCb: ((FaceCaptureFrame?) -> Unit)? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PoseCaptureDialog(
+                    onDismiss = {},
+                    onLandmarksCaptured = { _, _ -> },
+                    onFaceCaptured = { _, _ -> },
+                    onMocapClipCaptured = { clip -> capturedClip = clip },
+                    hasCameraHardwareOverride = true,
+                    cameraPermissionGrantedOverride = true,
+                    liveCameraPreviewOverride = { _, _ -> },
+                    onLiveCaptureCallbacksReady = { onLandmarks, _ -> liveLandmarksCb = onLandmarks },
+                    onLiveFaceCallbackReady = { onFace -> liveFaceCb = onFace },
+                    recordingClockMs = { fakeClockMs },
+                )
+            }
+        }
+
+        // Switch to Record Clip mode and activate live camera
+        val _ = composeRule.onNodeWithTag("poser_capture_action_record")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("poser_capture_live_camera_button").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("poser_capture_record_status_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("poser_capture_record_start_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        // Feed body pose frames over 1.2s
+        val baseLandmarks = mapOf(
+            BodyLandmarkType.LEFT_HIP to BodyLandmark3D(0.12f, 0.0f, 0.0f, 0.95f),
+            BodyLandmarkType.RIGHT_HIP to BodyLandmark3D(-0.12f, 0.0f, 0.0f, 0.95f),
+            BodyLandmarkType.LEFT_SHOULDER to BodyLandmark3D(0.18f, -0.50f, 0.0f, 0.95f),
+            BodyLandmarkType.RIGHT_SHOULDER to BodyLandmark3D(-0.18f, -0.50f, 0.0f, 0.95f),
+            BodyLandmarkType.LEFT_ELBOW to BodyLandmark3D(0.32f, -0.50f, 0.0f, 0.95f),
+            BodyLandmarkType.LEFT_WRIST to BodyLandmark3D(0.45f, -0.50f, 0.0f, 0.95f),
+        )
+        for (step in 0..8) {
+            fakeClockMs = 1_000L + step * 150L
+            val raisedY = -0.50f - step * 0.05f
+            val frameLandmarks = baseLandmarks + mapOf(
+                BodyLandmarkType.LEFT_ELBOW to BodyLandmark3D(0.28f, raisedY, 0.0f, 0.95f),
+                BodyLandmarkType.LEFT_WRIST to BodyLandmark3D(0.36f, raisedY - 0.15f, 0.0f, 0.95f),
+            )
+            composeRule.runOnIdle {
+                liveLandmarksCb?.invoke(frameLandmarks)
+            }
+            composeRule.waitForIdle()
+        }
+
+        // Skeleton overlay and frame counter must be visible during body recording
+        val _ = composeRule.onNodeWithTag("poser_capture_skeleton_overlay").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("poser_capture_record_frames")
+            .assertTextContains("9", substring = true)
+
+        // Stop & Import delivers the processed clip
+        val _ = composeRule.onNodeWithTag("poser_capture_record_stop_button").performClick()
+        composeRule.waitForIdle()
+
+        val bodyClip = capturedClip
+        assertNotNull("Stopping body recording must emit a processed MocapProcessResult", bodyClip)
+        assertTrue(bodyClip!!.keyframes.size >= 2)
+        assertTrue(bodyClip.durationSec > 0.5f)
+
+        // Switch to Face mode and test auto-stop at 60.0s hard limit
+        capturedClip = null
+        val _ = composeRule.onNodeWithTag("poser_capture_mode_face").performClick()
+        composeRule.waitForIdle()
+        fakeClockMs = 10_000L
+        val _ = composeRule.onNodeWithTag("poser_capture_record_start_button").performClick()
+        composeRule.waitForIdle()
+
+        val faceTimestamps = listOf(10_000L, 10_500L, 11_000L, 70_100L)
+        for ((idx, ts) in faceTimestamps.withIndex()) {
+            fakeClockMs = ts
+            val smile = 0.2f + idx * 0.2f
+            composeRule.runOnIdle {
+                liveFaceCb?.invoke(
+                    FaceCaptureFrame(
+                        blendshapes = mapOf("mouthSmileLeft" to smile, "mouthSmileRight" to smile),
+                        headEulerDeg = FaceHeadEulerDeg(pitchDeg = -2f, yawDeg = idx * 4f, rollDeg = 0f),
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+        }
+
+        val faceClip = capturedClip
+        assertNotNull("Exceeding 60.0s must auto-stop and emit the recorded face clip", faceClip)
+        assertTrue(faceClip!!.durationSec <= 60.0f)
+        assertTrue(faceClip.keyframes.size >= 2)
     }
 }
