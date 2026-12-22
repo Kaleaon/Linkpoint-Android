@@ -4,6 +4,7 @@ import android.content.Context
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.VoiceCallNotifications
+import kotlinx.coroutines.CancellationException
 
 /**
  * Shared reconciliation entry point that compares existing Android `NotificationChannel` sounds
@@ -174,6 +175,32 @@ object NotificationChannelSoundReconciler {
             rotatedIncomingVoiceRevision = rotatedIncoming,
             rotatedMissedVoiceRevision = rotatedMissed,
             rotatedAppUpdatesRevision = rotatedUpdates,
+        )
+    }
+}
+
+/**
+ * Reconciles pending restored notification channels on [ViewerHost] startup off the main thread,
+ * clearing [Prefs.pendingNotificationChannelRestoreReconcile] on success and reporting
+ * non-cancellation failures to [ViewerHost.bugReporter].
+ */
+internal fun ViewerHost.reconcilePendingNotificationChannelsOnStartup() {
+    if (!prefs.pendingNotificationChannelRestoreReconcile) return
+    try {
+        val _ = NotificationChannelSoundReconciler.reconcileAll(
+            context = app,
+            prefs = prefs,
+            onBackgroundChannelRevisionUpdated = ::syncNotificationChannelRevision,
+            onIncomingVoiceRevisionUpdated = ::syncIncomingVoiceCallChannelRevision,
+            onMissedVoiceRevisionUpdated = ::syncMissedVoiceCallChannelRevision,
+            onAppUpdatesRevisionUpdated = ::syncAppUpdatesChannelRevision,
+        )
+        prefs.pendingNotificationChannelRestoreReconcile = false
+    } catch (t: Throwable) {
+        if (t is CancellationException) throw t
+        val _ = bugReporter.captureException(
+            throwable = t,
+            title = "Background notification init failed",
         )
     }
 }

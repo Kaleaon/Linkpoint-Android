@@ -232,9 +232,10 @@ data class LayoutPack(
     val shadowPolicy: ShadowPolicy = ShadowPolicy.ELEVATED,
     val look: LayoutLook,
 ) {
-    /** True when this layout pack defines a strictly sharp 0dp corner profile (e.g. Metro, Windows 95). */
+    /** True when this layout pack defines a sharp corner profile (e.g. Metro, Windows 95, Winamp). */
     val isSharpCorners: Boolean
-        get() = cornerSmall == 0.dp && cornerMedium == 0.dp && cornerLarge == 0.dp
+        get() = cornerProfile == CornerProfile.SHARP ||
+            (cornerSmall == 0.dp && cornerMedium == 0.dp && cornerLarge == 0.dp)
 
     /**
      * Pack-aware monospace font family for telemetry overlays, script editors, and debug consoles.
@@ -290,7 +291,7 @@ data class LayoutPack(
         )
     }
 
-    /** Sheet drag handle shape: chamfered bar on chamfer packs, flat square bar on sharp 0dp packs, capsule pill otherwise. */
+    /** Sheet drag handle shape: chamfered bar on chamfer packs, flat square bar on sharp packs, capsule pill otherwise. */
     fun dragHandleShape(): CornerBasedShape = when {
         look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
         isSharpCorners -> RoundedCornerShape(0.dp)

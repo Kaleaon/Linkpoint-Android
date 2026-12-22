@@ -377,7 +377,7 @@ object UiEffectsPolicy {
             thermalThrottling = thermalThrottling,
             gameModeBattery = gameModeBattery,
         )
-        val effectiveCrt = desiredCrt && !suspended
+        val effectiveCrt = desiredCrt && !suspended && !reducedMotion
         val effectiveGlass = desiredGlass && !suspended
         val effectiveDecorativeAnimations =
             hardwareTier != DeviceHardwareTier.CONSTRAINED && !suspended && !reducedMotion
