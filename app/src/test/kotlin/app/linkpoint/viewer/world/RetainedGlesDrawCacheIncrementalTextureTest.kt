@@ -5,6 +5,7 @@ import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesResolvedTextureBinding
 import app.linkpoint.viewer.world.gles.GlesTextureSlot
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
+import app.linkpoint.viewer.world.gles.applyUploadedTexturesToDrawItems
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -46,10 +47,12 @@ class RetainedGlesDrawCacheIncrementalTextureTest {
         normalTexGlId: Int = 0,
         mrTexGlId: Int = 0,
         emissiveTexGlId: Int = 0,
+        occlusionTexGlId: Int = 0,
         diffuseTextureId: UUID? = null,
         normalTextureId: UUID? = null,
         mrTextureId: UUID? = null,
         emissiveTextureId: UUID? = null,
+        occlusionTextureId: UUID? = null,
         diffuseAlphaPolicy: GlesDiffuseAlphaPolicy = GlesDiffuseAlphaPolicy.FIXED,
         usesAvatarPlaceholderTint: Boolean = false,
     ): GlesDrawItem<String> = GlesDrawItem(
@@ -69,13 +72,16 @@ class RetainedGlesDrawCacheIncrementalTextureTest {
         normalTexGlId = normalTexGlId,
         mrTexGlId = mrTexGlId,
         emissiveTexGlId = emissiveTexGlId,
+        occlusionTexGlId = occlusionTexGlId,
         hasNormalMap = normalTexGlId != 0,
         hasMrMap = mrTexGlId != 0,
         hasEmissiveMap = emissiveTexGlId != 0,
+        hasOcclusionMap = occlusionTexGlId != 0,
         diffuseTextureId = diffuseTextureId,
         normalTextureId = normalTextureId,
         mrTextureId = mrTextureId,
         emissiveTextureId = emissiveTextureId,
+        occlusionTextureId = occlusionTextureId,
         diffuseAlphaPolicy = diffuseAlphaPolicy,
         usesAvatarPlaceholderTint = usesAvatarPlaceholderTint,
     )
@@ -373,6 +379,86 @@ class RetainedGlesDrawCacheIncrementalTextureTest {
         assertFalse(cache.isDirty)
         assertEquals(88, buckets.opaque.first { it.localId == 1L }.textureGlId)
         assertEquals(77, buckets.opaque.first { it.localId == 2L }.textureGlId)
+    }
+
+    @Test
+    fun occlusionSlotSupportsIncrementalRebindReplacementEvictionAndReferenceCounting() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val occUuid = UUID.randomUUID()
+
+        val buckets =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(
+                    drawItem(
+                        localId = 77L,
+                        mesh = "standalone_ao_mesh",
+                        isPbr = true,
+                        occlusionTextureId = occUuid,
+                    ),
+                )
+            }
+        assertEquals(0, buckets.opaque.single().occlusionTexGlId)
+        assertFalse(buckets.opaque.single().hasOcclusionMap)
+        assertFalse(buckets.opaque.single().occlusionTexFlipY)
+
+        // Late-arriving occlusion upload binds in place without invalidating the retained cache.
+        val requiresRebuild =
+            cache.rebindPendingResidentTextures(
+                whiteTextureId = WHITE_TEX,
+                resolveBinding = { id, slot ->
+                    if (id == occUuid && slot == GlesTextureSlot.OCCLUSION) {
+                        GlesResolvedTextureBinding(glId = 410, isTopDown = true)
+                    } else {
+                        null
+                    }
+                },
+            )
+        assertFalse(requiresRebuild)
+        assertFalse(cache.isDirty)
+        val boundItem = buckets.opaque.single()
+        assertEquals(410, boundItem.occlusionTexGlId)
+        assertTrue(boundItem.hasOcclusionMap)
+        assertTrue(boundItem.occlusionTexFlipY)
+        assertTrue(cache.isTextureReferenced(410))
+
+        // Preview-mip promotion replaces occlusion GL ID and updates refcounts in place.
+        cache.onBeforeDestroyTexture(oldGlId = 410, replacementGlId = 411, whiteTextureId = WHITE_TEX, replacementFlipY = false)
+        assertFalse(cache.isDirty)
+        assertFalse(cache.isTextureReferenced(410))
+        assertTrue(cache.isTextureReferenced(411))
+        val promotedItem = buckets.opaque.single()
+        assertEquals(411, promotedItem.occlusionTexGlId)
+        assertTrue(promotedItem.hasOcclusionMap)
+        assertFalse(promotedItem.occlusionTexFlipY)
+
+        // Eviction clears occlusion GL ID, flag, flip-Y, and refcount, and invalidates the cache.
+        cache.onBeforeDestroyTexture(oldGlId = 411, replacementGlId = null, whiteTextureId = WHITE_TEX)
+        assertTrue(cache.isDirty)
+        assertFalse(cache.isTextureReferenced(411))
+        val evictedItem = buckets.opaque.single()
+        assertEquals(0, evictedItem.occlusionTexGlId)
+        assertFalse(evictedItem.hasOcclusionMap)
+        assertFalse(evictedItem.occlusionTexFlipY)
+
+        // Explicit uploadedIds filtering in applyUploadedTexturesToDrawItems also binds OCCLUSION.
+        val items = mutableListOf(evictedItem)
+        val rebindRes =
+            applyUploadedTexturesToDrawItems(
+                items = items,
+                uploadedIds = setOf(occUuid),
+                whiteTextureId = WHITE_TEX,
+                resolveBinding = { id, slot ->
+                    if (id == occUuid && slot == GlesTextureSlot.OCCLUSION) {
+                        GlesResolvedTextureBinding(glId = 412, isTopDown = true)
+                    } else {
+                        null
+                    }
+                },
+            )
+        assertEquals(1, rebindRes.updatedCount)
+        assertEquals(412, items.single().occlusionTexGlId)
+        assertTrue(items.single().hasOcclusionMap)
+        assertTrue(items.single().occlusionTexFlipY)
     }
 
     companion object {

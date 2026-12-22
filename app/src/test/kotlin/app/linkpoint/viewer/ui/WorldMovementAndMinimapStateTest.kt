@@ -23,6 +23,7 @@ class WorldMovementAndMinimapStateTest {
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 file,
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
+                File(file.parentFile, "WorldMinimapHud.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(
