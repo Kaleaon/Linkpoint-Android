@@ -264,7 +264,11 @@
     <string name="commerce_mesh_upload_inventory_item_name">Nombre del artículo del inventario</string>
     <string name="commerce_mesh_upload_next_owner_permissions">Permisos de Next-Owner</string>
     <string name="commerce_mesh_upload_photo_picker">Selector de fotos</string>
-    <string name="commerce_notecard_body_too_large">La nota supera el límite de %1$d bytes por %2$d bytes.</string>
+    <plurals name="commerce_notecard_body_too_large">
+        <item quantity="one">La nota supera el límite de %1$d bytes por %2$d byte.</item>
+        <item quantity="many">La nota supera el límite de %1$d bytes por %2$d bytes.</item>
+        <item quantity="other">La nota supera el límite de %1$d bytes por %2$d bytes.</item>
+    </plurals>
     <string name="commerce_notecard_create_action">Crear</string>
     <string name="commerce_notecard_discard_body">Tus ediciones en \"%1$s\" aún no se guardaron. Si cierras ahora, se descartarán.</string>
     <string name="commerce_notecard_discard_title">¿Descartar cambios sin guardar?</string>
@@ -527,6 +531,16 @@
     <string name="upload_mic_use_clip">Usar grabación</string>
     <string name="upload_panel_subtitle">Mallas (.dae → glTF 2.0), imágenes, animaciones, sonidos, materiales y scripts</string>
     <string name="upload_panel_title">Estudio de carga de activos locales</string>
+    <plurals name="upload_pbr_pack_quoted_notice">
+        <item quantity="one">Paquete PBR cotizado (%1$d recurso): %2$s en total para %3$s</item>
+        <item quantity="many">Paquete PBR cotizado (%1$d recursos): %2$s en total para %3$s</item>
+        <item quantity="other">Paquete PBR cotizado (%1$d recursos): %2$s en total para %3$s</item>
+    </plurals>
+    <plurals name="upload_pbr_pack_uploaded_applied_notice">
+        <item quantity="one">Paquete de material PBR %1$s subido y aplicado a %2$d cara</item>
+        <item quantity="many">Paquete de material PBR %1$s subido y aplicado a %2$d caras</item>
+        <item quantity="other">Paquete de material PBR %1$s subido y aplicado a %2$d caras</item>
+    </plurals>
     <string name="upload_perm_copy">Copiado</string>
     <string name="upload_perm_modify">Modificar</string>
     <string name="upload_perm_transfer">Transferencia</string>
