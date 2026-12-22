@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
@@ -222,10 +223,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
-import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
-import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
@@ -233,7 +231,6 @@ import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.ScriptControlState
-import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.scene.CameraBookmark
@@ -251,7 +248,6 @@ import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PoseBoneGroup
-import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
@@ -271,14 +267,13 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.Hud2dClusterId
-import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
-import app.linkpoint.viewer.media.HudSharedMediaWebViewProducer
 import app.linkpoint.viewer.resolveActiveDisplayRotation
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -365,7 +360,6 @@ import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
-import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
@@ -995,15 +989,24 @@ private fun WorldScreenActiveContent(
     state.imeVisible = imeBottomPx > 0
     state.imeBottomInsetDp = with(density) { imeBottomPx.toDp() }
 
+    var hudSharedMediaHost by remember { mutableStateOf<ViewGroup?>(null) }
+
     with(state) {
         SyncRendererSettingsAndFlows()
         SyncSessionAndControlFlows()
         WorldToolAndSessionEffects()
         WorldRendererPickEffects()
         WorldEngineLifecycleEffects()
-        HudSharedMediaProducerEffect()
+        HudSharedMediaProducerEffect(hostContainer = hudSharedMediaHost)
         WorldInputHandlerEffects()
-        WorldViewportAndOverlayHost()
+        WorldViewportAndOverlayHost(
+            onHudSharedMediaHostChanged = { hudSharedMediaHost = it },
+            onHudSharedMediaHostReleased = { released ->
+                if (hudSharedMediaHost === released) {
+                    hudSharedMediaHost = null
+                }
+            },
+        )
     }
 }
 
@@ -1934,38 +1937,6 @@ private fun WorldScreenState.WorldRendererPickEffects() {
 }
 
 @Composable
-private fun WorldScreenState.HudSharedMediaProducerEffect() {
-    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
-    val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
-    val latestLanguageTag by rememberUpdatedState(appLanguageTag)
-    val producer = remember(ctx, host, activeGridCacheKey) {
-        HudSharedMediaWebViewProducer.createAndroid(
-            context = ctx,
-            session = host.session,
-            deviceTierProvider = { host.deviceTier },
-            webViewStorage = host.webViewStorage,
-            gridCacheKeyProvider = { activeGridCacheKey },
-            appLanguageTagProvider = { latestLanguageTag },
-        )
-    }
-    DisposableEffect(producer) {
-        onDispose {
-            producer.dispose()
-        }
-    }
-    LaunchedEffect(producer, isActive, isLifecycleResumed, audioSettings.mediaOn) {
-        if (!isActive || !isLifecycleResumed || !audioSettings.mediaOn) {
-            producer.clear()
-            return@LaunchedEffect
-        }
-        while (true) {
-            val _ = producer.pollAndProduce()
-            delay(producer.effectiveCaptureIntervalMs)
-        }
-    }
-}
-
-@Composable
 private fun WorldScreenState.WorldEngineLifecycleEffects() {
     DisposableEffect(host.worldInput) {
         val listener: (Boolean) -> Unit = { hasCapture ->
@@ -2679,7 +2650,10 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
 }
 
 @Composable
-private fun WorldScreenState.WorldViewportAndOverlayHost() {
+private fun WorldScreenState.WorldViewportAndOverlayHost(
+    onHudSharedMediaHostChanged: (ViewGroup) -> Unit,
+    onHudSharedMediaHostReleased: (ViewGroup) -> Unit,
+) {
     val hudInsetModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
 
     LaunchedEffect(isActive, isInPip, anyOverlayOpen) {
@@ -2715,6 +2689,10 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                 target = worldDropTarget,
             ),
     ) {
+        HudSharedMediaOffscreenHost(
+            onHostChanged = onHudSharedMediaHostChanged,
+            onHostReleased = onHudSharedMediaHostReleased,
+        )
         WorldViewportSurface(boxScope = this)
         val showStandardWorldHud = isActive && !isInPip && !theaterCockpitActive
         if (showStandardWorldHud) {
@@ -2762,7 +2740,8 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     ),
             ) {
                 val isCompactPhone = maxWidth < HUD_COMPACT_PHONE_MAX_WIDTH
-                val isTabletViewport = maxWidth >= HUD_TABLET_MIN_WIDTH
+                val isCompactHeight = maxHeight > 0.dp && maxHeight < HUD_SHORT_VIEWPORT_MAX_HEIGHT
+                val isTabletViewport = isTabletHudViewport(viewportWidthDp = maxWidth, viewportHeightDp = maxHeight)
                 val isNarrowActionStack = maxWidth < HUD_NARROW_ACTION_STACK_MAX_WIDTH
                 val isCompactMinimap = maxWidth < HUD_COMPACT_MINIMAP_MAX_WIDTH
                 val isCompactChatBar = maxWidth < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
@@ -2792,6 +2771,7 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                 val actionSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = hudOverlayLayout.actionClusterScale)
                 val chatBarMaxWidth = computeChatBarMaxWidthDp(
                     viewportWidthDp = maxWidth,
+                    viewportHeightDp = maxHeight,
                     scale = hudOverlayLayout.chatBarScale,
                     extraHorizontalInsetDp = extraHudPadH,
                 )
@@ -2825,19 +2805,19 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     perfOverlayScale = hudOverlayLayout.perfOverlayScale,
                 )
                 val chatBarVisible = !zenMode && pick == null && hudVisibility.showBottomChatBar
-                val liveCaptionHeightPx = liveCaptionHeightPxState.intValue
-                val chatInputBarHeightPx = chatInputBarHeightPxState.intValue
-                val persistentBottomChromeVisible = liveCaptionHeightPx > 0 || chatInputBarHeightPx > 0
-                val measuredBottomHudHeight = computeMeasuredBottomHudHeight(
-                    liveCaptionHeightDp = with(density) { liveCaptionHeightPx.toDp() },
-                    chatInputBarHeightDp = with(density) { chatInputBarHeightPx.toDp() },
-                    extraBottomPadding = extraHudPadBottom,
-                )
-                val hudBottomClearance = computeHudBottomClearance(
-                    measuredBottomHudHeight = measuredBottomHudHeight,
-                    bottomColumnVisible = chatBarVisible || persistentBottomChromeVisible,
-                    extraBottomPadding = extraHudPadBottom,
-                    minBottomBarHeight = maxOf(HUD_MIN_BOTTOM_BAR_HEIGHT, chatBarMinHeight + 14.dp),
+                val (hudBottomClearance, stackedHudBottomClearance) = resolveWorldHudBottomClearances(
+                    maxWidth = maxWidth,
+                    maxHeight = maxHeight,
+                    isNarrowActionStack = isNarrowActionStack,
+                    isTabletViewport = isTabletViewport,
+                    joystickDiameter = joystickDiameter,
+                    bottomSlots = bottomSlots,
+                    chatBarVisible = chatBarVisible,
+                    chatBarMaxWidth = chatBarMaxWidth,
+                    chatBarMinHeight = chatBarMinHeight,
+                    extraHudPadH = extraHudPadH,
+                    extraHudPadBottom = extraHudPadBottom,
+                    trailingDrawerClearance = trailingDrawerClearance,
                 )
                 val anyBottomSheetExpanded = camControlsExpanded ||
                     activeTool != ActiveWorldTool.NONE ||
@@ -2861,7 +2841,7 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     anyBottomSheetExpanded = anyBottomSheetExpanded,
                     dockedTrailingDrawerActive = dockedTrailingDrawerActive,
                     chatBarVisible = chatBarVisible,
-                    liveCaptionHeightPx = liveCaptionHeightPx,
+                    liveCaptionHeightPx = liveCaptionHeightPxState.intValue,
                     protectedTopEndBounds = protectedTopEndBounds,
                     trailingDrawerClearance = trailingDrawerClearance,
                 )
@@ -2870,6 +2850,7 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     maxWidth = maxWidth,
                     maxHeight = maxHeight,
                     isCompactPhone = isCompactPhone,
+                    isCompactHeight = isCompactHeight,
                     isTabletViewport = isTabletViewport,
                     isNarrowActionStack = isNarrowActionStack,
                     isCompactMinimap = isCompactMinimap,
@@ -2899,6 +2880,7 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     topStartAvailableWidth = topStartAvailableWidth,
                     chatBarVisible = chatBarVisible,
                     hudBottomClearance = hudBottomClearance,
+                    bottomCenterClearance = stackedHudBottomClearance,
                     anyBottomSheetExpanded = anyBottomSheetExpanded,
                     protectedTopEndBounds = protectedTopEndBounds,
                     imeBottomInsetDp = imeBottomInsetDp,
@@ -2920,7 +2902,7 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     blipsFlow = host.soundController.radarBlips,
                     visible = !radarSuppressed && audioSettings.isSoundRadarActive,
                     hudTopClearance = hudTopClearance,
-                    hudBottomClearance = hudBottomClearance,
+                    hudBottomClearance = stackedHudBottomClearance,
                     extraHudPadH = extraHudPadH,
                     extraHudPadTop = extraHudPadTop,
                     extraHudPadBottom = extraHudPadBottom,
@@ -3788,6 +3770,8 @@ private fun WorldScreenState.WorldHudTopOverlay(
             }
 
             // Slot 3 (Top-Center): Single-item priority banner queue (only highest-priority banner renders at a time; MCP approval stays visible in Zen mode)
+            val activeQuotaAlert by host.landWatchdog.activeQuotaAlert.collectAsStateWithLifecycle()
+            val pendingLeasePrompt by host.landWatchdog.pendingLeasePrompt.collectAsStateWithLifecycle()
             val activeTopBanner = WorldHudBannerQueue.selectHighestPriority(
                 hudAdjustActive = !zenMode && rlvaCanShowHud && hudEditLayoutMode && displayedHud != null,
                 hud2dLayoutEditActive = !zenMode && hud2dEditLayoutMode,
@@ -3796,6 +3780,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                 lovenseConsentPending = !zenMode && !doNotDisturb && lovenseStatus.enabled && lovenseStatus.pendingPrompts.isNotEmpty(),
                 griefGuardBannerVisible = !zenMode && (griefPanicShield.active || griefGuardState.latestBannerIncident != null),
                 renderFallbackVisible = !zenMode && renderBackendStatus.showFallbackBanner,
+                landQuotaBannerVisible = !zenMode && activeQuotaAlert != null,
                 autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
                 captureStatusVisible = !zenMode && !captureStatus.isNullOrBlank(),
                 worldFrozen = freezeFrameEnabled && !capturingPhoto && !capturing360 && !retakingSnapshotPreview,
@@ -3878,12 +3863,14 @@ private fun WorldScreenState.WorldHudTopOverlay(
                     camFocusTarget = camFocusTarget,
                     griefPanicShield = griefPanicShield,
                     griefGuardState = griefGuardState,
+                    activeQuotaAlert = activeQuotaAlert,
                     onOpenGriefGuardTray = {
                         selectedPick = null
                         activeTool = ActiveWorldTool.GRIEF_GUARD_TRAY
                     },
                 )
             }
+            LandWatchdogLeasePromptHost(host = host, signal = pendingLeasePrompt)
 
             // Floating 3D Mini-Map HUD (automatically hidden while any bottom sheet or chat mini-feed is expanded)
             if (!zenMode) {
@@ -3945,6 +3932,7 @@ private fun WorldScreenState.WorldDockedOverlayBand(
                     movementPadRevealed = movementPadRevealed,
                     joystickDiameter = joystickDiameter,
                     viewportWidthDp = maxWidth,
+                    viewportHeightDp = maxHeight,
                     isCompactPhone = isCompactPhone,
                     imeVisible = imeVisible,
                     isSeated = isSeated,
@@ -3953,7 +3941,7 @@ private fun WorldScreenState.WorldDockedOverlayBand(
                     hasWornHud = displayedHud != null && rlvaCanShowHud,
                     hudAdjustActive = hudEditLayoutMode,
                     actionChipMinHeight = actionChipMinHeight,
-                    hudBottomClearance = hudBottomClearance,
+                    hudBottomClearance = bottomCenterClearance,
                     measuredMovementPadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else Dp.Unspecified,
                     measuredMovementPadHeight = with(density) { movementPadHeightPx.toDp() },
                     measuredActionClusterWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else Dp.Unspecified,
@@ -4416,6 +4404,7 @@ private fun BoxScope.WorldTopCenterBannerSlot(
     camFocusTarget: CameraFocusTarget?,
     griefPanicShield: GriefPanicShieldState,
     griefGuardState: GriefGuardState,
+    activeQuotaAlert: LandQuotaAlert? = null,
     onOpenGriefGuardTray: () -> Unit,
 ) {
     val performHaptic = rememberHapticPerformer()
@@ -4513,6 +4502,10 @@ private fun BoxScope.WorldTopCenterBannerSlot(
                         },
                         onDismiss = { host.dismissRenderFallbackNotice() },
                     )
+                }
+
+                TopCenterBannerKind.LAND_WATCHDOG -> {
+                    LandWatchdogTopBanner(host = host, alert = activeQuotaAlert)
                 }
 
                 TopCenterBannerKind.AUTOPILOT -> {
@@ -5713,213 +5706,6 @@ private fun DirectionalPadButton(
     }
 }
 
-private val DefaultSimTelemetryFlow: StateFlow<SimTelemetry> = MutableStateFlow(SimTelemetry())
-
-@Composable
-internal fun WorldStatsAndPerformanceOverlay(
-    perfMonitorEnabled: Boolean,
-    showRenderStats: Boolean,
-    latestWorldStatsFlow: StateFlow<WorldStats>,
-    preloadTelemetryFlow: StateFlow<PredictivePreloadTelemetry>,
-    vramBudgetMb: Int,
-    developerMode: Boolean,
-    onDisablePerfMonitor: () -> Unit,
-    modifier: Modifier = Modifier,
-    maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
-    showLagMeter: Boolean = false,
-    simTelemetryFlow: StateFlow<SimTelemetry> = DefaultSimTelemetryFlow,
-    regionName: String? = null,
-    onDisableLagMeter: () -> Unit = {},
-    circuitPingRttMsProvider: () -> Long? = { null },
-    circuitPacketLossRatioProvider: () -> Float? = { null },
-    assetTelemetryProvider: () -> AssetPipelineTelemetry? = { null },
-    streamerStatsProvider: () -> TextureStreamerTelemetry? = { null },
-    networkTelemetryProvider: () -> NetworkTelemetry? = { null },
-    perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
-    maxOverlayHeight: Dp = Dp.Unspecified,
-) {
-    val perOverlayMaxHeight = if (showLagMeter && perfMonitorEnabled && maxOverlayHeight != Dp.Unspecified) {
-        ((maxOverlayHeight - 6.dp) / 2f).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
-    } else {
-        maxOverlayHeight
-    }
-    if (showLagMeter) {
-        WorldScopedLagMeterOverlay(
-            latestWorldStatsFlow = latestWorldStatsFlow,
-            simTelemetryFlow = simTelemetryFlow,
-            regionName = regionName,
-            vramBudgetMb = vramBudgetMb,
-            onDisableOverlay = onDisableLagMeter,
-            modifier = modifier,
-            maxOverlayWidth = maxOverlayWidth,
-            circuitPingRttMsProvider = circuitPingRttMsProvider,
-            circuitPacketLossRatioProvider = circuitPacketLossRatioProvider,
-            perfOverlayScale = perfOverlayScale,
-            maxOverlayHeight = perOverlayMaxHeight,
-        )
-    }
-    if (!perfMonitorEnabled && !showRenderStats) return
-    val stats by latestWorldStatsFlow.collectAsStateWithLifecycle()
-    if (perfMonitorEnabled) {
-        WorldScopedPerformanceMonitorOverlay(
-            stats = stats,
-            vramBudgetMb = vramBudgetMb,
-            preloadTelemetryFlow = preloadTelemetryFlow,
-            diagnosticHudEnabled = developerMode,
-            onDisableOverlay = onDisablePerfMonitor,
-            modifier = modifier,
-            maxOverlayWidth = maxOverlayWidth,
-            assetTelemetryProvider = assetTelemetryProvider,
-            streamerStatsProvider = streamerStatsProvider,
-            networkTelemetryProvider = networkTelemetryProvider,
-            simTelemetryFlow = simTelemetryFlow,
-            perfOverlayScale = perfOverlayScale,
-            maxOverlayHeight = perOverlayMaxHeight,
-        )
-    } else if (showRenderStats) {
-        val cs = MaterialTheme.colorScheme
-        val layout = LocalLinkpointLayout.current
-        val look = LocalLinkpointLook.current
-        val clampedScale = HudOverlayLayoutSettings.clampClusterScale(perfOverlayScale)
-        val scaledStatsStyle = MaterialTheme.typography.labelSmall.scaledForHudOverlay(clampedScale)
-        // Compact telemetry strip (toggled via World Tools -> Stats)
-        ThemedSurface(
-            role = ThemedSurfaceRole.BADGE,
-            shape = MaterialTheme.shapes.small,
-            containerColor = cs.hudOverlaySurface(),
-            contentColor = cs.onSurface,
-            border = if (layout.borderWidth > 0.dp) {
-                look.borderStroke(cs.outlineVariant.copy(alpha = 0.75f), width = layout.borderWidth)
-            } else {
-                look.viewportOverlayBorder
-            },
-            useDefaultBorder = false,
-            modifier = modifier
-                .widthIn(max = maxOverlayWidth)
-                .testTag("world_render_stats_overlay"),
-        ) {
-            Column(Modifier.padding(horizontal = (8f * clampedScale).dp, vertical = (5f * clampedScale).dp)) {
-                val cullSuffix = if (stats.culled > 0) " (${stats.culled} culled)" else ""
-                val syncSuffix = when {
-                    stats.batterySaverActive -> " · Eco ${stats.maxRenderScalePercent}%"
-                    stats.vsyncStatus.isNotBlank() -> " · ${stats.vsyncStatus}"
-                    else -> ""
-                }
-                Text(
-                    stringResource(
-                        R.string.world_world_objs_fps_mb,
-                        stats.engineLabel,
-                        stats.drawn,
-                        stats.objectsInRegion,
-                        cullSuffix,
-                        stats.fps,
-                        syncSuffix,
-                        stats.vramUsedMb,
-                    ),
-                    style = scaledStatsStyle,
-                )
-                val jellySuffix = if (stats.jellyDolls > 0) stringResource(R.string.world_hud_stats_jelly_dolls_suffix, stats.jellyDolls) else ""
-                val attachSuffix = if (stats.attachments > 0) stringResource(R.string.world_hud_stats_attachments_suffix, stats.attachments) else ""
-                val gpuSuffix = if (stats.gpuSkinned > 0) stringResource(R.string.world_hud_stats_gpu_skin_suffix, stats.gpuSkinned) else ""
-                val particlesLabel = stringResource(R.string.world_hud_stats_particles, stats.particles)
-                val shadowSuffix = if (stats.sunShadowsActive) stringResource(R.string.world_hud_stats_shadows_suffix) else ""
-                Text(
-                    stringResource(
-                        R.string.world_world_avatars_particles,
-                        stats.avatars,
-                        attachSuffix,
-                        gpuSuffix,
-                        jellySuffix,
-                        particlesLabel,
-                        shadowSuffix,
-                    ),
-                    style = scaledStatsStyle,
-                )
-                if (stats.meshesPending > 0 || stats.texturesPending > 0) {
-                    Text(
-                        stringResource(
-                            R.string.world_world_loading_meshes_textures,
-                            stats.meshesPending,
-                            stats.texturesPending,
-                        ),
-                        style = scaledStatsStyle,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WorldScopedPerformanceMonitorOverlay(
-    stats: WorldStats,
-    vramBudgetMb: Int,
-    preloadTelemetryFlow: StateFlow<PredictivePreloadTelemetry>,
-    diagnosticHudEnabled: Boolean,
-    onDisableOverlay: () -> Unit,
-    modifier: Modifier = Modifier,
-    maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
-    assetTelemetryProvider: () -> AssetPipelineTelemetry? = { null },
-    streamerStatsProvider: () -> TextureStreamerTelemetry? = { null },
-    networkTelemetryProvider: () -> NetworkTelemetry? = { null },
-    simTelemetryFlow: StateFlow<SimTelemetry> = DefaultSimTelemetryFlow,
-    perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
-    maxOverlayHeight: Dp = Dp.Unspecified,
-) {
-    val preloadTelemetry by preloadTelemetryFlow.collectAsStateWithLifecycle()
-    val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
-    val assetTelemetry = remember(stats) { assetTelemetryProvider() }
-    val streamerStats = remember(stats) { streamerStatsProvider() }
-    val networkTelemetry = remember(stats) { networkTelemetryProvider() }
-    WorldPerformanceMonitorOverlay(
-        stats = stats,
-        vramBudgetMb = vramBudgetMb,
-        preloadTelemetry = preloadTelemetry,
-        diagnosticHudEnabled = diagnosticHudEnabled,
-        onDisableOverlay = onDisableOverlay,
-        modifier = modifier,
-        maxWidth = maxOverlayWidth,
-        assetTelemetry = assetTelemetry,
-        streamerStats = streamerStats,
-        networkTelemetry = networkTelemetry,
-        simTelemetry = simTelemetry,
-        scale = perfOverlayScale,
-        maxHeight = maxOverlayHeight,
-    )
-}
-
-@Composable
-private fun WorldScopedLagMeterOverlay(
-    latestWorldStatsFlow: StateFlow<WorldStats>,
-    simTelemetryFlow: StateFlow<SimTelemetry>,
-    regionName: String?,
-    vramBudgetMb: Int,
-    onDisableOverlay: () -> Unit,
-    modifier: Modifier = Modifier,
-    maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
-    circuitPingRttMsProvider: () -> Long? = { null },
-    circuitPacketLossRatioProvider: () -> Float? = { null },
-    perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
-    maxOverlayHeight: Dp = Dp.Unspecified,
-) {
-    val stats by latestWorldStatsFlow.collectAsStateWithLifecycle()
-    val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
-    WorldLagMeterOverlay(
-        worldStats = stats,
-        simTelemetry = simTelemetry,
-        regionName = regionName,
-        vramBudgetMb = vramBudgetMb,
-        onDisableOverlay = onDisableOverlay,
-        modifier = modifier,
-        maxWidth = maxOverlayWidth,
-        circuitPingRttMs = circuitPingRttMsProvider(),
-        circuitPacketLossRatio = circuitPacketLossRatioProvider(),
-        scale = perfOverlayScale,
-        maxHeight = maxOverlayHeight,
-    )
-}
-
 @Composable
 internal fun BoxScope.WorldMinimapHud(
     host: ViewerHost,
@@ -6474,22 +6260,19 @@ private fun BoxScope.MouselookRecaptureHint(
 ) {
     if (!visible) return
     val cs = MaterialTheme.colorScheme
-    Box(
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = look.badgeShape,
+        containerColor = look.viewportOverlaySurface,
+        contentColor = cs.onSurface,
+        border = look.viewportOverlayBorder,
+        useDefaultBorder = false,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         modifier = Modifier
             .align(Alignment.Center)
             .padding(top = 64.dp)
-            .background(
-                color = cs.surfaceContainerHigh.copy(alpha = 0.88f),
-                shape = CircleShape,
-            )
-            .border(
-                width = 1.dp,
-                color = cs.outlineVariant.copy(alpha = 0.65f),
-                shape = CircleShape,
-            )
-            .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("world_mouselook_recapture_hint"),
-        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = stringResource(R.string.world_mouselook_click_to_recapture),
@@ -7132,8 +6915,6 @@ internal const val STEP_TURN_RAD = 0.28f
 private const val KEY_TAP_PULSE_MS = 160L
 private const val KEY_TAP_TURN_RAD = 0.08f
 private const val DPAD_HOLD_THRESHOLD_MS = 220L
-internal const val CAMERA_ZOOM_STEP_METERS = 1.4f
-internal const val CAMERA_PITCH_STEP_RADIANS = 0.14f
 private const val HUD_SCALE_STEP = 0.15f
 private const val HUD_PAN_STEP = 0.12f
 private const val MAX_FOCUS_PILL_NAME_CHARS = 24

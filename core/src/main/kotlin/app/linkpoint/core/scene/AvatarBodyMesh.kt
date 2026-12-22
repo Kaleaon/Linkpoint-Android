@@ -71,6 +71,9 @@ object AvatarBodyMesh {
         }
     }
 
+    /** Alias for [COMPACTED_MESH] sharing the single precomputed compacted avatar body palette. */
+    val COMPACTED: MeshSkinner.CompactedRiggedMesh get() = COMPACTED_MESH
+
     /** [JOINT_BOUNDS] remapped into [COMPACTED_MESH]'s compacted bone palette indices. */
     val COMPACTED_JOINT_BOUNDS: MeshSkinner.JointBounds by lazy(LazyThreadSafetyMode.PUBLICATION) {
         MeshSkinner.remapJointBounds(JOINT_BOUNDS, COMPACTED_MESH.activeJointIndices)
