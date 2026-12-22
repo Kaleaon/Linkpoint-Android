@@ -250,8 +250,10 @@ class DeveloperSettingsTest {
         val moreSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt").readText() +
             "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt").readText()
         val loginSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
-        val worldSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText() +
-            "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldStatsOverlay.kt").readText()
+        val worldSrc = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/WorldStatsOverlay.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
 
         // Material 3 palette discipline: zero hardcoded Color(...) literals
         assertFalse("DeveloperSettingsScreen must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(devScreenSrc))
@@ -260,7 +262,7 @@ class DeveloperSettingsTest {
         // Accessibility & touch targets
         assertTrue(devScreenSrc.contains("48.dp"))
         assertTrue(devScreenSrc.contains("contentDescription"))
-        assertTrue(perfOverlaySrc.contains("48.dp"))
+        assertTrue(perfOverlaySrc.contains("HUD_MIN_TOUCH_TARGET"))
         assertTrue(perfOverlaySrc.contains("contentDescription"))
 
         // Required toggles & controls on DeveloperSettingsScreen
