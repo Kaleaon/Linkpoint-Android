@@ -2021,6 +2021,89 @@ internal fun WorldScreenState.SyncSessionAndControlFlows() {
     this.syncWorldRenderState = syncWorldRenderState
 }
 
+internal fun WorldScreenState.solveActive2dClusterPlacements(
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+    anyBottomSheetExpanded: Boolean,
+    dockedTrailingDrawerActive: Boolean,
+    chatBarVisible: Boolean,
+    liveCaptionHeightPx: Int,
+    protectedTopEndBounds: HudRect,
+    trailingDrawerClearance: Dp,
+): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> {
+    if (zenMode || (!hud2dEditLayoutMode && hudOverlayLayout.clusterPositions.isEmpty())) {
+        return emptyMap()
+    }
+    val activeSpecs = buildList {
+        for (clusterId in Hud2dClusterId.entries) {
+            val isClusterActive = when (clusterId) {
+                Hud2dClusterId.TOP_ESSENTIALS -> hudVisibility.showTopEssentialsBar || hud2dEditLayoutMode
+                Hud2dClusterId.PERF_LAG -> hudVisibility.showPerformanceOverlays || hud2dEditLayoutMode
+                Hud2dClusterId.MINIMAP -> (miniMapState.visible && !anyBottomSheetExpanded && !dockedTrailingDrawerActive) || hud2dEditLayoutMode
+                Hud2dClusterId.MOVEMENT_PAD -> !imeVisible && (hudVisibility.showMovementPad || hud2dEditLayoutMode)
+                Hud2dClusterId.ACTION_CLUSTER -> !imeVisible && (hudVisibility.showActionCluster || hud2dEditLayoutMode)
+                Hud2dClusterId.CHAT_BAR -> (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) || liveCaptionHeightPx > 0 || hud2dEditLayoutMode
+            }
+            val usesGrid = hud2dEditLayoutMode || hudOverlayLayout.clusterPositions.containsKey(clusterId)
+            if (isClusterActive && usesGrid) {
+                val measured = hud2dClusterSizesDp[clusterId]
+                add(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                        clusterId = clusterId,
+                        widthDp = measured?.first ?: 48f,
+                        heightDp = measured?.second ?: 48f,
+                        customPosition = hudOverlayLayout.clusterPositions[clusterId],
+                    ),
+                )
+            }
+        }
+    }
+    return WorldHudSlotLayout.solve2dClusterLayout(
+        viewportWidthDp = viewportWidthDp.value,
+        viewportHeightDp = viewportHeightDp.value,
+        clusters = activeSpecs,
+        layoutSettings = hudOverlayLayout,
+        thumbstickPlacement = thumbstickPlacement,
+        protectedTopEndBounds = protectedTopEndBounds,
+        trailingDrawerClearanceDp = trailingDrawerClearance.value,
+        imeBottomInsetDp = imeBottomInsetDp.value,
+    )
+}
+
+@Composable
+internal fun WorldScreenState.WorldHud2dClusterSlot(
+    boxScope: BoxScope,
+    metrics: WorldHudLayoutMetrics,
+    clusterId: Hud2dClusterId,
+    defaultAlignment: Alignment,
+    modifier: Modifier = Modifier,
+    defaultModeModifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    with(boxScope) {
+        Hud2dClusterSlotBox(
+            clusterId = clusterId,
+            editMode = hud2dEditLayoutMode,
+            viewportWidthDp = metrics.maxWidth,
+            viewportHeightDp = metrics.maxHeight,
+            layoutSettings = hudOverlayLayout,
+            thumbstickPlacement = thumbstickPlacement,
+            protectedTopEndBounds = metrics.protectedTopEndBounds,
+            defaultAlignment = defaultAlignment,
+            modifier = modifier,
+            defaultModeModifier = defaultModeModifier,
+            trailingDrawerClearanceDp = metrics.trailingDrawerClearance,
+            imeBottomInsetDp = metrics.imeBottomInsetDp,
+            resolvedBoundsOverride = metrics.resolved2dClusterPlacements[clusterId]?.bounds,
+            onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(clusterId, wDp, hDp) },
+            onCommitPosition = host::setHud2dClusterPosition,
+            onResetClusterPosition = host::clearHud2dClusterPosition,
+            onDragGuideChange = { active2dDragGuide = it },
+            content = content,
+        )
+    }
+}
+
 /**
  * Consumes leftover [PointerEventType.Scroll] events on [PointerEventPass.Main] after child
  * scrollables have had a chance to scroll, preventing mouse-wheel gestures over docked panel
