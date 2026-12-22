@@ -704,14 +704,21 @@
     <string name="world_action_status_detach_blocked_rlva">Détachement bloqué par RLVa</string>
     <string name="world_action_status_friend_request_sent">Demande d\'ami envoyée</string>
     <string name="world_action_status_move_to_trash_sent">Déplacement vers la corbeille demandé</string>
+    <string name="world_action_status_no_textures_to_refresh">Aucune texture à actualiser</string>
     <string name="world_action_status_return_sent">Demande de renvoi envoyée</string>
     <string name="world_action_status_take_copy_sent">Demande de prise de copie envoyée</string>
     <string name="world_action_status_take_sent">Demande de prise envoyée</string>
+    <plurals name="world_action_status_textures_refreshed">
+        <item quantity="one">%1$d texture actualisée</item>
+        <item quantity="many">%1$d textures actualisées</item>
+        <item quantity="other">%1$d textures actualisées</item>
+    </plurals>
     <string name="world_action_status_touched_object">%1$s touché</string>
     <string name="world_action_status_tp_offer_sent">Offre de téléportation envoyée</string>
     <string name="world_action_status_updated_name_desc">Nom et description mis à jour</string>
     <string name="world_action_take_chip">Prendre</string>
     <string name="world_action_take_copy_chip">Prendre une copie</string>
+    <string name="world_action_texture_refresh">Actualiser les textures</string>
     <string name="world_action_touch_fallback">Toucher</string>
     <string name="world_action_touched_object">Objet touché</string>
     <string name="world_action_unpack_chip">Déballer</string>
@@ -990,6 +997,8 @@
     <string name="world_avatar_health_offline_hint">Hors ligne — la réinitialisation du squelette est locale ; connectez-vous pour révoquer les scripts ou recuire</string>
     <string name="world_avatar_health_refresh_attachments_subtitle">Resynchronise le mesh porté et les attachements scriptés avec la région</string>
     <string name="world_avatar_health_refresh_attachments_title">Actualiser les attachements</string>
+    <string name="world_avatar_health_refresh_textures_subtitle">Recharger les textures de votre avatar et des attachements portés</string>
+    <string name="world_avatar_health_refresh_textures_title">Actualiser les textures</string>
     <string name="world_avatar_health_reset_skeleton_subtitle">Efface les décalages de pose et restaure les articulations de l\'avatar</string>
     <string name="world_avatar_health_reset_skeleton_title">Réinitialiser le squelette et annuler la déformation</string>
     <string name="world_avatar_health_scripts_empty">Aucun attachement scripté détecté.</string>

@@ -224,8 +224,12 @@ data class WorldStats(
     val gpuDurationP50Ms: Float? = null,
     /** Rolling 95th-percentile (p95) GPU duration in milliseconds (`null` when unmeasured). */
     val gpuDurationP95Ms: Float? = null,
+    /** Number of GPU duration samples in the active rolling telemetry window. */
+    val gpuDurationSampleCount: Int = 0,
     /** Explicit GPU duration measurement source (`null` when unmeasured). */
     val gpuDurationSource: String? = null,
+    /** Separated Compose/Activity HWUI `FrameMetrics` telemetry snapshot (`null` when unmeasured). */
+    val uiFrameTelemetry: UiFramePerformanceTelemetry? = null,
     /** Live simulator FPS (`null` when unmeasured). */
     val simFps: Float? = null,
     /** Live simulator time dilation in `[0f, 1f]` (`null` when unmeasured). */
@@ -4739,20 +4743,14 @@ class WorldRenderer(
         return bytes
     }
 
-    private fun publishFrameTelemetryStats(
-        frameCount: Int,
-        avgFrameMs: Float,
-        nowNanos: Long,
-    ) {
+    private fun publishFrameTelemetryStats(frameCount: Int, avgFrameMs: Float, nowNanos: Long) {
         val snap = frameTelemetry.snapshot(nowNanos)
         val sim = session.simTelemetry.value
         val circuit = session.currentCircuit
         val liveRtt = sim.pingRttMs ?: circuit?.lastPingRttMs?.takeIf { it >= 0L }
         val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.packetLossRatio
         val j2k = app.linkpoint.core.image.J2kDecoder.telemetrySnapshot()
-        val thermalGov = framePacing.buildThermalGovernorTelemetry(
-            displayPowerMonitor.telemetry.value.powerState,
-        )
+        val thermalGov = framePacing.buildThermalGovernorTelemetry(displayPowerMonitor.telemetry.value.powerState)
         val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
             snap.trackedGpuMemoryMb
         } else {
@@ -4788,7 +4786,9 @@ class WorldRenderer(
             gpuDurationMeanMs = snap.gpuDurationMeanMs,
             gpuDurationP50Ms = snap.gpuDurationP50Ms,
             gpuDurationP95Ms = snap.gpuDurationP95Ms,
+            gpuDurationSampleCount = snap.gpuDurationSampleCount,
             gpuDurationSource = snap.gpuDurationSource,
+            uiFrameTelemetry = frameTelemetry.toUiDiagnosticsTelemetry(snapshot = snap),
             simFps = sim.simFps,
             timeDilation = sim.timeDilation,
             pingRttMs = liveRtt,
@@ -15199,9 +15199,7 @@ internal fun cullingLocalHalfExtentsFromBox(
     )
 }
 
- * Pure-Kotlin geometry key resolver backing [WorldRenderer.resolveStaticGeometryKey] and
- * [StaticInstancePool] batch grouping.
- */
+/** Resolves static geometry keys for [WorldRenderer.resolveStaticGeometryKey] and [StaticInstancePool]. */
 internal fun resolveStaticGeometryKey(
     o: SimObject,
     meshLod: String?,
