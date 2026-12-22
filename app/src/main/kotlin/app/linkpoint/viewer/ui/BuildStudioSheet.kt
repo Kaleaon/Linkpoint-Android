@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.annotation.StringRes
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -167,7 +166,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.rememberBuildStudioUndoJournal
+import app.linkpoint.viewer.ui.components.rememberBuildStudioUndoState
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -950,7 +949,7 @@ private fun SyncExternalBuildTransformEffect(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BuildStudioSheet(
     host: ViewerHost,
@@ -1203,11 +1202,8 @@ fun BuildStudioSheet(
         }
     }
 
-    val undoJournal = rememberBuildStudioUndoJournal(LocalContext.current)
-    val historyByObject = remember(undoJournal) { undoJournal.restoreAllHistories() }
-    val activeHistory = selectedObjectId?.let { id ->
-        historyByObject.getOrPut(id) { EditHistoryStack() }
-    }
+    val undoState = rememberBuildStudioUndoState(LocalContext.current, host, selectedObjectId)
+    val activeHistory = selectedObjectId?.let { id -> undoState.historyByObject.getOrCreate(id) }
     val batchPositionHistory = remember(externalBatchPositionHistory) { externalBatchPositionHistory ?: BuildBatchPositionHistory() }
     var batchHistoryRevision by remember { mutableIntStateOf(0) }
     var lastEditWasBatch by remember { mutableStateOf(false) }
@@ -1270,7 +1266,7 @@ fun BuildStudioSheet(
         }
     }
     val historyRevision = extendedFields.historyRevision
-    val historyUiState = remember(activeHistory, historyRevision) {
+    val historyUiState = remember(activeHistory, historyRevision, undoState.hydrationRevision) {
         resolveBuildHistoryUiState(activeHistory)
     }
     val canUndoBuild = historyUiState.canUndo
@@ -1305,7 +1301,11 @@ fun BuildStudioSheet(
             kind = kind,
             beforeTransform = beforeTransform,
             afterTransform = afterTransform,
-            onRecorded = { pre, post -> selectedObjectId?.let { id -> undoJournal.enqueueTransition(scope, id, pre, post) } },
+            onRecorded = { pre, post ->
+                if (undoState.isLocalGridSession) {
+                    selectedObjectId?.let { id -> undoState.journal.enqueueTransition(scope, id, pre, post) }
+                }
+            },
         )
         lastEditWasBatch = false
     }
@@ -5439,7 +5439,22 @@ private fun BuildStudioTextureTab(
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
-    val localTextureEntries by session.localTextures.activeEntries.collectAsStateWithLifecycle()
+    val studioLocalEntries by host.studioLocalAssetStore.activeEntries.collectAsStateWithLifecycle()
+    val sessionLocalEntries by session.localTextures.activeEntries.collectAsStateWithLifecycle()
+    val localTextureEntries = remember(studioLocalEntries, sessionLocalEntries) {
+        if (sessionLocalEntries.isEmpty()) {
+            studioLocalEntries
+        } else if (studioLocalEntries.isEmpty()) {
+            sessionLocalEntries
+        } else {
+            val merged = LinkedHashMap<UUID, app.linkpoint.core.image.LocalTextureEntry>(
+                studioLocalEntries.size + sessionLocalEntries.size,
+            )
+            for (entry in studioLocalEntries) merged[entry.id] = entry
+            for (entry in sessionLocalEntries) merged.putIfAbsent(entry.id, entry)
+            merged.values.toList()
+        }
+    }
     var showLocalTexturePicker by remember { mutableStateOf(false) }
     var sceneVersion by remember(selectedObject.localId) { mutableLongStateOf(session.scene.version) }
     LaunchedEffect(selectedObject.localId, isTextureTabActive) {
@@ -6081,6 +6096,7 @@ private fun BuildStudioLocalTexturePickerHost(
     val resources = LocalContext.current.resources
     LocalTexturePickerSheet(
         host = host,
+        textureStore = host.studioLocalAssetStore,
         onApplyLocalTexture = { entry ->
             val applied = host.session.applyLocalTextureOverride(liveObjectLocalId, faceIdx, entry.id)
             if (applied) {
