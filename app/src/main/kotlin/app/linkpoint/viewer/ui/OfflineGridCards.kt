@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -382,6 +383,7 @@ internal fun OfflineGridServerHeroCard(
                     )
                 },
                 variant = if (isRunning) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
+                selected = isRunning,
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
@@ -643,7 +645,7 @@ internal fun OfflineGridRecoveryCard(
         is AutoReconnectState.Exhausted -> Triple(
             stringResource(R.string.offline_grid_recovery_exhausted_badge),
             StatusBadgeTone.ERROR,
-            stringResource(R.string.offline_grid_recovery_exhausted_body, autoReconnectState.attempts),
+            pluralStringResource(R.plurals.offline_grid_recovery_exhausted_body, autoReconnectState.attempts, autoReconnectState.attempts),
         )
 
         AutoReconnectState.Idle -> Triple(

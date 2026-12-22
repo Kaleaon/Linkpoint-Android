@@ -106,6 +106,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -743,8 +744,8 @@ fun AreaSearchPanel(
 
     val effectiveCapMeters = customMaxDistanceMeters?.roundToInt() ?: selectedRange.capMeters
     val matchSummary = effectiveCapMeters?.let { cap ->
-        stringResource(R.string.world_area_search_matches_within, displayedResults.size, cap)
-    } ?: stringResource(R.string.world_area_search_matches_in_region, displayedResults.size)
+        pluralStringResource(R.plurals.world_area_search_matches_within, displayedResults.size, displayedResults.size, cap)
+    } ?: pluralStringResource(R.plurals.world_area_search_matches_in_region, displayedResults.size, displayedResults.size)
     val totalPrims = remember(displayedResults) {
         displayedResults.sumOf { if (it.isAvatar) 0 else it.primCount }
     }
@@ -1545,6 +1546,7 @@ fun AreaSearchPanel(
             paneTitleText = stringResource(R.string.world_area_search_build_studio_title),
             delegateHeaderFocus = true,
             modifier = Modifier.testTag("area_search_build_studio_sheet"),
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
             BuildStudioSheet(
                 host = host,
@@ -1827,6 +1829,7 @@ private fun AreaSearchFilterSheet(
         subtitle = stringResource(R.string.world_area_search_filters_subtitle),
         scrollableBody = false,
         modifier = Modifier.testTag("area_search_filter_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         BoxWithConstraints(
             modifier = Modifier

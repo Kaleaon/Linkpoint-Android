@@ -862,13 +862,16 @@ class MeshAndSceneTest {
     @Test fun particleBatchSetReusesPooledBuffersAndEmitterPackSpritesTruncatesToRemaining() {
         val texA = UUID(1L, 10L)
         val texB = UUID(2L, 20L)
+        val addBlend = ParticleParams.packBlendMode(ParticleParams.BF_SOURCE_ALPHA, ParticleParams.BF_ONE)
         val batchSet = ParticleBatchSet(initialBatchCapacity = 2)
-        val bufA = batchSet.getOrCreate(texA, emissive = false, expectedAdditionalSprites = 8)
-        val bufB = batchSet.getOrCreate(texB, emissive = true, expectedAdditionalSprites = 8)
+        val bufA = batchSet.getOrCreate(texA, blendMode = ParticleParams.DEFAULT_BLEND_MODE, expectedAdditionalSprites = 8)
+        val bufB = batchSet.getOrCreate(texB, blendMode = addBlend, expectedAdditionalSprites = 8)
         assertEquals(2, batchSet.batchCount)
-        assertTrue(batchSet.contains(texA, false))
-        assertTrue(batchSet.contains(texB, true))
-        assertFalse(batchSet.contains(texA, true))
+        assertTrue(batchSet.contains(texA, ParticleParams.DEFAULT_BLEND_MODE))
+        assertTrue(batchSet.contains(texB, addBlend))
+        assertFalse(batchSet.contains(texA, addBlend))
+        assertEquals(ParticleParams.DEFAULT_BLEND_MODE, batchSet.blendModeAt(0))
+        assertEquals(addBlend, batchSet.blendModeAt(1))
 
         val emitter = ParticleEmitter(
             coneParticleParams(
@@ -904,9 +907,274 @@ class MeshAndSceneTest {
         assertEquals(0, batchSet.batchCount)
         assertEquals(0, batchSet.totalSprites)
         assertFalse(batchSet.hasAnySprites())
-        val reusedA = batchSet.getOrCreate(texA, emissive = false)
-        val reusedB = batchSet.getOrCreate(texB, emissive = true)
+        val reusedA = batchSet.getOrCreate(texA, blendMode = ParticleParams.DEFAULT_BLEND_MODE)
+        val reusedB = batchSet.getOrCreate(texB, blendMode = addBlend)
         assertTrue("Expected pooled buffer instance reuse for slot 0", reusedA === bufA)
         assertTrue("Expected pooled buffer instance reuse for slot 1", reusedB === bufB)
+    }
+
+    private fun buildRawParticleBlock(
+        extended: Boolean,
+        dataFlags: Long,
+        startGlowByte: Int? = null,
+        endGlowByte: Int? = null,
+        blendSrcByte: Int? = null,
+        blendDstByte: Int? = null,
+    ): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        fun u8(v: Int) = out.write(v and 0xFF)
+        fun u16(v: Int) {
+            u8(v)
+            u8(v ushr 8)
+        }
+        fun u32(v: Long) {
+            u16((v and 0xFFFFL).toInt())
+            u16(((v ushr 16) and 0xFFFFL).toInt())
+        }
+        if (extended) u32(ParticleParams.SYS_SIZE.toLong())
+        u32(0L) // crc
+        u32(0L) // partFlags
+        u8(ParticleParams.PATTERN_DROP) // pattern
+        u16(0) // maxAge
+        u16(0) // startAge
+        u8(0) // innerAngle
+        u8(0) // outerAngle
+        u16(64) // burstRate (0.25)
+        u16(0) // burstRadius
+        u16(0) // speedMin
+        u16(0) // speedMax
+        u8(1) // burstPartCount
+        repeat(6) { u16(128 shl 7) } // angularVelocity + partAcceleration = 0
+        repeat(32) { u8(0) } // textureId + targetId
+        if (extended) {
+            val partDataLen = 18 +
+                (if (startGlowByte != null && endGlowByte != null) 2 else 0) +
+                (if (blendSrcByte != null && blendDstByte != null) 2 else 0)
+            u32(partDataLen.toLong())
+        }
+        u32(dataFlags)
+        u16(256 * 2) // partMaxAge = 2.0
+        repeat(4) { u8(255) } // startColor
+        repeat(4) { u8(128) } // endColor
+        repeat(4) { u8(16) } // scales = 0.5
+        if (extended && startGlowByte != null && endGlowByte != null) {
+            u8(startGlowByte)
+            u8(endGlowByte)
+        }
+        if (extended && blendSrcByte != null && blendDstByte != null) {
+            u8(blendSrcByte)
+            u8(blendDstByte)
+        }
+        return out.toByteArray()
+    }
+
+    @Test fun particleParamsParseDecodesLegacyAndExtendedFlagsAndBlendBytes() {
+        val allPartFlags = ParticleParams.FLAG_INTERP_COLOR or
+            ParticleParams.FLAG_WIND or
+            ParticleParams.FLAG_FOLLOW_SRC or
+            ParticleParams.FLAG_TARGET_POS or
+            ParticleParams.FLAG_TARGET_LINEAR or
+            ParticleParams.FLAG_RIBBON
+
+        val legacyBytes = buildRawParticleBlock(extended = false, dataFlags = allPartFlags)
+        assertEquals(ParticleParams.LEGACY_SIZE, legacyBytes.size)
+        val legacy = ParticleParams.parse(legacyBytes)
+        assertNotNull(legacy)
+        assertTrue(legacy!!.wind)
+        assertTrue(legacy.followSrc)
+        assertTrue(legacy.targetPos)
+        assertTrue(legacy.targetLinear)
+        assertTrue(legacy.ribbon)
+        assertEquals(ParticleParams.BF_SOURCE_ALPHA, legacy.blendFuncSource)
+        assertEquals(ParticleParams.BF_ONE_MINUS_SOURCE_ALPHA, legacy.blendFuncDest)
+        assertEquals(ParticleParams.DEFAULT_BLEND_MODE, legacy.blendMode)
+
+        val extended98 = buildRawParticleBlock(
+            extended = true,
+            dataFlags = allPartFlags or ParticleParams.FLAG_GLOW_EXT or ParticleParams.FLAG_BLEND_EXT,
+            startGlowByte = 51,
+            endGlowByte = 204,
+            blendSrcByte = ParticleParams.BF_ONE,
+            blendDstByte = ParticleParams.BF_ONE_MINUS_SOURCE_COLOR,
+        )
+        assertEquals(ParticleParams.MAX_SIZE, extended98.size)
+        val parsed98 = ParticleParams.parse(extended98)
+        assertNotNull(parsed98)
+        assertTrue(parsed98!!.wind)
+        assertTrue(parsed98.followSrc)
+        assertTrue(parsed98.targetPos)
+        assertTrue(parsed98.targetLinear)
+        assertTrue(parsed98.ribbon)
+        assertEquals(51f / 255f, parsed98.startGlow, 1e-4f)
+        assertEquals(204f / 255f, parsed98.endGlow, 1e-4f)
+        assertEquals(ParticleParams.BF_ONE, parsed98.blendFuncSource)
+        assertEquals(ParticleParams.BF_ONE_MINUS_SOURCE_COLOR, parsed98.blendFuncDest)
+        assertEquals(
+            ParticleParams.packBlendMode(ParticleParams.BF_ONE, ParticleParams.BF_ONE_MINUS_SOURCE_COLOR),
+            parsed98.blendMode,
+        )
+
+        // Blend-only 96-byte extended block without glow extension, plus invalid factor fallback.
+        val blendOnly96 = buildRawParticleBlock(
+            extended = true,
+            dataFlags = ParticleParams.FLAG_BLEND_EXT,
+            blendSrcByte = ParticleParams.BF_DEST_COLOR,
+            blendDstByte = 6, // invalid LSL factor -> falls back to BF_ONE_MINUS_SOURCE_ALPHA
+        )
+        assertEquals(96, blendOnly96.size)
+        val parsed96 = ParticleParams.parse(blendOnly96)
+        assertNotNull(parsed96)
+        assertEquals(0f, parsed96!!.startGlow, 1e-6f)
+        assertEquals(ParticleParams.BF_DEST_COLOR, parsed96.blendFuncSource)
+        assertEquals(ParticleParams.BF_ONE_MINUS_SOURCE_ALPHA, parsed96.blendFuncDest)
+    }
+
+    @Test fun particleEmitterSupportsFollowSrcAngularVelocityWindTargetPosTargetLinearAndRibbonOrder() {
+        // 1. FOLLOW_SRC shifts live particles by the emitter origin delta.
+        val followEmitter = ParticleEmitter(
+            coneParticleParams(
+                pattern = ParticleParams.PATTERN_DROP,
+                innerAngle = 0f,
+                outerAngle = 0f,
+                burstPartCount = 1,
+            ).copy(
+                dataFlags = ParticleParams.FLAG_FOLLOW_SRC,
+                burstRate = 1f,
+                burstSpeedMin = 0f,
+                burstSpeedMax = 0f,
+                partMaxAge = 5f,
+            ),
+            seed = 1L,
+        )
+        followEmitter.step(1f, Vec3(10f, 20f, 30f), Quat.IDENTITY)
+        assertEquals(1, followEmitter.count)
+        followEmitter.step(0.1f, Vec3(15f, 22f, 29f), Quat.IDENTITY)
+        val moved = followEmitter.sprites().first()
+        assertEquals(15f, moved.x, 1e-4f)
+        assertEquals(22f, moved.y, 1e-4f)
+        assertEquals(29f, moved.z, 1e-4f)
+
+        // 2. angularVelocity rotates emission direction over time.
+        val spinEmitter = ParticleEmitter(
+            coneParticleParams(
+                pattern = ParticleParams.PATTERN_ANGLE,
+                innerAngle = 0f,
+                outerAngle = 0f,
+                burstPartCount = 1,
+            ).copy(
+                angularVelocity = Vec3(kotlin.math.PI.toFloat() * 0.5f, 0f, 0f), // 90 deg/s around +X
+                burstRate = 1f,
+                burstSpeedMin = 4f,
+                burstSpeedMax = 4f,
+                partMaxAge = 5f,
+            ),
+            seed = 2L,
+        )
+        // After dt = 1.0s, +Z rotates 90 deg around +X toward -Y.
+        spinEmitter.step(1f, Vec3.ZERO, Quat.IDENTITY)
+        val spun = spinEmitter.sprites().first()
+        assertEquals(0f, spun.vx, 1e-3f)
+        assertTrue("Expected angularVelocity to rotate +Z toward -Y, got vy=${spun.vy}", spun.vy < -3.5f)
+        assertEquals(0f, spun.vz, 1e-3f)
+
+        // 3. WIND accelerates particles toward region wind vector.
+        val windEmitter = ParticleEmitter(
+            coneParticleParams(
+                pattern = ParticleParams.PATTERN_DROP,
+                innerAngle = 0f,
+                outerAngle = 0f,
+                burstPartCount = 1,
+            ).copy(
+                dataFlags = ParticleParams.FLAG_WIND,
+                burstRate = 0.5f,
+                burstSpeedMin = 0f,
+                burstSpeedMax = 0f,
+                partMaxAge = 5f,
+            ),
+            seed = 3L,
+        )
+        windEmitter.step(0.5f, Vec3.ZERO, Quat.IDENTITY, wind = Vec3(8f, 0f, 0f))
+        val windSprite = windEmitter.sprites().first()
+        assertTrue("Expected WIND particle to accelerate along +X, got vx=${windSprite.vx}", windSprite.vx > 3.5f)
+
+        // 4. TARGET_POS steers emitted particles toward the resolved target position.
+        val target = Vec3(10f, 0f, 0f)
+        val steeredEmitter = ParticleEmitter(
+            coneParticleParams(
+                pattern = ParticleParams.PATTERN_DROP,
+                innerAngle = 0f,
+                outerAngle = 0f,
+                burstPartCount = 1,
+            ).copy(
+                dataFlags = ParticleParams.FLAG_TARGET_POS,
+                burstRate = 0.25f,
+                maxAge = 0.3f,
+                burstSpeedMin = 0f,
+                burstSpeedMax = 0f,
+                partMaxAge = 1f,
+            ),
+            seed = 4L,
+        )
+        steeredEmitter.step(0.25f, Vec3.ZERO, Quat.IDENTITY, targetPos = target)
+        steeredEmitter.step(0.25f, Vec3.ZERO, Quat.IDENTITY, targetPos = target)
+        steeredEmitter.step(0.25f, Vec3.ZERO, Quat.IDENTITY, targetPos = target)
+        steeredEmitter.step(0.25f, Vec3.ZERO, Quat.IDENTITY, targetPos = target)
+        val steered = steeredEmitter.sprites().first()
+        assertTrue("Expected TARGET_POS particle to steer close to target x=10, got x=${steered.x}", steered.x > 8.5f)
+
+        // 5. TARGET_LINEAR interpolates particle position linearly from origin to target.
+        val linearEmitter = ParticleEmitter(
+            coneParticleParams(
+                pattern = ParticleParams.PATTERN_DROP,
+                innerAngle = 0f,
+                outerAngle = 0f,
+                burstPartCount = 1,
+            ).copy(
+                dataFlags = ParticleParams.FLAG_TARGET_LINEAR,
+                burstRate = 1f,
+                maxAge = 1.1f,
+                burstSpeedMin = 0f,
+                burstSpeedMax = 0f,
+                partMaxAge = 2f,
+            ),
+            seed = 5L,
+        )
+        linearEmitter.step(1f, Vec3(0f, 0f, 0f), Quat.IDENTITY, targetPos = Vec3(20f, 4f, 0f))
+        val linearMid = linearEmitter.sprites().first()
+        assertEquals(10f, linearMid.x, 1e-3f)
+        assertEquals(2f, linearMid.y, 1e-3f)
+
+        // 6. RIBBON preserves chronological order across expiry and sets FLAG_RIBBON_START on index 0 only.
+        val ribbonEmitter = ParticleEmitter(
+            coneParticleParams(
+                pattern = ParticleParams.PATTERN_DROP,
+                innerAngle = 0f,
+                outerAngle = 0f,
+                burstPartCount = 1,
+            ).copy(
+                dataFlags = ParticleParams.FLAG_RIBBON,
+                burstRate = 0.25f,
+                burstSpeedMin = 0f,
+                burstSpeedMax = 0f,
+                partMaxAge = 1.05f,
+            ),
+            seed = 6L,
+        )
+        for (stepIdx in 1..6) {
+            ribbonEmitter.step(0.25f, Vec3(stepIdx.toFloat(), 0f, 0f), Quat.IDENTITY)
+        }
+        val ribbonBuf = ParticleSpriteBuffer(16)
+        val packed = ribbonEmitter.packSprites(ribbonBuf)
+        assertEquals(4, packed)
+        assertTrue(ribbonBuf.isRibbon(0))
+        assertTrue(ribbonBuf.isRibbonStart(0))
+        for (i in 1 until packed) {
+            assertTrue(ribbonBuf.isRibbon(i))
+            assertFalse("Only index 0 should have FLAG_RIBBON_START", ribbonBuf.isRibbonStart(i))
+            assertTrue(
+                "Ribbon particles must stay strictly in chronological order (x[${i - 1}]=${ribbonBuf.x(i - 1)} < x[$i]=${ribbonBuf.x(i)})",
+                ribbonBuf.x(i - 1) < ribbonBuf.x(i),
+            )
+        }
     }
 }

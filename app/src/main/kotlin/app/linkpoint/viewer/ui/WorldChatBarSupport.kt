@@ -10,7 +10,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 
@@ -50,15 +52,18 @@ internal fun resolveWorldChatBarSurfaceConfig(
         )
     }
     val shape = if (navChrome == NavChrome.FRUTIGER_AERO) look.panelShape else look.inputShape
-    val containerColor = when (navChrome) {
-        NavChrome.LIQUID_GLASS -> Color.Transparent
-        NavChrome.SKEUOMORPH -> look.panelSurface
+    val isLiquidGlassActive = navChrome == NavChrome.LIQUID_GLASS && glassEnabled
+    val containerColor = when {
+        isLiquidGlassActive -> Color.Transparent
+        navChrome == NavChrome.SKEUOMORPH -> look.panelSurface
         else -> look.panelSurface.copy(alpha = 0.90f)
     }
     val border = when {
-        navChrome == NavChrome.LIQUID_GLASS -> null
+        isLiquidGlassActive || (navChrome == NavChrome.BOTTOM_DOCK && glassEnabled) -> null
 
         navChrome == NavChrome.FRUTIGER_AERO && glassEnabled && !inputFocused -> null
+
+        navChrome == NavChrome.M3_EXPRESSIVE && !inputFocused -> null
 
         navChrome == NavChrome.SKEUOMORPH -> look.borderStroke(
             color = if (inputFocused) look.inputFocusedBorder else look.controlBorder,
@@ -72,4 +77,33 @@ internal fun resolveWorldChatBarSurfaceConfig(
         containerColor = containerColor,
         border = border,
     )
+}
+
+internal fun resolveWorldChatBarBorder(
+    pack: LayoutPack,
+    look: ResolvedLook,
+    inputFocused: Boolean,
+): BorderStroke? = when {
+    pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC ->
+        look.borderStroke(Color.Transparent, width = 0.5.dp)
+
+    pack.navChrome == NavChrome.M3_EXPRESSIVE && !inputFocused -> null
+
+    else -> look.borderStroke(
+        color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
+    )
+}
+
+internal fun resolveWorldChatBarTonalElevation(
+    pack: LayoutPack,
+    look: ResolvedLook,
+): Dp = if (
+    pack.navChrome == NavChrome.BOTTOM_DOCK ||
+    pack.navChrome == NavChrome.ORBITAL_HUD ||
+    pack.navChrome == NavChrome.M3_EXPRESSIVE ||
+    pack.navChrome == NavChrome.SKEUOMORPH
+) {
+    look.cardElevation
+} else {
+    0.dp
 }

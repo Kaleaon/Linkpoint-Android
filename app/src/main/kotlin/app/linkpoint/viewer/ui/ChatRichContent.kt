@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Clear
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CommentsDisabled
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Person
@@ -80,6 +82,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -576,9 +579,12 @@ internal fun ChatMessageActionSheet(
     onSendIm: ((UUID, String) -> Unit)? = null,
     onTranslateMessage: ((ChatMessageActionTarget) -> Unit)? = null,
     onToggleOriginal: ((Long) -> Unit)? = null,
+    onOpenLink: ((String) -> Unit)? = null,
+    onCopyLink: ((String) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val detectedLinks = remember(target.bodyText) { SlurlParser.extractInlineLinks(target.bodyText) }
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -587,6 +593,7 @@ internal fun ChatMessageActionSheet(
         onClose = onDismiss,
         scrollableBody = true,
         modifier = modifier.testTag("chat_message_action_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         if (target.senderId != null) {
             ThemedButton(
@@ -665,6 +672,78 @@ internal fun ChatMessageActionSheet(
                     style = MaterialTheme.typography.bodyLarge,
                     color = cs.onSurface,
                 )
+            }
+        }
+        detectedLinks.forEachIndexed { idx, link ->
+            val shortTarget = link.rawUri
+                .removePrefix("https://")
+                .removePrefix("http://")
+                .take(28)
+            val openLabel = if (detectedLinks.size == 1) {
+                stringResource(R.string.chat_link_open_link)
+            } else {
+                stringResource(R.string.chat_link_open_specific_link, shortTarget)
+            }
+            val copyLabel = if (detectedLinks.size == 1) {
+                stringResource(R.string.chat_link_copy_link)
+            } else {
+                stringResource(R.string.chat_link_copy_specific_link, shortTarget)
+            }
+            if (onOpenLink != null) {
+                ThemedButton(
+                    onClick = {
+                        onOpenLink(link.rawUri)
+                        onDismiss()
+                    },
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("chat_message_action_open_link_$idx"),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = cs.primary)
+                        Text(
+                            text = openLabel,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            ThemedButton(
+                onClick = {
+                    (onCopyLink ?: onCopyMessage)(link.rawUri)
+                    onDismiss()
+                },
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("chat_message_action_copy_link_$idx"),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(Icons.Filled.Link, contentDescription = null, tint = cs.primary)
+                    Text(
+                        text = copyLabel,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         if (target.canTranslate && (onTranslateMessage != null || onToggleOriginal != null)) {
@@ -1222,6 +1301,7 @@ internal fun ImComposeResidentSheet(
         subtitle = stringResource(R.string.chat_im_compose_subtitle),
         onClose = onDismiss,
         modifier = Modifier.testTag("im_compose_resident_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier

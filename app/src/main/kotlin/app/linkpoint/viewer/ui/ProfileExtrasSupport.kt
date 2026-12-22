@@ -46,6 +46,7 @@ import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -253,6 +254,52 @@ internal fun TextureData.toUiBitmap(
         }
     }.getOrNull()
 }
+
+internal fun isProfileBioDirty(
+    profile: AvatarProfile?,
+    editingBio: Boolean,
+    editAbout: String,
+    editFlAbout: String,
+    editUrl: String,
+    editImageId: String,
+    editFlImageId: String,
+    editAllowPublish: Boolean,
+    editMaturePublish: Boolean,
+): Boolean = editingBio && (
+    editAbout != profile?.about.orEmpty() ||
+        editFlAbout != profile?.flAbout.orEmpty() ||
+        editUrl != profile?.profileUrl.orEmpty() ||
+        editImageId != profile?.imageId?.toString().orEmpty() ||
+        editFlImageId != profile?.flImageId?.toString().orEmpty() ||
+        editAllowPublish != (profile?.let { (it.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L } ?: true) ||
+        editMaturePublish != (profile?.let { (it.flags and ProfileFlagBits.MATURE_PUBLISH) != 0L } ?: false)
+    )
+
+internal fun isProfileAdDirty(
+    showAdForm: Boolean,
+    adTitleInput: String,
+    adDescInput: String,
+    adFeeInput: String,
+    adCategory: ClassifiedCategory,
+    adAutoRenew: Boolean,
+    adMature: Boolean,
+    adUseCurrentLoc: Boolean,
+    adBaselineTitle: String,
+    adBaselineDesc: String,
+    adBaselineFee: String,
+    adBaselineCategory: ClassifiedCategory,
+    adBaselineAutoRenew: Boolean,
+    adBaselineMature: Boolean,
+    adBaselineUseCurrentLoc: Boolean,
+): Boolean = showAdForm && (
+    adTitleInput != adBaselineTitle ||
+        adDescInput != adBaselineDesc ||
+        adFeeInput != adBaselineFee ||
+        adCategory != adBaselineCategory ||
+        adAutoRenew != adBaselineAutoRenew ||
+        adMature != adBaselineMature ||
+        adUseCurrentLoc != adBaselineUseCurrentLoc
+    )
 
 @Composable
 internal fun ProfileAddFriendActionButton(

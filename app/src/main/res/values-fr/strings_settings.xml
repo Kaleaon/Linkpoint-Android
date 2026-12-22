@@ -723,6 +723,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Activé — diffuser l\'état de saisie aux résidents proches dans le chat local</string>
     <string name="settings_chat_send_local_typing_indicators_title">Envoyer l\'état de saisie du chat local</string>
     <string name="settings_chat_translation_downloaded_packs_header">Packs hors ligne téléchargés</string>
+    <string name="settings_chat_translation_follow_app_language_summary">Suivre la langue de l\'application (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Traduit automatiquement en ligne sur l\'appareil les messages locaux reçus dans une autre langue</string>
     <string name="settings_chat_translation_local_auto_title">Traduire automatiquement le chat local</string>
     <string name="settings_chat_translation_manage_packs_action">Gérer les packs de langues hors ligne</string>
@@ -1035,7 +1036,11 @@
     <string name="settings_estate_admin_terrain_status_download_failed">Échec du téléchargement RAW : %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">Terrain RAW enregistré (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">Téléchargement du terrain RAW (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">Taille de fichier RAW invalide (%1$d octets). Attendu : %2$d octets pour une région 256×256.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="one">Taille de fichier RAW invalide (%1$d octet). Attendu : %2$d octets pour une région 256×256.</item>
+        <item quantity="many">Taille de fichier RAW invalide (%1$d octets). Attendu : %2$d octets pour une région 256×256.</item>
+        <item quantity="other">Taille de fichier RAW invalide (%1$d octets). Attendu : %2$d octets pour une région 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Échec de la mise à jour des matériaux PBR via ModifyRegion.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">Échec de l\'envoi RAW : %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Terrain RAW envoyé (%1$s)</string>
@@ -1821,7 +1826,11 @@
     <string name="settings_outfits_group_clothing_layers">Vêtements et calques</string>
     <string name="settings_outfits_hero_active_badge">ACTIF</string>
     <string name="settings_outfits_hero_custom_look">Tenue personnalisée</string>
-    <string name="settings_outfits_hero_hud_count">%1$d HUD</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="one">%1$d HUD</item>
+        <item quantity="many">%1$d HUD</item>
+        <item quantity="other">%1$d HUD</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">Réinitialiser le squelette</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Réinitialiser le squelette et la pose de l\'avatar</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Squelette et pose de l\'avatar réinitialisés.</string>
@@ -2098,7 +2107,7 @@
     <string name="settings_search_keywords_chat_ai">chat ia résumé réponses rapides aicore local</string>
     <string name="settings_search_keywords_chat_translation">discussion traduction traduire hors ligne pack langue</string>
     <string name="settings_search_keywords_connection">connexion reconnexion wifi batterie arrière-plan réseau connectivité</string>
-    <string name="settings_search_keywords_controls">commandes saisie manette contrôleur clavier haptique vibration réduire animations grand texte dictée saisie frappe animation indicateur typing indicator</string>
+    <string name="settings_search_keywords_controls">commandes saisie manette contrôleur clavier haptique vibration réduire animations grand texte dictée saisie frappe animation indicateur</string>
     <string name="settings_search_keywords_diagnostics">développeur diagnostic bogue rapport journaux plantage performances moniteur</string>
     <string name="settings_search_keywords_display_name">nom affiché nom utilisateur ancien avatar format</string>
     <string name="settings_search_keywords_graphics">graphismes qualité images distance affichage ombres niveau détail économie batterie mémoire</string>
@@ -2165,6 +2174,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Tons bijoux profonds associés à l\'or, l\'argent, le bronze et le platine</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Thèmes sombres très contrastés : télémétrie, phosphore et néon</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">Garder les HUD portés visibles et interactifs en vue subjective, sauf blocage par RLVa.</string>
+    <string name="settings_show_huds_in_mouselook_title">Afficher les HUD en vue subjective</string>
     <string name="settings_sound_3d_ambient">Sons d’objets 3D et d’ambiance</string>
     <string name="settings_sound_music_stream_summary">Moteur Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS et .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Flux musical</string>

@@ -407,16 +407,33 @@
     <string name="land_watchdog_stage_48h">48h before</string>
     <string name="land_watchdog_stages_summary">Schedules 48h, 24h, and 2h expiry reminders automatically.</string>
     <string name="land_watchdog_track_lease">Track Lease</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · Active</string>
     <string name="offline_grid_cached_grids_title">Cached Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Stop stuck animations, revoke script permissions, or reset deformed skeleton</string>
     <string name="outfits_avatar_health_open_button">Open</string>
     <string name="outfits_remove_folder_failed_fallback">Could not remove %1$s</string>
     <string name="outfits_remove_folder_success_fallback">Removed %1$s</string>
     <string name="phototools_camera_rail_default_name">Rail %1$d (%2$ds)</string>
+    <string name="phototools_clear_reference_a">Clear A</string>
+    <string name="phototools_clear_reference_a_cd">Clear pinned reference A look</string>
+    <string name="phototools_compare_after_badge">After</string>
+    <string name="phototools_compare_before_badge">Before</string>
+    <string name="phototools_compare_divider_cd">Split compare divider</string>
+    <string name="phototools_compare_divider_state">%1$d%% before</string>
+    <string name="phototools_compare_hold">Compare</string>
+    <string name="phototools_compare_hold_active_state">Showing before look</string>
+    <string name="phototools_compare_hold_cd">Press and hold to compare original scene</string>
+    <string name="phototools_compare_hold_inactive_state">Showing active look</string>
     <string name="phototools_lens_caption">Frame any sign, poster, or QR code in the viewport to extract text, open links safely, or translate offline.</string>
     <string name="phototools_lens_capture">Frame &amp; Scan Viewport</string>
     <string name="phototools_mode_lens">Lens</string>
+    <string name="phototools_pin_reference_a">Pin A</string>
+    <string name="phototools_pin_reference_a_cd">Pin current look as reference A for A/B comparison</string>
+    <string name="phototools_split_compare">Split</string>
+    <string name="phototools_split_compare_cd">Toggle live split-screen compare</string>
+    <string name="phototools_split_fallback_battery">Live split-wipe paused in Battery Saver; press and hold Compare to preview.</string>
+    <string name="phototools_split_fallback_gles">Live split-wipe requires Filament; press and hold Compare to preview.</string>
+    <string name="phototools_split_fallback_stereo">Live split-wipe unavailable in stereo preview; press and hold Compare to preview.</string>
+    <string name="phototools_split_fallback_thermal">Live split-wipe paused while cooling down; press and hold Compare to preview.</string>
     <string name="planet_action_backward_cd">Move backward</string>
     <string name="planet_action_fly">Fly</string>
     <string name="planet_action_fly_active">Fly ✓</string>
@@ -479,6 +496,8 @@
     <string name="render_auto_reason_driver_denylisted">Auto mode selected OpenGL ES because this GPU driver (%1$s) is on the Vulkan stability denylist.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">Auto mode selected OpenGL ES because this device\'s GPU driver is on the Vulkan stability denylist.</string>
     <string name="render_auto_reason_gpu_unverified">Auto mode selected OpenGL ES because the GPU driver name could not be verified yet.</string>
+    <string name="render_auto_reason_init_failure_latched">Auto mode switched to OpenGL ES after Vulkan failed to initialize on this OS and app version (%1$s). Tap Retry Vulkan to test Vulkan again.</string>
+    <string name="render_auto_reason_init_failure_latched_generic">Auto mode switched to OpenGL ES after Vulkan failed to initialize on this OS and app version. Tap Retry Vulkan to test Vulkan again.</string>
     <string name="render_auto_reason_runtime_crash_latched">Auto mode switched to OpenGL ES after a previous Vulkan native crash on this OS build. Tap Retry Vulkan to test Vulkan again.</string>
     <string name="render_auto_reason_sdk_too_old">Auto mode selected OpenGL ES because automatic Vulkan requires Android API %1$d+ (device is API %2$d).</string>
     <string name="render_auto_reason_vulkan_unavailable">Auto mode selected OpenGL ES because Vulkan 1.1+ hardware support is unavailable on this device.</string>
@@ -493,6 +512,8 @@
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan could not initialize on this GPU (%1$s). Filament automatically switched to OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">Vulkan 1.1+ hardware support is unavailable on this device. Filament automatically switched to OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">This device reports Vulkan %1$d.%2$d, while Linkpoint requires Vulkan 1.1+. Filament automatically switched to OpenGL ES.</string>
+    <string name="snapshot_preview_split_compare_cd">Toggle before and after split curtain</string>
+    <string name="snapshot_preview_split_compare_toggle">Split A/B</string>
     <string name="sound_audio_profile_glass_aqua">Glass &amp; Aqua</string>
     <string name="sound_audio_profile_minimal_editorial">Minimal Editorial</string>
     <string name="sound_audio_profile_neutral">Neutral</string>
@@ -684,6 +705,11 @@
         <item quantity="one">ARC %1$d · %2$d attachment (JellyDoll)</item>
         <item quantity="other">ARC %1$d · %2$d attachments (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
+    <string name="world_action_arc_triage_near_limit">Near limit</string>
+    <string name="world_action_arc_triage_over_limit">Over limit</string>
+    <string name="world_action_arc_triage_title">Render Complexity (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">Under budget</string>
     <string name="world_action_attach_blocked_rlva">Attach blocked by RLVa</string>
     <string name="world_action_attached_object">Attached %1$s</string>
     <string name="world_action_build_chip">Build</string>
@@ -692,6 +718,7 @@
     <string name="world_action_creator_fallback">Creator</string>
     <string name="world_action_derender_perm">Derender (Perm)</string>
     <string name="world_action_derender_temp">Derender (Temp)</string>
+    <string name="world_action_drop_desc">Drop onto land in world</string>
     <string name="world_action_error_request_failed">Request failed</string>
     <string name="world_action_object_blocked">Object blocked</string>
     <string name="world_action_object_unblocked">Object unblocked</string>
@@ -812,7 +839,10 @@
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD conflict (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Paused in Mouselook</string>
     <string name="world_ao_subtitle_no_override">Active · %1$s (no override assigned)</string>
-    <string name="world_ao_subtitle_off" tools:ignore="PluralsCandidate">Off · %1$s (%2$d anims)</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="one">Off · %1$s (%2$d anim)</item>
+        <item quantity="other">Off · %1$s (%2$d anims)</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">Paused on furniture sit</string>
     <string name="world_ao_subtitle_yielded">Yielded to %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Yielded to scripted furniture</string>
@@ -821,12 +851,10 @@
     <string name="world_ao_transport_off">Client AO Off</string>
     <string name="world_ao_yield_hud_summary">Pauses client AO when a worn scripted HUD animates your avatar</string>
     <string name="world_ao_yield_hud_title">Yield to Worn HUD AO</string>
-    <string name="world_area_search_action_beacon">Beacon</string>
     <string name="world_area_search_action_clear_beacon">Clear beacon</string>
     <string name="world_area_search_action_derez">Derez</string>
     <string name="world_area_search_action_deselect">Deselect</string>
     <string name="world_area_search_action_focus">Focus</string>
-    <string name="world_area_search_action_inspect">Inspect object</string>
     <string name="world_area_search_action_inspect_short">Inspect</string>
     <string name="world_area_search_action_more">More actions</string>
     <string name="world_area_search_action_owner_profile">Owner profile</string>
@@ -938,8 +966,14 @@
     <string name="world_area_search_inspector_subtitle_empty">Select an object from Nearby to inspect</string>
     <string name="world_area_search_land_impact_short">LI %1$d</string>
     <string name="world_area_search_lights">Lights</string>
-    <string name="world_area_search_matches_in_region" tools:ignore="PluralsCandidate">%1$d matches in region</string>
-    <string name="world_area_search_matches_within" tools:ignore="PluralsCandidate">%1$d matches within %2$d m</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="one">%1$d match in region</item>
+        <item quantity="other">%1$d matches in region</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="one">%1$d match within %2$d m</item>
+        <item quantity="other">%1$d matches within %2$d m</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">No matching objects or residents nearby.</string>
     <string name="world_area_search_object_inspector_title">Object Inspector</string>
     <string name="world_area_search_objects">Objects</string>
@@ -1202,7 +1236,6 @@
     <string name="world_build_studio_base_material_load_failed">Failed to load base material asset.</string>
     <string name="world_build_studio_blank">Blank</string>
     <string name="world_build_studio_blank_texture_name">Blank Texture</string>
-    <string name="world_build_studio_blue">Blue</string>
     <string name="world_build_studio_browse">Browse</string>
     <string name="world_build_studio_bumpiness">Bumpiness</string>
     <string name="world_build_studio_bumpiness_bark">Bark</string>
@@ -1224,6 +1257,18 @@
     <string name="world_build_studio_bumpiness_suction">Suction</string>
     <string name="world_build_studio_bumpiness_weave">Weave</string>
     <string name="world_build_studio_bumpiness_woodgrain">Woodgrain</string>
+    <string name="world_build_studio_camera_eyedropper_cd">Sample color from phone camera</string>
+    <string name="world_build_studio_camera_eyedropper_freeze">Lock Frame</string>
+    <string name="world_build_studio_camera_eyedropper_grant_permission">Allow Camera</string>
+    <string name="world_build_studio_camera_eyedropper_label">Camera</string>
+    <string name="world_build_studio_camera_eyedropper_no_hardware">No camera hardware is available on this device. Use the viewport eyedropper or RGB sliders instead.</string>
+    <string name="world_build_studio_camera_eyedropper_palette_title">Dominant Palette</string>
+    <string name="world_build_studio_camera_eyedropper_permission_denied">Camera permission was denied. You can still sample colors from the 3D viewport or tune the RGB sliders.</string>
+    <string name="world_build_studio_camera_eyedropper_permission_required">Camera permission is required to sample live colors from the physical world.</string>
+    <string name="world_build_studio_camera_eyedropper_switch_camera">Flip Camera</string>
+    <string name="world_build_studio_camera_eyedropper_title">Camera Color Eyedropper</string>
+    <string name="world_build_studio_camera_eyedropper_torch">Torch</string>
+    <string name="world_build_studio_camera_eyedropper_unfreeze">Resume Live</string>
     <string name="world_build_studio_clear_selection">Clear</string>
     <string name="world_build_studio_click_action_buy">Buy</string>
     <string name="world_build_studio_click_action_ignore">Ignore</string>
@@ -1260,6 +1305,9 @@
     <string name="world_build_studio_edit">Edit</string>
     <string name="world_build_studio_edit_linked">Edit linked</string>
     <string name="world_build_studio_edit_permissions">Edit Permissions</string>
+    <string name="world_build_studio_eyedropper_apply_color">Apply Color</string>
+    <string name="world_build_studio_eyedropper_live_readout_desc">Sampled color %1$s, red %2$d, green %3$d, blue %4$d</string>
+    <string name="world_build_studio_eyedropper_swatch_cd">Apply color swatch %1$s</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_copied_status">Copied face appearance parameters</string>
     <string name="world_build_studio_face_indexed">Face F%1$d</string>
@@ -1321,8 +1369,8 @@
     <string name="world_build_studio_flag_temporary">Temporary</string>
     <string name="world_build_studio_fullbright">Fullbright</string>
     <string name="world_build_studio_glow">Glow</string>
-    <string name="world_build_studio_green">Green</string>
     <string name="world_build_studio_grid_decimal_precision_label">Decimal precision</string>
+    <string name="world_build_studio_grid_frame_cd">Coordinate frame</string>
     <string name="world_build_studio_grid_frame_local">Local</string>
     <string name="world_build_studio_grid_frame_reference">Reference</string>
     <string name="world_build_studio_grid_frame_title">Grid &amp; Frame</string>
@@ -1346,6 +1394,7 @@
     <string name="world_build_studio_inspect">Inspect</string>
     <string name="world_build_studio_invalid_number_error">Invalid number</string>
     <string name="world_build_studio_invalid_uuid_error">Enter a valid 36-character UUID or pick from Inventory.</string>
+    <string name="world_build_studio_legacy_tint_color">Tint Color</string>
     <string name="world_build_studio_link">Link</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="one">Linked %1$d prim (root #%2$d)</item>
@@ -1547,7 +1596,6 @@
     <string name="world_build_studio_profile_cut_end">Profile Cut End</string>
     <string name="world_build_studio_quick_permissions">Quick Permissions</string>
     <string name="world_build_studio_read">Read</string>
-    <string name="world_build_studio_red">Red</string>
     <string name="world_build_studio_region_pos_section">Region Pos (m)</string>
     <string name="world_build_studio_region_pos_subtitle">Region Pos %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">Permanently remove \"%1$s\" from this object\'s contents?</string>
@@ -1708,6 +1756,12 @@
     <string name="world_build_studio_twist_begin">Twist Begin</string>
     <string name="world_build_studio_unlocked_status">Object unlocked</string>
     <string name="world_build_studio_update_name_description">Update Name &amp; Description</string>
+    <string name="world_build_studio_viewport_eyedropper_cd">Sample color from 3D viewport</string>
+    <string name="world_build_studio_viewport_eyedropper_label">Viewport</string>
+    <string name="world_build_studio_viewport_eyedropper_unavailable">Viewport snapshot is currently unavailable.</string>
+    <string name="world_build_studio_viewport_loupe_hint">Drag across the frozen viewport frame to sample a color, then release to apply.</string>
+    <string name="world_build_studio_viewport_loupe_surface_desc">Frozen 3D viewport color sampling canvas</string>
+    <string name="world_build_studio_viewport_loupe_title">Viewport Color Eyedropper</string>
     <string name="world_build_undo_kind_applied">Undid %1$s edit</string>
     <string name="world_build_undo_kind_cd">Undo %1$s</string>
     <string name="world_cam_pitch_down_cd">Pitch camera down</string>
@@ -1896,6 +1950,8 @@
     <string name="world_fire_button_state_firing">Firing</string>
     <string name="world_fire_button_state_ready">Ready</string>
     <string name="world_fly_parcel_restricted_cd">Fly (parcel restricts flying)</string>
+    <string name="world_focus_mode_hint_hud">HUD mode · Menu to move</string>
+    <string name="world_focus_mode_hint_move">Move mode · Menu/Back for HUD</string>
     <string name="world_gesture_editor_action_create">Create</string>
     <string name="world_gesture_editor_action_preview">Preview</string>
     <string name="world_gesture_editor_action_reload">Reload</string>
@@ -2108,12 +2164,18 @@
     <string name="world_highlight_transparent_title">Highlight Transparent</string>
     <string name="world_hud_action_adjust">Adjust</string>
     <string name="world_hud_action_detach">Detach</string>
+    <string name="world_hud_action_drop">Drop</string>
     <string name="world_hud_action_front">Front</string>
     <string name="world_hud_action_front_cd">Bring %1$s to front</string>
     <string name="world_hud_action_reattach">Re-attach</string>
     <string name="world_hud_attached_section">Attached</string>
+    <string name="world_hud_complexity_xray_cd">Toggle live avatar complexity X-Ray badges</string>
+    <string name="world_hud_complexity_xray_chip">ARC X-Ray</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Detached</string>
+    <string name="world_hud_drop_confirm_action">Drop HUD</string>
+    <string name="world_hud_drop_confirm_body">Drop \"%1$s\" onto the ground? You can pick it up or attach it again in world if the parcel allows building.</string>
+    <string name="world_hud_drop_confirm_title">Drop HUD onto land?</string>
     <string name="world_hud_empty_attached">No HUDs currently attached</string>
     <string name="world_hud_exit_stereo_chip">Exit Stereo</string>
     <string name="world_hud_front_badge">Front</string>
@@ -2125,6 +2187,7 @@
     <string name="world_hud_live_face_inactive_cd">Start live face camera puppeteering</string>
     <string name="world_hud_live_face_on">Live Face · CAM</string>
     <string name="world_hud_menu_scale_padding">Global Scale &amp; Padding…</string>
+    <string name="world_hud_mouselook_hidden_notice">Worn HUDs are hidden in Mouselook. Exit Mouselook or enable Show HUDs in mouselook in Controls settings.</string>
     <string name="world_hud_pan_down_cd">Move HUD down</string>
     <string name="world_hud_pan_left_cd">Move HUD left</string>
     <string name="world_hud_pan_right_cd">Move HUD right</string>
@@ -2148,8 +2211,12 @@
     <string name="world_hud_stats_attachments_suffix" tools:ignore="PluralsCandidate"> · %1$d att</string>
     <string name="world_hud_stats_gpu_skin_suffix" translatable="false"> · %1$d GPU</string>
     <string name="world_hud_stats_jelly_dolls_suffix" tools:ignore="PluralsCandidate"> (%1$d simplified)</string>
-    <string name="world_hud_stats_particles" tools:ignore="PluralsCandidate">%1$d particles</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="one">%1$d particle</item>
+        <item quantity="other">%1$d particles</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · shadows</string>
+    <string name="world_hud_status_drop_requested">Drop requested for %1$s.</string>
     <string name="world_hud_toggle_cd">Toggle %1$s visibility</string>
     <string name="world_inspector_action_derender">Derender</string>
     <string name="world_inspector_action_reset_scripts">Reset Scripts</string>
@@ -2398,6 +2465,7 @@
         <item quantity="other">Minimap · North up · %1$d residents nearby</item>
     </plurals>
     <string name="world_map_mini_title">Mini Map · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Navigation active</string>
     <string name="world_map_no_regions_found">No online regions found matching \"%1$s\".</string>
     <string name="world_map_offline_water">Offline / Water</string>
     <string name="world_map_offline_water_unavailable">Offline / Water (%1$d, %2$d) — teleport unavailable</string>
@@ -2436,6 +2504,7 @@
         <item quantity="one">%1$d resident</item>
         <item quantity="other">%1$d residents</item>
     </plurals>
+    <string name="world_map_reticle_cd">Map selection reticle</string>
     <string name="world_map_same_region_altitude_hint">Current altitude (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">Scan a SLurl QR code to populate a map destination.</string>
     <string name="world_map_scanned_slurl">Scanned SLurl: %1$s</string>
@@ -2654,11 +2723,13 @@
     <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disk %2$s · Miss %3$s · Err %4$s (%5$s act)</string>
     <string name="world_perf_overlay_asset_decode">Decode: tex %1$s · mesh %2$s · mat %3$s</string>
     <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_rates" translatable="false">J2K: %1$s MP/s · %2$s MB/s · HTTP err: %3$s</string>
     <string name="world_perf_overlay_asset_sculpt_evictions" translatable="false">Sculpt: %1$s · VRAM evict: %2$s (%3$sMB)</string>
     <string name="world_perf_overlay_asset_streamer">Stream: %1$s q · %2$s act · %3$s GPU (%4$sMB) · %5$s fail</string>
     <string name="world_perf_overlay_hide_cd">Hide Performance Monitor Overlay</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (avg %3$s, max %4$s)</string>
     <string name="world_perf_overlay_network_eq_idle" translatable="false">EQ idle timeouts: %1$s</string>
+    <string name="world_perf_overlay_network_resend_rate" translatable="false">UDP resend rate: %1$s</string>
     <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · Phys %3$s · Ag:%4$s Scr:%5$s</string>
     <string name="world_perf_overlay_network_sim_times">Times: frame %1$s · net %2$s · phys %3$s · scr %4$s · ag %5$s · img %6$s</string>
     <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · Loss %3$s · R:%4$s L:%5$s</string>
@@ -2845,10 +2916,25 @@
     <string name="world_planet_leave">Leave</string>
     <string name="world_planet_leave_confirm_message">Leave %1$s and return to the login screen?</string>
     <string name="world_planet_leave_confirm_title">Leave world?</string>
+    <string name="world_pose_stand_ao_paused">AO Paused</string>
+    <string name="world_pose_stand_auto_stand">Auto-Stand</string>
+    <string name="world_pose_stand_hud_ao_hint">Scripted HUD AO (%1$s) may override Pose Stand until paused.</string>
+    <string name="world_pose_stand_off">Pose Stand: Off</string>
+    <string name="world_pose_stand_on">Pose Stand: On</string>
+    <string name="world_pose_stand_stance_arms_downward">Arms Down</string>
+    <string name="world_pose_stand_stance_arms_forward">Arms Forward</string>
+    <string name="world_pose_stand_stance_arms_straight">Arms Straight</string>
+    <string name="world_pose_stand_stance_arms_upward">Arms Up</string>
+    <string name="world_pose_stand_stance_neutral_sit">Sit</string>
+    <string name="world_pose_stand_stance_neutral_stand">Stand</string>
+    <string name="world_pose_stand_stance_t_pose">T-Pose</string>
+    <string name="world_pose_stand_title">Pose Stand</string>
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="one">%1$d bone posed locally</item>
         <item quantity="other">%1$d bones posed locally</item>
     </plurals>
+    <string name="world_poser_capture_action_record">Record Clip</string>
+    <string name="world_poser_capture_action_snapshot">Snapshot</string>
     <plurals name="world_poser_capture_blendshapes_detected">
         <item quantity="one">%1$d blendshape active. %2$s</item>
         <item quantity="other">%1$d blendshapes active. %2$s</item>
@@ -2859,6 +2945,10 @@
     <string name="world_poser_capture_camera_hint">Frame the full body or upper body, then tap Capture Frame.</string>
     <string name="world_poser_capture_camera_live">Live Camera</string>
     <string name="world_poser_capture_camera_unavailable">Camera hardware is unavailable on this device. Choose a photo instead.</string>
+    <plurals name="world_poser_capture_clip_imported">
+        <item quantity="one">Imported %1$d keyframe (%2$ss) from camera mocap.</item>
+        <item quantity="other">Imported %1$d keyframes (%2$ss) from camera mocap.</item>
+    </plurals>
     <string name="world_poser_capture_detection_failed">Pose detection failed. Try better lighting or reposition the camera.</string>
     <string name="world_poser_capture_dialog_subtitle">All pose detection runs strictly on-device. Camera frames and landmarks are never sent over the network.</string>
     <string name="world_poser_capture_dialog_title">Capture Pose</string>
@@ -2876,6 +2966,17 @@
     <string name="world_poser_capture_pick_photo">Pick Photo</string>
     <string name="world_poser_capture_pose_action">Capture Pose</string>
     <string name="world_poser_capture_processing">Detecting 3D pose landmarks…</string>
+    <plurals name="world_poser_capture_record_frames">
+        <item quantity="one">%1$d frame</item>
+        <item quantity="other">%1$d frames</item>
+    </plurals>
+    <string name="world_poser_capture_record_limit_reached">Reached Second Life\'s 60-second animation limit.</string>
+    <string name="world_poser_capture_record_seamless_loop">Seamless Loop Closure</string>
+    <string name="world_poser_capture_record_seamless_loop_summary">Cross-fades clip tail smoothly into start pose.</string>
+    <string name="world_poser_capture_record_start">Start Recording</string>
+    <string name="world_poser_capture_record_stop">Stop &amp; Import</string>
+    <string name="world_poser_capture_record_timer">%1$ss / 60.0s</string>
+    <string name="world_poser_capture_record_too_short">Record at least two valid frames before importing a clip.</string>
     <plurals name="world_poser_capture_success">
         <item quantity="one">Applied %1$d joint from pose capture (tap Undo to revert).</item>
         <item quantity="other">Applied %1$d joints from pose capture (tap Undo to revert).</item>
@@ -2950,6 +3051,28 @@
     <string name="world_poser_section_body_group_joint">Body Group &amp; Joint</string>
     <string name="world_poser_section_publish_capture">Publish, Export &amp; Capture</string>
     <string name="world_poser_section_quick_presets">Quick Pose Presets</string>
+    <string name="world_poser_timeline_add_keyframe">Add Keyframe</string>
+    <string name="world_poser_timeline_delete_keyframe">Delete</string>
+    <string name="world_poser_timeline_duplicate_keyframe">Duplicate</string>
+    <string name="world_poser_timeline_empty_hint">Add keyframes or record a camera clip to build a multi-frame Second Life animation (up to 60s).</string>
+    <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$ss</string>
+    <string name="world_poser_timeline_loop_in_label">Loop In</string>
+    <string name="world_poser_timeline_loop_out_label">Loop Out</string>
+    <string name="world_poser_timeline_loop_summary">Wraps playback between Loop In and Loop Out points.</string>
+    <string name="world_poser_timeline_loop_title">Loop Playback</string>
+    <string name="world_poser_timeline_move_earlier">-0.1s</string>
+    <string name="world_poser_timeline_move_later">+0.1s</string>
+    <string name="world_poser_timeline_pause">Pause</string>
+    <string name="world_poser_timeline_play">Play</string>
+    <string name="world_poser_timeline_scrubber_label">Playhead (%1$ss / %2$ss)</string>
+    <string name="world_poser_timeline_seamless_loop_summary">Cross-fades the tail into the Loop In pose for pop-free loops.</string>
+    <string name="world_poser_timeline_seamless_loop_title">Seamless Loop Blend</string>
+    <string name="world_poser_timeline_section_title">Animation Timeline</string>
+    <string name="world_poser_timeline_selected_time">Selected #%1$d at %2$ss</string>
+    <plurals name="world_poser_timeline_summary">
+        <item quantity="one">%1$d keyframe · %2$ss</item>
+        <item quantity="other">%1$d keyframes · %2$ss</item>
+    </plurals>
     <string name="world_posture_controls_cd">Posture controls</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · scale %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s is not for sale</string>
@@ -3349,8 +3472,11 @@
     <string name="world_tools_teleport_history_title">Teleport History</string>
     <string name="world_tools_teleports">Teleports</string>
     <string name="world_tools_world_map">World Map</string>
+    <string name="world_touch_cockpit_disconnected_state">Disconnected</string>
     <string name="world_touch_cockpit_exit">Exit Theater</string>
     <string name="world_touch_cockpit_exit_cd">Exit Theater Mode and return 3D world to this screen</string>
+    <string name="world_touch_cockpit_exit_mouselook">Exit Mouselook</string>
+    <string name="world_touch_cockpit_exit_mouselook_cd">Exit Mouselook and return to third-person camera</string>
     <string name="world_touch_cockpit_external_display_fallback">External Display</string>
     <string name="world_touch_cockpit_hud_free_badge">HUD-Free Projection</string>
     <string name="world_touch_cockpit_hud_visible_badge">HUD Projection On</string>
@@ -3362,6 +3488,7 @@
     <string name="world_touch_cockpit_preset_front">Front</string>
     <string name="world_touch_cockpit_preset_overhead">Overhead</string>
     <string name="world_touch_cockpit_preset_reset">Reset</string>
+    <string name="world_touch_cockpit_release_keys_active_state">Controls captured by script</string>
     <string name="world_touch_cockpit_show_hud">External HUD</string>
     <string name="world_touch_cockpit_show_hud_cd">Show worn Second Life HUDs on the external display</string>
     <string name="world_touch_cockpit_tab_chat">Chat</string>
@@ -3522,6 +3649,12 @@
     <string name="world_world_up">Up</string>
     <string name="world_xr_head_track_off">Head Track: Off</string>
     <string name="world_xr_head_track_on">Head Track: On</string>
+    <string name="world_xray_badge_arc_anon_cd">Nearby resident, ARC %1$s, tap to triage</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">Nearby resident, ARC %1$s, JellyDoll active, tap to triage</string>
+    <string name="world_xray_badge_arc_cd">%1$s, ARC %2$s, tap to triage</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s, ARC %2$s, JellyDoll active, tap to triage</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">Enter Zen 3D mode</string>
     <string name="world_zen_mode_exit_cd">Exit Zen 3D mode</string>
 </resources>

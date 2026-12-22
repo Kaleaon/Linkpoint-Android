@@ -119,6 +119,7 @@ import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -135,6 +136,7 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -142,6 +144,7 @@ import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import app.linkpoint.viewer.ui.components.retroInputWell
 import app.linkpoint.viewer.ui.components.skeuomorphRoundedBevel
+import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
@@ -1628,15 +1631,11 @@ fun WorldChatBar(
 
     val feedShape: Shape = look.feedShape
     val containerColor = look.panelSurface.copy(alpha = 0.90f)
-    val border: BorderStroke = if (
-        pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
-    ) {
-        look.borderStroke(Color.Transparent, width = 0.5.dp)
-    } else {
-        look.borderStroke(
-            color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
-        )
-    }
+    val border: BorderStroke? = resolveWorldChatBarBorder(
+        pack = pack,
+        look = look,
+        inputFocused = inputFocused,
+    )
     val chatBarSurfaceConfig = resolveWorldChatBarSurfaceConfig(
         navChrome = pack.navChrome,
         look = look,
@@ -1917,10 +1916,11 @@ fun WorldChatBar(
         )
 
         val chatBarModifier = when (pack.navChrome) {
-            NavChrome.LIQUID_GLASS ->
-                Modifier
-                    .fillMaxWidth()
-                    .themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
+            NavChrome.LIQUID_GLASS -> if (glassEnabled) {
+                Modifier.fillMaxWidth().themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
+            } else {
+                Modifier.fillMaxWidth()
+            }
 
             NavChrome.WINAMP_CLASSIC ->
                 Modifier
@@ -1936,6 +1936,16 @@ fun WorldChatBar(
                         thickness = 1.5.dp,
                     )
 
+            NavChrome.STARGATE_COMMAND ->
+                Modifier
+                    .fillMaxWidth()
+                    .stargateTacticalFrameForSurface(cs.primary, chatBarSurfaceConfig.containerColor, cs)
+
+            NavChrome.MAC_AQUA ->
+                Modifier
+                    .fillMaxWidth()
+                    .macAquaGel(tint = cs.surfaceContainerHigh, cornerRadius = pack.cornerSmall.coerceAtLeast(10.dp))
+
             NavChrome.PIP_BOY ->
                 Modifier
                     .fillMaxWidth()
@@ -1944,14 +1954,6 @@ fun WorldChatBar(
             else -> Modifier.fillMaxWidth()
         }
 
-        val chatBarTonalElevation = when (pack.navChrome) {
-            NavChrome.BOTTOM_DOCK,
-            NavChrome.ORBITAL_HUD,
-            NavChrome.SKEUOMORPH,
-            -> look.cardElevation
-
-            else -> 0.dp
-        }
         val surfaceModifier = chatBarModifier
             .defaultMinSize(minHeight = barMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
             .then(if (onInputBarHeightChanged != null) Modifier.onSizeChanged { onInputBarHeightChanged(it.height) } else Modifier)
@@ -1962,7 +1964,7 @@ fun WorldChatBar(
             contentColor = cs.onSurface,
             border = chatBarSurfaceConfig.border,
             useDefaultBorder = false,
-            tonalElevation = chatBarTonalElevation,
+            tonalElevation = resolveWorldChatBarTonalElevation(pack = pack, look = look),
             shadowElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else null,
             applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH,
             modifier = surfaceModifier,
@@ -1974,6 +1976,9 @@ fun WorldChatBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                if (pack.navChrome == NavChrome.STARGATE_COMMAND) {
+                    StargateChevronTelemetryAccent(accentColor = cs.primary, containerColor = containerColor, compact = true, modifier = Modifier.padding(start = 4.dp))
+                }
                 // Toggle recent local chat mini-feed overlay with unread local badge
                 val unreadLocalCount = chatUnread.localCount
                 val unreadBadgeLabel = worldChatUnreadBadgeLabel(
@@ -2651,7 +2656,7 @@ private fun WorldChatMiniFeed(
     lines: List<ChatEntry>,
     translationStates: Map<Long, MessageTranslationState>,
     containerColor: Color,
-    border: BorderStroke,
+    border: BorderStroke?,
     shape: Shape,
     onOpenFullChat: () -> Unit,
     onLinkClick: (uri: String, sender: String) -> Unit,
@@ -2673,6 +2678,7 @@ private fun WorldChatMiniFeed(
         containerColor = containerColor,
         contentColor = cs.onSurface,
         border = border,
+        useDefaultBorder = false,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("world_chat_feed"),

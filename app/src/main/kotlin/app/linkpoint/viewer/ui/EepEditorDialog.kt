@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -951,11 +952,12 @@ private fun EepDayCycleTabContent(
             d.copy(timeOfDayFraction = it, useFourPhaseCycle = true)
         }
     }
+    val dayLengthHours = draft.dayLengthHours.roundToInt()
     EepSliderRow(
         label = stringResource(R.string.world_eep_slider_day_length),
         value = draft.dayLengthHours,
         range = 1f..24f,
-        display = stringResource(R.string.world_eep_slider_day_length_hours, draft.dayLengthHours.roundToInt()),
+        display = pluralStringResource(R.plurals.world_eep_slider_day_length_hours, dayLengthHours, dayLengthHours),
         tag = "eep_day_length",
         onValueChange = onDayLengthChange,
     )

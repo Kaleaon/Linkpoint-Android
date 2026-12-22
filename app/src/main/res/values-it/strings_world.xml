@@ -370,16 +370,33 @@
     <string name="hud_visibility_show_all_button">Mostra tutto HUD</string>
     <string name="hud_visibility_top_bar_summary">Pulsanti audio, voce, preferenze rapide e strumenti</string>
     <string name="hud_visibility_top_bar_title">Barra essenziale superiore</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · Attivo</string>
     <string name="offline_grid_cached_grids_title">Grid in cache</string>
     <string name="outfits_avatar_health_card_subtitle">Ferma animazioni bloccate, revoca permessi script o ripristina scheletro deformato</string>
     <string name="outfits_avatar_health_open_button">Apri</string>
     <string name="outfits_remove_folder_failed_fallback">Impossibile rimuovere %1$s</string>
     <string name="outfits_remove_folder_success_fallback">Rimosso %1$s</string>
     <string name="phototools_camera_rail_default_name">Binario %1$d (%2$ds)</string>
+    <string name="phototools_clear_reference_a">Rimuovi A</string>
+    <string name="phototools_clear_reference_a_cd">Rimuovi il riferimento A fissato</string>
+    <string name="phototools_compare_after_badge">Dopo</string>
+    <string name="phototools_compare_before_badge">Prima</string>
+    <string name="phototools_compare_divider_cd">Divisore confronto diviso</string>
+    <string name="phototools_compare_divider_state">%1$d%% prima</string>
+    <string name="phototools_compare_hold">Confronta</string>
+    <string name="phototools_compare_hold_active_state">Visualizzazione stile precedente</string>
+    <string name="phototools_compare_hold_cd">Tieni premuto per confrontare con la scena originale</string>
+    <string name="phototools_compare_hold_inactive_state">Visualizzazione stile attivo</string>
     <string name="phototools_lens_caption">Inquadra un cartello, poster o codice QR nella vista per estrarre testo, aprire link in sicurezza o tradurre offline.</string>
     <string name="phototools_lens_capture">Inquadra e scansiona vista</string>
     <string name="phototools_mode_lens">Lente</string>
+    <string name="phototools_pin_reference_a">Fissa A</string>
+    <string name="phototools_pin_reference_a_cd">Fissa lo stile attuale come riferimento A per il confronto A/B</string>
+    <string name="phototools_split_compare">Dividi</string>
+    <string name="phototools_split_compare_cd">Attiva o disattiva il confronto live a schermo diviso</string>
+    <string name="phototools_split_fallback_battery">Divisione live in pausa con Risparmio energetico; tieni premuto Confronta per l\'anteprima.</string>
+    <string name="phototools_split_fallback_gles">La divisione live richiede Filament; tieni premuto Confronta per l\'anteprima.</string>
+    <string name="phototools_split_fallback_stereo">Divisione live non disponibile in anteprima stereo; tieni premuto Confronta per l\'anteprima.</string>
+    <string name="phototools_split_fallback_thermal">Divisione live in pausa durante il raffreddamento; tieni premuto Confronta per l\'anteprima.</string>
     <string name="planet_action_backward_cd">Indietro</string>
     <string name="planet_action_fly">Vola</string>
     <string name="planet_action_fly_active">Vola ✓</string>
@@ -444,6 +461,8 @@
     <string name="render_auto_reason_driver_denylisted">La modalità automatica ha selezionato OpenGL ES perché questo driver GPU (%1$s) è nell\'elenco di esclusione di stabilità Vulkan.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">La modalità automatica ha selezionato OpenGL ES perché il driver GPU di questo dispositivo è nell\'elenco di esclusione di stabilità Vulkan.</string>
     <string name="render_auto_reason_gpu_unverified">La modalità automatica ha selezionato OpenGL ES perché il nome del driver GPU non è stato ancora verificato.</string>
+    <string name="render_auto_reason_init_failure_latched">La modalità automatica è passata a OpenGL ES dopo un errore di inizializzazione di Vulkan su questa versione del sistema e dell\'app (%1$s). Tocca Riprova Vulkan per testarlo di nuovo.</string>
+    <string name="render_auto_reason_init_failure_latched_generic">La modalità automatica è passata a OpenGL ES dopo un errore di inizializzazione di Vulkan su questa versione del sistema e dell\'app. Tocca Riprova Vulkan per testarlo di nuovo.</string>
     <string name="render_auto_reason_runtime_crash_latched">La modalità automatica è passata a OpenGL ES dopo un precedente arresto nativo di Vulkan su questa build del sistema. Tocca Riprova Vulkan per testarlo di nuovo.</string>
     <string name="render_auto_reason_sdk_too_old">La modalità automatica ha selezionato OpenGL ES perché Vulkan automatico richiede Android API %1$d+ (il dispositivo usa API %2$d).</string>
     <string name="render_auto_reason_vulkan_unavailable">La modalità automatica ha selezionato OpenGL ES perché il supporto hardware Vulkan 1.1+ non è disponibile su questo dispositivo.</string>
@@ -458,6 +477,8 @@
     <string name="render_fallback_vulkan_init_failed">Impossibile inizializzare Filament Vulkan su questa GPU (%1$s). Filament è passato automaticamente a OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">Il supporto hardware Vulkan 1.1+ non è disponibile su questo dispositivo. Filament è passato automaticamente a OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">Questo dispositivo segnala Vulkan %1$d.%2$d, mentre Linkpoint richiede Vulkan 1.1+. Filament è passato automaticamente a OpenGL ES.</string>
+    <string name="snapshot_preview_split_compare_cd">Attiva o disattiva la tendina di confronto prima e dopo</string>
+    <string name="snapshot_preview_split_compare_toggle">Dividi A/B</string>
     <string name="sound_audio_profile_glass_aqua">Vetro e Aqua</string>
     <string name="sound_audio_profile_minimal_editorial">Editoriale minimale</string>
     <string name="sound_audio_profile_neutral">Neutro</string>
@@ -661,6 +682,11 @@
         <item quantity="many">ARC %1$d · %2$d allegati (JellyDoll)</item>
         <item quantity="other">ARC %1$d · %2$d allegati (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
+    <string name="world_action_arc_triage_near_limit">Vicino al limite</string>
+    <string name="world_action_arc_triage_over_limit">Oltre il limite</string>
+    <string name="world_action_arc_triage_title">Complessità di rendering (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">Entro il budget</string>
     <string name="world_action_attach_blocked_rlva">Indossamento bloccato da RLVa</string>
     <string name="world_action_attached_object">Indossato %1$s</string>
     <string name="world_action_build_chip">Costruisci</string>
@@ -669,6 +695,7 @@
     <string name="world_action_creator_fallback">Creatore</string>
     <string name="world_action_derender_perm">Nascondi (Perm.)</string>
     <string name="world_action_derender_temp">Nascondi (Temp.)</string>
+    <string name="world_action_drop_desc">Lascia sul terreno nel mondo</string>
     <string name="world_action_error_request_failed">Richiesta non riuscita</string>
     <string name="world_action_object_blocked">Oggetto bloccato</string>
     <string name="world_action_object_unblocked">Oggetto sbloccato</string>
@@ -790,7 +817,11 @@
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflitto HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">In pausa in Mouselook</string>
     <string name="world_ao_subtitle_no_override">Attivo · %1$s (nessuna sostituzione assegnata)</string>
-    <string name="world_ao_subtitle_off">Spento · %1$s (%2$d anim.)</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="one">Spento · %1$s (%2$d anim.)</item>
+        <item quantity="many">Spento · %1$s (%2$d anim.)</item>
+        <item quantity="other">Spento · %1$s (%2$d anim.)</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">In pausa sulla seduta del mobile</string>
     <string name="world_ao_subtitle_yielded">Ceduto a %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Ceduto al mobile scriptato</string>
@@ -799,12 +830,10 @@
     <string name="world_ao_transport_off">AO client disattivato</string>
     <string name="world_ao_yield_hud_summary">Mette in pausa l\'AO client quando un HUD scriptato indossato anima l\'avatar</string>
     <string name="world_ao_yield_hud_title">Cedi all\'AO dell\'HUD indossato</string>
-    <string name="world_area_search_action_beacon">Segnalatore</string>
     <string name="world_area_search_action_clear_beacon">Cancella segnalatore</string>
     <string name="world_area_search_action_derez">Rimuovi</string>
     <string name="world_area_search_action_deselect">Deseleziona</string>
     <string name="world_area_search_action_focus">Metti a fuoco</string>
-    <string name="world_area_search_action_inspect">Ispeziona oggetto</string>
     <string name="world_area_search_action_inspect_short">Ispeziona</string>
     <string name="world_area_search_action_more">Altre azioni</string>
     <string name="world_area_search_action_owner_profile">Profilo proprietario</string>
@@ -932,8 +961,16 @@
     <string name="world_area_search_inspector_subtitle_empty">Seleziona un oggetto da Nelle vicinanze per ispezionarlo</string>
     <string name="world_area_search_land_impact_short">IT %1$d</string>
     <string name="world_area_search_lights">Luci</string>
-    <string name="world_area_search_matches_in_region">%1$d risultati nella regione</string>
-    <string name="world_area_search_matches_within">%1$d risultati entro %2$d m</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="one">%1$d risultato nella regione</item>
+        <item quantity="many">%1$d risultati nella regione</item>
+        <item quantity="other">%1$d risultati nella regione</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="one">%1$d risultato entro %2$d m</item>
+        <item quantity="many">%1$d risultati entro %2$d m</item>
+        <item quantity="other">%1$d risultati entro %2$d m</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">Nessun oggetto o residente corrispondente nelle vicinanze.</string>
     <string name="world_area_search_object_inspector_title">Ispettore oggetti</string>
     <string name="world_area_search_objects">Oggetti</string>
@@ -1123,6 +1160,7 @@
     <string name="world_build_rez_studio_plan_cancel_button">Annulla</string>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Rezzing annullato. %1$d prim è già stato rezzato nel mondo. Elimina i prim parziali prima di riprovare.</item>
+        <item quantity="many">Rezzing annullato. %1$d prim sono già stati rezzati nel mondo. Elimina i prim parziali prima di riprovare.</item>
         <item quantity="other">Rezzing annullato. %1$d prim sono già stati rezzati nel mondo. Elimina i prim parziali prima di riprovare.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_capacity_label">Capacità prim: %1$d richiesti / %2$d disponibili</string>
@@ -1131,29 +1169,35 @@
     <string name="world_build_rez_studio_plan_close_button">Chiudi</string>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">%1$d prim rezzato e collegato.</item>
+        <item quantity="many">%1$d prim rezzati e collegati.</item>
         <item quantity="other">%1$d prim rezzati e collegati.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_textures">
         <item quantity="one">%1$d texture locale caricata.</item>
+        <item quantity="many">%1$d texture locali caricate.</item>
         <item quantity="other">%1$d texture locali caricate.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="one">%1$d prim rezzato.</item>
+        <item quantity="many">%1$d prim rezzati.</item>
         <item quantity="other">%1$d prim rezzati.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">Seleziona un file PrimForge Studio (.pfs) salvato per verificare la parcella e i costi di caricamento.</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rez non riuscito (%2$s). %1$d prim è già stato rezzato nel mondo.</item>
+        <item quantity="many">Rez non riuscito (%2$s). %1$d prim sono già stati rezzati nel mondo.</item>
         <item quantity="other">Rez non riuscito (%2$s). %1$d prim sono già stati rezzati nel mondo.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_here">Rezza piano studio qui</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Connessione persa (%2$s). %1$d prim è già stato rezzato nel mondo. Elimina i prim parziali prima di riprovare.</item>
+        <item quantity="many">Connessione persa (%2$s). %1$d prim sono già stati rezzati nel mondo. Elimina i prim parziali prima di riprovare.</item>
         <item quantity="other">Connessione persa (%2$s). %1$d prim sono già stati rezzati nel mondo. Elimina i prim parziali prima di riprovare.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_load_error">Impossibile leggere il piano .pfs: %1$s</string>
     <plurals name="world_build_rez_studio_plan_local_texture_count">
         <item quantity="one">%1$d texture locale referenziata</item>
+        <item quantity="many">%1$d texture locali referenziate</item>
         <item quantity="other">%1$d texture locali referenziate</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Parcella: %1$s</string>
@@ -1165,6 +1209,7 @@
     <string name="world_build_rez_studio_plan_pick_file">Scegli piano .pfs</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="one">%1$d prim</item>
+        <item quantity="many">%1$d prim</item>
         <item quantity="other">%1$d prim</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Passaggio %1$d di %2$d</string>
@@ -1212,7 +1257,6 @@
     <string name="world_build_studio_base_material_load_failed">Impossibile caricare la risorsa materiale base.</string>
     <string name="world_build_studio_blank">Vuoto</string>
     <string name="world_build_studio_blank_texture_name">Texture vuota</string>
-    <string name="world_build_studio_blue">Blu</string>
     <string name="world_build_studio_browse">Sfoglia</string>
     <string name="world_build_studio_bumpiness">Rilievo</string>
     <string name="world_build_studio_bumpiness_bark">Corteccia</string>
@@ -1234,6 +1278,18 @@
     <string name="world_build_studio_bumpiness_suction">Ventose</string>
     <string name="world_build_studio_bumpiness_weave">Trama</string>
     <string name="world_build_studio_bumpiness_woodgrain">Venatura del legno</string>
+    <string name="world_build_studio_camera_eyedropper_cd">Campiona colore dalla fotocamera</string>
+    <string name="world_build_studio_camera_eyedropper_freeze">Blocca fotogramma</string>
+    <string name="world_build_studio_camera_eyedropper_grant_permission">Consenti fotocamera</string>
+    <string name="world_build_studio_camera_eyedropper_label">Fotocamera</string>
+    <string name="world_build_studio_camera_eyedropper_no_hardware">Nessuna fotocamera disponibile su questo dispositivo. Usa il contagocce della vista o i cursori RGB.</string>
+    <string name="world_build_studio_camera_eyedropper_palette_title">Tavolozza dominante</string>
+    <string name="world_build_studio_camera_eyedropper_permission_denied">Permesso fotocamera negato. Puoi campionare colori dalla vista 3D o usare i cursori RGB.</string>
+    <string name="world_build_studio_camera_eyedropper_permission_required">È richiesto il permesso fotocamera per campionare colori dal vivo.</string>
+    <string name="world_build_studio_camera_eyedropper_switch_camera">Cambia fotocamera</string>
+    <string name="world_build_studio_camera_eyedropper_title">Contagocce fotocamera</string>
+    <string name="world_build_studio_camera_eyedropper_torch">Torcia</string>
+    <string name="world_build_studio_camera_eyedropper_unfreeze">Riprendi dal vivo</string>
     <string name="world_build_studio_clear_selection">Cancella</string>
     <string name="world_build_studio_click_action_buy">Acquista</string>
     <string name="world_build_studio_click_action_ignore">Ignora</string>
@@ -1272,6 +1328,9 @@
     <string name="world_build_studio_edit">Modifica</string>
     <string name="world_build_studio_edit_linked">Modifica parti collegate</string>
     <string name="world_build_studio_edit_permissions">Modifica permessi</string>
+    <string name="world_build_studio_eyedropper_apply_color">Applica colore</string>
+    <string name="world_build_studio_eyedropper_live_readout_desc">Colore campionato %1$s, rosso %2$d, verde %3$d, blu %4$d</string>
+    <string name="world_build_studio_eyedropper_swatch_cd">Applica campione colore %1$s</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_copied_status">Parametri aspetto della faccia copiati</string>
     <string name="world_build_studio_face_indexed">Faccia F%1$d</string>
@@ -1333,8 +1392,8 @@
     <string name="world_build_studio_flag_temporary">Temporaneo</string>
     <string name="world_build_studio_fullbright">Piena luce</string>
     <string name="world_build_studio_glow">Bagliore</string>
-    <string name="world_build_studio_green">Verde</string>
     <string name="world_build_studio_grid_decimal_precision_label">Precisione decimale</string>
+    <string name="world_build_studio_grid_frame_cd">Sistema di riferimento</string>
     <string name="world_build_studio_grid_frame_local">Locale</string>
     <string name="world_build_studio_grid_frame_reference">Riferimento</string>
     <string name="world_build_studio_grid_frame_title">Griglia e riferimento</string>
@@ -1358,6 +1417,7 @@
     <string name="world_build_studio_inspect">Ispeziona</string>
     <string name="world_build_studio_invalid_number_error">Numero non valido</string>
     <string name="world_build_studio_invalid_uuid_error">Inserisci un UUID valido di 36 caratteri o scegli dall\'Inventario.</string>
+    <string name="world_build_studio_legacy_tint_color">Colore tinta</string>
     <string name="world_build_studio_link">Collega</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="one">%1$d prim collegato (radice #%2$d)</item>
@@ -1551,7 +1611,6 @@
     <string name="world_build_studio_profile_cut_end">Fine taglio profilo</string>
     <string name="world_build_studio_quick_permissions">Permessi rapidi</string>
     <string name="world_build_studio_read">Leggi</string>
-    <string name="world_build_studio_red">Rosso</string>
     <string name="world_build_studio_region_pos_section">Posizione regione (m)</string>
     <string name="world_build_studio_region_pos_subtitle">Posizione regione %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">Rimuovere definitivamente \"%1$s\" dai contenuti di questo oggetto?</string>
@@ -1721,6 +1780,12 @@
     <string name="world_build_studio_twist_begin">Inizio torsione</string>
     <string name="world_build_studio_unlocked_status">Oggetto sbloccato</string>
     <string name="world_build_studio_update_name_description">Aggiorna nome e descrizione</string>
+    <string name="world_build_studio_viewport_eyedropper_cd">Campiona colore dalla vista 3D</string>
+    <string name="world_build_studio_viewport_eyedropper_label">Vista</string>
+    <string name="world_build_studio_viewport_eyedropper_unavailable">Acquisizione della vista non disponibile al momento.</string>
+    <string name="world_build_studio_viewport_loupe_hint">Trascina sul fotogramma bloccato della vista per campionare un colore e rilascia per applicarlo.</string>
+    <string name="world_build_studio_viewport_loupe_surface_desc">Area di campionamento colore della vista 3D</string>
+    <string name="world_build_studio_viewport_loupe_title">Contagocce vista</string>
     <string name="world_build_undo_kind_applied">Modifica %1$s annullata</string>
     <string name="world_build_undo_kind_cd">Annulla %1$s</string>
     <string name="world_cam_pitch_down_cd">Inclina telecamera verso il basso</string>
@@ -1910,6 +1975,8 @@
     <string name="world_fire_button_state_firing">Fuoco attivo</string>
     <string name="world_fire_button_state_ready">Pronto</string>
     <string name="world_fly_parcel_restricted_cd">Vola (la parcella limita il volo)</string>
+    <string name="world_focus_mode_hint_hud">Modalità HUD · Menu per muoverti</string>
+    <string name="world_focus_mode_hint_move">Modalità movimento · Menu/Indietro per HUD</string>
     <string name="world_gesture_editor_action_create">Crea</string>
     <string name="world_gesture_editor_action_preview">Anteprima</string>
     <string name="world_gesture_editor_action_reload">Ricarica</string>
@@ -2134,12 +2201,18 @@
     <string name="world_highlight_transparent_title">Evidenzia trasparenti</string>
     <string name="world_hud_action_adjust">Regola</string>
     <string name="world_hud_action_detach">Stacca</string>
+    <string name="world_hud_action_drop">Lascia</string>
     <string name="world_hud_action_front">In primo piano</string>
     <string name="world_hud_action_front_cd">Porta %1$s in primo piano</string>
     <string name="world_hud_action_reattach">Ricollega</string>
     <string name="world_hud_attached_section">Collegati</string>
+    <string name="world_hud_complexity_xray_cd">Attiva o disattiva i badge di complessità ARC live</string>
+    <string name="world_hud_complexity_xray_chip">Raggi X ARC</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Scollegati</string>
+    <string name="world_hud_drop_confirm_action">Lascia HUD</string>
+    <string name="world_hud_drop_confirm_body">Lasciare \"%1$s\" a terra? Puoi riprenderlo o ricollegarlo nel mondo se la particella consente di costruire.</string>
+    <string name="world_hud_drop_confirm_title">Lasciare HUD sul terreno?</string>
     <string name="world_hud_empty_attached">Nessun HUD collegato al momento</string>
     <string name="world_hud_exit_stereo_chip">Esci da stereo</string>
     <string name="world_hud_front_badge">In primo piano</string>
@@ -2151,6 +2224,7 @@
     <string name="world_hud_live_face_inactive_cd">Avvia animazione facciale live con fotocamera</string>
     <string name="world_hud_live_face_on">Volto live · CAM</string>
     <string name="world_hud_menu_scale_padding">Scala globale e margini…</string>
+    <string name="world_hud_mouselook_hidden_notice">Gli HUD indossati sono nascosti in mouselook. Esci da mouselook o attiva Mostra HUD in mouselook nelle impostazioni dei controlli.</string>
     <string name="world_hud_pan_down_cd">Sposta HUD in basso</string>
     <string name="world_hud_pan_left_cd">Sposta HUD a sinistra</string>
     <string name="world_hud_pan_right_cd">Sposta HUD a destra</string>
@@ -2173,8 +2247,13 @@
     <string name="world_hud_shown_badge">Visibile</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d all</string>
     <string name="world_hud_stats_jelly_dolls_suffix"> (%1$d semplificati)</string>
-    <string name="world_hud_stats_particles">%1$d particelle</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="one">%1$d particella</item>
+        <item quantity="many">%1$d particelle</item>
+        <item quantity="other">%1$d particelle</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · ombre</string>
+    <string name="world_hud_status_drop_requested">Richiesta di rilascio inviata per %1$s.</string>
     <string name="world_hud_toggle_cd">Attiva o disattiva la visibilità di %1$s</string>
     <string name="world_inspector_action_derender">Nascondi</string>
     <string name="world_inspector_action_reset_scripts">Ripristina script</string>
@@ -2427,6 +2506,7 @@
         <item quantity="other">Minimappa · Nord in alto · %1$d residenti vicini</item>
     </plurals>
     <string name="world_map_mini_title">Minimappa · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Navigazione attiva</string>
     <string name="world_map_no_regions_found">Nessuna regione online trovata per \"%1$s\".</string>
     <string name="world_map_offline_water">Offline / Acqua</string>
     <string name="world_map_offline_water_unavailable">Offline / Acqua (%1$d, %2$d) — teletrasporto non disponibile</string>
@@ -2468,6 +2548,7 @@
         <item quantity="many">%1$d residenti</item>
         <item quantity="other">%1$d residenti</item>
     </plurals>
+    <string name="world_map_reticle_cd">Mirino di selezione mappa</string>
     <string name="world_map_same_region_altitude_hint">Altitudine attuale (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">Scansiona un codice QR SLurl per compilare una destinazione sulla mappa.</string>
     <string name="world_map_scanned_slurl">SLurl scansionata: %1$s</string>
@@ -2688,7 +2769,7 @@
     <string name="world_parcel_section_terraform_brush">Pennello terraformazione (intorno all\'avatar)</string>
     <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disco %2$s · Miss %3$s · Err %4$s (%5$s att)</string>
     <string name="world_perf_overlay_asset_decode">Decod.: tex %1$s · mesh %2$s · mat %3$s</string>
-    <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: trame %1$s · maglie %2$s · mat. %3$s</string>
     <string name="world_perf_overlay_asset_streamer">Stream: %1$s coda · %2$s att · %3$s GPU (%4$sMB) · %5$s err</string>
     <string name="world_perf_overlay_hide_cd">Nascondi sovrapposizione monitor prestazioni</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (med %3$s, max %4$s)</string>
@@ -3389,8 +3470,11 @@
     <string name="world_tools_teleport_history_title">Cronologia teletrasporti</string>
     <string name="world_tools_teleports">Teletrasporti</string>
     <string name="world_tools_world_map">Mappa del mondo</string>
+    <string name="world_touch_cockpit_disconnected_state">Disconnesso</string>
     <string name="world_touch_cockpit_exit">Esci da Teatro</string>
     <string name="world_touch_cockpit_exit_cd">Esci dalla modalità Teatro e riporta il mondo 3D su questo schermo</string>
+    <string name="world_touch_cockpit_exit_mouselook">Esci da Mouselook</string>
+    <string name="world_touch_cockpit_exit_mouselook_cd">Esci da Mouselook e torna alla visuale in terza persona</string>
     <string name="world_touch_cockpit_external_display_fallback">Schermo esterno</string>
     <string name="world_touch_cockpit_hud_free_badge">Proiezione senza HUD</string>
     <string name="world_touch_cockpit_hud_visible_badge">Proiezione HUD attiva</string>
@@ -3402,6 +3486,7 @@
     <string name="world_touch_cockpit_preset_front">Davanti</string>
     <string name="world_touch_cockpit_preset_overhead">Dall\'alto</string>
     <string name="world_touch_cockpit_preset_reset">Ripristina</string>
+    <string name="world_touch_cockpit_release_keys_active_state">Controlli acquisiti dallo script</string>
     <string name="world_touch_cockpit_show_hud">HUD esterno</string>
     <string name="world_touch_cockpit_show_hud_cd">Mostra gli HUD indossati di Second Life sullo schermo esterno</string>
     <string name="world_touch_cockpit_tab_chat">Chat</string>
@@ -3563,6 +3648,12 @@
     <string name="world_world_up">Su</string>
     <string name="world_xr_head_track_off">Tracciam. testa: Off</string>
     <string name="world_xr_head_track_on">Tracciam. testa: On</string>
+    <string name="world_xray_badge_arc_anon_cd">Residente vicino, ARC %1$s, tocca per gestire</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">Residente vicino, ARC %1$s, JellyDoll attivo, tocca per gestire</string>
+    <string name="world_xray_badge_arc_cd">%1$s, ARC %2$s, tocca per gestire</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s, ARC %2$s, JellyDoll attivo, tocca per gestire</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">Attiva la modalità Zen 3D</string>
     <string name="world_zen_mode_exit_cd">Esci dalla modalità Zen 3D</string>
 </resources>

@@ -33,6 +33,7 @@ enum class InventoryShareBlockedReason(
 ) {
     LIBRARY_FOLDER(R.string.inventory_share_blocked_library_folder),
     SYSTEM_FOLDER(R.string.inventory_share_blocked_system_folder),
+    USER_PROTECTED_FOLDER(R.string.inventory_share_blocked_user_protected_folder),
     TRASH_FOLDER(R.string.inventory_share_blocked_trash_folder),
     CURRENT_OUTFIT_FOLDER(R.string.inventory_share_blocked_current_outfit_folder),
     FOLDER_CONTAINS_LINKS(R.string.inventory_share_blocked_folder_contains_links),
@@ -254,6 +255,9 @@ data class InventoryChipFilterSelection(
 }
 data class InventoryActionCapabilities(
     val isProtectedSystemFolder: Boolean,
+    val isUserProtectedFolder: Boolean = false,
+    val hasProtectedDescendant: Boolean = false,
+    val canToggleProtection: Boolean = false,
     val isTrashRootFolder: Boolean,
     val isLostAndFoundRootFolder: Boolean = false,
     val canCreateSubfolder: Boolean,
@@ -1997,7 +2001,11 @@ object InventoryActionLogic {
                         canUseItemActions = false,
                     )
                 }
-                val protected = state.isProtectedFolder(folder.id)
+                val isSystemProtected = state.isSystemProtectedFolder(folder.id)
+                val isUserProtected = state.isUserProtectedFolder(folder.id)
+                val hasProtectedDescendant = state.hasProtectedDescendant(folder.id)
+                val mutationBlocked = isSystemProtected || isUserProtected || hasProtectedDescendant
+                val canToggleProtection = isUserProtected || state.canToggleUserProtection(folder.id)
                 val isTrashRoot = folder.typeDefault == 14 || (trashId != null && folder.id == trashId)
                 val isLostAndFoundRoot =
                     folder.typeDefault == FOLDER_TYPE_LOST_AND_FOUND || (lostAndFoundId != null && folder.id == lostAndFoundId)
@@ -2007,7 +2015,7 @@ object InventoryActionLogic {
                 var hasUnshareableDescendant = false
                 var hasNoCopyDescendant = false
                 var hasUnloadedDescendant = false
-                if (!protected && !inTrash && !isTrashRoot && !inCurrentOutfit) {
+                if (!mutationBlocked && !inTrash && !isTrashRoot && !inCurrentOutfit) {
                     val subtreeIds = state.subtreeFolderIds(folder.id)
                     for (fid in subtreeIds) {
                         if (fid !in state.loaded) {
@@ -2027,19 +2035,22 @@ object InventoryActionLogic {
                     }
                 }
                 val canShareFolder =
-                    rlvaAllowsShare && !protected && !inTrash && !isTrashRoot && !inCurrentOutfit && !hasUnshareableDescendant
+                    rlvaAllowsShare && !mutationBlocked && !inTrash && !isTrashRoot && !inCurrentOutfit && !hasUnshareableDescendant
                 InventoryActionCapabilities(
-                    isProtectedSystemFolder = protected,
+                    isProtectedSystemFolder = isSystemProtected,
+                    isUserProtectedFolder = isUserProtected,
+                    hasProtectedDescendant = hasProtectedDescendant,
+                    canToggleProtection = canToggleProtection,
                     isTrashRootFolder = isTrashRoot,
                     isLostAndFoundRootFolder = isLostAndFoundRoot,
                     canCreateSubfolder = !inTrashSubtree && !inCurrentOutfit,
-                    canRename = !protected && !inCurrentOutfit,
-                    canMove = !protected && !inCurrentOutfit,
+                    canRename = !mutationBlocked && !inCurrentOutfit,
+                    canMove = !mutationBlocked && !inCurrentOutfit,
                     canCopy = false,
                     canCreateLink = false,
-                    canRestoreFromTrash = !protected && !inCurrentOutfit && inTrash,
-                    canMoveToTrash = !protected && !inCurrentOutfit && trashId != null && !inTrash && !isTrashRoot,
-                    canDeletePermanentlyWithConfirm = !protected && !inCurrentOutfit && (inTrash || trashId == null),
+                    canRestoreFromTrash = !mutationBlocked && !inCurrentOutfit && inTrash,
+                    canMoveToTrash = !mutationBlocked && !inCurrentOutfit && trashId != null && !inTrash && !isTrashRoot,
+                    canDeletePermanentlyWithConfirm = !mutationBlocked && !inCurrentOutfit && (inTrash || trashId == null),
                     canEmptyTrashWithConfirm = isTrashRoot,
                     canEmptyLostAndFoundWithConfirm = isLostAndFoundRoot,
                     canShare = canShareFolder,
@@ -2212,12 +2223,14 @@ object InventoryActionLogic {
     const val FOLDER_TYPE_LOST_AND_FOUND = 16
 
     /**
-     * Returns true when [folder] is a protected system folder, root folder, Trash root,
-     * Lost and Found root, or inside Current Outfit and must never be bulk-deleted or moved.
+     * Returns true when [folder] is a protected system folder, user-protected folder, ancestor of a
+     * user-protected folder, root folder, Trash root, Lost and Found root, or inside Current Outfit
+     * and must never be bulk-deleted or moved.
      */
     fun isProtectedForBulkDelete(state: InventoryState, folder: InventoryFolder): Boolean {
         val trashId = state.trashFolderId()
         return state.isProtectedFolder(folder.id) ||
+            state.hasProtectedDescendant(folder.id) ||
             state.isLibraryFolder(folder.id) ||
             state.isCurrentOutfitFolder(folder.id) ||
             folder.id == state.rootId ||
@@ -2225,6 +2238,51 @@ object InventoryActionLogic {
             folder.id == trashId ||
             folder.typeDefault == FOLDER_TYPE_TRASH ||
             folder.typeDefault == FOLDER_TYPE_LOST_AND_FOUND
+    }
+
+    /** Projection entry for the Protected Folders manager sheet. */
+    data class ProtectedFolderEntry(
+        val folder: InventoryFolder,
+        val parentPath: String,
+    )
+
+    /**
+     * Resolves and filters all existing user-protected personal folders in [state] by [query]
+     * (case-insensitive match on folder name or breadcrumb path). Stale UUIDs missing from
+     * [InventoryState.folders] or pointing to system/Library folders are ignored safely.
+     */
+    fun filterProtectedFolders(
+        state: InventoryState,
+        query: String = "",
+        locale: Locale = Locale.getDefault(),
+    ): List<ProtectedFolderEntry> {
+        if (state.userProtectedFolderIds.isEmpty()) return emptyList()
+        val trimmed = query.trim()
+        val entries = ArrayList<ProtectedFolderEntry>()
+        for (folderId in state.userProtectedFolderIds) {
+            if (!state.isUserProtectedFolder(folderId)) continue
+            val folder = state.folders[folderId] ?: continue
+            val parentPath = folder.parentId
+                ?.let { parentId ->
+                    state.folderBreadcrumbFolders(parentId)
+                        .joinToString(" > ") { it.name.ifBlank { "Folder" } }
+                }
+                .orEmpty()
+                .ifBlank { state.folders[state.rootId]?.name.orEmpty() }
+            if (
+                trimmed.isEmpty() ||
+                folder.name.contains(trimmed, ignoreCase = true) ||
+                parentPath.contains(trimmed, ignoreCase = true)
+            ) {
+                entries.add(ProtectedFolderEntry(folder = folder, parentPath = parentPath))
+            }
+        }
+        val nameComparator = folderNameComparator(locale = locale)
+        entries.sortWith { a, b ->
+            val cmp = nameComparator.compare(a.folder, b.folder)
+            if (cmp != 0) cmp else a.parentPath.compareTo(b.parentPath, ignoreCase = true)
+        }
+        return entries
     }
 
     /**
@@ -2293,7 +2351,7 @@ object InventoryActionLogic {
 
         for (target in targets) {
             val caps = capabilitiesFor(state, target, rlvaAllowsShare = rlvaAllowsShare)
-            if (caps.isProtectedSystemFolder || caps.isTrashRootFolder) {
+            if (caps.isProtectedSystemFolder || caps.isUserProtectedFolder || caps.hasProtectedDescendant || caps.isTrashRootFolder) {
                 hasProtected = true
             }
             if (target is InventoryTarget.Item && state.isLibraryItem(target.item)) {
@@ -2370,7 +2428,10 @@ object InventoryActionLogic {
                     state.isLibraryFolder(folder.id) ->
                         InventoryShareBlockedReason.LIBRARY_FOLDER
 
-                    state.isProtectedFolder(folder.id) || isProtectedForBulkDelete(state, folder) ->
+                    state.isUserProtectedFolder(folder.id) || state.hasProtectedDescendant(folder.id) ->
+                        InventoryShareBlockedReason.USER_PROTECTED_FOLDER
+
+                    state.isSystemProtectedFolder(folder.id) || isProtectedForBulkDelete(state, folder) ->
                         InventoryShareBlockedReason.SYSTEM_FOLDER
 
                     isTrashRoot || state.isFolderInTrash(folder.id) ->

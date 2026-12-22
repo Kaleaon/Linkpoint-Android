@@ -1570,6 +1570,44 @@ object FilamentRenderPolicy {
         return framesSinceLastRedraw >= maxStaleFrames
     }
 
+    /**
+     * Multi-projector variant of [shouldRedrawProjectorShadowPass] supporting up to
+     * [MAX_SPOT_SHADOWS] simultaneous bound projectors in a shared shadow atlas.
+     * Redraws immediately if the active projector count changes or any slot's pose/frustum changed.
+     */
+    fun shouldRedrawProjectorShadowPass(
+        hasValidTarget: Boolean,
+        wasActivePreviousFrame: Boolean,
+        framesSinceLastRedraw: Int,
+        previousProjectors: List<SpotProjector>,
+        currentProjectors: List<SpotProjector>,
+        structuralVersionChanged: Boolean,
+        hasSceneMotion: Boolean,
+        avatarMoved: Boolean,
+        moderateLoad: Boolean = false,
+        maxStaleFrames: Int = PROJECTOR_SHADOW_MAX_STALE_FRAMES,
+    ): Boolean {
+        if (currentProjectors.isEmpty()) return false
+        if (!hasValidTarget || !wasActivePreviousFrame || previousProjectors.size != currentProjectors.size) {
+            return true
+        }
+        if (structuralVersionChanged) return true
+        for (i in currentProjectors.indices) {
+            if (hasProjectorShadowPoseChanged(previousProjectors[i], currentProjectors[i])) {
+                return true
+            }
+        }
+        if (hasSceneMotion || avatarMoved) {
+            val cadence = if (moderateLoad) {
+                PROJECTOR_SHADOW_MODERATE_LOAD_CADENCE_FRAMES
+            } else {
+                PROJECTOR_SHADOW_MOTION_CADENCE_FRAMES
+            }
+            return framesSinceLastRedraw >= minOf(cadence, maxStaleFrames)
+        }
+        return framesSinceLastRedraw >= maxStaleFrames
+    }
+
     // --- Amortized Local Reflection Probe Cubemap Capture & Planar Mirror Pass Gating ---
 
     /** Dynamic local reflection probe face recapture cadence under normal load (1 face every 2 frames). */

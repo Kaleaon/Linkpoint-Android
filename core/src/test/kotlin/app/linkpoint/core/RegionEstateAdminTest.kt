@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.EstateAccessDeltaFlags
@@ -19,23 +20,44 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.TextureTransform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 
 class RegionEstateAdminTest {
 
     @Test
     fun capsWantedIncludesEstateChangeInfo() {
         assertTrue("EstateChangeInfo" in Caps.WANTED)
+        assertTrue("ModifyRegion" in Caps.WANTED)
+    }
+
+    @Test
+    fun initiateDownloadMessageDecodesFilenames() {
+        val agentId = UUID.randomUUID()
+        val body = WireWriter()
+            .uuid(agentId)
+            .str1("sim_terrain_01.raw")
+            .str1("viewer_terrain_01.raw")
+            .toByteArray()
+        val parsed = Messages.parse(Msg.InitiateDownload, body) as Incoming.InitiateDownload
+        assertEquals(403, Msg.InitiateDownload and 0xFFFF)
+        assertEquals(agentId, parsed.agentId)
+        assertEquals("sim_terrain_01.raw", parsed.simFilename)
+        assertEquals("viewer_terrain_01.raw", parsed.viewerFilename)
     }
 
     @Test
@@ -529,6 +551,400 @@ class RegionEstateAdminTest {
             eqQueue.close()
             sim.close()
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun terrainEstateCommandsSerializeDetailHeightsCommitRegionTerrainBakeAndModifyRegion(): Unit = runBlocking {
+        val postedCapBodies = CopyOnWriteArrayList<Pair<String, String>>()
+        val eqQueue = ScriptedEventQueue()
+        val sim = FakeSim()
+        val sessionId = UUID.randomUUID()
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+
+        try {
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "https://cap.test/seed" -> {
+                        val caps = linkedMapOf(
+                            "EventQueueGet" to "https://cap.test/eq",
+                            "ModifyRegion" to "https://cap.test/modify-region",
+                        )
+                        HttpResponse(200, Llsd.toXml(caps).toByteArray())
+                    }
+
+                    "https://cap.test/eq" -> eqQueue.pollResponse()
+
+                    "https://cap.test/modify-region" -> {
+                        postedCapBodies.add(url to String(body, Charsets.UTF_8))
+                        HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val session = createTestViewerSession(
+                scope = scope,
+                http = http,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            session.connect(
+                LoginResult(
+                    agentId = sim.agent.toString(),
+                    sessionId = sessionId.toString(),
+                    secureSessionId = "",
+                    circuitCode = 88,
+                    simIp = "127.0.0.1",
+                    simPort = sim.socket.localPort,
+                    seedCapability = "https://cap.test/seed",
+                    firstName = "Estate",
+                    lastName = "Terrain",
+                    regionX = 256000,
+                    regionY = 256256,
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = null,
+                    mfaHash = null,
+                    raw = emptyMap(),
+                ),
+            )
+            val _ = session.capabilities.awaitState(what = "ModifyRegion cap") { "ModifyRegion" in it }
+            val _ = session.region.awaitState(what = "initial FakeSim RegionHandshake") { it?.name == sim.regionName }
+
+            // Seed region and estate sun settings so setregionterrain preserves them.
+            session.setRegionForTest(
+                RegionInfo(
+                    name = "Terrain Test Region",
+                    access = 21,
+                    handle = 1L,
+                    waterHeight = 20f,
+                    terrainRaiseLimit = 4f,
+                    terrainLowerLimit = -4f,
+                    useEstateSun = false,
+                    sunHour = 14.5f,
+                    regionFlags = RegionFlags.SUN_FIXED,
+                    simOwner = sim.agent,
+                    isEstateManager = true,
+                ),
+            )
+            val estateUpdateBody = Messages.estateOwnerMessage(
+                sim.agent,
+                sessionId,
+                "estateupdateinfo",
+                listOf(
+                    "Terrain Estate",
+                    sim.agent.toString(),
+                    "99",
+                    RegionFlags.SUN_FIXED.toString(),
+                    "10240", // 10.0 * 1024
+                    "99",
+                    Messages.NULL_UUID.toString(),
+                    "0",
+                    "0",
+                    "",
+                ),
+            ).body
+            session.dispatchMessageForTest(Received(Msg.EstateOwnerMessage, estateUpdateBody))
+
+            // 1. texturedetail, textureheights (with negative clamp), and texturecommit
+            sim.packets.clear()
+            val texIds = List(4) { UUID.randomUUID() }
+            session.setTerrainDetailTextures(texIds)
+            session.setTerrainElevationRanges(
+                startHeights = floatArrayOf(-5f, 12.25f, 15f, 20f),
+                heightRanges = floatArrayOf(35f, -10f, 45.5f, 60f),
+            )
+            session.commitTerrainTextures()
+
+            val (_, detailBody) = sim.awaitPacketMatching(what = "EstateOwnerMessage texturedetail") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method == "texturedetail"
+            }
+            val detailMsg = Messages.parse(Msg.EstateOwnerMessage, detailBody) as Incoming.EstateOwnerMessage
+            assertEquals(
+                listOf("0 ${texIds[0]}", "1 ${texIds[1]}", "2 ${texIds[2]}", "3 ${texIds[3]}"),
+                detailMsg.params,
+            )
+
+            val (_, heightsBody) = sim.awaitPacketMatching(what = "EstateOwnerMessage textureheights") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method == "textureheights"
+            }
+            val heightsMsg = Messages.parse(Msg.EstateOwnerMessage, heightsBody) as Incoming.EstateOwnerMessage
+            assertEquals(
+                listOf("0 0.0000 35.0000", "1 12.2500 0.0000", "2 15.0000 45.5000", "3 20.0000 60.0000"),
+                heightsMsg.params,
+            )
+
+            val (_, commitBody) = sim.awaitPacketMatching(what = "EstateOwnerMessage texturecommit") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method == "texturecommit"
+            }
+            val commitMsg = Messages.parse(Msg.EstateOwnerMessage, commitBody) as Incoming.EstateOwnerMessage
+            assertTrue(commitMsg.params.isEmpty())
+
+            // 2. 9-parameter setregionterrain clamps values and preserves sun settings
+            sim.packets.clear()
+            session.setRegionTerrain(
+                waterHeight = 150f, // clamped to 100
+                terrainRaiseLimit = 250f, // clamped to 100
+                terrainLowerLimit = -250f, // clamped to -100
+            )
+            val (_, terrainBody) = sim.awaitPacketMatching(what = "EstateOwnerMessage setregionterrain") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method == "setregionterrain"
+            }
+            val terrainMsg = Messages.parse(Msg.EstateOwnerMessage, terrainBody) as Incoming.EstateOwnerMessage
+            assertEquals(9, terrainMsg.params.size)
+            assertEquals(
+                listOf("100.00", "100.00", "-100.00", "N", "Y", "14.50", "N", "Y", "10.00"),
+                terrainMsg.params,
+            )
+
+            // 3. bakeTerrain sends EstateOwnerMessage("terrain", ["bake"])
+            sim.packets.clear()
+            session.bakeTerrain()
+            val (_, bakeBody) = sim.awaitPacketMatching(what = "EstateOwnerMessage terrain bake") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method == "terrain"
+            }
+            val bakeMsg = Messages.parse(Msg.EstateOwnerMessage, bakeBody) as Incoming.EstateOwnerMessage
+            assertEquals(listOf("bake"), bakeMsg.params)
+
+            // 4. ModifyRegion capability sends PBR terrain_materials LLSD payload
+            session.setCapabilitiesForTest(mapOf("ModifyRegion" to "https://cap.test/modify-region"))
+            assertTrue(session.hasModifyRegionCapability)
+            val matIds = listOf(UUID.randomUUID(), null, UUID.randomUUID(), UUID.randomUUID())
+            val transforms = listOf(
+                TextureTransform(offsetU = 0.25f, offsetV = -0.5f, scaleU = 2f, scaleV = 3f, rotation = 1.5f),
+                TextureTransform(),
+                TextureTransform(scaleU = 0.5f, scaleV = 0.5f),
+                TextureTransform(rotation = 0.75f),
+            )
+            assertTrue(session.setTerrainPbrMaterials(matIds, transforms))
+            assertEquals(1, postedCapBodies.size)
+            val parsedCap = Llsd.parseXml(postedCapBodies.first().second.toByteArray()).asLlsdMap()!!
+            val materials = parsedCap["terrain_materials"].asLlsdList()!!
+            assertEquals(4, materials.size)
+            val firstMat = materials[0].asLlsdMap()!!
+            assertEquals(matIds[0], firstMat["asset_id"])
+            assertEquals(2.0, firstMat["scale_u"] as Double, 1e-6)
+            assertEquals(3.0, firstMat["scale_v"] as Double, 1e-6)
+            assertEquals(0.25, firstMat["offset_u"] as Double, 1e-6)
+            assertEquals(-0.5, firstMat["offset_v"] as Double, 1e-6)
+            assertEquals(1.5, firstMat["rotation"] as Double, 1e-6)
+            val secondMat = materials[1].asLlsdMap()!!
+            assertEquals(Messages.NULL_UUID, secondMat["asset_id"])
+
+            // 5. Missing ModifyRegion capability falls back cleanly without throwing
+            session.setCapabilitiesForTest(emptyMap())
+            assertFalse(session.hasModifyRegionCapability)
+            assertFalse(session.setTerrainPbrMaterials(matIds, transforms))
+
+            session.logout()
+        } finally {
+            eqQueue.close()
+            sim.close()
+            scope.cancel()
+            dispatcher.close()
+        }
+    }
+
+    @Test
+    fun terrainRawDownloadAndUploadTransferOverXferAndValidateSize(): Unit = runBlocking {
+        val eqQueue = ScriptedEventQueue()
+        val sim = FakeSim()
+        val sessionId = UUID.randomUUID()
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+
+        try {
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "https://cap.test/seed" -> HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "https://cap.test/eq")).toByteArray())
+                    "https://cap.test/eq" -> eqQueue.pollResponse()
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val session = createTestViewerSession(
+                scope = scope,
+                http = http,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            session.terrainRawXferTimeoutMs = 20_000L
+            session.connect(
+                LoginResult(
+                    agentId = sim.agent.toString(),
+                    sessionId = sessionId.toString(),
+                    secureSessionId = "",
+                    circuitCode = 89,
+                    simIp = "127.0.0.1",
+                    simPort = sim.socket.localPort,
+                    seedCapability = "https://cap.test/seed",
+                    firstName = "Raw",
+                    lastName = "Tester",
+                    regionX = 256000,
+                    regionY = 256256,
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = null,
+                    mfaHash = null,
+                    raw = emptyMap(),
+                ),
+            )
+            val _ = session.region.awaitState(what = "initial FakeSim RegionHandshake") { it?.name == sim.regionName }
+
+            // 1. Download RAW terrain over InitiateDownload -> RequestXfer -> SendXferPacket
+            sim.packets.clear()
+            val expectedDownload = ByteArray(2500) { (it % 251).toByte() }
+            val downloadProgress = CopyOnWriteArrayList<Pair<Int, Int?>>()
+            val downloadDeferred = async(dispatcher) {
+                session.downloadTerrainRaw("region_backup.raw") { received, total ->
+                    downloadProgress.add(received to total)
+                }
+            }
+
+            val (_, dlCmdBody) = sim.awaitPacketMatching(what = "EstateOwnerMessage terrain download") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.let {
+                        it.method == "terrain" && it.params == listOf("download filename", "region_backup.raw")
+                    } == true
+            }
+            val dlCmd = Messages.parse(Msg.EstateOwnerMessage, dlCmdBody) as Incoming.EstateOwnerMessage
+            assertEquals(listOf("download filename", "region_backup.raw"), dlCmd.params)
+
+            val initDownloadBody = WireWriter()
+                .uuid(sim.agent)
+                .str1("sim_region_backup.raw")
+                .str1("region_backup.raw")
+                .toByteArray()
+            session.dispatchMessageForTest(Received(Msg.InitiateDownload, initDownloadBody))
+
+            val (_, reqXferBody) = sim.awaitPacketMatching(what = "RequestXfer for RAW download") { (id, _) ->
+                id == Msg.RequestXfer
+            }
+            val reqXfer = Messages.parse(Msg.RequestXfer, reqXferBody) as Incoming.RequestXfer
+            assertEquals("sim_region_backup.raw", reqXfer.filename)
+            assertEquals(Messages.XFER_FILE_PATH_NONE, reqXfer.filePath)
+
+            // Stream 3 chunks (1000 + 1000 + 500)
+            val pkt0 = Messages.sendXferPacket(reqXfer.xferId, 0, expectedDownload.copyOfRange(0, 1000), isLast = false, totalSizePrefix = expectedDownload.size)
+            val pkt1 = Messages.sendXferPacket(reqXfer.xferId, 1, expectedDownload.copyOfRange(1000, 2000), isLast = false, totalSizePrefix = null)
+            val pkt2 = Messages.sendXferPacket(reqXfer.xferId, 2, expectedDownload.copyOfRange(2000, 2500), isLast = true, totalSizePrefix = null)
+            session.dispatchMessageForTest(Received(Msg.SendXferPacket, pkt0.body))
+            session.dispatchMessageForTest(Received(Msg.SendXferPacket, pkt1.body))
+            session.dispatchMessageForTest(Received(Msg.SendXferPacket, pkt2.body))
+
+            val downloaded = downloadDeferred.await()
+            assertArrayEquals(expectedDownload, downloaded)
+            assertTrue(downloadProgress.any { it.first == expectedDownload.size && it.second == expectedDownload.size })
+            val _ = sim.awaitState(what = "ConfirmXferPacket for final download chunk") { f ->
+                f.packets.count { it.first == Msg.ConfirmXferPacket } >= 3
+            }
+
+            // 2. Upload RAW terrain rejects wrong file size before sending any packet
+            sim.packets.clear()
+            var rejectedBadSize = false
+            try {
+                session.uploadTerrainRaw(ByteArray(1234), "bad.raw")
+            } catch (_: IllegalArgumentException) {
+                rejectedBadSize = true
+            }
+            assertTrue("Expected invalid RAW size to be rejected", rejectedBadSize)
+            assertTrue("No UDP packet should be sent for invalid RAW size", sim.packets.isEmpty())
+
+            // 3. Upload valid 851,968-byte RAW terrain over RequestXfer -> SendXferPacket / ConfirmXferPacket
+            val validRaw = ByteArray(ViewerSession.TERRAIN_RAW_SIZE_BYTES) { ((it * 7) and 0xFF).toByte() }
+            val uploadProgress = CopyOnWriteArrayList<Pair<Int, Int>>()
+            val uploadDeferred = async(dispatcher) {
+                session.uploadTerrainRaw(validRaw, "upload_region.raw") { sent, total ->
+                    uploadProgress.add(sent to total)
+                }
+            }
+
+            val _ = sim.awaitPacketMatching(what = "EstateOwnerMessage terrain upload") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.let {
+                        it.method == "terrain" && it.params == listOf("upload filename", "upload_region.raw")
+                    } == true
+            }
+
+            val uploadXferId = 77_001L
+            val simReqXfer = Messages.requestXfer(
+                xferId = uploadXferId,
+                filename = "upload_region.raw",
+                filePath = Messages.XFER_FILE_PATH_NONE,
+                deleteOnCompletion = true,
+                useBigPackets = false,
+            )
+            val assembledUpload = java.io.ByteArrayOutputStream()
+            var expectedPkt = 0
+            sim.packets.clear()
+            session.dispatchMessageForTest(Received(Msg.RequestXfer, simReqXfer.body))
+
+            while (true) {
+                val (_, chunkBody) = sim.awaitPacketMatching(what = "SendXferPacket #$expectedPkt") { (id, body) ->
+                    id == Msg.SendXferPacket &&
+                        (Messages.parse(Msg.SendXferPacket, body) as? Incoming.SendXferPacket)?.let {
+                            it.xferId == uploadXferId && it.packetNum == expectedPkt
+                        } == true
+                }
+                sim.packets.clear()
+                val chunkMsg = Messages.parse(Msg.SendXferPacket, chunkBody) as Incoming.SendXferPacket
+                if (expectedPkt == 0) {
+                    val declared = WireReader(chunkMsg.data).s32()
+                    assertEquals(validRaw.size, declared)
+                    assembledUpload.write(chunkMsg.data, 4, chunkMsg.data.size - 4)
+                } else {
+                    assembledUpload.write(chunkMsg.data)
+                }
+                val confirm = Messages.confirmXferPacket(uploadXferId, expectedPkt.toLong())
+                session.dispatchMessageForTest(Received(Msg.ConfirmXferPacket, confirm.body))
+                if (chunkMsg.isLastPacket) break
+                expectedPkt++
+            }
+
+            uploadDeferred.await()
+            assertArrayEquals(validRaw, assembledUpload.toByteArray())
+            assertTrue(uploadProgress.any { it.first == validRaw.size && it.second == validRaw.size })
+
+            session.logout()
+        } finally {
+            eqQueue.close()
+            sim.close()
+            scope.cancel()
+            dispatcher.close()
         }
     }
 }

@@ -23,7 +23,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -161,14 +160,8 @@ class MeshFetcherNonBlockingIntegrationTest {
             assertNull("HUD cpuFacesFor must not synchronously decode missing high_lod on caller thread", firstFaces)
 
             // Once background decode finishes, cpuFacesFor returns the decoded high_lod faces.
-            val readyFaces = withTimeout(5_000L) {
-                var faces = coordinator.cpuFacesFor(hudObj)
-                while (faces == null) {
-                    delay(10L)
-                    faces = coordinator.cpuFacesFor(hudObj)
-                }
-                faces
-            }
+            val _ = meshes.request(meshId, preferredLod = "high_lod")!!.await().getOrThrow()
+            val readyFaces = checkNotNull(coordinator.cpuFacesFor(hudObj))
             assertEquals(2, readyFaces.single().indices.size / 3)
             assertNotNull(meshes.peekCached(meshId, "high_lod"))
         } finally {
@@ -221,14 +214,8 @@ class MeshFetcherNonBlockingIntegrationTest {
             // then return faces once background decode completes.
             val firstFaces = support.cpuFacesForPick(attach, distance = 1f)
             assertNull("cpuFacesForPick must not synchronously decode on caller thread", firstFaces)
-            val readyFaces = withTimeout(5_000L) {
-                var faces = support.cpuFacesForPick(attach, distance = 1f)
-                while (faces == null) {
-                    delay(10L)
-                    faces = support.cpuFacesForPick(attach, distance = 1f)
-                }
-                faces
-            }
+            val _ = meshes.request(meshId, preferredLod = "high_lod")!!.await().getOrThrow()
+            val readyFaces = checkNotNull(support.cpuFacesForPick(attach, distance = 1f))
             assertEquals(2, readyFaces.single().indices.size / 3)
         } finally {
             pool.shutdown()
