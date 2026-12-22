@@ -63,6 +63,7 @@ internal fun FoldableTwoPaneScaffold(
     horizontalHingeDividerColor: Color = Color.Unspecified,
     verticalHingeDividerColor: Color = Color.Unspecified,
     verticalDividerColor: Color = Color.Unspecified,
+    hingeSpacerModifier: Modifier = Modifier,
     tabletopHingeCenterContent: (@Composable BoxScope.() -> Unit)? = null,
     trailingHorizontalRail: (@Composable () -> Unit)? = null,
     trailingTabletopBar: (@Composable () -> Unit)? = null,
@@ -166,6 +167,7 @@ internal fun FoldableTwoPaneScaffold(
                         .fillMaxWidth()
                         .height(hingeGapDp)
                         .background(MaterialTheme.colorScheme.background)
+                        .then(hingeSpacerModifier)
                         .testTag("posture_hinge_spacer"),
                 ) {
                     ThemedHorizontalDivider(
@@ -190,6 +192,7 @@ internal fun FoldableTwoPaneScaffold(
 
         SplitCockpitMode.BOOK -> {
             val hingeBounds = posture.hingeBoundsPx
+            val minGapDp = resolveMinHingeGapDp(posture)
             val geometry = hingeBounds?.let { bounds ->
                 with(density) {
                     computeHingeSplitGeometry(
@@ -197,14 +200,14 @@ internal fun FoldableTwoPaneScaffold(
                         containerSizePx = containerWidthPx,
                         hingeStartPx = bounds.left.toFloat(),
                         hingeEndPx = bounds.right.toFloat(),
-                        minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP.dp.toPx(),
-                        minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
+                        minHingeGapPx = minGapDp.dp.toPx(),
+                        minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP.dp.toPx(),
                     )
                 }
             }
             val leadingSizeDp = geometry?.let { with(density) { it.leadingSizePx.toDp() } }
             val hingeGapDp = with(density) {
-                geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
+                geometry?.hingeGapPx?.toDp() ?: minGapDp.dp
             }
             Row(modifier = modifier.fillMaxSize()) {
                 val leadingModifier = if (leadingSizeDp != null) {
@@ -233,6 +236,7 @@ internal fun FoldableTwoPaneScaffold(
                         .width(hingeGapDp)
                         .fillMaxHeight()
                         .background(MaterialTheme.colorScheme.background)
+                        .then(hingeSpacerModifier)
                         .testTag("posture_hinge_spacer"),
                 ) {
                     ThemedVerticalDivider(

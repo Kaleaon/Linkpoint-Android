@@ -186,7 +186,6 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
-import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -248,7 +247,12 @@ internal fun ContactsScreen(host: ViewerHost) {
                                 .thenBy { it.id },
                         )
                     }
-                    LazyColumn(Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            bottom = LocalShellOverlayInsets.current.calculateBottomPadding(),
+                        ),
+                    ) {
                         items(sortedContacts, key = { it.id }) { c ->
                             val contactUuid = remember(c.id) { runCatching { java.util.UUID.fromString(c.id) }.getOrNull() }
                             val blocked = contactUuid != null && contactUuid in mutedIds

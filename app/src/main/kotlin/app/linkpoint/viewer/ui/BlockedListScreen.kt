@@ -282,6 +282,7 @@ internal fun BlockedListScreen(host: ViewerHost) {
     }
     var search by rememberSaveable { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
+    val splitSelection = LocalNonWorldSplitSelection.current
 
     val clipboard = LocalClipboard.current
     val snackbarHostState = LocalSnackbarHostState.current
@@ -472,6 +473,11 @@ internal fun BlockedListScreen(host: ViewerHost) {
                                 muteType = entry.type,
                             )
                         },
+                        onSelect = if (splitSelection?.isSplitDetailPaneActive == true) {
+                            { splitSelection.selectMuteEntry(entry) }
+                        } else {
+                            null
+                        },
                     )
                 }
                 items(
@@ -502,6 +508,11 @@ internal fun BlockedListScreen(host: ViewerHost) {
                                 host.inventorySoundPreview.stop()
                             }
                             val _ = host.removeFromAssetBlacklist(entry.id)
+                        },
+                        onSelect = if (splitSelection?.isSplitDetailPaneActive == true) {
+                            { splitSelection.selectBlockedSound(entry.id, row.isPermanent) }
+                        } else {
+                            null
                         },
                     )
                 }
@@ -706,6 +717,7 @@ private fun MuteEntryCard(
     onCopyUuid: (UUID) -> Unit,
     onUnblock: () -> Unit,
     onToggleFlag: (Long) -> Unit,
+    onSelect: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val typeIcon = when (entry.type) {
@@ -719,6 +731,13 @@ private fun MuteEntryCard(
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (onSelect != null) {
+                    Modifier.audioClickable(role = Role.Button, onClick = onSelect)
+                } else {
+                    Modifier
+                },
+            )
             .testTag("blocked_mute_card_${entry.id}_${entry.name}"),
     ) {
         Column(
@@ -800,6 +819,7 @@ private fun BlockedSoundCard(
     onCopyUuid: (UUID) -> Unit,
     onTogglePreview: () -> Unit,
     onUnmute: () -> Unit,
+    onSelect: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val entry = row.entry
@@ -817,6 +837,13 @@ private fun BlockedSoundCard(
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (onSelect != null) {
+                    Modifier.audioClickable(role = Role.Button, onClick = onSelect)
+                } else {
+                    Modifier
+                },
+            )
             .testTag("blocked_sound_card_${entry.id}"),
     ) {
         Column(

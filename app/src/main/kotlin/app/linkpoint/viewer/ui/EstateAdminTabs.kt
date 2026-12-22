@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +15,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +50,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
@@ -356,10 +355,10 @@ fun EstateAdminTabs(
                     }
                 }
 
-                Surface(
-                    color = cs.surfaceContainerLow,
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLow,
+                    borderColor = cs.outlineVariant.copy(alpha = 0.5f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("estate_access_list_card"),
@@ -420,10 +419,10 @@ fun EstateAdminTabs(
                 }
 
                 // Quick Region Actions card (matches Stitch mockup)
-                Surface(
-                    color = cs.surfaceContainerLow,
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLow,
+                    borderColor = cs.outlineVariant.copy(alpha = 0.5f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("estate_quick_region_actions_card"),
@@ -477,10 +476,10 @@ fun EstateAdminTabs(
             }
 
             EstateAdminTab.REGION -> {
-                Surface(
-                    color = cs.surfaceContainerLow,
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLow,
+                    borderColor = cs.outlineVariant.copy(alpha = 0.5f),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -630,10 +629,10 @@ fun EstateAdminTabs(
             )
 
             EstateAdminTab.ESTATE -> {
-                Surface(
-                    color = cs.surfaceContainerLow,
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLow,
+                    borderColor = cs.outlineVariant.copy(alpha = 0.5f),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -1022,10 +1021,10 @@ private fun EstateDebugSwitchesCard(
     onApply: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.surfaceContainerLow,
-        shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant.copy(alpha = 0.5f),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -1297,10 +1296,10 @@ internal fun filterObjectBonusInput(
 @Composable
 private fun EstateAdminReadOnlyBanner() {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerHigh,
+        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("estate_admin_read_only_banner"),

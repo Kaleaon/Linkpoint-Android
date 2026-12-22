@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -122,6 +121,7 @@ internal fun SwissGridShell(
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val swissSpacing = resolveSwissGridSpacing(spacingUnit = spacingUnit, panelGap = panelGap)
     val wordmarkColor = resolveSwissGridWordmarkColor(cs)
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
 
     Row(
         modifier = Modifier
@@ -129,7 +129,7 @@ internal fun SwissGridShell(
             .background(cs.background)
             .testTag("shell_swiss_root"),
     ) {
-        if (state.isWide) {
+        if (compactPolicy.useStartRail) {
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
@@ -147,6 +147,10 @@ internal fun SwissGridShell(
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    ShellCompactRailHeaderSection(state = state)
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth)
+                }
                 val wordmarkContentDescription = stringResource(R.string.shell_logo_content_description)
                 val wordmarkStyle = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = state.layout.displayFontFamily,
@@ -264,17 +268,21 @@ internal fun SwissGridShell(
                     host = state.host,
                     modifier = Modifier.background(cs.surface),
                 ) {
-                    ShellHeaderRow(
-                        state = state,
-                        modifier = Modifier.padding(
-                            horizontal = swissSpacing.headerHorizontalPadding,
-                            vertical = swissSpacing.headerVerticalPadding,
-                        ),
-                        titleStyle = MaterialTheme.typography.titleLarge,
-                        titleColor = cs.onSurface,
-                        titleFontWeight = FontWeight.SemiBold,
-                    )
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth)
+                    ShellHeaderWithBottomRule(
+                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth) },
+                    ) {
+                        ShellHeaderRow(
+                            state = state,
+                            modifier = Modifier.padding(
+                                horizontal = swissSpacing.headerHorizontalPadding,
+                                vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else swissSpacing.headerVerticalPadding,
+                            ),
+                            titleStyle = MaterialTheme.typography.titleLarge,
+                            titleColor = cs.onSurface,
+                            titleFontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             },
             bottomBar = {
@@ -366,6 +374,7 @@ internal fun BrutalistShell(
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
 
     Row(
         modifier = Modifier
@@ -373,7 +382,7 @@ internal fun BrutalistShell(
             .background(cs.background)
             .testTag("shell_brutalist_root"),
     ) {
-        if (state.isWide) {
+        if (compactPolicy.useStartRail) {
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
@@ -388,6 +397,10 @@ internal fun BrutalistShell(
                 overflowFadeColor = cs.surface,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    ShellCompactRailHeaderSection(state = state)
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.outline)
+                }
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     ShellTabSurface(
@@ -395,7 +408,7 @@ internal fun BrutalistShell(
                         shape = navShape,
                         color = if (active) cs.primary else cs.surface,
                         contentColor = if (active) cs.onPrimary else cs.onSurface,
-                        border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outline),
+                        border = chromeBorder ?: state.look.borderStroke(cs.outline, chromeRuleWidth),
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -472,16 +485,24 @@ internal fun BrutalistShell(
                     host = state.host,
                     modifier = Modifier.background(cs.surface),
                 ) {
-                    ShellHeaderRow(
-                        state = state,
-                        modifier = Modifier.padding(horizontal = spacingUnit, vertical = spacingUnit),
-                        titleText = state.title.uppercase(),
-                        subtitleText = state.subtitle.uppercase(),
-                        titleStyle = MaterialTheme.typography.titleMedium,
-                        titleColor = cs.onSurface,
-                        titleFontWeight = FontWeight.Bold,
-                    )
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.outline)
+                    ShellHeaderWithBottomRule(
+                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.outline) },
+                    ) {
+                        ShellHeaderRow(
+                            state = state,
+                            modifier = if (compactPolicy.collapseHeaderToSingleLine) {
+                                Modifier.padding(horizontal = spacingUnit, vertical = 0.dp)
+                            } else {
+                                Modifier.padding(horizontal = spacingUnit, vertical = spacingUnit)
+                            },
+                            titleText = state.title.uppercase(),
+                            subtitleText = state.subtitle.uppercase(),
+                            titleStyle = MaterialTheme.typography.titleMedium,
+                            titleColor = cs.onSurface,
+                            titleFontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             },
             bottomBar = {
@@ -569,6 +590,7 @@ internal fun SkeuomorphShell(
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
 
     Row(
         modifier = Modifier
@@ -576,12 +598,12 @@ internal fun SkeuomorphShell(
             .background(cs.background)
             .testTag("shell_skeuomorph_root"),
     ) {
-        if (state.isWide) {
+        if (compactPolicy.useStartRail) {
             DecoratedScrollableShellRail(
                 color = cs.surfaceContainerHigh,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 shape = state.look.panelShape,
-                border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant),
+                border = chromeBorder ?: state.look.borderStroke(cs.outlineVariant, chromeRuleWidth),
                 tonalElevation = chromeElevation,
                 shadowElevation = chromeElevation,
                 applySystemBarPadding = true,
@@ -592,6 +614,10 @@ internal fun SkeuomorphShell(
                 baseItemHeight = 66.dp,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    ShellCompactRailHeaderSection(state = state)
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth)
+                }
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     ShellTabSurface(
@@ -599,7 +625,7 @@ internal fun SkeuomorphShell(
                         shape = navShape,
                         color = if (active) cs.primary else cs.surfaceContainer,
                         contentColor = if (active) cs.onPrimary else cs.onSurface,
-                        border = BorderStroke(chromeRuleWidth, if (active) cs.primary else cs.outlineVariant),
+                        border = state.look.borderStroke(if (active) cs.primary else cs.outlineVariant, chromeRuleWidth),
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -678,11 +704,14 @@ internal fun SkeuomorphShell(
                     containerColor = cs.surfaceContainerHigh,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
-                    border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant.copy(alpha = 0.7f)),
+                    border = chromeBorder ?: state.look.borderStroke(cs.outlineVariant.copy(alpha = 0.7f), chromeRuleWidth),
                 ) {
                     ShellHeaderRow(
                         state = state,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(
+                            horizontal = 12.dp,
+                            vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 8.dp,
+                        ),
                         titleStyle = MaterialTheme.typography.titleMedium,
                         titleColor = cs.onSurface,
                         titleFontWeight = FontWeight.SemiBold,
@@ -695,7 +724,7 @@ internal fun SkeuomorphShell(
                     color = cs.surfaceContainerHigh,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
-                    border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant),
+                    border = chromeBorder ?: state.look.borderStroke(cs.outlineVariant, chromeRuleWidth),
                     shape = sheetTopShapeFor(pack),
                     applySurfaceTreatment = true,
                     modifier = Modifier.testTag("shell_skeuomorph_dock"),
@@ -717,7 +746,7 @@ internal fun SkeuomorphShell(
                                 shape = navShape,
                                 color = if (active) cs.primary else cs.surfaceContainer,
                                 contentColor = if (active) cs.onPrimary else cs.onSurfaceVariant,
-                                border = BorderStroke(chromeRuleWidth, if (active) cs.primary else cs.outlineVariant),
+                                border = state.look.borderStroke(if (active) cs.primary else cs.outlineVariant, chromeRuleWidth),
                                 onClick = { state.onSelectDestination(dest) },
                                 modifier = itemModifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -822,6 +851,7 @@ internal fun CyberpunkShell(
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
 
     Row(
         modifier = Modifier
@@ -829,7 +859,7 @@ internal fun CyberpunkShell(
             .background(cs.background)
             .testTag("shell_cyberpunk_root"),
     ) {
-        if (state.isWide) {
+        if (compactPolicy.useStartRail) {
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
@@ -854,6 +884,10 @@ internal fun CyberpunkShell(
                         .height(3.dp)
                         .background(cs.primary),
                 )
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    ShellCompactRailHeaderSection(state = state)
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.45f))
+                }
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     ShellTabSurface(
@@ -861,9 +895,9 @@ internal fun CyberpunkShell(
                         shape = navShape,
                         color = if (active) cs.primaryContainer else cs.surfaceContainer,
                         contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        border = BorderStroke(
-                            width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
+                        border = state.look.borderStroke(
                             color = if (active) cyberpunkChrome.activeTabBorder else cyberpunkChrome.inactiveTabBorder,
+                            width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
                         ),
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
@@ -935,17 +969,24 @@ internal fun CyberpunkShell(
                     host = state.host,
                     modifier = Modifier.background(cs.surfaceContainerLow),
                 ) {
-                    ShellHeaderRow(
-                        state = state,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        titleText = state.title.uppercase(),
-                        subtitleText = state.subtitle.uppercase(),
-                        titleStyle = MaterialTheme.typography.titleMedium,
-                        titleColor = cs.primary,
-                        titleFontWeight = FontWeight.Bold,
-                        subtitleColor = cs.secondary,
-                    )
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cyberpunkChrome.topBarDivider)
+                    ShellHeaderWithBottomRule(
+                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cyberpunkChrome.topBarDivider) },
+                    ) {
+                        ShellHeaderRow(
+                            state = state,
+                            modifier = Modifier.padding(
+                                horizontal = 12.dp,
+                                vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 8.dp,
+                            ),
+                            titleText = state.title.uppercase(),
+                            subtitleText = state.subtitle.uppercase(),
+                            titleStyle = MaterialTheme.typography.titleMedium,
+                            titleColor = cs.primary,
+                            titleFontWeight = FontWeight.Bold,
+                            subtitleColor = cs.secondary,
+                        )
+                    }
                 }
             },
             bottomBar = {
@@ -972,9 +1013,9 @@ internal fun CyberpunkShell(
                             shape = navShape,
                             color = if (active) cs.primaryContainer else cs.surfaceContainer,
                             contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                            border = BorderStroke(
-                                width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
+                            border = state.look.borderStroke(
                                 color = if (active) cyberpunkChrome.activeTabBorder else cyberpunkChrome.inactiveTabBorder,
+                                width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
                             ),
                             onClick = { state.onSelectDestination(dest) },
                             modifier = itemModifier

@@ -1129,7 +1129,9 @@ fun FriendsScreen(host: ViewerHost) {
                             .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                             .fillMaxSize()
                             .testTag("friends_list"),
-                        contentPadding = PaddingValues(bottom = 8.dp),
+                        contentPadding = PaddingValues(bottom = 8.dp).withAddedBottom(
+                            LocalShellOverlayInsets.current.calculateBottomPadding(),
+                        ),
                     ) {
                         item(key = "friends_header_section") {
                             Column(Modifier.fillMaxWidth()) {
@@ -3486,7 +3488,7 @@ private fun RadarPlotCanvas(
             if (navChrome != NavChrome.PIP_BOY) {
                 val crosshairColor = when (navChrome) {
                     NavChrome.STARGATE_COMMAND -> reticleStroke.copy(alpha = 0.55f)
-                    NavChrome.CYBERPUNK -> primary.copy(alpha = 0.45f)
+                    NavChrome.CYBERPUNK, NavChrome.TOP_PIVOT -> primary.copy(alpha = 0.45f)
                     else -> outline.copy(alpha = 0.40f)
                 }
                 drawLine(
@@ -3542,14 +3544,7 @@ private fun RadarPlotCanvas(
             // Directional heading cone anchored at scope center
             val coneRadius = (chatRadius * 1.15f).coerceAtLeast(24f)
             val yawDeg = -Math.toDegrees(host.session.bodyYawRadians.toDouble()).toFloat()
-            val coneAlpha = when (navChrome) {
-                NavChrome.PIP_BOY -> if (crtEnabled) 0.30f else 0.22f
-                NavChrome.STARGATE_COMMAND -> 0.26f
-                NavChrome.CYBERPUNK -> 0.28f
-                NavChrome.LIQUID_GLASS -> 0.18f
-                NavChrome.M3_EXPRESSIVE -> 0.26f
-                else -> 0.22f
-            }
+            val coneAlpha = radarHeadingConeAlpha(navChrome = navChrome, crtEnabled = crtEnabled)
             drawArc(
                 color = primary.copy(alpha = coneAlpha),
                 startAngle = yawDeg - 25f,
@@ -4209,7 +4204,9 @@ private fun ColumnScope.RadarObjectListSection(
                 modifier = Modifier
                     .weight(1f)
                     .testTag("radar_object_list"),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp).withAddedBottom(
+                    LocalShellOverlayInsets.current.calculateBottomPadding(),
+                ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(displayedObjects, key = { it.localId }) { obj ->
@@ -4629,7 +4626,9 @@ private fun ColumnScope.RadarAvatarListSection(
                 modifier = Modifier
                     .weight(1f)
                     .onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp).withAddedBottom(
+                    LocalShellOverlayInsets.current.calculateBottomPadding(),
+                ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(displayedNearby, key = { it.id }) { a ->

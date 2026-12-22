@@ -77,6 +77,18 @@ sealed interface PairingPayload {
     ) : PairingPayload {
         override val containsSecrets: Boolean = false
     }
+
+    /**
+     * A shared multi-stop hop itinerary tour (`linkpoint://tour?name=...&s=...`).
+     *
+     * Contains only ordered destination titles and SLURLs, never credentials or secrets.
+     */
+    data class HopTour(
+        val rawPayload: String,
+        val tour: DecodedHopTour,
+    ) : PairingPayload {
+        override val containsSecrets: Boolean = false
+    }
 }
 
 /**
@@ -90,6 +102,7 @@ object PairingPayloadCodec {
     private const val SCHEME_LINKPOINT = "linkpoint"
     private const val HOST_PAIR = "pair"
     private const val HOST_ROUTINE = "routine"
+    private const val HOST_TOUR = "tour"
     private const val PATH_LOCAL_REGION = "/local-region"
     private const val PATH_MCP = "/mcp"
 
@@ -273,6 +286,10 @@ object PairingPayloadCodec {
             }
 
             HOST_ROUTINE -> parseRoutineTriggerUri(uri)
+
+            HOST_TOUR -> HopTourShareCodec.decodeQrUri(raw)?.let { tour ->
+                PairingPayload.HopTour(rawPayload = raw, tour = tour)
+            }
 
             else -> null
         }

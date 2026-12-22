@@ -37,6 +37,7 @@ import app.linkpoint.viewer.theme.DeviceHardwareTier
 import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.PersistedHudEntry
+import app.linkpoint.viewer.world.RenderBackendPrefs
 import app.linkpoint.viewer.world.SsaoQuality
 import java.util.Locale
 import java.util.UUID
@@ -54,7 +55,7 @@ class Prefs(
     internal val secrets: SecretStore = SecretStore(sp),
     internal val localeSp: SharedPreferences = sp,
     private val defaultContext: Context? = null,
-) {
+) : RenderBackendPrefs {
     @Volatile
     var deviceTierDefaults: DeviceTierDefaults = deviceTierDefaults
         private set
@@ -121,9 +122,7 @@ class Prefs(
     var layoutKey: String
         get() = LayoutPackPrefsMigration.readLayoutKey(sp, startedWithEmptyPrefs)
         set(v) = LayoutPackPrefsMigration.writeLayoutKey(sp, v)
-    var inventoryLayoutMode: String
-        get() = sp.getString(KEY_INVENTORY_LAYOUT_MODE, "list") ?: "list"
-        set(v) = sp.edit { putString(KEY_INVENTORY_LAYOUT_MODE, v) }
+
     var inventoryRecentsStripCollapsed: Boolean
         get() = sp.getBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, false)
         set(v) = sp.edit { putBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, v) }
@@ -834,6 +833,7 @@ class Prefs(
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_CUSTOM_THEME_JSON = "custom_theme_v1"
         const val KEY_INVENTORY_LAYOUT_MODE = "inventory_layout_mode"
+        const val KEY_PLACES_LAYOUT_MODE = "places_layout_mode"
         const val KEY_INVENTORY_RECENTS_STRIP_COLLAPSED = "inventory_recents_strip_collapsed"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
         const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
@@ -2436,12 +2436,12 @@ class Prefs(
         }
 
     /** Cached EGL `GL_RENDERER` string probed on this device, invalidated when `Build.FINGERPRINT` changes. */
-    var cachedGpuRenderer: String
+    override var cachedGpuRenderer: String
         get() = sp.getString(KEY_CACHED_GPU_RENDERER, "") ?: ""
         set(v) = sp.edit { putString(KEY_CACHED_GPU_RENDERER, v) }
 
     /** `Build.FINGERPRINT` associated with [cachedGpuRenderer]. */
-    var cachedGpuRendererFingerprint: String
+    override var cachedGpuRendererFingerprint: String
         get() = sp.getString(KEY_CACHED_GPU_RENDERER_FINGERPRINT, "") ?: ""
         set(v) = sp.edit { putString(KEY_CACHED_GPU_RENDERER_FINGERPRINT, v) }
 
@@ -2452,7 +2452,7 @@ class Prefs(
      * falls back to Filament OpenGL ES instead of crash-looping; an Android OS/driver update
      * automatically clears the latch.
      */
-    var vulkanAutoFallbackFingerprint: String
+    override var vulkanAutoFallbackFingerprint: String
         get() = sp.getString(KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT, "") ?: ""
 
         // Synchronous commit so the fallback latch survives immediate restarts.
@@ -2464,6 +2464,27 @@ class Prefs(
                 putString(KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT, v)
             }
         }
+
+    override var vulkanAutoFallbackAppVersion: String
+        get() = readVulkanAutoFallbackAppVersion()
+        set(v) = writeVulkanAutoFallbackAppVersion(v)
+
+    override var vulkanAutoFallbackReason: String
+        get() = readVulkanAutoFallbackReason()
+        set(v) = writeVulkanAutoFallbackReason(v)
+
+    override var vulkanAutoFallbackDetail: String
+        get() = readVulkanAutoFallbackDetail()
+        set(v) = writeVulkanAutoFallbackDetail(v)
+
+    override fun setVulkanAutoFallbackLatch(
+        fingerprint: String,
+        appVersion: String,
+        reason: String,
+        detail: String,
+    ) = persistVulkanAutoFallbackLatch(fingerprint, appVersion, reason, detail)
+
+    override fun clearVulkanAutoFallbackLatch() = eraseVulkanAutoFallbackLatch()
 
     /** Sun/moon radial god rays shader pass toggle. */
     var auroraGodRaysEnabled: Boolean

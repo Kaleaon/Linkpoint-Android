@@ -50,6 +50,8 @@ class RlvaUiGatesTest {
         val candidates = listOf(
             File("src/main/kotlin/$relativePath"),
             File("app/src/main/kotlin/$relativePath"),
+            File("../world/src/main/kotlin/$relativePath"),
+            File("world/src/main/kotlin/$relativePath"),
         )
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
@@ -60,6 +62,7 @@ class RlvaUiGatesTest {
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
                 File(file.parentFile, "WorldViewportLabelsAndReticle.kt"),
                 File(file.parentFile, "WorldRendererPickEffects.kt"),
+                File(file.parentFile, "WorldInputHandlerEffects.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(
