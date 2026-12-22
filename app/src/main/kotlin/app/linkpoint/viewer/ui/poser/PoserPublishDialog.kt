@@ -142,6 +142,7 @@ fun PoserPublishDialog(
     actions: PoserPublishActions,
     onDismiss: () -> Unit,
     onPublished: (name: String, result: UploadedAssetResult, playedInWorld: Boolean) -> Unit,
+    initialLoop: Boolean = true,
 ) {
     val scope = rememberCoroutineScope()
 
@@ -154,7 +155,7 @@ fun PoserPublishDialog(
         mutableStateOf(initialName.ifBlank { defaultPoseName }.take(63))
     }
     val priorityState = rememberSaveable { mutableIntStateOf(4) }
-    val loopState = rememberSaveable { mutableStateOf(true) }
+    val loopState = rememberSaveable(initialLoop) { mutableStateOf(initialLoop) }
     val easeInState = rememberSaveable { mutableFloatStateOf(0.3f) }
     val easeOutState = rememberSaveable { mutableFloatStateOf(0.3f) }
     val handPoseState = rememberSaveable { mutableIntStateOf(HAND_POSE_RELAXED) }
