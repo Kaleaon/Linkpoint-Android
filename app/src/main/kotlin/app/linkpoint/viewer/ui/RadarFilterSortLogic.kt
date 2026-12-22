@@ -1,13 +1,22 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.drawPipBoyRadarScope
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 
 internal enum class RadarAvatarFilter {
     ALL,
@@ -244,4 +253,137 @@ internal object RadarFilterSortLogic {
         b: String?,
         nameComparator: Comparator<String?>,
     ): Int = nameComparator.compare(a, b)
+}
+
+internal fun DrawScope.drawRadarTacticalPerimeter(
+    navChrome: NavChrome,
+    scopeCenter: Offset,
+    shoutRadius: Float,
+    primary: Color,
+    secondary: Color,
+    subtlePrimaryTint: Color,
+    reticleStroke: Color,
+    reticleHalo: Color,
+    specularHighlight: Color,
+) {
+    when (navChrome) {
+        NavChrome.PIP_BOY -> {
+            drawPipBoyRadarScope(
+                scopeCenter = scopeCenter,
+                outerRadius = shoutRadius,
+                primary = primary,
+                reticleStroke = reticleStroke,
+            )
+        }
+
+        NavChrome.STARGATE_COMMAND -> {
+            for (i in 0 until 7) {
+                val angleRad = (-90.0 + i * (360.0 / 7.0)) * PI / 180.0
+                val cosA = cos(angleRad).toFloat()
+                val sinA = sin(angleRad).toFloat()
+                val outer = shoutRadius + 4f
+                val inner = shoutRadius - 8f
+                drawLine(
+                    color = if (i == 0) primary else secondary,
+                    start = Offset(scopeCenter.x + cosA * inner, scopeCenter.y + sinA * inner),
+                    end = Offset(scopeCenter.x + cosA * outer, scopeCenter.y + sinA * outer),
+                    strokeWidth = if (i == 0) 3.2f else 2.2f,
+                )
+            }
+        }
+
+        NavChrome.LIQUID_GLASS -> {
+            drawCircle(
+                color = reticleHalo,
+                radius = shoutRadius,
+                center = scopeCenter,
+                style = Stroke(width = 3.5f),
+            )
+        }
+
+        NavChrome.M3_EXPRESSIVE -> {
+            drawCircle(
+                color = subtlePrimaryTint,
+                radius = shoutRadius,
+                center = scopeCenter,
+            )
+        }
+
+        NavChrome.WINAMP_CLASSIC -> {
+            drawCircle(
+                color = primary.copy(alpha = 0.50f),
+                radius = shoutRadius,
+                center = scopeCenter,
+                style = Stroke(width = 1.5f),
+            )
+        }
+
+        NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> {
+            drawCircle(
+                color = specularHighlight.copy(alpha = 0.28f),
+                radius = shoutRadius,
+                center = scopeCenter,
+                style = Stroke(width = 2.5f),
+            )
+        }
+
+        NavChrome.PSP_XMB -> {
+            drawCircle(
+                color = primary.copy(alpha = 0.35f),
+                radius = shoutRadius,
+                center = scopeCenter,
+                style = Stroke(width = 1.25f),
+            )
+        }
+
+        NavChrome.CYBERPUNK -> drawCyberpunkRadarPerimeter(
+            scopeCenter = scopeCenter,
+            shoutRadius = shoutRadius,
+            primary = primary,
+            secondary = secondary,
+        )
+
+        else -> Unit
+    }
+}
+
+private fun DrawScope.drawCyberpunkRadarPerimeter(
+    scopeCenter: Offset,
+    shoutRadius: Float,
+    primary: Color,
+    secondary: Color,
+) {
+    // Octagonal chamfered wireframe perimeter aligned to shoutRadius (zero Path allocations)
+    val octColor = primary.copy(alpha = 0.55f)
+    for (i in 0 until 8) {
+        val a0 = (22.5 + i * 45.0) * PI / 180.0
+        val a1 = (22.5 + ((i + 1) % 8) * 45.0) * PI / 180.0
+        drawLine(
+            color = octColor,
+            start = Offset(
+                scopeCenter.x + cos(a0).toFloat() * shoutRadius,
+                scopeCenter.y + sin(a0).toFloat() * shoutRadius,
+            ),
+            end = Offset(
+                scopeCenter.x + cos(a1).toFloat() * shoutRadius,
+                scopeCenter.y + sin(a1).toFloat() * shoutRadius,
+            ),
+            strokeWidth = 1.6f,
+        )
+    }
+    // Radial neon sweep ticks at cardinal and diagonal angles
+    for (i in 0 until 8) {
+        val angleRad = (i * 45.0) * PI / 180.0
+        val isCardinal = i % 2 == 0
+        val innerR = shoutRadius - if (isCardinal) 10f else 6f
+        val outerR = shoutRadius + if (isCardinal) 4f else 2f
+        val cosA = cos(angleRad).toFloat()
+        val sinA = sin(angleRad).toFloat()
+        drawLine(
+            color = if (isCardinal) primary else secondary.copy(alpha = 0.75f),
+            start = Offset(scopeCenter.x + cosA * innerR, scopeCenter.y + sinA * innerR),
+            end = Offset(scopeCenter.x + cosA * outerR, scopeCenter.y + sinA * outerR),
+            strokeWidth = if (isCardinal) 2.2f else 1.4f,
+        )
+    }
 }
