@@ -32,6 +32,8 @@ class LiveRegionsAndPanelFocusTest {
                 file,
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
+                File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
+                File(file.parentFile, "WorldViewportFocus.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(
