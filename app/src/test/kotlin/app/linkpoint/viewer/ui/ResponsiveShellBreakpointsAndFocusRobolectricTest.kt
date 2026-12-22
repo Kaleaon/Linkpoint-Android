@@ -1219,7 +1219,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
         assertEquals("Scrolling to and clicking last rail tab should select $lastDest", lastDest, selected)
 
-        // 2. Portrait phone (360x800dp): full bottom telemetry bar with MOD, LINK, L$, CRT; no side rail
+        // 2. Portrait phone (360x800dp): full bottom telemetry bar with POS, LINK, L$, CRT; no side rail
         composeRule.runOnUiThread {
             viewportWidth = 360.dp
             viewportHeight = 800.dp
@@ -1232,7 +1232,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertExists()
         val inBottomTelemetry = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("MOD")).assertExists()
+        val _ = composeRule.onNode(inBottomTelemetry and hasText("POS")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("LINK")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("L$")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("1,250")).assertExists()
