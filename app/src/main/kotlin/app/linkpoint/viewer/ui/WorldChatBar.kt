@@ -64,6 +64,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -1632,7 +1633,8 @@ fun WorldChatBar(
         }
     }
 
-    val feedShape: Shape = look.feedShape
+    val isTopPivot = worldChatBarUsesTopPivotChrome(pack.navChrome)
+    val feedShape: Shape = if (isTopPivot) RectangleShape else look.feedShape
     val containerColor = look.panelSurface.copy(alpha = 0.90f)
     val border: BorderStroke? = resolveWorldChatBarBorder(
         pack = pack,
@@ -1918,6 +1920,9 @@ fun WorldChatBar(
             onCloseReplyTranslate = { replyTranslateEnabled = false },
         )
 
+        val topPivotAccentBarHeight = worldChatBarTopPivotAccentHeight(pack.navChrome)
+        val topPivotAccentColor = if (inputFocused) cs.primary else look.inputFocusedBorder.copy(alpha = 0.72f)
+
         if (pack.navChrome == NavChrome.STARGATE_COMMAND) {
             StargateChevronTelemetryAccent(
                 activeIndex = if (inputFocused) 6 else 0,
@@ -1930,7 +1935,6 @@ fun WorldChatBar(
                     .testTag("world_chat_stargate_chevron_accent"),
             )
         }
-
         val chatBarModifier = when (pack.navChrome) {
             NavChrome.LIQUID_GLASS -> if (glassEnabled) {
                 Modifier.fillMaxWidth().themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
@@ -1942,6 +1946,11 @@ fun WorldChatBar(
                 Modifier
                     .fillMaxWidth()
                     .bevel3DFrame(raised = true, thickness = 1.5.dp)
+
+            NavChrome.TOP_PIVOT ->
+                Modifier
+                    .fillMaxWidth()
+                    .worldChatBarTopPivotAccentBar(topPivotAccentBarHeight, topPivotAccentColor)
 
             NavChrome.SKEUOMORPH ->
                 Modifier

@@ -1320,6 +1320,10 @@ internal class InventoryUiState(
             }
         }
 
+    fun applyPackDefaultLayoutMode(defaultMode: InventoryLayoutMode) {
+        layoutModeState = defaultMode
+    }
+
     private var recentsStripCollapsedState by mutableStateOf(initialRecentsStripCollapsed)
     var recentsStripCollapsed: Boolean
         get() = recentsStripCollapsedState

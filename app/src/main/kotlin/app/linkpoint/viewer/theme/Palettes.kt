@@ -120,6 +120,7 @@ class PaletteDef(
     val surfaceContainerHighest: Long? = null,
     val surfaceBright: Long? = null,
     val effects: PaletteEffects? = null,
+    val desktopAdaptation: DesktopAdaptation? = null,
 )
 
 object Palettes {

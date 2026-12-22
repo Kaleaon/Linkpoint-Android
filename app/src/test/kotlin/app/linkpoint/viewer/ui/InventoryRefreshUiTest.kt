@@ -162,7 +162,10 @@ class InventoryRefreshUiTest {
 
     @Test
     fun itemRowWiresAttachedStatusSubtitleTintingAndWornTabAttachments() {
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+        // FolderRow/ItemRow live in their own file; join it so the ItemRow
+        // attached-status pins below still span the moved block.
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt") +
+            readAppSource("app/linkpoint/viewer/ui/InventoryFolderAndItemRows.kt")
 
         assertTrue(
             "InventoryScreen must pass wornAttachmentIds into resolveVisibleEntries",
@@ -200,7 +203,7 @@ class InventoryRefreshUiTest {
 
     @Test
     fun inventoryScreenBindsToolbarUploadOutfitAndRetryToTabFolderContext() {
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt") + readAppSource("app/linkpoint/viewer/ui/InventoryModalsHost.kt")
 
         assertTrue(
             "InventoryScreen must compute tabContext via InventoryActionLogic.resolveTabFolderContext",

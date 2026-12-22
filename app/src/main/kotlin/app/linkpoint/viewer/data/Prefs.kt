@@ -122,9 +122,7 @@ class Prefs(
     var layoutKey: String
         get() = LayoutPackPrefsMigration.readLayoutKey(sp, startedWithEmptyPrefs)
         set(v) = LayoutPackPrefsMigration.writeLayoutKey(sp, v)
-    var inventoryLayoutMode: String
-        get() = sp.getString(KEY_INVENTORY_LAYOUT_MODE, "list") ?: "list"
-        set(v) = sp.edit { putString(KEY_INVENTORY_LAYOUT_MODE, v) }
+
     var inventoryRecentsStripCollapsed: Boolean
         get() = sp.getBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, false)
         set(v) = sp.edit { putBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, v) }
@@ -835,6 +833,7 @@ class Prefs(
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_CUSTOM_THEME_JSON = "custom_theme_v1"
         const val KEY_INVENTORY_LAYOUT_MODE = "inventory_layout_mode"
+        const val KEY_PLACES_LAYOUT_MODE = "places_layout_mode"
         const val KEY_INVENTORY_RECENTS_STRIP_COLLAPSED = "inventory_recents_strip_collapsed"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
         const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
