@@ -104,7 +104,7 @@ class ChatTypingSettingsRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val listNode = composeRule.onNode(hasScrollAction())
+        val listNode = composeRule.onNodeWithTag("settings_prefs_section")
         val _ = listNode.performScrollToNode(hasTestTag("settings_play_typing_animation_toggle"))
         composeRule.waitForIdle()
 

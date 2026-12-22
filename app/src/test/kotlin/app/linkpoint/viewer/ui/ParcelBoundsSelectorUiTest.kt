@@ -538,8 +538,9 @@ class ParcelBoundsSelectorUiTest {
         val actions = semantics[SemanticsActions.CustomActions]
         assertEquals(8, actions.size)
 
-        // Keyboard focus + arrow key initializes 4m-snapped selection, Plus zooms in, R resets
+        // Keyboard focus + D-pad capture + arrow key initializes 4m-snapped selection, Plus zooms in, R resets
         val _ = canvasNode.requestFocus().performKeyInput {
+            pressKey(Key.DirectionCenter)
             pressKey(Key.DirectionRight)
             pressKey(Key.Plus)
         }
@@ -589,6 +590,7 @@ class ParcelBoundsSelectorUiTest {
 
         val canvasNode = composeRule.onNodeWithTag("parcel_grid_canvas").performScrollTo()
         val _ = canvasNode.requestFocus().performKeyInput {
+            pressKey(Key.DirectionCenter)
             pressKey(Key.Enter)
         }
         composeRule.waitForIdle()

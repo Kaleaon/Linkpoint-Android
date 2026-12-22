@@ -209,6 +209,11 @@ class Circuit @JvmOverloads constructor(
         } else {
             0f
         }
+        val windowResendRate = if (winSent > 0L) {
+            (winResent.toFloat() / winSent.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
         val sentTotal = packetsSentCount.get()
         val resentTotal = packetsResentCount.get()
         val lostTotal = packetsLostCount.get()
@@ -228,6 +233,7 @@ class Circuit @JvmOverloads constructor(
             packetsLost = lostTotal,
             packetLossRatio = lifetimeLoss,
             windowPacketLossRatio = windowLoss,
+            windowResendRate = windowResendRate,
             windowSeconds = windowDurationSec,
             pingRttMs = lastPingRttMs.takeIf { it >= 0L },
         )

@@ -19,13 +19,16 @@ import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.TerrainRawXferManager
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.TextureTransform
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,6 +37,7 @@ import org.junit.Test
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 
 class RegionTerrainAdminTest {
 
@@ -61,7 +65,8 @@ class RegionTerrainAdminTest {
     @Test
     fun estateTerrainCommandsAndModifyRegionSerializeCorrectly(): Unit = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val eqQueue = ScriptedEventQueue()
         val postedCapBodies = CopyOnWriteArrayList<Pair<String, String>>()
         val fakeHttp = object : Http {
@@ -258,17 +263,23 @@ class RegionTerrainAdminTest {
             Locale.setDefault(originalLocale)
             eqQueue.close()
             scope.cancel()
+            dispatcher.close()
             sim.close()
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun terrainRawXferManagerDownloadsAndUploadsAndValidatesSize() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    fun terrainRawXferManagerDownloadsAndUploadsAndValidatesSize() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
         val sentPackets = CopyOnWriteArrayList<Outgoing>()
+        val packetSent = TestSignal()
         val manager = TerrainRawXferManager(
             scope = scope,
-            sendPacket = { sentPackets += it },
+            sendPacket = {
+                sentPackets += it
+                packetSent.signal()
+            },
             transferTimeoutMs = 5_000L,
             xferRetryIntervalMs = 200L,
             xferMaxRetries = 2,
@@ -293,15 +304,15 @@ class RegionTerrainAdminTest {
             // 2. Download RAW terrain via InitiateDownload + SendXferPacket
             val expectedDownloadBytes = ByteArray(2500) { (it % 251).toByte() }
             val downloadProgress = CopyOnWriteArrayList<Float>()
-            var requestedDownloadName: String? = null
+            val requestedDownloadNameDeferred = CompletableDeferred<String>()
             val dlJob = async {
                 manager.downloadRawTerrain(
                     filename = "My Region!.raw",
-                    sendEstateDownloadRequest = { requestedDownloadName = it },
+                    sendEstateDownloadRequest = { val _ = requestedDownloadNameDeferred.complete(it) },
                     onProgress = { downloadProgress += it },
                 )
             }
-            while (requestedDownloadName == null) delay(5)
+            val requestedDownloadName = requestedDownloadNameDeferred.await()
             assertEquals("My_Region_.raw", requestedDownloadName)
 
             assertTrue(
@@ -314,8 +325,9 @@ class RegionTerrainAdminTest {
                 ),
             )
             // Wait for RequestXfer packet
-            while (sentPackets.none { it.id == Msg.RequestXfer }) delay(5)
-            val reqPkt = sentPackets.first { it.id == Msg.RequestXfer }
+            val reqPkt = packetSent.awaitValue(what = "RequestXfer packet") {
+                sentPackets.firstOrNull { it.id == Msg.RequestXfer }
+            }
             val parsedReq = Messages.parse(Msg.RequestXfer, reqPkt.body) as Incoming.RequestXfer
             assertEquals("/tmp/sim_out.raw", parsedReq.filename)
             assertEquals(Messages.XFER_FILE_PATH_NONE, parsedReq.filePath)
@@ -343,15 +355,15 @@ class RegionTerrainAdminTest {
             // 3. Upload valid 851,968-byte RAW terrain via RequestXfer + SendXferPacket/ConfirmXferPacket
             sentPackets.clear()
             val uploadPayload = ByteArray(TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES) { (it * 7 % 256).toByte() }
-            var requestedUploadName: String? = null
+            val requestedUploadNameDeferred = CompletableDeferred<String>()
             val ulJob = async {
                 manager.uploadRawTerrain(
                     filename = "upload_region.raw",
                     payload = uploadPayload,
-                    sendEstateUploadRequest = { requestedUploadName = it },
+                    sendEstateUploadRequest = { val _ = requestedUploadNameDeferred.complete(it) },
                 )
             }
-            while (requestedUploadName == null) delay(5)
+            val requestedUploadName = requestedUploadNameDeferred.await()
             assertEquals("upload_region.raw", requestedUploadName)
 
             val uploadXferId = 987654321L
@@ -370,8 +382,13 @@ class RegionTerrainAdminTest {
             )
 
             // Confirm every SendXferPacket as it arrives
+            val expectedPackets = (uploadPayload.size + TerrainRawXferManager.BIG_XFER_CHUNK_BYTES - 1) /
+                TerrainRawXferManager.BIG_XFER_CHUNK_BYTES
             var confirmedCount = 0
-            while (!ulJob.isCompleted) {
+            while (confirmedCount < expectedPackets) {
+                packetSent.awaitCondition(what = "SendXferPacket #${confirmedCount + 1}") {
+                    sentPackets.size > confirmedCount || ulJob.isCompleted
+                }
                 while (confirmedCount < sentPackets.size) {
                     val out = sentPackets[confirmedCount]
                     confirmedCount++
@@ -381,11 +398,8 @@ class RegionTerrainAdminTest {
                         assertTrue(manager.onConfirmXferPacket(Incoming.ConfirmXferPacket(uploadXferId, parsed.packetNum.toLong())))
                     }
                 }
-                delay(1)
             }
             ulJob.await()
-            val expectedPackets = (uploadPayload.size + TerrainRawXferManager.BIG_XFER_CHUNK_BYTES - 1) /
-                TerrainRawXferManager.BIG_XFER_CHUNK_BYTES
             assertEquals(expectedPackets, sentPackets.count { it.id == Msg.SendXferPacket })
         } finally {
             manager.cancelAll()

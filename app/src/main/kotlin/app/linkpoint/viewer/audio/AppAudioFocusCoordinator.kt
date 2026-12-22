@@ -159,6 +159,13 @@ class AppAudioFocusCoordinator internal constructor(
     val isVoiceFocusActive: Boolean
         get() = synchronized(lock) { voiceFocusActive || telecomVoiceActive }
 
+    /**
+     * Whether Linkpoint currently holds active, unheld voice focus (raw voice focus not
+     * transiently lost, or an active Telecom voice call not on hold).
+     */
+    val isVoiceFocusActiveAndUnheld: Boolean
+        get() = synchronized(lock) { hasActiveUnheldVoiceFocusLocked() }
+
     val isTelecomVoiceActive: Boolean
         get() = synchronized(lock) { telecomVoiceActive }
 
@@ -266,14 +273,22 @@ class AppAudioFocusCoordinator internal constructor(
         MediaFocusState.DUCKED
     }
 
-    private fun hasHigherPriorityActiveLaneLocked(lane: TransientFocusLane): Boolean {
-        if (voiceFocusActive || telecomVoiceActive) return true
+    private fun hasActiveUnheldVoiceFocusLocked(): Boolean = (voiceFocusActive && !voiceFocusTransientlyLost) || (telecomVoiceActive && !telecomVoiceHeld)
+
+    private fun isCoHostedDictationActiveLocked(): Boolean {
+        val state = laneStateLocked(TransientFocusLane.DICTATION)
+        return state.active && state.requestToken == null
+    }
+
+    private fun hasHigherPriorityActiveTransientLaneLocked(lane: TransientFocusLane): Boolean {
         for (candidate in TransientFocusLane.entries) {
             if (candidate.ordinal >= lane.ordinal) break
             if (laneStateLocked(candidate).active) return true
         }
         return false
     }
+
+    private fun hasHigherPriorityActiveLaneLocked(lane: TransientFocusLane): Boolean = voiceFocusActive || telecomVoiceActive || hasHigherPriorityActiveTransientLaneLocked(lane)
 
     private fun anyMediaLaneWantedLocked(): Boolean = mediaWanted || overlayMediaLeaseCount > 0 || worldAudioWanted
 
@@ -460,6 +475,7 @@ class AppAudioFocusCoordinator internal constructor(
      * [higherThanMediaFocusStateLocked].
      */
     fun setTelecomVoiceHeld(held: Boolean) {
+        val preemptedDictation: PreemptedTransientLane?
         synchronized(lock) {
             if (!telecomVoiceActive) {
                 telecomVoiceHeld = false
@@ -467,10 +483,16 @@ class AppAudioFocusCoordinator internal constructor(
             }
             if (telecomVoiceHeld == held) return
             telecomVoiceHeld = held
+            preemptedDictation = if (held && isCoHostedDictationActiveLocked()) {
+                preemptTransientLaneLocked(TransientFocusLane.DICTATION)
+            } else {
+                null
+            }
             setActiveMediaLanesStateLocked(
                 if (held) MediaFocusState.PAUSED else higherThanMediaFocusStateLocked(),
             )
         }
+        preemptedDictation?.listener?.invoke(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
     }
 
     /**
@@ -685,11 +707,21 @@ class AppAudioFocusCoordinator internal constructor(
      * Denied while voice communication, foreground ringtone, or mic capture focus is active;
      * pauses parcel media (`MediaFocusState.PAUSED`) and preempts tone previews, spoken readouts,
      * and UI chimes until [abandonDictationFocus] is called.
+     *
+     * When [allowDuringActiveVoice] is `true` and Linkpoint already holds active, unheld voice
+     * focus without active ringtone or mic capture lanes, grants an app-local co-hosted dictation
+     * lease without issuing a conflicting Android OS focus request.
      */
     fun requestDictationFocus(
         owner: Any,
+        allowDuringActiveVoice: Boolean = false,
         onFocusChange: (Int) -> Unit = {},
-    ): Int = requestTransientLaneFocus(TransientFocusLane.DICTATION, owner, onFocusChange)
+    ): Int = requestTransientLaneFocus(
+        lane = TransientFocusLane.DICTATION,
+        owner = owner,
+        onFocusChange = onFocusChange,
+        allowCoHostedDuringActiveVoice = allowDuringActiveVoice,
+    )
 
     /**
      * Abandon speech dictation focus for [owner] and restore parcel media focus when
@@ -769,12 +801,19 @@ class AppAudioFocusCoordinator internal constructor(
         owner: Any,
         onFocusChange: (Int) -> Unit,
         onAudioBecomingNoisy: (() -> Unit)? = null,
+        allowCoHostedDuringActiveVoice: Boolean = false,
     ): Int {
         val effects: PreemptionEffects
         val previousTokenToAbandon: Long?
         val gen: Long
+        val coHostedWithVoice: Boolean
         synchronized(lock) {
-            if (hasHigherPriorityActiveLaneLocked(lane)) {
+            coHostedWithVoice = allowCoHostedDuringActiveVoice && (voiceFocusActive || telecomVoiceActive)
+            if (coHostedWithVoice) {
+                if (!hasActiveUnheldVoiceFocusLocked() || hasHigherPriorityActiveTransientLaneLocked(lane)) {
+                    return AudioManager.AUDIOFOCUS_REQUEST_FAILED
+                }
+            } else if (hasHigherPriorityActiveLaneLocked(lane)) {
                 return AudioManager.AUDIOFOCUS_REQUEST_FAILED
             }
             val mediaToken = preemptMediaLocked(lane.mediaFocusStateWhenActive)
@@ -818,18 +857,21 @@ class AppAudioFocusCoordinator internal constructor(
                 uiChimeToken = uiChimeToken,
                 mediaToken = mediaToken,
             )
-            state.active = false
+            state.active = coHostedWithVoice
             state.transientlyLost = false
             gen = ++state.generation
             state.owner = owner
             state.listener = onFocusChange
             state.onAudioBecomingNoisy = onAudioBecomingNoisy
-            state.requestToken = gen
+            state.requestToken = if (coHostedWithVoice) null else gen
         }
 
         dispatchPreemptionEffects(effects)
         if (previousTokenToAbandon != null) {
             val _ = runCatching { abandonBridgeTransientFocus(lane, previousTokenToAbandon) }
+        }
+        if (coHostedWithVoice) {
+            return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
 
         val result = runCatching {
@@ -917,8 +959,11 @@ class AppAudioFocusCoordinator internal constructor(
                 } else if (isTransientLoss) {
                     setActiveMediaLanesStateLocked(MediaFocusState.PAUSED)
                     shouldRestoreMedia = false
+                } else if (hasHigherThanMediaFocusLocked()) {
+                    setActiveMediaLanesStateLocked(higherThanMediaFocusStateLocked())
+                    shouldRestoreMedia = false
                 } else {
-                    shouldRestoreMedia = anyMediaLaneRecoverableLocked() && !hasHigherThanMediaFocusLocked()
+                    shouldRestoreMedia = anyMediaLaneRecoverableLocked()
                 }
             }
         }
@@ -1592,29 +1637,46 @@ class AppAudioFocusCoordinator internal constructor(
         gen: Long,
         focusChange: Int,
     ) {
+        val preemptedDictation: PreemptedTransientLane?
         val listener = synchronized(lock) {
             if (gen != voiceFocusGeneration || !voiceFocusActive) return
-            when (focusChange) {
+            preemptedDictation = when (focusChange) {
                 AudioManager.AUDIOFOCUS_LOSS -> {
                     voiceFocusActive = false
                     voiceFocusTransientlyLost = false
+                    val preempted = if (isCoHostedDictationActiveLocked()) {
+                        preemptTransientLaneLocked(TransientFocusLane.DICTATION)
+                    } else {
+                        null
+                    }
                     setActiveMediaLanesStateLocked(MediaFocusState.PAUSED, markPermanentLoss = true)
+                    preempted
                 }
 
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                     voiceFocusTransientlyLost = true
+                    val preempted = if (isCoHostedDictationActiveLocked()) {
+                        preemptTransientLaneLocked(TransientFocusLane.DICTATION)
+                    } else {
+                        null
+                    }
                     setActiveMediaLanesStateLocked(MediaFocusState.PAUSED)
+                    preempted
                 }
 
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK,
                 AudioManager.AUDIOFOCUS_GAIN,
                 -> {
                     voiceFocusTransientlyLost = false
-                    setActiveMediaLanesStateLocked(MediaFocusState.DUCKED)
+                    setActiveMediaLanesStateLocked(higherThanMediaFocusStateLocked())
+                    null
                 }
+
+                else -> null
             }
             voiceFocusListener
         }
+        preemptedDictation?.listener?.invoke(focusChange)
         listener?.invoke(focusChange)
     }
 
