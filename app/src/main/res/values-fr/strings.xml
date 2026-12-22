@@ -47,7 +47,10 @@
     <string name="chat_link_copy_link">Copier le lien</string>
     <string name="chat_link_copy_message">Copier le message</string>
     <string name="chat_link_copy_specific_link">Copier le lien: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">Actions du lien</string>
     <string name="chat_link_open_copy_menu_a11y">Ouvrir les options de copie</string>
+    <string name="chat_link_open_link">Ouvrir le lien</string>
+    <string name="chat_link_open_specific_link">Ouvrir le lien : %1$s</string>
     <string name="chat_logs_channels_more_cd">Plus de canaux de journal (%1$d)</string>
     <string name="contacts_open_link_failed">Aucune application disponible pour ouvrir ce lien.</string>
     <string name="core_appearance_bake_in_progress">Cuisson de l\'apparence…</string>
@@ -1357,7 +1360,6 @@
     <string name="offline_grid_assets_refresh">Actualiser la scène</string>
     <string name="offline_grid_assets_search">Filtrer les objets de la scène</string>
     <string name="offline_grid_cache_budget_announced">Budget du cache hors ligne mis à jour à %1$s.</string>
-    <string name="offline_grid_cache_clear_all">Vider tous les caches de grille</string>
     <string name="offline_grid_cache_clear_bucket">Vider</string>
     <string name="offline_grid_cache_gauge_cd">Utilisation de la capacité du cache hors ligne</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -1387,7 +1389,11 @@
     <string name="offline_grid_recovery_cancel_btn">ANNULER</string>
     <string name="offline_grid_recovery_cancelled_notice">Récupération automatique annulée.</string>
     <string name="offline_grid_recovery_exhausted_badge">Épuisé</string>
-    <string name="offline_grid_recovery_exhausted_body">La reconnexion automatique s\'est arrêtée après %1$d tentatives. Réessayez manuellement ou redémarrez le serveur local.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="one">La reconnexion automatique s\'est arrêtée après %1$d tentative. Réessayez manuellement ou redémarrez le serveur local.</item>
+        <item quantity="many">La reconnexion automatique s\'est arrêtée après %1$d tentatives. Réessayez manuellement ou redémarrez le serveur local.</item>
+        <item quantity="other">La reconnexion automatique s\'est arrêtée après %1$d tentatives. Réessayez manuellement ou redémarrez le serveur local.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">Progression du délai de récupération automatique</string>
     <string name="offline_grid_recovery_progress_state">%1$d%% de progression de récupération</string>
     <string name="offline_grid_recovery_retry_btn">RÉESSAYER LA RECONNEXION MAINTENANT</string>
@@ -2096,7 +2102,11 @@
     <string name="world_eep_slider_cloud_coverage">Couverture nuageuse</string>
     <string name="world_eep_slider_cloud_scale">Échelle des nuages</string>
     <string name="world_eep_slider_day_length">Durée du jour</string>
-    <string name="world_eep_slider_day_length_hours">%1$d h</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="one">%1$d h</item>
+        <item quantity="many">%1$d h</item>
+        <item quantity="other">%1$d h</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">Densité du brouillard</string>
     <string name="world_eep_slider_fresnel_offset">Décalage de Fresnel</string>
     <string name="world_eep_slider_fresnel_scale">Échelle de Fresnel</string>
