@@ -1631,8 +1631,8 @@ class ViewerHost(
     /** Shared appearance draft state hoisted across AppearanceEditorTab and BodyShapeStudioSheet. */
     internal val appearanceDraft = AppearanceDraftController(
         setSessionEditingDirty = session::setAppearanceEditingDirty,
-        setSessionDirtySlots = session::setDirtyAppearanceSlots,
-        getSessionDirtySlots = { session.dirtyAppearanceSlots.value },
+        setSessionDirtyLayers = session::setDirtyAppearanceLayers,
+        getSessionDirtyLayers = { session.dirtyAppearanceLayers.value },
         avatarAppearanceProvider = session.scene::avatarAppearance,
     )
 
@@ -1758,6 +1758,7 @@ class ViewerHost(
         capability = { session.capabilities.value["ViewerAsset"] },
         diskCache = caches.gltfAssets,
         maxCachedBytes = memoryBudgetProfile.materialCacheBytes,
+        localMaterialResolver = session.localTextures::resolvePbrMaterial,
     )
 
     /** Legacy Blinn-Phong material alpha modes & cutoffs fetched from the RenderMaterials capability. */
@@ -8722,6 +8723,44 @@ class ViewerHost(
         return updatedCount
     }
 
+    /**
+     * Route an active session Local PBR Material pack into Upload Studio (`AssetUploadScreen`)
+     * pre-filled for upfront multi-asset quoting and confirmed grid upload.
+     */
+    fun promoteLocalPbrMaterialToUpload(localMaterialId: UUID): Boolean {
+        val entry = session.localTextures.getPbrMaterial(localMaterialId) ?: return false
+        cleanupStagedPendingUpload(pendingInboundUpload.value)
+        pendingInboundUpload.value = PendingInboundUpload.LocalPbrMaterialPromotion(
+            localMaterialId = entry.id,
+            displayName = entry.displayName,
+        )
+        requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+        return true
+    }
+
+    /**
+     * Complete promotion of a Local PBR Material pack after Upload Studio receives a confirmed
+     * [serverMaterialAssetId], evicting the synthetic component GPU textures and returning the
+     * previously bound prim faces.
+     */
+    fun completeLocalPbrMaterialPromotion(
+        localMaterialId: UUID,
+        serverMaterialAssetId: UUID,
+    ): List<app.linkpoint.core.image.LocalPbrFacePromotion> {
+        val (removedTexIds, promotions) = session.promoteLocalPbrMaterialToServerAsset(
+            localMaterialId = localMaterialId,
+            serverMaterialAssetId = serverMaterialAssetId,
+        )
+        evictLocalTextureIds(removedTexIds)
+        return promotions
+    }
+
+    /** Remove a session Local PBR Material, restore affected prim faces locally, and evict its GPU textures. */
+    fun removeLocalPbrMaterial(localMaterialId: UUID) {
+        val removedTexIds = session.removeLocalPbrMaterial(localMaterialId)
+        evictLocalTextureIds(removedTexIds)
+    }
+
     /** Remove a session Local Texture, restore affected prim faces locally, and evict its GPU allocation. */
     fun removeLocalTexture(localTextureId: UUID) {
         session.removeLocalTexture(localTextureId)
@@ -15629,52 +15668,3 @@ internal suspend fun runMeteredTrafficPollingScheduler(
             }
         }
 }
-
-/**
- * One-shot cross-screen request to switch to Inventory, resolve [itemId] to its original item
- * (following links), open its parent folder, scroll to it, and briefly highlight it.
- */
-data class PendingInventoryRevealRequest(
-    val requestId: Long,
-    val itemId: UUID,
-    val fallbackName: String? = null,
-)
-
-/**
- * One-shot cross-screen request to switch to the Outfits -> Appearance editor, focus
- * [wearableType], and select layer [itemId] when present.
- */
-data class PendingWearableEditRequest(
-    val requestId: Long,
-    val wearableType: WearableType,
-    val itemId: UUID? = null,
-)
-
-/**
- * One-shot cross-screen request to switch to the World tab, select the live scene object with
- * [localId] in `BuildStudioSheet`, and open it on [initialTab].
- */
-data class PendingBuildStudioEditRequest(
-    val requestId: Long,
-    val localId: Long,
-    val initialTab: BuildStudioTab = BuildStudioTab.OBJECT,
-)
-
-internal fun buildAutomationContextSnapshot(
-    regionName: String? = null,
-    regionHandle: Long? = null,
-    parcelLocalId: Int? = null,
-    parcelName: String? = null,
-    powerState: app.linkpoint.viewer.world.DevicePowerState = app.linkpoint.viewer.world.DevicePowerState(),
-    appInForeground: Boolean = true,
-    gridScope: String? = null,
-): AutomationContextSnapshot = AutomationContextSnapshot(
-    regionName = regionName,
-    regionHandle = regionHandle,
-    parcelLocalId = parcelLocalId,
-    parcelName = parcelName,
-    batterySaverActive = powerState.effectiveBatterySaver,
-    thermalThrottlingActive = powerState.isThermalProtectionActive,
-    appInForeground = appInForeground,
-    gridScope = gridScope,
-)
