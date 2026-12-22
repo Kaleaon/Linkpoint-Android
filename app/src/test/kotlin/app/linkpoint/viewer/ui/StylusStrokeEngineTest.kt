@@ -1,0 +1,261 @@
+package app.linkpoint.viewer.ui
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.view.MotionEvent
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.scene.AvatarTextureSlots
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class StylusStrokeEngineTest {
+
+    private fun sample(
+        x: Float,
+        y: Float,
+        pressure: Float = 0.8f,
+        tilt: Float = 0f,
+        orientation: Float = 0f,
+        toolType: Int = MotionEvent.TOOL_TYPE_STYLUS,
+        buttonState: Int = 0,
+        eventTimeMs: Long = 100L,
+    ): StylusPointerSample = StylusPointerSample(
+        x = x,
+        y = y,
+        pressure = pressure,
+        tilt = tilt,
+        orientation = orientation,
+        toolType = toolType,
+        buttonState = buttonState,
+        eventTimeMs = eventTimeMs,
+    )
+
+    @Test
+    fun pressureAndTiltModulateStrokeWidthAndOpacity() {
+        val config = SketchBrushConfig(
+            baseRadiusPx = 10f,
+            baseOpacity = 1f,
+            isEraser = false,
+        )
+        val lightVertical = StylusStrokeEngine.computeStrokePoint(
+            sample = sample(100f, 100f, pressure = 0.2f, tilt = 0f),
+            config = config,
+        )
+        val heavyTilted = StylusStrokeEngine.computeStrokePoint(
+            sample = sample(120f, 120f, pressure = 0.95f, tilt = 1.0f, orientation = 0.5f),
+            config = config,
+        )
+        assertTrue(
+            "Higher pressure + tilt must widen brush radius (${lightVertical.radiusPx} -> ${heavyTilted.radiusPx})",
+            heavyTilted.radiusPx > lightVertical.radiusPx,
+        )
+        assertTrue(
+            "Higher pressure must increase stroke opacity (${lightVertical.opacity} -> ${heavyTilted.opacity})",
+            heavyTilted.opacity > lightVertical.opacity,
+        )
+    }
+
+    @Test
+    fun eraserToolTypeAndStylusPrimaryButtonEraseToTransparentAlpha() {
+        val engine = StylusStrokeEngine()
+        val brushConfig = SketchBrushConfig(
+            colorArgb = Color.RED,
+            baseRadiusPx = 6f,
+            baseOpacity = 1f,
+            isEraser = false,
+        )
+
+        // Paint a solid red stroke across the center of a 64x64 bitmap.
+        val _ = engine.beginStroke(sample(10f, 32f, pressure = 1f), brushConfig)
+        val _ = engine.appendSamples(listOf(sample(54f, 32f, pressure = 1f)), brushConfig)
+        val paintedStroke = engine.endStroke()
+        assertNotNull(paintedStroke)
+        assertFalse(paintedStroke!!.isEraser)
+
+        // Erase across the center using TOOL_TYPE_ERASER even though config.isEraser == false.
+        val _ = engine.beginStroke(sample(32f, 16f, pressure = 1f, toolType = MotionEvent.TOOL_TYPE_ERASER), brushConfig)
+        val _ = engine.appendSamples(listOf(sample(32f, 48f, pressure = 1f, toolType = MotionEvent.TOOL_TYPE_ERASER)), brushConfig)
+        val eraserStroke = engine.endStroke()
+        assertNotNull(eraserStroke)
+        assertTrue("TOOL_TYPE_ERASER must force eraser mode", eraserStroke!!.isEraser)
+
+        // Also verify BUTTON_STYLUS_PRIMARY forces eraser mode.
+        val _ = engine.beginStroke(
+            sample(20f, 32f, pressure = 1f, buttonState = MotionEvent.BUTTON_STYLUS_PRIMARY),
+            brushConfig,
+        )
+        val primaryButtonStroke = engine.endStroke()
+        assertNotNull(primaryButtonStroke)
+        assertTrue("BUTTON_STYLUS_PRIMARY must force eraser mode", primaryButtonStroke!!.isEraser)
+
+        val bmp = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        try {
+            engine.rasterizeTo(bmp)
+            val erasedPixel = bmp.getPixel(32, 32)
+            assertEquals("Erased center pixel must have transparent alpha", 0, Color.alpha(erasedPixel))
+            val paintedPixel = bmp.getPixel(48, 32)
+            assertTrue("Non-erased stroke pixel must retain opaque alpha", Color.alpha(paintedPixel) > 200)
+        } finally {
+            bmp.recycle()
+        }
+    }
+
+    @Test
+    fun palmRejectionAndFingerPanZoomRoutingBehaveCorrectly() {
+        val engine = StylusStrokeEngine()
+
+        // Before any stylus is detected, single-finger draws normally.
+        assertEquals(
+            SketchPointerRoute.DRAW,
+            engine.routePointer(MotionEvent.ACTION_DOWN, MotionEvent.TOOL_TYPE_FINGER, pointerCount = 1),
+        )
+        // Two-finger gesture always pans/zooms.
+        assertEquals(
+            SketchPointerRoute.PAN_ZOOM,
+            engine.routePointer(MotionEvent.ACTION_POINTER_DOWN, MotionEvent.TOOL_TYPE_FINGER, pointerCount = 2),
+        )
+
+        // Once stylus goes down, stylus draws and finger is rejected as palm.
+        assertEquals(
+            SketchPointerRoute.DRAW,
+            engine.routePointer(MotionEvent.ACTION_DOWN, MotionEvent.TOOL_TYPE_STYLUS, pointerCount = 1),
+        )
+        assertTrue(engine.stylusDetected)
+        assertTrue(engine.stylusDown)
+        assertEquals(
+            SketchPointerRoute.REJECT_PALM,
+            engine.routePointer(MotionEvent.ACTION_POINTER_DOWN, MotionEvent.TOOL_TYPE_FINGER, pointerCount = 2),
+        )
+
+        // After stylus lifts, finger routes to pan/zoom while stylus/eraser still draw.
+        assertEquals(
+            SketchPointerRoute.DRAW,
+            engine.routePointer(MotionEvent.ACTION_UP, MotionEvent.TOOL_TYPE_STYLUS, pointerCount = 1),
+        )
+        assertFalse(engine.stylusDown)
+        assertEquals(
+            SketchPointerRoute.PAN_ZOOM,
+            engine.routePointer(MotionEvent.ACTION_DOWN, MotionEvent.TOOL_TYPE_FINGER, pointerCount = 1),
+        )
+        assertEquals(
+            SketchPointerRoute.DRAW,
+            engine.routePointer(MotionEvent.ACTION_DOWN, MotionEvent.TOOL_TYPE_ERASER, pointerCount = 1),
+        )
+    }
+
+    @Test
+    fun undoRedoHistoryIsBoundedAndConsistent() {
+        val engine = StylusStrokeEngine(maxHistorySteps = 3)
+        val config = SketchBrushConfig()
+        repeat(5) { idx ->
+            val _ = engine.beginStroke(sample(idx * 10f, 10f, toolType = MotionEvent.TOOL_TYPE_FINGER), config)
+            assertNotNull(engine.endStroke())
+        }
+        assertEquals(3, engine.committedStrokes.size)
+        assertTrue(engine.canUndo)
+        assertFalse(engine.canRedo)
+
+        assertTrue(engine.undo())
+        assertEquals(2, engine.committedStrokes.size)
+        assertTrue(engine.canRedo)
+
+        assertTrue(engine.redo())
+        assertEquals(3, engine.committedStrokes.size)
+        assertFalse(engine.canRedo)
+
+        engine.clearAll()
+        assertEquals(0, engine.committedStrokes.size)
+        assertFalse(engine.canUndo)
+        assertFalse(engine.canRedo)
+    }
+
+    @Test
+    fun hotReloadThrottlerLimitsMidStrokeFrequencyAndAlwaysFlushesStrokeEnd() {
+        val throttler = LocalTextureHotReloadThrottler(minIntervalMs = 100L)
+        assertFalse(throttler.shouldFlushMidStroke(nowMs = 1_000L))
+        assertFalse(throttler.shouldFlushOnStrokeEnd())
+
+        throttler.markDirty()
+        assertTrue(throttler.shouldFlushMidStroke(nowMs = 1_000L))
+        throttler.recordFlushed(nowMs = 1_000L)
+        assertFalse(throttler.shouldFlushOnStrokeEnd())
+
+        throttler.markDirty()
+        assertFalse(throttler.shouldFlushMidStroke(nowMs = 1_040L))
+        assertFalse(throttler.shouldFlushMidStroke(nowMs = 1_099L))
+        assertTrue(throttler.shouldFlushMidStroke(nowMs = 1_100L))
+        // Stroke-end always reports dirty edits immediately regardless of interval.
+        assertTrue(throttler.shouldFlushOnStrokeEnd())
+    }
+
+    @Test
+    fun secondLifeUvTemplatesProvideNormalizedPolylinesAndSlotMapping() {
+        assertEquals(SecondLifeUvOverlay.HEAD, SecondLifeUvOverlay.fromBakedSlot(AvatarTextureSlots.HEAD_BAKED))
+        assertEquals(SecondLifeUvOverlay.UPPER, SecondLifeUvOverlay.fromBakedSlot(AvatarTextureSlots.UPPER_BAKED))
+        assertEquals(SecondLifeUvOverlay.LOWER, SecondLifeUvOverlay.fromBakedSlot(AvatarTextureSlots.LOWER_BAKED))
+        assertEquals(SecondLifeUvOverlay.NONE, SecondLifeUvOverlay.fromBakedSlot(AvatarTextureSlots.EYES_BAKED))
+        assertEquals(SecondLifeUvOverlay.NONE, SecondLifeUvOverlay.fromBakedSlot(null))
+
+        assertTrue(SecondLifeUvTemplates.polylinesFor(SecondLifeUvOverlay.NONE).isEmpty())
+        listOf(SecondLifeUvOverlay.HEAD, SecondLifeUvOverlay.UPPER, SecondLifeUvOverlay.LOWER).forEach { overlay ->
+            val polylines = SecondLifeUvTemplates.polylinesFor(overlay)
+            assertTrue("$overlay must define UV polylines", polylines.isNotEmpty())
+            polylines.forEach { poly ->
+                assertTrue(poly.points.size >= 2)
+                poly.points.forEach { pt ->
+                    assertTrue("u=${pt.u} out of [0,1]", pt.u in 0f..1f)
+                    assertTrue("v=${pt.v} out of [0,1]", pt.v in 0f..1f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun resolveSketchpadCanvasDimensionRespectsTierCap() {
+        assertEquals(256, resolveSketchpadCanvasDimension(256))
+        assertEquals(512, resolveSketchpadCanvasDimension(512))
+        assertEquals(512, resolveSketchpadCanvasDimension(1024))
+        assertEquals(64, resolveSketchpadCanvasDimension(64))
+    }
+
+    @Test
+    fun extractRgbaBottomUpAndCreateMutableBitmapRoundTripPixels() {
+        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(Color.TRANSPARENT)
+        bmp.setPixel(0, 0, Color.argb(255, 250, 100, 50))
+        try {
+            val extracted = LocalTextureBitmapHelper.extractRgbaBottomUp(bmp)
+            assertEquals(16, extracted.width)
+            assertEquals(16, extracted.height)
+            assertTrue(extracted.hasAlpha)
+            // Top-left (y=0) maps to bottom-up row 15.
+            val row15Offset = 15 * 16 * 4
+            assertEquals(250.toByte(), extracted.rgbaBottomUp[row15Offset])
+            assertEquals(100.toByte(), extracted.rgbaBottomUp[row15Offset + 1])
+            assertEquals(50.toByte(), extracted.rgbaBottomUp[row15Offset + 2])
+            assertEquals(255.toByte(), extracted.rgbaBottomUp[row15Offset + 3])
+        } finally {
+            bmp.recycle()
+        }
+        assertNull(
+            LocalTextureBitmapHelper.createMutableBitmapFromTextureData(
+                TextureData(
+                    width = 0,
+                    height = 0,
+                    levels = emptyList(),
+                    hasAlpha = false,
+                    isTopDown = false,
+                ),
+            ),
+        )
+    }
+}

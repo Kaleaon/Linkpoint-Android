@@ -13,10 +13,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.Typography
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,6 +27,7 @@ import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.FRUTIGER_AERO_GLOSS_DEFAULT_CORNER_RADIUS
 import app.linkpoint.viewer.ui.components.LiquidGlassShaderSources
+import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -52,6 +55,8 @@ import app.linkpoint.viewer.ui.components.resolveXmbCheckboxColors
 import app.linkpoint.viewer.ui.components.resolveXmbRadioColors
 import app.linkpoint.viewer.ui.components.resolveXmbSliderOrbColors
 import app.linkpoint.viewer.ui.components.resolveXmbSwitchColors
+import app.linkpoint.viewer.ui.components.sheetDragHandleShapeFor
+import app.linkpoint.viewer.ui.components.sheetDragHandleStyleFor
 import app.linkpoint.viewer.ui.components.sheetLeadingEdgeShapeFor
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.loginHeaderDotShape
@@ -1939,11 +1944,15 @@ class LookTokenAndControlContractTest {
             val extra = buildLinkpointExtraColors(palette, pack)
             val look = LookResolver.resolve(pack, scheme, extra)
             assertEquals(
-                "${pack.key} LiveDesignPreviewCard must use Color.Transparent",
+                "${pack.key} LiveDesignPreviewCard must use Color.Transparent when glass is enabled",
                 Color.Transparent,
-                previewCardContainerColor(look.previewCardChrome, look.cardSurface),
+                previewCardContainerColor(look.previewCardChrome, look.cardSurface, glassEnabled = true),
             )
             if (look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS) {
+                assertFalse(
+                    "${pack.key} preview must disable shader backdrop when glass is disabled",
+                    previewCardUsesShaderBackdrop(look.previewCardChrome, glassEnabled = false),
+                )
                 assertEquals(
                     "${pack.key} LiveDesignPreviewCard must fall back to opaque cardSurface when glassEnabled = false",
                     look.cardSurface.copy(alpha = 1f),
@@ -1985,6 +1994,44 @@ class LookTokenAndControlContractTest {
                     "$tag CardStyle.SOFT cardBorder width must be >= 1.dp",
                     softLook.cardBorder!!.width >= 1.dp,
                 )
+            }
+        }
+    }
+
+    @Test
+    fun cardStyleSoftMatchesFrostedSurfaceTokensAndBorderFloorAcrossAllSoftPacks() {
+        val softPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.MAC_AQUA,
+        )
+        for (palette in listOf(Palettes.ALL.first(), Palettes.requireByKey("paper"), Palettes.requireByKey("cyber_ice"))) {
+            val frostedScheme = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
+            val frostedExtra = buildLinkpointExtraColors(palette, LayoutPacks.LIQUID_GLASS)
+            val frostedLook = LookResolver.resolve(LayoutPacks.LIQUID_GLASS, frostedScheme, frostedExtra)
+
+            for (pack in softPacks) {
+                assertEquals("${pack.key} must use CardStyle.SOFT", CardStyle.SOFT, pack.look.card)
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val softLook = LookResolver.resolve(pack, scheme, extra)
+                val tag = "${palette.key} × ${pack.key}"
+
+                assertEquals("$tag cardSurface must match CardStyle.FROSTED (surfaceContainerLow)", scheme.surfaceContainerLow, softLook.cardSurface)
+                assertEquals("$tag tileSurface must match CardStyle.FROSTED (surfaceContainerLow)", scheme.surfaceContainerLow, softLook.tileSurface)
+                assertEquals("$tag panelSurface must match CardStyle.FROSTED (surfaceContainerLow @ 0.86f)", scheme.surfaceContainerLow.copy(alpha = 0.86f), softLook.panelSurface)
+                assertEquals("$tag cardSurface must equal FROSTED", frostedLook.cardSurface, softLook.cardSurface)
+                assertEquals("$tag tileSurface must equal FROSTED", frostedLook.tileSurface, softLook.tileSurface)
+                assertEquals("$tag panelSurface must equal FROSTED", frostedLook.panelSurface, softLook.panelSurface)
+                val cardBorder = requireNotNull(softLook.cardBorder) { "$tag cardBorder must be non-null with 1.dp floor" }
+                val panelBorder = requireNotNull(softLook.panelBorder) { "$tag panelBorder must be non-null with 1.dp floor" }
+                val frostedCardBorder = requireNotNull(frostedLook.cardBorder) { "$tag frosted cardBorder must be non-null" }
+                val frostedPanelBorder = requireNotNull(frostedLook.panelBorder) { "$tag frosted panelBorder must be non-null" }
+                assertTrue("$tag cardBorder.width must enforce >= 1.dp floor", cardBorder.width >= 1.dp)
+                assertTrue("$tag panelBorder.width must enforce >= 1.dp floor", panelBorder.width >= 1.dp)
+                assertEquals("$tag cardBorder.width must equal FROSTED", frostedCardBorder.width, cardBorder.width)
+                assertEquals("$tag panelBorder.width must equal FROSTED", frostedPanelBorder.width, panelBorder.width)
             }
         }
     }
@@ -2707,6 +2754,61 @@ class LookTokenAndControlContractTest {
             assertEquals(scheme.onSecondaryContainer, activeStyle.contentColor)
             assertEquals(scheme.primary, activeStyle.borderColor)
         }
+    }
+
+    @Test
+    fun m3ExpressivePillShapesRouteThroughLookResolverTokensAndKeepSoftDragHandleFullPill() {
+        val palette = Palettes.ALL.first()
+        val m3Pack = LayoutPacks.M3_EXPRESSIVE
+        val m3Scheme = buildLinkpointColorScheme(palette, m3Pack)
+        val m3Extra = buildLinkpointExtraColors(palette, m3Pack)
+        val m3Look = LookResolver.resolve(m3Pack, m3Scheme, m3Extra)
+
+        // M3 Expressive slider thumb routes through resolved.controlThumbShape (CircleShape -> full vertical pill)
+        assertEquals(SliderThumbStyle.M3_EXPRESSIVE_BAR, m3Look.controlProfile.sliderThumbStyle)
+        assertEquals(CircleShape, LookResolver.controlThumbShapeFor(m3Pack))
+        assertEquals(CircleShape, m3Look.controlThumbShape)
+
+        // M3 Expressive panel badge and sheet drag handle route through resolved.badgeShape
+        assertEquals(RoundedCornerShape(999.dp), LookResolver.badgeShapeFor(m3Pack))
+        assertEquals(RoundedCornerShape(999.dp), m3Look.badgeShape)
+        assertEquals(SheetDragHandleStyle.ROUNDED_PILL, sheetDragHandleStyleFor(m3Pack))
+        assertEquals(
+            m3Look.badgeShape,
+            sheetDragHandleShapeFor(SheetDragHandleStyle.ROUNDED_PILL, m3Look),
+        )
+
+        // Every pack using SheetDragHandleStyle.ROUNDED_PILL (including CardStyle.SOFT) must resolve
+        // a RoundedCornerShape with corner radius >= 2.dp (full pill on a 4.dp tall drag handle).
+        val handleSize = Size(36f, 4f)
+        val density = Density(1f)
+        var softRoundedPillCount = 0
+        for (pack in LayoutPacks.ALL) {
+            if (sheetDragHandleStyleFor(pack) != SheetDragHandleStyle.ROUNDED_PILL) continue
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            val handleShape = sheetDragHandleShapeFor(SheetDragHandleStyle.ROUNDED_PILL, look)
+            assertEquals("${pack.key} ROUNDED_PILL handle must use resolved.badgeShape", look.badgeShape, handleShape)
+            assertTrue(
+                "${pack.key} ROUNDED_PILL handle shape must be RoundedCornerShape (was $handleShape)",
+                handleShape is RoundedCornerShape,
+            )
+            val rounded = handleShape as RoundedCornerShape
+            val topStartPx = rounded.topStart.toPx(handleSize, density)
+            assertTrue(
+                "${pack.key} ROUNDED_PILL handle corner radius ($topStartPx) must be >= 2.0px for a 4.dp tall full pill",
+                topStartPx >= 2f,
+            )
+            if (pack.look.card == CardStyle.SOFT) {
+                softRoundedPillCount++
+                assertTrue(
+                    "${pack.key} CardStyle.SOFT badgeShape corner radius ($topStartPx) must be >= 6.0px",
+                    topStartPx >= 6f,
+                )
+            }
+        }
+        assertTrue("Expected at least one CardStyle.SOFT pack using ROUNDED_PILL", softRoundedPillCount > 0)
     }
 
     @Test
