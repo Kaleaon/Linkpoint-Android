@@ -39,7 +39,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
@@ -649,6 +651,42 @@ internal fun SkeuomorphShell(
     }
 }
 
+internal data class CyberpunkShellChromeColors(
+    val activeTabBorder: Color,
+    val inactiveTabBorder: Color,
+    val railDivider: Color,
+    val topBarDivider: Color,
+    val bottomBarDivider: Color,
+)
+
+internal fun resolveCyberpunkShellChromeColors(cs: ColorScheme): CyberpunkShellChromeColors = CyberpunkShellChromeColors(
+    activeTabBorder = ColorContrast.ensureMinContrast(
+        cs.primary,
+        cs.primaryContainer,
+        ColorContrast.WCAG_AA_CHROME,
+    ),
+    inactiveTabBorder = ColorContrast.ensureMinContrast(
+        cs.outlineVariant,
+        cs.surfaceContainer,
+        ColorContrast.WCAG_AA_CHROME,
+    ),
+    railDivider = ColorContrast.ensureMinContrast(
+        cs.primary,
+        cs.surfaceContainerLowest,
+        ColorContrast.WCAG_AA_CHROME,
+    ),
+    topBarDivider = ColorContrast.ensureMinContrast(
+        cs.primary,
+        cs.surfaceContainerLow,
+        ColorContrast.WCAG_AA_CHROME,
+    ),
+    bottomBarDivider = ColorContrast.ensureMinContrast(
+        cs.primary,
+        cs.surfaceContainerLowest,
+        ColorContrast.WCAG_AA_CHROME,
+    ),
+)
+
 /**
  * Cyberpunk HUD shell: chamfered cuts, wireframe borders, monospace telemetry headers,
  * and persistent left HUD rail.
@@ -659,6 +697,7 @@ internal fun CyberpunkShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val cyberpunkChrome = resolveCyberpunkShellChromeColors(cs)
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
@@ -705,7 +744,7 @@ internal fun CyberpunkShell(
                         contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                         border = BorderStroke(
                             width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
-                            color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.7f),
+                            color = if (active) cyberpunkChrome.activeTabBorder else cyberpunkChrome.inactiveTabBorder,
                         ),
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
@@ -738,8 +777,9 @@ internal fun CyberpunkShell(
                         }
                     }
                 }
+                CyberpunkRailTelemetryStrip(state = state)
             }
-            ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f))
+            ThemedVerticalDivider(thickness = chromeRuleWidth, color = cyberpunkChrome.railDivider)
         }
         ShellScaffoldFrame(
             state = state,
@@ -760,17 +800,17 @@ internal fun CyberpunkShell(
                         titleFontWeight = FontWeight.Bold,
                         subtitleColor = cs.secondary,
                     )
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cyberpunkChrome.topBarDivider)
                 }
             },
             bottomBar = {
                 ShellBottomBarContainer(
                     minHeight = dockBarHeight,
                     color = cs.surfaceContainerLowest,
+                    shadowElevation = chromeElevation,
                     border = chromeBorder,
                     modifier = Modifier.testTag("shell_cyberpunk_bar"),
                 ) {
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
@@ -789,7 +829,7 @@ internal fun CyberpunkShell(
                             contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             border = BorderStroke(
                                 width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
-                                color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.7f),
+                                color = if (active) cyberpunkChrome.activeTabBorder else cyberpunkChrome.inactiveTabBorder,
                             ),
                             onClick = { state.onSelectDestination(dest) },
                             modifier = itemModifier
@@ -827,5 +867,101 @@ internal fun CyberpunkShell(
             },
             content = content,
         )
+    }
+}
+
+@Composable
+private fun CyberpunkRailTelemetryStrip(
+    state: ShellChromeState,
+) {
+    val cs = MaterialTheme.colorScheme
+    val extra = LocalLinkpoint.current
+    val display = formatCyberpunkRailTelemetry(state.telemetry)
+    val containerColor = cs.surfaceContainer
+    val borderColor = ColorContrast.ensureMinContrast(
+        cs.primary,
+        containerColor,
+        ColorContrast.WCAG_AA_CHROME,
+    )
+    val fpsColor = ColorContrast.ensureMinContrast(
+        cs.primary,
+        containerColor,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+    val rawStatusColor = when {
+        display.isHealthy -> extra.ok
+        display.isDegraded -> cs.error
+        else -> cs.secondary
+    }
+    val statusColor = ColorContrast.ensureMinContrast(
+        rawStatusColor,
+        containerColor,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+    val regionColor = ColorContrast.ensureMinContrast(
+        cs.onSurfaceVariant,
+        containerColor,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+    val monoStyle = MaterialTheme.typography.labelSmall.copy(
+        fontFamily = state.look.monoFontFamily,
+    )
+
+    ThemedSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("shell_cyberpunk_rail_telemetry"),
+        shape = state.look.cardShape,
+        containerColor = containerColor,
+        borderColor = borderColor,
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(borderColor),
+            )
+            Text(
+                text = display.fpsLabel,
+                style = monoStyle,
+                color = fpsColor,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("shell_cyberpunk_telemetry_fps"),
+            )
+            Text(
+                text = display.statusLabel,
+                style = monoStyle,
+                color = statusColor,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("shell_cyberpunk_telemetry_status"),
+            )
+            Text(
+                text = display.regionLabel,
+                style = monoStyle,
+                color = regionColor,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("shell_cyberpunk_telemetry_region"),
+            )
+        }
     }
 }

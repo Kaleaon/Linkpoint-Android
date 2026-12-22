@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import tempfile
@@ -24,6 +26,10 @@ def _valid_phase(
     max_ema_ms: float = 16.0,
     target_ms: float = 16.67,
     max_allowed_pacing_ratio: float | None = None,
+    jank_percent: float = 2.0,
+    p95_ms: float = 18.0,
+    p99_ms: float = 22.0,
+    gpu_sample_count: int = 8,
 ) -> dict:
     ratio = final_ema_ms / target_ms
     limit = (
@@ -42,6 +48,10 @@ def _valid_phase(
         "maxAllowedPacingRatio": limit,
         "pacingBudgetPassed": ratio <= limit,
         "sampleCount": 8,
+        "jankPercent": jank_percent,
+        "p95Ms": p95_ms,
+        "p99Ms": p99_ms,
+        "gpuSampleCount": gpu_sample_count,
         "thermalPressure": pressure,
         "thermalHeadroom": headroom,
         "thermalHeadroomTier": headroom_tier,
@@ -56,15 +66,18 @@ def _valid_phase(
 
 def _valid_report(
     backend: str = "filament",
-    oscillation_count: int = 3,
+    oscillation_count: int = 4,
     *,
-    recovery_tier: str = "BALANCED",
-    saw_balanced_to_full: bool = False,
+    recovery_tier: str = "FULL",
+    saw_balanced_to_full: bool = True,
     provenance: str = "live_renderer",
     nominal_final_ema: float = 12.5,
     nominal_max_ema: float = 18.0,
+    nominal_jank_percent: float = 2.0,
+    nominal_p95_ms: float = 18.0,
     recovery_final_ema: float = 11.5,
     recovery_max_ema: float = 17.0,
+    max_allowed_oscillations: int = 4,
 ) -> dict:
     return {
         "schemaVersion": 1,
@@ -82,6 +95,8 @@ def _valid_report(
                 final_ema_ms=nominal_final_ema,
                 max_ema_ms=nominal_max_ema,
                 target_ms=16.67,
+                jank_percent=nominal_jank_percent,
+                p95_ms=nominal_p95_ms,
             ),
             _valid_phase(
                 "elevated",
@@ -93,6 +108,8 @@ def _valid_report(
                 final_ema_ms=15.0,
                 max_ema_ms=22.0,
                 target_ms=16.67,
+                jank_percent=3.0,
+                p95_ms=22.0,
             ),
             _valid_phase(
                 "throttling",
@@ -104,6 +121,8 @@ def _valid_report(
                 final_ema_ms=20.0,
                 max_ema_ms=30.0,
                 target_ms=33.33,
+                jank_percent=4.0,
+                p95_ms=30.0,
             ),
             _valid_phase(
                 "recovery",
@@ -115,10 +134,12 @@ def _valid_report(
                 final_ema_ms=recovery_final_ema,
                 max_ema_ms=recovery_max_ema,
                 target_ms=16.67,
+                jank_percent=2.0,
+                p95_ms=17.0,
             ),
         ],
         "oscillationCount": oscillation_count,
-        "maxAllowedOscillations": 8,
+        "maxAllowedOscillations": max_allowed_oscillations,
         "governorRamp": {
             "provenance": provenance,
             "tierTransitions": ["FULL", "BALANCED", "CONSERVE", "BALANCED"]
@@ -271,7 +292,7 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "thermal-stability-report-filament.json").write_text(
-                json.dumps(_valid_report("filament", recovery_tier="BALANCED", saw_balanced_to_full=False)),
+                json.dumps(_valid_report("filament", recovery_tier="FULL", saw_balanced_to_full=True)),
                 encoding="utf-8",
             )
             (root / "thermal-stability-report-gles.json").write_text(
@@ -436,14 +457,17 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             nominal_final_ema: float,
             nominal_max_ema: float,
             nominal_target_ms: float,
-            nominal_limit: float = 3.25,
+            nominal_limit: float = 2.60,
+            nominal_jank_percent: float = 25.0,
+            nominal_p95_ms: float = 120.0,
             recovery_final_ema: float = 70.0,
             recovery_max_ema: float = 120.0,
             recovery_target_ms: float = 41.67,
-            recovery_limit: float = 2.50,
-            recovery_tier: str = "BALANCED",
+            recovery_limit: float = 2.25,
+            recovery_tier: str = "FULL",
+            saw_balanced_to_full: bool = True,
             provenance: str = "live_renderer",
-            oscillation_count: int = 3,
+            oscillation_count: int = 4,
         ) -> dict:
             return {
                 "schemaVersion": 1,
@@ -464,6 +488,8 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                         max_ema_ms=nominal_max_ema,
                         target_ms=nominal_target_ms,
                         max_allowed_pacing_ratio=nominal_limit,
+                        jank_percent=nominal_jank_percent,
+                        p95_ms=nominal_p95_ms,
                     ),
                     _valid_phase(
                         "elevated",
@@ -475,7 +501,9 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                         final_ema_ms=95.0,
                         max_ema_ms=145.0,
                         target_ms=41.67,
-                        max_allowed_pacing_ratio=3.25,
+                        max_allowed_pacing_ratio=2.75,
+                        jank_percent=30.0,
+                        p95_ms=145.0,
                     ),
                     _valid_phase(
                         "throttling",
@@ -487,7 +515,9 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                         final_ema_ms=105.0,
                         max_ema_ms=155.0,
                         target_ms=50.0,
-                        max_allowed_pacing_ratio=2.50,
+                        max_allowed_pacing_ratio=2.25,
+                        jank_percent=35.0,
+                        p95_ms=155.0,
                     ),
                     _valid_phase(
                         "recovery",
@@ -500,18 +530,20 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                         max_ema_ms=recovery_max_ema,
                         target_ms=recovery_target_ms,
                         max_allowed_pacing_ratio=recovery_limit,
+                        jank_percent=25.0,
+                        p95_ms=120.0,
                     ),
                 ],
                 "oscillationCount": oscillation_count,
-                "maxAllowedOscillations": 8,
+                "maxAllowedOscillations": 4,
                 "governorRamp": {
                     "provenance": provenance,
-                    "tierTransitions": ["FULL", "BALANCED", "CONSERVE", "BALANCED"],
+                    "tierTransitions": ["FULL", "BALANCED", "CONSERVE", "BALANCED", "FULL"],
                     "oscillationCount": oscillation_count,
                     "sawFullToBalanced": True,
                     "sawBalancedToConserve": True,
                     "sawConserveToBalanced": True,
-                    "sawBalancedToFull": False,
+                    "sawBalancedToFull": saw_balanced_to_full,
                     "sawPreferPowerEfficiencyTrue": True,
                     "sawPreferPowerEfficiencyFalseAfterRecovery": True,
                 },
@@ -521,8 +553,8 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             # Observed SwiftShader ratios from CI run 50874736856:
-            # filament nominal ratio = 75.74 / 41.67 = 1.82 (> default 1.50, <= baseline 3.25)
-            # gles nominal ratio = 72.75 / 33.33 = 2.18 (> default 1.50, <= baseline 3.25)
+            # filament nominal ratio = 75.74 / 41.67 = 1.82 (> default 1.50, <= baseline 2.60)
+            # gles nominal ratio = 72.75 / 33.33 = 2.18 (> default 1.50, <= baseline 2.60)
             (root / "thermal-stability-report-filament.json").write_text(
                 json.dumps(
                     _swiftshader_report(
@@ -563,12 +595,12 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 no_baseline_errors,
             )
 
-            # Exceeding baseline maxPacingRatio (e.g. 115 / 33.33 = 3.45 > 3.25) still fails even with baseline.
+            # Exceeding baseline maxPacingRatio (e.g. 95 / 33.33 = 2.85 > 2.60) still fails even with baseline.
             (root / "thermal-stability-report-gles.json").write_text(
                 json.dumps(
                     _swiftshader_report(
                         "gles",
-                        nominal_final_ema=115.0,
+                        nominal_final_ema=95.0,
                         nominal_max_ema=150.0,
                         nominal_target_ms=33.33,
                         nominal_limit=4.0,
@@ -581,7 +613,7 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 baseline=baseline,
             )
             self.assertTrue(
-                any("exceeds maxPacingRatio 3.25" in e for e in ratio_breach_errors),
+                any("exceeds maxPacingRatio 2.60" in e for e in ratio_breach_errors),
                 ratio_breach_errors,
             )
 
@@ -639,7 +671,7 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             # Soft regression against calibrated SwiftShader baseline (filament nominal = 80.0ms,
-            # soft=20%, hard=50%, minDeltaAbs=5.0ms): 100.0ms is +25.0% and ratio=100/41.67=2.40 <= 3.25.
+            # soft=20%, hard=30%, minDeltaAbs=5.0ms): 100.0ms is +25.0% and ratio=100/41.67=2.40 <= 2.60.
             soft_report = _valid_report("filament")
             soft_report["phases"][0] = _valid_phase(
                 "nominal",
@@ -651,7 +683,9 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 final_ema_ms=100.0,
                 max_ema_ms=140.0,
                 target_ms=41.67,
-                max_allowed_pacing_ratio=3.25,
+                max_allowed_pacing_ratio=2.60,
+                jank_percent=25.0,
+                p95_ms=120.0,
             )
             (root / "thermal-stability-report-filament.json").write_text(
                 json.dumps(soft_report),
@@ -664,7 +698,7 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             self.assertEqual(errors, [])
             self.assertTrue(any("Soft thermal pacing regression" in w for w in warnings), warnings)
 
-            # Hard regression: 125.0ms is +56.25% (>=50%), delta=45.0ms (>=5.0ms), ratio=125/41.67=3.00 <= 3.25.
+            # Hard regression: 106.0ms is +32.5% (>=30%), delta=26.0ms (>=5.0ms), ratio=106/41.67=2.54 <= 2.60.
             hard_report = _valid_report("filament")
             hard_report["phases"][0] = _valid_phase(
                 "nominal",
@@ -673,10 +707,12 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 0.25,
                 "NORMAL",
                 False,
-                final_ema_ms=125.0,
+                final_ema_ms=106.0,
                 max_ema_ms=140.0,
                 target_ms=41.67,
-                max_allowed_pacing_ratio=3.25,
+                max_allowed_pacing_ratio=2.60,
+                jank_percent=25.0,
+                p95_ms=120.0,
             )
             (root / "thermal-stability-report-filament.json").write_text(
                 json.dumps(hard_report),
@@ -696,7 +732,10 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
         baseline["backends"]["filament"]["phases"]["nominal"] = {
             "finalEmaFrameTimeMs": 8.0,
             "maxEmaFrameTimeMs": 22.0,
+            "pacingRatio": 0.65,
             "maxPacingRatio": 1.5,
+            "jankPercent": 2.0,
+            "p95Ms": 18.0,
         }
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -844,7 +883,10 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
         baseline["backends"]["filament"]["phases"]["nominal"] = {
             "finalEmaFrameTimeMs": 14.0,
             "maxEmaFrameTimeMs": 22.0,
+            "pacingRatio": 0.84,
             "maxPacingRatio": 1.5,
+            "jankPercent": 2.0,
+            "p95Ms": 18.0,
         }
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -861,31 +903,42 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             out_path = root / "candidate.json"
 
             # Without --no-fail-on-regression, CLI must exit 1.
-            rc_strict = verifier.main([
-                "--results-dir",
-                str(root),
-                "--baseline",
-                str(tight_baseline_path),
-            ])
+            strict_out, strict_err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(strict_out), contextlib.redirect_stderr(strict_err):
+                rc_strict = verifier.main([
+                    "--results-dir",
+                    str(root),
+                    "--baseline",
+                    str(tight_baseline_path),
+                ])
             self.assertEqual(rc_strict, 1)
+            self.assertIn("::error::Hard thermal pacing regression", strict_err.getvalue())
 
             # With --no-fail-on-regression, CLI exits 0 and writes a validated candidate baseline.
-            rc_relaxed = verifier.main([
-                "--results-dir",
-                str(root),
-                "--baseline",
-                str(tight_baseline_path),
-                "--write-baseline",
-                str(out_path),
-                "--provenance-commit-sha",
-                "1234567890abcdef1234567890abcdef12345678",
-                "--provenance-timestamp-utc",
-                "2026-12-21T21:00:00Z",
-                "--no-fail-on-regression",
-            ])
+            relaxed_out, relaxed_err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(relaxed_out), contextlib.redirect_stderr(relaxed_err):
+                rc_relaxed = verifier.main([
+                    "--results-dir",
+                    str(root),
+                    "--baseline",
+                    str(tight_baseline_path),
+                    "--write-baseline",
+                    str(out_path),
+                    "--provenance-commit-sha",
+                    "1234567890abcdef1234567890abcdef12345678",
+                    "--provenance-timestamp-utc",
+                    "2026-12-21T21:00:00Z",
+                    "--no-fail-on-regression",
+                ])
             self.assertEqual(rc_relaxed, 0)
+            self.assertIn("::warning::Hard thermal pacing regression", relaxed_err.getvalue())
+            self.assertNotIn("::error::", relaxed_err.getvalue())
             self.assertTrue(out_path.is_file())
-            self.assertEqual(verifier.main(["--validate-baseline", str(out_path)]), 0)
+            validate_out, validate_err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(validate_out), contextlib.redirect_stderr(validate_err):
+                rc_validate = verifier.main(["--validate-baseline", str(out_path)])
+            self.assertEqual(rc_validate, 0)
+            self.assertEqual(validate_err.getvalue(), "")
             parsed = json.loads(out_path.read_text(encoding="utf-8"))
             self.assertEqual(parsed["provenance"]["commitSha"], "1234567890abcdef1234567890abcdef12345678")
             self.assertEqual(parsed["backends"]["filament"]["phases"]["nominal"]["finalEmaFrameTimeMs"], 22.0)
@@ -902,16 +955,18 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 json.dumps(_valid_report("filament", oscillation_count=12)),
                 encoding="utf-8",
             )
-            self.assertEqual(
-                verifier.main([
+            osc_out, osc_err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(osc_out), contextlib.redirect_stderr(osc_err):
+                rc_osc = verifier.main([
                     "--results-dir",
                     str(osc_dir),
                     "--baseline",
                     baseline_path,
                     "--no-fail-on-regression",
-                ]),
-                1,
-            )
+                ])
+            self.assertEqual(rc_osc, 1)
+            self.assertIn("::error::", osc_err.getvalue())
+            self.assertIn("oscillationCount 12 exceeds maxAllowedOscillations", osc_err.getvalue())
 
             # Invalid SceneDiagnostics snapshot must still fail under --no-fail-on-regression.
             diag_dir = root / "diag"
@@ -926,31 +981,317 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 json.dumps(broken_diag),
                 encoding="utf-8",
             )
-            self.assertEqual(
-                verifier.main([
+            diag_out, diag_err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(diag_out), contextlib.redirect_stderr(diag_err):
+                rc_diag = verifier.main([
                     "--results-dir",
                     str(diag_dir),
                     "--baseline",
                     baseline_path,
                     "--no-fail-on-regression",
-                ]),
-                1,
-            )
+                ])
+            self.assertEqual(rc_diag, 1)
+            self.assertIn("::error::", diag_err.getvalue())
+            self.assertIn("missing required field 'budgetTier'", diag_err.getvalue())
+            self.assertIn("invalid budgetTier", diag_err.getvalue())
 
             # Malformed JSON must still fail under --no-fail-on-regression.
             bad_json_dir = root / "bad_json"
             bad_json_dir.mkdir()
             (bad_json_dir / "thermal-stability-report-filament.json").write_text("{not-json", encoding="utf-8")
-            self.assertEqual(
-                verifier.main([
+            bad_json_out, bad_json_err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(bad_json_out), contextlib.redirect_stderr(bad_json_err):
+                rc_bad_json = verifier.main([
                     "--results-dir",
                     str(bad_json_dir),
                     "--baseline",
                     baseline_path,
                     "--no-fail-on-regression",
-                ]),
-                1,
+                ])
+            self.assertEqual(rc_bad_json, 1)
+            self.assertIn("::error::", bad_json_err.getvalue())
+            self.assertIn("failed to parse JSON", bad_json_err.getvalue())
+
+    def test_load_baseline_and_cli_reject_duplicate_json_keys(self) -> None:
+        dup_json = """
+        {
+          "schemaVersion": 1,
+          "provenance": {
+            "commitSha": "25c1f4ddf9ed6700557d7abf6aa10fec586e92cb",
+            "timestampUtc": "2026-12-21T16:53:07Z",
+            "deviceProfile": "pixel6Api34Atd",
+            "gpuMode": "swiftshader_indirect"
+          },
+          "defaults": {
+            "softThresholdPct": 20.0,
+            "hardThresholdPct": 50.0,
+            "minDeltaAbsMs": 3.0
+          },
+          "backends": {
+            "filament": {
+              "nominal": {"finalEmaFrameTimeMs": 12.0, "maxEmaFrameTimeMs": 18.0, "maxPacingRatio": 2.0}
+            },
+            "filament": {
+              "nominal": {"finalEmaFrameTimeMs": 15.0, "maxEmaFrameTimeMs": 20.0, "maxPacingRatio": 2.0}
+            }
+          }
+        }
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_path = Path(tmp) / "dup_thermal_baseline.json"
+            bad_path.write_text(dup_json, encoding="utf-8")
+            with self.assertRaises(ValueError) as ctx:
+                verifier.load_baseline(str(bad_path))
+            self.assertIn("Duplicate JSON key", str(ctx.exception))
+            self.assertEqual(verifier.main(["--validate-baseline", str(bad_path)]), 1)
+
+    def test_saw_balanced_to_full_false_fails_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = _valid_report("filament", recovery_tier="BALANCED", saw_balanced_to_full=False)
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(report),
+                encoding="utf-8",
             )
+            _, _, errors = verifier.verify_directory(str(root))
+            self.assertTrue(
+                any("governorRamp.sawBalancedToFull is False, expected True" in e for e in errors),
+                errors,
+            )
+
+    def test_oscillation_above_four_fails_even_if_report_limit_is_eight(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = _valid_report("filament", oscillation_count=5, max_allowed_oscillations=8)
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(report),
+                encoding="utf-8",
+            )
+            _, _, errors = verifier.verify_directory(str(root))
+            self.assertTrue(
+                any("oscillationCount 5 exceeds maxAllowedOscillations 4" in e for e in errors),
+                errors,
+            )
+
+    def test_pacing_ratio_jank_percent_and_p95_baseline_gating(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        baseline = verifier.load_baseline(baseline_path)
+        assert baseline is not None
+        self.assertEqual(baseline["defaults"]["hardThresholdPct"], 30.0)
+
+        # Configure tight nominal targets so each metric can be regressed independently without breaching maxPacingRatio.
+        baseline["backends"]["filament"]["phases"]["nominal"] = {
+            "finalEmaFrameTimeMs": 80.0,
+            "maxEmaFrameTimeMs": 140.0,
+            "pacingRatio": 1.0,
+            "maxPacingRatio": 2.6,
+            "jankPercent": 20.0,
+            "p95Ms": 100.0,
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            # 1) pacingRatio hard regression: actual=1.40x vs baseline=1.00x (+40.0%, >= 30%, delta=0.40 >= 0.20)
+            #    while finalEmaFrameTimeMs (70.0ms) and maxEmaFrameTimeMs (100.0ms) remain below baseline.
+            pacing_report = _valid_report("filament")
+            pacing_report["phases"][0] = _valid_phase(
+                "nominal",
+                "FULL",
+                "NONE",
+                0.25,
+                "NORMAL",
+                False,
+                final_ema_ms=70.0,
+                max_ema_ms=100.0,
+                target_ms=50.0,
+                max_allowed_pacing_ratio=2.6,
+                jank_percent=20.0,
+                p95_ms=100.0,
+            )
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(pacing_report),
+                encoding="utf-8",
+            )
+            summaries, diag_count, errors, warnings, comparison = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=baseline,
+            )
+            self.assertTrue(
+                any("metric=pacingRatio" in e and "Hard thermal pacing regression" in e for e in errors),
+                errors,
+            )
+            md = verifier.render_markdown_summary(
+                "Thermal Report",
+                summaries,
+                diag_count,
+                errors,
+                warnings=warnings,
+                comparison=comparison,
+            )
+            self.assertIn("`pacingRatio`", md)
+            self.assertIn("1.40x", md)
+
+            # 2) jankPercent hard regression: actual=30.0% vs baseline=20.0% (+50.0%, delta=10.0 >= 5.0)
+            jank_report = _valid_report("filament")
+            jank_report["phases"][0] = _valid_phase(
+                "nominal",
+                "FULL",
+                "NONE",
+                0.25,
+                "NORMAL",
+                False,
+                final_ema_ms=50.0,
+                max_ema_ms=100.0,
+                target_ms=50.0,
+                max_allowed_pacing_ratio=2.6,
+                jank_percent=30.0,
+                p95_ms=100.0,
+            )
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(jank_report),
+                encoding="utf-8",
+            )
+            summaries, diag_count, jank_errors, jank_warnings, jank_comp = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=baseline,
+            )
+            self.assertTrue(
+                any("metric=jankPercent" in e and "Hard thermal pacing regression" in e for e in jank_errors),
+                jank_errors,
+            )
+            jank_md = verifier.render_markdown_summary(
+                "Thermal Report",
+                summaries,
+                diag_count,
+                jank_errors,
+                warnings=jank_warnings,
+                comparison=jank_comp,
+            )
+            self.assertIn("`jankPercent`", jank_md)
+            self.assertIn("30.00%", jank_md)
+
+            # 3) p95Ms hard regression: actual=140.0ms vs baseline=100.0ms (+40.0%, delta=40.0 >= 10.0)
+            p95_report = _valid_report("filament")
+            p95_report["phases"][0] = _valid_phase(
+                "nominal",
+                "FULL",
+                "NONE",
+                0.25,
+                "NORMAL",
+                False,
+                final_ema_ms=50.0,
+                max_ema_ms=100.0,
+                target_ms=50.0,
+                max_allowed_pacing_ratio=2.6,
+                jank_percent=20.0,
+                p95_ms=140.0,
+            )
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(p95_report),
+                encoding="utf-8",
+            )
+            _, _, p95_errors, _, _ = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=baseline,
+            )
+            self.assertTrue(
+                any("metric=p95Ms" in e and "Hard thermal pacing regression" in e for e in p95_errors),
+                p95_errors,
+            )
+
+            # 4) Noise floor ignores small jankPercent / p95Ms / pacingRatio deltas (< minDeltaAbs)
+            baseline["backends"]["filament"]["phases"]["nominal"] = {
+                "finalEmaFrameTimeMs": 80.0,
+                "maxEmaFrameTimeMs": 140.0,
+                "pacingRatio": 0.4,
+                "maxPacingRatio": 2.6,
+                "jankPercent": 2.0,
+                "p95Ms": 15.0,
+            }
+            noisy_report = _valid_report("filament")
+            noisy_report["phases"][0] = _valid_phase(
+                "nominal",
+                "FULL",
+                "NONE",
+                0.25,
+                "NORMAL",
+                False,
+                final_ema_ms=25.0,
+                max_ema_ms=40.0,
+                target_ms=50.0,  # pacingRatio = 0.50 (+25%, delta=0.10 < 0.20)
+                max_allowed_pacing_ratio=2.6,
+                jank_percent=5.0,  # +150%, delta=3.0 < 5.0
+                p95_ms=22.0,  # +46.7%, delta=7.0 < 10.0
+            )
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(noisy_report),
+                encoding="utf-8",
+            )
+            _, _, noise_errors, noise_warnings, _ = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=baseline,
+            )
+            self.assertEqual(noise_errors, [])
+            self.assertEqual(noise_warnings, [])
+
+    def test_validate_baseline_rejects_missing_or_invalid_pacing_jank_and_p95(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        valid_doc = json.loads(Path(baseline_path).read_text(encoding="utf-8"))
+
+        for required_field in ("pacingRatio", "jankPercent", "p95Ms"):
+            with self.subTest(missing_field=required_field):
+                broken = json.loads(json.dumps(valid_doc))
+                del broken["backends"]["filament"]["phases"]["nominal"][required_field]
+                with self.assertRaisesRegex(ValueError, required_field):
+                    verifier.validate_baseline_document(broken)
+
+        bad_ratio = json.loads(json.dumps(valid_doc))
+        bad_ratio["backends"]["filament"]["phases"]["nominal"]["pacingRatio"] = 3.0
+        with self.assertRaisesRegex(ValueError, "pacingRatio"):
+            verifier.validate_baseline_document(bad_ratio)
+
+        bad_jank = json.loads(json.dumps(valid_doc))
+        bad_jank["backends"]["filament"]["phases"]["nominal"]["jankPercent"] = 105.0
+        with self.assertRaisesRegex(ValueError, "jankPercent"):
+            verifier.validate_baseline_document(bad_jank)
+
+        bad_p95 = json.loads(json.dumps(valid_doc))
+        bad_p95["backends"]["filament"]["phases"]["nominal"]["p95Ms"] = 0.0
+        with self.assertRaisesRegex(ValueError, "p95Ms"):
+            verifier.validate_baseline_document(bad_p95)
+
+    def test_write_baseline_emits_pacing_ratio_jank_percent_and_p95(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = _valid_report(
+                "filament",
+                nominal_final_ema=12.5,
+                nominal_max_ema=18.0,
+                nominal_jank_percent=4.5,
+                nominal_p95_ms=19.25,
+            )
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(report),
+                encoding="utf-8",
+            )
+            out_path = root / "generated_baseline.json"
+            rc = verifier.main([
+                "--results-dir",
+                str(root),
+                "--write-baseline",
+                str(out_path),
+            ])
+            self.assertEqual(rc, 0)
+            self.assertEqual(verifier.main(["--validate-baseline", str(out_path)]), 0)
+            parsed = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertEqual(parsed["defaults"]["hardThresholdPct"], 30.0)
+            self.assertIn("jankPercent", parsed["defaults"]["minDeltaAbs"])
+            self.assertIn("p95Ms", parsed["defaults"]["minDeltaAbs"])
+            nominal = parsed["backends"]["filament"]["phases"]["nominal"]
+            self.assertEqual(nominal["pacingRatio"], 0.75)
+            self.assertEqual(nominal["jankPercent"], 4.5)
+            self.assertEqual(nominal["p95Ms"], 19.25)
 
 
 if __name__ == "__main__":

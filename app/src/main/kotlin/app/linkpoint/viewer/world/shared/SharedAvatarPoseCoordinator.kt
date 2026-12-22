@@ -1461,6 +1461,21 @@ class SharedAvatarPoseCoordinator(
     ): FloatArray = MeshSkinner.paletteCompactedInto(skin, pose, activeJointIndices, out)
 
     /**
+     * Flatten either only [activeJointIndices] (when non-null) or the full skin palette into a
+     * reusable `FloatArray` (16 floats per joint).
+     */
+    fun flattenBonePalette(
+        skin: LlMesh.MeshSkin,
+        pose: AvatarPose,
+        activeJointIndices: IntArray?,
+        out: FloatArray? = null,
+    ): FloatArray = if (activeJointIndices != null) {
+        MeshSkinner.paletteInto(skin, pose, activeJointIndices, out)
+    } else {
+        MeshSkinner.paletteInto(skin, pose, out)
+    }
+
+    /**
      * Evaluate posed local-space union bounds `[cx, cy, cz, hx, hy, hz]` into [outCenterHalfExtents]
      * (length >= [MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE]) from precomputed [jointBounds] and a
      * flattened bone palette [flatPalette], in O(activeJoints) time with zero heap allocations.

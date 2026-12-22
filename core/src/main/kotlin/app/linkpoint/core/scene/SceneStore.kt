@@ -600,6 +600,31 @@ class SceneStore(
         }
     }
 
+    /**
+     * Remove [localId] and any descendants directly from the local scene (used by offline build
+     * studio and local scene editing) and bump [version] / [structuralVersion].
+     */
+    fun removeObjectLocal(localId: Long): Boolean {
+        val existing = objects[localId] ?: return false
+        val rootWorldTransform = worldTransform(existing)
+        val wasAttached = isAttachedObject(existing)
+        val removed = objects.remove(localId) ?: return false
+        val _ = motionStates.remove(localId)
+        val _ = activeMovingIds.remove(localId)
+        val _ = overrides.remove(localId)
+        val cleanup = removeObjectAndDescendants(
+            removed = removed,
+            rootWorldTransform = rootWorldTransform,
+            nowNanos = clockNanos(),
+            wasAttached = wasAttached,
+        )
+        if (cleanup.appearanceChanged) _appearanceRevision.update { it + 1L }
+        if (cleanup.lightChanged) lightVersion++
+        bumpStructuralVersion()
+        version++
+        return true
+    }
+
     fun clear() {
         objects.clear()
         fullIdToLocalId.clear()
@@ -1214,6 +1239,28 @@ class SceneStore(
      */
     fun applyOverride(payload: OverridePayload) {
         overrides[payload.localId.toLong()] = payload.faces.toMap()
+        bumpStructuralVersion()
+        version++
+    }
+
+    /**
+     * Locally set or clear a single face's [MaterialOverride] for client-only local PBR preview
+     * or restoration without sending simulator traffic. Bumps [version] so renderers re-sync.
+     */
+    fun setLocalFaceOverride(localId: Long, faceIndex: Int, override: MaterialOverride?) {
+        val existing = overrides[localId]
+        val next = HashMap<Int, MaterialOverride>(existing?.size ?: 1)
+        if (existing != null) next.putAll(existing)
+        if (override == null) {
+            val _ = next.remove(faceIndex)
+        } else {
+            next[faceIndex] = override
+        }
+        if (next.isEmpty()) {
+            val _ = overrides.remove(localId)
+        } else {
+            overrides[localId] = next
+        }
         bumpStructuralVersion()
         version++
     }

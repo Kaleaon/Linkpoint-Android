@@ -7,16 +7,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Clear
@@ -24,11 +28,14 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CommentsDisabled
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,11 +59,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.QueuedChatMessage
+import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GroupChatEntry
@@ -88,6 +98,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -566,9 +578,12 @@ internal fun ChatMessageActionSheet(
     onSendIm: ((UUID, String) -> Unit)? = null,
     onTranslateMessage: ((ChatMessageActionTarget) -> Unit)? = null,
     onToggleOriginal: ((Long) -> Unit)? = null,
+    onOpenLink: ((String) -> Unit)? = null,
+    onCopyLink: ((String) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val detectedLinks = remember(target.bodyText) { SlurlParser.extractInlineLinks(target.bodyText) }
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -655,6 +670,78 @@ internal fun ChatMessageActionSheet(
                     style = MaterialTheme.typography.bodyLarge,
                     color = cs.onSurface,
                 )
+            }
+        }
+        detectedLinks.forEachIndexed { idx, link ->
+            val shortTarget = link.rawUri
+                .removePrefix("https://")
+                .removePrefix("http://")
+                .take(28)
+            val openLabel = if (detectedLinks.size == 1) {
+                stringResource(R.string.chat_link_open_link)
+            } else {
+                stringResource(R.string.chat_link_open_specific_link, shortTarget)
+            }
+            val copyLabel = if (detectedLinks.size == 1) {
+                stringResource(R.string.chat_link_copy_link)
+            } else {
+                stringResource(R.string.chat_link_copy_specific_link, shortTarget)
+            }
+            if (onOpenLink != null) {
+                ThemedButton(
+                    onClick = {
+                        onOpenLink(link.rawUri)
+                        onDismiss()
+                    },
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("chat_message_action_open_link_$idx"),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = cs.primary)
+                        Text(
+                            text = openLabel,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            ThemedButton(
+                onClick = {
+                    (onCopyLink ?: onCopyMessage)(link.rawUri)
+                    onDismiss()
+                },
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("chat_message_action_copy_link_$idx"),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(Icons.Filled.Link, contentDescription = null, tint = cs.primary)
+                    Text(
+                        text = copyLabel,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         if (target.canTranslate && (onTranslateMessage != null || onToggleOriginal != null)) {
@@ -1312,6 +1399,148 @@ internal fun ImComposeResidentSheet(
                         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun QueuedChatBubble(
+    queued: QueuedChatMessage,
+    onCancel: (() -> Unit)?,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val isFailed = queued.status == QueuedChatStatus.FAILED
+    val statusText = when (queued.status) {
+        QueuedChatStatus.PENDING -> stringResource(R.string.chat_queued_will_send_on_reconnect)
+        QueuedChatStatus.SENDING -> stringResource(R.string.chat_queued_sending)
+        QueuedChatStatus.FAILED -> stringResource(R.string.chat_queued_failed)
+    }
+    val accentColor = if (isFailed) cs.error else lp.warn
+    val bubbleBg = if (isFailed) cs.subtleContainerTint(ContainerTone.ERROR) else lp.warn.copy(alpha = 0.12f)
+    val bubbleBorder = accentColor.copy(alpha = 0.50f)
+    val locale = Locale.getDefault()
+    val time = remember(queued.enqueuedAtMs, locale) {
+        LocaleFormatters.formatLocalizedShortTime(queued.enqueuedAtMs, locale = locale)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("chat_queued_row_${queued.clientId}"),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp)
+                .semantics(mergeDescendants = true) {},
+        ) {
+            Icon(
+                imageVector = if (isFailed) Icons.Filled.SyncProblem else Icons.Filled.Schedule,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.labelSmall,
+                color = accentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "· $time",
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = bubbleBg,
+            borderColor = bubbleBorder,
+            modifier = Modifier.widthIn(max = 320.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = queued.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
+                )
+                if (onCancel != null && queued.status != QueuedChatStatus.SENDING) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        ThemedButton(
+                            onClick = onCancel,
+                            variant = ThemedButtonVariant.TEXT,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("chat_queued_cancel_${queued.clientId}"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.chat_queued_cancel),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = accentColor,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PreviousSessionDivider(
+    onOpenFullLog: (() -> Unit)?,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 2.dp)
+            .testTag("chat_previous_session_divider"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        ThemedHorizontalDivider(
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = stringResource(R.string.chat_previous_session_divider),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.semantics { heading() },
+        )
+        ThemedHorizontalDivider(
+            modifier = Modifier.weight(1f),
+        )
+        if (onOpenFullLog != null) {
+            ThemedButton(
+                onClick = onOpenFullLog,
+                variant = ThemedButtonVariant.TEXT,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.testTag("chat_history_full_log_button"),
+            ) {
+                Text(
+                    text = stringResource(R.string.chat_previous_session_full_log),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.primary,
+                )
             }
         }
     }

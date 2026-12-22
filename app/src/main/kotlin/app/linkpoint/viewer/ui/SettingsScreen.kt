@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,7 +36,6 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Delete
@@ -58,7 +55,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Storage
@@ -145,7 +141,7 @@ import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.family
-import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -162,7 +158,6 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
@@ -543,18 +538,6 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
     ),
 )
 
-private val COMBINING_DIACRITICAL_MARKS_REGEX = Regex("\\p{InCombiningDiacriticalMarks}+")
-private val SEARCH_TOKEN_SPLIT_REGEX = Regex("\\s+")
-
-internal fun normalizeSettingsSearchText(
-    text: String,
-    locale: Locale = Locale.getDefault(),
-): String {
-    val lowered = text.lowercase(locale)
-    val decomposed = Normalizer.normalize(lowered, Normalizer.Form.NFD)
-    return COMBINING_DIACRITICAL_MARKS_REGEX.replace(decomposed, "")
-}
-
 internal fun resolveSettingsPanelIndex(
     descriptors: List<SettingsPanelDescriptor>,
     targetKey: String,
@@ -564,89 +547,44 @@ internal fun defaultSettingsPanelExpandedState(
     descriptors: List<SettingsPanelDescriptor> = SETTINGS_PANEL_DESCRIPTORS,
 ): Map<String, Boolean> = descriptors.associate { it.key to it.defaultExpanded }
 
-internal fun settingsPanelExpandedStateForFilter(
+internal fun isSettingsPanelExpanded(
+    descriptor: SettingsPanelDescriptor,
     selectedCategory: SettingsPanelCategory?,
     searchQuery: String,
-    matchingDescriptors: List<SettingsPanelDescriptor>,
-    descriptors: List<SettingsPanelDescriptor> = SETTINGS_PANEL_DESCRIPTORS,
-): Map<String, Boolean> {
-    if (selectedCategory == null && searchQuery.isBlank()) {
-        return defaultSettingsPanelExpandedState(descriptors)
-    }
-    val expandedKeys = if (searchQuery.isNotBlank()) {
-        matchingDescriptors.mapTo(HashSet()) { it.key }
-    } else {
-        filterSettingsPanelsByCategory(descriptors, selectedCategory).mapTo(HashSet()) { it.key }
-    }
-    return descriptors.associate { descriptor ->
-        descriptor.key to (descriptor.defaultExpanded || descriptor.key in expandedKeys)
-    }
+    manualOverrides: Map<String, Boolean>,
+): Boolean {
+    if (!descriptor.collapsible) return true
+    manualOverrides[descriptor.key]?.let { return it }
+    if (selectedCategory != null || searchQuery.isNotBlank()) return true
+    return descriptor.defaultExpanded
 }
 
-internal fun filterSettingsPanelsByCategory(
-    descriptors: List<SettingsPanelDescriptor>,
-    category: SettingsPanelCategory?,
-): List<SettingsPanelDescriptor> = if (category == null) {
-    descriptors
+/**
+ * Advanced-panel subtitle (RLVa state). Kept outside [SettingsScreen] so
+ * its composable-size ceiling holds, like [settingsPanelSearchText].
+ */
+@Composable
+private fun settingsAdvancedSubtitle(rlvaEnabled: Boolean, restrictionCount: Int): String = if (rlvaEnabled) {
+    pluralStringResource(
+        R.plurals.settings_advanced_subtitle_rlva_active,
+        restrictionCount,
+        restrictionCount,
+    )
 } else {
-    descriptors.filter { it.category == category }
+    stringResource(R.string.settings_advanced_subtitle_rlva_disabled)
 }
 
-internal fun settingsCategoryPillTag(category: SettingsPanelCategory?): String = when (category) {
-    null -> "settings_category_pill_all"
-    SettingsPanelCategory.APPEARANCE -> "settings_category_pill_appearance"
-    SettingsPanelCategory.ACCOUNT_SAFETY -> "settings_category_pill_account_safety"
-    SettingsPanelCategory.CHAT_ALERTS -> "settings_category_pill_chat_alerts"
-    SettingsPanelCategory.GRAPHICS_CONTROLS -> "settings_category_pill_graphics_controls"
-    SettingsPanelCategory.CONNECTIONS_INTEGRATIONS -> "settings_category_pill_connections_integrations"
-    SettingsPanelCategory.SYSTEM_DATA -> "settings_category_pill_system_data"
-}
-
-internal fun filterSettingsPanels(
-    descriptors: List<SettingsPanelDescriptor>,
-    query: String,
-    titleProvider: (SettingsPanelDescriptor) -> String,
-    subtitleProvider: (SettingsPanelDescriptor) -> String = { "" },
-    keywordsProvider: (SettingsPanelDescriptor) -> String = { "" },
-    categoryProvider: (SettingsPanelDescriptor) -> String = { "" },
-    locale: Locale = Locale.getDefault(),
-): List<SettingsPanelDescriptor> {
-    val tokens = normalizeSettingsSearchText(query.trim(), locale)
-        .split(SEARCH_TOKEN_SPLIT_REGEX)
-        .filter { it.isNotEmpty() }
-    if (tokens.isEmpty()) return descriptors
-    return descriptors.filter { descriptor ->
-        val searchable = normalizeSettingsSearchText(
-            buildString {
-                append(titleProvider(descriptor))
-                append(' ')
-                append(subtitleProvider(descriptor))
-                val localizedKeywords = keywordsProvider(descriptor)
-                if (localizedKeywords.isNotEmpty()) {
-                    append(' ')
-                    append(localizedKeywords)
-                }
-                for (keyword in descriptor.keywords) {
-                    append(' ')
-                    append(keyword)
-                }
-                // Category is searchable too (pc searchable-preferences
-                // parity): "storage"/"connectivity"/"integrations" name
-                // no panel title or keyword, so without this they found
-                // nothing even though every panel carries a category.
-                append(' ')
-                append(descriptor.category.name)
-                val localizedCategory = categoryProvider(descriptor)
-                if (localizedCategory.isNotEmpty()) {
-                    append(' ')
-                    append(localizedCategory)
-                }
-            },
-            locale,
-        )
-        tokens.all { token -> searchable.contains(token) }
-    }
-}
+/** Diagnostics-panel subtitle (auto-capture state + report count). */
+@Composable
+private fun settingsDiagnosticsSubtitle(autoCapture: Boolean, reportCount: Int): String = pluralStringResource(
+    if (autoCapture) {
+        R.plurals.settings_diagnostics_subtitle_auto_capture_on
+    } else {
+        R.plurals.settings_diagnostics_subtitle_auto_capture_off
+    },
+    reportCount,
+    reportCount,
+)
 
 /**
  * Searchable header text for every settings panel: the displayed
@@ -658,35 +596,6 @@ internal fun filterSettingsPanels(
  * with blank format arguments where only the template words matter.
  * Kept outside [SettingsScreen] so its composable-size ceiling holds.
  */
-/**
- * Advanced-panel subtitle (RLVa state). Kept outside [SettingsScreen] so
- * its composable-size ceiling holds, like [settingsPanelSearchText].
- */
-@Composable
-private fun settingsAdvancedSubtitle(rlvaEnabled: Boolean, restrictionCount: Int): String =
-    if (rlvaEnabled) {
-        pluralStringResource(
-            R.plurals.settings_advanced_subtitle_rlva_active,
-            restrictionCount,
-            restrictionCount,
-        )
-    } else {
-        stringResource(R.string.settings_advanced_subtitle_rlva_disabled)
-    }
-
-/** Diagnostics-panel subtitle (auto-capture state + report count). */
-@Composable
-private fun settingsDiagnosticsSubtitle(autoCapture: Boolean, reportCount: Int): String =
-    pluralStringResource(
-        if (autoCapture) {
-            R.plurals.settings_diagnostics_subtitle_auto_capture_on
-        } else {
-            R.plurals.settings_diagnostics_subtitle_auto_capture_off
-        },
-        reportCount,
-        reportCount,
-    )
-
 @Composable
 internal fun settingsPanelSearchText(
     brandSubtitle: String,
@@ -787,125 +696,6 @@ internal fun maturityRatingLabelResId(rating: app.linkpoint.core.model.MaturityR
     app.linkpoint.core.model.MaturityRating.GENERAL -> R.string.settings_maturity_option_general
     app.linkpoint.core.model.MaturityRating.MODERATE -> R.string.settings_maturity_option_moderate
     app.linkpoint.core.model.MaturityRating.ADULT -> R.string.settings_maturity_option_adult
-}
-
-@Composable
-private fun SettingsSearchAndCategoryHeader(
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
-    onClearSearch: () -> Unit,
-    selectedCategory: SettingsPanelCategory?,
-    onSelectCategory: (SettingsPanelCategory?) -> Unit,
-) {
-    val densityTokens = LocalLinkpointLook.current.densityTokens
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = densityTokens.screenPadding)
-            .testTag("settings_search_and_category_header"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = densityTokens.screenPadding),
-        ) {
-            ThemedTextField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChange,
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.settings_search_placeholder),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = null,
-                    )
-                },
-                trailingIcon = if (searchQuery.isNotEmpty()) {
-                    {
-                        ThemedIconButton(
-                            onClick = onClearSearch,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("settings_search_clear"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.settings_search_clear_cd),
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("settings_search_input"),
-            )
-        }
-        SettingsCategoryPillBar(
-            selectedCategory = selectedCategory,
-            onSelectCategory = onSelectCategory,
-        )
-    }
-}
-
-@Composable
-private fun SettingsCategoryPillBar(
-    selectedCategory: SettingsPanelCategory?,
-    onSelectCategory: (SettingsPanelCategory?) -> Unit,
-) {
-    val densityTokens = LocalLinkpointLook.current.densityTokens
-    LazyRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectableGroup()
-            .testTag("settings_category_pill_bar"),
-        contentPadding = PaddingValues(horizontal = densityTokens.screenPadding),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        item(key = settingsCategoryPillTag(null)) {
-            ThemedChip(
-                selected = selectedCategory == null,
-                onClick = { onSelectCategory(null) },
-                label = {
-                    Text(
-                        text = stringResource(R.string.enum_controls_section_filter_all),
-                        maxLines = 1,
-                    )
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag(settingsCategoryPillTag(null)),
-            )
-        }
-        items(
-            items = SettingsPanelCategory.entries,
-            key = { settingsCategoryPillTag(it) },
-        ) { category ->
-            ThemedChip(
-                selected = selectedCategory == category,
-                onClick = { onSelectCategory(category) },
-                label = {
-                    Text(
-                        text = stringResource(category.titleRes),
-                        maxLines = 1,
-                    )
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag(settingsCategoryPillTag(category)),
-            )
-        }
-    }
 }
 
 @Composable
@@ -1051,11 +841,11 @@ internal fun SettingsScreen(
             SettingsPanelCategory.entries.firstOrNull { it.name == name }
         }
     }
-    var expandedPanels by rememberSaveable(
+    var manualExpandedOverrides by rememberSaveable(
         stateSaver = listSaver(
             save = { map -> map.entries.map { (k, v) -> "$k=${if (v) "1" else "0"}" } },
             restore = { saved ->
-                defaultSettingsPanelExpandedState().toMutableMap().apply {
+                buildMap {
                     for (entry in saved) {
                         val idx = entry.lastIndexOf('=')
                         if (idx > 0) {
@@ -1066,13 +856,18 @@ internal fun SettingsScreen(
             },
         ),
     ) {
-        mutableStateOf(defaultSettingsPanelExpandedState())
+        mutableStateOf(emptyMap<String, Boolean>())
     }
-    fun isPanelExpanded(descriptor: SettingsPanelDescriptor): Boolean = if (!descriptor.collapsible) true else expandedPanels[descriptor.key] ?: descriptor.defaultExpanded
+    fun isPanelExpanded(descriptor: SettingsPanelDescriptor): Boolean = isSettingsPanelExpanded(
+        descriptor = descriptor,
+        selectedCategory = selectedCategory,
+        searchQuery = searchQuery,
+        manualOverrides = manualExpandedOverrides,
+    )
     fun togglePanelExpanded(descriptor: SettingsPanelDescriptor) {
         if (!descriptor.collapsible) return
         val currentlyExpanded = isPanelExpanded(descriptor)
-        expandedPanels = expandedPanels + (descriptor.key to !currentlyExpanded)
+        manualExpandedOverrides = manualExpandedOverrides + (descriptor.key to !currentlyExpanded)
     }
 
     val activeConfiguration = LocalConfiguration.current
@@ -1106,7 +901,7 @@ internal fun SettingsScreen(
     val advancedSubtitle = settingsAdvancedSubtitle(rlvaEnabled, rlvaRestrictions.size)
     val diagnosticsSubtitle = settingsDiagnosticsSubtitle(autoCapture, reportCount.size)
     val (panelSubtitles, panelCategories) = settingsPanelSearchText(
-        brandSubtitle = "${activeLayout.name} · ${activePalette.name} · ${stringResource(activeGroup.labelRes)}",
+        brandSubtitle = "${activeLayout.localizedName()} · ${activePalette.localizedName()} · ${stringResource(activeGroup.labelRes)}",
         graphicsLabel = graphicsLabel,
         lovenseSubtitle = lovenseSubtitle,
         advancedSubtitle = advancedSubtitle,
@@ -1143,7 +938,7 @@ internal fun SettingsScreen(
         }
         searchQuery = ""
         selectedCategoryName = null
-        expandedPanels = (if (needsRecompose) defaultSettingsPanelExpandedState() else expandedPanels) + (targetKey to true)
+        manualExpandedOverrides = mapOf(targetKey to true)
         if (needsRecompose) {
             snapshotFlow {
                 val currentSubView = host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_SETTINGS] ?: "prefs"
@@ -1181,24 +976,14 @@ internal fun SettingsScreen(
                 SettingsSearchAndCategoryHeader(
                     searchQuery = searchQuery,
                     onSearchQueryChange = { nextQuery ->
-                        val prevTrimmed = searchQuery.trim()
-                        searchQuery = nextQuery
-                        if (nextQuery.trim() != prevTrimmed) {
-                            val matching = filterSettingsPanels(
-                                descriptors = categoryDescriptors,
-                                query = nextQuery,
-                                titleProvider = { panelTitles[it.key].orEmpty() },
-                                subtitleProvider = { panelSubtitles[it.key].orEmpty() },
-                                keywordsProvider = { panelKeywords[it.key].orEmpty() },
-                                categoryProvider = { panelCategories[it.key].orEmpty() },
-                                locale = activeLocale,
-                            )
-                            expandedPanels = settingsPanelExpandedStateForFilter(selectedCategory, nextQuery, matching)
+                        if (nextQuery != searchQuery) {
+                            searchQuery = nextQuery
+                            manualExpandedOverrides = emptyMap()
                         }
                     },
                     onClearSearch = {
                         searchQuery = ""
-                        expandedPanels = settingsPanelExpandedStateForFilter(selectedCategory, "", categoryDescriptors)
+                        manualExpandedOverrides = emptyMap()
                         val expectedCount = categoryDescriptors.size
                         settingsScrollScope.launch {
                             snapshotFlow { settingsListState.layoutInfo.totalItemsCount }.first { it >= expectedCount }
@@ -1208,18 +993,11 @@ internal fun SettingsScreen(
                     selectedCategory = selectedCategory,
                     onSelectCategory = { nextCategory ->
                         selectedCategoryName = nextCategory?.name
-                        val nextCategoryDescriptors = filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, nextCategory)
-                        val matching = filterSettingsPanels(
-                            descriptors = nextCategoryDescriptors,
-                            query = searchQuery,
-                            titleProvider = { panelTitles[it.key].orEmpty() },
-                            subtitleProvider = { panelSubtitles[it.key].orEmpty() },
-                            keywordsProvider = { panelKeywords[it.key].orEmpty() },
-                            categoryProvider = { panelCategories[it.key].orEmpty() },
-                            locale = activeLocale,
-                        )
-                        expandedPanels = settingsPanelExpandedStateForFilter(nextCategory, searchQuery, matching)
-                        settingsScrollScope.launch { settingsListState.scrollToItem(0) }
+                        manualExpandedOverrides = emptyMap()
+                        settingsScrollScope.launch {
+                            withFrameNanos { }
+                            settingsListState.scrollToItem(0)
+                        }
                     },
                 )
             }
@@ -1245,7 +1023,7 @@ internal fun SettingsScreen(
                             onAction = {
                                 searchQuery = ""
                                 selectedCategoryName = null
-                                expandedPanels = defaultSettingsPanelExpandedState()
+                                manualExpandedOverrides = emptyMap()
                                 settingsScrollScope.launch {
                                     snapshotFlow { settingsListState.layoutInfo.totalItemsCount }
                                         .first { it >= SETTINGS_PANEL_DESCRIPTORS.size }
@@ -1503,47 +1281,13 @@ internal fun SettingsScreen(
                                         enabled = hapticsEnabled,
                                         modifier = Modifier.testTag("settings_world_haptics_toggle"),
                                     )
-                                    ThemedSwitchRow(
-                                        title = stringResource(R.string.settings_gamepad_rumble_title),
-                                        summary =
-                                        stringResource(
-                                            if (gamepadRumbleEnabled) {
-                                                R.string.settings_gamepad_rumble_summary_on
-                                            } else {
-                                                R.string.settings_gamepad_rumble_summary_off
-                                            },
-                                        ),
-                                        checked = gamepadRumbleEnabled,
-                                        onCheckedChange = { enabled -> host.setGamepadRumbleEnabled(enabled) },
-                                        enabled = hapticsEnabled && worldHapticsEnabled,
-                                        modifier = Modifier.testTag("settings_gamepad_rumble_toggle"),
-                                    )
-                                    ThemedLabeledSlider(
-                                        label = stringResource(R.string.settings_world_haptics_intensity_label),
-                                        value = worldHapticsIntensity,
-                                        onValueChange = { host.setWorldHapticsIntensity(it) },
-                                        sliderModifier = Modifier.testTag("settings_world_haptics_intensity_slider"),
-                                        valueRange = 0f..1f,
-                                        steps = 9,
-                                        unit = SliderValueUnit.PERCENT,
-                                        valueFormatter = { v -> "${(v * 100f).roundToInt()}%" },
-                                        summary = stringResource(R.string.settings_world_haptics_intensity_summary),
-                                        enabled = hapticsEnabled && worldHapticsEnabled && !worldHapticsQuietMode,
-                                    )
-                                    ThemedSwitchRow(
-                                        title = stringResource(R.string.settings_world_haptics_quiet_mode_title),
-                                        summary =
-                                        stringResource(
-                                            if (worldHapticsQuietMode) {
-                                                R.string.settings_world_haptics_quiet_mode_summary_on
-                                            } else {
-                                                R.string.settings_world_haptics_quiet_mode_summary_off
-                                            },
-                                        ),
-                                        checked = worldHapticsQuietMode,
-                                        onCheckedChange = { enabled -> host.setWorldHapticsQuietMode(enabled) },
-                                        enabled = hapticsEnabled && worldHapticsEnabled,
-                                        modifier = Modifier.testTag("settings_world_haptics_quiet_mode_toggle"),
+                                    WorldAndBeatHapticsSettingsControls(
+                                        host = host,
+                                        hapticsEnabled = hapticsEnabled,
+                                        worldHapticsEnabled = worldHapticsEnabled,
+                                        gamepadRumbleEnabled = gamepadRumbleEnabled,
+                                        worldHapticsIntensity = worldHapticsIntensity,
+                                        worldHapticsQuietMode = worldHapticsQuietMode,
                                     )
                                     ThemedSwitchRow(
                                         title = stringResource(R.string.settings_large_type_title),

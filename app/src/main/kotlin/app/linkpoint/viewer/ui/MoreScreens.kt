@@ -112,6 +112,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.AvatarProfile
@@ -161,7 +162,6 @@ import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -188,6 +188,7 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
@@ -470,6 +471,17 @@ private fun rememberCollapsedMoreSectionNames(): MutableState<List<String>> = re
     )
 }
 
+/**
+ * Returns `true` when More screen quick tiles must draw their backdrop decoration
+ * inside `Surface` content so `Surface`'s `tileShape` clips full-bounds geometry (such as
+ * `MAC_AQUA`'s horizontal pinstripes) to the tile's rounded corners.
+ */
+internal fun moreTileAppliesBackdropInsideSurfaceClip(
+    navChrome: NavChrome,
+): Boolean = navChrome == NavChrome.MAC_AQUA
+
+private fun Modifier.moreSurfaceInnerBackdrop(enabled: Boolean): Modifier = if (enabled) macAquaPinstripe() else this
+
 @Composable
 fun MoreScreen(
     host: ViewerHost,
@@ -524,7 +536,10 @@ fun MoreScreen(
                     }
 
                     else -> {
-                        backStack = MoreRouteStack.encode(listOf(target))
+                        val shouldPush = host.pendingMorePush.value == req.first && returnDestination == null
+                        backStack = MoreRouteStack.encode(
+                            if (shouldPush) MoreRouteStack.push(routeStack, target) else listOf(target),
+                        )
                     }
                 }
             }
@@ -536,6 +551,9 @@ fun MoreScreen(
     }
     val s = screen
     val navigateBack: () -> Unit = {
+        if (s == MoreScreen.PROFILE) {
+            host.dismissProfile()
+        }
         val step = MoreRouteStack.stepBack(routeStack, returnDestination)
         backStack = MoreRouteStack.encode(step.stack)
         step.restoredDestination?.let(onReturnToDestination)
@@ -557,9 +575,22 @@ fun MoreScreen(
         val openItem: (MoreScreen) -> Unit = { target ->
             when (target) {
                 MoreScreen.REPORT_ABUSE -> host.openAbuseReport()
+
                 MoreScreen.PLACES -> host.openPlacesDrawer(PlacesTab.FAVORITES)
+
                 MoreScreen.TELEPORT -> host.openPlacesDrawer(PlacesTab.LANDMARKS)
+
                 MoreScreen.DESTINATIONS -> host.openPlacesDrawer(PlacesTab.DESTINATIONS)
+
+                MoreScreen.PROFILE -> {
+                    if (host.session.selfId != null) {
+                        host.openOwnProfile()
+                    } else {
+                        host.dismissProfile()
+                        openRoute(MoreScreen.PROFILE)
+                    }
+                }
+
                 else -> openRoute(target)
             }
         }
@@ -567,6 +598,7 @@ fun MoreScreen(
         val profileShape = look.cardShape
         val tileShape = look.tileShape
         val sectionShape = look.cardShape
+        val isFrostedPreview = look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS && glassEnabled
         val hubChrome = resolveMoreHubChromeConfig(
             layout = layout,
             look = look,
@@ -599,11 +631,15 @@ fun MoreScreen(
                 val profileDecor =
                     when (look.previewCardChrome) {
                         PreviewCardChrome.LIQUID_GLASS -> {
-                            Modifier.themedLiquidGlass(
-                                cornerRadius = 26.dp,
-                                alpha = 0.80f,
-                                refractionStrength = 0.9f,
-                            )
+                            if (glassEnabled) {
+                                Modifier.themedLiquidGlass(
+                                    cornerRadius = 26.dp,
+                                    alpha = 0.80f,
+                                    refractionStrength = 0.9f,
+                                )
+                            } else {
+                                Modifier
+                            }
                         }
 
                         PreviewCardChrome.BEVEL_3D -> {
@@ -624,14 +660,19 @@ fun MoreScreen(
                             }
                         }
 
-                        PreviewCardChrome.MAC_AQUA_PINSTRIPE -> {
-                            Modifier.macAquaPinstripe()
+                        PreviewCardChrome.ART_DECO_STEPPED -> {
+                            Modifier.artDecoSteppedFrame(
+                                metallic = LocalLinkpoint.current.metallic,
+                                fallbackAccent = cs.primary,
+                            )
                         }
 
+                        PreviewCardChrome.MAC_AQUA_PINSTRIPE,
                         PreviewCardChrome.SWISS_HAIRLINE,
                         PreviewCardChrome.BRUTALIST_FRAME,
                         PreviewCardChrome.SKEUOMORPH_TACTILE,
                         PreviewCardChrome.CYBERPUNK_CHAMFER,
+                        PreviewCardChrome.STARGATE_COMMAND,
                         PreviewCardChrome.LCARS_CAP,
                         PreviewCardChrome.CRT_TERMINAL,
                         PreviewCardChrome.METRO_FLAT,
@@ -640,15 +681,19 @@ fun MoreScreen(
                             Modifier
                         }
                     }
-                val profileElevation = if (look.previewCardChrome == PreviewCardChrome.SKEUOMORPH_TACTILE) {
-                    look.cardElevation
-                } else {
-                    0.dp
+                val profileElevation = when (look.previewCardChrome) {
+                    PreviewCardChrome.SKEUOMORPH_TACTILE,
+                    PreviewCardChrome.STARGATE_COMMAND,
+                    -> look.cardElevation
+
+                    else -> 0.dp
                 }
                 val avatarBorder = when (look.previewCardChrome) {
                     PreviewCardChrome.BRUTALIST_FRAME,
                     PreviewCardChrome.SWISS_HAIRLINE,
+                    PreviewCardChrome.ART_DECO_STEPPED,
                     PreviewCardChrome.CYBERPUNK_CHAMFER,
+                    PreviewCardChrome.STARGATE_COMMAND,
                     PreviewCardChrome.CRT_TERMINAL,
                     -> BorderStroke(look.controlBorderWidth, look.controlBorder)
 
@@ -675,13 +720,21 @@ fun MoreScreen(
                         .fillMaxWidth()
                         .then(profileDecor)
                         .clip(profileShape)
-                        .audioClickable(role = Role.Button) { openRoute(MoreScreen.PROFILE) }
+                        .audioClickable(role = Role.Button) {
+                            if (host.session.selfId != null) {
+                                host.openOwnProfile()
+                            } else {
+                                host.dismissProfile()
+                                openRoute(MoreScreen.PROFILE)
+                            }
+                        }
                         .testTag("more_item_my_profile"),
                 ) {
                     Row(
                         modifier =
                         Modifier
                             .fillMaxWidth()
+                            .moreSurfaceInnerBackdrop(previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome))
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -814,8 +867,8 @@ fun MoreScreen(
                                     }
                                 } else {
                                     val tileDecor =
-                                        when (navChrome) {
-                                            NavChrome.LIQUID_GLASS -> {
+                                        when {
+                                            isFrostedPreview -> {
                                                 Modifier.themedLiquidGlass(
                                                     cornerRadius = 20.dp,
                                                     alpha = 0.76f,
@@ -823,14 +876,14 @@ fun MoreScreen(
                                                 )
                                             }
 
-                                            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
+                                            navChrome == NavChrome.WINAMP_CLASSIC || navChrome == NavChrome.WIN95_CLASSIC -> {
                                                 Modifier.bevel3DFrame(
                                                     raised = true,
                                                     thickness = 1.5.dp,
                                                 )
                                             }
 
-                                            NavChrome.FRUTIGER_AERO -> {
+                                            navChrome == NavChrome.FRUTIGER_AERO -> {
                                                 if (hubChrome.useAeroTileGloss) {
                                                     Modifier.frutigerAeroGloss(
                                                         cornerRadius = hubChrome.tileGlossCornerRadius,
@@ -862,6 +915,7 @@ fun MoreScreen(
                                             modifier =
                                             Modifier
                                                 .fillMaxWidth()
+                                                .moreSurfaceInnerBackdrop(moreTileAppliesBackdropInsideSurfaceClip(navChrome))
                                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -956,54 +1010,12 @@ fun MoreScreen(
                                 }
                                 if (sectionExpanded) {
                                     sectionItems.forEachIndexed { idx, m ->
-                                        Row(
-                                            modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .defaultMinSize(minHeight = 56.dp)
-                                                .audioClickable(role = Role.Button) { openItem(m) }
-                                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                                                .testTag("more_item_${m.name.lowercase()}"),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = m.icon,
-                                                contentDescription = null,
-                                                tint = cs.primary,
-                                                modifier = Modifier.size(22.dp),
-                                            )
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = stringResource(m.labelRes),
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                val sub = stringResource(m.subtitleRes)
-                                                if (sub.isNotBlank()) {
-                                                    Text(
-                                                        text = sub,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = cs.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                }
-                                            }
-                                            if (m == MoreScreen.NOTICES && unreadNotifications > 0) {
-                                                MoreCountBadge(unreadNotifications, "more_item_notices_badge")
-                                            }
-                                            if (m == MoreScreen.GROUPS && unreadGroupNotices > 0) {
-                                                MoreCountBadge(unreadGroupNotices, "more_item_groups_badge")
-                                            }
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                contentDescription = null,
-                                                tint = cs.onSurfaceVariant,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
+                                        MoreMenuSectionItemRow(
+                                            item = m,
+                                            unreadNotifications = unreadNotifications,
+                                            unreadGroupNotices = unreadGroupNotices,
+                                            onOpen = { openItem(m) },
+                                        )
                                         if (idx < sectionItems.lastIndex) {
                                             ThemedHorizontalDivider(
                                                 modifier = Modifier.padding(start = 48.dp),
@@ -1064,6 +1076,64 @@ fun MoreScreen(
 }
 
 @Composable
+private fun MoreMenuSectionItemRow(
+    item: MoreScreen,
+    unreadNotifications: Int,
+    unreadGroupNotices: Int,
+    onOpen: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .audioClickable(role = Role.Button, onClick = onOpen)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .testTag("more_item_${item.name.lowercase()}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            imageVector = item.icon,
+            contentDescription = null,
+            tint = cs.primary,
+            modifier = Modifier.size(22.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(item.labelRes),
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val sub = stringResource(item.subtitleRes)
+            if (sub.isNotBlank()) {
+                Text(
+                    text = sub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (item == MoreScreen.NOTICES && unreadNotifications > 0) {
+            MoreCountBadge(unreadNotifications, "more_item_notices_badge")
+        }
+        if (item == MoreScreen.GROUPS && unreadGroupNotices > 0) {
+            MoreCountBadge(unreadGroupNotices, "more_item_groups_badge")
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = cs.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
 private fun MoreSubscreenContent(
     host: ViewerHost,
     screen: MoreScreen,
@@ -1087,7 +1157,14 @@ private fun MoreSubscreenContent(
 
         MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
 
-        MoreScreen.PROFILE -> ProfileScreen(host)
+        MoreScreen.PROFILE -> {
+            val activeProfileTarget by host.profileTarget.collectAsStateWithLifecycle()
+            ProfileScreen(
+                host = host,
+                targetId = activeProfileTarget?.first,
+                targetName = activeProfileTarget?.second,
+            )
+        }
 
         MoreScreen.NOTICES -> NoticesScreen(host)
 
@@ -1374,9 +1451,10 @@ internal fun resolveMoreHubChromeConfig(
 ): MoreHubChromeConfig {
     val navChrome = layout.navChrome
     val aeroGlossActive = navChrome == NavChrome.FRUTIGER_AERO && glassEnabled
+    val isFrostedPreview = look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS && glassEnabled
     val sectionCardBorder =
         if (
-            navChrome == NavChrome.LIQUID_GLASS ||
+            isFrostedPreview ||
             navChrome == NavChrome.WINAMP_CLASSIC ||
             navChrome == NavChrome.WIN95_CLASSIC
         ) {
@@ -1385,15 +1463,15 @@ internal fun resolveMoreHubChromeConfig(
             look.cardBorder
         }
     return MoreHubChromeConfig(
-        profileSurfaceColor = if (navChrome == NavChrome.LIQUID_GLASS || aeroGlossActive) {
-            Color.Transparent
-        } else {
-            look.cardSurface
+        profileSurfaceColor = when {
+            isFrostedPreview || aeroGlossActive -> Color.Transparent
+            look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS -> look.cardSurface.copy(alpha = 1f)
+            else -> look.cardSurface
         },
-        tileSurfaceColor = if (navChrome == NavChrome.LIQUID_GLASS || aeroGlossActive) {
-            Color.Transparent
-        } else {
-            look.tileSurface
+        tileSurfaceColor = when {
+            isFrostedPreview || aeroGlossActive -> Color.Transparent
+            look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS -> look.tileSurface.copy(alpha = 1f)
+            else -> look.tileSurface
         },
         profileAndTileBorder = if (aeroGlossActive) null else sectionCardBorder,
         sectionCardBorder = sectionCardBorder,

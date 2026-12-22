@@ -4,6 +4,8 @@ import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -15,10 +17,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -27,9 +31,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.RadioControlStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
@@ -71,17 +77,20 @@ class SkinControlProfileComposeRobolectricTest {
         }
 
         val expectedTags = listOf(
+            "skin_switch_aero",
             "skin_switch_artdeco",
             "skin_switch_editorial",
             "skin_switch_orbital",
             "skin_switch_compact",
             "skin_switch_m3_expressive",
             "skin_switch_polished",
+            "skin_checkbox_aero",
             "skin_checkbox_editorial",
             "skin_checkbox_orbital",
             "skin_checkbox_compact",
             "skin_checkbox_m3_expressive",
             "skin_checkbox_polished",
+            "skin_radio_aero",
             "skin_radio_editorial",
             "skin_radio_orbital",
             "skin_radio_compact",
@@ -90,6 +99,16 @@ class SkinControlProfileComposeRobolectricTest {
         )
         for (tag in expectedTags) {
             val _ = composeRule.onNodeWithTag(tag).assertExists()
+        }
+
+        // FRUTIGER_AERO, MAC_AQUA, and LIQUID_GLASS share AQUA_GEL indicators.
+        val sharedGlassTags = listOf(
+            "skin_switch_glass",
+            "skin_checkbox_glass",
+            "skin_radio_glass",
+        )
+        for (tag in sharedGlassTags) {
+            composeRule.onAllNodesWithTag(tag).assertCountEquals(3)
         }
     }
 
@@ -101,6 +120,8 @@ class SkinControlProfileComposeRobolectricTest {
             LayoutPacks.COMPACT.key to "login_header_compact",
             LayoutPacks.RULE_RAIL.key to "login_header_artdeco",
             LayoutPacks.METRO.key to "login_header_metro",
+            LayoutPacks.ORBITAL.key to "login_header_orbital",
+            LayoutPacks.MAC_AQUA.key to "login_header_mac_aqua",
             LayoutPacks.M3_EXPRESSIVE.key to "login_header_m3_expressive",
         )
         app.host.setLayout(packToTag.first().first)
@@ -257,6 +278,118 @@ class SkinControlProfileComposeRobolectricTest {
                     )
                 }
             }
+        }
+    }
+
+    @Test
+    fun winampRadioBevelWellAndSharpBeveledSliderGrooveRenderAcrossStatesAndWidths() {
+        val palette = Palettes.ALL.first()
+        val winampProfile = LookResolver.controlProfileFor(LayoutPacks.WINAMP)
+        val win95Profile = LookResolver.controlProfileFor(LayoutPacks.WIN95)
+        assertEquals(RadioControlStyle.WINAMP_LED, winampProfile.radioStyle)
+        assertEquals(SliderThumbStyle.WINAMP_FADER, winampProfile.sliderThumbStyle)
+        assertEquals(SliderTrackStyle.SHARP, winampProfile.sliderTrackStyle)
+        assertEquals(SliderThumbStyle.WIN95_BEVEL, win95Profile.sliderThumbStyle)
+        assertEquals(SliderTrackStyle.SHARP, win95Profile.sliderTrackStyle)
+
+        val bevelPacks = listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95)
+        val widths = listOf(24.dp, 120.dp, 240.dp)
+        val fractions = listOf(0f, 0.5f, 1f)
+        var selectedRadio by mutableStateOf(false)
+
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                LinkpointTheme(palette = palette, layout = LayoutPacks.WINAMP) {
+                    SkinRadioIndicator(
+                        selected = selectedRadio,
+                        enabled = true,
+                    )
+                }
+                for (pack in bevelPacks) {
+                    LinkpointTheme(palette = palette, layout = pack) {
+                        for (width in widths) {
+                            for ((idx, frac) in fractions.withIndex()) {
+                                Box(modifier = Modifier.width(width)) {
+                                    SkinSlider(
+                                        value = frac,
+                                        onValueChange = {},
+                                        modifier = Modifier.testTag(
+                                            "bevel_slider_${pack.key}_${width.value.toInt()}_$idx",
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (selected in listOf(false, true)) {
+            selectedRadio = selected
+            composeRule.waitForIdle()
+            val radioNode = composeRule.onNodeWithTag("skin_radio_winamp")
+            val _ = radioNode.assertExists()
+            val radioBounds = radioNode.getBoundsInRoot()
+            assertTrue("WINAMP radio width > 0dp", (radioBounds.right - radioBounds.left) > 0.dp)
+            assertTrue("WINAMP radio height > 0dp", (radioBounds.bottom - radioBounds.top) > 0.dp)
+        }
+
+        for (pack in bevelPacks) {
+            for (width in widths) {
+                for (idx in fractions.indices) {
+                    val sliderNode = composeRule.onNodeWithTag(
+                        "bevel_slider_${pack.key}_${width.value.toInt()}_$idx",
+                    )
+                    val _ = sliderNode.assertExists()
+                    val bounds = sliderNode.getBoundsInRoot()
+                    assertTrue(
+                        "${pack.key} slider at $width must render with positive width",
+                        (bounds.right - bounds.left) > 0.dp,
+                    )
+                    assertTrue(
+                        "${pack.key} slider at $width must render with positive height",
+                        (bounds.bottom - bounds.top) > 0.dp,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun macAquaSliderThumbRendersWithGlassEnabledAndDisabled() {
+        val palette = Palettes.ALL.first()
+        val macAquaPack = LayoutPacks.MAC_AQUA
+        assertEquals(SliderThumbStyle.AQUA_ORB, LookResolver.controlProfileFor(macAquaPack).sliderThumbStyle)
+
+        var glassEnabled by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = macAquaPack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    SkinSlider(
+                        value = 0.5f,
+                        onValueChange = {},
+                    )
+                }
+            }
+        }
+
+        for (enabled in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                glassEnabled = enabled
+            }
+            composeRule.waitForIdle()
+            val thumbNode = composeRule.onNodeWithTag("skin_slider_thumb_aqua", useUnmergedTree = true)
+            val _ = thumbNode.assertExists()
+            val bounds = thumbNode.getBoundsInRoot()
+            assertTrue(
+                "Expected non-zero width for skin_slider_thumb_aqua when glassEnabled=$enabled (got ${bounds.right - bounds.left})",
+                (bounds.right - bounds.left) > 0.dp,
+            )
+            assertTrue(
+                "Expected non-zero height for skin_slider_thumb_aqua when glassEnabled=$enabled (got ${bounds.bottom - bounds.top})",
+                (bounds.bottom - bounds.top) > 0.dp,
+            )
         }
     }
 

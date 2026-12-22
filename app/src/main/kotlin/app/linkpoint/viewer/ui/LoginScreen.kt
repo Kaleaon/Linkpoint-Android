@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
@@ -120,11 +121,13 @@ import app.linkpoint.viewer.security.LoginCredentialPolicy
 import app.linkpoint.viewer.security.ResolvedCredentialIdentity
 import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
@@ -132,8 +135,10 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
@@ -155,11 +160,13 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTerminalBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
@@ -181,7 +188,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-private enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB }
+private enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB, OFFLINE_BUILD_STUDIO }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
 
 private val LOGIN_WIDE_MAX_WIDTH = 1100.dp
@@ -685,6 +692,7 @@ fun LoginScreen(host: ViewerHost) {
             prefs.setTosAccepted(grid.key, checked)
         },
         onOpenOfflineHub = { startupOverlay = StartupOverlay.OFFLINE_HUB },
+        onOpenOfflineBuildStudio = { startupOverlay = StartupOverlay.OFFLINE_BUILD_STUDIO },
     )
     val loginFormCard: @Composable (Modifier) -> Unit = { containerMod ->
         LoginFormCard(host = host, state = formViewState, callbacks = formCallbacks, modifier = containerMod)
@@ -907,7 +915,7 @@ private fun LoginStartupOverlay(
         StartupOverlay.DEVELOPER_SETTINGS -> stringResource(R.string.shell_login_overlay_developer_settings)
         StartupOverlay.DIAGNOSTICS -> stringResource(R.string.shell_login_overlay_diagnostics)
         StartupOverlay.MCP_AGENT -> stringResource(R.string.shell_login_overlay_mcp_agent)
-        StartupOverlay.OFFLINE_HUB -> stringResource(R.string.shell_login_overlay_offline_hub)
+        StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> stringResource(R.string.shell_login_overlay_offline_hub)
         StartupOverlay.NONE -> ""
     }
     PredictiveBackContentHost(
@@ -963,11 +971,16 @@ private fun LoginStartupOverlay(
 
                 StartupOverlay.MCP_AGENT -> McpControlCenterScreen(host)
 
-                StartupOverlay.OFFLINE_HUB -> OfflineCompanionHubScreen(
+                StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> OfflineCompanionHubScreen(
                     host = host,
                     currentGridKey = gridKey,
                     currentResidentName = name,
                     onConnectAndTeleport = onConnectAndTeleport,
+                    initialTab = if (startupOverlay == StartupOverlay.OFFLINE_BUILD_STUDIO) {
+                        OfflineHubTab.BUILD_STUDIO
+                    } else {
+                        OfflineHubTab.CHAT_LOGS
+                    },
                 )
 
                 StartupOverlay.NONE -> Unit
@@ -1026,15 +1039,15 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.TERMINAL_BANNER -> {
-            Text(
-                text = stringResource(R.string.shell_login_grid_authentication_terminal),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
+            ThemedTerminalBanner(
+                label = stringResource(R.string.shell_login_grid_authentication_terminal),
+                modifier = Modifier.testTag("login_header_terminal"),
             )
         }
 
         LoginHeaderStyle.ORBITAL_BEACON -> {
             Row(
+                modifier = Modifier.testTag("login_header_orbital"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -1098,7 +1111,7 @@ private fun ColumnScope.LoginBrandHeader(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(if (idx == 3) 6.dp else 4.dp)
-                                .clip(RoundedCornerShape(layout.cornerSmall / 2))
+                                .clip(ChamferedCornerShape(layout.cornerSmall / 2))
                                 .background(
                                     if (idx == 0 || idx == 3 || idx == 6) {
                                         cs.primary
@@ -1123,7 +1136,7 @@ private fun ColumnScope.LoginBrandHeader(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
                 containerColor = pillColors.container,
-                borderColor = cs.onSurface.copy(alpha = 0.18f),
+                borderColor = look.liquidGlassActivePillBorder,
                 modifier = Modifier.testTag("login_header_liquid_glass"),
             ) {
                 Text(
@@ -1152,6 +1165,7 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.WINAMP_DECK -> {
+            val winampHeaderColors = resolveWinampLoginHeaderColors(cs)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1170,12 +1184,17 @@ private fun ColumnScope.LoginBrandHeader(
                         text = stringResource(R.string.shell_login_winamp_linkpoint_deck),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Black,
-                        color = cs.primary,
+                        color = winampHeaderColors.deckTitleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = stringResource(R.string.shell_login_128kbps),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.secondary,
+                        color = winampHeaderColors.bitrateColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 WinampEqVisualizer(
@@ -1366,7 +1385,7 @@ private fun ColumnScope.LoginBrandHeader(
                             .background(cs.primary),
                     )
                     Text(
-                        text = "${layout.name} · ${stringResource(R.string.shell_login_tab_sign_in)}",
+                        text = "${layout.localizedName()} · ${stringResource(R.string.shell_login_tab_sign_in)}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = look.headerForeground,
@@ -1393,7 +1412,7 @@ private fun ColumnScope.LoginBrandHeader(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = layout.name,
+                        text = layout.localizedName(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = look.headerForeground,
@@ -1411,17 +1430,31 @@ private fun ColumnScope.LoginBrandHeader(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .artDecoSteppedFrame(
+                        metallic = LocalLinkpoint.current.metallic,
+                        fallbackAccent = cs.primary,
+                        outerStrokeWidth = 1.dp,
+                        bracketStrokeWidth = 1.5.dp,
+                        stepOuterLength = 8.dp,
+                        stepInnerLength = 4.dp,
+                        stepInset = 2.5.dp,
+                    )
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
                     .testTag("login_header_artdeco"),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                ThemedHorizontalDivider(color = cs.primary)
+                ArtDecoRuleHeaderDivider(
+                    metallic = LocalLinkpoint.current.metallic,
+                    fallbackAccent = cs.primary,
+                    showSteppedTicks = true,
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = layout.name.uppercase(),
+                        text = layout.localizedName().uppercase(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = cs.primary,
@@ -1432,7 +1465,11 @@ private fun ColumnScope.LoginBrandHeader(
                         color = cs.onSurfaceVariant,
                     )
                 }
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                ArtDecoRuleHeaderDivider(
+                    metallic = LocalLinkpoint.current.metallic,
+                    fallbackAccent = cs.primary,
+                    showSteppedTicks = false,
+                )
             }
         }
 
@@ -1529,6 +1566,9 @@ private fun ColumnScope.LoginStatusBanners(
 
         is PendingInboundUpload.LocalTexturePromotion ->
             stringResource(R.string.inbound_share_login_ready_image, upload.displayName)
+
+        is PendingInboundUpload.LocalPbrMaterialPromotion ->
+            stringResource(R.string.upload_pbr_pack_banner, upload.displayName)
 
         null -> when (val textShare = pendingInboundTextShare) {
             null -> when (val shortcut = pendingShortcutAction) {
@@ -2708,6 +2748,7 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
     savePassword: Boolean,
     onSubmitLogin: () -> Unit,
     onOpenOfflineHub: () -> Unit,
+    onOpenOfflineBuildStudio: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
@@ -2830,6 +2871,23 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.shell_login_browse_offline))
         }
+    }
+    ThemedButton(
+        onClick = onOpenOfflineBuildStudio,
+        enabled = !working,
+        variant = ThemedButtonVariant.OUTLINED,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("login_offline_build_studio_button"),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Build,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.shell_login_offline_build_studio))
     }
     if (registerUrl != null || helpUrl != null) {
         Row(
@@ -2986,7 +3044,7 @@ private fun LoginTopBar(
             Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(
-                text = "${LayoutPacks.byKey(layoutKey).name} · ${Palettes.byKey(paletteKey).name}",
+                text = "${LayoutPacks.byKey(layoutKey).localizedName()} · ${Palettes.byKey(paletteKey).localizedName()}",
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 softWrap = false,
@@ -3348,7 +3406,7 @@ private fun resolveStartupOverlayBackTransition(
 
     StartupOverlay.CONTROLS, StartupOverlay.DEVELOPER_SETTINGS -> StartupOverlayBackTransition(StartupOverlay.SETTINGS)
 
-    StartupOverlay.SOUND, StartupOverlay.SETTINGS, StartupOverlay.OFFLINE_HUB -> StartupOverlayBackTransition(StartupOverlay.NONE)
+    StartupOverlay.SOUND, StartupOverlay.SETTINGS, StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> StartupOverlayBackTransition(StartupOverlay.NONE)
 
     StartupOverlay.NONE -> StartupOverlayBackTransition(StartupOverlay.NONE)
 }
@@ -4036,6 +4094,7 @@ private class LoginFormCallbacks(
     val onClearSavedPassword: () -> Unit,
     val onTosAcceptedChange: (Boolean) -> Unit,
     val onOpenOfflineHub: () -> Unit,
+    val onOpenOfflineBuildStudio: () -> Unit,
 )
 
 @Composable
@@ -4247,6 +4306,7 @@ private fun LoginFormCard(
                 savePassword = state.savePassword,
                 onSubmitLogin = submitLogin,
                 onOpenOfflineHub = callbacks.onOpenOfflineHub,
+                onOpenOfflineBuildStudio = callbacks.onOpenOfflineBuildStudio,
             )
         }
     }
@@ -4641,7 +4701,7 @@ private fun LoginFailedErrorCard(
 }
 
 @Composable
-private fun LoginCardShell(
+internal fun LoginCardShell(
     layout: app.linkpoint.viewer.theme.LayoutPack,
     look: app.linkpoint.viewer.theme.ResolvedLook,
     glassEnabled: Boolean,
@@ -4659,23 +4719,28 @@ private fun LoginCardShell(
         }
 
         CardStyle.RULE -> {
-            Row(modifier = modifier.height(IntrinsicSize.Min)) {
+            Column(modifier = modifier) {
                 Box(
                     modifier = Modifier
-                        .width(3.dp)
-                        .fillMaxHeight()
-                        .background(cs.primary),
+                        .fillMaxWidth()
+                        .height(look.cardTopRuleWidth.coerceAtLeast(1.dp))
+                        .background(look.headerDividerColor)
+                        .testTag("login_card_shell_top_rule"),
                 )
-                Spacer(Modifier.width(12.dp))
                 Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = 2.dp,
+                            vertical = look.densityTokens.cardContentPadding.calculateTopPadding(),
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
                     content = formContent,
                 )
             }
         }
 
-        CardStyle.FROSTED -> {
+        CardStyle.FROSTED, CardStyle.SOFT -> {
             if (glassEnabled) {
                 Box(
                     modifier = modifier.themedLiquidGlass(
@@ -4778,7 +4843,7 @@ private fun LoginCardShell(
             }
         }
 
-        CardStyle.BOX, CardStyle.SOFT, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
+        CardStyle.BOX, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
             val decoratedMod = when (layout.navChrome) {
                 NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> modifier.bevel3DFrame(raised = true, thickness = 2.dp)
                 else -> modifier
@@ -4803,3 +4868,21 @@ private fun LoginCardShell(
         }
     }
 }
+
+internal data class WinampLoginHeaderColors(
+    val deckTitleColor: Color,
+    val bitrateColor: Color,
+)
+
+internal fun resolveWinampLoginHeaderColors(colorScheme: ColorScheme): WinampLoginHeaderColors = WinampLoginHeaderColors(
+    deckTitleColor = ColorContrast.ensureMinContrast(
+        colorScheme.primary,
+        colorScheme.surfaceContainerHighest,
+        ColorContrast.WCAG_AA_TEXT,
+    ),
+    bitrateColor = ColorContrast.ensureMinContrast(
+        colorScheme.secondary,
+        colorScheme.surfaceContainerHighest,
+        ColorContrast.WCAG_AA_TEXT,
+    ),
+)

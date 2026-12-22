@@ -13,6 +13,7 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.viewer.net.CoilImageHttpGuard
@@ -21,6 +22,7 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import okhttp3.Cache
+import okhttp3.Call
 import okhttp3.Interceptor
 import okhttp3.MediaType
 import okhttp3.OkHttpClient
@@ -64,10 +66,8 @@ class StreamingCacheController(
     private data class DownloadsReclaimSnapshot(
         val httpCache: Cache?,
         val coilCache: CoilDiskCache?,
-        val mapTileCache: DiskByteCache?,
         val httpDir: File,
         val coilDir: File,
-        val mapTileDir: File,
     )
     private val lock = ReentrantLock()
     private val reclaimIdleCondition = lock.newCondition()
@@ -109,7 +109,6 @@ class StreamingCacheController(
 
     private var okHttpCache: Cache? = null
     private var coilDiskCache: CoilDiskCache? = null
-    private var mapTileDiskCache: DiskByteCache? = null
     private var activeCoilImageLoader: ImageLoader? = null
     private var coilInstalled: Boolean = false
 
@@ -142,13 +141,17 @@ class StreamingCacheController(
 
     /**
      * Updates the narrow [CoilImageHttpGuard.ImageHostPolicy] on [imageOkHttpClient] (e.g. when
-     * switching to or from `LocalGrid` or an OpenSim grid with an HTTP map tile server).
+     * switching to or from `LocalGrid` or an OpenSim grid with an HTTP map tile server) and
+     * refreshes the active Coil [ImageLoader] if installed.
      */
     fun updateImageHostPolicy(policy: CoilImageHttpGuard.ImageHostPolicy) {
         lock.withLock {
             if (imageHostPolicy == policy) return
             imageHostPolicy = policy
             imageOkHttpClient = CoilImageHttpGuard.newImageOkHttpClientBuilder(policy).build()
+            if (coilInstalled) {
+                refreshCoilImageLoaderLocked()
+            }
         }
     }
 
@@ -323,7 +326,13 @@ class StreamingCacheController(
                     .build()
             }
             .components {
-                add(OkHttpNetworkFetcherFactory(callFactory = { imageOkHttpClient }))
+                add(
+                    OkHttpNetworkFetcherFactory(
+                        callFactory = {
+                            Call.Factory { request -> imageOkHttpClient.newCall(request) }
+                        },
+                    ),
+                )
             }
             .apply {
                 if (disk != null) {
@@ -352,25 +361,15 @@ class StreamingCacheController(
 
     fun httpCacheLimitBytes(): Long = lock.withLock {
         if (!downloadsEnabled) return 0L
-        val share = (downloadsLimitBytes / 3L).coerceAtLeast(0L)
-        if (share >= MIN_DOWNLOAD_CACHE_BYTES) share else 0L
+        val share = (downloadsLimitBytes / 4L).coerceAtLeast(0L)
+        if (share >= AssetCacheManager.MIN_DOWNLOAD_CACHE_BYTES) share else 0L
     }
 
     fun coilCacheLimitBytes(): Long = lock.withLock {
         if (!downloadsEnabled) return 0L
-        val share = (downloadsLimitBytes / 3L).coerceAtLeast(0L)
-        if (share >= MIN_DOWNLOAD_CACHE_BYTES) share else 0L
+        val share = (downloadsLimitBytes / 4L).coerceAtLeast(0L)
+        if (share >= AssetCacheManager.MIN_DOWNLOAD_CACHE_BYTES) share else 0L
     }
-
-    /** Current persistent disk cache ceiling for grid-aware map tiles (`<root>/map_tiles`). */
-    fun mapTileCacheLimitBytes(): Long = lock.withLock {
-        if (!downloadsEnabled) return 0L
-        val share = (downloadsLimitBytes / 3L).coerceAtLeast(0L)
-        if (share >= MIN_DOWNLOAD_CACHE_BYTES) share else 0L
-    }
-
-    /** Active persistent disk cache for map tile bytes fetched via `OkHttpViewerHttp`, or `null` when disabled. */
-    fun mapTileDiskCache(): DiskByteCache? = lock.withLock { mapTileDiskCache }
 
     fun streamingBytesUsed(): Long {
         val (fastResult, scanDir, expectedGeneration) = lock.withLock {
@@ -392,10 +391,8 @@ class StreamingCacheController(
             DownloadsReclaimSnapshot(
                 httpCache = okHttpCache,
                 coilCache = coilDiskCache,
-                mapTileCache = mapTileDiskCache,
                 httpDir = File(rootDir, HTTP_CACHE_DIR),
                 coilDir = File(rootDir, COIL_CACHE_DIR),
-                mapTileDir = File(rootDir, MAP_TILES_DIR),
             )
         }
         val httpBytes = snapshot.httpCache?.let { cache ->
@@ -404,13 +401,12 @@ class StreamingCacheController(
         val coilBytes = snapshot.coilCache?.let { cache ->
             runCatching { cache.size }.getOrNull()
         } ?: directorySizeScanner(snapshot.coilDir)
-        val mapTileBytes = snapshot.mapTileCache?.bytesUsed() ?: 0L
-        return httpBytes + coilBytes + mapTileBytes
+        return httpBytes + coilBytes
     }
 
     /**
-     * Reclaim up to [bytesToFree] bytes from active OkHttp HTTP response cache, Coil disk cache,
-     * and map tile disk cache (evicting oldest entries first) without holding [AssetCacheManager] locks.
+     * Reclaim up to [bytesToFree] bytes from active OkHttp HTTP response cache and Coil disk cache
+     * (evicting oldest entries first) without holding [AssetCacheManager] locks.
      */
     fun reclaimDownloadsExtraBytes(bytesToFree: Long): PurgeResult {
         if (bytesToFree <= 0L) return PurgeResult()
@@ -420,10 +416,8 @@ class StreamingCacheController(
             DownloadsReclaimSnapshot(
                 httpCache = okHttpCache,
                 coilCache = coilDiskCache,
-                mapTileCache = mapTileDiskCache,
                 httpDir = File(rootDir, HTTP_CACHE_DIR),
                 coilDir = File(rootDir, COIL_CACHE_DIR),
-                mapTileDir = File(rootDir, MAP_TILES_DIR),
             )
         }
         return try {
@@ -447,16 +441,6 @@ class StreamingCacheController(
                     deleteOldestFilesInDirectory(snapshot.coilDir, remaining)
                 }
                 total += coilRes
-                remaining = (remaining - coilRes.bytesFreed).coerceAtLeast(0L)
-            }
-
-            if (remaining > 0L) {
-                val mapTileRes = if (snapshot.mapTileCache != null) {
-                    snapshot.mapTileCache.evictOldest(remaining)
-                } else {
-                    deleteOldestFilesInDirectory(snapshot.mapTileDir, remaining)
-                }
-                total += mapTileRes
             }
             total
         } finally {
@@ -557,10 +541,8 @@ class StreamingCacheController(
             }
             val _ = runCatching { okHttpCache?.evictAll() }
             val _ = runCatching { coilDiskCache?.clear() }
-            val _ = runCatching { mapTileDiskCache?.clear() }
             DiskByteCache.deleteDirectoryContents(File(rootDir, HTTP_CACHE_DIR))
             DiskByteCache.deleteDirectoryContents(File(rootDir, COIL_CACHE_DIR))
-            DiskByteCache.deleteDirectoryContents(File(rootDir, MAP_TILES_DIR))
             purgeLegacyCoilDiskCacheLocked()
             val previousCoilDiskCache = rebuildDownloadClientsLocked()
             if (coilInstalled) {
@@ -578,7 +560,6 @@ class StreamingCacheController(
             releaseSimpleCacheLocked(deleteDir = false)
             val _ = runCatching { okHttpCache?.close() }
             okHttpCache = null
-            mapTileDiskCache = null
             val loader = activeCoilImageLoader
             activeCoilImageLoader = null
             if (loader != null) {
@@ -652,16 +633,15 @@ class StreamingCacheController(
         okHttpCache = null
         val previousCoilDiskCache = coilDiskCache
 
-        val httpBytes = if (downloadsEnabled) (downloadsLimitBytes / 3L).coerceAtLeast(0L) else 0L
-        val coilBytes = if (downloadsEnabled) (downloadsLimitBytes / 3L).coerceAtLeast(0L) else 0L
-        val mapTileBytes = if (downloadsEnabled) (downloadsLimitBytes / 3L).coerceAtLeast(0L) else 0L
+        val httpBytes = if (downloadsEnabled) (downloadsLimitBytes / 4L).coerceAtLeast(0L) else 0L
+        val coilBytes = if (downloadsEnabled) (downloadsLimitBytes / 4L).coerceAtLeast(0L) else 0L
 
-        if (httpBytes >= MIN_DOWNLOAD_CACHE_BYTES) {
+        if (httpBytes >= AssetCacheManager.MIN_DOWNLOAD_CACHE_BYTES) {
             val httpDir = File(rootDir, HTTP_CACHE_DIR).apply { mkdirs() }
             okHttpCache = runCatching { Cache(httpDir, httpBytes) }.getOrNull()
         }
 
-        coilDiskCache = if (coilBytes >= MIN_DOWNLOAD_CACHE_BYTES) {
+        coilDiskCache = if (coilBytes >= AssetCacheManager.MIN_DOWNLOAD_CACHE_BYTES) {
             val coilDir = File(rootDir, COIL_CACHE_DIR).apply { mkdirs() }
             runCatching {
                 CoilDiskCache.Builder()
@@ -669,21 +649,6 @@ class StreamingCacheController(
                     .maxSizeBytes(coilBytes)
                     .build()
             }.getOrNull()
-        } else {
-            null
-        }
-
-        mapTileDiskCache = if (mapTileBytes >= MIN_DOWNLOAD_CACHE_BYTES) {
-            val mapTileDir = File(rootDir, MAP_TILES_DIR).apply { mkdirs() }
-            DiskByteCache(
-                initialDir = mapTileDir,
-                initialMaxBytes = mapTileBytes,
-                initialEnabled = true,
-                eagerScan = false,
-            ).apply {
-                isDiskPressureActive = this@StreamingCacheController.isDiskPressureActive
-                onBytesWritten = this@StreamingCacheController.onExternalBytesWritten
-            }
         } else {
             null
         }
@@ -909,9 +874,7 @@ class StreamingCacheController(
         private const val STREAMING_DIR = "streaming"
         private const val HTTP_CACHE_DIR = "downloads_http"
         private const val COIL_CACHE_DIR = "downloads_coil"
-        private const val MAP_TILES_DIR = "map_tiles"
         private const val LEGACY_COIL_CACHE_DIR = "image_cache"
         private const val MIN_SIMPLE_CACHE_BYTES = 1L * 1024L * 1024L
-        private const val MIN_DOWNLOAD_CACHE_BYTES = 1L * 1024L * 1024L
     }
 }

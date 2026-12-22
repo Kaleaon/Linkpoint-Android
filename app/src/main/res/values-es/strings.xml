@@ -47,7 +47,10 @@
     <string name="chat_link_copy_link">Copiar el enlace</string>
     <string name="chat_link_copy_message">Mensaje de copia</string>
     <string name="chat_link_copy_specific_link">Enlace de copia: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">Acciones del enlace</string>
     <string name="chat_link_open_copy_menu_a11y">Opciones de copia abierta</string>
+    <string name="chat_link_open_link">Abrir enlace</string>
+    <string name="chat_link_open_specific_link">Abrir enlace: %1$s</string>
     <string name="chat_logs_channels_more_cd">Más canales de registro (%1$d)</string>
     <string name="contacts_open_link_failed">No hay ninguna aplicación disponible para abrir este enlace.</string>
     <string name="core_appearance_bake_in_progress">Horneando apariencia…</string>
@@ -284,6 +287,11 @@
     <string name="core_notice_library_item_move_trash">No se pueden mover elementos de la Biblioteca a la Papelera.</string>
     <string name="core_notice_library_item_rename">No se pueden renombrar elementos en la Biblioteca.</string>
     <string name="core_notice_library_item_share">No se pueden compartir elementos directamente desde la Biblioteca.</string>
+    <plurals name="core_notice_library_outfit_items_skipped">
+        <item quantity="one">Se omitió %1$d elemento de la Biblioteca que no se puede enlazar en un atuendo.</item>
+        <item quantity="many">Se omitieron %1$d elementos de la Biblioteca que no se pueden enlazar en un atuendo.</item>
+        <item quantity="other">Se omitieron %1$d elementos de la Biblioteca que no se pueden enlazar en un atuendo.</item>
+    </plurals>
     <string name="core_notice_linked_item_load_failed">No se pudo cargar el elemento enlazado %1$s.</string>
     <string name="core_notice_max_worn_wearables">Se alcanzó el límite máximo de prendas puestas (%1$d).</string>
     <string name="core_notice_no_copy_permission">No se puede copiar %1$s porque no permite copia.</string>
@@ -888,6 +896,7 @@
     <string name="inventory_empty_filtered">No hay elementos que coincidan con la búsqueda actual o los filtros.</string>
     <string name="inventory_empty_inbox">Todavía no se han recibido artículos.</string>
     <string name="inventory_empty_library">Esta red no proporcionó una biblioteca.</string>
+    <string name="inventory_empty_marketplace">No se encontraron anuncios de Marketplace.</string>
     <string name="inventory_empty_recent">Todavía no hay artículos recientes indizados.</string>
     <string name="inventory_empty_worn">No se encuentran vestibles ni accesorios usados.</string>
     <string name="inventory_filter_animations">Animaciones</string>
@@ -917,6 +926,54 @@
     <string name="inventory_layout_switch_to_grid">Cambiar a vista de cuadrícula</string>
     <string name="inventory_layout_switch_to_list">Cambiar a vista de lista</string>
     <string name="inventory_load_failed">No podía cargar esta carpeta</string>
+    <string name="inventory_marketplace_action_activate">Activar</string>
+    <string name="inventory_marketplace_action_associate">Asociar ID de anuncio</string>
+    <string name="inventory_marketplace_action_sync_stock">Sincronizar existencias</string>
+    <string name="inventory_marketplace_action_unlist">Retirar</string>
+    <string name="inventory_marketplace_action_web">Web</string>
+    <string name="inventory_marketplace_activate_confirm_body">¿Activar \"%1$s\" (ID #%2$d) en Second Life Marketplace? Los clientes podrán comprar este anuncio de inmediato.</string>
+    <string name="inventory_marketplace_activate_confirm_title">¿Activar anuncio?</string>
+    <string name="inventory_marketplace_activated_notice">Se activó \"%1$s\" en Marketplace.</string>
+    <string name="inventory_marketplace_associate_confirm">Asociar</string>
+    <string name="inventory_marketplace_associate_dialog_body">Introduce el ID numérico del anuncio de Second Life Marketplace para vincularlo con \"%1$s\".</string>
+    <string name="inventory_marketplace_associate_dialog_title">Asociar ID de anuncio</string>
+    <string name="inventory_marketplace_associate_id_label">ID de anuncio de Marketplace</string>
+    <string name="inventory_marketplace_associate_invalid_id">Introduce un ID numérico de anuncio válido mayor que 0.</string>
+    <string name="inventory_marketplace_associated_notice">Se asoció \"%1$s\" con el anuncio #%2$d.</string>
+    <string name="inventory_marketplace_error_http">Error en la solicitud de Marketplace (HTTP %1$d).</string>
+    <string name="inventory_marketplace_error_http_detail">Error en la solicitud de Marketplace (HTTP %1$d): %2$s</string>
+    <string name="inventory_marketplace_error_invalid_response">Se recibió una respuesta no válida de Marketplace.</string>
+    <string name="inventory_marketplace_error_load_failed">No se pudieron cargar los anuncios de Marketplace.</string>
+    <string name="inventory_marketplace_error_missing_capability">Direct Delivery no está disponible en esta región.</string>
+    <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery de Marketplace no es compatible con este grid.</string>
+    <string name="inventory_marketplace_fallback_listing_title">Anuncio #%1$d</string>
+    <string name="inventory_marketplace_filter_active">Activos</string>
+    <string name="inventory_marketplace_filter_all">Todos</string>
+    <string name="inventory_marketplace_filter_inactive">Inactivos</string>
+    <string name="inventory_marketplace_filter_unassociated">Sin asociar</string>
+    <string name="inventory_marketplace_id_stock_subtitle">ID #%1$d · %2$d en existencias</string>
+    <string name="inventory_marketplace_id_unlimited_subtitle">ID #%1$d · Ilimitado</string>
+    <string name="inventory_marketplace_loading">Cargando anuncios de Marketplace…</string>
+    <string name="inventory_marketplace_no_matches">Ningún anuncio de Marketplace coincide con este filtro o búsqueda.</string>
+    <string name="inventory_marketplace_not_merchant_action">Registrarse en Marketplace</string>
+    <string name="inventory_marketplace_not_merchant_body">Esta cuenta aún no está registrada como comerciante de Second Life Marketplace. Registra tu tienda en el sitio web de Marketplace para gestionar anuncios de Direct Delivery aquí.</string>
+    <string name="inventory_marketplace_not_merchant_title">No eres comerciante de Marketplace</string>
+    <string name="inventory_marketplace_search_placeholder">Buscar anuncios de Marketplace</string>
+    <string name="inventory_marketplace_sort_stock">Existencias</string>
+    <string name="inventory_marketplace_sort_stock_asc">Existencias ↑</string>
+    <string name="inventory_marketplace_sort_stock_desc">Existencias ↓</string>
+    <string name="inventory_marketplace_status_active">Activo</string>
+    <string name="inventory_marketplace_status_inactive">Inactivo</string>
+    <string name="inventory_marketplace_status_unassociated">Sin asociar</string>
+    <string name="inventory_marketplace_stock_synced_notice">Existencias sincronizadas para \"%1$s\" (%2$d en existencias).</string>
+    <plurals name="inventory_marketplace_unassociated_subtitle">
+        <item quantity="one">Sin ID de anuncio · %1$d carpeta de versión</item>
+        <item quantity="many">Sin ID de anuncio · %1$d carpetas de versión</item>
+        <item quantity="other">Sin ID de anuncio · %1$d carpetas de versión</item>
+    </plurals>
+    <string name="inventory_marketplace_unlist_confirm_body">¿Retirar \"%1$s\" (ID #%2$d) de Second Life Marketplace? No aparecerá a la venta hasta que vuelva a activarse.</string>
+    <string name="inventory_marketplace_unlist_confirm_title">¿Retirar de Marketplace?</string>
+    <string name="inventory_marketplace_unlisted_notice">Se retiró \"%1$s\" de Marketplace.</string>
     <string name="inventory_multi_select_clear">Despejado</string>
     <plurals name="inventory_multi_select_count">
         <item quantity="one">%1$d seleccionado</item>
@@ -966,6 +1023,7 @@
     <string name="inventory_quick_recents_expand_cd">Expandir elementos recientes</string>
     <string name="inventory_search_placeholder">Buscar todo el inventario…</string>
     <string name="inventory_section_library">Biblioteca</string>
+    <string name="inventory_section_marketplace">Anuncios de Marketplace</string>
     <string name="inventory_section_received_items">Artículos recibidos</string>
     <string name="inventory_section_recent">Adquisiciones recientes</string>
     <string name="inventory_section_worn">Actualmente Worn</string>
@@ -1036,6 +1094,7 @@
     <string name="inventory_tab_all">Todos</string>
     <string name="inventory_tab_inbox">Recibidos</string>
     <string name="inventory_tab_library">Biblioteca</string>
+    <string name="inventory_tab_marketplace">Marketplace</string>
     <string name="inventory_tab_recent">Recientes</string>
     <string name="inventory_tab_worn">Puesto</string>
     <string name="inventory_takeoff_failed">No se pudo quitar %1$s. Inténtalo de nuevo.</string>
@@ -1301,7 +1360,6 @@
     <string name="offline_grid_assets_refresh">Actualizar escena</string>
     <string name="offline_grid_assets_search">Filtrar objetos de escena</string>
     <string name="offline_grid_cache_budget_announced">Límite de caché sin conexión actualizado a %1$s.</string>
-    <string name="offline_grid_cache_clear_all">Limpiar todas las cachés de red</string>
     <string name="offline_grid_cache_clear_bucket">Limpiar</string>
     <string name="offline_grid_cache_gauge_cd">Uso de capacidad de caché sin conexión</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -1331,7 +1389,11 @@
     <string name="offline_grid_recovery_cancel_btn">CANCELAR</string>
     <string name="offline_grid_recovery_cancelled_notice">Recuperación automática cancelada.</string>
     <string name="offline_grid_recovery_exhausted_badge">Agotado</string>
-    <string name="offline_grid_recovery_exhausted_body">La reconexión automática se detuvo tras %1$d intentos. Reintenta manualmente o reinicia el servidor local.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="one">La reconexión automática se detuvo tras %1$d intento. Reintenta manualmente o reinicia el servidor local.</item>
+        <item quantity="many">La reconexión automática se detuvo tras %1$d intentos. Reintenta manualmente o reinicia el servidor local.</item>
+        <item quantity="other">La reconexión automática se detuvo tras %1$d intentos. Reintenta manualmente o reinicia el servidor local.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">Progreso de espera de recuperación automática</string>
     <string name="offline_grid_recovery_progress_state">%1$d%% de progreso de recuperación</string>
     <string name="offline_grid_recovery_retry_btn">REINTENTAR RECONEXIÓN AHORA</string>
@@ -2040,7 +2102,11 @@
     <string name="world_eep_slider_cloud_coverage">Cobertura de nubes</string>
     <string name="world_eep_slider_cloud_scale">Escala de nubes</string>
     <string name="world_eep_slider_day_length">Duración del día</string>
-    <string name="world_eep_slider_day_length_hours">%1$d h</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="one">%1$d h</item>
+        <item quantity="many">%1$d h</item>
+        <item quantity="other">%1$d h</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">Densidad de niebla</string>
     <string name="world_eep_slider_fresnel_offset">Desplazamiento Fresnel</string>
     <string name="world_eep_slider_fresnel_scale">Escala Fresnel</string>
