@@ -547,16 +547,26 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 chatBounds.height >= 47.5.dp,
             )
 
-            // Every wide rail stays within [68dp, 148dp].
+            // Wide rails stay within [68dp, 148dp] (or [148dp, 220dp] for Metro's text-only TOP_PIVOT rail).
             val railTag = requireNotNull(railTags[chrome]) { "Missing rail tag for $chrome" }
             val railBounds = composeRule.onNodeWithTag(railTag).getUnclippedBoundsInRoot()
+            val minRailWidth = if (chrome == NavChrome.TOP_PIVOT) {
+                SHELL_TEXT_RAIL_MIN_WIDTH
+            } else {
+                SHELL_PACK_RAIL_MIN_WIDTH
+            }
+            val maxRailWidth = if (chrome == NavChrome.TOP_PIVOT) {
+                SHELL_TEXT_RAIL_MAX_WIDTH
+            } else {
+                SHELL_ADAPTIVE_RAIL_MAX_WIDTH
+            }
             assertTrue(
-                "$chrome rail ($railTag) width ${railBounds.width} must be >= $SHELL_PACK_RAIL_MIN_WIDTH",
-                railBounds.width >= SHELL_PACK_RAIL_MIN_WIDTH - 0.5.dp,
+                "$chrome rail ($railTag) width ${railBounds.width} must be >= $minRailWidth",
+                railBounds.width >= minRailWidth - 0.5.dp,
             )
             assertTrue(
-                "$chrome rail ($railTag) width ${railBounds.width} must be <= $SHELL_ADAPTIVE_RAIL_MAX_WIDTH",
-                railBounds.width <= SHELL_ADAPTIVE_RAIL_MAX_WIDTH + 0.5.dp,
+                "$chrome rail ($railTag) width ${railBounds.width} must be <= $maxRailWidth",
+                railBounds.width <= maxRailWidth + 0.5.dp,
             )
         }
     }

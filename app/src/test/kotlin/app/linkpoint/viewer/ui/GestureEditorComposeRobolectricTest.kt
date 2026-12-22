@@ -1213,6 +1213,22 @@ class GestureEditorComposeRobolectricTest {
     }
 
     @Test
+    fun formatLocalizedMapsEveryGestureAuthoringErrorToNonBlankMessage() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        for (error in GestureAuthoringError.entries) {
+            val failure = GestureAuthoringIoException(
+                error = error,
+                message = "fallback",
+                itemName = "Wave",
+                httpStatus = 500,
+                detail = "rejected",
+            )
+            val localized = failure.formatLocalized(context)
+            assertTrue("Expected non-blank localized message for $error", localized.isNotBlank())
+        }
+    }
+
+    @Test
     fun previewButtonSuppressesButtonTapAndOnPauseCancelsActivePreview() {
         val lifecycleOwner = object : LifecycleOwner {
             private val registry = LifecycleRegistry(this).apply {
