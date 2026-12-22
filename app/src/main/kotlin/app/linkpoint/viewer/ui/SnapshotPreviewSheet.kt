@@ -88,6 +88,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -298,6 +299,8 @@ fun SnapshotPreviewSheet(
     motionReplayClip: ReplayMicroVideoClip? = null,
     severeThermalActive: Boolean = false,
     animatedWebpExporter: (suspend (ReplayMicroVideoClip, Bitmap?) -> ByteArray?)? = null,
+    beforeBitmap: Bitmap? = null,
+    beforeLabel: String? = null,
 ) {
     LocalRecompositionObserver.current?.invoke("SnapshotPreviewSheet")
     val previewRenderObserver = LocalSnapshotPreviewRenderObserver.current
@@ -475,6 +478,46 @@ fun SnapshotPreviewSheet(
         }
     }
 
+    var framedBeforeBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(
+        beforeBitmap,
+        effectiveResolution,
+        effectiveCustomSize,
+        framingMode,
+        showPostcardBadge,
+        previewBadgeKey,
+        is360Panorama,
+        deviceTier,
+        activeChromaKeyConfig,
+        activeStickerWebp,
+    ) {
+        framedBeforeBitmap = if (beforeBitmap != null && !beforeBitmap.isRecycled) {
+            buildSnapshotPreviewBitmap(
+                src = beforeBitmap,
+                effectiveResolution = effectiveResolution,
+                effectiveCustomSize = effectiveCustomSize,
+                framingMode = framingMode,
+                showPostcardBadge = showPostcardBadge,
+                snapshotMetadata = snapshotMetadata,
+                is360Panorama = is360Panorama,
+                deviceTier = deviceTier,
+                chromaKeyConfig = activeChromaKeyConfig,
+                stickerWebp = activeStickerWebp,
+                previewRenderObserver = null,
+            )
+        } else {
+            null
+        }
+    }
+    DisposableEffect(framedBeforeBitmap, beforeBitmap) {
+        val current = framedBeforeBitmap
+        onDispose {
+            if (current != null && current !== beforeBitmap && !current.isRecycled) {
+                current.recycle()
+            }
+        }
+    }
+
     // Cancel any in-flight quote/upload job when the sheet leaves composition.
     DisposableEffect(Unit) {
         onDispose {
@@ -603,6 +646,8 @@ fun SnapshotPreviewSheet(
                 }
                 SnapshotPreviewImageCard(
                     displayBmp = framedPreviewBitmap ?: rawBitmap,
+                    beforeBmp = framedBeforeBitmap ?: beforeBitmap,
+                    beforeLabel = beforeLabel,
                     retaking = retaking,
                     framingMode = framingMode,
                     isUploadingOrQuoting = isBusySubmitting,
@@ -2109,6 +2154,8 @@ private fun SnapshotPreviewFeeAndStatusSection(
 @Composable
 private fun SnapshotPreviewImageCard(
     displayBmp: Bitmap?,
+    beforeBmp: Bitmap? = null,
+    beforeLabel: String? = null,
     retaking: Boolean,
     framingMode: SnapshotFramingMode,
     isUploadingOrQuoting: Boolean,
@@ -2123,6 +2170,11 @@ private fun SnapshotPreviewImageCard(
     onFramingModeChange: (SnapshotFramingMode) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val validBeforeBmp = beforeBmp?.takeUnless { it.isRecycled }
+    var splitCurtainEnabled by remember(beforeBmp) { mutableStateOf(validBeforeBmp != null) }
+    var splitRatio by remember(beforeBmp) {
+        mutableFloatStateOf(app.linkpoint.core.scene.CinematicLook.DEFAULT_SPLIT_WIPE_RATIO)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
             modifier = Modifier
@@ -2167,17 +2219,42 @@ private fun SnapshotPreviewImageCard(
                     label = stringResource(R.string.snapshot_preview_capturing),
                 )
             } else {
-                Image(
-                    bitmap = displayBmp.asImageBitmap(),
-                    contentDescription = stringResource(R.string.snapshot_preview_image_cd),
-                    contentScale = if (framingMode == SnapshotFramingMode.CROP) {
-                        ContentScale.Crop
-                    } else {
-                        ContentScale.Fit
-                    },
+                val imageScale = if (framingMode == SnapshotFramingMode.CROP) {
+                    ContentScale.Crop
+                } else {
+                    ContentScale.Fit
+                }
+                if (validBeforeBmp != null && splitCurtainEnabled) {
+                    SnapshotPreviewSplitCurtain(
+                        beforeBitmap = validBeforeBmp,
+                        afterBitmap = displayBmp,
+                        contentScale = imageScale,
+                        splitRatio = splitRatio,
+                        beforeLabel = beforeLabel,
+                        onSplitRatioChange = { splitRatio = it },
+                    )
+                } else {
+                    Image(
+                        bitmap = displayBmp.asImageBitmap(),
+                        contentDescription = stringResource(R.string.snapshot_preview_image_cd),
+                        contentScale = imageScale,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("snapshot_preview_image"),
+                    )
+                }
+            }
+
+            if (validBeforeBmp != null && !retaking) {
+                ThemedHudChip(
+                    label = stringResource(R.string.snapshot_preview_split_compare_toggle),
+                    checked = splitCurtainEnabled,
+                    contentDescription = stringResource(R.string.snapshot_preview_split_compare_cd),
+                    onClick = { splitCurtainEnabled = !splitCurtainEnabled },
                     modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("snapshot_preview_image"),
+                        .align(Alignment.BottomStart)
+                        .padding(8.dp)
+                        .testTag("snapshot_preview_split_compare_toggle"),
                 )
             }
 

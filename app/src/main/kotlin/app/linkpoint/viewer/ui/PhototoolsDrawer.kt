@@ -86,6 +86,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.DofFocusMode
+import app.linkpoint.core.scene.LiveSplitWipeAvailability
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.StudioBackdropMode
@@ -366,6 +367,21 @@ fun PhototoolsDrawer(
             )
         }
     val offscreenPostEnabled = backendCapability.gradingAndDofEnabled
+    val stereoPreviewEnabled by host.stereoPreviewEnabled.collectAsStateWithLifecycle()
+    val liveSplitAvailability = remember(
+        effectiveBatterySaver,
+        thermalProtectionActive,
+        stereoPreviewEnabled,
+        renderBackendStatus,
+    ) {
+        CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = thermalProtectionActive,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            isFilamentBackend = renderBackendStatus.activeBackend == RenderEngineBackend.FILAMENT,
+            capturingPanorama = false,
+        )
+    }
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val envLockedByRlva =
@@ -525,6 +541,7 @@ fun PhototoolsDrawer(
                         controlCap = controlCap,
                         backendCapability = backendCapability,
                         offscreenPostEnabled = offscreenPostEnabled,
+                        liveSplitAvailability = liveSplitAvailability,
                         lookPresetName = lookPresetName,
                         onLookPresetNameChange = { lookPresetName = it },
                         studioLightThermalCapActive = studioLightThermalCapActive,
@@ -1245,6 +1262,7 @@ private fun PhototoolsLookTabContent(
     controlCap: GraphicsControlCapabilities,
     backendCapability: PhototoolsBackendCapability,
     offscreenPostEnabled: Boolean,
+    liveSplitAvailability: LiveSplitWipeAvailability,
     lookPresetName: String,
     onLookPresetNameChange: (String) -> Unit,
     studioLightThermalCapActive: Boolean,
@@ -1257,6 +1275,7 @@ private fun PhototoolsLookTabContent(
     onRecenterCameraPassthrough: () -> Unit,
 ) {
     val cinematicLook by host.cinematicLook.collectAsState()
+    val comparison by host.cinematicLookComparison.collectAsStateWithLifecycle()
     val savedLookPresets by host.savedLookPresets.collectAsState()
     val dynamicSkyIbl by host.dynamicSkyIbl.collectAsState()
     val antiAliasingMode by host.antiAliasingMode.collectAsState()
@@ -1264,6 +1283,7 @@ private fun PhototoolsLookTabContent(
     val ssrEnabled by host.ssrEnabled.collectAsState()
     val backendCap = controlCap.backend
     val cs = MaterialTheme.colorScheme
+    val currentFilterLabel = stringResource(cinematicLook.lookFilter.labelRes())
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1279,17 +1299,24 @@ private fun PhototoolsLookTabContent(
             )
             backendCap.cinematicLookBadge?.let { BackendCapabilityBadge(it) }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            ThemedHudChip(
-                label = stringResource(R.string.world_phototools_reset_look),
-                icon = Icons.Filled.RestartAlt,
-                onClick = { host.resetCinematicLook() },
-                modifier = Modifier.testTag("phototools_reset_cinematic"),
-            )
-        }
+        PhototoolsLookCompareBar(
+            comparison = comparison,
+            compareEnabled = backendCapability.mode != PhototoolsCapabilityMode.GLES2_DIRECT,
+            liveSplitAvailability = liveSplitAvailability,
+            onBypassChange = { host.setCinematicLookBypass(it) },
+            onSplitWipeToggle = { host.setCinematicLookSplitWipeEnabled(it) },
+            onTogglePinReference = {
+                if (comparison.referenceLook != null) {
+                    host.clearPinnedReferenceLook()
+                } else {
+                    host.pinCurrentLookAsReference(label = currentFilterLabel)
+                }
+            },
+            onResetLook = {
+                host.setCinematicLookBypass(false)
+                host.resetCinematicLook()
+            },
+        )
     }
     if (!offscreenPostEnabled) {
         val disabledReason =

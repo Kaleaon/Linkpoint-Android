@@ -1995,6 +1995,12 @@ class WorldRenderer(
     private var appliedColorGrading: ColorGrading? = null
     private var appliedColorGradingKey: WorldRenderOptimization.ColorGradingBuildKey? = null
     private var lastColorGradingInputChangeNanos: Long? = null
+    private var referenceColorGrading: ColorGrading? = null
+    private var referenceColorGradingKey: WorldRenderOptimization.ColorGradingBuildKey? = null
+    private var lastReferenceGradingInputChangeNanos: Long? = null
+    private var appliedComparisonBypassActive: Boolean = false
+    private var appliedComparisonReferenceActive: Boolean = false
+    private var activeBoundColorGrading: ColorGrading = neutralFallbackColorGrading
     private var appliedCinematicGrade: ResolvedCinematicGrade? = null
     private var appliedColorGradingProfile: WorldRenderOptimization.ColorGradingOutputProfile? = null
 
@@ -2915,6 +2921,9 @@ class WorldRenderer(
                 if (isoChanged) forceSync = true
             }
         }
+
+    /** Ephemeral live A/B comparison state (press-and-hold bypass, split-wipe, pinned reference A). */
+    @Volatile override var cinematicLookComparison: CinematicLookComparisonState = CinematicLookComparisonState.DEFAULT
 
     /** Black Dragon–inspired local Avatar Poser overrides. */
     @Volatile override var avatarPoseState: AvatarPoseState = AvatarPoseState.INACTIVE
@@ -4634,8 +4643,114 @@ class WorldRenderer(
                 }
             },
             bindMonoRefraction = { bindWaterRefractionMap(refractionPass.texture, refractionPass.depthTexture) },
-            renderMainView = { renderer.render(view) },
+            renderMainView = {
+                renderMainMonoViewWithOptionalSplitWipe(
+                    renderer = renderer,
+                    activeWidth = activeWidth,
+                    activeHeight = activeHeight,
+                    activeAspect = activeAspect,
+                )
+            },
         )
+    }
+
+    private fun beforeColorGrading(): ColorGrading = if (cinematicLookComparison.referenceLook != null) {
+        referenceColorGrading ?: neutralFallbackColorGrading
+    } else {
+        neutralFallbackColorGrading
+    }
+
+    private fun afterColorGrading(): ColorGrading = appliedColorGrading ?: neutralFallbackColorGrading
+
+    /**
+     * Renders the main mono [view], or when live dual-viewport split-wipe is enabled and permitted
+     * by battery, thermal, stereo, and panorama guardrails, renders two sub-viewports (`0..splitX`
+     * and `splitX..activeWidth`) within one frame using asymmetric perspective frustums so 3D
+     * geometry aligns cleanly across the seam while swapping cached [ColorGrading] handles.
+     */
+    private fun renderMainMonoViewWithOptionalSplitWipe(
+        renderer: Renderer,
+        activeWidth: Int,
+        activeHeight: Int,
+        activeAspect: Double,
+    ) {
+        val comparison = cinematicLookComparison.sanitized()
+        val splitAvailability = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            isFilamentBackend = true,
+            capturingPanorama = cubemapPoseOverride != null,
+        )
+        if (
+            !splitAvailability.available ||
+            !comparison.splitWipeEnabled ||
+            comparison.bypassActive ||
+            activeWidth < 2 ||
+            activeHeight < 1
+        ) {
+            renderer.render(view)
+            return
+        }
+        val splitX = (activeWidth * comparison.splitRatio).roundToInt().coerceIn(1, activeWidth - 1)
+        val pixelAlignedRatio = splitX.toFloat() / activeWidth.toFloat()
+        val frustums = CinematicLook.computeSplitWipeFrustums(
+            fovYDegrees = fovDegrees.toDouble(),
+            aspect = activeAspect,
+            near = CAMERA_NEAR.toDouble(),
+            far = CAMERA_FAR.toDouble(),
+            splitRatio = pixelAlignedRatio,
+        )
+        val beforeGrading = beforeColorGrading()
+        val afterGrading = afterColorGrading()
+        try {
+            // Left sub-viewport: ungraded neutral or pinned reference A look.
+            view.viewport = Viewport(0, 0, splitX, activeHeight)
+            camera.setProjection(
+                Camera.Projection.PERSPECTIVE,
+                frustums.left.left,
+                frustums.left.right,
+                frustums.left.bottom,
+                frustums.left.top,
+                frustums.left.near,
+                frustums.left.far,
+            )
+            if (activeBoundColorGrading !== beforeGrading) {
+                view.colorGrading = beforeGrading
+                activeBoundColorGrading = beforeGrading
+            }
+            renderer.render(view)
+
+            // Right sub-viewport: active graded B look.
+            view.viewport = Viewport(splitX, 0, activeWidth - splitX, activeHeight)
+            camera.setProjection(
+                Camera.Projection.PERSPECTIVE,
+                frustums.right.left,
+                frustums.right.right,
+                frustums.right.bottom,
+                frustums.right.top,
+                frustums.right.near,
+                frustums.right.far,
+            )
+            if (activeBoundColorGrading !== afterGrading) {
+                view.colorGrading = afterGrading
+                activeBoundColorGrading = afterGrading
+            }
+            renderer.render(view)
+        } finally {
+            view.viewport = Viewport(0, 0, activeWidth, activeHeight)
+            camera.setProjection(
+                fovDegrees.toDouble(),
+                activeAspect,
+                CAMERA_NEAR.toDouble(),
+                CAMERA_FAR.toDouble(),
+                Camera.Fov.VERTICAL,
+            )
+            if (activeBoundColorGrading !== afterGrading) {
+                view.colorGrading = afterGrading
+                activeBoundColorGrading = afterGrading
+            }
+        }
     }
 
     /**
@@ -12819,6 +12934,43 @@ class WorldRenderer(
         camera.setFocusDistance(targetFocusDistanceMeters)
     }
 
+    private fun buildColorGrading(
+        grade: ResolvedCinematicGrade,
+        requestedLutQuality: ColorGradingLutQuality,
+    ): ColorGrading {
+        val toneMapper: ToneMapper = when (grade.toneMapper) {
+            ToneMapperCurve.LINEAR -> ToneMapper.Linear()
+            ToneMapperCurve.ACES -> ToneMapper.ACES()
+            ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
+            ToneMapperCurve.AGX -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.NONE)
+            ToneMapperCurve.AGX_PUNCHY -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.PUNCHY)
+            ToneMapperCurve.AGX_GOLDEN -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.GOLDEN)
+            ToneMapperCurve.PBR_NEUTRAL -> ToneMapper.PBRNeutral()
+            ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()
+        }
+        val threeWay = CinematicLook.threeWayWeights(grade)
+        val lutQuality = when (requestedLutQuality) {
+            ColorGradingLutQuality.MEDIUM -> ColorGrading.QualityLevel.MEDIUM
+            ColorGradingLutQuality.HIGH -> ColorGrading.QualityLevel.HIGH
+            ColorGradingLutQuality.ULTRA -> ColorGrading.QualityLevel.ULTRA
+        }
+        return ColorGrading.Builder()
+            .quality(lutQuality)
+            .gamutMapping(true)
+            .toneMapper(toneMapper)
+            .exposure(grade.exposureEv)
+            .contrast(grade.contrast)
+            .saturation(grade.saturation)
+            .whiteBalance(grade.temperature, grade.tint)
+            .shadowsMidtonesHighlights(
+                threeWay.shadows,
+                threeWay.midtones,
+                threeWay.highlights,
+                threeWay.ranges,
+            )
+            .build(engine)
+    }
+
     /**
      * Synchronize Filament bloom, Depth of Field, and unified HDR [ColorGrading] on the main
      * [View]. All presets run through the same [ColorGrading.Builder] path with LUT quality,
@@ -12831,6 +12983,9 @@ class WorldRenderer(
         val powerPolicy = currentPowerLoadPolicy()
         val capOptionalPostFx = !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
         val grade = CinematicLook.resolve(cinematicLook)
+        val comparison = cinematicLookComparison.sanitized()
+        val referenceLook = comparison.referenceLook
+        val referenceGrade = referenceLook?.let { CinematicLook.resolve(it) }
         val effectiveFocusDistance = if (grade.dofEnabled && !capOptionalPostFx) {
             val cameraTargetDistance = CinematicLook.computeAutoFocusDistanceMeters(
                 pose = lastCameraPose,
@@ -12895,8 +13050,23 @@ class WorldRenderer(
         val pendingUltraPromotion =
             appliedColorGradingKey != null &&
                 appliedColorGradingKey?.lutQuality != colorGradingProfile.lutQuality
+        val candidateReferenceKey = referenceGrade?.let {
+            WorldRenderOptimization.buildColorGradingKey(
+                grade = it,
+                lutQuality = colorGradingProfile.lutQuality,
+                wideColorGamutEnabled = colorGradingProfile.wideColorGamutEnabled,
+            )
+        }
+        val referenceGradingDirty = if (candidateReferenceKey == null) {
+            referenceColorGrading != null || referenceColorGradingKey != null
+        } else {
+            referenceColorGradingKey != candidateReferenceKey
+        }
         if (
             !pendingUltraPromotion &&
+            !referenceGradingDirty &&
+            appliedComparisonBypassActive == comparison.bypassActive &&
+            appliedComparisonReferenceActive == (referenceLook != null) &&
             appliedPostProcessPlan == plan &&
             appliedCinematicGrade == grade &&
             appliedColorGradingProfile == colorGradingProfile &&
@@ -13011,38 +13181,11 @@ class WorldRenderer(
         }
         if (previousColorGradingKey != targetColorGradingKey) {
             val oldGrading = appliedColorGrading
-            val toneMapper: ToneMapper = when (grade.toneMapper) {
-                ToneMapperCurve.LINEAR -> ToneMapper.Linear()
-                ToneMapperCurve.ACES -> ToneMapper.ACES()
-                ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
-                ToneMapperCurve.AGX -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.NONE)
-                ToneMapperCurve.AGX_PUNCHY -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.PUNCHY)
-                ToneMapperCurve.AGX_GOLDEN -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.GOLDEN)
-                ToneMapperCurve.PBR_NEUTRAL -> ToneMapper.PBRNeutral()
-                ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()
+            val newGrading = buildColorGrading(grade, effectiveLutQuality)
+            if (activeBoundColorGrading === oldGrading || !comparison.bypassActive) {
+                view.colorGrading = newGrading
+                activeBoundColorGrading = newGrading
             }
-            val threeWay = CinematicLook.threeWayWeights(grade)
-            val lutQuality = when (effectiveLutQuality) {
-                ColorGradingLutQuality.MEDIUM -> ColorGrading.QualityLevel.MEDIUM
-                ColorGradingLutQuality.HIGH -> ColorGrading.QualityLevel.HIGH
-                ColorGradingLutQuality.ULTRA -> ColorGrading.QualityLevel.ULTRA
-            }
-            val newGrading = ColorGrading.Builder()
-                .quality(lutQuality)
-                .gamutMapping(true)
-                .toneMapper(toneMapper)
-                .exposure(grade.exposureEv)
-                .contrast(grade.contrast)
-                .saturation(grade.saturation)
-                .whiteBalance(grade.temperature, grade.tint)
-                .shadowsMidtonesHighlights(
-                    threeWay.shadows,
-                    threeWay.midtones,
-                    threeWay.highlights,
-                    threeWay.ranges,
-                )
-                .build(engine)
-            view.colorGrading = newGrading
             appliedColorGrading = newGrading
             appliedColorGradingKey = targetColorGradingKey
             if (effectiveLutQuality == colorGradingProfile.lutQuality) {
@@ -13052,6 +13195,65 @@ class WorldRenderer(
                 engine.destroyColorGrading(oldGrading)
             }
         }
+
+        if (referenceGrade != null && candidateReferenceKey != null) {
+            val previousRefKey = referenceColorGradingKey
+            if (previousRefKey != null && !previousRefKey.hasSameGradingInputs(candidateReferenceKey)) {
+                lastReferenceGradingInputChangeNanos = nowNanos
+            }
+            val effectiveRefLutQuality = WorldRenderOptimization.resolveInteractiveColorGradingLutQuality(
+                requestedLutQuality = colorGradingProfile.lutQuality,
+                hasAppliedColorGrading = previousRefKey != null,
+                nowNanos = nowNanos,
+                lastGradingInputChangeNanos = lastReferenceGradingInputChangeNanos,
+            )
+            val targetRefKey = candidateReferenceKey.copy(lutQuality = effectiveRefLutQuality)
+            if (previousRefKey != targetRefKey) {
+                val oldRefGrading = referenceColorGrading
+                val newRefGrading = buildColorGrading(referenceGrade, effectiveRefLutQuality)
+                if (activeBoundColorGrading === oldRefGrading) {
+                    view.colorGrading = newRefGrading
+                    activeBoundColorGrading = newRefGrading
+                }
+                referenceColorGrading = newRefGrading
+                referenceColorGradingKey = targetRefKey
+                if (effectiveRefLutQuality == colorGradingProfile.lutQuality) {
+                    lastReferenceGradingInputChangeNanos = null
+                }
+                if (oldRefGrading != null) {
+                    engine.destroyColorGrading(oldRefGrading)
+                }
+            }
+        } else if (referenceColorGrading != null || referenceColorGradingKey != null) {
+            val oldRefGrading = referenceColorGrading
+            val safeFallback = if (comparison.bypassActive) {
+                neutralFallbackColorGrading
+            } else {
+                appliedColorGrading ?: neutralFallbackColorGrading
+            }
+            if (oldRefGrading != null && activeBoundColorGrading === oldRefGrading) {
+                view.colorGrading = safeFallback
+                activeBoundColorGrading = safeFallback
+            }
+            referenceColorGrading = null
+            referenceColorGradingKey = null
+            lastReferenceGradingInputChangeNanos = null
+            if (oldRefGrading != null) {
+                engine.destroyColorGrading(oldRefGrading)
+            }
+        }
+
+        val desiredSinglePassGrading = if (comparison.bypassActive) {
+            beforeColorGrading()
+        } else {
+            afterColorGrading()
+        }
+        if (activeBoundColorGrading !== desiredSinglePassGrading) {
+            view.colorGrading = desiredSinglePassGrading
+            activeBoundColorGrading = desiredSinglePassGrading
+        }
+        appliedComparisonBypassActive = comparison.bypassActive
+        appliedComparisonReferenceActive = referenceLook != null
 
         val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
             viewQualityDithering = tierPolicy.dithering,
@@ -14599,6 +14801,10 @@ class WorldRenderer(
                 appliedColorGrading = null
                 appliedColorGradingKey = null
                 lastColorGradingInputChangeNanos = null
+                referenceColorGrading?.let { engine.destroyColorGrading(it) }
+                referenceColorGrading = null
+                referenceColorGradingKey = null
+                lastReferenceGradingInputChangeNanos = null
                 engine.destroyColorGrading(neutralFallbackColorGrading)
                 waterPrimRenderer.destroy()
                 waterPrimSyncCache.clear()

@@ -158,6 +158,7 @@ import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraSnapAngle
+import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.FaceCaptureFrame
@@ -4158,6 +4159,9 @@ class ViewerHost(
 
     /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops. */
     val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
+
+    /** Ephemeral live A/B comparison state (press-and-hold bypass, split-wipe, pinned reference A). Never persisted. */
+    val cinematicLookComparison = MutableStateFlow(CinematicLookComparisonState.DEFAULT)
     val savedLookPresets = MutableStateFlow(prefs.loadSavedLookPresets())
 
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
@@ -10814,6 +10818,47 @@ class ViewerHost(
     fun applySavedLookPreset(preset: SavedLookPreset) = auroraWeatherController.applySavedLookPreset(preset)
 
     fun deleteSavedLookPreset(id: String) = auroraWeatherController.deleteSavedLookPreset(id)
+
+    fun setCinematicLookBypass(active: Boolean) {
+        val current = cinematicLookComparison.value
+        if (current.bypassActive != active) {
+            cinematicLookComparison.value = current.copy(bypassActive = active).sanitized()
+        }
+    }
+
+    fun setCinematicLookSplitWipeEnabled(enabled: Boolean) {
+        val current = cinematicLookComparison.value
+        if (current.splitWipeEnabled != enabled) {
+            cinematicLookComparison.value = current.copy(splitWipeEnabled = enabled).sanitized()
+        }
+    }
+
+    fun setCinematicLookSplitRatio(ratio: Float) {
+        val current = cinematicLookComparison.value
+        val next = current.copy(splitRatio = ratio).sanitized()
+        if (current.splitRatio != next.splitRatio) {
+            cinematicLookComparison.value = next
+        }
+    }
+
+    fun pinCurrentLookAsReference(label: String? = null) {
+        val current = cinematicLookComparison.value
+        val activeLook = cinematicLook.value.sanitized()
+        cinematicLookComparison.value = current.copy(
+            referenceLook = activeLook,
+            referenceLabel = label,
+        ).sanitized()
+    }
+
+    fun clearPinnedReferenceLook() {
+        val current = cinematicLookComparison.value
+        if (current.referenceLook != null || current.referenceLabel != null) {
+            cinematicLookComparison.value = current.copy(
+                referenceLook = null,
+                referenceLabel = null,
+            ).sanitized()
+        }
+    }
 
     // ---- Lovense Local Bridge (Opt-In, strictly OFF by default) ----
     fun updateLovenseConfig(next: LovenseConfig) {

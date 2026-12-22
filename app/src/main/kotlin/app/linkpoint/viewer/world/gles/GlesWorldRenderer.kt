@@ -55,6 +55,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CategoryBeacon
 import app.linkpoint.core.scene.CategoryBeaconCollector
 import app.linkpoint.core.scene.CinematicLook
+import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
@@ -544,6 +545,8 @@ class GlesWorldRenderer(
                 forceSync = true
             }
         }
+
+    @Volatile override var cinematicLookComparison: CinematicLookComparisonState = CinematicLookComparisonState.DEFAULT
 
     @Volatile
     override var avatarPoseState: app.linkpoint.core.scene.AvatarPoseState =

@@ -1030,6 +1030,8 @@ private class WorldScreenState(
     var captureStatus by mutableStateOf<String?>(null)
     var showSnapshotPreview by mutableStateOf(false)
     var snapshotPreviewBitmap by mutableStateOf<Bitmap?>(null)
+    var snapshotPreviewBeforeBitmap by mutableStateOf<Bitmap?>(null)
+    var snapshotPreviewBeforeLabel by mutableStateOf<String?>(null)
     var snapshotPreviewMotionClip by mutableStateOf<app.linkpoint.viewer.world.ReplayMicroVideoClip?>(null)
     var snapshotPreviewIs360 by mutableStateOf(false)
     var snapshotPreviewStudioBackdrop by mutableStateOf(StudioBackdropMode.WORLD)
@@ -1613,39 +1615,54 @@ private class WorldScreenState(
             null
         }
         scope.launch {
-            runPhototools2dSnapshot(
-                format = format,
-                resolution = resolution,
-                saveSnapshot = { fmt, res ->
-                    SnapshotCapture.save2dSnapshot(
-                        context = ctx,
-                        surfaceView = sv,
-                        format = fmt,
-                        resolution = res,
-                        metadata = metadata,
-                        deviceTier = deviceTier,
-                        batterySaverEnabled = batterySaver,
-                        preferredColorSpace = preferredColorSpace,
-                        hdrLinearFrameProvider = if (
-                            fmt == SnapshotFormat.ULTRA_HDR && renderer.isHdrSnapshotEligible(batterySaver)
-                        ) {
-                            { renderer.captureHdrLinearFrame() }
-                        } else {
-                            null
-                        },
-                        customSize = customSnapshotSize,
-                        journalStore = host.snapshotJournalStore,
-                        accountScope = host.activeAccountKey(),
-                    )
-                },
-                onCapturingChanged = { capturingPhoto = it },
-                onHaptic = performHaptic,
-                onStatus = { captureStatus = it },
-                statusCapturing = ctx.getString(R.string.phototools_status_capturing_2d),
-                statusSaved = { saved -> ctx.getString(R.string.phototools_status_saved_2d, saved) },
-                statusFailed = ctx.getString(R.string.phototools_status_snapshot_failed),
-                onShutterSound = { host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false) },
-            )
+            val savedComparison = renderer.cinematicLookComparison
+            val suppressSplitForCapture = savedComparison.splitWipeEnabled || savedComparison.bypassActive
+            if (suppressSplitForCapture) {
+                renderer.cinematicLookComparison = savedComparison.copy(
+                    splitWipeEnabled = false,
+                    bypassActive = false,
+                )
+                delay(48)
+            }
+            try {
+                runPhototools2dSnapshot(
+                    format = format,
+                    resolution = resolution,
+                    saveSnapshot = { fmt, res ->
+                        SnapshotCapture.save2dSnapshot(
+                            context = ctx,
+                            surfaceView = sv,
+                            format = fmt,
+                            resolution = res,
+                            metadata = metadata,
+                            deviceTier = deviceTier,
+                            batterySaverEnabled = batterySaver,
+                            preferredColorSpace = preferredColorSpace,
+                            hdrLinearFrameProvider = if (
+                                fmt == SnapshotFormat.ULTRA_HDR && renderer.isHdrSnapshotEligible(batterySaver)
+                            ) {
+                                { renderer.captureHdrLinearFrame() }
+                            } else {
+                                null
+                            },
+                            customSize = customSnapshotSize,
+                            journalStore = host.snapshotJournalStore,
+                            accountScope = host.activeAccountKey(),
+                        )
+                    },
+                    onCapturingChanged = { capturingPhoto = it },
+                    onHaptic = performHaptic,
+                    onStatus = { captureStatus = it },
+                    statusCapturing = ctx.getString(R.string.phototools_status_capturing_2d),
+                    statusSaved = { saved -> ctx.getString(R.string.phototools_status_saved_2d, saved) },
+                    statusFailed = ctx.getString(R.string.phototools_status_snapshot_failed),
+                    onShutterSound = { host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false) },
+                )
+            } finally {
+                if (suppressSplitForCapture) {
+                    renderer.cinematicLookComparison = host.cinematicLookComparison.value
+                }
+            }
         }
     }
 
@@ -1654,6 +1671,8 @@ private class WorldScreenState(
         val sv = surfaceViewRef ?: return
         scope.launch {
             capturingPhoto = true
+            val savedComparison = host.cinematicLookComparison.value
+            val suppressSplitForCapture = savedComparison.splitWipeEnabled || savedComparison.bypassActive
             val hudSnapshot = if (hideHudBeforeSnapshotCapture) {
                 renderer.suppressAllHudsTemporarily().also {
                     displayedHud = null
@@ -1662,21 +1681,48 @@ private class WorldScreenState(
                 null
             }
             try {
-                if (hideHudBeforeSnapshotCapture) {
+                if (suppressSplitForCapture) {
+                    renderer.cinematicLookComparison = savedComparison.copy(
+                        splitWipeEnabled = false,
+                        bypassActive = false,
+                    )
+                }
+                if (hideHudBeforeSnapshotCapture || suppressSplitForCapture) {
                     delay(80)
+                }
+                val passthroughBgProvider: (() -> Bitmap?)? = if (cameraPassthroughState.active) {
+                    { passthroughPreviewViewRef?.bitmap }
+                } else {
+                    null
                 }
                 val bmp = captureViewportSnapshotBitmap(
                     sv = sv,
                     renderer = renderer,
                     requestHdr = renderer.isHdrSnapshotEligible(batterySaver),
                     batterySaver = batterySaver,
-                    passthroughCameraBackgroundProvider = if (cameraPassthroughState.active) {
-                        { passthroughPreviewViewRef?.bitmap }
-                    } else {
-                        null
-                    },
+                    passthroughCameraBackgroundProvider = passthroughBgProvider,
                 )
                 if (bmp != null) {
+                    val activeGrade = app.linkpoint.core.scene.CinematicLook.resolve(host.cinematicLook.value)
+                    val shouldCaptureBefore =
+                        (activeGrade.colorGradingActive || savedComparison.referenceLook != null) &&
+                            host.renderBackendStatus.value.activeBackend == RenderEngineBackend.FILAMENT
+                    val beforeBmp = if (shouldCaptureBefore) {
+                        renderer.cinematicLookComparison = savedComparison.copy(
+                            splitWipeEnabled = false,
+                            bypassActive = true,
+                        )
+                        delay(64)
+                        captureViewportSnapshotBitmap(
+                            sv = sv,
+                            renderer = renderer,
+                            requestHdr = false,
+                            batterySaver = batterySaver,
+                            passthroughCameraBackgroundProvider = passthroughBgProvider,
+                        )
+                    } else {
+                        null
+                    }
                     val currentVideoState = renderer.videoRecordingState.value
                     val motionClip = if (
                         currentVideoState.isReplayArmed &&
@@ -1696,6 +1742,8 @@ private class WorldScreenState(
                     snapshotPreviewIs360 = false
                     snapshotPreviewStudioBackdrop = host.cinematicLook.value.studioBackdrop
                     snapshotPreviewMotionClip = motionClip
+                    snapshotPreviewBeforeBitmap = beforeBmp
+                    snapshotPreviewBeforeLabel = savedComparison.referenceLabel
                     snapshotPreviewBitmap = bmp
                     showSnapshotPreview = true
                     activeTool = ActiveWorldTool.NONE
@@ -1709,6 +1757,7 @@ private class WorldScreenState(
                 performHaptic(HapticEffect.REJECT)
                 captureStatus = ctx.getString(R.string.phototools_status_snapshot_failed)
             } finally {
+                renderer.cinematicLookComparison = host.cinematicLookComparison.value
                 if (hudSnapshot != null) {
                     renderer.restoreTemporaryHudSuppression(hudSnapshot)
                     displayedHud = renderer.displayedHudId
@@ -1723,6 +1772,8 @@ private class WorldScreenState(
         val sv = surfaceViewRef ?: return
         scope.launch {
             retakingSnapshotPreview = true
+            val savedComparison = host.cinematicLookComparison.value
+            val suppressSplitForCapture = savedComparison.splitWipeEnabled || savedComparison.bypassActive
             val hudSnapshot = if (hideHudBeforeSnapshotCapture) {
                 renderer.suppressAllHudsTemporarily().also {
                     displayedHud = null
@@ -1731,21 +1782,48 @@ private class WorldScreenState(
                 null
             }
             try {
-                if (hideHudBeforeSnapshotCapture) {
+                if (suppressSplitForCapture) {
+                    renderer.cinematicLookComparison = savedComparison.copy(
+                        splitWipeEnabled = false,
+                        bypassActive = false,
+                    )
+                }
+                if (hideHudBeforeSnapshotCapture || suppressSplitForCapture) {
                     delay(80)
+                }
+                val passthroughBgProvider: (() -> Bitmap?)? = if (cameraPassthroughState.active) {
+                    { passthroughPreviewViewRef?.bitmap }
+                } else {
+                    null
                 }
                 val bmp = captureViewportSnapshotBitmap(
                     sv = sv,
                     renderer = renderer,
                     requestHdr = renderer.isHdrSnapshotEligible(batterySaver),
                     batterySaver = batterySaver,
-                    passthroughCameraBackgroundProvider = if (cameraPassthroughState.active) {
-                        { passthroughPreviewViewRef?.bitmap }
-                    } else {
-                        null
-                    },
+                    passthroughCameraBackgroundProvider = passthroughBgProvider,
                 )
                 if (bmp != null) {
+                    val activeGrade = app.linkpoint.core.scene.CinematicLook.resolve(host.cinematicLook.value)
+                    val shouldCaptureBefore =
+                        (activeGrade.colorGradingActive || savedComparison.referenceLook != null) &&
+                            host.renderBackendStatus.value.activeBackend == RenderEngineBackend.FILAMENT
+                    val beforeBmp = if (shouldCaptureBefore) {
+                        renderer.cinematicLookComparison = savedComparison.copy(
+                            splitWipeEnabled = false,
+                            bypassActive = true,
+                        )
+                        delay(64)
+                        captureViewportSnapshotBitmap(
+                            sv = sv,
+                            renderer = renderer,
+                            requestHdr = false,
+                            batterySaver = batterySaver,
+                            passthroughCameraBackgroundProvider = passthroughBgProvider,
+                        )
+                    } else {
+                        null
+                    }
                     val currentVideoState = renderer.videoRecordingState.value
                     val motionClip = if (
                         currentVideoState.isReplayArmed &&
@@ -1765,6 +1843,8 @@ private class WorldScreenState(
                     snapshotPreviewIs360 = false
                     snapshotPreviewStudioBackdrop = host.cinematicLook.value.studioBackdrop
                     snapshotPreviewMotionClip = motionClip
+                    snapshotPreviewBeforeBitmap = beforeBmp
+                    snapshotPreviewBeforeLabel = savedComparison.referenceLabel
                     snapshotPreviewBitmap = bmp
                 } else {
                     performHaptic(HapticEffect.REJECT)
@@ -1776,6 +1856,7 @@ private class WorldScreenState(
                 performHaptic(HapticEffect.REJECT)
                 captureStatus = ctx.getString(R.string.phototools_status_snapshot_failed)
             } finally {
+                renderer.cinematicLookComparison = host.cinematicLookComparison.value
                 if (hudSnapshot != null) {
                     renderer.restoreTemporaryHudSuppression(hudSnapshot)
                     displayedHud = renderer.displayedHudId
@@ -1788,6 +1869,9 @@ private class WorldScreenState(
     fun trigger360Panorama() {
         if (capturingPhoto) return
         val sv = surfaceViewRef ?: return
+        if (host.cinematicLookComparison.value.splitWipeEnabled) {
+            host.setCinematicLookSplitWipeEnabled(false)
+        }
         capturingPhoto = true
         capturing360 = true
         captureStatus = ctx.getString(R.string.world_snapshot_360_capturing)
@@ -2087,6 +2171,8 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, weatherSettings) { renderer.weatherSettings = weatherSettings }
     val cinematicLook by host.cinematicLook.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, cinematicLook) { renderer.cinematicLook = cinematicLook }
+    val cinematicLookComparison by host.cinematicLookComparison.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, cinematicLookComparison) { renderer.cinematicLookComparison = cinematicLookComparison }
     val displayPowerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
     val cameraPassthroughPermissionRequester = rememberCameraPermissionRequester(
         host = host,
@@ -2792,6 +2878,14 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
     }
     DisposableEffect(snapshotPreviewBitmap) {
         val current = snapshotPreviewBitmap
+        onDispose {
+            if (current != null && !current.isRecycled) {
+                current.recycle()
+            }
+        }
+    }
+    DisposableEffect(snapshotPreviewBeforeBitmap) {
+        val current = snapshotPreviewBeforeBitmap
         onDispose {
             if (current != null && !current.isRecycled) {
                 current.recycle()
@@ -4779,6 +4873,31 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
             resolution = selectedSnapshotResolution,
             customSnapshotSize = customSnapshotSize,
             deviceTier = deviceTier,
+        )
+
+        // Non-destructive live A/B split-wipe divider overlay drawn above WorldSurfaceView so
+        // PixelCopy captures never burn the divider handle or badges into saved snapshots.
+        val liveComparison by host.cinematicLookComparison.collectAsStateWithLifecycle()
+        val liveTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
+        val liveBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
+        val liveSplitAvailability = app.linkpoint.core.scene.CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = batterySaver || liveTelemetry.powerState.osPowerSaveMode,
+            thermalThrottling = liveTelemetry.powerState.isThermalProtectionActive,
+            stereoPreviewEnabled = stereoEnabled,
+            isFilamentBackend = liveBackendStatus.activeBackend == RenderEngineBackend.FILAMENT,
+            capturingPanorama = capturing360,
+        )
+        ViewportLookCompareOverlay(
+            visible = liveSplitAvailability.available &&
+                liveComparison.splitWipeEnabled &&
+                !liveComparison.bypassActive &&
+                !capturingPhoto &&
+                !capturing360 &&
+                !showSnapshotPreview &&
+                !isInPip,
+            splitRatio = liveComparison.splitRatio,
+            beforeLabel = liveComparison.referenceLabel,
+            onSplitRatioChange = { host.setCinematicLookSplitRatio(it) },
         )
 
         // Dual-ring center reticle crosshair in Mouselook or when using a game controller
@@ -7193,6 +7312,8 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
             onDismiss = {
                 showSnapshotPreview = false
                 snapshotPreviewBitmap = null
+                snapshotPreviewBeforeBitmap = null
+                snapshotPreviewBeforeLabel = null
                 snapshotPreviewMotionClip = null
                 snapshotPreviewIs360 = false
                 snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
@@ -7201,6 +7322,8 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
             studioBackdropMode = snapshotPreviewStudioBackdrop,
             motionReplayClip = snapshotPreviewMotionClip,
             onStatusMessage = { captureStatus = it },
+            beforeBitmap = snapshotPreviewBeforeBitmap,
+            beforeLabel = snapshotPreviewBeforeLabel,
         )
     }
     radialProfileTarget?.let { (profileId, profileName) ->

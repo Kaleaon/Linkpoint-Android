@@ -14,6 +14,7 @@ import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.LiveFacialOverride
 import app.linkpoint.core.scene.PickHit
@@ -213,6 +214,9 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var auroraSettings: AuroraRenderSettings
     var weatherSettings: WeatherSettings
     var cinematicLook: CinematicLookSettings
+    var cinematicLookComparison: CinematicLookComparisonState
+        get() = CinematicLookComparisonState.DEFAULT
+        set(_) {}
     var avatarPoseState: AvatarPoseState
 
     /** Ephemeral live camera facial overrides for the local avatar (isolated from [avatarPoseState]). */
