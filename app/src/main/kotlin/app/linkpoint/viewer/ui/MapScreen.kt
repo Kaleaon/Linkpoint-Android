@@ -136,6 +136,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveCoordinateInputGroup
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -3695,68 +3696,69 @@ private fun MapInspectorSearchAndSelectionSection(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemedTextField(
-                        value = coordXInput,
-                        onValueChange = { next ->
-                            coordXInput = next
-                            updateDestinationFromOverrides(next, coordYInput, coordZInput)
-                        },
-                        label = { Text(stringResource(R.string.world_map_coord_x)) },
-                        isError = coordXError != null,
-                        errorMessage = coordXError,
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal,
-                            imeAction = ImeAction.Next,
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("map_coord_x_input"),
-                    )
-                    ThemedTextField(
-                        value = coordYInput,
-                        onValueChange = { next ->
-                            coordYInput = next
-                            updateDestinationFromOverrides(coordXInput, next, coordZInput)
-                        },
-                        label = { Text(stringResource(R.string.world_map_coord_y)) },
-                        isError = coordYError != null,
-                        errorMessage = coordYError,
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal,
-                            imeAction = ImeAction.Next,
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("map_coord_y_input"),
-                    )
-                    ThemedTextField(
-                        value = coordZInput,
-                        onValueChange = { next ->
-                            coordZInput = next
-                            updateDestinationFromOverrides(coordXInput, coordYInput, next)
-                        },
-                        label = { Text(stringResource(R.string.world_map_coord_z)) },
-                        isError = coordZError != null,
-                        errorMessage = coordZError,
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal,
-                            imeAction = ImeAction.Done,
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("map_coord_z_input"),
-                    )
-                }
+                AdaptiveCoordinateInputGroup(
+                    spacing = 8.dp,
+                    xField = { fieldModifier ->
+                        ThemedTextField(
+                            value = coordXInput,
+                            onValueChange = { next ->
+                                coordXInput = next
+                                updateDestinationFromOverrides(next, coordYInput, coordZInput)
+                            },
+                            label = { Text(stringResource(R.string.world_map_coord_x)) },
+                            isError = coordXError != null,
+                            errorMessage = coordXError,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Decimal,
+                                imeAction = ImeAction.Next,
+                            ),
+                            modifier = fieldModifier
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("map_coord_x_input"),
+                        )
+                    },
+                    yField = { fieldModifier ->
+                        ThemedTextField(
+                            value = coordYInput,
+                            onValueChange = { next ->
+                                coordYInput = next
+                                updateDestinationFromOverrides(coordXInput, next, coordZInput)
+                            },
+                            label = { Text(stringResource(R.string.world_map_coord_y)) },
+                            isError = coordYError != null,
+                            errorMessage = coordYError,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Decimal,
+                                imeAction = ImeAction.Next,
+                            ),
+                            modifier = fieldModifier
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("map_coord_y_input"),
+                        )
+                    },
+                    zField = { fieldModifier ->
+                        ThemedTextField(
+                            value = coordZInput,
+                            onValueChange = { next ->
+                                coordZInput = next
+                                updateDestinationFromOverrides(coordXInput, coordYInput, next)
+                            },
+                            label = { Text(stringResource(R.string.world_map_coord_z)) },
+                            isError = coordZError != null,
+                            errorMessage = coordZError,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Decimal,
+                                imeAction = ImeAction.Done,
+                            ),
+                            modifier = fieldModifier
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("map_coord_z_input"),
+                        )
+                    },
+                )
                 Text(
                     text = if (selIsSameRegion) {
                         stringResource(R.string.world_map_same_region_altitude_hint, defaultSelectedZ.toInt())

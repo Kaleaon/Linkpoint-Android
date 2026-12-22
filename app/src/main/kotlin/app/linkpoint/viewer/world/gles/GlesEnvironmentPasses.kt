@@ -525,6 +525,7 @@ internal class GlesEnvironmentPasses(
     private var shadowLastRenderTerrain = false
     private var shadowFramesSinceLastRedraw = 0
     private val shadowCastersScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(128)
+    private val shadowBatchScratch = GlesShadowBatchScratch<GlesMeshBuffer>()
     var shadowActiveThisFrame: Boolean = false
         private set
     var shadowRedrawnThisFrame: Boolean = false
@@ -1293,6 +1294,8 @@ internal class GlesEnvironmentPasses(
         riggedDepthProgram: GlesProgram?,
         maskedDepthProgram: GlesProgram? = null,
         maskedRiggedDepthProgram: GlesProgram? = null,
+        depthInstancedProgram: GlesProgram? = null,
+        maskedDepthInstancedProgram: GlesProgram? = null,
         whiteTextureId: Int = 0,
         elapsedSeconds: Float = 0f,
         nowNanos: Long = 0L,
@@ -1498,6 +1501,10 @@ internal class GlesEnvironmentPasses(
             riggedDepthProgram = riggedDepthProgram,
             maskedDepthProgram = maskedDepthProgram,
             maskedRiggedDepthProgram = maskedRiggedDepthProgram,
+            depthInstancedProgram = depthInstancedProgram,
+            maskedDepthInstancedProgram = maskedDepthInstancedProgram,
+            isEs3 = isEs3,
+            shadowBatchScratch = shadowBatchScratch,
             whiteTextureId = whiteTextureId,
             elapsedSeconds = elapsedSeconds,
             nowNanos = nowNanos,

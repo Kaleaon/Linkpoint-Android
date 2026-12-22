@@ -1,0 +1,454 @@
+package app.linkpoint.viewer.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.WorldPicker
+import app.linkpoint.viewer.McpRuntimeStatus
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.ui.components.HapticEffect
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@Composable
+internal fun WorldScreenState.WorldInputHandlerEffects() {
+    LaunchedEffect(zoomInPressed) { if (zoomInPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
+    LaunchedEffect(zoomOutPressed) { if (zoomOutPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
+    LaunchedEffect(pitchUpPressed) { if (pitchUpPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
+    LaunchedEffect(pitchDownPressed) { if (pitchDownPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
+
+    LaunchedEffect(isSeated, isFlying, scriptControls.hasVerticalCapture) {
+        if (!shouldShowVerticalButtons(isSeated, scriptControls) || (!isFlying && !scriptControls.hasVerticalCapture)) {
+            upStepJob?.cancel()
+            stepUp = 0
+        }
+    }
+    // Ensure rapid hardware nav-key taps (ACTION_DOWN + ACTION_UP between ticks) always produce a crisp step/turn.
+    LaunchedEffect(host.worldInput, isWorldResumed, renderer) {
+        if (!isWorldResumed) return@LaunchedEffect
+        host.worldInput.movementPulses.collect { action ->
+            when (remapHardwareMovementPulseForCameraMode(renderer.cameraRig.mode, action)) {
+                WorldAction.MOVE_FORWARD -> pulseForwardStep(1, durationMs = KEY_TAP_PULSE_MS)
+                WorldAction.MOVE_BACKWARD -> pulseForwardStep(-1, durationMs = KEY_TAP_PULSE_MS)
+                WorldAction.STRAFE_LEFT -> pulseStrafeStep(1, durationMs = KEY_TAP_PULSE_MS)
+                WorldAction.STRAFE_RIGHT -> pulseStrafeStep(-1, durationMs = KEY_TAP_PULSE_MS)
+                WorldAction.TURN_LEFT -> pulseTurnStep(1, durationMs = KEY_TAP_PULSE_MS, orbitStepRad = KEY_TAP_TURN_RAD)
+                WorldAction.TURN_RIGHT -> pulseTurnStep(-1, durationMs = KEY_TAP_PULSE_MS, orbitStepRad = KEY_TAP_TURN_RAD)
+                WorldAction.JUMP_FLY_UP -> pulseVerticalStep(1, durationMs = KEY_TAP_PULSE_MS)
+                WorldAction.CROUCH_FLY_DOWN -> pulseVerticalStep(-1, durationMs = KEY_TAP_PULSE_MS)
+                else -> Unit
+            }
+        }
+    }
+
+    // Mouse scroll-wheel camera zoom gated on lifecycle resume.
+    LaunchedEffect(host.worldInput, isWorldResumed, renderer) {
+        if (!isWorldResumed) return@LaunchedEffect
+        host.worldInput.mouseScrollZoom.collect { deltaMeters ->
+            renderer.cameraRig.zoom(deltaMeters)
+        }
+    }
+
+    // Hardware keypad escape requests (Menu, Soft Left, Soft Right) release 3D viewport focus to the HUD.
+    LaunchedEffect(host.worldInput, isWorldResumed) {
+        if (!isWorldResumed) return@LaunchedEffect
+        host.worldInput.viewportFocusEscapeRequests.collect {
+            if (shouldReleaseViewportFocusToHud(
+                    isActive = latestIsActive,
+                    isInPip = latestIsInPip,
+                    theaterCockpitActive = theaterCockpitActive,
+                    composeHudFocused = composeHudFocused,
+                    anyOverlayOpen = currentAnyOverlayOpen,
+                    textInputFocused = host.worldInput.textInputFocused,
+                    imeVisible = imeVisible,
+                )
+            ) {
+                releaseViewportFocusToHud()
+            }
+        }
+    }
+
+    // Discrete one-shot hardware keyboard & gamepad actions (Standard SL defaults, editable in Settings).
+    LaunchedEffect(host.worldInput, isWorldResumed, renderer) {
+        if (!isWorldResumed) return@LaunchedEffect
+        host.worldInput.actions.collect { action ->
+            when (action) {
+                WorldAction.TOGGLE_FLY -> {
+                    if (host.session.state.value == ConnectionState.CONNECTED) {
+                        val nextFly = !host.session.isFlying.value
+                        host.session.setFlying(nextFly)
+                        if (!nextFly) {
+                            upStepJob?.cancel()
+                            stepUp = 0
+                        }
+                    }
+                }
+
+                WorldAction.TOGGLE_RUN -> {
+                    if (host.session.state.value == ConnectionState.CONNECTED) {
+                        val nextRun = !host.session.alwaysRun.value
+                        if (!nextRun || !host.rlvaEnabled.value || host.session.rlva.canAlwaysRun()) {
+                            host.session.setAlwaysRun(nextRun)
+                        }
+                    }
+                }
+
+                WorldAction.TOGGLE_MOUSELOOK -> {
+                    renderer.cameraRig.toggleMouselook(host.session.bodyYawRadians)
+                }
+
+                WorldAction.RESET_CAMERA -> {
+                    renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
+                }
+
+                WorldAction.INTERACT_RETICLE -> {
+                    if (diagnosticPickMode) {
+                        renderer.pickDiagnosticCenter()
+                    } else if (!renderer.activateFocusedHudPrim()) {
+                        renderer.pickCenter()?.let { hit ->
+                            val targetId = hit.fullId ?: hit.obj.fullId
+                            if (!hit.isAvatar) host.session.requestObjectProperties(hit.obj.localId, targetId)
+                            openPick(hit)
+                        }
+                    }
+                }
+
+                WorldAction.RELEASE_CONTROLS -> {
+                    host.session.releaseScriptControls()
+                }
+
+                WorldAction.SIT_OR_STAND -> {
+                    if (host.session.state.value == ConnectionState.CONNECTED) {
+                        if (host.session.isSeated.value) {
+                            host.session.standUp()
+                        } else {
+                            val hit = renderer.pickCenter()
+                            val targetId = resolveSitTargetId(hit)
+                            if (hit != null && targetId != null) {
+                                val sitOffset = WorldPicker.localSitOffset(hit, host.session.scene)
+                                host.session.sitOn(targetId, sitOffset)
+                            } else if (host.session.sitOnGround()) {
+                                upStepJob?.cancel()
+                                stepUp = 0
+                            }
+                        }
+                    }
+                }
+
+                WorldAction.SIT_ON_GROUND -> {
+                    if (host.session.state.value == ConnectionState.CONNECTED && !host.session.isGroundSitting.value && host.session.sitOnGround()) {
+                        upStepJob?.cancel()
+                        stepUp = 0
+                    }
+                }
+
+                WorldAction.TOGGLE_VOICE_MUTE -> {
+                    val voice = host.session.voice
+                    if (voice.listenOnly.value) {
+                        val hasMic = ctx.checkSelfPermission(
+                            android.Manifest.permission.RECORD_AUDIO,
+                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                        if (hasMic) {
+                            val fallbackMsg = ctx.getString(R.string.social_voice_status_failed)
+                            val busyLabel = ctx.getString(R.string.voice_action_busy_switching)
+                            val _ = host.voiceActionCoordinator.tryLaunch(
+                                scope = this,
+                                group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
+                                runningLabel = busyLabel,
+                                formatFailure = { formatVoiceFailure(ctx, it, fallbackMsg) },
+                            ) {
+                                voice.rejoinActiveWithMicrophoneResult()
+                            }
+                        } else {
+                            activeTool = ActiveWorldTool.VOICE_MIXER
+                        }
+                    } else {
+                        voice.setMicrophoneMuted(!voice.microphoneMuted.value)
+                    }
+                }
+
+                WorldAction.TOGGLE_MASTER_MUTE -> {
+                    host.toggleMasterMute()
+                }
+
+                WorldAction.FOCUS_CHAT -> {
+                    if (diagnosticPickMode) {
+                        renderer.pickDiagnosticCenter()
+                    } else if (!zenMode && selectedPick == null) {
+                        runCatching { worldChatFocusRequester.requestFocus() }
+                            .onFailure { onFocusChat() }
+                    } else {
+                        onFocusChat()
+                    }
+                }
+
+                WorldAction.TOGGLE_ZEN_HUD -> onToggleZen()
+
+                WorldAction.OPEN_QUICK_MENU -> {
+                    val openDocked = currentOnOpenDockedPane
+                    if (currentSplitCockpitDocked && openDocked != null) {
+                        openDocked(SplitCockpitPane.SEARCH)
+                    } else {
+                        toggleTool(ActiveWorldTool.TOOLS_MENU)
+                    }
+                }
+
+                else -> Unit
+            }
+        }
+    }
+
+    // Non-input 10 Hz stats/HUD state sync and simulator forced-yaw collection stay active while resumed even when overlays suppress world input.
+    LaunchedEffect(isWorldResumed, renderer) {
+        if (!isWorldResumed) return@LaunchedEffect
+        launch {
+            host.session.forcedYawEvents.collect { forcedYaw ->
+                val wrappedYaw = CameraRig.wrapAngle(forcedYaw)
+                renderer.cameraRig.applyForcedAvatarYaw(wrappedYaw)
+                decoupledYawState.reset(wrappedYaw)
+                lastDispatchedAvatarYaw = wrappedYaw
+                cameraTurnPulseActive = false
+            }
+        }
+        while (true) {
+            val hasActiveStatsConsumer =
+                host.performanceMonitorEnabled.value ||
+                    host.showRenderStats.value ||
+                    host.showLagMeter.value ||
+                    host.mcpStatus.value is McpRuntimeStatus.Running ||
+                    host.latestWorldStats.subscriptionCount.value > 0
+            if (hasActiveStatsConsumer) {
+                host.updateLatestWorldStats(renderer.stats)
+            }
+            wornHuds = renderer.wornHuds
+            displayedHud = renderer.displayedHudId
+            visibleHudIds = renderer.visibleHudIds
+            hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+            if (displayedHud == null && hudEditLayoutMode) {
+                hudEditLayoutMode = false
+            }
+            delay(96L)
+        }
+    }
+
+    // Smooth ~60 Hz (or 30 Hz when power/adaptive capped) look/turn/zoom + immediate-edge & 10 Hz simulator AgentUpdate movement dispatch.
+    LaunchedEffect(isWorldInputActive, renderer) {
+        if (!isWorldInputActive) {
+            haltWorldInputs()
+            return@LaunchedEffect
+        }
+        var moveRefreshAccumMs = 0L
+        var lastFwd = 0
+        var lastStrafe = 0
+        var lastUp = 0
+        var lastTurn = 0
+        var lastFly = host.session.isFlying.value
+        var lastFast = false
+        var lastMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK
+        var lastPrimaryFire = false
+        lastDispatchedAvatarYaw = host.session.bodyYawRadians
+        cameraTurnPulseActive = false
+        decoupledYawState.reset(lastDispatchedAvatarYaw)
+        while (true) {
+            val stepMs = if (host.batterySaverEnabled.value || renderer.stats.targetFps <= 35) 33L else 16L
+            val dt = stepMs / 1000f
+            val curAxes = host.worldInput.axes.value
+            val cfg = host.worldInput.config.value
+
+            val uiTurn = when {
+                leftPressed && !rightPressed -> 1
+                rightPressed && !leftPressed -> -1
+                else -> 0
+            }
+            val uiZoom = when {
+                zoomInPressed && !zoomOutPressed -> 1f
+                zoomOutPressed && !zoomInPressed -> -1f
+                else -> 0f
+            }
+            val uiPitch = when {
+                pitchUpPressed && !pitchDownPressed -> 1f
+                pitchDownPressed && !pitchUpPressed -> -1f
+                else -> 0f
+            }
+
+            // Continuous camera orbit / mouselook / zoom from keyboard chords, analog sticks, or held UI buttons.
+            if (abs(curAxes.lookYaw) > 0.01f || abs(curAxes.lookPitch) > 0.01f) {
+                renderer.cameraRig.orbit(
+                    deltaYaw = -curAxes.lookYaw * 2.2f * dt,
+                    deltaPitch = curAxes.lookPitch * 1.8f * dt,
+                )
+            }
+            if (abs(uiPitch) > 0.01f) {
+                renderer.nudgeCameraPitch(uiPitch * 1.4f * dt)
+            }
+            val stick = touchJoystickState
+            val activeCamMode = renderer.cameraRig.mode
+            val activeHwTurnAxis = remapHardwareTurnRateForCameraMode(activeCamMode, curAxes.turnYaw)
+            val dpadStrafeActive = resolveDpadStrafeActive(
+                theaterCockpitActive = theaterCockpitActive,
+                mode = activeCamMode,
+                preferredHorizontalMode = joystickHorizontalMode,
+            )
+            val touchHorizontal = resolveTouchHorizontalMovementForCameraMode(
+                mode = activeCamMode,
+                stick = stick,
+                uiTurn = uiTurn,
+                stepStrafe = stepStrafe,
+                stepTurn = stepTurn,
+                dpadStrafeActive = dpadStrafeActive,
+            )
+            val activeTurnRate = when {
+                abs(activeHwTurnAxis) > ANALOG_TURN_THRESHOLD -> activeHwTurnAxis
+                abs(touchHorizontal.activeTurnRate) > ANALOG_TURN_THRESHOLD -> touchHorizontal.activeTurnRate
+                else -> 0f
+            }
+            val currentScriptControls = host.session.scriptControls.value
+            val localTurnRate = resolveLocalTurnRate(activeTurnRate, currentScriptControls)
+            if (abs(localTurnRate) > ANALOG_TURN_THRESHOLD && activeCamMode.couplesAvatarHeading) {
+                renderer.cameraRig.applyLocomotionTurn(deltaYaw = localTurnRate * cfg.turnSpeedRadPerSec * dt)
+            }
+            val decoupledAvatarYaw = decoupledYawState.step(
+                sessionBodyYaw = host.session.bodyYawRadians,
+                coupled = activeCamMode.couplesAvatarHeading,
+                activeTurnRate = localTurnRate,
+                turnSpeedRadPerSec = cfg.turnSpeedRadPerSec,
+                dt = dt,
+                decoupledTurnActive = abs(localTurnRate) > ANALOG_TURN_THRESHOLD ||
+                    (touchHorizontal.stepTurn != 0 && !isLocalTurnBlocked(touchHorizontal.stepTurn, currentScriptControls)),
+            )
+            val activeZoomRate = resolveActiveZoomRate(
+                axes = curAxes,
+                uiZoom = uiZoom,
+                isMouselook = activeCamMode == CameraMode.MOUSELOOK,
+                scriptControls = currentScriptControls,
+            )
+            if (abs(activeZoomRate) > 0.01f) {
+                renderer.cameraRig.zoom(-activeZoomRate * 12f * dt)
+            }
+
+            val touchFwd = when {
+                stick.active && stick.forwardDir != 0 -> stick.forwardDir
+                fwdPressed && !backPressed -> 1
+                backPressed && !fwdPressed -> -1
+                else -> stepFwd
+            }
+            val touchStrafe = touchHorizontal.strafe
+            val touchTurn = touchHorizontal.turn
+            val currentFly = host.session.isFlying.value
+            val touchUp = when {
+                upPressed && !downPressed -> 1
+                downPressed && !upPressed -> -1
+                else -> stepUp
+            }
+
+            val currentMode = activeCamMode
+            val isMouselook = currentMode == CameraMode.MOUSELOOK
+            val remappedHw = remapHardwareMoveAxesForCameraMode(
+                mode = currentMode,
+                moveStrafe = curAxes.moveStrafe,
+                turnYaw = curAxes.turnYaw,
+            )
+
+            val hwFwd = if (curAxes.moveForward > 0.01f) {
+                1
+            } else if (curAxes.moveForward < -0.01f) {
+                -1
+            } else {
+                0
+            }
+            val hwStrafe = if (remappedHw.strafeAxis > 0.01f) {
+                1
+            } else if (remappedHw.strafeAxis < -0.01f) {
+                -1
+            } else {
+                0
+            }
+            val hwUp = if (curAxes.moveUp > 0.01f) {
+                1
+            } else if (curAxes.moveUp < -0.01f) {
+                -1
+            } else {
+                0
+            }
+            val hwTurn = analogTurnDirection(remappedHw.turnAxis)
+
+            val fwd = if (hwFwd != 0) hwFwd else touchFwd
+            val strafe = if (hwStrafe != 0) hwStrafe else touchStrafe
+            val vertical = if (hwUp != 0) hwUp else touchUp
+            val explicitTurn = if (hwTurn != 0) hwTurn else touchTurn
+            val rlvaCanTempRunNow = !host.rlvaEnabled.value || host.session.rlva.canTempRun()
+            val rlvaCanAlwaysRunNow = !host.rlvaEnabled.value || host.session.rlva.canAlwaysRun()
+            val transientFast = stick.active && stick.runDetent && rlvaCanTempRunNow
+            val fastMove = transientFast || (host.session.alwaysRun.value && rlvaCanAlwaysRunNow)
+            val primaryFireActive = resolvePrimaryFireActive(
+                touchFirePressed = touchFirePressed,
+                hardwarePrimaryFire = curAxes.primaryFire,
+                rightTriggerPressed = curAxes.rightTriggerPressed,
+                isMouselook = isMouselook,
+                scriptControls = currentScriptControls,
+            )
+            val hasInput = fwd != 0 || strafe != 0 || vertical != 0 || explicitTurn != 0 || primaryFireActive
+            val stateChanged = fwd != lastFwd ||
+                strafe != lastStrafe ||
+                vertical != lastUp ||
+                explicitTurn != lastTurn ||
+                currentFly != lastFly ||
+                fastMove != lastFast ||
+                isMouselook != lastMouselook ||
+                primaryFireActive != lastPrimaryFire
+
+            moveRefreshAccumMs += stepMs
+            val step = CameraRig.resolveMovementStep(
+                mode = currentMode,
+                cameraYaw = renderer.cameraRig.yaw,
+                lockedYawOffset = renderer.cameraRig.lockedYawOffset,
+                currentAvatarYaw = decoupledAvatarYaw,
+                lastDispatchedAvatarYaw = lastDispatchedAvatarYaw,
+                hasMovementInput = hasInput,
+                explicitTurn = explicitTurn,
+                stateChanged = stateChanged,
+                moveRefreshDue = moveRefreshAccumMs >= 96L,
+                autoPilotIdle = host.session.autoPilot.value is AutoPilotState.Idle,
+                cameraTurnPulseActive = cameraTurnPulseActive,
+            )
+
+            if (step.shouldDispatch) {
+                moveRefreshAccumMs = 0L
+                lastFwd = fwd
+                lastStrafe = strafe
+                lastUp = vertical
+                lastTurn = explicitTurn
+                lastFly = currentFly
+                lastFast = fastMove
+                lastMouselook = isMouselook
+                lastPrimaryFire = primaryFireActive
+                lastDispatchedAvatarYaw = step.avatarYaw
+                cameraTurnPulseActive = explicitTurn == 0 && step.headingChangedFromCamera
+                val cameraHeadingOnly = !hasInput && !stateChanged
+                host.setMouselookActive(isMouselook)
+                host.session.setMovement(
+                    forward = fwd,
+                    strafe = strafe,
+                    up = vertical,
+                    yaw = step.avatarYaw,
+                    fly = currentFly,
+                    fast = transientFast,
+                    turn = step.effectiveTurn,
+                    mouselook = isMouselook,
+                    primaryFire = primaryFireActive,
+                    cameraHeadingOnly = cameraHeadingOnly,
+                )
+                decoupledYawState.onDispatched(step.avatarYaw)
+            }
+            delay(stepMs)
+        }
+    }
+}
