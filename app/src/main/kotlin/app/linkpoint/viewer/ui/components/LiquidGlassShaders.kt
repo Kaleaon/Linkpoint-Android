@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ColorScheme
@@ -35,6 +36,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
@@ -59,6 +61,7 @@ import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import kotlin.math.PI
 import kotlin.math.abs
@@ -135,7 +138,8 @@ object LiquidGlassShaderSources {
 
     /**
      * Frutiger Aero "wet glass" horizon gloss shader:
-     * crisp 48% upper specular curve + luminous aurora bottom reflection.
+     * crisp 48% upper specular curve + luminous aurora bottom reflection with luminance-clamped
+     * mix blending so dark surfaces cap specular contribution at 0.14 and light surfaces at 0.22.
      */
     const val FRUTIGER_AERO_GLOSS_AGSL: String = """
         uniform float2 uResolution;
@@ -143,13 +147,31 @@ object LiquidGlassShaderSources {
         uniform float4 uAccent;
         uniform float4 uHighlight;
 
+        float srgbToLinear(float c) {
+            float v = clamp(c, 0.0, 1.0);
+            return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4);
+        }
+
         half4 main(float2 fragCoord) {
             float2 res = max(uResolution, float2(1.0, 1.0));
             float2 uv = fragCoord / res;
+            float baseLum = 0.2126 * srgbToLinear(uBase.r)
+                + 0.7152 * srgbToLinear(uBase.g)
+                + 0.0722 * srgbToLinear(uBase.b);
+            float upperPeak = baseLum < 0.20
+                ? mix(0.14, 0.02, smoothstep(0.04, 0.14, baseLum))
+                : mix(0.02, 0.22, smoothstep(0.20, 0.50, baseLum));
+            float upperFloor = upperPeak * 0.35;
+            float bottomPeak = mix(0.12, 0.16, smoothstep(0.14, 0.50, baseLum));
+
             float horizon = 0.46 + 0.05 * cos((uv.x - 0.5) * 3.14159);
-            float upperGloss = (1.0 - smoothstep(horizon - 0.02, horizon + 0.015, uv.y)) * (0.34 - uv.y * 0.32);
-            float bottomGlow = smoothstep(0.62, 1.0, uv.y) * (1.0 - abs(uv.x - 0.5) * 1.1) * 0.22;
-            float3 rgb = uBase.rgb + uHighlight.rgb * max(upperGloss, 0.0) + uAccent.rgb * max(bottomGlow, 0.0);
+            float upperMask = 1.0 - smoothstep(horizon - 0.02, horizon + 0.015, uv.y);
+            float upperFalloff = clamp(uv.y / max(horizon, 0.001), 0.0, 1.0);
+            float upperGloss = upperMask * mix(upperPeak, upperFloor, upperFalloff);
+            float bottomGlow = smoothstep(0.62, 1.0, uv.y) * max(1.0 - abs(uv.x - 0.5) * 1.1, 0.0) * bottomPeak;
+
+            float3 rgb = mix(uBase.rgb, uHighlight.rgb, clamp(upperGloss, 0.0, upperPeak));
+            rgb = mix(rgb, uAccent.rgb, clamp(bottomGlow, 0.0, bottomPeak));
             return half4(clamp(rgb, 0.0, 1.0), uBase.a);
         }
     """
@@ -158,7 +180,8 @@ object LiquidGlassShaderSources {
 /**
  * Renders a Liquid Glass refractive frosted panel surface using:
  * - Real AGSL [RuntimeShader] (`REFRACTIVE_GLASS_AGSL`) on Android 13+ (API 33+) when [glassEnabled] is true
- * - Multi-stop translucent frosted sheen + specular bevel rim on API 26–32 or when [glassEnabled] is false
+ * - Multi-stop translucent frosted sheen + specular bevel rim on API 26–32 or software canvases when [glassEnabled] is true
+ * - Clean opaque (`alpha = 1f`) solid fill + crisp 1dp [borderColor] outline when [glassEnabled] is false
  */
 fun Modifier.liquidGlassSurface(
     tint: Color,
@@ -186,7 +209,20 @@ fun Modifier.liquidGlassSurface(
         null
     }
 
-    val agslShader: RuntimeShader? = if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    if (!glassEnabled) {
+        val opaqueFill = tint.copy(alpha = 1f)
+        return@drawWithCache onDrawBehind {
+            drawOpaqueGlassFallback(
+                fillColor = opaqueFill,
+                topCorner = topCorner,
+                asymmetricPath = asymmetricPath,
+                borderColor = borderColor,
+                drawRim = drawRim,
+            )
+        }
+    }
+
+    val agslShader: RuntimeShader? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         runCatching { RuntimeShader(LiquidGlassShaderSources.REFRACTIVE_GLASS_AGSL) }.getOrNull()
     } else {
         null
@@ -256,6 +292,35 @@ private fun liquidGlassSpecularCapBrush(
         1.0f to Color.Transparent,
     ),
 )
+
+private fun DrawScope.drawOpaqueGlassFallback(
+    fillColor: Color,
+    topCorner: CornerRadius,
+    asymmetricPath: Path?,
+    borderColor: Color,
+    drawRim: Boolean = true,
+) {
+    val opaqueFill = fillColor.copy(alpha = 1f)
+    val rimStroke = if (drawRim) Stroke(width = 1.dp.toPx()) else null
+    if (asymmetricPath != null) {
+        drawPath(path = asymmetricPath, color = opaqueFill)
+        if (rimStroke != null) {
+            drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
+        }
+    } else {
+        drawRoundRect(
+            color = opaqueFill,
+            cornerRadius = topCorner,
+        )
+        if (rimStroke != null) {
+            drawRoundRect(
+                color = borderColor,
+                cornerRadius = topCorner,
+                style = rimStroke,
+            )
+        }
+    }
+}
 
 private fun DrawScope.drawLiquidGlassSurface(
     agslShader: RuntimeShader?,
@@ -372,7 +437,11 @@ fun Modifier.frutigerAeroGloss(
     } else {
         null
     }
-    val upperGloss = frutigerAeroUpperGlossBrush(accent, highlight)
+    val upperGloss = frutigerAeroUpperGlossBrush(
+        baseLuminance = ColorContrast.relativeLuminance(base),
+        accent = accent,
+        highlight = highlight,
+    )
     onDrawBehind {
         drawFrutigerAeroGloss(
             agslShader = agslShader,
@@ -390,16 +459,22 @@ fun Modifier.frutigerAeroGloss(
 }
 
 private fun frutigerAeroUpperGlossBrush(
+    baseLuminance: Double,
     accent: Color,
     highlight: Color,
-): Brush = Brush.verticalGradient(
-    colorStops = arrayOf(
-        0.0f to highlight.copy(alpha = 0.34f),
-        0.47f to highlight.copy(alpha = 0.12f),
-        0.49f to Color.Transparent,
-        1.0f to accent.copy(alpha = 0.16f),
-    ),
-)
+): Brush {
+    val upperPeak = ColorContrast.aeroGlossUpperPeak(baseLuminance)
+    val upperFloor = upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO
+    val bottomPeak = ColorContrast.aeroGlossBottomPeak(baseLuminance)
+    return Brush.verticalGradient(
+        colorStops = arrayOf(
+            0.0f to highlight.copy(alpha = upperPeak),
+            0.47f to highlight.copy(alpha = upperFloor),
+            0.49f to Color.Transparent,
+            1.0f to accent.copy(alpha = bottomPeak),
+        ),
+    )
+}
 
 private fun DrawScope.drawFrutigerAeroGloss(
     agslShader: RuntimeShader?,
@@ -518,6 +593,7 @@ private class ThemedFrutigerAeroGlossNode(
     private var cachedAgslShader: RuntimeShader? = null
     private var shaderInitialized: Boolean = false
     private var cachedUpperGloss: Brush? = null
+    private var cachedTint: Color = Color.Unspecified
     private var cachedAccent: Color = Color.Unspecified
     private var cachedHighlight: Color = Color.Unspecified
     private var cachedPathSize: Size = Size.Unspecified
@@ -594,9 +670,18 @@ private class ThemedFrutigerAeroGlossNode(
             null
         }
 
-        val upperGloss = if (cachedUpperGloss == null || cachedAccent != accent || cachedHighlight != highlight) {
-            frutigerAeroUpperGlossBrush(accent, highlight).also {
+        val upperGloss = if (cachedUpperGloss == null ||
+            cachedTint != tint ||
+            cachedAccent != accent ||
+            cachedHighlight != highlight
+        ) {
+            frutigerAeroUpperGlossBrush(
+                baseLuminance = ColorContrast.relativeLuminance(tint),
+                accent = accent,
+                highlight = highlight,
+            ).also {
                 cachedUpperGloss = it
+                cachedTint = tint
                 cachedAccent = accent
                 cachedHighlight = highlight
             }
@@ -1004,7 +1089,301 @@ private data class Bevel3DFrameElement(
     }
 }
 
+internal data class ResolvedBevel3DColors(
+    val outerLight: Color,
+    val outerDark: Color,
+    val innerLight: Color,
+    val innerDark: Color,
+)
+
+internal fun resolveBevel3DColors(
+    isLight: Boolean,
+    specularHighlight: Color,
+    surfaceBright: Color,
+    scrim: Color,
+    lightEdge: Color? = null,
+    darkEdge: Color? = null,
+    innerLight: Color? = null,
+    innerDark: Color? = null,
+): ResolvedBevel3DColors = if (isLight) {
+    ResolvedBevel3DColors(
+        outerLight = lightEdge ?: specularHighlight.copy(alpha = 0.72f),
+        outerDark = darkEdge ?: scrim.copy(alpha = 0.58f),
+        innerLight = innerLight ?: specularHighlight.copy(alpha = 0.34f),
+        innerDark = innerDark ?: scrim.copy(alpha = 0.28f),
+    )
+} else {
+    ResolvedBevel3DColors(
+        outerLight = lightEdge
+            ?: ColorContrast.blend(surfaceBright, specularHighlight, 0.35f).copy(alpha = 0.72f),
+        outerDark = darkEdge ?: scrim.copy(alpha = 0.92f),
+        innerLight = innerLight
+            ?: ColorContrast.blend(surfaceBright, specularHighlight, 0.18f).copy(alpha = 0.42f),
+        innerDark = innerDark ?: scrim.copy(alpha = 0.56f),
+    )
+}
+
 private class Bevel3DFrameNode(
+    private var sunken: Boolean,
+    private var lightEdge: Color?,
+    private var darkEdge: Color?,
+    private var innerLight: Color?,
+    private var innerDark: Color?,
+    private var doubleBevel: Boolean,
+    private var strokeWidth: Dp,
+) : Modifier.Node(),
+    DrawModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    private val outerTopLeftPath = Path()
+    private val outerBottomRightPath = Path()
+    private val innerTopLeftPath = Path()
+    private val innerBottomRightPath = Path()
+
+    fun update(
+        sunken: Boolean,
+        lightEdge: Color?,
+        darkEdge: Color?,
+        innerLight: Color?,
+        innerDark: Color?,
+        doubleBevel: Boolean,
+        strokeWidth: Dp,
+    ) {
+        val changed = this.sunken != sunken ||
+            this.lightEdge != lightEdge ||
+            this.darkEdge != darkEdge ||
+            this.innerLight != innerLight ||
+            this.innerDark != innerDark ||
+            this.doubleBevel != doubleBevel ||
+            this.strokeWidth != strokeWidth
+        this.sunken = sunken
+        this.lightEdge = lightEdge
+        this.darkEdge = darkEdge
+        this.innerLight = innerLight
+        this.innerDark = innerDark
+        this.doubleBevel = doubleBevel
+        this.strokeWidth = strokeWidth
+        if (changed && isAttached) {
+            invalidateDraw()
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        val w = size.width
+        val h = size.height
+        val rawStroke = strokeWidth.toPx()
+        if (w <= 0f || h <= 0f || rawStroke <= 0f) return
+        val stroke = rawStroke.coerceAtMost(minOf(w, h) / 2f)
+
+        val lp = currentValueOf(LocalLinkpoint)
+        val cs = currentValueOf(LocalLinkpointColorScheme)
+        val resolved = resolveBevel3DColors(
+            isLight = lp.isLight,
+            specularHighlight = lp.specularHighlight,
+            surfaceBright = cs.surfaceBright,
+            scrim = cs.scrim,
+            lightEdge = lightEdge,
+            darkEdge = darkEdge,
+            innerLight = innerLight,
+            innerDark = innerDark,
+        )
+        val topLeftOuter = if (sunken) resolved.outerDark else resolved.outerLight
+        val bottomRightOuter = if (sunken) resolved.outerLight else resolved.outerDark
+        val topLeftInner = if (sunken) resolved.innerDark else resolved.innerLight
+        val bottomRightInner = if (sunken) resolved.innerLight else resolved.innerDark
+
+        drawMiteredBevelRing(
+            width = w,
+            height = h,
+            inset = 0f,
+            thickness = stroke,
+            topLeftColor = topLeftOuter,
+            bottomRightColor = bottomRightOuter,
+            topLeftPath = outerTopLeftPath,
+            bottomRightPath = outerBottomRightPath,
+        )
+
+        if (doubleBevel && w > stroke * 6f && h > stroke * 6f) {
+            drawMiteredBevelRing(
+                width = w,
+                height = h,
+                inset = stroke,
+                thickness = stroke,
+                topLeftColor = topLeftInner,
+                bottomRightColor = bottomRightInner,
+                topLeftPath = innerTopLeftPath,
+                bottomRightPath = innerBottomRightPath,
+            )
+        }
+    }
+
+    private fun DrawScope.drawMiteredBevelRing(
+        width: Float,
+        height: Float,
+        inset: Float,
+        thickness: Float,
+        topLeftColor: Color,
+        bottomRightColor: Color,
+        topLeftPath: Path,
+        bottomRightPath: Path,
+    ) {
+        val left = inset
+        val top = inset
+        val right = width - inset
+        val bottom = height - inset
+        val innerLeft = left + thickness
+        val innerTop = top + thickness
+        val innerRight = right - thickness
+        val innerBottom = bottom - thickness
+
+        // Unified top + left mitered bevel polygon: seamless top-left corner,
+        // 45-degree mitered joins at top-right and bottom-left corners.
+        topLeftPath.rewind()
+        topLeftPath.moveTo(left, bottom)
+        topLeftPath.lineTo(left, top)
+        topLeftPath.lineTo(right, top)
+        topLeftPath.lineTo(innerRight, innerTop)
+        topLeftPath.lineTo(innerLeft, innerTop)
+        topLeftPath.lineTo(innerLeft, innerBottom)
+        topLeftPath.close()
+        drawPath(path = topLeftPath, color = topLeftColor)
+
+        // Unified bottom + right mitered bevel polygon: seamless bottom-right corner,
+        // 45-degree mitered joins meeting top-left at top-right and bottom-left corners.
+        bottomRightPath.rewind()
+        bottomRightPath.moveTo(right, top)
+        bottomRightPath.lineTo(right, bottom)
+        bottomRightPath.lineTo(left, bottom)
+        bottomRightPath.lineTo(innerLeft, innerBottom)
+        bottomRightPath.lineTo(innerRight, innerBottom)
+        bottomRightPath.lineTo(innerRight, innerTop)
+        bottomRightPath.close()
+        drawPath(path = bottomRightPath, color = bottomRightColor)
+    }
+}
+
+/**
+ * Convenience overload for [bevel3DFrame] using [raised] polarity, bevel [thickness],
+ * and an explicit [doubleBevel] toggle.
+ */
+fun Modifier.bevel3DFrame(
+    raised: Boolean,
+    thickness: Dp = 1.5.dp,
+    doubleBevel: Boolean = false,
+): Modifier = bevel3DFrame(
+    sunken = !raised,
+    doubleBevel = doubleBevel,
+    strokeWidth = thickness,
+)
+
+/**
+ * Reusable Retro OS sunken input-well bevel modifier.
+ * Draws a sharp-cornered sunken 3D bevel (dark top/left edges, bright bottom/right edges)
+ * using the canonical bevel [thickness] (2dp by default, matching Retro OS `.input` spec).
+ */
+fun Modifier.sunkenWellBevel(
+    thickness: Dp = 2.dp,
+    lightEdge: Color? = null,
+    darkEdge: Color? = null,
+    innerLight: Color? = null,
+    innerDark: Color? = null,
+): Modifier = bevel3DFrame(
+    sunken = true,
+    lightEdge = lightEdge,
+    darkEdge = darkEdge,
+    innerLight = innerLight,
+    innerDark = innerDark,
+    doubleBevel = thickness >= 2.dp,
+    strokeWidth = thickness.coerceAtMost(1.5.dp),
+)
+
+/**
+ * Applies Retro OS (`NavChrome.WIN95_CLASSIC`) sunken input-well styling (sharp corners,
+ * `look.inputContainer` background, canonical sunken 2dp bevel, inner padding, and optional
+ * [testTag]) when [ResolvedLook.retroControlBevel] is enabled; leaves non-Win95 themes untouched.
+ */
+fun Modifier.retroInputWell(
+    look: ResolvedLook,
+    testTag: String? = null,
+): Modifier {
+    val retroBevel = look.retroControlBevel
+    if (!retroBevel.enabled) return this
+    val styled = this
+        .clip(RectangleShape)
+        .background(look.inputContainer)
+        .sunkenWellBevel(thickness = retroBevel.thickness)
+        .padding(horizontal = 6.dp, vertical = 4.dp)
+    return if (testTag != null) styled.testTag(testTag) else styled
+}
+
+/**
+ * Reusable circular 3D sunken-bevel modifier for Retro OS circular wells (such as Win95 radio
+ * indicators). Draws dark top-left arcs (135°..315°) and bright bottom-right arcs (-45°..135°)
+ * matching the inset depth and palette of [bevel3DFrame].
+ */
+fun Modifier.circularSunkenBevel(
+    thickness: Dp = 2.dp,
+    sunken: Boolean = true,
+    lightEdge: Color? = null,
+    darkEdge: Color? = null,
+    innerLight: Color? = null,
+    innerDark: Color? = null,
+): Modifier = this then CircularSunkenBevelElement(
+    sunken = sunken,
+    lightEdge = lightEdge,
+    darkEdge = darkEdge,
+    innerLight = innerLight,
+    innerDark = innerDark,
+    doubleBevel = thickness >= 2.dp,
+    strokeWidth = thickness.coerceAtMost(1.5.dp),
+)
+
+private data class CircularSunkenBevelElement(
+    val sunken: Boolean,
+    val lightEdge: Color?,
+    val darkEdge: Color?,
+    val innerLight: Color?,
+    val innerDark: Color?,
+    val doubleBevel: Boolean,
+    val strokeWidth: Dp,
+) : ModifierNodeElement<CircularSunkenBevelNode>() {
+
+    override fun create(): CircularSunkenBevelNode = CircularSunkenBevelNode(
+        sunken = sunken,
+        lightEdge = lightEdge,
+        darkEdge = darkEdge,
+        innerLight = innerLight,
+        innerDark = innerDark,
+        doubleBevel = doubleBevel,
+        strokeWidth = strokeWidth,
+    )
+
+    override fun update(node: CircularSunkenBevelNode) {
+        node.update(
+            sunken = sunken,
+            lightEdge = lightEdge,
+            darkEdge = darkEdge,
+            innerLight = innerLight,
+            innerDark = innerDark,
+            doubleBevel = doubleBevel,
+            strokeWidth = strokeWidth,
+        )
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "circularSunkenBevel"
+        properties["sunken"] = sunken
+        properties["lightEdge"] = lightEdge
+        properties["darkEdge"] = darkEdge
+        properties["innerLight"] = innerLight
+        properties["innerDark"] = innerDark
+        properties["doubleBevel"] = doubleBevel
+        properties["strokeWidth"] = strokeWidth
+    }
+}
+
+private class CircularSunkenBevelNode(
     private var sunken: Boolean,
     private var lightEdge: Color?,
     private var darkEdge: Color?,
@@ -1058,35 +1437,63 @@ private class Bevel3DFrameNode(
         val topLeftInner = if (sunken) resolvedInnerDark else resolvedInnerLight
         val bottomRightInner = if (sunken) resolvedInnerLight else resolvedInnerDark
 
-        val w = size.width
-        val h = size.height
-        // Outer 1px bevel
-        drawLine(topLeftOuter, Offset(0f, stroke / 2f), Offset(w, stroke / 2f), strokeWidth = stroke)
-        drawLine(topLeftOuter, Offset(stroke / 2f, 0f), Offset(stroke / 2f, h), strokeWidth = stroke)
-        drawLine(bottomRightOuter, Offset(0f, h - stroke / 2f), Offset(w, h - stroke / 2f), strokeWidth = stroke)
-        drawLine(bottomRightOuter, Offset(w - stroke / 2f, 0f), Offset(w - stroke / 2f, h), strokeWidth = stroke)
+        val diameter = minOf(size.width, size.height)
+        val outerInset = stroke / 2f
+        val outerSize = Size(
+            width = (size.width - stroke).coerceAtLeast(0f),
+            height = (size.height - stroke).coerceAtLeast(0f),
+        )
+        val outerTopLeft = Offset(outerInset, outerInset)
+        val arcStroke = Stroke(width = stroke)
 
-        if (doubleBevel && w > stroke * 6f && h > stroke * 6f) {
+        drawArc(
+            color = topLeftOuter,
+            startAngle = 135f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = outerTopLeft,
+            size = outerSize,
+            style = arcStroke,
+        )
+        drawArc(
+            color = bottomRightOuter,
+            startAngle = -45f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = outerTopLeft,
+            size = outerSize,
+            style = arcStroke,
+        )
+
+        if (doubleBevel && diameter > stroke * 6f) {
             val o = stroke * 1.15f
-            drawLine(topLeftInner, Offset(o, o + stroke / 2f), Offset(w - o, o + stroke / 2f), strokeWidth = stroke)
-            drawLine(topLeftInner, Offset(o + stroke / 2f, o), Offset(o + stroke / 2f, h - o), strokeWidth = stroke)
-            drawLine(bottomRightInner, Offset(o, h - o - stroke / 2f), Offset(w - o, h - o - stroke / 2f), strokeWidth = stroke)
-            drawLine(bottomRightInner, Offset(w - o - stroke / 2f, o), Offset(w - o - stroke / 2f, h - o), strokeWidth = stroke)
+            val innerInset = o + stroke / 2f
+            val innerSize = Size(
+                width = (size.width - innerInset * 2f).coerceAtLeast(0f),
+                height = (size.height - innerInset * 2f).coerceAtLeast(0f),
+            )
+            val innerTopLeft = Offset(innerInset, innerInset)
+            drawArc(
+                color = topLeftInner,
+                startAngle = 135f,
+                sweepAngle = 180f,
+                useCenter = false,
+                topLeft = innerTopLeft,
+                size = innerSize,
+                style = arcStroke,
+            )
+            drawArc(
+                color = bottomRightInner,
+                startAngle = -45f,
+                sweepAngle = 180f,
+                useCenter = false,
+                topLeft = innerTopLeft,
+                size = innerSize,
+                style = arcStroke,
+            )
         }
     }
 }
-
-/**
- * Convenience overload for [bevel3DFrame] using [raised] polarity and bevel [thickness].
- */
-fun Modifier.bevel3DFrame(
-    raised: Boolean,
-    thickness: Dp = 1.5.dp,
-): Modifier = bevel3DFrame(
-    sunken = !raised,
-    doubleBevel = thickness >= 2.dp,
-    strokeWidth = thickness.coerceAtMost(1.5.dp),
-)
 
 /**
  * Authentic 45-degree chamfered corner [Shape] used by Stargate Command panels and chips.
@@ -1462,14 +1869,11 @@ private class ThemedLiquidGlassNode(
 
     override fun ContentDrawScope.draw() {
         val cs = currentValueOf(LocalLinkpointColorScheme)
-        val lp = currentValueOf(LocalLinkpoint)
         val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
-        val tint = cs.surfaceContainerHigh.copy(alpha = alpha)
-        val highlight = lp.specularHighlight
-        val isLight = lp.isLight
+        val opaqueSurfaceColor = cs.surfaceContainerHigh.copy(alpha = 1f)
         val resolvedBorderColor = borderColor ?: ColorContrast.ensureMinContrast(
             fg = cs.outlineVariant,
-            bg = cs.surfaceContainerHigh.copy(alpha = 1f),
+            bg = opaqueSurfaceColor,
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
         val topRadiusPx = cornerRadius.toPx()
@@ -1495,7 +1899,24 @@ private class ThemedLiquidGlassNode(
             null
         }
 
-        val agslShader = if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (!glassEnabled) {
+            drawOpaqueGlassFallback(
+                fillColor = opaqueSurfaceColor,
+                topCorner = topCorner,
+                asymmetricPath = asymmetricPath,
+                borderColor = resolvedBorderColor,
+                drawRim = drawRim,
+            )
+            drawContent()
+            return
+        }
+
+        val lp = currentValueOf(LocalLinkpoint)
+        val tint = cs.surfaceContainerHigh.copy(alpha = alpha)
+        val highlight = lp.specularHighlight
+        val isLight = lp.isLight
+
+        val agslShader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (!shaderInitialized) {
                 cachedAgslShader = runCatching { RuntimeShader(LiquidGlassShaderSources.REFRACTIVE_GLASS_AGSL) }.getOrNull()
                 shaderInitialized = true
