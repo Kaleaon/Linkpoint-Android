@@ -56,7 +56,7 @@ class EepMyEnvironmentsUiTest {
         assertTrue("QuickPrefsDrawer must expose My Environments chip", quickPrefs.contains("quick_prefs_my_environments"))
         assertTrue("QuickPrefsDrawer must mount MyEnvironmentsPickerSheet", quickPrefs.contains("MyEnvironmentsPickerSheet("))
         assertTrue("QuickPrefsDrawer must respect RLVa lock", quickPrefs.contains("quick_prefs_rlva_env_locked"))
-        assertTrue("QuickPrefsDrawer must recompose on rlvaRestrictions", quickPrefs.contains("host.session.rlvaRestrictions.collectAsState()"))
+        assertTrue("QuickPrefsDrawer must recompose on rlvaRestrictions", quickPrefs.contains("host.session.rlvaRestrictions.collectAsStateWithLifecycle()"))
         assertTrue("QuickPrefsDrawer must display phototoolsSky.activePreset when activeAssetId != null", quickPrefs.contains("phototoolsSky.activeAssetId != null"))
 
         assertTrue("EepEditorDialog must expose Load from Inventory button", eepEditor.contains("eep_load_inventory_button"))

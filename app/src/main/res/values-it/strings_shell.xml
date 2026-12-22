@@ -86,6 +86,9 @@
     <string name="dest_offline_grid_oar_runtime_status">Stato del simulatore: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">Layout sandbox a regione singola incluso</string>
     <string name="dest_offline_grid_oar_title">Stato del mondo OAR</string>
+    <string name="dest_offline_grid_pfs_body">Apri o salva pacchetti .pfs completi che preservano geometria prim, materiali PBR, funzionalità e risorse incluse.</string>
+    <string name="dest_offline_grid_pfs_subtitle">Pacchetto nativo versionato con salvataggio automatico</string>
+    <string name="dest_offline_grid_pfs_title">Progetto PrimForge (.pfs)</string>
     <string name="dest_teleport_go">Teletrasporta</string>
     <string name="dest_teleport_slurl_label">Regione, SLurl o Regione/x/y/z</string>
     <string name="dest_transactions_subtitle">Saldo in tempo reale e registro trasferimenti della sessione</string>
@@ -358,6 +361,10 @@
     <string name="offline_dressing_room_queue_next_login">Metti in coda al prossimo accesso</string>
     <string name="offline_dressing_room_reset_camera_cd">Ripristina vista fotocamera</string>
     <string name="offline_dressing_room_save_portrait">Salva ritratto</string>
+    <string name="offline_grid_pfs_open_btn">Apri .pfs</string>
+    <string name="offline_grid_pfs_recover_btn">Ripristina salvataggio</string>
+    <string name="offline_grid_pfs_recovery_available">Rilevato salvataggio automatico o registro annullamenti.</string>
+    <string name="offline_grid_pfs_save_btn">Salva .pfs</string>
     <string name="offline_hub_accounts_label">Profilo</string>
     <string name="offline_hub_chat_all_channel">Tutti (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">Tutti i canali</string>
@@ -1017,6 +1024,10 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_oar_open_failed">Impossibile aprire il file OAR di destinazione</string>
     <string name="shell_dest_password_reset_failed">Reimpostazione password non riuscita: %1$s</string>
     <string name="shell_dest_password_updated">Password aggiornata per %1$s.</string>
+    <string name="shell_dest_pfs_failed">Operazione progetto non riuscita: %1$s</string>
+    <string name="shell_dest_pfs_opened">Aperto %1$s (prim: %2$d, risorse: %3$d)</string>
+    <string name="shell_dest_pfs_recovered">Progetto ripristinato (prim: %1$d, registro: %2$d)</string>
+    <string name="shell_dest_pfs_saved">Pacchetto .pfs salvato (prim: %1$d, dimensione: %2$s)</string>
     <string name="shell_dest_unknown_error">errore sconosciuto</string>
     <string name="shell_dev_3d_hud_active_subtitle">Overlay mobile Ispeziona 3D attivo sulla vista Mondo</string>
     <string name="shell_dev_3d_hud_disabled_summary">Disattivato — nasconde ispettore oggetti 3D, filtri isolamento livelli e HUD di autodiagnosi dalla vista Mondo.</string>
@@ -1111,6 +1122,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_6_digit_code_from_authenticator">Codice a 6 cifre dall\'app di autenticazione</string>
     <string name="shell_login_add_custom_grid">Aggiungi grid personalizzata</string>
     <string name="shell_login_add_custom_grid_2">Aggiungi grid personalizzata</string>
+    <string name="shell_login_add_custom_tile">+ Personalizzata</string>
     <string name="shell_login_add_grid">Aggiungi grid</string>
     <string name="shell_login_add_grid_failed_error">Impossibile aggiungere la grid personalizzata</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · Accesso grid</string>
@@ -1156,6 +1168,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_create_account">Crea account</string>
     <string name="shell_login_crt_off">CRT:OFF</string>
     <string name="shell_login_crt_on">CRT:ON</string>
+    <string name="shell_login_custom_profile">— Profilo personalizzato —</string>
     <string name="shell_login_custom_region_or_slurl">Regione personalizzata o SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // AUTENTICAZIONE GRID</string>
     <string name="shell_login_delete_grid_cd">Elimina %1$s</string>
@@ -1190,6 +1203,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_mfa_optional_label">Codice autenticatore (facoltativo)</string>
     <string name="shell_login_mfa_required_label">Codice autenticatore (obbligatorio)</string>
     <string name="shell_login_mfa_wait_next_code">Attendi il prossimo codice a 6 cifre nella tua app di autenticazione e riprova.</string>
+    <string name="shell_login_mode_grid">Accesso grid</string>
+    <string name="shell_login_mode_offline">Modalità offline</string>
     <string name="shell_login_need_help_logging_in">Serve aiuto per accedere?</string>
     <string name="shell_login_orbital_cockpit_link">COLLEGAMENTO COCKPIT ORBITALE</string>
     <string name="shell_login_overlay_controls">Controlli e tasti rapidi</string>
@@ -1210,6 +1225,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_region_region_x_y_z">Regione, Regione/x/y/z o SLurl</string>
     <string name="shell_login_remember_name">Ricorda il mio nome su questo dispositivo</string>
     <string name="shell_login_remove_account_cd">Rimuovi account salvato %1$s</string>
+    <string name="shell_login_remove_profile">Rimuovi</string>
     <string name="shell_login_reset_password">Reimposta password</string>
     <string name="shell_login_save_password_encrypted">Salva password (crittografata)</string>
     <string name="shell_login_saved_accounts">Account salvati</string>
