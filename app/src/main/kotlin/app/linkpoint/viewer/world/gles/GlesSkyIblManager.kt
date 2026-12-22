@@ -847,5 +847,76 @@ internal class GlesSkyIblManager(
                 DynamicCubemap.generate(neutralSky, neutralState, size = NEUTRAL_CUBEMAP_SIZE),
             )
         }
+
+        /** Binds terrain ES 3.0 IBL uniforms/textures or disables IBL if [skyIbl] is null, restoring `GL_TEXTURE0`. */
+        internal fun bindTerrainIbl(skyIbl: GlesSkyIblManager?, program: GlesProgram, ambiance: Float) {
+            if (skyIbl != null) {
+                skyIbl.bindForProgram(
+                    program = program,
+                    envMapUnit = TERRAIN_IBL_ENV_TEXTURE_UNIT,
+                    brdfLutUnit = TERRAIN_BRDF_LUT_TEXTURE_UNIT,
+                    ambiance = ambiance,
+                )
+            } else {
+                val iblParamsLoc = program.uniform("uIblParams")
+                if (iblParamsLoc >= 0) GLES20.glUniform4f(iblParamsLoc, 0f, 0f, 0f, 1f)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            }
+        }
     }
+}
+
+/**
+ * Shared OpenGL ES 3.0 GLSL snippets for sky IBL cubemap sampling, split-sum BRDF LUT evaluation,
+ * and L2 spherical harmonics diffuse irradiance.
+ */
+internal object GlesSkyIblShaderSnippets {
+    private fun indentBlock(block: String, indent: String): String = block.trimIndent().lineSequence().joinToString("\n") { line -> if (line.isEmpty()) "" else "$indent$line" }
+
+    fun iblUniformsDeclsSnippet(indent: String): String = indentBlock(
+        """
+            uniform samplerCube uIblEnvMap;
+            uniform sampler2D uBrdfLut;
+            uniform vec3 uIblSh[9];
+            uniform vec4 uIblParams;
+            #define uIblMaxMip uIblParams.y
+            #define uIblAmbiance uIblParams.w
+            """,
+        indent,
+    )
+
+    fun evalShIrradianceSnippet(indent: String): String = indentBlock(
+        """
+            vec3 evalShIrradiance(vec3 n) {
+                vec3 res = uIblSh[0]
+                    + uIblSh[1] * n.y
+                    + uIblSh[2] * n.z
+                    + uIblSh[3] * n.x
+                    + uIblSh[4] * (n.x * n.y)
+                    + uIblSh[5] * (n.y * n.z)
+                    + uIblSh[6] * (3.0 * n.z * n.z - 1.0)
+                    + uIblSh[7] * (n.x * n.z)
+                    + uIblSh[8] * (n.x * n.x - n.y * n.y);
+                return max(res, vec3(0.0));
+            }
+            """,
+        indent,
+    )
+
+    fun iblEnvDiffuseSpecSnippet(indent: String): String = indentBlock(
+        """
+            float iblScale = uIblParams.z * uIblAmbiance;
+            vec3 reflDir = reflect(-viewDir, n);
+            vec3 diffIrradiance = (uIblParams.x > 0.5)
+                ? (evalShIrradiance(n) * iblScale * ao)
+                : ambEnv;
+            vec3 envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * diffIrradiance;
+            vec2 brdf = texture(uBrdfLut, vec2(clamp(ndv, 0.0, 1.0), roughness)).rg;
+            vec3 prefiltered = textureLod(uIblEnvMap, reflDir, roughness * uIblMaxMip).rgb;
+            vec3 envSpec = (uIblParams.x > 0.5)
+                ? (prefiltered * (F0 * brdf.x + brdf.y) * iblScale * ao)
+                : vec3(0.0);
+            """,
+        indent,
+    )
 }

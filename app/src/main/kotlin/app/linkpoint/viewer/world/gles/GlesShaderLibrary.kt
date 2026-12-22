@@ -1022,36 +1022,6 @@ object GlesShaderCatalog {
         indent,
     )
 
-    private fun iblUniformsDeclsSnippet(indent: String): String = indentBlock(
-        """
-            uniform samplerCube uIblEnvMap;
-            uniform sampler2D uBrdfLut;
-            uniform vec3 uIblSh[9];
-            uniform vec4 uIblParams;
-            #define uIblMaxMip uIblParams.y
-            #define uIblAmbiance uIblParams.w
-            """,
-        indent,
-    )
-
-    private fun evalShIrradianceSnippet(indent: String): String = indentBlock(
-        """
-            vec3 evalShIrradiance(vec3 n) {
-                vec3 res = uIblSh[0]
-                    + uIblSh[1] * n.y
-                    + uIblSh[2] * n.z
-                    + uIblSh[3] * n.x
-                    + uIblSh[4] * (n.x * n.y)
-                    + uIblSh[5] * (n.y * n.z)
-                    + uIblSh[6] * (3.0 * n.z * n.z - 1.0)
-                    + uIblSh[7] * (n.x * n.z)
-                    + uIblSh[8] * (n.x * n.x - n.y * n.y);
-                return max(res, vec3(0.0));
-            }
-            """,
-        indent,
-    )
-
     private fun terrainShader(isEs3: Boolean): GlesShaderPair {
         val d = GlslDialect(isEs3)
         val viewProjDecl = if (isEs3) frameUniformsBlock("                ") else "uniform mat4 uViewProj;"
@@ -1159,7 +1129,7 @@ object GlesShaderCatalog {
             uniform highp vec4 uShadowParams;
             uniform float uLinearOutput;
             ${spotProjectorDeclsSnippet("            ")}
-            ${iblUniformsDeclsSnippet("            ")}
+            ${GlesSkyIblShaderSnippets.iblUniformsDeclsSnippet("            ")}
             ${d.outDecl}
             ${acesFilmSnippet("            ")}
             ${srgbToLinearSnippet("            ")}
@@ -1167,7 +1137,7 @@ object GlesShaderCatalog {
             ${sampleShadowPcfSnippet("            ")}
             ${spotProjectorDiffuseHelperSnippet("            ")}
             ${evalPbrLightF0Snippet("            ")}
-            ${evalShIrradianceSnippet("            ")}
+            ${GlesSkyIblShaderSnippets.evalShIrradianceSnippet("            ")}
             ${applyWaterFogSnippet(d.highp, "            ", linearSpace = true)}
             vec2 khrUv(vec2 uv, vec4 xform, vec2 offset) {
                 return vec2(xform.x * uv.x + xform.y * uv.y, xform.z * uv.x + xform.w * uv.y) + offset;
@@ -1638,17 +1608,7 @@ object GlesShaderCatalog {
                 float ndv = max(dot(n, viewDir), 0.0);
                 vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
                 vec3 fogLin = srgbToLinear(uFogColor);
-                float iblScale = uIblParams.z * uIblAmbiance;
-                vec3 reflDir = reflect(-viewDir, n);
-                vec3 diffIrradiance = (uIblParams.x > 0.5)
-                    ? (evalShIrradiance(n) * iblScale * ao)
-                    : ambEnv;
-                vec3 envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * diffIrradiance;
-                vec2 brdf = texture(uBrdfLut, vec2(clamp(ndv, 0.0, 1.0), roughness)).rg;
-                vec3 prefiltered = textureLod(uIblEnvMap, reflDir, roughness * uIblMaxMip).rgb;
-                vec3 envSpec = (uIblParams.x > 0.5)
-                    ? (prefiltered * (F0 * brdf.x + brdf.y) * iblScale * ao)
-                    : vec3(0.0);
+                ${GlesSkyIblShaderSnippets.iblEnvDiffuseSpecSnippet("                ")}
                 vec3 accum = vec3(0.0);
                 ${blinnPhongPointLightsSnippet(d.highp, "                ")}
                 vec3 localLights = albedoLin * accum + evalSpotProjectorsDiffuse(vWorldPos, n, albedoLin);
@@ -3281,7 +3241,7 @@ object GlesShaderCatalog {
             uniform vec4 uKhrEmissiveXform;
             uniform vec2 uKhrEmissiveRot;
             ${spotProjectorDeclsSnippet("            ")}
-            ${iblUniformsDeclsSnippet("            ")}
+            ${GlesSkyIblShaderSnippets.iblUniformsDeclsSnippet("            ")}
             ${d.outDecl}
 
             ${acesFilmSnippet("            ")}
@@ -3319,7 +3279,7 @@ object GlesShaderCatalog {
 
             ${evalPbrLightF0Snippet("            ")}
 
-            ${evalShIrradianceSnippet("            ")}
+            ${GlesSkyIblShaderSnippets.evalShIrradianceSnippet("            ")}
 
             vec3 evalPbrLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness) {
                 return evalPbrLightF0(N, V, L, radiance, albedo, metallic, roughness, mix(vec3(0.04), albedo, metallic));
@@ -3426,17 +3386,7 @@ object GlesShaderCatalog {
                     vec3 ambEnv = uAmbientColor * mix(0.68, 1.18, hemi) * ao;
                     float ndv = max(dot(n, viewDir), 0.0);
                     vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
-                    float iblScale = uIblParams.z * uIblAmbiance;
-                    vec3 reflDir = reflect(-viewDir, n);
-                    vec3 diffIrradiance = (uIblParams.x > 0.5)
-                        ? (evalShIrradiance(n) * iblScale * ao)
-                        : ambEnv;
-                    vec3 envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * diffIrradiance;
-                    vec2 brdf = texture(uBrdfLut, vec2(clamp(ndv, 0.0, 1.0), roughness)).rg;
-                    vec3 prefiltered = textureLod(uIblEnvMap, reflDir, roughness * uIblMaxMip).rgb;
-                    vec3 envSpec = (uIblParams.x > 0.5)
-                        ? (prefiltered * (F0 * brdf.x + brdf.y) * iblScale * ao)
-                        : vec3(0.0);
+                    ${GlesSkyIblShaderSnippets.iblEnvDiffuseSpecSnippet("                    ")}
                     vec3 pbrLin = envDiff + envSpec + direct;
                     lit = mix(pbrLin, albedoLin, clamp(uFullbright, 0.0, 1.0)) + emissive + albedoLin * (uGlow * (0.85 + uBloomStrength * 0.55));
                 } else {

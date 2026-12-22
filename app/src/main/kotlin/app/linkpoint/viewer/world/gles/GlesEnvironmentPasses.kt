@@ -1170,18 +1170,7 @@ internal class GlesEnvironmentPasses(
                 val projCountLoc = program.uniform("uProjCount")
                 if (projCountLoc >= 0) GLES20.glUniform1i(projCountLoc, 0)
             }
-            if (skyIbl != null) {
-                skyIbl.bindForProgram(
-                    program = program,
-                    envMapUnit = GlesSkyIblManager.TERRAIN_IBL_ENV_TEXTURE_UNIT,
-                    brdfLutUnit = GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT,
-                    ambiance = iblAmbiance,
-                )
-            } else {
-                val iblParamsLoc = program.uniform("uIblParams")
-                if (iblParamsLoc >= 0) GLES20.glUniform4f(iblParamsLoc, 0f, 0f, 0f, 1f)
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-            }
+            GlesSkyIblManager.bindTerrainIbl(skyIbl, program, iblAmbiance)
         } else {
             for (i in 0..3) {
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE1 + i)
