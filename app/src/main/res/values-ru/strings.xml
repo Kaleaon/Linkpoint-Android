@@ -4093,6 +4093,8 @@
     <string name="radar_alerts_section_delivery">Доставка</string>
     <string name="radar_alerts_section_zones">Зоны оповещения</string>
     <string name="radar_alerts_sheet_title">Оповещения радара</string>
+    <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
+    <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d аватар · %2$d в радиусе чата</item>
         <item quantity="few">%1$d аватара · %2$d в радиусе чата</item>
@@ -4118,9 +4120,14 @@
     <string name="radar_filter_attachments">Вложения</string>
     <string name="radar_filter_chat_range">Чат ≤20м</string>
     <string name="radar_filter_friends">Друзья</string>
+    <string name="radar_filter_heavy">Тяжёлые</string>
     <string name="radar_filter_lights">Источники света</string>
     <string name="radar_filter_same_altitude">Та же высота</string>
     <string name="radar_filter_scripted">Со скриптом</string>
+    <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
+    <string name="radar_jellydoll_toggle_enable_cd">Упростить %1$s как JellyDoll</string>
+    <string name="radar_jellydoll_toggle_restore">Вернуть</string>
+    <string name="radar_jellydoll_toggle_restore_cd">Восстановить полную отрисовку для %1$s</string>
     <string name="radar_moderation_avatar_header">МОДЕРАТОР — ДОЛГОЕ НАЖАТИЕ</string>
     <string name="radar_moderation_no_land_permission">Требуются права модерации участка или имения</string>
     <string name="radar_moderation_object_header">ОБЪЕКТ — ДОЛГОЕ НАЖАТИЕ</string>
@@ -4156,6 +4163,7 @@
     <string name="radar_search_objects_placeholder">Поиск объектов…</string>
     <string name="radar_sort_altitude">Высота</string>
     <string name="radar_sort_chip_label">Сортировка: %1$s</string>
+    <string name="radar_sort_complexity">Сложность (ARC)</string>
     <string name="radar_sort_distance">Дистанция</string>
     <string name="radar_sort_friends_first">Сначала друзья</string>
     <string name="radar_sort_name">Имя</string>
@@ -4678,6 +4686,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Вкл. — передавать статус набора текста ближайшим жителям в локальном чате</string>
     <string name="settings_chat_send_local_typing_indicators_title">Передавать статус набора в локальном чате</string>
     <string name="settings_chat_translation_downloaded_packs_header">Загруженные офлайн-пакеты</string>
+    <string name="settings_chat_translation_follow_app_language_summary">Как в приложении (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Автоматически переводить входящие сообщения локального чата на иностранном языке прямо на устройстве</string>
     <string name="settings_chat_translation_local_auto_title">Автоперевод локального чата</string>
     <string name="settings_chat_translation_manage_packs_action">Управление офлайн-пакетами языков</string>
@@ -6163,6 +6172,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Глубокие драгоценные тона с золотом, серебром, бронзой и платиной</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Контрастные тёмные темы: телеметрия, фосфор и неон</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">Оставлять надетые HUD видимыми и интерактивными в режиме обзора от первого лица, если это не запрещено RLVa.</string>
+    <string name="settings_show_huds_in_mouselook_title">Показывать HUD от первого лица</string>
     <string name="settings_sound_3d_ambient">3D-звуки объектов и окружения</string>
     <string name="settings_sound_music_stream_summary">Движок Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS и .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Музыкальный поток</string>
@@ -9218,6 +9229,11 @@
         <item quantity="many">ARC %1$d · %2$d вложений (JellyDoll)</item>
         <item quantity="other">ARC %1$d · %2$d вложения (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
+    <string name="world_action_arc_triage_near_limit">Около лимита</string>
+    <string name="world_action_arc_triage_over_limit">Выше лимита</string>
+    <string name="world_action_arc_triage_title">Сложность рендера (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">В пределах</string>
     <string name="world_action_attach_blocked_rlva">Прикрепление заблокировано RLVa</string>
     <string name="world_action_attached_object">Прикреплено: %1$s</string>
     <string name="world_action_build_chip">Строить</string>
@@ -9365,12 +9381,10 @@
     <string name="world_ao_transport_off">Клиентский AO выкл.</string>
     <string name="world_ao_yield_hud_summary">Приостанавливает клиентский AO, когда надетый скриптовый HUD анимирует аватар</string>
     <string name="world_ao_yield_hud_title">Уступать надетому HUD AO</string>
-    <string name="world_area_search_action_beacon">Маяк</string>
     <string name="world_area_search_action_clear_beacon">Убрать маяк</string>
     <string name="world_area_search_action_derez">Удалить</string>
     <string name="world_area_search_action_deselect">Снять выбор</string>
     <string name="world_area_search_action_focus">Фокус</string>
-    <string name="world_area_search_action_inspect">Осмотреть объект</string>
     <string name="world_area_search_action_inspect_short">Осмотр</string>
     <string name="world_area_search_action_more">Ещё действия</string>
     <string name="world_area_search_action_owner_profile">Профиль владельца</string>
@@ -10855,6 +10869,8 @@
     <string name="world_hud_action_front_cd">Вывести %1$s на передний план</string>
     <string name="world_hud_action_reattach">Прикрепить снова</string>
     <string name="world_hud_attached_section">Прикреплённые</string>
+    <string name="world_hud_complexity_xray_cd">Переключить значки сложности ARC в реальном времени</string>
+    <string name="world_hud_complexity_xray_chip">ARC Рентген</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Откреплённые</string>
     <string name="world_hud_drop_confirm_action">Бросить HUD</string>
@@ -10871,6 +10887,7 @@
     <string name="world_hud_live_face_inactive_cd">Включить мимику лица с камеры в реальном времени</string>
     <string name="world_hud_live_face_on">Живое лицо · КАМ</string>
     <string name="world_hud_menu_scale_padding">Глобальный масштаб и отступы…</string>
+    <string name="world_hud_mouselook_hidden_notice">Надетые HUD скрыты в режиме от первого лица. Выйдите из этого режима или включите показ HUD от первого лица в настройках управления.</string>
     <string name="world_hud_pan_down_cd">Сдвинуть HUD вниз</string>
     <string name="world_hud_pan_left_cd">Сдвинуть HUD влево</string>
     <string name="world_hud_pan_right_cd">Сдвинуть HUD вправо</string>
@@ -12326,6 +12343,12 @@
     <string name="world_world_up">Вверх</string>
     <string name="world_xr_head_track_off">Трекинг головы: Выкл.</string>
     <string name="world_xr_head_track_on">Трекинг головы: Вкл.</string>
+    <string name="world_xray_badge_arc_anon_cd">Житель рядом, ARC %1$s, нажмите для настройки</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">Житель рядом, ARC %1$s, JellyDoll активен, нажмите для настройки</string>
+    <string name="world_xray_badge_arc_cd">%1$s, ARC %2$s, нажмите для настройки</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s, ARC %2$s, JellyDoll активен, нажмите для настройки</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">Включить режим Zen 3D</string>
     <string name="world_zen_mode_exit_cd">Выйти из режима Zen 3D</string>
 </resources>

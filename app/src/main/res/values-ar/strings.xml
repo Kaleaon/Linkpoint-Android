@@ -4313,6 +4313,8 @@
     <string name="radar_alerts_section_delivery">التوصيل</string>
     <string name="radar_alerts_section_zones">مناطق التنبيه</string>
     <string name="radar_alerts_sheet_title">تنبيهات حضور الرادار</string>
+    <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
+    <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
         <item quantity="zero">لا توجد صور رمزية (%1$d) · %2$d في نطاق الدردشة</item>
         <item quantity="one">صورة رمزية واحدة (%1$d) · %2$d في نطاق الدردشة</item>
@@ -4342,9 +4344,14 @@
     <string name="radar_filter_attachments">المرفقات</string>
     <string name="radar_filter_chat_range">الدردشة ≤20م</string>
     <string name="radar_filter_friends">الأصدقاء</string>
+    <string name="radar_filter_heavy">ثقيل</string>
     <string name="radar_filter_lights">الأضواء</string>
     <string name="radar_filter_same_altitude">نفس الارتفاع</string>
     <string name="radar_filter_scripted">مبرمجة</string>
+    <string name="radar_jellydoll_toggle_enable">جيلي دول</string>
+    <string name="radar_jellydoll_toggle_enable_cd">تبسيط %1$s كجيلي دول</string>
+    <string name="radar_jellydoll_toggle_restore">استعادة</string>
+    <string name="radar_jellydoll_toggle_restore_cd">استعادة العرض الكامل لـ %1$s</string>
     <string name="radar_moderation_avatar_header">المشرف — ضغط مطوّل</string>
     <string name="radar_moderation_no_land_permission">يتطلب إذن إدارة القطعة أو العقار</string>
     <string name="radar_moderation_object_header">الكائن — ضغط مطوّل</string>
@@ -4384,6 +4391,7 @@
     <string name="radar_search_objects_placeholder">البحث في الكائنات…</string>
     <string name="radar_sort_altitude">الارتفاع</string>
     <string name="radar_sort_chip_label">الفرز: %1$s</string>
+    <string name="radar_sort_complexity">التعقيد (ARC)</string>
     <string name="radar_sort_distance">المسافة</string>
     <string name="radar_sort_friends_first">الأصدقاء أولاً</string>
     <string name="radar_sort_name">الاسم</string>
@@ -4940,6 +4948,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">مفعّل — بث حالة الكتابة إلى السكان القريبين في الدردشة المحلية</string>
     <string name="settings_chat_send_local_typing_indicators_title">إرسال حالة الكتابة في الدردشة المحلية</string>
     <string name="settings_chat_translation_downloaded_packs_header">الحزم غير المتصلة التي تم تنزيلها</string>
+    <string name="settings_chat_translation_follow_app_language_summary">اتباع لغة التطبيق (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">ترجمة رسائل الدردشة القريبة الواردة بلغات أجنبية تلقائيًا على الجهاز</string>
     <string name="settings_chat_translation_local_auto_title">ترجمة الدردشة المحلية تلقائيًا</string>
     <string name="settings_chat_translation_manage_packs_action">إدارة حزم اللغات غير المتصلة</string>
@@ -6481,6 +6490,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">درجات جواهر عميقة مع الذهبي والفضي والبرونزي والبلاتيني</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">سمات داكنة عالية التباين بأسلوب القياس والفوسفور والنيون</string>
     <string name="settings_settings_theme_style_v">%1$s ; v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">إبقاء شاشات HUD المرتداة مرئية وتفاعلية أثناء منظور الشخص الأول ما لم يمنعها RLVa.</string>
+    <string name="settings_show_huds_in_mouselook_title">إظهار شاشات HUD في منظور الشخص الأول</string>
     <string name="settings_sound_3d_ambient">أصوات الكائنات ثلاثية الأبعاد والمحيط</string>
     <string name="settings_sound_music_stream_summary">محرّك Media3 · SHOUTcast وIcecast وMP3 وAAC+ وOgg وHLS و.pls/.m3u</string>
     <string name="settings_sound_music_stream_title">بث الموسيقى</string>
@@ -9714,6 +9725,11 @@
         <item quantity="many">ARC %1$d · %2$d مرفقًا (JellyDoll)</item>
         <item quantity="other">ARC %1$d · %2$d مرفق (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">جيلي دول</string>
+    <string name="world_action_arc_triage_near_limit">قريب من الحد</string>
+    <string name="world_action_arc_triage_over_limit">فوق الحد</string>
+    <string name="world_action_arc_triage_title">تعقيد التصيير (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">ضمن الحد</string>
     <string name="world_action_attach_blocked_rlva">الإرفاق محظور بواسطة RLVa</string>
     <string name="world_action_attached_object">تم إرفاق %1$s</string>
     <string name="world_action_build_chip">بناء</string>
@@ -9865,12 +9881,10 @@
     <string name="world_ao_transport_off">AO العميل متوقف</string>
     <string name="world_ao_yield_hud_summary">يوقف AO العميل مؤقتاً عندما يحرّك HUD برمجي مرتدى أفاتارك</string>
     <string name="world_ao_yield_hud_title">إعطاء الأولوية لـ HUD AO المرتدى</string>
-    <string name="world_area_search_action_beacon">منارة</string>
     <string name="world_area_search_action_clear_beacon">مسح المنارة</string>
     <string name="world_area_search_action_derez">حذف</string>
     <string name="world_area_search_action_deselect">إلغاء التحديد</string>
     <string name="world_area_search_action_focus">تركيز</string>
-    <string name="world_area_search_action_inspect">فحص الكائن</string>
     <string name="world_area_search_action_inspect_short">فحص</string>
     <string name="world_area_search_action_more">مزيد من الإجراءات</string>
     <string name="world_area_search_action_owner_profile">ملف المالك</string>
@@ -11493,6 +11507,8 @@
     <string name="world_hud_action_front_cd">إحضار %1$s إلى الأمام</string>
     <string name="world_hud_action_reattach">إعادة الإرفاق</string>
     <string name="world_hud_attached_section">مرفق</string>
+    <string name="world_hud_complexity_xray_cd">تبديل شارات تعقيد الأفاتار المباشرة</string>
+    <string name="world_hud_complexity_xray_chip">أشعة ARC</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">تم فصله</string>
     <string name="world_hud_drop_confirm_action">إسقاط شاشة العرض</string>
@@ -11509,6 +11525,7 @@
     <string name="world_hud_live_face_inactive_cd">بدء تحريك الوجه المباشر بالكاميرا</string>
     <string name="world_hud_live_face_on">وجه مباشر · كاميرا</string>
     <string name="world_hud_menu_scale_padding">المقياس العام والهوامش…</string>
+    <string name="world_hud_mouselook_hidden_notice">شاشات HUD المرتداة مخفية في منظور الشخص الأول. اخرج من منظور الشخص الأول أو فعّل إظهار شاشات HUD في إعدادات التحكم.</string>
     <string name="world_hud_pan_down_cd">\"تحركوا\"</string>
     <string name="world_hud_pan_left_cd">حرّكْ HUD اليسار</string>
     <string name="world_hud_pan_right_cd">حرّكْ HUD إلى اليمين</string>
@@ -13018,6 +13035,12 @@
     <string name="world_world_up">فوق</string>
     <string name="world_xr_head_track_off">المسار الرئيسي:</string>
     <string name="world_xr_head_track_on">المسار الرئيسي:</string>
+    <string name="world_xray_badge_arc_anon_cd">مقيم قريب، تعقيد %1$s، انقر للفرز</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">مقيم قريب، تعقيد %1$s، جيلي دول نشط، انقر للفرز</string>
+    <string name="world_xray_badge_arc_cd">%1$s، تعقيد %2$s، انقر للفرز</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s، تعقيد %2$s، جيلي دول نشط، انقر للفرز</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">الدخول إلى وضع Zen ثلاثي الأبعاد</string>
     <string name="world_zen_mode_exit_cd">الخروج من وضع Zen ثلاثي الأبعاد</string>
 </resources>

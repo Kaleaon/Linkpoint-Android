@@ -3873,6 +3873,8 @@
     <string name="radar_alerts_section_delivery">Zustellung</string>
     <string name="radar_alerts_section_zones">Hinweiszonen</string>
     <string name="radar_alerts_sheet_title">Radar-Präsenzhinweise</string>
+    <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
+    <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d-Avatar · %2$d im Chat-Bereich</item>
         <item quantity="other">%1$d-Avatare · %2$d im Chat-Bereich</item>
@@ -3894,9 +3896,14 @@
     <string name="radar_filter_attachments">Anhänge</string>
     <string name="radar_filter_chat_range">Im Chat ≤20m</string>
     <string name="radar_filter_friends">Freunde</string>
+    <string name="radar_filter_heavy">Schwer</string>
     <string name="radar_filter_lights">Lichter</string>
     <string name="radar_filter_same_altitude">Gleiche Höhe</string>
     <string name="radar_filter_scripted">Skripte</string>
+    <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
+    <string name="radar_jellydoll_toggle_enable_cd">%1$s als JellyDoll vereinfachen</string>
+    <string name="radar_jellydoll_toggle_restore">Wiederherstellen</string>
+    <string name="radar_jellydoll_toggle_restore_cd">Volle Darstellung für %1$s wiederherstellen</string>
     <string name="radar_moderation_avatar_header">MODERATOR — LANG DRÜCKEN</string>
     <string name="radar_moderation_no_land_permission">Erfordert Parzellen- oder Estate-Moderationsrechte</string>
     <string name="radar_moderation_object_header">OBJEKT — LANG DRÜCKEN</string>
@@ -3928,6 +3935,7 @@
     <string name="radar_search_objects_placeholder">Objekte suchen…</string>
     <string name="radar_sort_altitude">Höhe</string>
     <string name="radar_sort_chip_label">Sortieren: %1$s</string>
+    <string name="radar_sort_complexity">Komplexität (ARC)</string>
     <string name="radar_sort_distance">Entfernung</string>
     <string name="radar_sort_friends_first">Freunde zuerst</string>
     <string name="radar_sort_name">Bezeichnung</string>
@@ -4416,6 +4424,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Aktiviert — Tippstatus im lokalen Chat an nahe Bewohner senden</string>
     <string name="settings_chat_send_local_typing_indicators_title">Tippstatus im lokalen Chat senden</string>
     <string name="settings_chat_translation_downloaded_packs_header">Heruntergeladene Offline-Pakete</string>
+    <string name="settings_chat_translation_follow_app_language_summary">App-Sprache folgen (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Eingehende fremdsprachige Chatnachrichten in der Nähe automatisch direkt auf dem Gerät übersetzen</string>
     <string name="settings_chat_translation_local_auto_title">Lokalen Chat automatisch übersetzen</string>
     <string name="settings_chat_translation_manage_packs_action">Offline-Sprachpakete verwalten</string>
@@ -5845,6 +5854,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Tiefe Juwelentöne mit Gold, Silber, Bronze und Platin</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Kontrastreiche Telemetrie-, Phosphor- und Neon-Dunkelthemen</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">Getragene HUD-Anhänge im Mouselook sichtbar und interaktiv halten, sofern RLVa sie nicht blockiert.</string>
+    <string name="settings_show_huds_in_mouselook_title">HUDs im Mouselook anzeigen</string>
     <string name="settings_sound_3d_ambient">3D-Objekt- &amp; Umgebungsgeräusche</string>
     <string name="settings_sound_music_stream_summary">Media3-Engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS &amp; .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Musik-Stream</string>
@@ -8722,6 +8733,11 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">ARC %1$d · %2$d Anhang (JellyDoll)</item>
         <item quantity="other">ARC %1$d · %2$d Anhänge (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
+    <string name="world_action_arc_triage_near_limit">Nahe Limit</string>
+    <string name="world_action_arc_triage_over_limit">Über Limit</string>
+    <string name="world_action_arc_triage_title">Render-Komplexität (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">Im Budget</string>
     <string name="world_action_attach_blocked_rlva">Anlegen durch RLVa blockiert</string>
     <string name="world_action_attached_object">%1$s angelegt</string>
     <string name="world_action_build_chip">Bauen</string>
@@ -8865,12 +8881,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_ao_transport_off">Client-AO aus</string>
     <string name="world_ao_yield_hud_summary">Pausiert den Client-AO, wenn ein getragenes Skript-HUD Ihren Avatar animiert</string>
     <string name="world_ao_yield_hud_title">Getragenem HUD-AO Vorrang geben</string>
-    <string name="world_area_search_action_beacon">Leuchtfeuer</string>
     <string name="world_area_search_action_clear_beacon">Leuchtfeuer löschen</string>
     <string name="world_area_search_action_derez">Entfernen</string>
     <string name="world_area_search_action_deselect">Auswahl aufheben</string>
     <string name="world_area_search_action_focus">Fokussieren</string>
-    <string name="world_area_search_action_inspect">Objekt untersuchen</string>
     <string name="world_area_search_action_inspect_short">Prüfen</string>
     <string name="world_area_search_action_more">Weitere Aktionen</string>
     <string name="world_area_search_action_owner_profile">Besitzerprofil</string>
@@ -10217,6 +10231,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_hud_action_front_cd">%1$s in den Vordergrund bringen</string>
     <string name="world_hud_action_reattach">Erneut anlegen</string>
     <string name="world_hud_attached_section">Angelegt</string>
+    <string name="world_hud_complexity_xray_cd">Live-ARC-Komplexitätsabzeichen umschalten</string>
+    <string name="world_hud_complexity_xray_chip">ARC-Röntgen</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Abgelegt</string>
     <string name="world_hud_drop_confirm_action">HUD ablegen</string>
@@ -10233,6 +10249,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_hud_live_face_inactive_cd">Live-Gesichtssteuerung per Kamera starten</string>
     <string name="world_hud_live_face_on">Live-Gesicht · KAM</string>
     <string name="world_hud_menu_scale_padding">Globale Skalierung &amp; Abstand…</string>
+    <string name="world_hud_mouselook_hidden_notice">Getragene HUDs sind im Mouselook ausgeblendet. Beende Mouselook oder aktiviere HUDs im Mouselook anzeigen in den Steuerungseinstellungen.</string>
     <string name="world_hud_pan_down_cd">HUD nach unten bewegen</string>
     <string name="world_hud_pan_left_cd">HUD nach links</string>
     <string name="world_hud_pan_right_cd">HUD nach rechts bewegen</string>
@@ -11634,6 +11651,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_world_up">Aufwärts</string>
     <string name="world_xr_head_track_off">Head Track: Aus</string>
     <string name="world_xr_head_track_on">Head Track: Auf</string>
+    <string name="world_xray_badge_arc_anon_cd">Bewohner in der Nähe, ARC %1$s, zum Anpassen tippen</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">Bewohner in der Nähe, ARC %1$s, JellyDoll aktiv, zum Anpassen tippen</string>
+    <string name="world_xray_badge_arc_cd">%1$s, ARC %2$s, zum Anpassen tippen</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s, ARC %2$s, JellyDoll aktiv, zum Anpassen tippen</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">Zen-3D-Modus aktivieren</string>
     <string name="world_zen_mode_exit_cd">Zen-3D-Modus beenden</string>
 </resources>

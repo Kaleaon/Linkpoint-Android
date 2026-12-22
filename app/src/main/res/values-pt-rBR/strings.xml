@@ -3983,6 +3983,8 @@
     <string name="radar_alerts_section_delivery">Entrega</string>
     <string name="radar_alerts_section_zones">Zonas de alerta</string>
     <string name="radar_alerts_sheet_title">Alertas de presença do radar</string>
+    <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
+    <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d avatar · %2$d em alcance de bate-papo</item>
         <item quantity="many">%1$d avatars · %2$d em alcance de bate-papo</item>
@@ -4006,9 +4008,14 @@
     <string name="radar_filter_attachments">Anexos</string>
     <string name="radar_filter_chat_range">No chat ≤20 m</string>
     <string name="radar_filter_friends">Amigos</string>
+    <string name="radar_filter_heavy">Pesados</string>
     <string name="radar_filter_lights">Luzes</string>
     <string name="radar_filter_same_altitude">Mesma altitude</string>
     <string name="radar_filter_scripted">Com script</string>
+    <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
+    <string name="radar_jellydoll_toggle_enable_cd">Simplificar %1$s como JellyDoll</string>
+    <string name="radar_jellydoll_toggle_restore">Restaurar</string>
+    <string name="radar_jellydoll_toggle_restore_cd">Restaurar renderização completa de %1$s</string>
     <string name="radar_moderation_avatar_header">MODERADOR — PRESSÃO LONGA</string>
     <string name="radar_moderation_no_land_permission">Requer permissão de moderação do terreno ou região</string>
     <string name="radar_moderation_object_header">OBJETO — PRESSÃO LONGA</string>
@@ -4042,6 +4049,7 @@
     <string name="radar_search_objects_placeholder">Buscar objetos…</string>
     <string name="radar_sort_altitude">Elevação</string>
     <string name="radar_sort_chip_label">Ordenar: %1$s</string>
+    <string name="radar_sort_complexity">Complexidade (ARC)</string>
     <string name="radar_sort_distance">Distância</string>
     <string name="radar_sort_friends_first">Amigos primeiro</string>
     <string name="radar_sort_name">Nome</string>
@@ -4547,6 +4555,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Ativado — transmitir status de digitação para residentes próximos no chat local</string>
     <string name="settings_chat_send_local_typing_indicators_title">Enviar status de digitação no chat local</string>
     <string name="settings_chat_translation_downloaded_packs_header">Pacotes offline baixados</string>
+    <string name="settings_chat_translation_follow_app_language_summary">Seguir o idioma do aplicativo (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Traduz automaticamente mensagens recebidas de outros idiomas no chat local no dispositivo</string>
     <string name="settings_chat_translation_local_auto_title">Traduzir chat local automaticamente</string>
     <string name="settings_chat_translation_manage_packs_action">Gerenciar pacotes de idioma offline</string>
@@ -6004,6 +6013,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Tons de joia profundos com dourado, prateado, bronze e platina</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Temas escuros de alto contraste: telemetria, fósforo e néon</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">Manter os HUDs vestidos visíveis e interativos em primeira pessoa, exceto quando bloqueados pelo RLVa.</string>
+    <string name="settings_show_huds_in_mouselook_title">Mostrar HUDs em primeira pessoa</string>
     <string name="settings_sound_3d_ambient">Sons de objetos 3D e ambiente</string>
     <string name="settings_sound_music_stream_summary">Motor Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS e .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Fluxo de música</string>
@@ -8970,6 +8981,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">ARC %1$d · %2$d anexos (JellyDoll)</item>
         <item quantity="other">ARC %1$d · %2$d anexos (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
+    <string name="world_action_arc_triage_near_limit">Perto do limite</string>
+    <string name="world_action_arc_triage_over_limit">Acima do limite</string>
+    <string name="world_action_arc_triage_title">Complexidade de render (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">Dentro do limite</string>
     <string name="world_action_attach_blocked_rlva">Anexação bloqueada por RLVa</string>
     <string name="world_action_attached_object">Anexado %1$s</string>
     <string name="world_action_build_chip">Construir</string>
@@ -9115,12 +9131,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_ao_transport_off">AO do cliente desativado</string>
     <string name="world_ao_yield_hud_summary">Pausa o AO do cliente quando um HUD com script vestido anima seu avatar</string>
     <string name="world_ao_yield_hud_title">Ceder para o AO do HUD vestido</string>
-    <string name="world_area_search_action_beacon">Sinalizador</string>
     <string name="world_area_search_action_clear_beacon">Limpar sinalizador</string>
     <string name="world_area_search_action_derez">Remover</string>
     <string name="world_area_search_action_deselect">Desmarcar</string>
     <string name="world_area_search_action_focus">Focar</string>
-    <string name="world_area_search_action_inspect">Inspecionar objeto</string>
     <string name="world_area_search_action_inspect_short">Inspecionar</string>
     <string name="world_area_search_action_more">Mais ações</string>
     <string name="world_area_search_action_owner_profile">Perfil do proprietário</string>
@@ -10536,6 +10550,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_hud_action_front_cd">Trazer %1$s para a frente</string>
     <string name="world_hud_action_reattach">Reanexar</string>
     <string name="world_hud_attached_section">Anexados</string>
+    <string name="world_hud_complexity_xray_cd">Alternar selos de complexidade ARC ao vivo</string>
+    <string name="world_hud_complexity_xray_chip">Raio-X ARC</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Desanexados</string>
     <string name="world_hud_drop_confirm_action">Largar HUD</string>
@@ -10552,6 +10568,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_hud_live_face_inactive_cd">Iniciar animação facial ao vivo pela câmera</string>
     <string name="world_hud_live_face_on">Rosto ao vivo · CÂM</string>
     <string name="world_hud_menu_scale_padding">Escala global e margens…</string>
+    <string name="world_hud_mouselook_hidden_notice">Os HUDs vestidos ficam ocultos em primeira pessoa. Saia da primeira pessoa ou ative Mostrar HUDs em primeira pessoa nas configurações de controles.</string>
     <string name="world_hud_pan_down_cd">Mova HUD para baixo.</string>
     <string name="world_hud_pan_left_cd">Mover HUD para a esquerda.</string>
     <string name="world_hud_pan_right_cd">Mova HUD para a direita.</string>
@@ -11980,6 +11997,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_world_up">Para cima.</string>
     <string name="world_xr_head_track_off">Trilha de cabeça: desligada</string>
     <string name="world_xr_head_track_on">Trilha de cabeça: ligada</string>
+    <string name="world_xray_badge_arc_anon_cd">Residente próximo, ARC %1$s, toque para ajustar</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">Residente próximo, ARC %1$s, JellyDoll ativo, toque para ajustar</string>
+    <string name="world_xray_badge_arc_cd">%1$s, ARC %2$s, toque para ajustar</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s, ARC %2$s, JellyDoll ativo, toque para ajustar</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">Entrar no modo Zen 3D</string>
     <string name="world_zen_mode_exit_cd">Sair do modo Zen 3D</string>
 </resources>

@@ -103,8 +103,11 @@ internal val COCKPIT_ONLY_TOOLS: List<SplitCockpitPane> = listOf(
     SplitCockpitPane.SOUND,
 )
 
-/** Evaluates split-cockpit eligibility using total window width (`>= 840.dp`). */
-internal fun isSplitCockpitEligible(windowWidthDp: Dp): Boolean = windowWidthDp >= SPLIT_COCKPIT_MIN_WIDTH_DP
+/** Evaluates split-cockpit eligibility using viewport width (`>= 840.dp`) and window height (`>= 480.dp`). */
+internal fun isSplitCockpitEligible(
+    windowWidthDp: Dp,
+    windowHeightDp: Dp = COMPACT_HEIGHT_MIN_DP.dp,
+): Boolean = windowWidthDp >= SPLIT_COCKPIT_MIN_WIDTH_DP && windowHeightDp >= COMPACT_HEIGHT_MIN_DP.dp
 
 /**
  * Returns `(worldWeight, dockedPaneWeight)` for the split cockpit:
