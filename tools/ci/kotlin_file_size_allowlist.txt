@@ -31,7 +31,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt 4033
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt 2630
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt 5403
 app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt 2579
-app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt 2991
+app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt 3043
 app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt 2515
 app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt 2948
 app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt 3120
@@ -40,7 +40,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt 2695
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt 9701
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt 4159
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt 2883
-app/src/main/kotlin/app/linkpoint/viewer/world/Materials.kt 4143
+app/src/main/kotlin/app/linkpoint/viewer/world/Materials.kt 4240
 app/src/main/kotlin/app/linkpoint/viewer/world/SnapshotCapture.kt 2774
 app/src/main/kotlin/app/linkpoint/viewer/world/Terrain.kt 3405
 app/src/main/kotlin/app/linkpoint/viewer/world/ViewportVideoRecorder.kt 2909
