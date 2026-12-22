@@ -29,6 +29,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -41,12 +43,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpViewport
@@ -457,12 +461,18 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     )
                 }
 
-                // Wide layout always exposes all 12 ALL_ITEMS destinations (Win95 uses win95_start_button for MORE)
+                // Wide layout always exposes all 12 ALL_ITEMS destinations (Win95 uses win95_start_button and Frutiger Aero uses aero_start_orb_button for MORE)
                 if (wide && chrome == NavChrome.WIN95_CLASSIC) {
                     for (dest in NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }) {
                         val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
                     }
                     val _ = composeRule.onNodeWithTag("win95_start_button").assertExists()
+                } else if (wide && chrome == NavChrome.FRUTIGER_AERO) {
+                    for (dest in NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }) {
+                        val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+                    }
+                    val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertExists()
+                    composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").assertDoesNotExist()
                 } else if (wide) {
                     for (dest in NavDestination.ALL_ITEMS) {
                         val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
@@ -838,6 +848,96 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 composeRule.waitForIdle()
                 assertEquals("$chrome wide tab click (glass=$effectsEnabled)", NavDestination.WORLD, selected)
             }
+        }
+    }
+
+    @Test
+    fun frutigerAeroShell_rendersStartOrbInCompact360dpAndWideRailWithoutDuplicateMoreTab() {
+        var isWide by mutableStateOf(false)
+        var glassEnabled by mutableStateOf(true)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val viewportWidth = if (isWide) 840.dp else 360.dp
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.FRUTIGER_AERO) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.FRUTIGER_AERO,
+                            state = makeState(
+                                isWide = isWide,
+                                selected = selected,
+                                onSelect = { selected = it },
+                            ),
+                        ) {
+                            Text("Frutiger Aero body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (effectsEnabled in listOf(true, false)) {
+            // Compact (360dp): Start orb + 5 primary tabs; no duplicate nav_tab_more
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+                isWide = false
+                selected = NavDestination.CHAT
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("shell_frutiger_aero_dock").assertExists()
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertExists()
+            composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").assertDoesNotExist()
+
+            val orbBounds = composeRule.onNodeWithTag("aero_start_orb_button").getUnclippedBoundsInRoot()
+            assertTrue("Compact Aero orb width ${orbBounds.width} >= 48.dp (glass=$effectsEnabled)", orbBounds.width >= 47.5.dp)
+            assertTrue("Compact Aero orb height ${orbBounds.height} >= 48.dp (glass=$effectsEnabled)", orbBounds.height >= 47.5.dp)
+
+            val expectedPrimary = NavDestination.COMPACT_ITEMS.filter { it != NavDestination.MORE }
+            assertEquals(5, expectedPrimary.size)
+            for (dest in expectedPrimary) {
+                val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+                val bounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                assertTrue("Aero tab ${dest.testTagKey} width ${bounds.width} >= 48.dp (glass=$effectsEnabled)", bounds.width >= 47.5.dp)
+                assertTrue("Aero tab ${dest.testTagKey} height ${bounds.height} >= 48.dp (glass=$effectsEnabled)", bounds.height >= 47.5.dp)
+            }
+
+            // Orb accepts keyboard focus, routes to NavDestination.MORE, and reflects active selected state
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertIsNotSelected()
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertIsFocused()
+
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").performClick()
+            composeRule.waitForIdle()
+            assertEquals(NavDestination.MORE, selected)
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertIsSelected()
+
+            // Wide (840dp): Start orb pinned at top of rail + 11 remaining destinations; no duplicate nav_tab_more
+            composeRule.runOnUiThread {
+                isWide = true
+                selected = NavDestination.CHAT
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("shell_frutiger_aero_rail").assertExists()
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertExists()
+            composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").assertDoesNotExist()
+
+            val railOrbBounds = composeRule.onNodeWithTag("aero_start_orb_button").getUnclippedBoundsInRoot()
+            assertTrue("Wide Aero orb width ${railOrbBounds.width} >= 48.dp (glass=$effectsEnabled)", railOrbBounds.width >= 47.5.dp)
+            assertTrue("Wide Aero orb height ${railOrbBounds.height} >= 48.dp (glass=$effectsEnabled)", railOrbBounds.height >= 47.5.dp)
+
+            for (dest in NavDestination.ALL_ITEMS.filter { it != NavDestination.MORE }) {
+                val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+            }
+
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertIsNotSelected()
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").performClick()
+            composeRule.waitForIdle()
+            assertEquals(NavDestination.MORE, selected)
+            val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertIsSelected()
         }
     }
 
@@ -1484,7 +1584,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
         assertEquals("Scrolling to and clicking last rail tab should select $lastDest", lastDest, selected)
 
-        // 2. Portrait phone (360x800dp): full bottom telemetry bar with MOD, LINK, L$, CRT; no side rail
+        // 2. Portrait phone (360x800dp): full bottom telemetry bar with POS, LINK, L$, CRT; no side rail
         composeRule.runOnUiThread {
             viewportWidth = 360.dp
             viewportHeight = 800.dp
@@ -1497,7 +1597,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertExists()
         val inBottomTelemetry = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("MOD")).assertExists()
+        val _ = composeRule.onNode(inBottomTelemetry and hasText("POS")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("LINK")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("L$")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("1,250")).assertExists()
@@ -1526,7 +1626,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             "Tablet bottom telemetry bar ($tabletBottomChrome) must remain >= 52.dp",
             tabletBottomChrome >= 51.5.dp,
         )
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("MOD")).assertExists()
+        val _ = composeRule.onNode(inBottomTelemetry and hasText("POS")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("LINK")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("L$")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("1,250")).assertExists()
@@ -1905,6 +2005,95 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithText("[ LOCAL CHAT ]").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("shell_terminal_rail").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun portraitTablet800x1280_rendersWideRailUncollapsedHeadersAndWorldSplitCockpit() {
+        assertPortraitTabletBreakpointsAndSplitCockpit()
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun portraitTablet768x1024_rendersWideRailUncollapsedHeadersAndWorldSplitCockpit() {
+        assertPortraitTabletBreakpointsAndSplitCockpit()
+    }
+
+    private fun assertPortraitTabletBreakpointsAndSplitCockpit() {
+        val host = testHost()
+        var fontScaleOverride by mutableStateOf(1.0f)
+        var showSplitCockpitPreview by mutableStateOf(false)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = fontScaleOverride),
+                LocalWindowPosture provides WindowPostureState.FLAT,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    val windowClass = currentLinkpointWindowClass()
+                    if (!showSplitCockpitPreview) {
+                        Main(
+                            host = host,
+                            state = ConnectionState.CONNECTED,
+                        )
+                    } else {
+                        val splitMode = resolveSplitCockpitMode(windowClass)
+                        val (worldWeight, dockedWeight) = splitCockpitWeights(windowClass)
+                        RootSplitCockpitContent(
+                            host = host,
+                            splitMode = splitMode,
+                            currentPosture = windowClass.posture,
+                            containerOriginInWindow = androidx.compose.ui.geometry.Offset.Zero,
+                            containerMaxWidthPx = 0f,
+                            containerMaxHeightPx = 0f,
+                            worldWeight = worldWeight,
+                            dockedWeight = dockedWeight,
+                            mountWorldViewport = true,
+                            splitPaneTab = SplitCockpitPane.CHAT,
+                            onSelectSplitPaneTab = {},
+                            onCollapseSplitCockpit = {},
+                            onNavigateToDestination = {},
+                            onNavigateToMoreSubscreen = {},
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Wide rail renders and header actions stay expanded at 1.0x font scale
+        val _ = composeRule.onNodeWithTag("shell_polished_rail").assertExists()
+        composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
+
+        // At 1.5x font scale header actions collapse into the overflow menu
+        composeRule.runOnUiThread {
+            fontScaleOverride = 1.5f
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").assertExists()
+
+        // World split cockpit mounts side-by-side at 56/44 on portrait tablets
+        composeRule.runOnUiThread {
+            fontScaleOverride = 1.0f
+            showSplitCockpitPreview = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stub_world_viewport").assertExists()
+        val _ = composeRule.onNodeWithTag("adaptive_split_cockpit_pane").assertExists()
+        val worldBounds = composeRule.onNodeWithTag("stub_world_viewport").getUnclippedBoundsInRoot()
+        val dockedBounds = composeRule.onNodeWithTag("adaptive_split_cockpit_pane").getUnclippedBoundsInRoot()
+        val totalWidth = worldBounds.width.value + dockedBounds.width.value
+        assertTrue("Split cockpit panes must be side-by-side", dockedBounds.left >= worldBounds.right - 2.dp)
+        val worldRatio = worldBounds.width.value / totalWidth
+        assertTrue("Expected ~0.56 world weight ratio, got $worldRatio", worldRatio in 0.52f..0.60f)
     }
 
     @Test
@@ -2500,6 +2689,234 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     !tabTextLayout.didOverflowHeight,
                 )
             }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun allTabletRails_fitAll12DestinationsInsideViewportAt1024x768dp() {
+        assertAllTabletRailsFitWithoutVerticalClipping(
+            viewportWidthDp = 1024.dp,
+            viewportHeightDp = 768.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun allTabletRails_fitAll12DestinationsInsideViewportAt1280x800dp() {
+        assertAllTabletRailsFitWithoutVerticalClipping(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 800.dp,
+        )
+    }
+
+    private fun assertAllTabletRailsFitWithoutVerticalClipping(
+        viewportWidthDp: androidx.compose.ui.unit.Dp,
+        viewportHeightDp: androidx.compose.ui.unit.Dp,
+    ) {
+        // Win95 Classic uses a horizontal wide taskbar (`shell_win95_taskbar`) rather than a vertical rail.
+        val railTags = mapOf(
+            NavChrome.BOTTOM_DOCK to "shell_polished_rail",
+            NavChrome.BOTTOM_TERMINAL to "shell_terminal_rail",
+            NavChrome.LCARS_SPLIT_FRAME to "shell_lcars_rail",
+            NavChrome.TOP_PIVOT to "shell_metro_rail",
+            NavChrome.LEFT_RAIL to "shell_rule_rail_rail",
+            NavChrome.BOTTOM_EDITORIAL to "shell_press_rail",
+            NavChrome.ORBITAL_HUD to "shell_orbital_rail",
+            NavChrome.COMPACT_DOCK to "shell_compact_rail",
+            NavChrome.SWISS_GRID to "shell_swiss_rail",
+            NavChrome.BRUTALIST to "shell_brutalist_rail",
+            NavChrome.SKEUOMORPH to "shell_skeuomorph_rail",
+            NavChrome.CYBERPUNK to "shell_cyberpunk_rail",
+            NavChrome.PIP_BOY to "shell_pipboy_rail",
+            NavChrome.STARGATE_COMMAND to "shell_stargate_rail",
+            NavChrome.LIQUID_GLASS to "shell_liquid_glass_rail",
+            NavChrome.M3_EXPRESSIVE to "shell_m3_expressive_rail",
+            NavChrome.WINAMP_CLASSIC to "shell_winamp_rail",
+            NavChrome.FRUTIGER_AERO to "shell_frutiger_aero_rail",
+            NavChrome.PSP_XMB to "shell_psp_xmb_rail",
+            NavChrome.MAC_AQUA to "shell_mac_aqua_rail",
+        )
+        assertEquals(NavChrome.entries.size - 1, railTags.size)
+
+        var activeChrome by mutableStateOf(NavChrome.LCARS_SPLIT_FRAME)
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.navChrome == activeChrome }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                Box(Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = activeChrome,
+                        state = makeState(
+                            isWide = true,
+                            selected = NavDestination.CHAT,
+                            onSelect = {},
+                        ),
+                    ) {
+                        Text("Tablet fit body")
+                    }
+                }
+            }
+        }
+
+        val failures = mutableListOf<String>()
+        for (chrome in NavChrome.entries.filterNot { it == NavChrome.WIN95_CLASSIC }) {
+            composeRule.runOnUiThread { activeChrome = chrome }
+            composeRule.waitForIdle()
+
+            val railTag = requireNotNull(railTags[chrome]) { "Missing rail tag for $chrome" }
+            val railBounds = composeRule.onNodeWithTag(railTag).getUnclippedBoundsInRoot()
+
+            for (dest in NavDestination.ALL_ITEMS) {
+                val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                if (tabBounds.top < railBounds.top - 1.dp) {
+                    failures += "$chrome (${viewportWidthDp}x$viewportHeightDp) ${dest.testTagKey} top ${tabBounds.top} < rail top ${railBounds.top}"
+                    break
+                }
+                if (tabBounds.bottom > railBounds.bottom + 1.dp) {
+                    failures += "$chrome (${viewportWidthDp}x$viewportHeightDp) ${dest.testTagKey} bottom ${tabBounds.bottom} (h=${tabBounds.height}, top=${tabBounds.top}) > rail bottom ${railBounds.bottom}"
+                    break
+                }
+            }
+        }
+        assertTrue(
+            "Tablet rails clipped at ${viewportWidthDp}x$viewportHeightDp:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tabletRails_showOverflowIndicatorsAtLargeFontScalesAndHideAfterScrollingToBottom() {
+        val representativeShells = listOf(
+            NavChrome.LCARS_SPLIT_FRAME to "shell_lcars_rail",
+            NavChrome.BOTTOM_DOCK to "shell_polished_rail",
+            NavChrome.M3_EXPRESSIVE to "shell_m3_expressive_rail",
+            NavChrome.SWISS_GRID to "shell_swiss_rail",
+        )
+
+        var activeChrome by mutableStateOf(representativeShells.first().first)
+        var currentFontScale by mutableStateOf(1.5f)
+        var currentHeight by mutableStateOf(540.dp)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val layout = LayoutPacks.ALL.first { it.navChrome == activeChrome }
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = currentFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                    Box(Modifier.size(width = 1024.dp, height = currentHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = activeChrome,
+                            state = makeState(
+                                isWide = true,
+                                selected = selected,
+                                onSelect = { selected = it },
+                            ),
+                        ) {
+                            Text("Large font scale body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((heightDp, scale) in listOf(540.dp to 1.5f, 540.dp to 2.0f)) {
+            for ((chrome, railTag) in representativeShells) {
+                composeRule.runOnUiThread {
+                    activeChrome = chrome
+                    currentHeight = heightDp
+                    currentFontScale = scale
+                    selected = NavDestination.CHAT
+                }
+                composeRule.waitForIdle()
+
+                val _ = composeRule.onNodeWithTag(railTag).assertExists()
+                assertTrue(
+                    "Expected adaptive_rail_overflow_bottom for $chrome at height=$heightDp fontScale=$scale",
+                    composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isNotEmpty(),
+                )
+
+                // Scroll to the last destination, then advance past any trailing decorative footer
+                // via the tappable bottom overflow chevron until the bottom indicator disappears.
+                val lastDest = NavDestination.ALL_ITEMS.last()
+                val _ = composeRule.onNodeWithTag("nav_tab_${lastDest.testTagKey}").performScrollTo()
+                composeRule.waitForIdle()
+                repeat(3) {
+                    if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isNotEmpty()) {
+                        val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").performClick()
+                        composeRule.waitForIdle()
+                    }
+                }
+
+                composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertDoesNotExist()
+                val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_top").assertExists()
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tabletRails_selectingLastDestinationBringsItIntoViewWithinRailBounds() {
+        val representativeShells = listOf(
+            NavChrome.LCARS_SPLIT_FRAME to "shell_lcars_rail",
+            NavChrome.BOTTOM_DOCK to "shell_polished_rail",
+            NavChrome.M3_EXPRESSIVE to "shell_m3_expressive_rail",
+            NavChrome.WINAMP_CLASSIC to "shell_winamp_rail",
+            NavChrome.SWISS_GRID to "shell_swiss_rail",
+        )
+
+        var activeChrome by mutableStateOf(representativeShells.first().first)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val layout = LayoutPacks.ALL.first { it.navChrome == activeChrome }
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = activeChrome,
+                            state = makeState(
+                                isWide = true,
+                                selected = selected,
+                                onSelect = { selected = it },
+                            ),
+                        ) {
+                            Text("BringIntoView body")
+                        }
+                    }
+                }
+            }
+        }
+
+        val lastDest = NavDestination.ALL_ITEMS.last()
+        for ((chrome, railTag) in representativeShells) {
+            composeRule.runOnUiThread {
+                activeChrome = chrome
+                selected = NavDestination.CHAT
+            }
+            composeRule.waitForIdle()
+
+            composeRule.runOnUiThread {
+                selected = lastDest
+            }
+            composeRule.waitForIdle()
+
+            val railBounds = composeRule.onNodeWithTag(railTag).getUnclippedBoundsInRoot()
+            val lastTabBounds = composeRule.onNodeWithTag("nav_tab_${lastDest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "$chrome last tab top ${lastTabBounds.top} must be >= rail top ${railBounds.top} after bringIntoView",
+                lastTabBounds.top >= railBounds.top - 1.dp,
+            )
+            assertTrue(
+                "$chrome last tab bottom ${lastTabBounds.bottom} must be <= rail bottom ${railBounds.bottom} after bringIntoView",
+                lastTabBounds.bottom <= railBounds.bottom + 1.dp,
+            )
         }
     }
 }

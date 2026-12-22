@@ -186,21 +186,21 @@ class ChatScreenChromeAndDictationRobolectricTest {
         composeRule.onNodeWithTag("chat_voice_bar").assertDoesNotExist()
         composeRule.onNodeWithTag("im_thread_switcher_strip").assertDoesNotExist()
 
-        // Compact header controls maintain >= 48.dp touch targets.
-        val callBtn = composeRule.onNodeWithTag("im_voice_call_button")
-        val _ = callBtn.assertIsDisplayed()
-        val _ = callBtn.assertWidthIsAtLeast(48.dp)
-        val _ = callBtn.assertHeightIsAtLeast(48.dp)
-
-        val profileBtn = composeRule.onNodeWithTag("im_open_profile_button")
-        val _ = profileBtn.assertIsDisplayed()
-        val _ = profileBtn.assertWidthIsAtLeast(48.dp)
-        val _ = profileBtn.assertHeightIsAtLeast(48.dp)
+        // Compact header keeps search + overflow inline (>= 48.dp) and exposes Call/Profile in overflow.
+        val searchBtn = composeRule.onNodeWithTag("im_search_button")
+        val _ = searchBtn.assertIsDisplayed()
+        val _ = searchBtn.assertWidthIsAtLeast(48.dp)
+        val _ = searchBtn.assertHeightIsAtLeast(48.dp)
 
         val moreBtn = composeRule.onNodeWithTag("im_header_more_button")
         val _ = moreBtn.assertIsDisplayed()
         val _ = moreBtn.assertWidthIsAtLeast(48.dp)
         val _ = moreBtn.assertHeightIsAtLeast(48.dp)
+        val _ = moreBtn.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_header_more_menu").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("im_voice_call_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("im_open_profile_button").assertIsDisplayed()
 
         // Voice state FAILED keeps ChatVoiceBar visible inside the open thread.
         composeRule.runOnUiThread {
@@ -256,7 +256,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                Box(Modifier.width(360.dp).fillMaxSize()) {
+                Box(Modifier.width(411.dp).fillMaxSize()) {
                     ChatScreen(host)
                 }
             }
@@ -533,7 +533,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                Box(Modifier.width(360.dp).fillMaxSize()) {
+                Box(Modifier.width(411.dp).fillMaxSize()) {
                     ChatScreen(host)
                 }
             }

@@ -54,6 +54,7 @@ import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -65,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -294,6 +296,7 @@ internal fun ShapeXmlImportPreviewSheet(
         }
     }
 
+    val density = LocalLinkpointLook.current.densityTokens
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.settings_outfits_appearance_xml_import_preview_title),
@@ -304,7 +307,7 @@ internal fun ShapeXmlImportPreviewSheet(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             LazyColumn(
                 modifier = Modifier
@@ -330,7 +333,10 @@ internal fun ShapeXmlImportPreviewSheet(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             ThemedSurface(
+                                role = ThemedSurfaceRole.TILE,
+                                shape = MaterialTheme.shapes.small,
                                 containerColor = cs.surfaceContainerHigh,
+                                borderColor = cs.outlineVariant,
                                 modifier = Modifier.size(40.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
