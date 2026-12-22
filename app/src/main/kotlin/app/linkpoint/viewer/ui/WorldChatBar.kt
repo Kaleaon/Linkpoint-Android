@@ -59,10 +59,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -130,6 +134,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
+import app.linkpoint.viewer.ui.components.hudChipActiveCueThickness
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -151,6 +156,12 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToLong
+
+/** Returns `true` when [WorldChatBar] should render sharp Metro (`TOP_PIVOT`) geometry and accent bar. */
+internal fun worldChatBarUsesTopPivotChrome(navChrome: NavChrome): Boolean = navChrome == NavChrome.TOP_PIVOT
+
+/** Returns the bottom accent bar height for [WorldChatBar] (`3.dp` under [NavChrome.TOP_PIVOT], `0.dp` otherwise). */
+internal fun worldChatBarTopPivotAccentHeight(navChrome: NavChrome): Dp = if (navChrome == NavChrome.TOP_PIVOT) hudChipActiveCueThickness(NavChrome.TOP_PIVOT) else 0.dp
 
 /** Idle timeout after the last keystroke before sending `STOP_TYPING` / `ImDialog.TYPING_STOP`. */
 internal const val TYPING_IDLE_TIMEOUT_MS = 5_000L
@@ -1683,8 +1694,9 @@ fun WorldChatBar(
         }
     }
 
-    val shape: Shape = look.inputShape
-    val feedShape: Shape = look.feedShape
+    val isTopPivot = worldChatBarUsesTopPivotChrome(pack.navChrome)
+    val shape: Shape = if (isTopPivot) RectangleShape else look.inputShape
+    val feedShape: Shape = if (isTopPivot) RectangleShape else look.feedShape
     val containerColor = look.panelSurface.copy(alpha = 0.90f)
     val border: BorderStroke = if (
         pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
@@ -1968,6 +1980,8 @@ fun WorldChatBar(
             onCloseReplyTranslate = { replyTranslateEnabled = false },
         )
 
+        val topPivotAccentBarHeight = worldChatBarTopPivotAccentHeight(pack.navChrome)
+        val topPivotAccentColor = if (inputFocused) cs.primary else look.inputFocusedBorder.copy(alpha = 0.72f)
         val chatBarModifier = when (pack.navChrome) {
             NavChrome.LIQUID_GLASS ->
                 Modifier
@@ -1983,6 +1997,19 @@ fun WorldChatBar(
                 Modifier
                     .fillMaxWidth()
                     .frutigerAeroGloss(cornerRadius = 28.dp, tint = cs.surfaceContainerHigh)
+
+            NavChrome.TOP_PIVOT ->
+                Modifier
+                    .fillMaxWidth()
+                    .drawWithContent {
+                        drawContent()
+                        val barPx = topPivotAccentBarHeight.toPx()
+                        drawRect(
+                            color = topPivotAccentColor,
+                            topLeft = Offset(0f, size.height - barPx),
+                            size = Size(size.width, barPx),
+                        )
+                    }
 
             else -> Modifier.fillMaxWidth()
         }

@@ -125,7 +125,10 @@ enum class InventoryLayoutMode(val prefValue: String) {
     ;
 
     companion object {
-        fun fromPrefValue(value: String?): InventoryLayoutMode = entries.firstOrNull { it.prefValue.equals(value, ignoreCase = true) } ?: LIST
+        fun fromPrefValue(
+            value: String?,
+            defaultMode: InventoryLayoutMode = LIST,
+        ): InventoryLayoutMode = entries.firstOrNull { it.prefValue.equals(value, ignoreCase = true) } ?: defaultMode
     }
 }
 

@@ -175,7 +175,9 @@ import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.layout.LpLayoutPackDescriptors
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -271,6 +273,10 @@ private class InventoryUiState(
                 onPersistLayoutMode(value)
             }
         }
+
+    fun applyPackDefaultLayoutMode(defaultMode: InventoryLayoutMode) {
+        layoutModeState = defaultMode
+    }
 
     private var recentsStripCollapsedState by mutableStateOf(initialRecentsStripCollapsed)
     var recentsStripCollapsed: Boolean
@@ -377,8 +383,19 @@ private class InventoryUiState(
 
 @Composable
 private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
-    val initialLayoutMode = remember(host) {
-        InventoryLayoutMode.fromPrefValue(host.prefs.inventoryLayoutMode)
+    val activePackKey = LocalLinkpointLayout.current.key
+    val defaultLayoutMode = remember(activePackKey) {
+        if (LpLayoutPackDescriptors.isTileNavPack(activePackKey)) {
+            InventoryLayoutMode.GRID
+        } else {
+            InventoryLayoutMode.LIST
+        }
+    }
+    val initialLayoutMode = remember(host, defaultLayoutMode) {
+        InventoryLayoutMode.fromPrefValue(
+            value = host.prefs.inventoryLayoutModeOverride,
+            defaultMode = defaultLayoutMode,
+        )
     }
     val initialRecentsStripCollapsed = remember(host) {
         host.prefs.inventoryRecentsStripCollapsed
@@ -393,7 +410,7 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
     var linkManagerRequest by rememberSaveable(stateSaver = LinkManagerLaunchRequestSaver) {
         mutableStateOf<LinkManagerLaunchRequest?>(null)
     }
-    return remember(host) {
+    val state = remember(host) {
         InventoryUiState(
             initialLayoutMode = initialLayoutMode,
             onPersistLayoutMode = { host.prefs.inventoryLayoutMode = it.prefValue },
@@ -407,6 +424,12 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
             setLinkManagerRequest = { linkManagerRequest = it },
         )
     }
+    LaunchedEffect(host, defaultLayoutMode) {
+        if (host.prefs.inventoryLayoutModeOverride == null) {
+            state.applyPackDefaultLayoutMode(defaultLayoutMode)
+        }
+    }
+    return state
 }
 
 private fun resolveInventorySubViewTab(activeSubView: String): InventoryTab = when (activeSubView) {

@@ -2629,6 +2629,9 @@
     <string name="world_places_favorites_move_down_cd">Move %1$s down</string>
     <string name="world_places_favorites_move_up_cd">Move %1$s up</string>
     <string name="world_places_favorites_reorder">Reorder</string>
+    <string name="world_places_view_mode_tiles">Tiles</string>
+    <string name="world_places_view_mode_list">List</string>
+    <string name="world_places_view_mode_toggle_cd">Toggle places tile or list view</string>
     <string name="world_places_filter_landmarks">Filter landmarks…</string>
     <string name="world_places_folder_collapse_cd">Collapse %1$s</string>
     <string name="world_places_folder_created">Folder \"%1$s\" created</string>

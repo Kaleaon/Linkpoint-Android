@@ -127,6 +127,32 @@ class Prefs(
         get() = sp.getString(KEY_INVENTORY_LAYOUT_MODE, "list") ?: "list"
         set(v) = sp.edit { putString(KEY_INVENTORY_LAYOUT_MODE, v) }
 
+    /**
+     * Returns the persisted [KEY_INVENTORY_LAYOUT_MODE] value only when the user has explicitly
+     * saved one, or `null` when unset so callers can resolve a layout-pack default.
+     */
+    val inventoryLayoutModeOverride: String?
+        get() = if (hasPersistedKey(KEY_INVENTORY_LAYOUT_MODE)) {
+            sp.getString(KEY_INVENTORY_LAYOUT_MODE, null)
+        } else {
+            null
+        }
+
+    var placesLayoutMode: String
+        get() = sp.getString(KEY_PLACES_LAYOUT_MODE, "list") ?: "list"
+        set(v) = sp.edit { putString(KEY_PLACES_LAYOUT_MODE, v) }
+
+    /**
+     * Returns the persisted [KEY_PLACES_LAYOUT_MODE] value only when the user has explicitly
+     * saved one, or `null` when unset so Places can apply a layout-pack default.
+     */
+    val placesLayoutModeOverride: String?
+        get() = if (hasPersistedKey(KEY_PLACES_LAYOUT_MODE)) {
+            sp.getString(KEY_PLACES_LAYOUT_MODE, null)
+        } else {
+            null
+        }
+
     var inventoryRecentsStripCollapsed: Boolean
         get() = sp.getBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, false)
         set(v) = sp.edit { putBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, v) }
@@ -810,6 +836,7 @@ class Prefs(
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_CUSTOM_THEME_JSON = "custom_theme_v1"
         const val KEY_INVENTORY_LAYOUT_MODE = "inventory_layout_mode"
+        const val KEY_PLACES_LAYOUT_MODE = "places_layout_mode"
         const val KEY_INVENTORY_RECENTS_STRIP_COLLAPSED = "inventory_recents_strip_collapsed"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
         const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"

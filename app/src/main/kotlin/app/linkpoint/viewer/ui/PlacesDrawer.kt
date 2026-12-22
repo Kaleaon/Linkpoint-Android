@@ -23,6 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -30,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.ChevronRight
@@ -41,6 +45,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -90,6 +95,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
@@ -114,6 +120,7 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.layout.LpLayoutPackDescriptors
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
@@ -135,6 +142,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -155,6 +163,7 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
+import androidx.compose.foundation.lazy.grid.items as gridItems
 
 enum class PlacesTab {
     FAVORITES,
@@ -1064,8 +1073,44 @@ fun PlacesDrawer(
     }
 
     val density = LocalDensity.current
+    val windowWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
     val windowHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
     val isCompactHeight = windowHeightDp > 0.dp && windowHeightDp <= 480.dp
+    val activePackKey = LocalLinkpointLayout.current.key
+    val defaultPlacesTileView = remember(activePackKey) {
+        LpLayoutPackDescriptors.isTileNavPack(activePackKey)
+    }
+    var placesTileView by remember(host) {
+        mutableStateOf(
+            resolvePlacesTileView(
+                prefOverride = host.prefs.placesLayoutModeOverride,
+                defaultTileView = defaultPlacesTileView,
+            ),
+        )
+    }
+    LaunchedEffect(host, defaultPlacesTileView) {
+        if (host.prefs.placesLayoutModeOverride == null) {
+            placesTileView = defaultPlacesTileView
+        }
+    }
+    val onTogglePlacesTileView: () -> Unit = {
+        val next = !placesTileView
+        placesTileView = next
+        host.prefs.placesLayoutMode = if (next) {
+            InventoryLayoutMode.GRID.prefValue
+        } else {
+            InventoryLayoutMode.LIST.prefValue
+        }
+    }
+    val isEffectiveTileViewActive = when (effectiveTab) {
+        PlacesTab.FAVORITES -> placesTileView && !favoritesReorderMode
+        PlacesTab.LANDMARKS -> placesTileView
+        PlacesTab.HISTORY, PlacesTab.DESTINATIONS -> false
+    }
+    val drawerMaxWidth = resolvePlacesDrawerMaxWidth(
+        windowWidthDp = windowWidthDp,
+        isTileViewActive = isEffectiveTileViewActive,
+    )
 
     val placesTitle = stringResource(R.string.world_map_places)
     val placesPanelContent: @Composable (
@@ -1321,6 +1366,8 @@ fun PlacesDrawer(
                         showFavoritesBar = showFavoritesBar,
                         favoritesReorderMode = favoritesReorderMode,
                         onFavoritesReorderModeChange = { favoritesReorderMode = it },
+                        tileView = placesTileView,
+                        onToggleTileView = onTogglePlacesTileView,
                         isConnected = isConnected,
                         landmarkTeleportAllowed = landmarkTeleportAllowed,
                         isMutatingLandmark = isMutatingLandmark,
@@ -1358,6 +1405,8 @@ fun PlacesDrawer(
                         otherFoldersExpanded = otherFoldersExpanded,
                         onOtherFoldersExpandedChange = { otherFoldersExpanded = it },
                         otherFoldersLabel = otherFoldersLabel,
+                        tileView = placesTileView,
+                        onToggleTileView = onTogglePlacesTileView,
                         isConnected = isConnected,
                         landmarkTeleportAllowed = landmarkTeleportAllowed,
                         isMutatingLandmark = isMutatingLandmark,
@@ -1446,6 +1495,7 @@ fun PlacesDrawer(
         PlacesDrawerModalOverlay(
             placesTitle = placesTitle,
             isFullWidth = isFullWidth,
+            maxWidth = drawerMaxWidth,
             onDismiss = onDismiss,
             modifier = modifier,
         ) { dismissOverlay ->
@@ -1674,6 +1724,8 @@ private fun ColumnScope.PlacesFavoritesTabContent(
     showFavoritesBar: Boolean,
     favoritesReorderMode: Boolean,
     onFavoritesReorderModeChange: (Boolean) -> Unit,
+    tileView: Boolean,
+    onToggleTileView: () -> Unit,
     isConnected: Boolean,
     landmarkTeleportAllowed: Boolean,
     isMutatingLandmark: Boolean,
@@ -1688,6 +1740,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
     onMove: (InventoryItem) -> Unit,
     onDelete: (InventoryItem) -> Unit,
 ) {
+    val showTileGrid = tileView && !favoritesReorderMode
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1701,6 +1754,18 @@ private fun ColumnScope.PlacesFavoritesTabContent(
                 modifier = Modifier.testTag("places_favorites_bar_switch"),
             )
         }
+        ThemedHudChip(
+            label = stringResource(
+                if (showTileGrid) R.string.world_places_view_mode_list else R.string.world_places_view_mode_tiles,
+            ),
+            icon = if (showTileGrid) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
+            accessibilityLabel = stringResource(R.string.world_places_view_mode_toggle_cd),
+            enabled = !favoritesReorderMode,
+            onClick = onToggleTileView,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("places_view_mode_toggle"),
+        )
         if (favorites.size > 1 || favoritesReorderMode) {
             ThemedButton(
                 onClick = { onFavoritesReorderModeChange(!favoritesReorderMode) },
@@ -1743,74 +1808,96 @@ private fun ColumnScope.PlacesFavoritesTabContent(
                 .testTag("places_favorites_empty_state"),
         )
     } else {
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            items(favorites.size, key = { idx -> favorites[idx].id }) { idx ->
-                val item = favorites[idx]
-                val assetId = remember(item, inv) {
-                    inv.resolveItem(item).assetId ?: item.assetId
-                }
-                val canMutate = remember(item, inv) {
-                    PlacesUiLogic.canMutateLandmark(item, inv)
-                }
-                val resolvedDestination = remember(item, inv, resolvedLandmarks) {
-                    PlacesUiLogic.resolveCachedLandmarkDestination(
-                        item = item,
-                        inv = inv,
-                        resolvedLandmarks = resolvedLandmarks,
-                    )
-                }
-                PlacesLandmarkRow(
+        val renderFavoriteRow: @Composable (Int) -> Unit = { idx ->
+            val item = favorites[idx]
+            val assetId = remember(item, inv) {
+                inv.resolveItem(item).assetId ?: item.assetId
+            }
+            val canMutate = remember(item, inv) {
+                PlacesUiLogic.canMutateLandmark(item, inv)
+            }
+            val resolvedDestination = remember(item, inv, resolvedLandmarks) {
+                PlacesUiLogic.resolveCachedLandmarkDestination(
                     item = item,
-                    isPinned = true,
-                    canTeleport = isConnected && landmarkTeleportAllowed && assetId != null,
-                    canTogglePin = isConnected,
-                    canEdit = isConnected && canMutate && !isMutatingLandmark,
-                    canDelete = isConnected && canMutate && !isMutatingLandmark,
-                    canMove = isConnected && canMutate && !isMutatingLandmark && hasDestinationFolders,
-                    resolvedDestination = resolvedDestination,
-                    regionHealth = placesLandmarkRegionHealth(item, inv, resolvedLandmarks, mapBlocks, mapBlocksFetchedAtMs),
-                    reorderMode = favoritesReorderMode,
-                    canMoveUp = idx > 0,
-                    canMoveDown = idx < favorites.lastIndex,
-                    onMoveUp = {
-                        val _ = host.moveFavoriteLandmark(item.id, -1)
-                    },
-                    onMoveDown = {
-                        val _ = host.moveFavoriteLandmark(item.id, +1)
-                    },
-                    onTeleport = {
-                        if (assetId != null) {
-                            if (runConnectedSessionAction(
-                                    host.session,
-                                    disconnectedMsg,
-                                    onStatusError,
-                                ) {
-                                    host.session.teleportToLandmark(assetId, item.name)
-                                }
-                            ) {
-                                onDismiss()
-                            }
-                        }
-                    },
-                    onTogglePin = {
-                        val _ = runConnectedSessionAction(
-                            host.session,
-                            disconnectedMsg,
-                            onStatusError,
-                        ) {
-                            host.session.unpinLandmarkFromFavorites(item.id)
-                        }
-                    },
-                    onCopySlurl = { onCopySlurl(item) },
-                    onShareSlurl = { onShareSlurl(item) },
-                    onPreviewOnMap = { onPreviewOnMap(item) },
-                    onEdit = { onEdit(item) },
-                    onMove = { onMove(item) },
-                    onDelete = { onDelete(item) },
+                    inv = inv,
+                    resolvedLandmarks = resolvedLandmarks,
                 )
+            }
+            PlacesLandmarkRow(
+                item = item,
+                isPinned = true,
+                canTeleport = isConnected && landmarkTeleportAllowed && assetId != null,
+                canTogglePin = isConnected,
+                canEdit = isConnected && canMutate && !isMutatingLandmark,
+                canDelete = isConnected && canMutate && !isMutatingLandmark,
+                canMove = isConnected && canMutate && !isMutatingLandmark && hasDestinationFolders,
+                resolvedDestination = resolvedDestination,
+                regionHealth = placesLandmarkRegionHealth(item, inv, resolvedLandmarks, mapBlocks, mapBlocksFetchedAtMs),
+                reorderMode = favoritesReorderMode,
+                canMoveUp = idx > 0,
+                canMoveDown = idx < favorites.lastIndex,
+                onMoveUp = {
+                    val _ = host.moveFavoriteLandmark(item.id, -1)
+                },
+                onMoveDown = {
+                    val _ = host.moveFavoriteLandmark(item.id, +1)
+                },
+                onTeleport = {
+                    if (assetId != null) {
+                        if (runConnectedSessionAction(
+                                host.session,
+                                disconnectedMsg,
+                                onStatusError,
+                            ) {
+                                host.session.teleportToLandmark(assetId, item.name)
+                            }
+                        ) {
+                            onDismiss()
+                        }
+                    }
+                },
+                onTogglePin = {
+                    val _ = runConnectedSessionAction(
+                        host.session,
+                        disconnectedMsg,
+                        onStatusError,
+                    ) {
+                        host.session.unpinLandmarkFromFavorites(item.id)
+                    }
+                },
+                onCopySlurl = { onCopySlurl(item) },
+                onShareSlurl = { onShareSlurl(item) },
+                onPreviewOnMap = { onPreviewOnMap(item) },
+                onEdit = { onEdit(item) },
+                onMove = { onMove(item) },
+                onDelete = { onDelete(item) },
+            )
+        }
+        if (showTileGrid) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 160.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("places_favorites_grid"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(favorites.size, key = { idx -> favorites[idx].id }) { idx ->
+                    renderFavoriteRow(idx)
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("places_favorites_list"),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(favorites.size, key = { idx -> favorites[idx].id }) { idx ->
+                    renderFavoriteRow(idx)
+                }
             }
         }
     }
@@ -1834,6 +1921,8 @@ private fun ColumnScope.PlacesLandmarksTabContent(
     otherFoldersExpanded: Boolean,
     onOtherFoldersExpandedChange: (Boolean) -> Unit,
     otherFoldersLabel: String,
+    tileView: Boolean,
+    onToggleTileView: () -> Unit,
     isConnected: Boolean,
     landmarkTeleportAllowed: Boolean,
     isMutatingLandmark: Boolean,
@@ -1910,42 +1999,142 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                 maxLines = 1,
             )
         }
+        ThemedHudChip(
+            label = stringResource(
+                if (tileView) R.string.world_places_view_mode_list else R.string.world_places_view_mode_tiles,
+            ),
+            icon = if (tileView) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
+            accessibilityLabel = stringResource(R.string.world_places_view_mode_toggle_cd),
+            onClick = onToggleTileView,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("places_view_mode_toggle"),
+        )
     }
     Spacer(Modifier.height(8.dp))
-    val isSearchingLandmarks = landmarkFilter.isNotBlank()
-    if (isSearchingLandmarks) {
-        if (filteredLandmarks.isEmpty()) {
-            LinkpointStateBlock(
-                message = stringResource(R.string.world_places_landmarks_empty_filter),
-                actionLabel = stringResource(R.string.world_places_clear_filter),
-                onAction = { onLandmarkFilterChange("") },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .testTag("places_landmarks_empty_state"),
+    val renderSearchLandmarkRow: @Composable (InventoryItem) -> Unit = { item ->
+        val assetId = remember(item, inv) {
+            inv.resolveItem(item).assetId ?: item.assetId
+        }
+        val pinned = remember(item, favorites, inv) {
+            PlacesUiLogic.isLandmarkPinned(item, favorites, inv)
+        }
+        val canMutate = remember(item, inv) {
+            PlacesUiLogic.canMutateLandmark(item, inv)
+        }
+        val resolvedDestination = remember(item, inv, resolvedLandmarks) {
+            PlacesUiLogic.resolveCachedLandmarkDestination(
+                item = item,
+                inv = inv,
+                resolvedLandmarks = resolvedLandmarks,
             )
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                items(filteredLandmarks, key = { it.id }) { item ->
-                    val assetId = remember(item, inv) {
-                        inv.resolveItem(item).assetId ?: item.assetId
+        }
+        PlacesLandmarkRow(
+            item = item,
+            isPinned = pinned,
+            canTeleport = isConnected && landmarkTeleportAllowed && assetId != null,
+            canTogglePin = isConnected,
+            canEdit = isConnected && canMutate && !isMutatingLandmark,
+            canDelete = isConnected && canMutate && !isMutatingLandmark,
+            canMove = isConnected && canMutate && !isMutatingLandmark && landmarkTree.destinationFolders.isNotEmpty(),
+            folderPathLabel = landmarkTree.folderPathByItemId[item.id],
+            resolvedDestination = resolvedDestination,
+            regionHealth = placesLandmarkRegionHealth(item, inv, resolvedLandmarks, mapBlocks, mapBlocksFetchedAtMs),
+            onTeleport = {
+                if (assetId != null) {
+                    if (runConnectedSessionAction(
+                            host.session,
+                            disconnectedMsg,
+                            onStatusError,
+                        ) {
+                            host.session.teleportToLandmark(assetId, item.name)
+                        }
+                    ) {
+                        onDismiss()
                     }
-                    val pinned = remember(item, favorites, inv) {
-                        PlacesUiLogic.isLandmarkPinned(item, favorites, inv)
+                }
+            },
+            onTogglePin = {
+                val _ = runConnectedSessionAction(
+                    host.session,
+                    disconnectedMsg,
+                    onStatusError,
+                ) {
+                    if (pinned) {
+                        host.session.unpinLandmarkFromFavorites(item.id)
+                    } else {
+                        host.session.pinLandmarkToFavorites(item.id)
                     }
-                    val canMutate = remember(item, inv) {
-                        PlacesUiLogic.canMutateLandmark(item, inv)
-                    }
-                    val resolvedDestination = remember(item, inv, resolvedLandmarks) {
-                        PlacesUiLogic.resolveCachedLandmarkDestination(
-                            item = item,
-                            inv = inv,
-                            resolvedLandmarks = resolvedLandmarks,
-                        )
-                    }
+                }
+            },
+            onCopySlurl = { onCopySlurl(item) },
+            onShareSlurl = { onShareSlurl(item) },
+            onPreviewOnMap = { onPreviewOnMap(item) },
+            onEdit = { onEdit(item) },
+            onMove = { onMove(item) },
+            onDelete = { onDelete(item) },
+        )
+    }
+    val renderTreeDisplayRow: @Composable (LandmarkTreeDisplayRow, Boolean) -> Unit = { row, isTileLayout ->
+        when (row) {
+            is LandmarkTreeDisplayRow.FolderRow -> {
+                val node = row.node
+                val displayName = if (node.isVirtualOther) otherFoldersLabel else node.name
+                PlacesLandmarkFolderRow(
+                    name = displayName,
+                    landmarkCount = node.totalLandmarkCount,
+                    expanded = row.expanded,
+                    indentLevel = node.depth,
+                    testTag = if (node.folderId != null) {
+                        "places_landmark_folder_${node.folderId}"
+                    } else {
+                        "places_landmark_folder_other"
+                    },
+                    onToggle = {
+                        val folderId = node.folderId
+                        if (folderId == null) {
+                            onOtherFoldersExpandedChange(!otherFoldersExpanded)
+                        } else if (folderId in expandedLandmarkFolderIds) {
+                            onExpandedLandmarkFolderIdsChange(expandedLandmarkFolderIds - folderId)
+                        } else {
+                            onExpandedLandmarkFolderIdsChange(expandedLandmarkFolderIds + folderId)
+                            if (!node.isLoaded && isConnected) {
+                                val _ = runConnectedSessionAction(
+                                    host.session,
+                                    disconnectedMsg,
+                                    onStatusError,
+                                ) {
+                                    host.session.loadLandmarkSubfolder(folderId)
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+
+            is LandmarkTreeDisplayRow.LandmarkItemRow -> {
+                val item = row.item
+                val assetId = remember(item, inv) {
+                    inv.resolveItem(item).assetId ?: item.assetId
+                }
+                val pinned = remember(item, favorites, inv) {
+                    PlacesUiLogic.isLandmarkPinned(item, favorites, inv)
+                }
+                val canMutate = remember(item, inv) {
+                    PlacesUiLogic.canMutateLandmark(item, inv)
+                }
+                val resolvedDestination = remember(item, inv, resolvedLandmarks) {
+                    PlacesUiLogic.resolveCachedLandmarkDestination(
+                        item = item,
+                        inv = inv,
+                        resolvedLandmarks = resolvedLandmarks,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = if (isTileLayout) 0.dp else (row.indentLevel * 16).dp),
+                ) {
                     PlacesLandmarkRow(
                         item = item,
                         isPinned = pinned,
@@ -1954,7 +2143,6 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                         canEdit = isConnected && canMutate && !isMutatingLandmark,
                         canDelete = isConnected && canMutate && !isMutatingLandmark,
                         canMove = isConnected && canMutate && !isMutatingLandmark && landmarkTree.destinationFolders.isNotEmpty(),
-                        folderPathLabel = landmarkTree.folderPathByItemId[item.id],
                         resolvedDestination = resolvedDestination,
                         regionHealth = placesLandmarkRegionHealth(item, inv, resolvedLandmarks, mapBlocks, mapBlocksFetchedAtMs),
                         onTeleport = {
@@ -1994,6 +2182,46 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                 }
             }
         }
+    }
+    val isSearchingLandmarks = landmarkFilter.isNotBlank()
+    if (isSearchingLandmarks) {
+        if (filteredLandmarks.isEmpty()) {
+            LinkpointStateBlock(
+                message = stringResource(R.string.world_places_landmarks_empty_filter),
+                actionLabel = stringResource(R.string.world_places_clear_filter),
+                onAction = { onLandmarkFilterChange("") },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("places_landmarks_empty_state"),
+            )
+        } else if (tileView) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 160.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("places_landmarks_grid"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                gridItems(filteredLandmarks, key = { it.id }) { item ->
+                    renderSearchLandmarkRow(item)
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("places_landmarks_list"),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(filteredLandmarks, key = { it.id }) { item ->
+                    renderSearchLandmarkRow(item)
+                }
+            }
+        }
     } else if (landmarkTree.isEmpty) {
         LinkpointStateBlock(
             message = stringResource(R.string.world_places_empty_landmarks),
@@ -2002,118 +2230,40 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                 .fillMaxWidth()
                 .testTag("places_landmarks_empty_state"),
         )
+    } else if (tileView) {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 160.dp),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("places_landmarks_grid"),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            gridItems(
+                items = flattenedLandmarkRows,
+                key = { it.stableKey },
+                span = { row ->
+                    if (row is LandmarkTreeDisplayRow.FolderRow) {
+                        GridItemSpan(maxLineSpan)
+                    } else {
+                        GridItemSpan(1)
+                    }
+                },
+            ) { row ->
+                renderTreeDisplayRow(row, true)
+            }
+        }
     } else {
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("places_landmarks_list"),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             items(flattenedLandmarkRows, key = { it.stableKey }) { row ->
-                when (row) {
-                    is LandmarkTreeDisplayRow.FolderRow -> {
-                        val node = row.node
-                        val displayName = if (node.isVirtualOther) otherFoldersLabel else node.name
-                        PlacesLandmarkFolderRow(
-                            name = displayName,
-                            landmarkCount = node.totalLandmarkCount,
-                            expanded = row.expanded,
-                            indentLevel = node.depth,
-                            testTag = if (node.folderId != null) {
-                                "places_landmark_folder_${node.folderId}"
-                            } else {
-                                "places_landmark_folder_other"
-                            },
-                            onToggle = {
-                                val folderId = node.folderId
-                                if (folderId == null) {
-                                    onOtherFoldersExpandedChange(!otherFoldersExpanded)
-                                } else if (folderId in expandedLandmarkFolderIds) {
-                                    onExpandedLandmarkFolderIdsChange(expandedLandmarkFolderIds - folderId)
-                                } else {
-                                    onExpandedLandmarkFolderIdsChange(expandedLandmarkFolderIds + folderId)
-                                    if (!node.isLoaded && isConnected) {
-                                        val _ = runConnectedSessionAction(
-                                            host.session,
-                                            disconnectedMsg,
-                                            onStatusError,
-                                        ) {
-                                            host.session.loadLandmarkSubfolder(folderId)
-                                        }
-                                    }
-                                }
-                            },
-                        )
-                    }
-
-                    is LandmarkTreeDisplayRow.LandmarkItemRow -> {
-                        val item = row.item
-                        val assetId = remember(item, inv) {
-                            inv.resolveItem(item).assetId ?: item.assetId
-                        }
-                        val pinned = remember(item, favorites, inv) {
-                            PlacesUiLogic.isLandmarkPinned(item, favorites, inv)
-                        }
-                        val canMutate = remember(item, inv) {
-                            PlacesUiLogic.canMutateLandmark(item, inv)
-                        }
-                        val resolvedDestination = remember(item, inv, resolvedLandmarks) {
-                            PlacesUiLogic.resolveCachedLandmarkDestination(
-                                item = item,
-                                inv = inv,
-                                resolvedLandmarks = resolvedLandmarks,
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = (row.indentLevel * 16).dp),
-                        ) {
-                            PlacesLandmarkRow(
-                                item = item,
-                                isPinned = pinned,
-                                canTeleport = isConnected && landmarkTeleportAllowed && assetId != null,
-                                canTogglePin = isConnected,
-                                canEdit = isConnected && canMutate && !isMutatingLandmark,
-                                canDelete = isConnected && canMutate && !isMutatingLandmark,
-                                canMove = isConnected && canMutate && !isMutatingLandmark && landmarkTree.destinationFolders.isNotEmpty(),
-                                resolvedDestination = resolvedDestination,
-                                regionHealth = placesLandmarkRegionHealth(item, inv, resolvedLandmarks, mapBlocks, mapBlocksFetchedAtMs),
-                                onTeleport = {
-                                    if (assetId != null) {
-                                        if (runConnectedSessionAction(
-                                                host.session,
-                                                disconnectedMsg,
-                                                onStatusError,
-                                            ) {
-                                                host.session.teleportToLandmark(assetId, item.name)
-                                            }
-                                        ) {
-                                            onDismiss()
-                                        }
-                                    }
-                                },
-                                onTogglePin = {
-                                    val _ = runConnectedSessionAction(
-                                        host.session,
-                                        disconnectedMsg,
-                                        onStatusError,
-                                    ) {
-                                        if (pinned) {
-                                            host.session.unpinLandmarkFromFavorites(item.id)
-                                        } else {
-                                            host.session.pinLandmarkToFavorites(item.id)
-                                        }
-                                    }
-                                },
-                                onCopySlurl = { onCopySlurl(item) },
-                                onShareSlurl = { onShareSlurl(item) },
-                                onPreviewOnMap = { onPreviewOnMap(item) },
-                                onEdit = { onEdit(item) },
-                                onMove = { onMove(item) },
-                                onDelete = { onDelete(item) },
-                            )
-                        }
-                    }
-                }
+                renderTreeDisplayRow(row, false)
             }
         }
     }
@@ -2907,10 +3057,25 @@ internal fun clearRecentTeleportHistoryWithUndo(
     }
 }
 
+internal fun resolvePlacesTileView(
+    prefOverride: String?,
+    defaultTileView: Boolean,
+): Boolean = when {
+    prefOverride.equals(InventoryLayoutMode.GRID.prefValue, ignoreCase = true) -> true
+    prefOverride.equals(InventoryLayoutMode.LIST.prefValue, ignoreCase = true) -> false
+    else -> defaultTileView
+}
+
+internal fun resolvePlacesDrawerMaxWidth(
+    windowWidthDp: Dp,
+    isTileViewActive: Boolean,
+): Dp = if (isTileViewActive && windowWidthDp >= 600.dp) 720.dp else 420.dp
+
 @Composable
 private fun PlacesDrawerModalOverlay(
     placesTitle: String,
     isFullWidth: Boolean,
+    maxWidth: Dp = 420.dp,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable (dismissOverlay: () -> Unit) -> Unit,
@@ -2950,7 +3115,7 @@ private fun PlacesDrawerModalOverlay(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
-                .then(if (isFullWidth) Modifier else Modifier.widthIn(max = 420.dp))
+                .then(if (isFullWidth) Modifier else Modifier.widthIn(max = maxWidth))
                 .fillMaxWidth(effectiveWidthFraction),
         ) {
             ThemedSurface(
