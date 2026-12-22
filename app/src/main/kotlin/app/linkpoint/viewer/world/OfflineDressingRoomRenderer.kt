@@ -27,6 +27,7 @@ import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarBodyMesh
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRig
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BundledAnims
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineWorkload
@@ -43,6 +44,7 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.composeTrsMatrix
+import app.linkpoint.core.scene.effectiveBaseColorTexture
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.data.HydratedOfflineAvatar
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
@@ -714,6 +716,59 @@ internal class DressingRoomFrameScheduler(
 }
 
 /**
+ * Snapshot-aware texture UUID resolver for the offline dressing room.
+ *
+ * Maps Bakes on Mesh (`IMG_USE_BAKED_*`) sentinels to concrete baked texture UUIDs using
+ * [OutfitAppearanceSnapshot.bakedSlotTextures] and [AvatarAppearanceResolver.bakedTextureFor],
+ * and filters out null, unset, blank, invisible, and unresolved sentinel UUIDs so invalid IDs
+ * never enter disk cache lookups, audit counts, or GPU upload keys.
+ */
+internal class OfflineSnapshotTextureResolver(
+    private val snapshot: OutfitAppearanceSnapshot,
+) {
+    private val parsedAvatarTe: TextureEntry? by lazy(LazyThreadSafetyMode.NONE) {
+        if (snapshot.textureEntryBytes.isNotEmpty()) {
+            runCatching { TextureEntry.parse(snapshot.textureEntryBytes) }.getOrNull()
+        } else {
+            null
+        }
+    }
+
+    private val synthAppearance: AvatarAppearanceState by lazy(LazyThreadSafetyMode.NONE) {
+        AvatarAppearanceState(
+            avatarId = snapshot.avatarId,
+            textures = parsedAvatarTe,
+            textureEntryBytes = snapshot.textureEntryBytes,
+            visualParams = snapshot.visualParams,
+            appearanceVersion = snapshot.appearanceVersion,
+            cofVersion = snapshot.cofVersion,
+            hoverHeight = snapshot.hoverHeight.toVec3(),
+            authoritativeTexturesReceived = parsedAvatarTe != null,
+            authoritativeAppearanceReceived = true,
+            persistedVisualParams = snapshot.persistedVisualParams,
+        )
+    }
+
+    fun resolve(rawId: UUID?): UUID? {
+        if (rawId == null) return null
+        val bomSlot = AvatarTextureSlots.BOM_UUID_TO_SLOT[rawId]
+        val candidate = if (bomSlot != null) {
+            snapshot.bakedSlotTextures[bomSlot]?.takeUnless { AvatarTextureSlots.isUnsetTexture(it) }
+                ?: AvatarAppearanceResolver.bakedTextureFor(bomSlot, synthAppearance, parsedAvatarTe)
+        } else {
+            rawId
+        }
+        return candidate?.takeIf(::isConcreteOfflineTextureId)
+    }
+
+    private fun isConcreteOfflineTextureId(id: UUID): Boolean = id != FaceAppearance.NULL_ID &&
+        id != FaceAppearance.BLANK_ID &&
+        !AvatarTextureSlots.isUnsetTexture(id) &&
+        !AvatarTextureSlots.isInvisibleTexture(id) &&
+        !AvatarTextureSlots.isBomSentinel(id)
+}
+
+/**
  * Strictly offline, read-only asset resolver that reads meshes, `.anim` keyframes, textures, and
  * glTF PBR materials from [AssetCacheManager] per-grid buckets without touching any network socket.
  */
@@ -756,6 +811,7 @@ internal object OfflineDressingRoomAssetLoader {
                 cachedMeshes++
             }
         }
+        val textureResolver = OfflineSnapshotTextureResolver(snapshot)
         var cachedMaterials = 0
         val extraPbrTextureIds = LinkedHashSet<UUID>()
         for (id in refs.materialIds) {
@@ -763,7 +819,11 @@ internal object OfflineDressingRoomAssetLoader {
             if (bytes != null) {
                 cachedMaterials++
                 runCatching { GltfMaterial.parseAsset(bytes) }.getOrNull()?.let { mat ->
-                    extraPbrTextureIds.addAll(mat.textures.values)
+                    for (texId in mat.textures.values) {
+                        textureResolver.resolve(texId)?.let { resolved ->
+                            val _ = extraPbrTextureIds.add(resolved)
+                        }
+                    }
                 }
             }
         }
@@ -811,6 +871,7 @@ internal object OfflineDressingRoomAssetLoader {
             }
         }
 
+        val textureResolver = OfflineSnapshotTextureResolver(snapshot)
         val materials = LinkedHashMap<UUID, GltfMaterial>()
         val pbrBaseColorTextureIds = LinkedHashSet<UUID>()
         val pbrAuxTextureIds = LinkedHashSet<UUID>()
@@ -820,10 +881,11 @@ internal object OfflineDressingRoomAssetLoader {
             runCatching { GltfMaterial.parseAsset(bytes) }.getOrNull()?.let { mat ->
                 materials[id] = mat
                 for ((slot, texId) in mat.textures) {
+                    val resolved = textureResolver.resolve(texId) ?: continue
                     if (slot == TextureSlot.BASE_COLOR) {
-                        val _ = pbrBaseColorTextureIds.add(texId)
+                        val _ = pbrBaseColorTextureIds.add(resolved)
                     } else {
-                        val _ = pbrAuxTextureIds.add(texId)
+                        val _ = pbrAuxTextureIds.add(resolved)
                     }
                 }
             }
@@ -957,13 +1019,15 @@ internal fun collectDressingRoomTextureKeys(
     snapshot: OutfitAppearanceSnapshot,
     materials: Map<UUID, GltfMaterial>,
 ): Set<DressingRoomTextureKey> {
+    val textureResolver = OfflineSnapshotTextureResolver(snapshot)
     val keys = LinkedHashSet<DressingRoomTextureKey>()
     for (id in snapshot.referencedAssets().textureIds) {
         val _ = keys.add(DressingRoomTextureKey(id, TextureColorSpace.SRGB))
     }
     for (mat in materials.values) {
         for ((slot, id) in mat.textures) {
-            val _ = keys.add(DressingRoomTextureKey(id, dressingRoomTextureColorSpace(slot)))
+            val resolved = textureResolver.resolve(id) ?: continue
+            val _ = keys.add(DressingRoomTextureKey(resolved, dressingRoomTextureColorSpace(slot)))
         }
     }
     return keys
@@ -1024,101 +1088,6 @@ internal class DressingRoomTextureCache<T : Any>(
     /** Drops entries without destroying GPU textures (CPU-only abandon). */
     fun clear() {
         entries.clear()
-    }
-}
-
-/**
- * Pure-Kotlin coordinator for [OfflineDressingRoomRenderer] memory-trim teardown and
- * post-trim texture reload scheduling.
- *
- * Guarantees that every evicted GPU texture is unbound from `Materials` before it is
- * destroyed, that retired material instances are reclaimed afterwards, and that evicted
- * textures are reloaded from disk cache once rendering resumes on a valid `SwapChain`.
- */
-internal class DressingRoomTrimCoordinator<T : Any>(
-    private val textureCache: DressingRoomTextureCache<T>,
-) {
-    @Volatile
-    var texturesEvictedByTrim: Boolean = false
-        private set
-
-    fun executeTrim(
-        tier: MemoryTrimTier,
-        nonEssentialPbrTextureIds: Set<UUID>,
-        fromStoppedHandler: Boolean,
-        isFrameCallbackScheduled: Boolean,
-        clearDrawnScene: () -> Unit,
-        flushAndWait: () -> Unit,
-        onBeforeDestroyTexture: (T) -> Unit,
-        destroyTexture: (T) -> Unit,
-        trimMaterials: (aggressive: Boolean) -> Unit,
-        reclaimRetiredMaterials: () -> Unit,
-        markSceneDirty: () -> Unit,
-    ) {
-        if (tier.isAggressive) {
-            clearDrawnScene()
-            flushAndWait()
-            var evictedCount = 0
-            textureCache.destroyAll { tex ->
-                onBeforeDestroyTexture(tex)
-                destroyTexture(tex)
-                evictedCount++
-            }
-            trimMaterials(true)
-            reclaimRetiredMaterials()
-            if (evictedCount > 0) {
-                texturesEvictedByTrim = true
-            }
-            markSceneDirty()
-        } else {
-            var evictedPbr = false
-            if (
-                nonEssentialPbrTextureIds.isNotEmpty() &&
-                nonEssentialPbrTextureIds.any {
-                    textureCache.colorTexture(it) != null || textureCache.linearTexture(it) != null
-                }
-            ) {
-                clearDrawnScene()
-                flushAndWait()
-                for (id in nonEssentialPbrTextureIds) {
-                    for (tex in textureCache.remove(id)) {
-                        onBeforeDestroyTexture(tex)
-                        destroyTexture(tex)
-                        evictedPbr = true
-                    }
-                }
-            }
-            trimMaterials(false)
-            reclaimRetiredMaterials()
-            if (evictedPbr) {
-                texturesEvictedByTrim = true
-                markSceneDirty()
-            } else if (fromStoppedHandler || !isFrameCallbackScheduled) {
-                flushAndWait()
-            }
-        }
-    }
-
-    /**
-     * Triggers [startAssetLoad] at most once after a trim evicted GPU textures, only when
-     * rendering is active with a valid `SwapChain` and no load job is currently running.
-     */
-    fun reloadEvictedTexturesIfNeeded(
-        hasValidSwapChain: Boolean,
-        isLoadRunning: Boolean,
-        startAssetLoad: () -> Unit,
-    ): Boolean {
-        if (!texturesEvictedByTrim || !hasValidSwapChain || isLoadRunning) {
-            return false
-        }
-        texturesEvictedByTrim = false
-        startAssetLoad()
-        return true
-    }
-
-    /** Clears pending eviction state once an asset load uploads textures to the GPU cache. */
-    fun onTexturesUploaded() {
-        texturesEvictedByTrim = false
     }
 }
 
@@ -1267,8 +1236,10 @@ internal fun resolveOfflineAttachmentFace(
     decodedTextures: Map<UUID, TextureData>,
     allowLit: Boolean = true,
 ): OfflineAttachmentFaceDecision {
+    val faceTexId = if (faceApp.hasTexture) faceApp.textureId else null
+    val rawBaseTextureId = effectiveBaseColorTexture(pbr, faceTexId, null)
     val resolvedBase = AvatarAppearanceResolver.resolveTexture(
-        id = pbr?.textures?.get(TextureSlot.BASE_COLOR) ?: faceApp.textureId,
+        id = rawBaseTextureId,
         state = appearance,
         avatarObjectTextures = avatarObjectTextures,
     )
