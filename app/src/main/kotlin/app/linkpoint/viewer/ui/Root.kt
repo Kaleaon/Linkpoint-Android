@@ -3552,18 +3552,20 @@ private fun PolishedGlassShell(
                 }
             },
             bottomBar = {
+                val dockPillRadius = 999.dp
+                val dockPillShape = RoundedCornerShape(dockPillRadius)
                 Box(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .background(cs.background)
                         .safeBottomBarPadding()
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                 ) {
                     ShellBottomBarContainer(
                         minHeight = dockBarHeight,
                         color = cs.surfaceContainerHigh,
-                        shape = MaterialTheme.shapes.large,
+                        shape = dockPillShape,
+                        cornerRadius = dockPillRadius,
                         border = chromeBorder ?: LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.7f), width = chromeRuleWidth),
                         tonalElevation = chromeElevation,
                         shadowElevation = chromeElevation,
@@ -3592,11 +3594,11 @@ private fun PolishedGlassShell(
                                 itemModifier
                                     .minimumInteractiveComponentSize()
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                                    .clip(navShape)
+                                    .clip(dockPillShape)
                                     .background(pillBg)
                                     .shellTabSelectable(
                                         selected = active,
-                                        shape = navShape,
+                                        shape = dockPillShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     ).padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),

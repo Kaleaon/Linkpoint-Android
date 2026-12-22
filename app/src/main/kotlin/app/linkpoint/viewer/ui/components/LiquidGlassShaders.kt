@@ -568,8 +568,9 @@ fun Modifier.liquidGlassSurface(
         overlayOpacity = overlayOpacity,
         overlayBlendMode = overlayBlendMode,
     )
-    val topRadiusPx = cornerRadius.toPx()
-    val bottomRadiusPx = bottomCornerRadius.toPx()
+    val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
+    val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
+    val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
     val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
     val rimStroke = if (drawRim) Stroke(width = rimWidth.toPx()) else null
     val hasAsymmetricCorners = bottomRadiusPx != topRadiusPx
@@ -814,8 +815,9 @@ fun Modifier.frutigerAeroGloss(
     bottomCornerRadius: Dp = cornerRadius,
     drawRim: Boolean = true,
 ): Modifier = drawWithCache {
-    val topRadiusPx = cornerRadius.toPx()
-    val bottomRadiusPx = bottomCornerRadius.toPx()
+    val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
+    val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
+    val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
     val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
     val insetPx = 1.dp.toPx()
     val hasAsymmetricCorners = bottomRadiusPx != topRadiusPx
@@ -1043,8 +1045,9 @@ private class ThemedFrutigerAeroGlossNode(
         val cs = currentValueOf(LocalLinkpointColorScheme)
         val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
         val (accent, highlight) = resolveFrutigerAeroGlossColors(cs)
-        val topRadiusPx = cornerRadius.toPx()
-        val bottomRadiusPx = bottomCornerRadius.toPx()
+        val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
+        val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
+        val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
         val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
         val insetPx = 1.dp.toPx()
         val hasAsymmetricCorners = bottomRadiusPx != topRadiusPx
@@ -2763,8 +2766,9 @@ private class ThemedLiquidGlassNode(
         val cs = currentValueOf(LocalLinkpointColorScheme)
         val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
         val opaqueSurfaceColor = cs.surfaceContainerHigh.copy(alpha = 1f)
-        val topRadiusPx = cornerRadius.toPx()
-        val bottomRadiusPx = bottomCornerRadius.toPx()
+        val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
+        val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
+        val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
         val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
         val rimStroke = if (drawRim) drawCache.rimStroke(strokeWidthPx = rimWidth.toPx()) else null
         val asymmetricPath = drawCache.asymmetricPath(
