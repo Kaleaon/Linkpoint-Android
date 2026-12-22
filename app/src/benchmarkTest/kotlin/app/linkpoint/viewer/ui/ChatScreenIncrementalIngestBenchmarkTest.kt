@@ -344,7 +344,7 @@ class ChatScreenIncrementalIngestBenchmarkTest {
                 val _ = runScopedBurst()
             }
 
-            val runs = 5
+            val runs = 15
             val legacyNanos = LongArray(runs)
             val scopedNanos = LongArray(runs)
             var legacyRecompositions = 0
