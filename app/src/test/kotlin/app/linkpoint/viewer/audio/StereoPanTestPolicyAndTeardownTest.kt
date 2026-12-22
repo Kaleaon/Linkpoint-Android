@@ -342,4 +342,77 @@ class StereoPanTestPolicyAndTeardownTest {
             assertNull(activeFocusCleanup.get())
         }
     }
+
+    @Test
+    fun onSystemAudioPolicyChangedCancelsActiveStereoPanTestAcrossBlockedPoliciesAndIgnoresAllowedUpdates() {
+        val blockedTransitions: List<Pair<String, (FakePolicyBridge) -> Unit>> = listOf(
+            "silent" to { it.currentRingerMode = AudioManager.RINGER_MODE_SILENT },
+            "vibrate" to { it.currentRingerMode = AudioManager.RINGER_MODE_VIBRATE },
+            "dnd" to { it.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_NONE },
+            "in_call" to { it.currentAudioMode = AudioManager.MODE_IN_CALL },
+        )
+
+        for ((label, applyBlock) in blockedTransitions) {
+            val dispatcher = StandardTestDispatcher()
+            val testScope = TestScope(dispatcher)
+            val policyBridge = FakePolicyBridge()
+            val policyGate = SystemAudioPolicyGate(policyBridge)
+            val focusBridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(focusBridge)
+            val activeJob = AtomicReference<Job?>(null)
+            val activeFocusCleanup = AtomicReference<(() -> Unit)?>(null)
+            var cleanedUp = false
+
+            assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+
+            val job = SoundController.playStereoPanTest(
+                cfg = audibleCfg,
+                scope = testScope,
+                activeJob = activeJob,
+                dispatcher = dispatcher,
+                policyGate = policyGate,
+                audioFocusCoordinator = coordinator,
+                isAppInForeground = { true },
+                isVoiceOrRingingActive = { false },
+                activeFocusCleanup = activeFocusCleanup,
+            ) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    cleanedUp = true
+                }
+            }
+
+            assertNotNull("expected pan test to start for $label", job)
+            testScope.runCurrent()
+            assertTrue(job!!.isActive)
+            assertTrue(coordinator.isTonePreviewFocusActive)
+            assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+
+            // Policy update while still allowed (including touch sound effects toggled off) must not cancel sweep.
+            policyBridge.soundEffectsEnabled = false
+            SoundController.onSystemAudioPolicyChanged(policyGate, activeJob, activeFocusCleanup)
+            testScope.runCurrent()
+            assertTrue("touch sounds toggle must not cancel pan test for $label", job.isActive)
+            assertFalse(cleanedUp)
+            assertEquals(0, focusBridge.tonePreviewAbandonCount)
+
+            // Transition to blocked OS audio policy cancels sweep and releases focus once.
+            applyBlock(policyBridge)
+            SoundController.onSystemAudioPolicyChanged(policyGate, activeJob, activeFocusCleanup)
+            assertFalse(coordinator.isTonePreviewFocusActive)
+            assertEquals(1, focusBridge.tonePreviewAbandonCount)
+            assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+
+            testScope.runCurrent()
+            assertTrue("pan test should clean up on $label", cleanedUp)
+            assertTrue(job.isCancelled)
+            assertNull(activeJob.get())
+            assertNull(activeFocusCleanup.get())
+
+            // Subsequent policy updates while already idle remain no-ops.
+            SoundController.onSystemAudioPolicyChanged(policyGate, activeJob, activeFocusCleanup)
+            assertEquals(1, focusBridge.tonePreviewAbandonCount)
+        }
+    }
 }

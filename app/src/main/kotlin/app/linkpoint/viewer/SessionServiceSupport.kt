@@ -200,17 +200,22 @@ data class ConnectionNotificationInfo(
 }
 
 /**
- * Tracks visible UI Activity count so the application-scoped session layer can accurately
- * observe foreground/background transitions without dropping the session on Activity stop,
- * pause, or configuration recreation.
+ * Tracks visible UI Activity count and floating bubble windows so the application-scoped session
+ * layer can accurately observe full-viewer foreground/background transitions (controlling
+ * `AgentPause` and 3D viewport teardown) separately from UI-audio surface visibility.
  */
 class SessionLifecycleTracker(
     initialVisibleCount: Int = 0,
     private val onTransition: ((inForeground: Boolean) -> Unit)? = null,
+    private val onUiAudioSurfaceTransition: ((active: Boolean) -> Unit)? = null,
 ) {
     private val lock = Any()
+    private val activeBubbleWindowTokens = HashSet<Any>()
     private val _visibleActivityCount = MutableStateFlow(initialVisibleCount.coerceAtLeast(0))
     val visibleActivityCount: StateFlow<Int> = _visibleActivityCount.asStateFlow()
+
+    private val _visibleBubbleCount = MutableStateFlow(0)
+    val visibleBubbleCount: StateFlow<Int> = _visibleBubbleCount.asStateFlow()
 
     private val _inPictureInPicture = MutableStateFlow(false)
     val inPictureInPicture: StateFlow<Boolean> = _inPictureInPicture.asStateFlow()
@@ -218,39 +223,111 @@ class SessionLifecycleTracker(
     private val _appInForeground = MutableStateFlow(initialVisibleCount > 0)
     val appInForeground: StateFlow<Boolean> = _appInForeground.asStateFlow()
 
+    private val _uiAudioSurfaceActive = MutableStateFlow(initialVisibleCount > 0)
+    val uiAudioSurfaceActive: StateFlow<Boolean> = _uiAudioSurfaceActive.asStateFlow()
+
     fun onActivityStarted() {
-        val transitionedTo = synchronized(lock) {
+        val (foregroundTransition, uiAudioTransition) = synchronized(lock) {
             val prevForeground = _appInForeground.value
+            val prevUiAudioActive = _uiAudioSurfaceActive.value
             val next = _visibleActivityCount.value + 1
             _visibleActivityCount.value = next
             val nextForeground = next > 0 || _inPictureInPicture.value
-            if (nextForeground != prevForeground) {
+            val nextUiAudioActive = nextForeground || activeBubbleWindowTokens.isNotEmpty()
+            val fgChanged = if (nextForeground != prevForeground) {
                 _appInForeground.value = nextForeground
                 nextForeground
             } else {
                 null
             }
+            val audioChanged = if (nextUiAudioActive != prevUiAudioActive) {
+                _uiAudioSurfaceActive.value = nextUiAudioActive
+                nextUiAudioActive
+            } else {
+                null
+            }
+            fgChanged to audioChanged
         }
-        if (transitionedTo != null) {
-            onTransition?.invoke(transitionedTo)
+        if (foregroundTransition != null) {
+            onTransition?.invoke(foregroundTransition)
+        }
+        if (uiAudioTransition != null) {
+            onUiAudioSurfaceTransition?.invoke(uiAudioTransition)
         }
     }
 
     fun onActivityStopped() {
-        val transitionedTo = synchronized(lock) {
+        val (foregroundTransition, uiAudioTransition) = synchronized(lock) {
             val prevForeground = _appInForeground.value
+            val prevUiAudioActive = _uiAudioSurfaceActive.value
             val next = (_visibleActivityCount.value - 1).coerceAtLeast(0)
             _visibleActivityCount.value = next
             val nextForeground = next > 0 || _inPictureInPicture.value
-            if (nextForeground != prevForeground) {
+            val nextUiAudioActive = nextForeground || activeBubbleWindowTokens.isNotEmpty()
+            val fgChanged = if (nextForeground != prevForeground) {
                 _appInForeground.value = nextForeground
                 nextForeground
             } else {
                 null
             }
+            val audioChanged = if (nextUiAudioActive != prevUiAudioActive) {
+                _uiAudioSurfaceActive.value = nextUiAudioActive
+                nextUiAudioActive
+            } else {
+                null
+            }
+            fgChanged to audioChanged
         }
-        if (transitionedTo != null) {
-            onTransition?.invoke(transitionedTo)
+        if (foregroundTransition != null) {
+            onTransition?.invoke(foregroundTransition)
+        }
+        if (uiAudioTransition != null) {
+            onUiAudioSurfaceTransition?.invoke(uiAudioTransition)
+        }
+    }
+
+    /**
+     * Marks a floating bubble window instance ([token]) as started so UI interaction cues and
+     * open-bubble chimes remain active without promoting the full 3D viewer into [appInForeground].
+     */
+    fun onBubbleWindowStarted(token: Any) {
+        val uiAudioTransition = synchronized(lock) {
+            if (!activeBubbleWindowTokens.add(token)) return@synchronized null
+            _visibleBubbleCount.value = activeBubbleWindowTokens.size
+            val prevUiAudioActive = _uiAudioSurfaceActive.value
+            val nextUiAudioActive = _appInForeground.value || activeBubbleWindowTokens.isNotEmpty()
+            if (nextUiAudioActive != prevUiAudioActive) {
+                _uiAudioSurfaceActive.value = nextUiAudioActive
+                nextUiAudioActive
+            } else {
+                null
+            }
+        }
+        if (uiAudioTransition != null) {
+            onUiAudioSurfaceTransition?.invoke(uiAudioTransition)
+        }
+    }
+
+    /**
+     * Unregisters a floating bubble window instance ([token]) on stop. Transitions
+     * [uiAudioSurfaceActive] to `false` only when no other bubble windows or full-viewer
+     * activities remain active.
+     */
+    fun onBubbleWindowStopped(token: Any) {
+        val uiAudioTransition = synchronized(lock) {
+            if (!activeBubbleWindowTokens.remove(token)) return@synchronized null
+            _visibleBubbleCount.value = activeBubbleWindowTokens.size
+            val prevUiAudioActive = _uiAudioSurfaceActive.value
+            val nextUiAudioActive = _appInForeground.value || activeBubbleWindowTokens.isNotEmpty()
+            if (nextUiAudioActive != prevUiAudioActive) {
+                _uiAudioSurfaceActive.value = nextUiAudioActive
+                nextUiAudioActive
+            } else {
+                null
+            }
+        }
+        if (uiAudioTransition != null) {
+            onUiAudioSurfaceTransition?.invoke(uiAudioTransition)
         }
     }
 
@@ -260,19 +337,31 @@ class SessionLifecycleTracker(
      * and no UI Activity remains started.
      */
     fun setPictureInPicture(inPip: Boolean) {
-        val transitionedTo = synchronized(lock) {
+        val (foregroundTransition, uiAudioTransition) = synchronized(lock) {
             val prevForeground = _appInForeground.value
+            val prevUiAudioActive = _uiAudioSurfaceActive.value
             _inPictureInPicture.value = inPip
             val nextForeground = _visibleActivityCount.value > 0 || inPip
-            if (nextForeground != prevForeground) {
+            val nextUiAudioActive = nextForeground || activeBubbleWindowTokens.isNotEmpty()
+            val fgChanged = if (nextForeground != prevForeground) {
                 _appInForeground.value = nextForeground
                 nextForeground
             } else {
                 null
             }
+            val audioChanged = if (nextUiAudioActive != prevUiAudioActive) {
+                _uiAudioSurfaceActive.value = nextUiAudioActive
+                nextUiAudioActive
+            } else {
+                null
+            }
+            fgChanged to audioChanged
         }
-        if (transitionedTo != null) {
-            onTransition?.invoke(transitionedTo)
+        if (foregroundTransition != null) {
+            onTransition?.invoke(foregroundTransition)
+        }
+        if (uiAudioTransition != null) {
+            onUiAudioSurfaceTransition?.invoke(uiAudioTransition)
         }
     }
 
