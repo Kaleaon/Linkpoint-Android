@@ -31,7 +31,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt 4033
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt 2630
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt 5403
 app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt 2579
-app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt 3094
+app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt 3105
 app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt 2515
 app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt 2948
 app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt 3120
