@@ -192,6 +192,9 @@ class WornWearablesStoreTest {
         val jacket1 = wearable(WearableType.JACKET, "Jacket 1")
         val glovesA = wearable(WearableType.GLOVES, "Gloves A")
         val glovesB = wearable(WearableType.GLOVES, "Gloves B")
+        val glovesC = wearable(WearableType.GLOVES, "Gloves C")
+        val socksA = wearable(WearableType.SOCKS, "Socks A")
+        val socksB = wearable(WearableType.SOCKS, "Socks B")
         val extraLinkId = UUID.randomUUID()
 
         val before = mapOf(
@@ -200,6 +203,7 @@ class WornWearablesStoreTest {
             WearableType.SHIRT to listOf(shirtA, shirtB),
             WearableType.PANTS to listOf(pants1),
             WearableType.GLOVES to listOf(glovesA, glovesB),
+            WearableType.SOCKS to listOf(socksA),
         )
         val after = mapOf(
             // Replaced non-stackable slot -> full
@@ -211,8 +215,10 @@ class WornWearablesStoreTest {
             // Completely removed slot -> full
             // Added slot -> full
             WearableType.JACKET to listOf(jacket1),
-            // Stackable replacement (glovesB replaced with shirtC-like new glove) -> full
-            WearableType.GLOVES to listOf(glovesA, wearable(WearableType.GLOVES, "Gloves C")),
+            // Stackable partial swap (glovesA kept unchanged, glovesB -> glovesC) -> partial
+            WearableType.GLOVES to listOf(glovesA, glovesC),
+            // Full stackable replacement (no prior layer survived) -> full
+            WearableType.SOCKS to listOf(socksB),
         )
 
         val diff = WornWearablesStore.computeDirtySlotDiff(
@@ -221,20 +227,34 @@ class WornWearablesStoreTest {
             extraPartialItemIds = setOf(extraLinkId),
         )
         assertEquals(
-            setOf(WearableType.SHAPE, WearableType.PANTS, WearableType.JACKET, WearableType.GLOVES),
+            setOf(WearableType.SHAPE, WearableType.PANTS, WearableType.JACKET, WearableType.SOCKS),
             diff.fullSlots,
         )
-        assertEquals(setOf(WearableType.SHIRT), diff.partialStackableSlots)
-        assertEquals(setOf(shirtB.itemId, extraLinkId), diff.partialRemovedItemIds)
+        assertEquals(setOf(WearableType.SHIRT, WearableType.GLOVES), diff.partialStackableSlots)
+        assertEquals(
+            setOf(shirtB.itemId, glovesB.itemId, glovesC.itemId, extraLinkId),
+            diff.partialRemovedItemIds,
+        )
 
-        // Adding a layer to an existing stackable slot classifies as full-slot invalidation.
+        // Adding a layer to an existing stackable slot scopes invalidation to the added layer so surviving siblings stay dirty.
         val addedLayerDiff = WornWearablesStore.computeDirtySlotDiff(
             before = mapOf(WearableType.SHIRT to listOf(shirtA)),
             after = mapOf(WearableType.SHIRT to listOf(shirtA, shirtC)),
         )
-        assertEquals(setOf(WearableType.SHIRT), addedLayerDiff.fullSlots)
-        assertTrue(addedLayerDiff.partialStackableSlots.isEmpty())
-        assertTrue(addedLayerDiff.partialRemovedItemIds.isEmpty())
+        assertTrue(addedLayerDiff.fullSlots.isEmpty())
+        assertEquals(setOf(WearableType.SHIRT), addedLayerDiff.partialStackableSlots)
+        assertEquals(setOf(shirtC.itemId), addedLayerDiff.partialRemovedItemIds)
+
+        // forcedPartialStackableSlots emits item-ID-scoped invalidation even when a stackable slot was empty or unchanged.
+        val forcedPartialDiff = WornWearablesStore.computeDirtySlotDiff(
+            before = mapOf(WearableType.SHIRT to listOf(shirtA)),
+            after = mapOf(WearableType.SHIRT to listOf(shirtA)),
+            forcedPartialStackableSlots = setOf(WearableType.SHIRT),
+            extraPartialItemIds = setOf(shirtA.itemId, extraLinkId),
+        )
+        assertTrue(forcedPartialDiff.fullSlots.isEmpty())
+        assertEquals(setOf(WearableType.SHIRT), forcedPartialDiff.partialStackableSlots)
+        assertEquals(setOf(shirtA.itemId, extraLinkId), forcedPartialDiff.partialRemovedItemIds)
 
         // forcedFullSlots clears an explicitly re-equipped slot even when before == after.
         val forcedDiff = WornWearablesStore.computeDirtySlotDiff(

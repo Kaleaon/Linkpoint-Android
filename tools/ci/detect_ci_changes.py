@@ -206,6 +206,7 @@ OPENSIM_RE = re.compile(
     r"|mockgrid/"
     r"|tools/opensim/"
     r"|tools/ci/opensim_workload_baseline\.json$"
+    r"|tools/ci/opensim_live_latency_baseline\.json$"
     r"|tools/ci/report_benchmarks\.py$"
     r"|tools/ci/report_junit\.py$"
     r"|tools/ci/detect_ci_changes\.py$"

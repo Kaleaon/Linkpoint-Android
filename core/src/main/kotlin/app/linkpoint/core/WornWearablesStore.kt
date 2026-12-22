@@ -50,12 +50,14 @@ internal class WornWearablesStore {
     sealed interface DirtyAppearanceInvalidationPolicy {
         /**
          * Automatically compute slot invalidations from pre-commit and post-commit wearable
-         * snapshots. Added, replaced, or fully removed slots clear the entire slot; stackable slots
-         * where only a subset of `itemIds` was removed while other layers remain clear only those
-         * `itemIds`.
+         * snapshots. Non-stackable slots, replaced stackable slots, and fully removed slots clear
+         * the entire slot; stackable slots where existing sibling layers survive unchanged (or that
+         * are explicitly scoped via [forcedPartialStackableSlots]) clear only the changed `itemIds`
+         * plus [extraPartialItemIds].
          */
         data class DiffBased(
             val forcedFullSlots: Set<WearableType> = emptySet(),
+            val forcedPartialStackableSlots: Set<WearableType> = emptySet(),
             val extraPartialItemIds: Set<UUID> = emptySet(),
         ) : DirtyAppearanceInvalidationPolicy
 
@@ -67,6 +69,37 @@ internal class WornWearablesStore {
          * paths that defer clearing until bake/sync completion and by pure stackable layer reorders).
          */
         data object Preserve : DirtyAppearanceInvalidationPolicy
+
+        companion object {
+            /** Build the invalidation policy for wearing a single wearable item. */
+            fun forWearItem(
+                slot: WearableType,
+                replace: Boolean,
+                itemIds: Set<UUID>,
+            ): DirtyAppearanceInvalidationPolicy = if (!replace && slot.allowsMultipleLayers) {
+                DiffBased(
+                    forcedPartialStackableSlots = setOf(slot),
+                    extraPartialItemIds = itemIds,
+                )
+            } else {
+                DiffBased(forcedFullSlots = setOf(slot))
+            }
+
+            /** Build the invalidation policy for wearing or replacing an outfit plan. */
+            fun forWearOutfit(
+                replace: Boolean,
+                touchedSlots: Set<WearableType>,
+                appliedStackableItemIds: Set<UUID>,
+            ): DirtyAppearanceInvalidationPolicy = if (replace) {
+                ResetAll
+            } else {
+                DiffBased(
+                    forcedFullSlots = touchedSlots.filterNotTo(LinkedHashSet()) { it.allowsMultipleLayers },
+                    forcedPartialStackableSlots = touchedSlots.filterTo(LinkedHashSet()) { it.allowsMultipleLayers },
+                    extraPartialItemIds = appliedStackableItemIds,
+                )
+            }
+        }
     }
 
     /** Classification of pre-commit vs post-commit wearable snapshots for dirty-slot invalidation. */
@@ -329,6 +362,7 @@ internal class WornWearablesStore {
                         before = before,
                         after = after,
                         forcedFullSlots = policy.forcedFullSlots,
+                        forcedPartialStackableSlots = policy.forcedPartialStackableSlots,
                         extraPartialItemIds = policy.extraPartialItemIds,
                     )
                     if (diff.fullSlots.isNotEmpty()) {
@@ -343,18 +377,22 @@ internal class WornWearablesStore {
 
         /**
          * Classify wearable snapshot changes between [before] and [after] into full-slot
-         * invalidations and stackable partial-removal invalidations.
+         * invalidations and stackable item-ID-scoped partial invalidations.
          */
         fun computeDirtySlotDiff(
             before: Map<WearableType, List<WornWearable>>,
             after: Map<WearableType, List<WornWearable>>,
             forcedFullSlots: Set<WearableType> = emptySet(),
+            forcedPartialStackableSlots: Set<WearableType> = emptySet(),
             extraPartialItemIds: Set<UUID> = emptySet(),
         ): DirtySlotDiff {
-            val allSlots = LinkedHashSet<WearableType>(before.size + after.size + forcedFullSlots.size).apply {
+            val allSlots = LinkedHashSet<WearableType>(
+                before.size + after.size + forcedFullSlots.size + forcedPartialStackableSlots.size,
+            ).apply {
                 addAll(before.keys)
                 addAll(after.keys)
                 addAll(forcedFullSlots)
+                addAll(forcedPartialStackableSlots)
             }
             val fullSlots = LinkedHashSet<WearableType>()
             val partialStackableSlots = LinkedHashSet<WearableType>()
@@ -367,25 +405,36 @@ internal class WornWearablesStore {
                 }
                 val beforeLayers = before[slot].orEmpty()
                 val afterLayers = after[slot].orEmpty()
-                if (beforeLayers == afterLayers) continue
-
-                if (slot.allowsMultipleLayers &&
-                    beforeLayers.isNotEmpty() &&
-                    afterLayers.isNotEmpty() &&
-                    afterLayers.size < beforeLayers.size
-                ) {
-                    val beforeByItemId = beforeLayers.associateBy { it.itemId }
-                    val allSurvivingUnchanged = afterLayers.all { layer ->
-                        beforeByItemId[layer.itemId] == layer
+                val isForcedPartial = slot.allowsMultipleLayers && slot in forcedPartialStackableSlots
+                if (beforeLayers == afterLayers) {
+                    if (isForcedPartial) {
+                        val _ = partialStackableSlots.add(slot)
                     }
-                    if (allSurvivingUnchanged) {
-                        val afterIds = afterLayers.mapTo(HashSet(afterLayers.size)) { it.itemId }
-                        val removedIds = beforeLayers.mapNotNull { layer ->
-                            layer.itemId.takeUnless { it in afterIds }
+                    continue
+                }
+
+                if (slot.allowsMultipleLayers && afterLayers.isNotEmpty()) {
+                    val beforeByItemId = beforeLayers.associateBy { it.itemId }
+                    val afterByItemId = afterLayers.associateBy { it.itemId }
+                    val hasSurvivingUnchanged = beforeLayers.any { layer ->
+                        afterByItemId[layer.itemId] == layer
+                    }
+                    if (hasSurvivingUnchanged || isForcedPartial) {
+                        val changedIds = LinkedHashSet<UUID>()
+                        for (layer in beforeLayers) {
+                            if (layer.itemId !in afterByItemId) {
+                                val _ = changedIds.add(layer.itemId)
+                            }
                         }
-                        if (removedIds.isNotEmpty()) {
+                        for (layer in afterLayers) {
+                            val prev = beforeByItemId[layer.itemId]
+                            if (prev == null || prev != layer) {
+                                val _ = changedIds.add(layer.itemId)
+                            }
+                        }
+                        if (changedIds.isNotEmpty() || isForcedPartial) {
                             val _ = partialStackableSlots.add(slot)
-                            val _ = partialRemovedItemIds.addAll(removedIds)
+                            val _ = partialRemovedItemIds.addAll(changedIds)
                             continue
                         }
                     }
