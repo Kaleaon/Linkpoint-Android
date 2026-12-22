@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
@@ -214,6 +216,7 @@ fun ParcelAudioBar(
 ) {
     val audioState by host.parcelAudio.state.collectAsState()
     val audioSettings by host.audioSettings.collectAsState()
+    val beatHapticsEnabled by host.musicBeatHapticsEnabled.collectAsStateWithLifecycle()
     val compact = compactOverride ?: rememberShouldScrollCompactNavBar()
 
     ParcelAudioBarContent(
@@ -242,6 +245,10 @@ fun ParcelAudioBar(
         onVolumeChange = { nextVolume ->
             host.setAudio { it.copy(musicVolume = nextVolume.coerceIn(0f, 1f)) }
         },
+        beatHapticsEnabled = beatHapticsEnabled,
+        onToggleBeatHaptics = {
+            host.setMusicBeatHapticsEnabled(!beatHapticsEnabled)
+        },
         modifier = modifier,
     )
 }
@@ -261,6 +268,8 @@ fun ParcelAudioBarContent(
     modifier: Modifier = Modifier,
     initialExpanded: Boolean = !compact,
     packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(LocalLinkpointLayout.current.key),
+    beatHapticsEnabled: Boolean = false,
+    onToggleBeatHaptics: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -329,6 +338,15 @@ fun ParcelAudioBarContent(
         if (musicMuted) R.string.parcel_audio_bar_muted_state else R.string.parcel_audio_bar_unmuted_state,
     )
 
+    val beatHapticsContentDescription = stringResource(R.string.parcel_audio_bar_beat_haptics_cd)
+    val beatHapticsStateDescription = stringResource(
+        if (beatHapticsEnabled) {
+            R.string.parcel_audio_bar_beat_haptics_on_state
+        } else {
+            R.string.parcel_audio_bar_beat_haptics_off_state
+        },
+    )
+
     val expandContentDescription = stringResource(
         if (expanded) R.string.parcel_audio_bar_collapse_cd else R.string.parcel_audio_bar_expand_cd,
     )
@@ -367,8 +385,8 @@ fun ParcelAudioBarContent(
 
         look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled -> Modifier.frutigerAeroGloss(
             base = baseContainerColor,
-            accent = cs.primary,
-            highlight = highlightColor,
+            accent = cs.secondary,
+            highlight = cs.onSurface,
             cornerRadius = 0.dp,
             glassEnabled = true,
         )
@@ -408,6 +426,9 @@ fun ParcelAudioBarContent(
             refractionStrength = 0.65f,
             glassEnabled = true,
             borderColor = cs.outlineVariant,
+            overlayColor = look.paletteOverlayColor,
+            overlayOpacity = look.paletteOverlayOpacity,
+            overlayBlendMode = look.paletteOverlayBlendMode,
         )
 
         look.surfaceTreatment == SurfaceTreatment.FROSTED -> Modifier.drawBehind {
@@ -483,6 +504,21 @@ fun ParcelAudioBarContent(
                     modifier = Modifier.testTag("parcel_audio_bar_primary_button"),
                 )
                 if (!compact) {
+                    if (onToggleBeatHaptics != null) {
+                        ParcelAudioBeatHapticsToggleButton(
+                            enabled = beatHapticsEnabled,
+                            contentDescriptionText = beatHapticsContentDescription,
+                            stateDescriptionText = beatHapticsStateDescription,
+                            borderWidth = ruleWidth,
+                            minTouchTarget = minTouchTarget,
+                            onToggle = {
+                                LinkpointHaptics.performToggle(view, !beatHapticsEnabled, hapticsEnabled)
+                                onToggleBeatHaptics()
+                                LinkpointUiAudio.performToggle(performUiAudio, !beatHapticsEnabled)
+                            },
+                            modifier = Modifier.testTag("parcel_audio_bar_beat_haptics_button"),
+                        )
+                    }
                     ParcelAudioMuteToggleButton(
                         muted = musicMuted,
                         contentDescriptionText = muteContentDescription,
@@ -524,6 +560,21 @@ fun ParcelAudioBarContent(
                     horizontalArrangement = Arrangement.spacedBy(itemSpacing),
                 ) {
                     if (compact) {
+                        if (onToggleBeatHaptics != null) {
+                            ParcelAudioBeatHapticsToggleButton(
+                                enabled = beatHapticsEnabled,
+                                contentDescriptionText = beatHapticsContentDescription,
+                                stateDescriptionText = beatHapticsStateDescription,
+                                borderWidth = ruleWidth,
+                                minTouchTarget = minTouchTarget,
+                                onToggle = {
+                                    LinkpointHaptics.performToggle(view, !beatHapticsEnabled, hapticsEnabled)
+                                    onToggleBeatHaptics()
+                                    LinkpointUiAudio.performToggle(performUiAudio, !beatHapticsEnabled)
+                                },
+                                modifier = Modifier.testTag("parcel_audio_bar_beat_haptics_button"),
+                            )
+                        }
                         ParcelAudioMuteToggleButton(
                             muted = musicMuted,
                             contentDescriptionText = muteContentDescription,
@@ -673,7 +724,6 @@ private fun ParcelAudioMuteToggleButton(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val shape = LocalLinkpointLook.current.buttonShape
     val colors = AccessibleControlsDefaults.resolveMasterAudioMuteColors(
         muted = muted,
         surface = cs.surface,
@@ -686,6 +736,62 @@ private fun ParcelAudioMuteToggleButton(
         outlineVariant = cs.outlineVariant,
         tonalFloating = false,
     )
+    ParcelAudioToggleButton(
+        checked = muted,
+        icon = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+        containerColor = colors.containerColor,
+        borderColor = colors.borderColor,
+        iconTint = colors.iconTint,
+        contentDescriptionText = contentDescriptionText,
+        stateDescriptionText = stateDescriptionText,
+        borderWidth = borderWidth,
+        minTouchTarget = minTouchTarget,
+        onToggle = onToggle,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun ParcelAudioBeatHapticsToggleButton(
+    enabled: Boolean,
+    contentDescriptionText: String,
+    stateDescriptionText: String,
+    borderWidth: Dp,
+    minTouchTarget: Dp,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    ParcelAudioToggleButton(
+        checked = enabled,
+        icon = Icons.Filled.Vibration,
+        containerColor = if (enabled) cs.primaryContainer else cs.surfaceContainerHigh,
+        borderColor = if (enabled) cs.primary else cs.outlineVariant,
+        iconTint = if (enabled) cs.onPrimaryContainer else cs.onSurfaceVariant,
+        contentDescriptionText = contentDescriptionText,
+        stateDescriptionText = stateDescriptionText,
+        borderWidth = borderWidth,
+        minTouchTarget = minTouchTarget,
+        onToggle = onToggle,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun ParcelAudioToggleButton(
+    checked: Boolean,
+    icon: ImageVector,
+    containerColor: Color,
+    borderColor: Color,
+    iconTint: Color,
+    contentDescriptionText: String,
+    stateDescriptionText: String,
+    borderWidth: Dp,
+    minTouchTarget: Dp,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = LocalLinkpointLook.current.buttonShape
 
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
         Box(
@@ -696,10 +802,10 @@ private fun ParcelAudioMuteToggleButton(
                 )
                 .minimumInteractiveComponentSize()
                 .clip(shape)
-                .background(colors.containerColor, shape)
-                .border(BorderStroke(borderWidth, colors.borderColor), shape)
+                .background(containerColor, shape)
+                .border(BorderStroke(borderWidth, borderColor), shape)
                 .audioToggleable(
-                    value = muted,
+                    value = checked,
                     role = Role.Switch,
                     sound = { null },
                     onValueChange = { _ -> onToggle() },
@@ -711,9 +817,9 @@ private fun ParcelAudioMuteToggleButton(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                imageVector = icon,
                 contentDescription = null,
-                tint = colors.iconTint,
+                tint = iconTint,
                 modifier = Modifier.size(20.dp),
             )
         }

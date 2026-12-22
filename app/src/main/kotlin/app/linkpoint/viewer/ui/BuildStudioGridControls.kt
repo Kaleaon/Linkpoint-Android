@@ -333,6 +333,24 @@ internal fun BuildStudioGridOptionsDialog(
     onDismiss: () -> Unit,
     onSave: (BuildGridSettings) -> Unit,
 ) {
+    BuildStudioGridOptionsDialog(
+        settings = settings,
+        onDismiss = onDismiss,
+        onSave = onSave,
+        textInputFocusModifier = Modifier.worldTextInputFocus(host.worldInput),
+    )
+}
+
+/**
+ * Decoupled Grid Options dialog that does not require [ViewerHost] or a live session.
+ */
+@Composable
+internal fun BuildStudioGridOptionsDialog(
+    settings: BuildGridSettings,
+    onDismiss: () -> Unit,
+    onSave: (BuildGridSettings) -> Unit,
+    textInputFocusModifier: Modifier = Modifier,
+) {
     var unitsText by remember(settings) {
         mutableStateOf(
             LocaleFormatters.formatTrimmedDecimal(
@@ -422,7 +440,7 @@ internal fun BuildStudioGridOptionsDialog(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
+                    .then(textInputFocusModifier)
                     .testTag("build_grid_opt_units"),
             )
 
@@ -446,7 +464,7 @@ internal fun BuildStudioGridOptionsDialog(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
+                    .then(textInputFocusModifier)
                     .testTag("build_grid_opt_rotation_step"),
             )
 

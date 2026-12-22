@@ -52,6 +52,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -176,6 +177,7 @@ fun WardrobeLayerPickerSheet(
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.bom_wardrobe_picker_pane_title),
         modifier = Modifier.testTag("bom_wardrobe_picker_sheet"),
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
         Column(
             modifier = Modifier
@@ -459,7 +461,11 @@ private fun WardrobeCandidateRow(
                     ) {
                         Icon(Icons.Filled.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(6.dp))
-                        Text(stringResource(R.string.bom_wardrobe_replace_slot))
+                        Text(
+                            text = stringResource(R.string.bom_wardrobe_replace_slot),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     ThemedButton(
                         onClick = onAddLayer,
@@ -469,9 +475,11 @@ private fun WardrobeCandidateRow(
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(6.dp))
                         Text(
-                            stringResource(
+                            text = stringResource(
                                 if (candidate.isAlreadyWorn) R.string.bom_wardrobe_layer_worn else R.string.bom_layer_add_layer,
                             ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 } else {

@@ -143,6 +143,9 @@ object PrefsKeyRegistry {
         Prefs.KEY_CACHED_GPU_RENDERER,
         Prefs.KEY_CACHED_GPU_RENDERER_FINGERPRINT,
         Prefs.KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT,
+        KEY_VULKAN_AUTO_FALLBACK_APP_VERSION,
+        KEY_VULKAN_AUTO_FALLBACK_REASON,
+        KEY_VULKAN_AUTO_FALLBACK_DETAIL,
         Prefs.KEY_RENDER_ATTEMPT_MARKER,
         Prefs.KEY_RENDER_CRASH_RECOVERY_NOTICE,
         "bug_unacknowledged_crash_id",
@@ -312,6 +315,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("gamepad_rumble_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("world_haptics_intensity", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("world_haptics_quiet_mode", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("music_beat_haptics_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("music_beat_haptics_intensity", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("auto_send_dictated_chat", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_PLAY_TYPING_ANIMATION, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_SEND_LOCAL_TYPING_INDICATORS, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
@@ -324,6 +329,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("hide_self_in_mouselook", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("mouselook_self_visibility", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
+        add(ExactPrefKeySpec("show_huds_in_mouselook", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("handheld_gyro_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("disable_camera_constraints", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("master_muted", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
@@ -433,6 +439,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE, SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
         add(ExactPrefKeySpec("presence_away_message", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
         add(ExactPrefKeySpec("presence_busy_message", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_POSE_STAND_AUTO_STAND, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_POSE_STAND_SELECTED_STANCE, SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
         add(ExactPrefKeySpec("presence_busy_auto_decline_tp", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("presence_auto_accept_friend_tp", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("presence_busy_exempt_friends_tp_decline", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))

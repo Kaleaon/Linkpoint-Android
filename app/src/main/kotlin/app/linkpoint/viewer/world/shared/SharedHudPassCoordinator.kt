@@ -4,6 +4,7 @@ import android.graphics.Rect
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FoliageMeshGenerator
@@ -80,6 +81,8 @@ class SharedHudPassCoordinator(
         onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
         onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
         mediaEnabledProvider: () -> Boolean = { true },
+        cameraModeProvider: () -> CameraMode = { CameraMode.ORBIT },
+        showHudsInMouselookProvider: () -> Boolean = { false },
     ) : this(
         scene = session.scene,
         knownName = session::knownName,
@@ -102,7 +105,13 @@ class SharedHudPassCoordinator(
         clearObjectMediaFocus = session::clearObjectMediaFocus,
         onHudMediaPickProvider = onHudMediaPickProvider,
         onHudClickActionProvider = onHudClickActionProvider,
-        canShowHudProvider = session.rlva::canShowHud,
+        canShowHudProvider = {
+            SharedHudControlCoordinator.canShowHuds(
+                rlvaCanShowHud = session.rlva.canShowHud(),
+                cameraMode = cameraModeProvider(),
+                showHudsInMouselook = showHudsInMouselookProvider(),
+            )
+        },
         canTouchHudProvider = session.rlva::canTouchHud,
         requestMeshForLod = { id, lod -> val _ = meshes.request(id, preferredLod = lod, highPriority = true) },
     )
@@ -173,7 +182,11 @@ class SharedHudPassCoordinator(
         return null
     }
 
-    /** Hit-test a single visible HUD [hudRootId] at pixel ([x], [y]) for sustained drag-grab updates. */
+    /**
+     * Hit-test a single visible HUD [hudRootId] at pixel ([x], [y]) for sustained drag-grab updates.
+     * When [targetLocalId] is non-null, only that prim is raycast so closer sibling prims cannot
+     * occlude the grabbed prim during a drag.
+     */
     fun pickHud(
         hudRootId: Long,
         transform: HudLayoutTransform,
@@ -181,6 +194,7 @@ class SharedHudPassCoordinator(
         y: Float,
         viewWidth: Int,
         viewHeight: Int,
+        targetLocalId: Long? = null,
     ): HudPickHit? {
         if (!canShowHudProvider() || viewWidth <= 0 || viewHeight <= 0) return null
         val snap = snapshotFor(hudRootId) ?: return null
@@ -204,6 +218,7 @@ class SharedHudPassCoordinator(
         )
         val liveRoot = scene.get(snap.rootObj.localId) ?: snap.rootObj
         val prims = snap.placements.mapNotNull { p ->
+            if (targetLocalId != null && p.obj.localId != targetLocalId) return@mapNotNull null
             val liveObj = scene.get(p.obj.localId) ?: p.obj
             if (resolveEffectiveHudClickAction(liveObj, scene, fallbackRoot = liveRoot) == ClickAction.IGNORE) {
                 return@mapNotNull null

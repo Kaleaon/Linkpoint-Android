@@ -79,7 +79,16 @@ class ShellErgonomicsAndA11yContractTest {
     @Test
     fun resolvePackRailBaseWidth_preservesStandardsContractsAndScalesDesktopSideDocksWithinBounds() {
         // LCARS declares a 76dp direct rail contract which must be preserved verbatim.
-        assertEquals(76.dp, resolvePackRailBaseWidth(LpLayoutModel.geometryFor("lcars")))
+        val lcarsRailWidth = resolvePackRailBaseWidth(LpLayoutModel.geometryFor("lcars"))
+        assertEquals(76.dp, lcarsRailWidth)
+
+        // Compact Dock declares a 72dp ultra-slim rail contract, strictly narrower than LCARS and >= 68dp floor.
+        val compactRailWidth = resolvePackRailBaseWidth(LpLayoutModel.geometryFor("compact"))
+        assertEquals(72.dp, compactRailWidth)
+        assertTrue(
+            "Compact rail width $compactRailWidth must stay in [68.dp, 72.dp] and < LCARS $lcarsRailWidth",
+            compactRailWidth in SHELL_PACK_RAIL_MIN_WIDTH..72.dp && compactRailWidth < lcarsRailWidth,
+        )
 
         // Synthetic standards contract (<= 148dp) is preserved directly while respecting the min width floor.
         val directContract = LpLayoutModel.geometryFor("lcars").copy(dockRailWidthDp = 96)
@@ -530,21 +539,18 @@ class ShellErgonomicsAndA11yContractTest {
         // Wide-screen rails: all custom rails use ScrollableShellRail, and M3 NavigationRails scroll vertically.
         val customRailShells =
             allShellBodies.filterNot { (sig, _) ->
-                sig.contains("PolishedGlassShell") || sig.contains("M3ExpressiveShell")
+                sig.contains("M3ExpressiveShell")
             }
         for ((sig, body) in customRailShells) {
             if (body.contains("_rail")) {
                 assertTrue("$sig wide rail must use ScrollableShellRail", body.contains("ScrollableShellRail("))
             }
         }
-        for (m3Sig in listOf("private fun PolishedGlassShell(", "internal fun M3ExpressiveShell(")) {
-            val src = if (m3Sig.startsWith("private")) rootSrc else designPackSrc
-            val body = sliceFunction(src, m3Sig)
-            assertTrue(
-                "$m3Sig NavigationRail must scroll vertically",
-                body.contains(".verticalScroll(rememberScrollState())"),
-            )
-        }
+        val m3Body = sliceFunction(designPackSrc, "internal fun M3ExpressiveShell(")
+        assertTrue(
+            "internal fun M3ExpressiveShell( NavigationRail must scroll vertically",
+            m3Body.contains(".verticalScroll(rememberScrollState())"),
+        )
 
         // Verify zero hardcoded Color(0x...) and zero CircularProgressIndicator in CanonicalPackShells, DesignPackShells & ClassicAppShells.
         val shellFiles =
@@ -604,14 +610,26 @@ class ShellErgonomicsAndA11yContractTest {
             pipBoyBody.contains("shell_pipboy_rail_telemetry"),
         )
 
-        // 4. Win95ClassicShell constrains menu bar text with Modifier.weight(1f) beside HeaderActionIcons.
+        // 4. Win95ClassicShell preserves the bottom taskbar on wide screens and renders interactive weighted menus beside HeaderActionIcons.
         val win95Body = sliceFunction(classicSrc, "internal fun Win95ClassicShell(")
+        assertTrue(
+            "Win95ClassicShell must pass hideBottomBarOnWide = false to ShellScaffoldFrame",
+            win95Body.contains("hideBottomBarOnWide = false"),
+        )
+        assertFalse(
+            "Win95ClassicShell must not render static shell_classic_app_file_view_world_help text",
+            win95Body.contains("shell_classic_app_file_view_world_help"),
+        )
+        assertFalse(
+            "Win95ClassicShell must not render wide ScrollableShellRail (shell_win95_rail)",
+            win95Body.contains("shell_win95_rail"),
+        )
         val menuStrip =
             win95Body
-                .substringAfter("R.string.shell_classic_app_file_view_world_help")
+                .substringAfter("Win95MenuBarStrip(")
                 .substringBefore("HeaderActionIcons(state)")
         assertTrue(
-            "Win95ClassicShell menu Text must use Modifier.weight(1f)",
+            "Win95ClassicShell interactive menu strip must use Modifier.weight(1f) beside HeaderActionIcons(state)",
             menuStrip.contains("Modifier.weight(1f)"),
         )
     }
@@ -684,7 +702,7 @@ class ShellErgonomicsAndA11yContractTest {
             "OrbitalHudShell, PolishedGlassShell, PspXmbShell, and MacAquaShell must route chrome through shared surface-treatment containers",
             "DecoratedScrollableShellRail(" in orbitalBody &&
                 "applySurfaceTreatment = true" in orbitalBody &&
-                "themedChromeSurfaceDecoration(" in polishedBody &&
+                "DecoratedScrollableShellRail(" in polishedBody &&
                 "applySurfaceTreatment = true" in polishedBody &&
                 "applySurfaceTreatment = true" in pspXmbBody &&
                 "DecoratedScrollableShellRail(" in macAquaBody &&
@@ -835,9 +853,10 @@ class ShellErgonomicsAndA11yContractTest {
         //     unreachable chromeBorder fallbacks, while DecoratedChromeSurface suppresses shader rim when border != null.
         val decoratedChromeBody = sliceFunction(primitivesSrc, "private fun DecoratedChromeSurface(")
         assertTrue(
-            "DecoratedChromeSurface must forward cornerRadius and suppress shader rim when border != null",
-            "cornerRadius = cornerRadius" in decoratedChromeBody &&
-                "drawRim = border == null" in decoratedChromeBody,
+            "DecoratedChromeSurface must forward cornerRadius, clamp RectangleShape to 0.dp, and suppress shader rim when border != null or rectangular",
+            "val resolvedCornerRadius = if (isRectangularEdgeChrome) 0.dp else cornerRadius" in decoratedChromeBody &&
+                "cornerRadius = resolvedCornerRadius" in decoratedChromeBody &&
+                "drawRim = border == null && !isRectangularEdgeChrome" in decoratedChromeBody,
         )
         assertTrue(
             "OrbitalHudShell must pass capsule cornerRadius and unified WCAG primary accent border",

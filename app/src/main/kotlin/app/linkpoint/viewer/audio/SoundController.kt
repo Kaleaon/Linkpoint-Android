@@ -11,6 +11,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.ActiveSoundInfo
 import app.linkpoint.core.audio.BinauralHrtfMixer
 import app.linkpoint.core.audio.Listener
+import app.linkpoint.core.audio.SoundBackend
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.audio.SoundHistoryEntry
 import app.linkpoint.core.audio.SoundScene
@@ -131,6 +132,24 @@ class SoundController(
     /** Live Android 13+ Spatializer and head-tracking earbud status. */
     val spatializerStatus: StateFlow<SpatializerStatus> = backend.spatializerStatus
 
+    /** Observable audio focus state applied to continuous 3D world audio playback. */
+    val worldAudioFocusState: StateFlow<MediaFocusState> =
+        audioFocusCoordinator?.worldAudioFocusState ?: MutableStateFlow(MediaFocusState.GAINED)
+
+    private val outputController = WorldAudioOutputController(
+        scene = scene,
+        backend = backend,
+        onSuspended = {
+            _playing.value = 0
+            _activeSources.value = emptyList()
+            radarTracker.clear()
+            _radarBlips.value = emptyList()
+            if (!_logPaused.value) {
+                _soundHistory.value = scene.soundHistory
+            }
+        },
+    )
+
     @Volatile private var cameraPos: Vec3? = null
 
     @Volatile private var cameraForward: Vec3? = null
@@ -226,11 +245,24 @@ class SoundController(
         headTrackingHub?.addListener(headTrackingListener)
         scope.launch { session.soundEvents.collect { scene.onEvent(it) } }
         scope.launch {
-            settings.collect { cfg ->
-                scene.enabled = cfg.effectiveSoundOn
-                scene.masterVolume = cfg.effectiveSoundVolume
-                syncRadarTelemetryFlag(cfg)
-                backend.setSpatialAudioEnabled(cfg.headTrackedSpatialAudio)
+            bindWorldAudioFocusOutput(
+                settings = settings,
+                focusState = worldAudioFocusState,
+                outputController = outputController,
+                onSettingsApplied = { cfg ->
+                    syncRadarTelemetryFlag(cfg)
+                    backend.setSpatialAudioEnabled(cfg.headTrackedSpatialAudio)
+                },
+            )
+        }
+        if (audioFocusCoordinator != null) {
+            scope.launch {
+                bindWorldAudioWanted(
+                    connectionState = session.state,
+                    powerProfile = powerProfile,
+                    settings = settings,
+                    audioFocusCoordinator = audioFocusCoordinator,
+                )
             }
         }
         if (headTrackingHub != null) {
@@ -273,19 +305,18 @@ class SoundController(
                 isSpatialChannel = session.voice.isSpatialChannel,
                 onSuspend = {
                     cancelStereoPanTest()
-                    scene.pause()
-                    backend.suspend()
-                    _playing.value = 0
-                    _activeSources.value = emptyList()
-                    radarTracker.clear()
-                    _radarBlips.value = emptyList()
-                    if (!_logPaused.value) {
-                        _soundHistory.value = scene.soundHistory
-                    }
+                    val _ = audioFocusCoordinator?.setWorldAudioWanted(false)
+                    outputController.setBackgroundSuspended(true)
                 },
                 onResume = {
-                    backend.resume()
-                    scene.resume()
+                    val cfg = settings.value
+                    val focus = if (audioFocusCoordinator != null) {
+                        val wanted = shouldWantWorldAudio(session.state.value, powerProfile.value, cfg)
+                        audioFocusCoordinator.setWorldAudioWanted(wanted)
+                    } else {
+                        worldAudioFocusState.value
+                    }
+                    outputController.resumeFromBackground(cfg, focus)
                 },
                 onFullTick = {
                     try {
@@ -539,18 +570,167 @@ class SoundController(
         backend.clearStagedSounds()
     }
 
+    /**
+     * Explicitly resumes 3D world audio after a permanent external `AUDIOFOCUS_LOSS` or
+     * `ACTION_AUDIO_BECOMING_NOISY` disconnect when connected, in foreground, and unmuted.
+     */
+    fun resumeWorldAudio(): MediaFocusState {
+        val coordinator = audioFocusCoordinator ?: return MediaFocusState.GAINED
+        if (!shouldWantWorldAudio(session.state.value, powerProfile.value, settings.value)) {
+            return coordinator.setWorldAudioWanted(false)
+        }
+        val _ = coordinator.setWorldAudioWanted(true)
+        return coordinator.requestWorldAudioFocusRecovery()
+    }
+
     fun release() {
         cancelStereoPanTest()
+        val _ = audioFocusCoordinator?.setWorldAudioWanted(false)
         headTrackingHub?.setConsumerActive(HeadTrackingHub.CONSUMER_SPATIAL_VOICE, false)
         headTrackingHub?.removeListener(headTrackingListener)
         scene.stopAll()
         backend.release()
     }
 
+    internal class WorldAudioOutputController(
+        private val scene: SoundScene,
+        private val backend: SoundBackend,
+        private val onSuspended: () -> Unit = {},
+    ) {
+        private val lock = Any()
+        private var backgroundSuspended: Boolean = false
+        private var focusPaused: Boolean = false
+        private var outputSuspended: Boolean = false
+
+        val isOutputSuspended: Boolean
+            get() = synchronized(lock) { outputSuspended }
+
+        fun setBackgroundSuspended(suspended: Boolean) {
+            update(background = suspended)
+        }
+
+        fun resumeFromBackground(
+            cfg: AudioSettings,
+            focusState: MediaFocusState,
+        ) {
+            scene.enabled = cfg.effectiveSoundOn
+            scene.masterVolume = effectiveWorldMasterVolume(cfg, focusState)
+            update(background = false, focus = focusState == MediaFocusState.PAUSED)
+        }
+
+        fun applyFocusState(
+            cfg: AudioSettings,
+            focusState: MediaFocusState,
+        ) {
+            scene.enabled = cfg.effectiveSoundOn
+            scene.masterVolume = effectiveWorldMasterVolume(cfg, focusState)
+            update(focus = focusState == MediaFocusState.PAUSED)
+        }
+
+        private fun update(
+            background: Boolean? = null,
+            focus: Boolean? = null,
+        ) {
+            val transition: Boolean? = synchronized(lock) {
+                if (background != null) backgroundSuspended = background
+                if (focus != null) focusPaused = focus
+                val shouldSuspend = backgroundSuspended || focusPaused
+                if (shouldSuspend == outputSuspended) {
+                    null
+                } else {
+                    outputSuspended = shouldSuspend
+                    shouldSuspend
+                }
+            }
+            when (transition) {
+                true -> {
+                    scene.pause()
+                    backend.suspend()
+                    onSuspended()
+                }
+
+                false -> {
+                    backend.resume()
+                    scene.resume()
+                }
+
+                null -> Unit
+            }
+        }
+    }
+
     internal companion object {
         const val TAG = "SoundController"
         const val TICK_MS = 100L
         const val STEREO_TEST_SAMPLE_RATE = 44_100
+
+        internal fun shouldWantWorldAudio(
+            connectionState: ConnectionState,
+            powerProfile: BackgroundPowerProfile,
+            settings: AudioSettings,
+        ): Boolean = connectionState == ConnectionState.CONNECTED &&
+            powerProfile.spatialAudioTickEnabled &&
+            settings.effectiveSoundOn &&
+            settings.effectiveSoundVolume > 0f
+
+        internal fun shouldRecoverWorldAudioFocus(
+            previous: AudioSettings?,
+            current: AudioSettings,
+        ): Boolean {
+            if (previous == null) return false
+            if (!current.effectiveSoundOn || current.effectiveSoundVolume <= 0f) return false
+            val unmutedMaster = previous.masterMuted && !current.masterMuted
+            val enabledSound = !previous.soundOn && current.soundOn
+            val adjustedSoundVolume = previous.soundVolume != current.soundVolume
+            val adjustedMasterVolume = previous.masterVolume != current.masterVolume
+            return unmutedMaster || enabledSound || adjustedSoundVolume || adjustedMasterVolume
+        }
+
+        internal fun effectiveWorldMasterVolume(
+            cfg: AudioSettings,
+            focusState: MediaFocusState,
+        ): Float {
+            val base = cfg.effectiveSoundVolume
+            return when (focusState) {
+                MediaFocusState.GAINED -> base
+                MediaFocusState.DUCKED -> (base * AppAudioFocusCoordinator.DUCK_VOLUME_MULTIPLIER).coerceIn(0f, 1f)
+                MediaFocusState.PAUSED -> 0f
+            }
+        }
+
+        internal suspend fun bindWorldAudioFocusOutput(
+            settings: StateFlow<AudioSettings>,
+            focusState: StateFlow<MediaFocusState>,
+            outputController: WorldAudioOutputController,
+            onSettingsApplied: (AudioSettings) -> Unit = {},
+        ) {
+            combine(settings, focusState) { cfg, focus ->
+                cfg to focus
+            }.collect { (cfg, focus) ->
+                outputController.applyFocusState(cfg, focus)
+                onSettingsApplied(cfg)
+            }
+        }
+
+        internal suspend fun bindWorldAudioWanted(
+            connectionState: StateFlow<ConnectionState>,
+            powerProfile: StateFlow<BackgroundPowerProfile>,
+            settings: StateFlow<AudioSettings>,
+            audioFocusCoordinator: AppAudioFocusCoordinator,
+        ) {
+            var previousSettings: AudioSettings? = null
+            combine(connectionState, powerProfile, settings) { conn, profile, cfg ->
+                Triple(conn, profile, cfg)
+            }.collect { (conn, profile, cfg) ->
+                val wanted = shouldWantWorldAudio(conn, profile, cfg)
+                val shouldRecover = wanted && shouldRecoverWorldAudioFocus(previousSettings, cfg)
+                previousSettings = cfg
+                val _ = audioFocusCoordinator.setWorldAudioWanted(wanted)
+                if (shouldRecover) {
+                    val _ = audioFocusCoordinator.requestWorldAudioFocusRecovery()
+                }
+            }
+        }
 
         internal fun shouldApplyVoiceHeadTracking(
             headTrackedSpatialAudioEnabled: Boolean,

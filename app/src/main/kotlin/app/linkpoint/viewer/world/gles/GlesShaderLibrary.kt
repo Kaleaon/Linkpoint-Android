@@ -7,6 +7,8 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.sunShadowsEnabled
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /** Identifier for each shader program in Linkpoint's Lumiya-inspired OpenGL ES pipeline. */
 enum class GlesShaderProgramId(
@@ -376,276 +378,6 @@ object GlesShaderCatalog {
         GlesShaderProgramId.SHADOW_RIGGED_MASKED -> shadowRiggedMaskedShader(useEs3)
         GlesShaderProgramId.WEATHER_PRECIP -> weatherPrecipShader(useEs3)
         GlesShaderProgramId.AVATAR_SILHOUETTE -> avatarSilhouetteShader(useEs3)
-    }
-
-    fun requiredUniforms(id: GlesShaderProgramId): List<String> = when (id) {
-        GlesShaderProgramId.SKY -> {
-            listOf(
-                "uViewProj",
-                "uHorizonColor",
-                "uZenithColor",
-                "uSunDir",
-                "uSunColor",
-                "uMoonDir",
-                "uCloudTint",
-                "uStarIntensity",
-                "uTime",
-                "uAuroraStrength",
-                "uAuroraPhase",
-                "uAuroraPrimary",
-                "uAuroraSecondary",
-            )
-        }
-
-        GlesShaderProgramId.TERRAIN -> {
-            listOf(
-                "uViewProj",
-                "uComposition",
-                "uDetail0",
-                "uDetail1",
-                "uDetail2",
-                "uDetail3",
-                "uDetailUse",
-                "uDetailFlipY",
-                "uTileScale",
-                "uLightDir",
-                "uLightColor",
-                "uAmbientColor",
-                "uFogColor",
-                "uFogDensity",
-                "uFogHeightFalloff",
-                "uFogInscatterColor",
-                "uWaterHeight",
-                "uWaterFogColor",
-                "uWaterFogDensity",
-                "uWaterFogKS",
-                "uCameraPos",
-            )
-        }
-
-        GlesShaderProgramId.PRIM_LIT -> {
-            listOf(
-                "uViewProj",
-                "uModel",
-                "uTex",
-                "uTexFlipY",
-                "uColor",
-                "uUvTransform",
-                "uUvRot",
-                "uAlphaCutoff",
-                "uGlow",
-                "uFullbright",
-                "uEmissiveFactor",
-                "uEmissiveMask",
-                "uLightDir",
-                "uLightColor",
-                "uAmbientColor",
-                "uLightCount",
-                "uFogColor",
-                "uFogDensity",
-                "uFogHeightFalloff",
-                "uFogInscatterColor",
-                "uBloomStrength",
-                "uToneMapEnabled",
-                "uWaterHeight",
-                "uWaterFogColor",
-                "uWaterFogDensity",
-                "uWaterFogKS",
-                "uCameraPos",
-            )
-        }
-
-        GlesShaderProgramId.PRIM_UNLIT -> {
-            listOf(
-                "uViewProj",
-                "uModel",
-                "uTex",
-                "uTexFlipY",
-                "uColor",
-                "uUvTransform",
-                "uUvRot",
-                "uAlphaCutoff",
-                "uGlow",
-                "uFogColor",
-                "uFogDensity",
-                "uFogHeightFalloff",
-                "uBloomStrength",
-                "uToneMapEnabled",
-                "uWaterHeight",
-                "uWaterFogColor",
-                "uWaterFogDensity",
-                "uWaterFogKS",
-                "uCameraPos",
-            )
-        }
-
-        GlesShaderProgramId.RIGGED_MESH -> {
-            listOf(
-                "uViewProj",
-                "uModel",
-                "uBones",
-                "uTex",
-                "uTexFlipY",
-                "uColor",
-                "uUvTransform",
-                "uUvRot",
-                "uAlphaCutoff",
-                "uGlow",
-                "uFullbright",
-                "uEmissiveFactor",
-                "uEmissiveMask",
-                "uLightDir",
-                "uLightColor",
-                "uAmbientColor",
-                "uLightCount",
-                "uFogColor",
-                "uFogDensity",
-                "uFogHeightFalloff",
-                "uFogInscatterColor",
-                "uBloomStrength",
-                "uToneMapEnabled",
-                "uWaterHeight",
-                "uWaterFogColor",
-                "uWaterFogDensity",
-                "uWaterFogKS",
-                "uCameraPos",
-            )
-        }
-
-        GlesShaderProgramId.WATER -> {
-            listOf(
-                "uViewProj",
-                "uModel",
-                "uNormalMap",
-                "uUseNormalMap",
-                "uNormalMapFlipY",
-                "uTime",
-                "uCameraPos",
-                "uWaterHeight",
-                "uFogColor",
-                "uFogDensity",
-                "uSkyColor",
-                "uLightDir",
-                "uLightColor",
-                "uFresnelParams",
-                "uWaveDirs",
-            )
-        }
-
-        GlesShaderProgramId.PARTICLE -> {
-            listOf("uViewProj", "uTex", "uTexFlipY")
-        }
-
-        GlesShaderProgramId.HUD -> {
-            listOf(
-                "uOrthoProj",
-                "uModel",
-                "uTex",
-                "uTexFlipY",
-                "uColor",
-                "uUvTransform",
-                "uUvRot",
-                "uAlphaCutoff",
-                "uKhrBaseXform",
-                "uKhrBaseRot",
-            )
-        }
-
-        GlesShaderProgramId.GOD_RAYS -> {
-            listOf("uSunScreenPos", "uRayColor", "uRayStrength", "uTime", "uAspect")
-        }
-
-        GlesShaderProgramId.POST_BLOOM -> {
-            listOf(
-                "uSceneTex",
-                "uBloomTex",
-                "uDepthTex",
-                "uDofTex",
-                "uTexelSize",
-                "uPassMode",
-                "uBloomThreshold",
-                "uBloomStrength",
-                "uExposure",
-                "uToneMapper",
-                "uGradeExposureEv",
-                "uContrast",
-                "uSaturation",
-                "uWhiteBalance",
-                "uShadowsBalance",
-                "uMidtonesBalance",
-                "uHighlightsBalance",
-                "uThreeWayRanges",
-                "uDofEnabled",
-                "uDofFocusDistance",
-                "uDofCocScale",
-                "uCameraNearFar",
-            )
-        }
-
-        GlesShaderProgramId.SHADOW_DEPTH -> {
-            listOf("uLightViewProj", "uModel")
-        }
-
-        GlesShaderProgramId.SHADOW_RIGGED -> {
-            listOf("uLightViewProj", "uModel", "uBones")
-        }
-
-        GlesShaderProgramId.SHADOW_DEPTH_MASKED -> {
-            listOf(
-                "uLightViewProj",
-                "uModel",
-                "uUvTransform",
-                "uUvRot",
-                "uTex",
-                "uColor",
-                "uTexFlipY",
-                "uAlphaCutoff",
-            )
-        }
-
-        GlesShaderProgramId.SHADOW_RIGGED_MASKED -> {
-            listOf(
-                "uLightViewProj",
-                "uModel",
-                "uBones",
-                "uUvTransform",
-                "uUvRot",
-                "uTex",
-                "uColor",
-                "uTexFlipY",
-                "uAlphaCutoff",
-            )
-        }
-
-        GlesShaderProgramId.WEATHER_PRECIP -> {
-            listOf(
-                "uViewProj",
-                "uCameraPos",
-                "uVolumeSize",
-                "uTime",
-                "uDensity",
-                "uKind",
-                "uFallSpeed",
-                "uWindDrift",
-                "uDropSize",
-                "uSwayAmp",
-                "uTint",
-                "uLightningBoost",
-            )
-        }
-
-        GlesShaderProgramId.AVATAR_SILHOUETTE -> {
-            listOf(
-                "uViewProj",
-                "uModel",
-                "uBones",
-                "uCameraPos",
-                "uSilhouetteColor",
-                "uFillColor",
-                "uSilhouetteParams",
-                "uRevealParams",
-            )
-        }
     }
 
     fun requiredAttributes(id: GlesShaderProgramId): List<String> = when (id) {
@@ -1830,9 +1562,9 @@ object GlesShaderCatalog {
                 ${acesFilmSnippet("                ")}
                 $unlitColorHelpers
                 void main() {
-                    ${if (isEs3) "if (vWorldPos.z < uWaterClipZ) discard;" else ""}
                     vec2 sampleUv = vec2(vUv.x, mix(vUv.y, 1.0 - vUv.y, uTexFlipY));
                     vec4 tex = ${d.texFn}(uTex, sampleUv);
+                    ${if (isEs3) "if (vWorldPos.z < uWaterClipZ) discard;" else ""}
                     vec4 base = tex * uColor;
                     if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
                     $unlitColorBody
@@ -2752,7 +2484,7 @@ object GlesShaderCatalog {
                 ${d.vIn} vec2 vSeed;
                 ${d.vIn} ${d.highp} vec3 vWorldPos;
                 uniform ${d.highp} vec3 uCameraPos;
-                uniform float uDensity;
+                uniform ${d.highp} float uDensity;
                 uniform float uKind;
                 uniform vec3 uTint;
                 uniform float uLightningBoost;
@@ -2876,6 +2608,8 @@ object GlesShaderCatalog {
             uniform vec4 uPbrMapFlipY;
             uniform float uNormalScale;
             uniform float uOcclusionStrength;
+            uniform float uIor;
+            uniform vec4 uGltfSpecular;
             uniform vec3 uEmissiveFactor;
             uniform float uEmissiveMask;
             uniform float uLegacyNormalUv;
@@ -2945,12 +2679,10 @@ object GlesShaderCatalog {
             ${spotProjectorPbrHelperSnippet("            ")}
 
             void main() {
-                if (vWorldPos.z < uWaterClipZ) discard;
                 vec2 baseUv = (uPbrParams.z > 0.5) ? khrUv(vUv, uKhrBaseXform, uKhrBaseRot) : vUv;
                 vec2 baseSampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
                 vec4 tex = ${d.texFn}(uTex, baseSampleUv);
                 vec4 base = tex * uColor;
-                if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
                 vec3 geomN = normalize(vNormal);
                 if (!gl_FrontFacing) geomN = -geomN;
                 vec3 n = geomN;
@@ -2968,13 +2700,6 @@ object GlesShaderCatalog {
                     mat3 tbn = cotangentFrame(geomN, vWorldPos, normUv);
                     n = normalize(tbn * mapN);
                 }
-                vec3 lDir = normalize(uLightDir);
-                highp vec3 toCam = uCameraPos - vWorldPos;
-                highp float dist = length(toCam);
-                vec3 viewDir = toCam / max(dist, 0.001);
-                float ndl = max(dot(n, lDir), 0.0);
-                float shadow = sampleShadowPcf(vWorldPos, ndl);
-                float hemi = 0.5 + 0.5 * n.z;
 
                 vec3 emissive = uEmissiveFactor;
                 if (uPbrMapFlags.z > 0.5) {
@@ -2983,6 +2708,29 @@ object GlesShaderCatalog {
                     vec3 emTex = ${d.texFn}(uEmissiveMap, emSampleUv).rgb;
                     emissive *= (uColorTexLinear.y > 0.5) ? srgbToLinear(emTex) : emTex;
                 }
+                vec4 mr = vec4(1.0);
+                if (uPbrParams.z > 0.5 && uPbrMapFlags.y > 0.5) {
+                    vec2 mrUv = (uLegacySpecularMode > 0.5)
+                        ? teUv(vRawUv, uKhrMrXform.zw, uKhrMrXform.xy, uKhrMrRot)
+                        : khrUv(vUv, uKhrMrXform, uKhrMrRot);
+                    vec2 mrSampleUv = vec2(mrUv.x, mix(mrUv.y, 1.0 - mrUv.y, uPbrMapFlipY.y));
+                    mr = ${d.texFn}(uMetallicRoughnessMap, mrSampleUv);
+                }
+                float occSample = 1.0;
+                if (uPbrParams.z > 0.5 && uLegacySpecularMode <= 0.5 && uPbrMapFlags.w > 1.5) {
+                    vec2 occUv = khrUv(vUv, uKhrOcclusionXform, uKhrOcclusionRot);
+                    vec2 occSampleUv = vec2(occUv.x, mix(occUv.y, 1.0 - occUv.y, uPbrMapFlipY.w));
+                    occSample = ${d.texFn}(uOcclusionMap, occSampleUv).r;
+                }
+                if (vWorldPos.z < uWaterClipZ) discard;
+                if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
+                vec3 lDir = normalize(uLightDir);
+                highp vec3 toCam = uCameraPos - vWorldPos;
+                highp float dist = length(toCam);
+                vec3 viewDir = toCam / max(dist, 0.001);
+                float ndl = max(dot(n, lDir), 0.0);
+                float shadow = sampleShadowPcf(vWorldPos, ndl);
+                float hemi = 0.5 + 0.5 * n.z;
 
                 vec3 fogLin = srgbToLinear(uFogColor);
                 vec3 fogInscatterLin = srgbToLinear(uFogInscatterColor);
@@ -2995,18 +2743,15 @@ object GlesShaderCatalog {
                     float metallic = clamp(uPbrParams.x, 0.0, 1.0);
                     vec3 texLin = (uColorTexLinear.x > 0.5) ? srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) : clamp(tex.rgb, 0.0, 1.0);
                     vec3 albedoLin = texLin * uColor.rgb;
-                    vec3 F0 = mix(vec3(0.04), albedoLin, metallic);
+                    float clampedIor = max(uIor, 1.0);
+                    float iorRatio = (clampedIor - 1.0) / (clampedIor + 1.0);
+                    vec3 dielectricF0 = min(vec3(iorRatio * iorRatio) * max(uGltfSpecular.rgb, vec3(0.0)), vec3(1.0)) * clamp(uGltfSpecular.a, 0.0, 1.0);
+                    vec3 F0 = mix(dielectricF0, albedoLin, metallic);
                     if (uLegacySpecularMode > 0.5) {
-                        vec4 specSample = vec4(1.0);
-                        if (uPbrMapFlags.y > 0.5) {
-                            vec2 specUv = teUv(vRawUv, uKhrMrXform.zw, uKhrMrXform.xy, uKhrMrRot);
-                            vec2 specSampleUv = vec2(specUv.x, mix(specUv.y, 1.0 - specUv.y, uPbrMapFlipY.y));
-                            specSample = ${d.texFn}(uMetallicRoughnessMap, specSampleUv);
-                        }
-                        vec3 specTint = specSample.rgb * uSpecColor;
+                        vec3 specTint = mr.rgb * uSpecColor;
                         float specPeak = clamp(max(specTint.r, max(specTint.g, specTint.b)), 0.0, 1.0);
                         float gloss = clamp(uSpecExp * normalAlpha * specPeak, 0.0, 1.0);
-                        float env = clamp(uEnvIntensity * specSample.a, 0.0, 1.0);
+                        float env = clamp(uEnvIntensity * mr.a, 0.0, 1.0);
                         roughness = clamp((1.0 - gloss) * (1.0 - 0.5 * env), 0.08, 1.0);
                         metallic = 0.0;
                         float reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);
@@ -3015,18 +2760,12 @@ object GlesShaderCatalog {
                         F0 = vec3(f0Scalar) * srgbToLinear(clamp(specChroma, 0.0, 1.0));
                     } else {
                         if (uPbrMapFlags.y > 0.5) {
-                            vec2 mrUv = khrUv(vUv, uKhrMrXform, uKhrMrRot);
-                            vec2 mrSampleUv = vec2(mrUv.x, mix(mrUv.y, 1.0 - mrUv.y, uPbrMapFlipY.y));
-                            vec3 mr = ${d.texFn}(uMetallicRoughnessMap, mrSampleUv).rgb;
                             packedOcc = mr.r;
                             roughness = clamp(mr.g * uPbrParams.y, 0.04, 1.0);
                             metallic = clamp(mr.b * uPbrParams.x, 0.0, 1.0);
-                            F0 = mix(vec3(0.04), albedoLin, metallic);
+                            F0 = mix(dielectricF0, albedoLin, metallic);
                         }
                         if (uPbrMapFlags.w > 1.5) {
-                            vec2 occUv = khrUv(vUv, uKhrOcclusionXform, uKhrOcclusionRot);
-                            vec2 occSampleUv = vec2(occUv.x, mix(occUv.y, 1.0 - occUv.y, uPbrMapFlipY.w));
-                            float occSample = ${d.texFn}(uOcclusionMap, occSampleUv).r;
                             ao = mix(1.0, occSample, uOcclusionStrength);
                         } else if (uPbrMapFlags.w > 0.5 && uPbrMapFlags.y > 0.5) {
                             ao = mix(1.0, packedOcc, uOcclusionStrength);
@@ -3099,6 +2838,10 @@ internal class GlesProgram(
     var uNormalScaleLoc: Int = -1
         private set
     var uOcclusionStrengthLoc: Int = -1
+        private set
+    var uIorLoc: Int = -1
+        private set
+    var uGltfSpecularLoc: Int = -1
         private set
     var uKhrBaseXformLoc: Int = -1
         private set
@@ -3191,6 +2934,8 @@ internal class GlesProgram(
         uPbrMapFlipYLoc = uniformLookup("uPbrMapFlipY")
         uNormalScaleLoc = uniformLookup("uNormalScale")
         uOcclusionStrengthLoc = uniformLookup("uOcclusionStrength")
+        uIorLoc = uniformLookup("uIor")
+        uGltfSpecularLoc = uniformLookup("uGltfSpecular")
         uKhrBaseXformLoc = uniformLookup("uKhrBaseXform")
         uKhrBaseRotLoc = uniformLookup("uKhrBaseRot")
         uKhrNormalXformLoc = uniformLookup("uKhrNormalXform")
@@ -3252,6 +2997,8 @@ internal class GlesProgram(
         uPbrMapFlipYLoc = -1
         uNormalScaleLoc = -1
         uOcclusionStrengthLoc = -1
+        uIorLoc = -1
+        uGltfSpecularLoc = -1
         uKhrBaseXformLoc = -1
         uKhrBaseRotLoc = -1
         uKhrNormalXformLoc = -1
@@ -3293,66 +3040,6 @@ internal class GlesProgram(
 }
 
 /**
- * Pure-Kotlin eligibility policy determining which deferred OpenGL ES shader programs should be
- * warmed up for the active ES capability, [RenderTierPolicy], and [shadowDetail] setting.
- *
- * Mirrors [RenderTierPolicy.filterWarmupMaterialNames] and Filament's
- * `Materials.selectCoreWarmupMaterialNames` with zero Android GL dependencies so host JVM unit
- * tests can verify every tier, ES version, and shadow configuration matrix.
- */
-internal data class GlesShaderWarmupPolicy(
-    val preferEs3: Boolean,
-    val tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
-    val shadowDetail: Int = 1,
-) {
-    /** True when directional sun shadow shaders can run on the active GL context, tier, and setting. */
-    val shadowsEligible: Boolean
-        get() = preferEs3 && sunShadowsEnabled(shadowDetail) && tierPolicy.maxSunShadowCascades > 0
-
-    /** True when optional post-FX passes (bloom, god rays, weather precipitation) are permitted on this tier. */
-    val optionalPostFxEligible: Boolean
-        get() = !tierPolicy.capOptionalPostFx && tierPolicy.tier != DeviceTier.CONSTRAINED
-
-    /** True when offscreen bloom/composite can run (requires ES 3.0 and optional post-FX eligibility). */
-    val postBloomEligible: Boolean
-        get() = preferEs3 && optionalPostFxEligible
-
-    /** Returns whether [id] should be warmed up by [GlesShaderLibrary.warmUpNext]. */
-    fun isEligibleForWarmup(id: GlesShaderProgramId): Boolean = when (id) {
-        GlesShaderProgramId.SHADOW_DEPTH,
-        GlesShaderProgramId.SHADOW_RIGGED,
-        GlesShaderProgramId.SHADOW_DEPTH_MASKED,
-        GlesShaderProgramId.SHADOW_RIGGED_MASKED,
-        -> shadowsEligible
-
-        GlesShaderProgramId.POST_BLOOM -> postBloomEligible
-
-        GlesShaderProgramId.GOD_RAYS,
-        GlesShaderProgramId.WEATHER_PRECIP,
-        -> optionalPostFxEligible
-
-        else -> true
-    }
-
-    /** Returns the ordered subset of [programs] eligible for deferred warmup under this policy. */
-    fun selectDeferredWarmupPrograms(
-        programs: List<GlesShaderProgramId> = GlesShaderLibrary.DEFERRED_PROGRAMS,
-    ): List<GlesShaderProgramId> = programs.filter(::isEligibleForWarmup)
-
-    companion object {
-        fun resolve(
-            preferEs3: Boolean,
-            deviceTier: DeviceTier = DeviceTier.STANDARD,
-            shadowDetail: Int = 1,
-        ): GlesShaderWarmupPolicy = GlesShaderWarmupPolicy(
-            preferEs3 = preferEs3,
-            tierPolicy = RenderTierPolicy.forTier(deviceTier),
-            shadowDetail = shadowDetail,
-        )
-    }
-}
-
-/**
  * Compiles, links, and caches all OpenGL ES shader programs with automatic ES 3.0 -> ES 2.0
  * per-program fallback, canonical attribute slot binding, ES 3.0 UBO binding, staged core vs.
  * deferred compilation, and [MaterialCompileRecord] diagnostics tracking.
@@ -3382,6 +3069,14 @@ internal class GlesShaderLibrary(
     /** True while any currently eligible deferred shader program has not yet been compiled or attempted. */
     val hasPendingDeferredPrograms: Boolean
         get() = DEFERRED_PROGRAMS.any { it !in attempted && warmupPolicy.isEligibleForWarmup(it) }
+
+    /** Number of GLES shader programs successfully compiled and ready for rendering. */
+    val warmedVariantCount: Int
+        get() = programs.size
+
+    /** Total number of core plus eligible deferred shader programs scheduled for warmup under the active policy. */
+    val scheduledWarmupCount: Int
+        get() = CORE_PROGRAMS.size + warmupPolicy.selectDeferredWarmupPrograms().size
 
     /**
      * Re-evaluate deferred warmup eligibility when [deviceTier] or [shadowDetail] changes at runtime.

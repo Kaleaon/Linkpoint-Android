@@ -5,9 +5,9 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -88,9 +88,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -107,6 +111,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -1273,224 +1278,6 @@ fun chatAnnouncementLabels(): ChatAnnouncementLabels {
 
 private fun String.announceFormat(vararg args: Any): String = LocaleFormatters.format(this, *args)
 
-/**
- * Pure state machine that suppresses historical chat scrollback on mount, filters outgoing and
- * muted messages, and coalesces bursts of newly arrived chat/IM or group-chat messages into
- * rate-limited polite announcements (`throttleMs`, default 1.5s).
- */
-class ChatAnnouncementCoalescer(
-    val throttleMs: Long = AccessibleControlsDefaults.CHAT_ANNOUNCE_THROTTLE_MS,
-    val labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
-) {
-    private sealed class PendingItem {
-        data class Chat(val entry: ChatEntry, val displaySender: String? = null) : PendingItem()
-        data class Group(val entry: GroupChatEntry, val groupName: String?) : PendingItem()
-        data class Conference(val entry: ConferenceChatEntry, val conferenceTitle: String?) : PendingItem()
-    }
-
-    private var initialized = false
-    private var lastSeenId: Long = Long.MIN_VALUE
-    private var initializedGroup = false
-    private val lastSeenGroupIds = HashMap<UUID, Long>()
-    private var initializedConference = false
-    private val lastSeenConferenceIds = HashMap<UUID, Long>()
-    private var lastEmitMs: Long = Long.MIN_VALUE
-    private val pending = ArrayList<PendingItem>()
-
-    val hasPending: Boolean
-        get() = pending.isNotEmpty()
-
-    /** Clears any queued announcements without resetting the high-water marks. */
-    fun discardPending() {
-        pending.clear()
-    }
-
-    /**
-     * Ingests the current transcript snapshot. On the first call, establishes the baseline high-water
-     * mark so existing scrollback is not re-announced. When [suppress] is `true`, advances the
-     * high-water mark and discards pending entries so suppressed messages are never replayed later.
-     * Returns `true` when new announceable entries were queued.
-     */
-    fun ingest(
-        entries: List<ChatEntry>,
-        mutedIds: Set<UUID> = emptySet(),
-        suppress: Boolean = false,
-        senderDisplay: ((ChatEntry) -> String)? = null,
-    ): Boolean {
-        if (!initialized) {
-            initialized = true
-            lastSeenId = entries.filterNot { it.isHistorical }.maxOfOrNull { it.id } ?: Long.MIN_VALUE
-            return false
-        }
-        var added = false
-        for (entry in entries) {
-            if (entry.isHistorical) continue
-            if (entry.id <= lastSeenId) continue
-            lastSeenId = entry.id
-            if (suppress) continue
-            if (entry.outgoing) continue
-            if (entry.fromId != null && entry.fromId in mutedIds) continue
-            if (entry.text.isBlank()) continue
-            pending += PendingItem.Chat(entry, senderDisplay?.invoke(entry))
-            added = true
-        }
-        if (suppress) {
-            pending.clear()
-            return false
-        }
-        return added
-    }
-
-    /**
-     * Ingests a group-chat transcript snapshot ([GroupChatEntry] list). On the first call,
-     * establishes per-group high-water marks so scrollback is not re-announced.
-     */
-    fun ingestGroupChat(
-        entries: List<GroupChatEntry>,
-        groupNames: Map<UUID, String> = emptyMap(),
-        mutedIds: Set<UUID> = emptySet(),
-        suppress: Boolean = false,
-    ): Boolean {
-        if (!initializedGroup) {
-            initializedGroup = true
-            for (entry in entries) {
-                if (entry.isHistorical) continue
-                val prev = lastSeenGroupIds[entry.groupId] ?: Long.MIN_VALUE
-                if (entry.id > prev) lastSeenGroupIds[entry.groupId] = entry.id
-            }
-            return false
-        }
-        var added = false
-        for (entry in entries) {
-            if (entry.isHistorical) continue
-            val prev = lastSeenGroupIds[entry.groupId] ?: Long.MIN_VALUE
-            if (entry.id <= prev) continue
-            lastSeenGroupIds[entry.groupId] = entry.id
-            if (suppress) continue
-            if (entry.outgoing) continue
-            if (entry.fromId != null && entry.fromId in mutedIds) continue
-            if (entry.text.isBlank()) continue
-            pending += PendingItem.Group(entry, groupNames[entry.groupId])
-            added = true
-        }
-        if (suppress) {
-            pending.clear()
-            return false
-        }
-        return added
-    }
-
-    /**
-     * Ingests a conference-chat transcript snapshot ([ConferenceChatEntry] list). On the first
-     * call, establishes per-conference high-water marks so scrollback is not re-announced.
-     */
-    fun ingestConferenceChat(
-        entries: List<ConferenceChatEntry>,
-        conferenceTitles: Map<UUID, String> = emptyMap(),
-        mutedIds: Set<UUID> = emptySet(),
-        suppress: Boolean = false,
-    ): Boolean {
-        if (!initializedConference) {
-            initializedConference = true
-            for (entry in entries) {
-                val prev = lastSeenConferenceIds[entry.sessionId] ?: Long.MIN_VALUE
-                if (entry.id > prev) lastSeenConferenceIds[entry.sessionId] = entry.id
-            }
-            return false
-        }
-        var added = false
-        for (entry in entries) {
-            val prev = lastSeenConferenceIds[entry.sessionId] ?: Long.MIN_VALUE
-            if (entry.id <= prev) continue
-            lastSeenConferenceIds[entry.sessionId] = entry.id
-            if (suppress) continue
-            if (entry.outgoing) continue
-            if (entry.fromId != null && entry.fromId in mutedIds) continue
-            if (entry.text.isBlank()) continue
-            pending += PendingItem.Conference(entry, conferenceTitles[entry.sessionId])
-            added = true
-        }
-        if (suppress) {
-            pending.clear()
-            return false
-        }
-        return added
-    }
-
-    /**
-     * Remaining delay in milliseconds before the next announcement may be emitted at [nowMs].
-     */
-    fun remainingDelayMs(nowMs: Long): Long {
-        if (pending.isEmpty()) return 0L
-        if (lastEmitMs == Long.MIN_VALUE) return throttleMs
-        val elapsed = (nowMs - lastEmitMs).coerceAtLeast(0L)
-        return (throttleMs - elapsed).coerceAtLeast(0L)
-    }
-
-    /**
-     * Flushes all queued entries if the throttle window has elapsed (or when [force] is true after
-     * a scheduled coroutine delay) and returns the coalesced polite announcement text.
-     */
-    fun flush(nowMs: Long, force: Boolean = false): String? {
-        if (pending.isEmpty()) return null
-        if (!force && lastEmitMs != Long.MIN_VALUE && (nowMs - lastEmitMs) < throttleMs) {
-            return null
-        }
-        val snapshot = pending.toList()
-        pending.clear()
-        lastEmitMs = nowMs
-        if (snapshot.all { it is PendingItem.Chat }) {
-            val chatItems = snapshot.map { it as PendingItem.Chat }
-            val displayById = chatItems.associate { it.entry.id to it.displaySender }
-            return AccessibleControlsDefaults.formatCoalescedChatAnnouncement(
-                chatItems.map { it.entry },
-                { entry ->
-                    displayById[entry.id] ?: entry.fromName.ifBlank { labels.unknownSender }
-                },
-                labels,
-            )
-        }
-        if (snapshot.all { it is PendingItem.Group }) {
-            val groupEntries = snapshot.map { (it as PendingItem.Group).entry }
-            val names = buildMap {
-                for (item in snapshot) {
-                    val g = item as PendingItem.Group
-                    if (!g.groupName.isNullOrBlank()) put(g.entry.groupId, g.groupName)
-                }
-            }
-            return AccessibleControlsDefaults.formatCoalescedGroupChatAnnouncement(groupEntries, names, labels)
-        }
-        if (snapshot.all { it is PendingItem.Conference }) {
-            val conferenceEntries = snapshot.map { (it as PendingItem.Conference).entry }
-            val titles = buildMap {
-                for (item in snapshot) {
-                    val conf = item as PendingItem.Conference
-                    if (!conf.conferenceTitle.isNullOrBlank()) put(conf.entry.sessionId, conf.conferenceTitle)
-                }
-            }
-            return AccessibleControlsDefaults.formatCoalescedConferenceChatAnnouncement(conferenceEntries, titles, labels)
-        }
-        return when (val latest = snapshot.last()) {
-            is PendingItem.Chat -> {
-                val sender = latest.displaySender?.takeIf { it.isNotBlank() }
-                    ?: latest.entry.fromName.ifBlank { labels.unknownSender }
-                val body = AccessibleControlsDefaults.formatChatBodyText(latest.entry, labels)
-                labels.newMessagesLatest(snapshot.size, sender, body)
-            }
-
-            is PendingItem.Group -> {
-                val sender = latest.entry.fromName.ifBlank { labels.unknownSender }
-                labels.newMessagesLatest(snapshot.size, sender, latest.entry.text)
-            }
-
-            is PendingItem.Conference -> {
-                val sender = latest.entry.fromName.ifBlank { labels.unknownSender }
-                labels.newMessagesLatest(snapshot.size, sender, latest.entry.text)
-            }
-        }
-    }
-}
-
 /** Localized Auto-Pilot TalkBack announcement templates; English defaults preserve tests. */
 data class AutoPilotAnnouncementLabels(
     val stopped: String = "Auto-Pilot stopped",
@@ -1682,6 +1469,204 @@ fun Modifier.linkpointFocusable(
 }
 
 /**
+ * Semantics property exposing whether a 2D interactive control is currently in D-pad capture mode
+ * (arrows manipulate the control) versus navigation mode (arrows move focus past the control).
+ */
+val DpadCaptureActiveKey: SemanticsPropertyKey<Boolean> = SemanticsPropertyKey("DpadCaptureActive")
+
+var SemanticsPropertyReceiver.dpadCaptureActive: Boolean by DpadCaptureActiveKey
+
+/**
+ * Pure key-event predicate for entering D-pad capture mode on an unmodified center/activate key
+ * (`Key.DirectionCenter`, `Key.Enter`, `Key.NumPadEnter`, or `Key.Spacebar`).
+ */
+internal fun isDpadCaptureEnterKey(
+    key: Key,
+    type: KeyEventType,
+    isShiftPressed: Boolean = false,
+): Boolean = !isShiftPressed &&
+    type == KeyEventType.KeyDown &&
+    (key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter || key == Key.Spacebar)
+
+/**
+ * Pure key-event predicate for exiting D-pad capture mode (`Key.Back` or `Key.Escape`).
+ */
+internal fun isDpadCaptureExitKey(
+    key: Key,
+    type: KeyEventType,
+): Boolean = type == KeyEventType.KeyDown && (key == Key.Back || key == Key.Escape)
+
+/**
+ * Coordinator provided by modal overlay hosts so a captured 2D child control exits capture mode
+ * on `Key.Back` or `Key.Escape` before the enclosing overlay dismisses.
+ */
+internal class DpadCaptureCoordinator {
+    private var activeExitHandler: (() -> Unit)? = null
+
+    fun register(exitHandler: () -> Unit) {
+        activeExitHandler = exitHandler
+    }
+
+    fun unregister(exitHandler: () -> Unit) {
+        if (activeExitHandler === exitHandler) {
+            activeExitHandler = null
+        }
+    }
+
+    fun tryExitActiveCapture(): Boolean {
+        val handler = activeExitHandler ?: return false
+        activeExitHandler = null
+        handler()
+        return true
+    }
+}
+
+internal val LocalDpadCaptureCoordinator = staticCompositionLocalOf<DpadCaptureCoordinator?> { null }
+
+/**
+ * Shared D-pad focus and capture-mode modifier for 2D interactive controls (joysticks, viewports,
+ * minimaps, parcel grids, HUD drag handles, and crop overlays) preventing 4-way D-pad focus traps
+ * (WCAG 2.2 SC 2.1.2, SC 2.4.7, SC 1.4.11).
+ *
+ * - Defaults focused controls to pass-through navigation mode so D-pad arrows move focus past them.
+ * - Enters capture mode on unmodified `Key.DirectionCenter`, `Key.Enter`, `Key.NumPadEnter`, or
+ *   `Key.Spacebar`.
+ * - Exits capture mode on `Key.Back`, `Key.Escape`, or focus loss, invoking [onExitCapture] and
+ *   intercepting `Key.Back` before Android system back or modal overlay dismissal.
+ * - Draws a contrasting capture-mode outline in `drawWithContent` (zero layout shift on 320x533dp
+ *   viewports) and exposes capture state through TalkBack semantics.
+ */
+@Composable
+fun Modifier.linkpointDpadCapture(
+    shape: Shape? = null,
+    enabled: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
+    baseStateDescription: String? = null,
+    captureEnabled: Boolean = true,
+    onCaptureChanged: ((Boolean) -> Unit)? = null,
+    onExitCapture: (() -> Unit)? = null,
+    onNavigationKeyEvent: ((KeyEvent) -> Boolean)? = null,
+    onCapturedKeyEvent: (KeyEvent) -> Boolean,
+): Modifier {
+    val currentEnabled by rememberUpdatedState(enabled)
+    val currentCaptureEnabled by rememberUpdatedState(captureEnabled)
+    val currentOnCaptureChanged by rememberUpdatedState(onCaptureChanged)
+    val currentOnExitCapture by rememberUpdatedState(onExitCapture)
+    val currentOnNavigationKeyEvent by rememberUpdatedState(onNavigationKeyEvent)
+    val currentOnCapturedKeyEvent by rememberUpdatedState(onCapturedKeyEvent)
+
+    var captured by remember { mutableStateOf(false) }
+    var swallowNextExitKeyUp by remember { mutableStateOf<Key?>(null) }
+    val coordinator = LocalDpadCaptureCoordinator.current
+    val cs = MaterialTheme.colorScheme
+    val fallbackShape = shape ?: LocalFocusRingShape.current ?: LocalLinkpointLook.current.cardShape
+    val capturedStateLabel = stringResource(R.string.a11y_dpad_capture_active)
+
+    val exitCapture: () -> Unit = remember {
+        {
+            if (captured) {
+                captured = false
+                currentOnCaptureChanged?.invoke(false)
+                currentOnExitCapture?.invoke()
+            }
+        }
+    }
+
+    LaunchedEffect(enabled, captureEnabled) {
+        if ((!enabled || !captureEnabled) && captured) {
+            exitCapture()
+        }
+    }
+
+    DisposableEffect(coordinator, captured) {
+        if (coordinator != null && captured) {
+            coordinator.register(exitCapture)
+            onDispose { coordinator.unregister(exitCapture) }
+        } else {
+            onDispose {}
+        }
+    }
+
+    BackHandler(enabled = captured) {
+        exitCapture()
+    }
+
+    return this
+        .drawWithContent {
+            drawContent()
+            if (captured) {
+                val outline = fallbackShape.createOutline(size, layoutDirection, this)
+                val haloWidthPx = 4.5.dp.toPx()
+                val ringWidthPx = 2.5.dp.toPx()
+                drawOutline(
+                    outline = outline,
+                    color = cs.surface,
+                    style = Stroke(width = haloWidthPx),
+                )
+                drawOutline(
+                    outline = outline,
+                    color = cs.tertiary,
+                    style = Stroke(width = ringWidthPx),
+                )
+            }
+        }
+        .semantics {
+            dpadCaptureActive = captured
+            if (captured) {
+                liveRegion = LiveRegionMode.Polite
+                stateDescription = if (baseStateDescription.isNullOrBlank()) {
+                    capturedStateLabel
+                } else {
+                    "$baseStateDescription. $capturedStateLabel"
+                }
+            }
+        }
+        .onFocusChanged { focusState ->
+            if (!focusState.hasFocus) {
+                swallowNextExitKeyUp = null
+                if (captured) {
+                    exitCapture()
+                }
+            }
+        }
+        .onPreviewKeyEvent { event ->
+            val pendingUp = swallowNextExitKeyUp
+            if (pendingUp != null && event.type == KeyEventType.KeyUp && event.key == pendingUp) {
+                swallowNextExitKeyUp = null
+                return@onPreviewKeyEvent true
+            }
+            if (captured && isDpadCaptureExitKey(event.key, event.type)) {
+                swallowNextExitKeyUp = event.key
+                exitCapture()
+                return@onPreviewKeyEvent true
+            }
+            false
+        }
+        .onKeyEvent { event ->
+            if (!currentEnabled) return@onKeyEvent false
+            if (captured) {
+                if (isDpadCaptureExitKey(event.key, event.type)) {
+                    swallowNextExitKeyUp = event.key
+                    exitCapture()
+                    return@onKeyEvent true
+                }
+                currentOnCapturedKeyEvent(event)
+            } else if (currentCaptureEnabled && isDpadCaptureEnterKey(event.key, event.type, event.isShiftPressed)) {
+                captured = true
+                currentOnCaptureChanged?.invoke(true)
+                true
+            } else {
+                currentOnNavigationKeyEvent?.invoke(event) ?: false
+            }
+        }
+        .linkpointFocusable(
+            shape = shape,
+            enabled = enabled,
+            interactionSource = interactionSource,
+        )
+}
+
+/**
  * Focus-managed panel or overlay heading composing [focusRequester], [linkpointFocusable], and
  * `semantics { heading() }` so initial focus landings from [NonModalPanelFocusEffect] and Tab
  * navigation always display a visible focus ring (WCAG 2.2 SC 2.4.3, SC 2.4.7).
@@ -1828,13 +1813,13 @@ fun Modifier.linkpointExpandableSemantics(
 
 /**
  * Pure key-event predicate for dismissing a modal overlay hosted in [AccessibleModalOverlayHost]
- * on hardware Escape when dismissal is permitted (WCAG 2.2 SC 2.1.2, Technique G21).
+ * on hardware Escape or Back when dismissal is permitted (WCAG 2.2 SC 2.1.2, Technique G21).
  */
 internal fun shouldDismissOverlayOnKeyEvent(
     key: Key,
     type: KeyEventType,
     canDismiss: Boolean,
-): Boolean = canDismiss && type == KeyEventType.KeyDown && key == Key.Escape
+): Boolean = canDismiss && type == KeyEventType.KeyDown && (key == Key.Escape || key == Key.Back)
 
 /**
  * Pure key-event predicate for routing a hardware Escape press to a dialog's dismiss handler.
@@ -1891,6 +1876,8 @@ fun AccessibleModalOverlayHost(
         }
     }
 
+    val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
+
     Dialog(
         onDismissRequest = {
             if (currentCanDismiss) {
@@ -1905,44 +1892,50 @@ fun AccessibleModalOverlayHost(
         ),
     ) {
         SyncDialogWindowSystemBars()
-        ProvideModalTransitionAudioScope(transitionAudio) {
-            NonModalPanelFocusEffect(
-                panelFocusRequester = headerFocusRequester,
-                restoreFocusRequester = restoreFocusRequester,
-                focusKey = focusKey,
-            )
-
-            Box(
-                modifier = modifier
-                    .fillMaxSize()
-                    .imePadding()
-                    .then(if (overlayTestTag != null) Modifier.testTag(overlayTestTag) else Modifier)
-                    .accessibleOverlayPane(paneTitle)
-                    .onPreviewKeyEvent { keyEvent ->
-                        if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, currentCanDismiss)) {
-                            handleDismiss()
-                            true
-                        } else {
-                            false
-                        }
-                    },
-                contentAlignment = contentAlignment,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(scrimColor)
-                        .pointerInput(Unit) {
-                            detectTapGestures {
-                                if (currentCanDismiss) {
-                                    handleDismiss()
-                                }
-                            }
-                        }
-                        .then(if (scrimTestTag != null) Modifier.testTag(scrimTestTag) else Modifier),
+        CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
+            ProvideModalTransitionAudioScope(transitionAudio) {
+                NonModalPanelFocusEffect(
+                    panelFocusRequester = headerFocusRequester,
+                    restoreFocusRequester = restoreFocusRequester,
+                    focusKey = focusKey,
                 )
 
-                content(headerFocusRequester, handleDismiss)
+                Box(
+                    modifier = modifier
+                        .fillMaxSize()
+                        .imePadding()
+                        .then(if (overlayTestTag != null) Modifier.testTag(overlayTestTag) else Modifier)
+                        .accessibleOverlayPane(paneTitle)
+                        .onPreviewKeyEvent { keyEvent ->
+                            if (isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
+                                dpadCaptureCoordinator.tryExitActiveCapture()
+                            ) {
+                                true
+                            } else if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, currentCanDismiss)) {
+                                handleDismiss()
+                                true
+                            } else {
+                                false
+                            }
+                        },
+                    contentAlignment = contentAlignment,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(scrimColor)
+                            .pointerInput(Unit) {
+                                detectTapGestures {
+                                    if (currentCanDismiss) {
+                                        handleDismiss()
+                                    }
+                                }
+                            }
+                            .then(if (scrimTestTag != null) Modifier.testTag(scrimTestTag) else Modifier),
+                    )
+
+                    content(headerFocusRequester, handleDismiss)
+                }
             }
         }
     }
@@ -2838,7 +2831,6 @@ fun ThemedExpandableRow(
  * opens a numeric entry [ThemedDialog], and double-tap reset to [defaultValue]. All precision
  * options default to disabled so compact non-studio callers preserve their existing layout.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ThemedLabeledSlider(
     label: String,
@@ -3011,7 +3003,7 @@ fun ThemedLabeledSlider(
                 value = value,
                 formattedValue = formattedValue,
                 onValueChange = onValueChange,
-                sliderModifier = sliderModifier,
+                modifier = sliderModifier,
                 valueRange = valueRange,
                 steps = steps,
                 enabled = enabled,
@@ -3117,7 +3109,7 @@ fun ThemedLabeledSlider(
                 value = value,
                 formattedValue = formattedValue,
                 onValueChange = onValueChange,
-                sliderModifier = sliderModifier,
+                modifier = sliderModifier,
                 valueRange = valueRange,
                 steps = steps,
                 enabled = enabled,
@@ -3161,7 +3153,7 @@ fun ThemedLabeledSlider(
                         }
                     }
                     .onPreviewKeyEvent { keyEvent ->
-                        if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
+                        if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
                             editing = false
                             true
                         } else {
@@ -3237,7 +3229,7 @@ private fun SteppedSkinSlider(
     value: Float,
     formattedValue: String,
     onValueChange: (Float) -> Unit,
-    sliderModifier: Modifier,
+    modifier: Modifier,
     valueRange: ClosedFloatingPointRange<Float>,
     steps: Int,
     enabled: Boolean,
@@ -3316,7 +3308,7 @@ private fun SteppedSkinSlider(
                 steps = steps,
                 enabled = enabled,
                 onValueChangeFinished = onValueChangeFinished,
-                modifier = sliderModifier
+                modifier = modifier
                     .weight(1f)
                     .semantics(
                         properties = AccessibleControlsDefaults.buildSliderSemantics(
@@ -3362,7 +3354,7 @@ private fun SteppedSkinSlider(
             steps = steps,
             enabled = enabled,
             onValueChangeFinished = onValueChangeFinished,
-            modifier = sliderModifier
+            modifier = modifier
                 .fillMaxWidth()
                 .semantics(
                     properties = AccessibleControlsDefaults.buildSliderSemantics(
@@ -3387,7 +3379,6 @@ internal fun stepPrecisionSliderValue(
     return scaled.coerceIn(valueRange.start, valueRange.endInclusive)
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SliderNumericValueChip(
     label: String,

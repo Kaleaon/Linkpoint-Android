@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_eep_lighting_body">A permissão da câmera está desativada. Abra as Configurações do Android para permitir o acesso à câmera e capturar a iluminação real para o céu EEP.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">Acesso à câmera para luz EEP</string>
     <string name="camera_permission_recovery_live_face_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e transmitir expressões faciais ao vivo para o seu avatar.</string>
     <string name="camera_permission_recovery_live_face_title">Acesso à câmera para expressões faciais ao vivo</string>
     <string name="camera_permission_recovery_passthrough_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e usar o passthrough de câmera nas Ferramentas de foto.</string>
@@ -398,6 +400,8 @@
     <string name="radar_action_freeze">Congelar</string>
     <string name="radar_action_moderation">Moderação</string>
     <string name="radar_action_mute_owner">Silenciar dono</string>
+    <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
+    <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d avatar · %2$d em alcance de bate-papo</item>
         <item quantity="many">%1$d avatars · %2$d em alcance de bate-papo</item>
@@ -421,9 +425,14 @@
     <string name="radar_filter_attachments">Anexos</string>
     <string name="radar_filter_chat_range">No chat ≤20 m</string>
     <string name="radar_filter_friends">Amigos</string>
+    <string name="radar_filter_heavy">Pesados</string>
     <string name="radar_filter_lights">Luzes</string>
     <string name="radar_filter_same_altitude">Mesma altitude</string>
     <string name="radar_filter_scripted">Com script</string>
+    <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
+    <string name="radar_jellydoll_toggle_enable_cd">Simplificar %1$s como JellyDoll</string>
+    <string name="radar_jellydoll_toggle_restore">Restaurar</string>
+    <string name="radar_jellydoll_toggle_restore_cd">Restaurar renderização completa de %1$s</string>
     <string name="radar_moderation_avatar_header">MODERADOR — PRESSÃO LONGA</string>
     <string name="radar_moderation_no_land_permission">Requer permissão de moderação do terreno ou região</string>
     <string name="radar_moderation_object_header">OBJETO — PRESSÃO LONGA</string>
@@ -457,6 +466,7 @@
     <string name="radar_search_objects_placeholder">Buscar objetos…</string>
     <string name="radar_sort_altitude">Elevação</string>
     <string name="radar_sort_chip_label">Ordenar: %1$s</string>
+    <string name="radar_sort_complexity">Complexidade (ARC)</string>
     <string name="radar_sort_distance">Distância</string>
     <string name="radar_sort_friends_first">Amigos primeiro</string>
     <string name="radar_sort_name">Nome</string>
@@ -539,7 +549,6 @@
     <string name="social_chat_announce_you_sender">Você</string>
     <string name="social_chat_auto_replace_banner_summary">Expandido “%1$s” → “%2$s”</string>
     <string name="social_chat_auto_replace_undo">Desfazer</string>
-    <string name="social_chat_auto_translate_cd">Traduzir mensagens recebidas automaticamente</string>
     <string name="social_chat_auto_translate_chip">Tradução automática</string>
     <string name="social_chat_auto_translate_pair">Tradução automática: %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">Tradução automática -&gt; %1$s</string>
@@ -610,7 +619,11 @@
     <string name="social_chat_logs_loading">Carregando registros de bate-papo…</string>
     <string name="social_chat_lure_from">De %1$s</string>
     <string name="social_chat_mention_chip_cd">Mencionar %1$s</string>
-    <string name="social_chat_mention_chip_distance_cd">Mencionar %1$s, a %2$d metros</string>
+    <plurals name="social_chat_mention_chip_distance_cd">
+        <item quantity="one">Mencionar %1$s, a %2$d metro</item>
+        <item quantity="many">Mencionar %1$s, a %2$d metros</item>
+        <item quantity="other">Mencionar %1$s, a %2$d metros</item>
+    </plurals>
     <string name="social_chat_mention_distance_short">· %1$d m</string>
     <string name="social_chat_message_actions">Ações de mensagem</string>
     <string name="social_chat_messages">Mensagens</string>
@@ -1138,6 +1151,13 @@
     <string name="social_profile_copy_name">Copiar nome</string>
     <string name="social_profile_create_classified_ad">Criar anúncio classificado</string>
     <string name="social_profile_current_region">Região atual: %1$s</string>
+    <string name="social_profile_delete_classified_confirm">Excluir classificado</string>
+    <string name="social_profile_delete_classified_message">Excluir permanentemente o classificado \"%1$s\"? Isso removerá o anúncio do seu perfil e da busca. As taxas semanais em L$ não são reembolsadas.</string>
+    <string name="social_profile_delete_classified_message_with_fee">Excluir permanentemente o classificado \"%1$s\" (L$%2$d/semana)? Isso removerá o anúncio do seu perfil e da busca. As taxas semanais em L$ não são reembolsadas.</string>
+    <string name="social_profile_delete_classified_title">Excluir classificado?</string>
+    <string name="social_profile_delete_pick_confirm">Excluir destaque</string>
+    <string name="social_profile_delete_pick_message">Excluir permanentemente o destaque \"%1$s\"? Ele será removido do seu perfil e esta ação não pode ser desfeita.</string>
+    <string name="social_profile_delete_pick_title">Excluir destaque?</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life permite mudar seu nome de exibição a cada 7 dias.</string>
     <string name="social_profile_display_name_cooldown_until">Próxima mudança disponível após %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Editar o Nome do Exibidor</string>

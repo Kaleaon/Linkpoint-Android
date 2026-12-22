@@ -31,6 +31,7 @@ import java.io.IOException
 import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.floor
 import kotlin.math.log2
@@ -687,28 +688,21 @@ class TextureFetcher(
     /** Active GPU hardware texture dimension ceiling (e.g. `GL_MAX_TEXTURE_SIZE`). */
     val hardwareMaxDimension: Int get() = _hardwareMaxDimension
 
-    private val textureCacheHits = AtomicLong(0L)
-    private val textureCacheMisses = AtomicLong(0L)
-
     /** Total texture RAM/disk cache hits recorded by this fetcher. */
-    val cacheHitCount: Long get() = textureCacheHits.get()
+    val cacheHitCount: Long get() = telemetry.totalCacheHits
 
     /** Total texture cache misses requiring an HTTP fetch recorded by this fetcher. */
-    val cacheMissCount: Long get() = textureCacheMisses.get()
+    val cacheMissCount: Long get() = telemetry.missCount
+
+    /** Total in-flight texture requests coalesced onto an existing download or decode job. */
+    val cacheCoalescedJoinCount: Long get() = telemetry.coalescedJoinCount
 
     /** Ratio of texture cache hits to total lookups in `[0f, 1f]`, or `null` when unmeasured. */
-    val cacheHitRate: Float?
-        get() {
-            val hits = textureCacheHits.get()
-            val misses = textureCacheMisses.get()
-            val total = hits + misses
-            return if (total > 0L) (hits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
-        }
+    val cacheHitRate: Float? get() = telemetry.overallCacheHitRate
 
-    /** Resets texture cache hit and miss telemetry counters (primarily for tests). */
+    /** Resets texture cache hit, miss, coalesced join, and asset telemetry counters (primarily for tests). */
     fun resetCacheTelemetry() {
-        textureCacheHits.set(0L)
-        textureCacheMisses.set(0L)
+        telemetry.reset()
     }
 
     /**
@@ -1053,20 +1047,59 @@ class TextureFetcher(
         localPreparedCache[key]
     }
 
+    /** Listener notified off-lock when a full-resolution decode, local preparation, or failure completes. */
+    interface CompletionListener {
+        fun onFullReady(id: UUID, usage: TextureUsage)
+        fun onFailed(id: UUID, usage: TextureUsage)
+    }
+
+    private val completionListeners = CopyOnWriteArrayList<CompletionListener>()
+
+    internal val completionListenerCount: Int get() = completionListeners.size
+
+    fun addCompletionListener(listener: CompletionListener) {
+        val _ = completionListeners.addIfAbsent(listener)
+    }
+
+    fun removeCompletionListener(listener: CompletionListener) {
+        val _ = completionListeners.remove(listener)
+    }
+
+    private fun notifyFullReady(id: UUID, usage: TextureUsage) {
+        if (completionListeners.isEmpty()) return
+        for (listener in completionListeners) {
+            listener.onFullReady(id, usage)
+        }
+    }
+
+    private fun notifyFailed(id: UUID, usage: TextureUsage) {
+        if (completionListeners.isEmpty()) return
+        for (listener in completionListeners) {
+            listener.onFailed(id, usage)
+        }
+    }
+
     private fun putLocalPrepared(
         key: UsageCacheKey,
         entry: CachedLocalTexture,
         reqGen: Long,
         reqEpoch: Long,
     ) {
-        synchronized(localPreparedLock) {
-            if (generation.get() != reqGen || localPreparedEpoch.get() != reqEpoch) return
-            localPreparedCache.remove(key)?.let { old ->
-                localPreparedBytes = (localPreparedBytes - old.byteSize).coerceAtLeast(0L)
+        val stored = synchronized(localPreparedLock) {
+            if (generation.get() != reqGen || localPreparedEpoch.get() != reqEpoch) {
+                false
+            } else {
+                localPreparedCache.remove(key)?.let { old ->
+                    localPreparedBytes = (localPreparedBytes - old.byteSize).coerceAtLeast(0L)
+                }
+                localPreparedCache[key] = entry
+                localPreparedBytes += entry.byteSize
+                evictLocalPreparedToLimitsLocked(protectedKey = key)
+                true
             }
-            localPreparedCache[key] = entry
-            localPreparedBytes += entry.byteSize
-            evictLocalPreparedToLimitsLocked(protectedKey = key)
+        }
+        if (stored) {
+            notifyFullReady(key.id, key.usage)
         }
     }
 
@@ -1646,23 +1679,22 @@ class TextureFetcher(
                 if (prevTarget == null || clampedTarget > prevTarget) {
                     putRequestedTarget(usageKey, clampedTarget)
                 }
-                val _ = textureCacheHits.incrementAndGet()
                 return existing
             }
             if (prevTarget != null && prevTarget >= clampedTarget) {
                 existing.start()
-                val _ = textureCacheHits.incrementAndGet()
+                telemetry.recordCoalescedJoin()
                 return existing
             }
             // Only replace an existing decode when significantly higher detail is needed (e.g. >= 2x).
             if (prevTarget != null && clampedTarget < prevTarget * 2 && clampedTarget < usageMax) {
                 existing.start()
-                val _ = textureCacheHits.incrementAndGet()
+                telemetry.recordCoalescedJoin()
                 return existing
             }
             if (prevTarget != null && prevTarget == usageMax) {
                 existing.start()
-                val _ = textureCacheHits.incrementAndGet()
+                telemetry.recordCoalescedJoin()
                 return existing
             }
         } else {
@@ -1708,7 +1740,6 @@ class TextureFetcher(
                 var isPartialTarget = false
                 var retainedForMemPromotion: ByteArray? = null
                 val data = if (cachedCompressed != null) {
-                    val _ = textureCacheHits.incrementAndGet()
                     telemetry.recordDiskHit()
                     isPartialTarget = cachedCompressed.isPreviewMip
                     cachedCompressed
@@ -1805,13 +1836,18 @@ class TextureFetcher(
                 data
             }.onFailure { err ->
                 if (err is CancellationException) throw err
+                var recordedFailure = false
                 synchronized(decodedLock) {
                     if (generation.get() == reqGen && FailureTombstone.isCacheable(err)) {
                         val _ = fullFailures.record(usageKey, err)
+                        recordedFailure = true
                     }
                 }
                 if (fullCache.remove(usageKey, job)) {
                     removeRequestedTargetIfValue(usageKey, clampedTarget)
+                }
+                if (recordedFailure) {
+                    notifyFailed(id, usage)
                 }
             }
         }
@@ -1844,8 +1880,12 @@ class TextureFetcher(
                 existing.cancel()
             }
             job.invokeOnCompletion { cause ->
-                if (cause != null && fullCache.remove(usageKey, job)) {
-                    removeRequestedTargetIfValue(usageKey, clampedTarget)
+                if (cause != null) {
+                    if (fullCache.remove(usageKey, job)) {
+                        removeRequestedTargetIfValue(usageKey, clampedTarget)
+                    }
+                } else if (generation.get() == reqGen && job.completedValueOrNull() != null) {
+                    notifyFullReady(id, usage)
                 }
             }
             job.start()
@@ -1865,8 +1905,12 @@ class TextureFetcher(
             return null
         }
         job.invokeOnCompletion { cause ->
-            if (cause != null && fullCache.remove(usageKey, job)) {
-                removeRequestedTargetIfValue(usageKey, clampedTarget)
+            if (cause != null) {
+                if (fullCache.remove(usageKey, job)) {
+                    removeRequestedTargetIfValue(usageKey, clampedTarget)
+                }
+            } else if (generation.get() == reqGen && job.completedValueOrNull() != null) {
+                notifyFullReady(id, usage)
             }
         }
         job.start()
@@ -1896,7 +1940,7 @@ class TextureFetcher(
         if (AvatarTextureSlots.isBomSentinel(id)) return null
         val activeMax = targetMaxDimension.coerceIn(1, maxDimension.coerceAtLeast(1))
         peek(id)?.takeUnless { it.pixelFormat.isCompressed || it.pixelFormat == TexturePixelFormat.RG8 }?.let {
-            val _ = textureCacheHits.incrementAndGet()
+            telemetry.recordRamHit()
             return it
         }
         if (LocalTextureRegistry.isLocalTextureId(id)) {
@@ -2209,6 +2253,7 @@ class TextureFetcher(
                             removeRequestedTargetIfValue(usageKey, clampedTarget)
                             throw CancellationException("TextureFetcher reset for grid switch")
                         }
+                        notifyFullReady(id, usage)
                     }
                     if (!trackMipDecoded(usageKey, byteCount, reqGen)) {
                         throw CancellationException("TextureFetcher reset for grid switch")
@@ -2218,12 +2263,17 @@ class TextureFetcher(
                 data
             }.onFailure { err ->
                 if (err is CancellationException) throw err
+                var recordedFailure = false
                 synchronized(decodedLock) {
                     if (generation.get() == reqGen && FailureTombstone.isCacheable(err)) {
                         val _ = mipFailures.record(usageKey, err)
+                        recordedFailure = true
                     }
                 }
                 val _ = mipCache.remove(usageKey, job)
+                if (recordedFailure) {
+                    notifyFailed(id, usage)
+                }
             }
         }
         val prior = mipCache.putIfAbsent(usageKey, job)
@@ -2693,18 +2743,17 @@ class TextureFetcher(
     ): ByteArray {
         if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
         synchronized(rawMemLock) { rawMemLru[id] }?.let {
-            val _ = textureCacheHits.incrementAndGet()
             telemetry.recordRamHit()
             return it
         }
         readDiskCachedRaw(cacheKey)?.let {
-            val _ = textureCacheHits.incrementAndGet()
             telemetry.recordDiskHit()
             return it
         }
 
         val existing = inFlightRaw[id]
         if (existing != null && !existing.isCancelled) {
+            telemetry.recordCoalescedJoin()
             existing.start()
             val bytes = existing.await().getOrThrow()
             if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
@@ -2722,12 +2771,11 @@ class TextureFetcher(
                     telemetry.recordDiskHit()
                     return@runCatching it
                 }
-                telemetry.recordMiss()
                 val activeCap = capturedCap ?: capability()
                     ?: throw NoCapabilityException("No capability for Texture $id")
                 val expectedDirGen = diskCache?.dirGeneration()
                 val url = capabilityAssetUrl(activeCap, "texture_id", id)
-                val _ = textureCacheMisses.incrementAndGet()
+                telemetry.recordMiss()
                 val body = fetchFromHttpWithRetry(id, url, isPreload)
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 if (diskCache != null && diskCache.enabled) {
@@ -2832,174 +2880,4 @@ class TextureFetcher(
             maxLocalPreparedBytes = tier.maxLocalPreparedBytes,
         )
     }
-}
-
-/** Reads just the image size from a codestream or JP2 file. */
-object J2kHeader {
-    /**
-     * Lumiya-inspired screen-coverage & distance-based J2K decode dimension target.
-     * Large distant objects or close objects decode full [maxDimension]; small distant scenery
-     * steps down by wavelet power-of-two levels (especially when [discardBoost] > 0 under GPU load).
-     */
-    fun recommendedTargetDimension(
-        distanceMeters: Float,
-        boundingRadiusMeters: Float = 1.5f,
-        maxDimension: Int = 512,
-        discardBoost: Int = 0,
-        isAvatarOrAttachment: Boolean = false,
-    ): Int {
-        val safeMax = maxDimension.coerceAtLeast(TextureFetcher.MIN_PRELOAD_MIP_DIM)
-        val safeDist = if (distanceMeters.isFinite() && distanceMeters >= 0f) distanceMeters else 0f
-        if (isAvatarOrAttachment && safeDist <= 28f) return safeMax
-        val safeRadius = boundingRadiusMeters.coerceAtLeast(0.25f)
-        // Apparent angular ratio: radius / distance. Close or huge objects get full resolution.
-        val angular = safeRadius / max(safeDist, 1f)
-        var shift = when {
-            safeDist <= 14f || angular >= 0.30f -> 0
-            safeDist <= 38f || angular >= 0.10f -> 1
-            safeDist <= 85f || angular >= 0.04f -> 2
-            else -> 3
-        }
-        if (safeDist > 16f && discardBoost > 0) {
-            shift += discardBoost.coerceIn(0, 2)
-        }
-        return (safeMax shr shift).coerceIn(TextureFetcher.MIN_PRELOAD_MIP_DIM, safeMax)
-    }
-
-    private data class HeaderInfo(
-        val width: Int,
-        val height: Int,
-        val xsiz: Long,
-        val ysiz: Long,
-        val xosiz: Long,
-        val yosiz: Long,
-        val decompositionLevels: Int?,
-    )
-
-    private fun ceilDivPow2Long(value: Long, shift: Int): Long {
-        if (shift <= 0) return value
-        val step = 1L shl shift.coerceAtMost(30)
-        return (value + step - 1L) ushr shift.coerceAtMost(30)
-    }
-
-    private fun parseHeader(b: ByteArray): HeaderInfo? {
-        fun u16(p: Int) = ((b[p].toInt() and 0xFF) shl 8) or (b[p + 1].toInt() and 0xFF)
-        fun u32(p: Int) = (u16(p) shl 16) or u16(p + 2)
-        fun u32Long(p: Int) = u32(p).toLong() and 0xFFFFFFFFL
-        var p = 0
-        var end = b.size
-        if (b.size > 4 && u16(0) != 0xFF4F) {
-            // JP2: find the codestream box.
-            var foundJp2c = false
-            while (p + 8 <= b.size) {
-                val remaining = (b.size - p).toLong()
-                var len = u32Long(p)
-                val type = u32(p + 4)
-                var header = 8
-                if (len == 1L) {
-                    if (p + 16 > b.size) return null
-                    len = (u32Long(p + 8) shl 32) or u32Long(p + 12)
-                    header = 16
-                } else if (len == 0L) {
-                    len = remaining
-                }
-                if (len < header) return null
-                if (type == 0x6A703263) {
-                    end = p + minOf(len, remaining).toInt()
-                    p += header
-                    foundJp2c = true
-                    break
-                }
-                if (len > remaining) return null
-                p += len.toInt()
-            }
-            if (!foundJp2c) return null
-        }
-        if (p + 2 + 40 > end || u16(p) != 0xFF4F || u16(p + 2) != 0xFF51) return null
-        val xsiz = u32Long(p + 8)
-        val ysiz = u32Long(p + 12)
-        val xo = u32Long(p + 16)
-        val yo = u32Long(p + 20)
-        val w = xsiz - xo
-        val h = ysiz - yo
-        if (w !in 1L..Int.MAX_VALUE.toLong() || h !in 1L..Int.MAX_VALUE.toLong()) return null
-
-        var codLevels: Int? = null
-        val lsiz = u16(p + 4)
-        if (lsiz >= 38 && p + 4 + lsiz <= end) {
-            var q = p + 4 + lsiz
-            while (q + 2 <= end) {
-                val marker = u16(q)
-                q += 2
-                if (marker == 0xFF90 || marker == 0xFFD9 || marker == 0xFF93) break
-                if (marker == 0xFF4F || marker == 0xFF92 || marker in 0xFF30..0xFF3F) continue
-                if ((marker and 0xFF00) != 0xFF00) break
-                if (q + 2 > end) break
-                val len = u16(q)
-                if (len < 2 || q + len > end) break
-                if (marker == 0xFF52) {
-                    if (len >= 12) {
-                        codLevels = b[q + 7].toInt() and 0xFF
-                    }
-                    break
-                }
-                q += len
-            }
-        }
-        return HeaderInfo(
-            width = w.toInt(),
-            height = h.toInt(),
-            xsiz = xsiz,
-            ysiz = ysiz,
-            xosiz = xo,
-            yosiz = yo,
-            decompositionLevels = codLevels,
-        )
-    }
-
-    /** How many resolution levels to drop so the larger side is at most [maxDimension]. */
-    fun discardLevelsFor(b: ByteArray, maxDimension: Int): Int {
-        val (w, h) = size(b) ?: return 0
-        val target = max(1, maxDimension)
-        var d = 0
-        var m = max(w, h)
-        while (m > target) {
-            m = (m + 1) / 2
-            d++
-        }
-        return d
-    }
-
-    /**
-     * Reads the main-header COD decomposition level count (`SPcod.levels`) without decoding tile
-     * packets, or returns `null` if the codestream header is invalid or lacks a main-header COD.
-     */
-    fun decompositionLevels(b: ByteArray): Int? = parseHeader(b)?.decompositionLevels
-
-    /**
-     * Computes the effective `(width, height)` produced after COD-clamped J2K decoding and
-     * iterative 2×2 post-cap downsampling to [targetMaxDimension].
-     */
-    internal fun effectiveDimensionsFor(b: ByteArray, targetMaxDimension: Int): Pair<Int, Int>? {
-        val info = parseHeader(b) ?: return null
-        val target = max(1, targetMaxDimension)
-        var rawDiscard = 0
-        var m = max(info.width, info.height)
-        while (m > target) {
-            m = (m + 1) / 2
-            rawDiscard++
-        }
-        val clampedDiscard = info.decompositionLevels?.let { minOf(rawDiscard, it) } ?: rawDiscard
-        var w = (ceilDivPow2Long(info.xsiz, clampedDiscard) - ceilDivPow2Long(info.xosiz, clampedDiscard))
-            .coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
-        var h = (ceilDivPow2Long(info.ysiz, clampedDiscard) - ceilDivPow2Long(info.yosiz, clampedDiscard))
-            .coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
-        while (w > target || h > target) {
-            w = max(1, w / 2)
-            h = max(1, h / 2)
-        }
-        return w to h
-    }
-
-    fun size(b: ByteArray): Pair<Int, Int>? = parseHeader(b)?.let { it.width to it.height }
 }

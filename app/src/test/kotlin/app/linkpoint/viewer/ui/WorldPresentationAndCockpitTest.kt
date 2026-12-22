@@ -32,6 +32,7 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
@@ -1117,7 +1118,10 @@ class WorldPresentationAndCockpitTest {
         assertFalse("Focusing CameraTrackpadPane must drop WorldInput.viewportFocused", input.viewportFocused)
 
         val yawBeforeTrackpadOrbit = cameraRig.yaw
-        val _ = trackpad.performKeyInput { pressKey(Key.DirectionRight) }
+        val _ = trackpad.performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.DirectionRight)
+        }
         composeRule.waitForIdle()
         assertTrue("Arrow key on focused CameraTrackpadPane must orbit camera", cameraRig.yaw < yawBeforeTrackpadOrbit)
 
@@ -1131,8 +1135,11 @@ class WorldPresentationAndCockpitTest {
         composeRule.waitForIdle()
         assertTrue("Minus key on focused CameraTrackpadPane must zoom camera out", cameraRig.distance > distanceBeforeZoomOut)
 
-        // Pressing Escape clears Compose focus and restores hardware WASD movement.
-        val _ = trackpad.performKeyInput { pressKey(Key.Escape) }
+        // First Escape exits D-pad capture mode; second Escape clears Compose focus and restores hardware WASD movement.
+        val _ = trackpad.performKeyInput {
+            pressKey(Key.Escape)
+            pressKey(Key.Escape)
+        }
         composeRule.waitForIdle()
         assertFalse("Escape must clear composeHudFocused on TRACKPAD", composeHudFocused)
         assertTrue("Escape must restore WorldInput.viewportFocused on TRACKPAD", input.viewportFocused)
@@ -1189,13 +1196,16 @@ class WorldPresentationAndCockpitTest {
         composeRule.waitForIdle()
         assertTrue("On-screen Orbit Left button must still orbit camera", cameraRig.yaw > yawBeforeYieldedKey)
 
-        // When worldKeyboardFocusActive=false, trackpad arrow keys orbit the camera directly.
+        // When worldKeyboardFocusActive=false, entering D-pad capture mode allows trackpad arrow keys to orbit the camera.
         worldKeyboardFocusActive = false
         composeRule.waitForIdle()
         val _ = trackpad.requestFocus()
         composeRule.waitForIdle()
         val yawBeforeTrackpadKey = cameraRig.yaw
-        val _ = trackpad.performKeyInput { pressKey(Key.DirectionRight) }
+        val _ = trackpad.performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.DirectionRight)
+        }
         composeRule.waitForIdle()
         assertTrue(
             "Trackpad arrow key should orbit camera when worldKeyboardFocusActive=false",
@@ -1356,5 +1366,235 @@ class WorldPresentationAndCockpitTest {
             "Hardware movement must be ignored when modal overlay opens on TRACKPAD",
             input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true),
         )
+    }
+
+    @Test
+    fun `WorldTouchCockpit shows ContextualFireButton in Mouselook or script button capture and resets fire on release and tab switch`() {
+        val cameraRig = CameraRig()
+        var driveState by mutableStateOf(TouchCockpitDriveState())
+        val fireTransitions = mutableListOf<Boolean>()
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WorldTouchCockpit(
+                    presentationState = presentationState,
+                    cameraRig = cameraRig,
+                    bodyYawRadiansProvider = { 0f },
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                    driveState = driveState,
+                    driveCallbacks = TouchCockpitDriveCallbacks(
+                        onTouchFirePressedChange = { pressed ->
+                            fireTransitions += pressed
+                            driveState = driveState.copy(touchFirePressed = pressed)
+                        },
+                    ),
+                )
+            }
+        }
+
+        // Hidden in ORBIT without script button capture.
+        composeRule.onNodeWithTag("world_fire_button").assertDoesNotExist()
+
+        // Appears in CameraMode.MOUSELOOK with >= 64.dp target size and press/hold semantics.
+        driveState = driveState.copy(camMode = CameraMode.MOUSELOOK)
+        composeRule.waitForIdle()
+        val fireNode = composeRule.onNodeWithTag("world_fire_button")
+        val _ = fireNode.assertIsDisplayed()
+        val _ = fireNode.assertWidthIsAtLeast(64.dp)
+        val _ = fireNode.assertHeightIsAtLeast(64.dp)
+
+        // Press-and-hold drives touchFirePressed=true; release resets to false.
+        val _ = fireNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertTrue("Holding Fire must set touchFirePressed=true", driveState.touchFirePressed)
+
+        val _ = fireNode.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertFalse("Releasing Fire must reset touchFirePressed=false", driveState.touchFirePressed)
+
+        // Switching away from TRACKPAD while fire is active resets touchFirePressed=false on dispose.
+        val _ = fireNode.performTouchInput { down(pointerId = 1, position = center) }
+        composeRule.waitForIdle()
+        assertTrue("Fire should be active before tab switch", driveState.touchFirePressed)
+
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_tab_chat").performClick()
+        composeRule.waitForIdle()
+        assertFalse("Switching away from Trackpad tab must reset touchFirePressed=false", driveState.touchFirePressed)
+        composeRule.onNodeWithTag("world_fire_button").assertDoesNotExist()
+
+        // Returning to TRACKPAD in ORBIT with script button capture displays Fire button.
+        driveState = driveState.copy(
+            camMode = CameraMode.ORBIT,
+            scriptControls = ScriptControlState(capturedMask = ScriptControlState.BUTTON_CAPTURE_MASK),
+        )
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_tab_trackpad").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_fire_button").assertIsDisplayed()
+        assertTrue("Fire transitions should record true and false states", fireTransitions.contains(true) && fireTransitions.contains(false))
+    }
+
+    @Test
+    fun `WorldTouchCockpit keeps Release Keys chip visible across all tabs when script controls are captured and respects connection state`() {
+        val cameraRig = CameraRig()
+        var releaseClicks = 0
+        var driveState by mutableStateOf(
+            TouchCockpitDriveState(
+                isConnected = true,
+                scriptControls = ScriptControlState(capturedMask = 0x1L),
+            ),
+        )
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WorldTouchCockpit(
+                    presentationState = presentationState,
+                    cameraRig = cameraRig,
+                    bodyYawRadiansProvider = { 0f },
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                    driveState = driveState,
+                    driveCallbacks = TouchCockpitDriveCallbacks(
+                        onReleaseScriptControls = { releaseClicks++ },
+                    ),
+                )
+            }
+        }
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabs = listOf(
+            "world_touch_cockpit_tab_trackpad",
+            "world_touch_cockpit_tab_chat",
+            "world_touch_cockpit_tab_radar",
+            "world_touch_cockpit_tab_inventory",
+            "world_touch_cockpit_tab_phototools",
+        )
+        for (tabTag in tabs) {
+            val _ = composeRule.onNodeWithTag(tabTag).performClick()
+            composeRule.waitForIdle()
+            val chipNode = composeRule.onNodeWithTag("world_touch_cockpit_release_keys_chip")
+            val _ = chipNode.assertIsDisplayed()
+            val _ = chipNode.assertIsEnabled()
+            val _ = chipNode.assertWidthIsAtLeast(48.dp)
+            val _ = chipNode.assertHeightIsAtLeast(48.dp)
+            val _ = chipNode.assertContentDescriptionEquals(app.getString(R.string.world_release_keys_cd))
+            val _ = chipNode.performClick()
+            composeRule.waitForIdle()
+        }
+        assertEquals("Release Keys chip should invoke callback across all 5 cockpit tabs", tabs.size, releaseClicks)
+
+        // When disconnected, Release Keys chip stays visible while captured but is disabled.
+        driveState = driveState.copy(isConnected = false)
+        composeRule.waitForIdle()
+        val disabledChip = composeRule.onNodeWithTag("world_touch_cockpit_release_keys_chip")
+        val _ = disabledChip.assertIsDisplayed()
+        val _ = disabledChip.assertIsNotEnabled()
+        val disconnectedStateDesc = disabledChip.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        assertEquals(app.getString(R.string.world_touch_cockpit_disconnected_state), disconnectedStateDesc)
+
+        // Clearing captured script controls hides the chip.
+        driveState = driveState.copy(scriptControls = ScriptControlState.NONE)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_touch_cockpit_release_keys_chip").assertDoesNotExist()
+    }
+
+    @Test
+    fun `WorldTouchCockpit keeps Exit Mouselook visible across all tabs, toggles back to ORBIT when unlocked, and disables with RLVa locked semantics when forced`() {
+        val cameraRig = CameraRig()
+        cameraRig.selectMode(CameraMode.MOUSELOOK, avatarYaw = 0f)
+        var driveState by mutableStateOf(
+            TouchCockpitDriveState(
+                camMode = cameraRig.mode,
+                isMouselookForced = false,
+            ),
+        )
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WorldTouchCockpit(
+                    presentationState = presentationState,
+                    cameraRig = cameraRig,
+                    bodyYawRadiansProvider = { 0f },
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                    driveState = driveState,
+                    driveCallbacks = TouchCockpitDriveCallbacks(
+                        onToggleMouselook = {
+                            cameraRig.toggleMouselook(avatarYaw = 0f)
+                            driveState = driveState.copy(camMode = cameraRig.mode)
+                        },
+                    ),
+                )
+            }
+        }
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabs = listOf(
+            "world_touch_cockpit_tab_trackpad",
+            "world_touch_cockpit_tab_chat",
+            "world_touch_cockpit_tab_radar",
+            "world_touch_cockpit_tab_inventory",
+            "world_touch_cockpit_tab_phototools",
+        )
+
+        // When RLVa forces Mouselook, Exit Mouselook remains visible across all tabs, is disabled,
+        // exposes world_rlva_locked_state, and does not exit Mouselook.
+        driveState = driveState.copy(isMouselookForced = true)
+        composeRule.waitForIdle()
+        for (tabTag in tabs) {
+            val _ = composeRule.onNodeWithTag(tabTag).performClick()
+            composeRule.waitForIdle()
+            val exitNode = composeRule.onNodeWithTag("world_touch_cockpit_exit_mouselook_button")
+            val _ = exitNode.assertIsDisplayed()
+            val _ = exitNode.assertIsNotEnabled()
+            val _ = exitNode.assertWidthIsAtLeast(48.dp)
+            val _ = exitNode.assertHeightIsAtLeast(48.dp)
+            val _ = exitNode.assertContentDescriptionEquals(app.getString(R.string.world_touch_cockpit_exit_mouselook_cd))
+            val stateDesc = exitNode.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+            assertEquals(app.getString(R.string.world_rlva_locked_state), stateDesc)
+        }
+        assertEquals(CameraMode.MOUSELOOK, cameraRig.mode)
+
+        // Unlocking RLVa enables Exit Mouselook, and tapping it returns CameraRig to ORBIT and hides the button.
+        driveState = driveState.copy(isMouselookForced = false)
+        composeRule.waitForIdle()
+        val unlockedExitNode = composeRule.onNodeWithTag("world_touch_cockpit_exit_mouselook_button")
+        val _ = unlockedExitNode.assertIsDisplayed()
+        val _ = unlockedExitNode.assertIsEnabled()
+        val _ = unlockedExitNode.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("Tapping Exit Mouselook should return CameraRig to ORBIT", CameraMode.ORBIT, cameraRig.mode)
+        composeRule.onNodeWithTag("world_touch_cockpit_exit_mouselook_button").assertDoesNotExist()
     }
 }
