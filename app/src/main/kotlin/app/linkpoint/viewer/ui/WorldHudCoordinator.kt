@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
@@ -44,6 +46,7 @@ internal val HUD_STANDARD_JOYSTICK_DIAMETER: Dp = 136.dp
 internal val DEFAULT_TOP_START_CHIP_WIDTHS_DP: List<Float> = listOf(68f, 62f, 62f)
 internal val HUD_PERF_OVERLAY_MIN_WIDTH: Dp = 148.dp
 internal val HUD_PERF_OVERLAY_MAX_WIDTH: Dp = 360.dp
+internal const val HUD_PERF_OVERLAY_MAX_HEIGHT_FRACTION: Float = 0.45f
 internal val HUD_DOCKED_SIDE_DRAWER_WIDTH: Dp = 340.dp
 internal val HUD_DOCKED_BOTTOM_SHEET_MAX_WIDTH: Dp = 560.dp
 internal val HUD_DOCKED_SIDE_DRAWER_MARGIN: Dp = 12.dp
@@ -151,6 +154,33 @@ internal fun computeChatBarMaxWidthDp(
 }
 
 /**
+ * Computes the scaled width ceiling for performance and lag overlays so [perfOverlayScale]
+ * values above `1.0x` (up to `1.40x`) are not discarded by the base [HUD_PERF_OVERLAY_MAX_WIDTH]
+ * constant.
+ */
+internal fun computePerfOverlayMaxWidthCeiling(
+    perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+): Dp {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(perfOverlayScale)
+    return (HUD_PERF_OVERLAY_MAX_WIDTH.value * clampedScale).dp
+}
+
+/**
+ * Scales typography proportionally for 2D HUD overlays while respecting the clamped cluster scale
+ * range (`0.75f..1.40f`).
+ */
+internal fun TextStyle.scaledForHudOverlay(scale: Float): TextStyle {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    if (abs(clampedScale - HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE) < 1e-3f) {
+        return this
+    }
+    return copy(
+        fontSize = if (fontSize.isSpecified) fontSize * clampedScale else fontSize,
+        lineHeight = if (lineHeight.isSpecified) lineHeight * clampedScale else lineHeight,
+    )
+}
+
+/**
  * Computes the available width inside Slot 1 (Top-Start) so overlays such as
  * [WorldPerformanceMonitorOverlay] respect [perfOverlayScale] while never colliding with
  * Slot 2 (Top-End) even when [McpHudKillSwitchChip] is visible on a 360dp phone.
@@ -163,10 +193,81 @@ internal fun computeTopStartAvailableWidth(
 ): Dp {
     val viewportLimit = (viewportWidthDp - startPadding - topStartEndPadding)
         .coerceAtLeast(HUD_PERF_OVERLAY_MIN_WIDTH)
+    val scaledCeiling = computePerfOverlayMaxWidthCeiling(perfOverlayScale)
+        .coerceAtLeast(HUD_PERF_OVERLAY_MIN_WIDTH)
     val baseWidth = viewportLimit.coerceAtMost(HUD_PERF_OVERLAY_MAX_WIDTH)
     val clampedScale = HudOverlayLayoutSettings.clampClusterScale(perfOverlayScale)
     return (baseWidth.value * clampedScale).dp
-        .coerceIn(HUD_PERF_OVERLAY_MIN_WIDTH, viewportLimit)
+        .coerceIn(HUD_PERF_OVERLAY_MIN_WIDTH, minOf(viewportLimit, scaledCeiling))
+}
+
+/**
+ * Computes the maximum combined vertical height budget for performance and lag overlays, capping
+ * at `45%` of [viewportHeightDp] or the remaining space above bottom HUD clusters while preserving
+ * a safe [HUD_MIN_TOUCH_TARGET] floor.
+ */
+internal fun computePerfOverlayMaxHeightDp(
+    viewportHeightDp: Dp,
+    topOffsetDp: Dp,
+    bottomClearanceDp: Dp,
+    gutter: Dp = HUD_SLOT_VERTICAL_GUTTER,
+): Dp {
+    val viewportBudget = (viewportHeightDp.value * HUD_PERF_OVERLAY_MAX_HEIGHT_FRACTION).dp
+    val remainingBudget = viewportHeightDp - topOffsetDp - bottomClearanceDp - gutter
+    return minOf(viewportBudget, remainingBudget).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+}
+
+/**
+ * Returns true when Top Essentials is hidden and row-one horizontal space beside Top-End controls
+ * (such as [WorldHudRestoreControls] + [WorldZenToggleButton]) is narrower than
+ * [HUD_PERF_OVERLAY_MIN_WIDTH], requiring `PERF_LAG` to shift below row one.
+ */
+internal fun shouldOffsetPerfLagBelowTopEnd(
+    showTopEssentialsBar: Boolean,
+    viewportWidthDp: Dp,
+    topStartEndPadding: Dp,
+    startPadding: Dp = 8.dp,
+): Boolean {
+    if (showTopEssentialsBar) return false
+    val rowOneWidth = viewportWidthDp - startPadding - topStartEndPadding
+    return rowOneWidth < HUD_PERF_OVERLAY_MIN_WIDTH
+}
+
+/**
+ * Computes the vertical top offset for the `PERF_LAG` cluster. When [showTopEssentialsBar] is
+ * false and row-one width is narrower than [HUD_PERF_OVERLAY_MIN_WIDTH], offsets `PERF_LAG` below
+ * the measured Top-End controls (at least [HUD_MIN_TOP_BAR_HEIGHT] + [extraHudPadTop]) plus
+ * [rowGap] so it never collides with [WorldHudRestoreControls].
+ */
+internal fun computePerfLagTopOffsetDp(
+    showTopEssentialsBar: Boolean,
+    measuredTopEssentialsHeightDp: Dp,
+    measuredTopEndHeightDp: Dp,
+    viewportWidthDp: Dp,
+    topStartEndPadding: Dp,
+    startPadding: Dp = 8.dp,
+    extraHudPadTop: Dp = 0.dp,
+    rowGap: Dp = 6.dp,
+): Dp = when {
+    showTopEssentialsBar -> {
+        val topEssentialsBottomDp = if (measuredTopEssentialsHeightDp > 0.dp) {
+            measuredTopEssentialsHeightDp
+        } else {
+            56.dp + extraHudPadTop
+        }
+        topEssentialsBottomDp + rowGap
+    }
+
+    shouldOffsetPerfLagBelowTopEnd(
+        showTopEssentialsBar = false,
+        viewportWidthDp = viewportWidthDp,
+        topStartEndPadding = topStartEndPadding,
+        startPadding = startPadding,
+    ) -> {
+        maxOf(measuredTopEndHeightDp, HUD_MIN_TOP_BAR_HEIGHT + extraHudPadTop) + rowGap
+    }
+
+    else -> 2.dp + extraHudPadTop + rowGap
 }
 
 /** Resolved horizontal width cap and trailing end padding for [WorldTopCenterBannerSlot]. */
@@ -1436,6 +1537,8 @@ object WorldHudSlotLayout {
         viewportHeightDp: Float,
         layoutSettings: HudOverlayLayoutSettings = HudOverlayLayoutSettings.DEFAULT,
         minEdgeMarginDp: Float = 8f,
+        trailingDrawerClearanceDp: Float = 0f,
+        imeBottomInsetDp: Float = 0f,
     ): HudRect {
         val safeW = viewportWidthDp.coerceAtLeast(1f)
         val safeH = viewportHeightDp.coerceAtLeast(1f)
@@ -1443,11 +1546,13 @@ object WorldHudSlotLayout {
         val padH = (minEdgeMarginDp + n.overlayExtraHorizontalInsetDp.toFloat()).coerceAtMost(safeW * 0.4f)
         val padTop = (minEdgeMarginDp + n.overlayExtraTopInsetDp.toFloat()).coerceAtMost(safeH * 0.4f)
         val padBottom = (minEdgeMarginDp + n.overlayExtraBottomInsetDp.toFloat()).coerceAtMost(safeH * 0.4f)
+        val sanitizedTrailingClearance = trailingDrawerClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val sanitizedImeBottom = imeBottomInsetDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
         return HudRect(
             left = padH,
             top = padTop,
-            right = (safeW - padH).coerceAtLeast(padH + 1f),
-            bottom = (safeH - padBottom).coerceAtLeast(padTop + 1f),
+            right = (safeW - padH - sanitizedTrailingClearance).coerceAtLeast(padH + 1f),
+            bottom = (safeH - padBottom - sanitizedImeBottom).coerceAtLeast(padTop + 1f),
         )
     }
 
@@ -1567,11 +1672,15 @@ object WorldHudSlotLayout {
         thumbstickPlacement: ThumbstickPlacement = ThumbstickPlacement.LEFT,
         protectedTopEndBounds: HudRect? = null,
         gutterDp: Float = HUD_SLOT_VERTICAL_GUTTER.value,
+        trailingDrawerClearanceDp: Float = 0f,
+        imeBottomInsetDp: Float = 0f,
     ): Map<Hud2dClusterId, Hud2dResolvedClusterPlacement> {
         val safeArea = compute2dSafeArea(
             viewportWidthDp = viewportWidthDp,
             viewportHeightDp = viewportHeightDp,
             layoutSettings = layoutSettings,
+            trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+            imeBottomInsetDp = imeBottomInsetDp,
         )
         val resolved = LinkedHashMap<Hud2dClusterId, Hud2dResolvedClusterPlacement>(clusters.size)
         val placedRects = ArrayList<HudRect>(clusters.size)

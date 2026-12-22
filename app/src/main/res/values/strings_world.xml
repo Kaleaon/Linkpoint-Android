@@ -689,14 +689,20 @@
     <string name="world_action_status_detach_blocked_rlva">Detach blocked by RLVa</string>
     <string name="world_action_status_friend_request_sent">Friend request sent</string>
     <string name="world_action_status_move_to_trash_sent">Move to Trash request sent</string>
+    <string name="world_action_status_no_textures_to_refresh">No textures to refresh</string>
     <string name="world_action_status_return_sent">Return request sent</string>
     <string name="world_action_status_take_copy_sent">Take Copy request sent</string>
     <string name="world_action_status_take_sent">Take request sent</string>
+    <plurals name="world_action_status_textures_refreshed">
+        <item quantity="one">Refreshed %1$d texture</item>
+        <item quantity="other">Refreshed %1$d textures</item>
+    </plurals>
     <string name="world_action_status_touched_object">Touched %1$s</string>
     <string name="world_action_status_tp_offer_sent">Teleport offer sent</string>
     <string name="world_action_status_updated_name_desc">Updated name &amp; description</string>
     <string name="world_action_take_chip">Take</string>
     <string name="world_action_take_copy_chip">Take Copy</string>
+    <string name="world_action_texture_refresh">Texture Refresh</string>
     <string name="world_action_touch_fallback">Touch</string>
     <string name="world_action_touched_object">Touched object</string>
     <string name="world_action_unpack_chip">Unpack</string>
@@ -954,6 +960,8 @@
     <string name="world_avatar_health_offline_hint">Offline — skeleton reset is local; connect to revoke scripts or rebake</string>
     <string name="world_avatar_health_refresh_attachments_subtitle">Resync worn mesh and scripted attachments with the region</string>
     <string name="world_avatar_health_refresh_attachments_title">Refresh Attachments</string>
+    <string name="world_avatar_health_refresh_textures_subtitle">Reload your avatar and worn attachment textures</string>
+    <string name="world_avatar_health_refresh_textures_title">Refresh Textures</string>
     <string name="world_avatar_health_reset_skeleton_subtitle">Clear poser offsets and restore avatar joints to rest pose</string>
     <string name="world_avatar_health_reset_skeleton_title">Reset Skeleton &amp; Undeform</string>
     <string name="world_avatar_health_scripts_empty">No scripted attachments detected.</string>
@@ -1059,6 +1067,73 @@
     <string name="world_build_redo_kind_cd">Redo %1$s</string>
     <string name="world_build_refresh_contents_cd">Refresh contents</string>
     <string name="world_build_remove_item_cd">Remove item</string>
+    <string name="world_build_rez_studio_plan_blocker_capacity">Not enough prim capacity: plan needs %1$d, parcel has %2$d remaining.</string>
+    <string name="world_build_rez_studio_plan_blocker_create_denied">This parcel does not allow you to create objects here.</string>
+    <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnect to a region before rezzing a studio plan.</string>
+    <string name="world_build_rez_studio_plan_blocker_empty">This studio plan contains no prims to rez.</string>
+    <string name="world_build_rez_studio_plan_blocker_no_parcel">Waiting for active parcel details from the simulator.</string>
+    <string name="world_build_rez_studio_plan_blocker_rlva">Rezzing objects is currently restricted by RLVa.</string>
+    <string name="world_build_rez_studio_plan_cancel_button">Cancel</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_summary">
+        <item quantity="one">Rezzing canceled. %1$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.</item>
+        <item quantity="other">Rezzing canceled. %1$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_capacity_label">Prim capacity: %1$d required / %2$d remaining</string>
+    <string name="world_build_rez_studio_plan_capacity_unknown">Prim capacity: %1$d required / — remaining</string>
+    <string name="world_build_rez_studio_plan_change_file">Change Plan</string>
+    <string name="world_build_rez_studio_plan_close_button">Close</string>
+    <plurals name="world_build_rez_studio_plan_completed_linked">
+        <item quantity="one">Rezzed and linked %1$d prim.</item>
+        <item quantity="other">Rezzed and linked %1$d prims.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_textures">
+        <item quantity="one">Uploaded %1$d local texture.</item>
+        <item quantity="other">Uploaded %1$d local textures.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_unlinked">
+        <item quantity="one">Rezzed %1$d prim.</item>
+        <item quantity="other">Rezzed %1$d prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_empty_hint">Select a saved PrimForge Studio (.pfs) file to inspect parcel eligibility and upload fees before rezzing.</string>
+    <plurals name="world_build_rez_studio_plan_failed_summary">
+        <item quantity="one">Rez failed (%2$s). %1$d prim was already rezzed in-world.</item>
+        <item quantity="other">Rez failed (%2$s). %1$d prims were already rezzed in-world.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_here">Rez Studio Plan Here</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_summary">
+        <item quantity="one">Connection lost (%2$s). %1$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.</item>
+        <item quantity="other">Connection lost (%2$s). %1$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_load_error">Could not read .pfs plan: %1$s</string>
+    <plurals name="world_build_rez_studio_plan_local_texture_count">
+        <item quantity="one">%1$d local texture referenced</item>
+        <item quantity="other">%1$d local textures referenced</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parcel_label">Parcel: %1$s</string>
+    <string name="world_build_rez_studio_plan_permission_allowed">Object creation: Allowed</string>
+    <string name="world_build_rez_studio_plan_permission_denied">Object creation: Denied</string>
+    <string name="world_build_rez_studio_plan_phase_linking">Linking linkset: %1$s</string>
+    <string name="world_build_rez_studio_plan_phase_rezzing">Rezzing prim %1$d of %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading">Uploading texture %1$d of %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_pick_file">Choose .pfs Plan</string>
+    <plurals name="world_build_rez_studio_plan_prim_count">
+        <item quantity="one">%1$d prim</item>
+        <item quantity="other">%1$d prims</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_progress_step">Step %1$d of %2$d</string>
+    <string name="world_build_rez_studio_plan_quote_button">Quote Upload Fees</string>
+    <string name="world_build_rez_studio_plan_quote_error">Could not quote upload fees: %1$s</string>
+    <string name="world_build_rez_studio_plan_quote_total">Estimated upload fee: L$%1$d</string>
+    <string name="world_build_rez_studio_plan_quoting">Quoting texture upload fees…</string>
+    <string name="world_build_rez_studio_plan_rez_button">Rez Plan</string>
+    <string name="world_build_rez_studio_plan_section_plan">Selected Plan</string>
+    <string name="world_build_rez_studio_plan_section_preflight">Parcel Preflight</string>
+    <string name="world_build_rez_studio_plan_section_textures">Local Textures</string>
+    <string name="world_build_rez_studio_plan_subtitle">Stream a local .pfs plan directly to this parcel</string>
+    <string name="world_build_rez_studio_plan_title">Rez Studio Plan Here</string>
+    <string name="world_build_rez_studio_plan_unknown_value" translatable="false">—</string>
+    <string name="world_build_rez_studio_plan_upload_toggle">Upload referenced local textures</string>
+    <string name="world_build_rez_studio_plan_upload_toggle_summary">Promote local textures to grid assets before rezzing; otherwise synthetic local UUIDs are stripped.</string>
     <string name="world_build_section_multiselect_linking">Multi-Select &amp; Linking</string>
     <string name="world_build_section_prim_flags">Prim Flags</string>
     <string name="world_build_section_prim_type_preset">Prim Type Preset</string>
@@ -1359,6 +1434,15 @@
     <string name="world_build_studio_pbr_emissive_color">Emissive Color</string>
     <string name="world_build_studio_pbr_green">Green</string>
     <string name="world_build_studio_pbr_loading_base">Loading base material asset…</string>
+    <string name="world_build_studio_pbr_local_applied_status">Local PBR preview applied: %1$s (L$0)</string>
+    <string name="world_build_studio_pbr_local_apply_failed">Could not apply local PBR preview to this face.</string>
+    <string name="world_build_studio_pbr_local_badge">Local PBR Preview (L$0 — visible only to you)</string>
+    <string name="world_build_studio_pbr_local_preview_btn">Preview</string>
+    <string name="world_build_studio_pbr_local_revert_btn">Revert</string>
+    <string name="world_build_studio_pbr_local_reverted_status">Local PBR preview reverted.</string>
+    <string name="world_build_studio_pbr_local_scan_btn">Scan PBR Material</string>
+    <string name="world_build_studio_pbr_local_section_title">On-Device PBR Scanner</string>
+    <string name="world_build_studio_pbr_local_upload_pack_btn">Upload Pack</string>
     <string name="world_build_studio_pbr_metallic">Metallic</string>
     <string name="world_build_studio_pbr_red">Red</string>
     <string name="world_build_studio_pbr_roughness">Roughness</string>
