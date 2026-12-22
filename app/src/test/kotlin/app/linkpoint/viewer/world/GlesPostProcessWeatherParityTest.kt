@@ -575,8 +575,8 @@ class GlesPostProcessWeatherParityTest {
         // Verify PhototoolsDrawer observes both flows, renders capability chip, disables offscreen-only controls,
         // and keeps backdrop, avatar isolation, and weather interactive.
         val drawerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt")
-        assertTrue(drawerSrc.contains("host.renderBackendStatus.collectAsState()"))
-        assertTrue(drawerSrc.contains("host.batterySaverEnabled.collectAsState()"))
+        assertTrue(drawerSrc.contains("host.renderBackendStatus.collectAsStateWithLifecycle()"))
+        assertTrue(drawerSrc.contains("host.batterySaverEnabled.collectAsStateWithLifecycle()"))
         assertTrue(drawerSrc.contains("phototools_backend_capability_chip"))
         assertTrue(drawerSrc.contains("phototools_offscreen_disabled_note"))
         assertTrue(drawerSrc.contains("R.string.phototools_backend_gles_full"))
