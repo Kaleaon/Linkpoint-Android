@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import android.view.MotionEvent
 import android.view.SurfaceView
 import androidx.compose.foundation.background
@@ -16,8 +17,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -36,27 +39,52 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.world.BuildStudioCameraState
+import app.linkpoint.viewer.world.BuildStudioPreFlightDecision
+import app.linkpoint.viewer.world.BuildStudioViewportRenderer
 import app.linkpoint.viewer.world.DressingRoomLightingPreset
+import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.OfflineBuildStudioRenderer
 import app.linkpoint.viewer.world.OfflineBuildStudioSession
+import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderMemoryTrimmable
 import app.linkpoint.viewer.world.evaluateBuildStudioPreFlight
 import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlin.math.hypot
+
+internal val ViewerHost.buildStudioTrimEvent: StateFlow<ViewerHost.MemoryTrimEvent>
+    get() = dressingRoomTrimEvent
+
+internal fun handleBuildStudioTrimEvent(
+    tier: MemoryTrimTier,
+    onNormalTrim: (MemoryTrimTier) -> Unit,
+    onAggressiveTrim: () -> Unit,
+) {
+    if (tier.isAggressive) {
+        onAggressiveTrim()
+    } else {
+        onNormalTrim(tier)
+    }
+}
 
 /**
  * Strictly offline Compose viewport hosting [OfflineBuildStudioRenderer] and [ViewportGizmoOverlay].
  *
  * Evaluates [evaluateBuildStudioPreFlight] before touching native Filament JNI, releases all
  * Filament handles deterministically via [DisposableEffect], pauses the `Choreographer` loop when
- * hidden/backgrounded, and delegates unsupported GPU/fallback states to [fallbackContent].
+ * hidden/backgrounded, applies runtime [DeviceTier] changes in-place without engine teardown,
+ * forwards host memory-trim events, and delegates unsupported GPU/fallback states to [fallbackContent].
  */
 @Composable
 internal fun OfflineBuildStudioViewport(
@@ -80,34 +108,57 @@ internal fun OfflineBuildStudioViewport(
     sceneTransformVersion: Int = 0,
     paused: Boolean = false,
     forceFallback: Boolean = false,
+    requestedBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
+    filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
+    trimEventFlow: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
+    registerAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = null,
+    unregisterAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = null,
+    preFlightEvaluator: ((Context, RenderEngineBackend, FilamentGraphicsApi) -> BuildStudioPreFlightDecision)? = null,
+    rendererFactory: ((Context, BuildStudioPreFlightDecision) -> BuildStudioViewportRenderer)? = null,
     fallbackContent: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val preFlight = remember(context) { evaluateBuildStudioPreFlight(context) }
+    val preFlight = remember(context, requestedBackend, filamentApiPreference, preFlightEvaluator) {
+        if (preFlightEvaluator != null) {
+            preFlightEvaluator(context, requestedBackend, filamentApiPreference)
+        } else {
+            evaluateBuildStudioPreFlight(
+                context = context,
+                requestedBackend = requestedBackend,
+                filamentApiPreference = filamentApiPreference,
+            )
+        }
+    }
+    var trimmedToFallback by remember(preFlight, forceFallback) { mutableStateOf(false) }
 
     val rendererHolder = remember(
         session,
-        deviceTier,
         memoryBudgetProfile,
         assetCacheManager,
         gridKey,
-        preFlight.isFilamentSupported,
+        preFlight,
         forceFallback,
+        trimmedToFallback,
+        rendererFactory,
     ) {
-        if (!preFlight.isFilamentSupported || forceFallback) {
+        if (!preFlight.isFilamentSupported || forceFallback || trimmedToFallback) {
             null to false
         } else {
             try {
-                val created = OfflineBuildStudioRenderer(
-                    context = context,
-                    deviceTier = deviceTier,
-                    memoryBudgetProfile = memoryBudgetProfile,
-                    assetCacheManager = assetCacheManager,
-                    gridKey = gridKey,
-                    requestedFilamentApi = preFlight.activeFilamentApi,
-                    session = session,
-                )
+                val created = if (rendererFactory != null) {
+                    rendererFactory(context, preFlight)
+                } else {
+                    OfflineBuildStudioRenderer(
+                        context = context,
+                        deviceTier = deviceTier,
+                        memoryBudgetProfile = memoryBudgetProfile,
+                        assetCacheManager = assetCacheManager,
+                        gridKey = gridKey,
+                        requestedFilamentApi = preFlight.activeFilamentApi,
+                        session = session,
+                    )
+                }
                 created to false
             } catch (_: Throwable) {
                 null to true
@@ -119,6 +170,34 @@ internal fun OfflineBuildStudioViewport(
     DisposableEffect(activeRenderer) {
         onDispose {
             activeRenderer?.destroy()
+        }
+    }
+
+    DisposableEffect(activeRenderer, registerAsActiveEngine, unregisterAsActiveEngine) {
+        val register = registerAsActiveEngine
+        val unregister = unregisterAsActiveEngine
+        if (activeRenderer != null && register != null) {
+            register(activeRenderer)
+        }
+        onDispose {
+            if (activeRenderer != null && unregister != null) {
+                unregister(activeRenderer)
+            }
+        }
+    }
+
+    val currentRenderer by rememberUpdatedState(activeRenderer)
+    LaunchedEffect(trimEventFlow) {
+        val events = trimEventFlow ?: return@LaunchedEffect
+        events.drop(1).collect { event ->
+            handleBuildStudioTrimEvent(
+                tier = event.tier,
+                onNormalTrim = { tier -> currentRenderer?.trimMemory(tier) },
+                onAggressiveTrim = {
+                    currentRenderer?.destroy()
+                    trimmedToFallback = true
+                },
+            )
         }
     }
 
@@ -141,6 +220,9 @@ internal fun OfflineBuildStudioViewport(
         }
     }
 
+    LaunchedEffect(activeRenderer, deviceTier) {
+        activeRenderer?.applyDeviceTier(deviceTier)
+    }
     LaunchedEffect(activeRenderer, cameraState) {
         activeRenderer?.updateCamera(cameraState)
     }
