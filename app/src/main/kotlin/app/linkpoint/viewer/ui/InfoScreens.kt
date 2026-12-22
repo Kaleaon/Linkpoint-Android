@@ -1846,10 +1846,10 @@ internal fun InventoryHeaderAndBreadcrumbs(
                         }
                     }
                     if (isCompactHeader) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically,
+                            itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
                             InventoryHeaderToolbarActions(
                                 uiState = uiState,
@@ -1896,26 +1896,10 @@ internal fun InventoryHeaderAndBreadcrumbs(
                             modifier = Modifier.size(16.dp),
                         )
                     }
-                    Text(
-                        text = folder.name.ifBlank {
-                            stringResource(
-                                if (isLibraryTab) {
-                                    R.string.inventory_section_library
-                                } else {
-                                    R.string.social_info_my_inventory
-                                },
-                            )
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isCurrentSegment) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isCurrentSegment) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .stripFocusableItem()
                             .themedEnabledState(!mutationBusy)
                             .audioClickable(enabled = !mutationBusy, role = Role.Button) {
@@ -1931,7 +1915,28 @@ internal fun InventoryHeaderAndBreadcrumbs(
                             }
                             .padding(horizontal = 4.dp, vertical = 4.dp)
                             .testTag("inventory_breadcrumb_${folder.id}"),
-                    )
+                    ) {
+                        Text(
+                            text = folder.name.ifBlank {
+                                stringResource(
+                                    if (isLibraryTab) {
+                                        R.string.inventory_section_library
+                                    } else {
+                                        R.string.social_info_my_inventory
+                                    },
+                                )
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isCurrentSegment) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isCurrentSegment) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

@@ -18,6 +18,7 @@ All font binaries were sourced from the official [`google/fonts`](https://github
 | `res/font/jetbrains_mono.ttf` | JetBrains Mono | Variable `wght` 400–700 | SIL OFL 1.1 | Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) |
 | `res/font/inter.ttf` | Inter | Variable `wght` 300–700 | SIL OFL 1.1 | Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter) |
 | `res/font/open_sans.ttf` | Open Sans | Variable `wght` 300–700 | SIL OFL 1.1 | Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans) |
+| `res/font/roboto.ttf` | Roboto | Variable `wght` 300–700 | SIL OFL 1.1 | Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic) |
 
 ## SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
 
