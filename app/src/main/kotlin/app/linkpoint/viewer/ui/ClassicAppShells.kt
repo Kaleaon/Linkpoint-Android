@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -635,6 +636,60 @@ internal fun Win95ClassicShell(
  * 15. Frutiger Aero (Vista / 7 Glossy Glass): wet-glass 48% specular horizon reflection,
  * luminous aurora border aura, and glowing Aero Glass bottom taskbar.
  */
+internal data class FrutigerAeroShellContrastColors(
+    val activeTabForeground: Color,
+    val inactiveTabForeground: Color,
+    val headerTitleColor: Color,
+    val activeTabGlossSurface: Color,
+    val barGlossSurface: Color,
+)
+
+/**
+ * Resolves WCAG 2.2 AA foreground colors for [FrutigerAeroShell] active tabs, inactive tabs,
+ * and top bar title against their worst-case peak-glossed containers.
+ */
+internal fun resolveFrutigerAeroShellContrastColors(
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+): FrutigerAeroShellContrastColors {
+    val activeTabGlossSurface = ColorContrast.aeroGlossCompositedSurface(
+        base = colorScheme.primaryContainer,
+        highlight = specularHighlight,
+    )
+    val barGlossSurface = ColorContrast.aeroGlossCompositedSurface(
+        base = colorScheme.surfaceContainerHigh,
+        highlight = specularHighlight,
+    )
+    val activeTabForeground = ColorContrast.bestOnGlossedColor(
+        base = colorScheme.primaryContainer,
+        highlight = specularHighlight,
+        preferred = colorScheme.onPrimaryContainer,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val inactiveTabForeground = ColorContrast.bestOnGlossedColor(
+        base = colorScheme.surfaceContainerHigh,
+        highlight = specularHighlight,
+        preferred = colorScheme.onSurfaceVariant,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val headerTitleColor = ColorContrast.bestOnGlossedColor(
+        base = colorScheme.surfaceContainerHigh,
+        highlight = specularHighlight,
+        preferred = colorScheme.onSurface,
+        alternate = colorScheme.onBackground,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return FrutigerAeroShellContrastColors(
+        activeTabForeground = activeTabForeground,
+        inactiveTabForeground = inactiveTabForeground,
+        headerTitleColor = headerTitleColor,
+        activeTabGlossSurface = activeTabGlossSurface,
+        barGlossSurface = barGlossSurface,
+    )
+}
+
 @Composable
 internal fun FrutigerAeroShell(
     state: ShellChromeState,
@@ -645,6 +700,7 @@ internal fun FrutigerAeroShell(
     val layout = state.layout
     val look = state.look
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val aeroColors = resolveFrutigerAeroShellContrastColors(cs, lp.specularHighlight)
     val navShape = look.navIndicatorShape
     val spacingUnit = layout.spacingUnit
     val listSpacing = look.listSpacing
@@ -743,7 +799,7 @@ internal fun FrutigerAeroShell(
                             ShellBadgedTabIcon(
                                 destination = dest,
                                 badgeCount = state.badgeCount(dest),
-                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                tint = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
                                 iconSize = 20.dp,
                                 active = active,
                             )
@@ -751,7 +807,7 @@ internal fun FrutigerAeroShell(
                                 text = localizedTabLabel(dest, useRailLabel = true),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                color = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
                                 textAlign = TextAlign.Center,
                                 softWrap = true,
                                 maxLines = 2,
@@ -779,7 +835,7 @@ internal fun FrutigerAeroShell(
                             state = state,
                             titleStyle = MaterialTheme.typography.titleMedium,
                             titleFontWeight = FontWeight.SemiBold,
-                            titleColor = cs.onSurface,
+                            titleColor = aeroColors.headerTitleColor,
                             leadingContent = {
                                 FrutigerAeroOrbJewel(
                                     destination = state.selectedDestination,
@@ -863,7 +919,7 @@ internal fun FrutigerAeroShell(
                             ShellBadgedTabIcon(
                                 destination = dest,
                                 badgeCount = state.badgeCount(dest),
-                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                tint = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
                                 iconSize = 18.dp,
                                 active = active,
                             )
@@ -871,7 +927,7 @@ internal fun FrutigerAeroShell(
                                 text = localizedTabLabel(dest),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                color = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
                                 maxLines = 1,
                                 softWrap = !isScrollable,
                                 overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
