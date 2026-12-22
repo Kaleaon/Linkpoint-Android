@@ -177,12 +177,14 @@ internal object MirrorBindingLogic {
     const val PARAM_MIRROR_MATRIX = "uMirrorMatrix"
     const val PARAM_MIRROR_MAP = "uMirrorMap"
     const val PARAM_MIRROR_STRENGTH = "uMirrorStrength"
+    const val PARAM_MIRROR_MAX_LOD = "uMirrorMaxLod"
 
     data class MirrorParamCaps(
         val hasUseMirrorMap: Boolean,
         val hasMirrorMatrix: Boolean,
         val hasMirrorMap: Boolean,
         val hasMirrorStrength: Boolean,
+        val hasMirrorMaxLod: Boolean = false,
     ) {
         val hasMirrorParams: Boolean
             get() = hasUseMirrorMap && hasMirrorMatrix && hasMirrorMap
@@ -193,6 +195,7 @@ internal object MirrorBindingLogic {
                 hasMirrorMatrix = hasParameter(PARAM_MIRROR_MATRIX),
                 hasMirrorMap = hasParameter(PARAM_MIRROR_MAP),
                 hasMirrorStrength = hasParameter(PARAM_MIRROR_STRENGTH),
+                hasMirrorMaxLod = hasParameter(PARAM_MIRROR_MAX_LOD),
             )
         }
     }
@@ -206,9 +209,11 @@ internal object MirrorBindingLogic {
         setFloat: (String, Float) -> Unit,
         setMat4: (String, FloatArray) -> Unit,
         setTexture: (String, T) -> Unit,
+        maxLod: Float = 0f,
     ) {
+        val bound = mirrorTexture != null && mirrorMatrix != null && mirrorMatrix.size >= 16
         if (caps.hasMirrorParams) {
-            if (mirrorTexture != null && mirrorMatrix != null && mirrorMatrix.size >= 16) {
+            if (bound) {
                 setFloat(PARAM_USE_MIRROR_MAP, 1f)
                 setMat4(PARAM_MIRROR_MATRIX, mirrorMatrix)
                 setTexture(PARAM_MIRROR_MAP, mirrorTexture)
@@ -219,6 +224,9 @@ internal object MirrorBindingLogic {
         }
         if (caps.hasMirrorStrength) {
             setFloat(PARAM_MIRROR_STRENGTH, strength.coerceIn(0f, 2f))
+        }
+        if (caps.hasMirrorMaxLod) {
+            setFloat(PARAM_MIRROR_MAX_LOD, if (bound) maxLod.coerceAtLeast(0f) else 0f)
         }
     }
 
@@ -231,6 +239,7 @@ internal object MirrorBindingLogic {
         setFloat: (String, Float) -> Unit,
         setMat4: (String, FloatArray) -> Unit,
         setTexture: (String, T) -> Unit,
+        maxLod: Float = 0f,
     ) {
         applyMirrorParams(
             mirrorTexture = mirrorTexture,
@@ -241,6 +250,7 @@ internal object MirrorBindingLogic {
             setFloat = setFloat,
             setMat4 = setMat4,
             setTexture = setTexture,
+            maxLod = maxLod,
         )
     }
 }
@@ -839,13 +849,14 @@ object LitMaterial {
      * Computes the effective linear-space RGBA `uColor` uniform for an opaque
      * planar mirror face (`prim_mirror.mat`) by linearizing the display-sRGB
      * TextureEntry face colour (`app.color[0..2]`, clamped to `0f..1f`) with
-     * the IEC 61966-2-1 sRGB EOTF via [DynamicSH.srgbToLinear] and fixing
+     * the IEC 61966-2-1 sRGB EOTF via [DynamicSH.srgbToLinear], multiplying by
+     * [resolved]'s linear PBR `baseColorFactor` when supplied, and fixing
      * alpha to `1f` for opaque blending.
      */
-    fun resolveMirrorColor(app: FaceAppearance): FloatArray = floatArrayOf(
-        srgbChannelToLinear(app.color[0]),
-        srgbChannelToLinear(app.color[1]),
-        srgbChannelToLinear(app.color[2]),
+    fun resolveMirrorColor(app: FaceAppearance, resolved: ResolvedPbr? = null): FloatArray = floatArrayOf(
+        srgbChannelToLinear(app.color[0]) * (resolved?.baseColor?.getOrElse(0) { 1f } ?: 1f),
+        srgbChannelToLinear(app.color[1]) * (resolved?.baseColor?.getOrElse(1) { 1f } ?: 1f),
+        srgbChannelToLinear(app.color[2]) * (resolved?.baseColor?.getOrElse(2) { 1f } ?: 1f),
         1f,
     )
 
@@ -1066,11 +1077,15 @@ internal object TextureRebindLogic {
         isLitMaterial: Boolean,
         useFlagParam: String?,
         replacementRequiresShaderSrgbDecode: Boolean,
+        replacementIsRg8: Boolean = false,
     ): Float? {
         if (useFlagParam == null) return null
         if (!hasReplacement) return 0f
         if (useFlagParam == "uUseTexture" || useFlagParam == "uUseEmissiveMap") {
             return if (replacementRequiresShaderSrgbDecode) 2f else 1f
+        }
+        if (useFlagParam == "uUseNormalMap") {
+            return if (replacementIsRg8) 2f else 1f
         }
         return null
     }
@@ -1886,7 +1901,7 @@ class Materials(
         TextureSampler.WrapMode.CLAMP_TO_EDGE,
     )
 
-    private enum class CacheKind { UNLIT, LIT, LIT_MASKED, LIT_BLEND }
+    private enum class CacheKind { UNLIT, LIT, LIT_MASKED, LIT_BLEND, MIRROR }
 
     private data class BoundTextureSlot(
         val instance: MaterialInstance,
@@ -1932,12 +1947,13 @@ class Materials(
     private val retiredLitBlendInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredUnlitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredUnlitBlendInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
+    private val retiredMirrorInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val projectorState = ProjectorUniformState<Texture>()
     private val shadowParamCapsCache = IdentityHashMap<Material, ProjectorShadowBindingLogic.ShadowParamCaps>()
     private val localBoxProbeState = LocalBoxProbeBindingState<Texture>()
     private val localBoxProbeCapsCache = IdentityHashMap<Material, LocalBoxProbeBindingLogic.BoxProbeParamCaps>()
-    private val mirrorInstances = BoundedMaterialCache<Long, MaterialInstance>(cacheCaps.maxMirror) { mirrorLocalId, mi ->
-        retireMirrorInstance(mirrorLocalId, mi)
+    private val mirrorInstances = BoundedMaterialCache<MirrorMaterialKey, MaterialInstance>(cacheCaps.maxMirror) { key, mi ->
+        retireMirrorInstance(key.mirrorLocalId, mi)
     }
     private val mirrorParamCapsCache = IdentityHashMap<Material, MirrorBindingLogic.MirrorParamCaps>()
     private val mirrorBindingState = PlanarMirrorBindingState<Texture>()
@@ -1989,6 +2005,18 @@ class Materials(
         mi: MaterialInstance,
         alreadyRemoved: Boolean = false,
     ) {
+        if (kind == CacheKind.MIRROR) {
+            val mirrorKey = key as? MirrorMaterialKey ?: return
+            val removed = if (alreadyRemoved) {
+                true
+            } else {
+                mirrorInstances.removeIfSame(mirrorKey, mi)
+            }
+            if (removed) {
+                retireMirrorInstance(mirrorKey.mirrorLocalId, mi)
+            }
+            return
+        }
         val removed = if (alreadyRemoved) {
             true
         } else {
@@ -1997,6 +2025,7 @@ class Materials(
                 CacheKind.LIT -> key is LitMaterialKey && litInstances.removeIfSame(key, mi)
                 CacheKind.LIT_MASKED -> key is LitMaterialKey && litMaskedInstances.removeIfSame(key, mi)
                 CacheKind.LIT_BLEND -> key is LitMaterialKey && litBlendInstances.removeIfSame(key, mi)
+                CacheKind.MIRROR -> false
             }
         }
         if (removed) {
@@ -2014,6 +2043,8 @@ class Materials(
                 CacheKind.LIT_MASKED -> retiredLitMaskedInstances.add(mi)
 
                 CacheKind.LIT_BLEND -> retiredLitBlendInstances.add(mi)
+
+                CacheKind.MIRROR -> retiredMirrorInstances.add(mi)
             }
         }
     }
@@ -2030,6 +2061,7 @@ class Materials(
         retired += litInstances.evictWhere { it.isolationKey == isolationKey }
         retired += litMaskedInstances.evictWhere { it.isolationKey == isolationKey }
         retired += litBlendInstances.evictWhere { it.isolationKey == isolationKey }
+        retired += mirrorInstances.evictWhere { it.isolationKey == isolationKey }
         return retired
     }
 
@@ -2101,23 +2133,22 @@ class Materials(
 
     private fun retireMirrorInstance(mirrorLocalId: Long, mi: MaterialInstance) {
         if (safeMaterialNativeObject(mi) != 0L) {
-            applyMirrorToInstance(mi, null, null, mirrorBindingState.currentStrength)
+            applyMirrorToInstance(mi, null, null, mirrorBindingState.currentStrength, 0f)
         }
         retiredInstances.add(mi)
-        mirrorBindingState.onMirrorRetired(mirrorLocalId)
+        retiredMirrorInstances.add(mi)
+        if (mirrorInstances.entries.none { it.key.mirrorLocalId == mirrorLocalId }) {
+            mirrorBindingState.onMirrorRetired(mirrorLocalId)
+        }
     }
 
     /**
-     * Retire the cached planar mirror [MaterialInstance] for [mirrorLocalId] into [retiredInstances]
-     * so [reclaimUnusedRetired] destroys it safely once detached from all Filament renderables.
-     * Unbinds any live planar mirror texture on the retired instance first so resizing or releasing
+     * Retire all cached planar mirror [MaterialInstance]s for [mirrorLocalId] into [retiredInstances]
+     * so [reclaimUnusedRetired] destroys them safely once detached from all Filament renderables.
+     * Unbinds any live planar mirror texture on retired instances first so resizing or releasing
      * the offscreen mirror target never leaves a dangling texture reference.
      */
-    fun retireMirror(mirrorLocalId: Long): Boolean {
-        val removed = mirrorInstances.remove(mirrorLocalId) ?: return false
-        retireMirrorInstance(mirrorLocalId, removed)
-        return true
-    }
+    fun retireMirror(mirrorLocalId: Long): Boolean = mirrorInstances.evictWhere { it.mirrorLocalId == mirrorLocalId } > 0
 
     /**
      * Resize all five Filament [MaterialInstance] caches to match a new [app.linkpoint.viewer.MemoryBudgetProfile]
@@ -2193,6 +2224,7 @@ class Materials(
                     retiredLitBlendInstances.remove(mi)
                     retiredUnlitInstances.remove(mi)
                     retiredUnlitBlendInstances.remove(mi)
+                    retiredMirrorInstances.remove(mi)
                     removedInstances.add(mi)
                 },
                 onDestroy = { mi ->
@@ -2313,6 +2345,7 @@ class Materials(
         oldTexture: Texture,
         replacement: Texture?,
         replacementRequiresShaderSrgbDecode: Boolean,
+        replacementIsRg8: Boolean = false,
     ) {
         val validReplacement = validBindableTexture(replacement)
         val target = validReplacement ?: white
@@ -2334,6 +2367,7 @@ class Materials(
                     isLitMaterial = slot.cacheKind != CacheKind.UNLIT,
                     useFlagParam = slot.useFlagParam,
                     replacementRequiresShaderSrgbDecode = replacementRequiresShaderSrgbDecode,
+                    replacementIsRg8 = replacementIsRg8,
                 )
                 if (updatedUseFlag != null && slot.useFlagParam != null) {
                     slot.instance.setParameter(slot.useFlagParam, updatedUseFlag)
@@ -2635,6 +2669,9 @@ class Materials(
         isolationKey: Long = 0L,
         occlusionTexture: Texture? = null,
         occlusionKhr: TextureTransform? = null,
+        specularTexture: Texture? = null,
+        specularKhr: TextureTransform? = null,
+        specularTextureRequiresShaderSrgbDecode: Boolean = false,
     ): MaterialInstance = resolveLitFaceInstance(
         material = primLit,
         cache = litInstances,
@@ -2657,6 +2694,9 @@ class Materials(
         isolationKey = isolationKey,
         occlusionTexture = occlusionTexture,
         occlusionKhr = occlusionKhr,
+        specularTexture = specularTexture,
+        specularKhr = specularKhr,
+        specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
     )
 
     /**
@@ -2690,6 +2730,9 @@ class Materials(
         isolationKey: Long = 0L,
         occlusionTexture: Texture? = null,
         occlusionKhr: TextureTransform? = null,
+        specularTexture: Texture? = null,
+        specularKhr: TextureTransform? = null,
+        specularTextureRequiresShaderSrgbDecode: Boolean = false,
     ): MaterialInstance = resolveLitFaceInstance(
         material = primLitMask,
         cache = litMaskedInstances,
@@ -2712,6 +2755,9 @@ class Materials(
         isolationKey = isolationKey,
         occlusionTexture = occlusionTexture,
         occlusionKhr = occlusionKhr,
+        specularTexture = specularTexture,
+        specularKhr = specularKhr,
+        specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
         cutoff = cutoff,
     )
 
@@ -2741,6 +2787,9 @@ class Materials(
         occlusionTexture: Texture? = null,
         occlusionKhr: TextureTransform? = null,
         allowTwoPassBlend: Boolean = true,
+        specularTexture: Texture? = null,
+        specularKhr: TextureTransform? = null,
+        specularTextureRequiresShaderSrgbDecode: Boolean = false,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
         val twoPassMaterial = primLitBlend2Pass
@@ -2786,6 +2835,9 @@ class Materials(
             isolationKey = isolationKey,
             occlusionTexture = occlusionTexture,
             occlusionKhr = occlusionKhr,
+            specularTexture = specularTexture,
+            specularKhr = specularKhr,
+            specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
             useTwoPass = useTwoPass,
         )
     }
@@ -2812,6 +2864,9 @@ class Materials(
         isolationKey: Long,
         occlusionTexture: Texture?,
         occlusionKhr: TextureTransform?,
+        specularTexture: Texture? = null,
+        specularKhr: TextureTransform? = null,
+        specularTextureRequiresShaderSrgbDecode: Boolean = false,
         cutoff: Float = 0f,
         useTwoPass: Boolean = false,
     ): MaterialInstance {
@@ -2820,19 +2875,23 @@ class Materials(
         val validMr = validBindableTexture(mrTexture)
         val validOcclusion = validBindableTexture(occlusionTexture)
         val validEmissive = validBindableTexture(emissiveTexture)
+        val validSpecular = validBindableTexture(specularTexture)
         val k = khr ?: TextureTransform()
         val kn = normalKhr ?: TextureTransform()
         val km = mrKhr ?: TextureTransform()
         val ko = occlusionKhr ?: TextureTransform()
         val ke = emissiveKhr ?: TextureTransform()
+        val ks = specularKhr ?: TextureTransform()
         val isRg8Normal = validNormal != null && normalMapIsRg8
         val baseNeedsSrgbDecode = validTex != null && baseTextureRequiresShaderSrgbDecode
         val emissiveNeedsSrgbDecode = validEmissive != null && emissiveTextureRequiresShaderSrgbDecode
+        val specularNeedsSrgbDecode = validSpecular != null && specularTextureRequiresShaderSrgbDecode
         val textureNative = safeTextureNativeObject(validTex)
         val normalNative = safeTextureNativeObject(validNormal)
         val mrNative = safeTextureNativeObject(validMr)
         val occlusionNative = safeTextureNativeObject(validOcclusion)
         val emissiveNative = safeTextureNativeObject(validEmissive)
+        val specularNative = safeTextureNativeObject(validSpecular)
         val key = when (cacheKind) {
             CacheKind.LIT -> LitMaterialKey.ofOpaque(
                 app = app,
@@ -2853,6 +2912,9 @@ class Materials(
                 isolationKey = isolationKey,
                 occlusionNative = occlusionNative,
                 khrOcclusion = ko,
+                specularNative = specularNative,
+                khrSpecular = ks,
+                specularTextureRequiresShaderSrgbDecode = specularNeedsSrgbDecode,
             )
 
             CacheKind.LIT_MASKED -> LitMaterialKey.ofMasked(
@@ -2875,6 +2937,9 @@ class Materials(
                 isolationKey = isolationKey,
                 occlusionNative = occlusionNative,
                 khrOcclusion = ko,
+                specularNative = specularNative,
+                khrSpecular = ks,
+                specularTextureRequiresShaderSrgbDecode = specularNeedsSrgbDecode,
             )
 
             CacheKind.LIT_BLEND -> LitMaterialKey.ofBlend(
@@ -2897,9 +2962,12 @@ class Materials(
                 occlusionNative = occlusionNative,
                 khrOcclusion = ko,
                 twoPassBlend = useTwoPass,
+                specularNative = specularNative,
+                khrSpecular = ks,
+                specularTextureRequiresShaderSrgbDecode = specularNeedsSrgbDecode,
             )
 
-            CacheKind.UNLIT -> error("resolveLitFaceInstance called with CacheKind.UNLIT")
+            CacheKind.UNLIT, CacheKind.MIRROR -> error("resolveLitFaceInstance called with $cacheKind")
         }
         return cache.getOrPut(key) {
             material.createInstance().also { mi ->
@@ -2915,15 +2983,18 @@ class Materials(
                     km,
                     ko,
                     ke,
+                    ks,
                     validNormal,
                     validMr,
                     validOcclusion,
                     validEmissive,
+                    validSpecular,
                     emissiveMask,
                     legacyNormalUv,
                     isRg8Normal,
                     baseNeedsSrgbDecode,
                     emissiveNeedsSrgbDecode,
+                    specularNeedsSrgbDecode,
                     skipDoubleSidedOverride = cacheKind == CacheKind.LIT_BLEND && useTwoPass,
                 )
                 mi.setParameter("uGlow", app.glow)
@@ -2959,15 +3030,18 @@ class Materials(
         km: TextureTransform,
         ko: TextureTransform,
         ke: TextureTransform,
+        ks: TextureTransform,
         normalTexture: Texture?,
         mrTexture: Texture?,
         occlusionTexture: Texture?,
         emissiveTexture: Texture?,
+        specularTexture: Texture?,
         emissiveMask: Boolean,
         legacyNormalUv: Boolean,
         normalMapIsRg8: Boolean = false,
         baseTextureRequiresShaderSrgbDecode: Boolean = false,
         emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
+        specularTextureRequiresShaderSrgbDecode: Boolean = false,
         skipDoubleSidedOverride: Boolean = false,
     ) {
         val uColor = LitMaterial.resolveLitColor(app, resolved)
@@ -3039,6 +3113,23 @@ class Materials(
         mi.setParameter("uKhrEmissiveRotation", ke.rotation)
         mi.setParameter("uEmissiveMap", emissiveTexture ?: white, sampler)
         trackTextureBinding(emissiveTexture, mi, cacheKind, cacheKey, "uEmissiveMap", "uUseEmissiveMap")
+        val boundSpecularTexture = if (legacySpec != null) null else specularTexture
+        mi.setParameter("uIor", resolved.ior)
+        mi.setParameter("uSpecularFactor", resolved.specularFactor)
+        mi.setParameter(
+            "uSpecularColorFactor",
+            resolved.specularColorFactor.getOrElse(0) { 1f },
+            resolved.specularColorFactor.getOrElse(1) { 1f },
+            resolved.specularColorFactor.getOrElse(2) { 1f },
+        )
+        mi.setParameter(
+            "uUseSpecularMap",
+            TextureRebindLogic.resolveLitColorUseFlag(boundSpecularTexture != null, specularTextureRequiresShaderSrgbDecode),
+        )
+        mi.setParameter("uKhrSpecularXform", ks.offsetU, ks.offsetV, ks.scaleU, ks.scaleV)
+        mi.setParameter("uKhrSpecularRotation", ks.rotation)
+        mi.setParameter("uSpecularMap", boundSpecularTexture ?: white, sampler)
+        trackTextureBinding(boundSpecularTexture, mi, cacheKind, cacheKey, "uSpecularMap", "uUseSpecularMap")
         mi.setParameter("uUseProjector", 0f)
         applyProjectorShadowToInstance(mi, null, null)
         mi.setParameter("uProjMap", white, sampler)
@@ -3121,6 +3212,12 @@ class Materials(
         }
         for (mi in retiredUnlitBlendInstances) applyFogParams(mi, l)
         forEachLitAndMaskedInstance { mi -> applyFogParams(mi, l) }
+        for (mi in mirrorInstances.values) {
+            if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
+        }
+        for (mi in retiredMirrorInstances) {
+            if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
+        }
     }
 
     private fun applyFogParams(mi: MaterialInstance, l: Lighting) {
@@ -3443,33 +3540,135 @@ class Materials(
     /**
      * Returns a dedicated [MaterialInstance] for a Second Life planar mirror prim (`isMirror == true`),
      * backed by `prim_mirror.filamat` (or falling back cleanly to [faceLit] if `prim_mirror` is unavailable).
+     *
+     * Keyed per `(mirrorLocalId, PBR/legacy surface attributes, textures, transforms)` so distinct
+     * faces on the same mirror prim keep independent PBR uniforms while identical faces share an
+     * instance.
      */
     fun faceMirror(
         app: FaceAppearance,
         mirrorLocalId: Long,
+        texture: Texture? = null,
+        pbr: ResolvedPbr? = null,
+        khr: TextureTransform? = null,
+        normalTexture: Texture? = null,
+        normalKhr: TextureTransform? = null,
+        mrTexture: Texture? = null,
+        mrKhr: TextureTransform? = null,
+        legacyNormalUv: Boolean = false,
+        normalMapIsRg8: Boolean = false,
+        baseTextureRequiresShaderSrgbDecode: Boolean = false,
+        isolationKey: Long = 0L,
     ): MaterialInstance {
         val mat = primMirror
         if (!shouldUsePlanarMirror(activeDeviceTier, mat != null) || mat == null) {
-            return faceLit(app, null)
+            return faceLit(
+                app = app,
+                texture = texture,
+                pbr = pbr,
+                khr = khr,
+                normalTexture = normalTexture,
+                normalKhr = normalKhr,
+                mrTexture = mrTexture,
+                mrKhr = mrKhr,
+                legacyNormalUv = legacyNormalUv,
+                normalMapIsRg8 = normalMapIsRg8,
+                baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                isolationKey = isolationKey,
+            )
         }
-        val mi = mirrorInstances.getOrPut(mirrorLocalId) {
+        val validTex = validBindableTexture(texture)
+        val validNormal = validBindableTexture(normalTexture)
+        val validMr = validBindableTexture(mrTexture)
+        val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
+        val k = khr ?: TextureTransform()
+        val kn = normalKhr ?: TextureTransform()
+        val km = mrKhr ?: TextureTransform()
+        val isRg8Normal = validNormal != null && normalMapIsRg8
+        val baseNeedsSrgbDecode = validTex != null && baseTextureRequiresShaderSrgbDecode
+        val key = MirrorMaterialKey.of(
+            mirrorLocalId = mirrorLocalId,
+            app = app,
+            textureNative = safeTextureNativeObject(validTex),
+            resolved = resolved,
+            khrBase = k,
+            normalNative = safeTextureNativeObject(validNormal),
+            khrNormal = kn,
+            mrNative = safeTextureNativeObject(validMr),
+            khrMr = km,
+            legacyNormalUv = legacyNormalUv,
+            normalMapIsRg8 = isRg8Normal,
+            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+            isolationKey = isolationKey,
+        )
+        return mirrorInstances.getOrPut(key) {
             mat.createInstance().also { created ->
-                if (mat.hasParameter("uRoughness")) created.setParameter("uRoughness", 0.05f)
-                if (mat.hasParameter("uMetallic")) created.setParameter("uMetallic", 1.0f)
+                val uColor = LitMaterial.resolveMirrorColor(app, resolved)
+                created.setParameter("uColor", uColor[0], uColor[1], uColor[2], uColor[3])
+                created.setParameter("uRoughness", resolved.roughness)
+                created.setParameter("uMetallic", resolved.metallic)
+                created.setParameter(
+                    "uUseTexture",
+                    TextureRebindLogic.resolveLitColorUseFlag(validTex != null, baseNeedsSrgbDecode),
+                )
+                created.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
+                created.setParameter("uRotation", app.rotation)
+                created.setParameter("uKhrXform", k.offsetU, k.offsetV, k.scaleU, k.scaleV)
+                created.setParameter("uKhrRotation", k.rotation)
+                created.setParameter("uTexture", validTex ?: white, sampler)
+                trackTextureBinding(validTex, created, CacheKind.MIRROR, key, "uTexture", "uUseTexture")
+
+                val normalModeFlag = when {
+                    validNormal == null -> 0f
+                    isRg8Normal -> 2f
+                    else -> 1f
+                }
+                created.setParameter("uUseNormalMap", normalModeFlag)
+                created.setParameter("uNormalScale", resolved.normalScale)
+                created.setParameter("uLegacyNormalUv", if (legacyNormalUv) 1f else 0f)
+                created.setParameter("uKhrNormalXform", kn.offsetU, kn.offsetV, kn.scaleU, kn.scaleV)
+                created.setParameter("uKhrNormalRotation", kn.rotation)
+                created.setParameter("uNormalMap", validNormal ?: white, sampler)
+                trackTextureBinding(validNormal, created, CacheKind.MIRROR, key, "uNormalMap", "uUseNormalMap")
+
+                val legacySpec = resolved.legacySpecular
+                created.setParameter("uUseMetallicRoughnessMap", if (validMr != null) 1f else 0f)
+                created.setParameter("uLegacySpecularMode", if (legacySpec != null) 1f else 0f)
+                created.setParameter(
+                    "uSpecColor",
+                    legacySpec?.specColorR ?: 1f,
+                    legacySpec?.specColorG ?: 1f,
+                    legacySpec?.specColorB ?: 1f,
+                )
+                created.setParameter("uSpecExp", legacySpec?.normalizedSpecExp ?: 0f)
+                created.setParameter("uEnvIntensity", legacySpec?.normalizedEnvIntensity ?: 0f)
+                created.setParameter("uKhrMrXform", km.offsetU, km.offsetV, km.scaleU, km.scaleV)
+                created.setParameter("uKhrMrRotation", km.rotation)
+                created.setParameter("uMetallicRoughnessMap", validMr ?: white, sampler)
+                trackTextureBinding(validMr, created, CacheKind.MIRROR, key, "uMetallicRoughnessMap", "uUseMetallicRoughnessMap")
+
+                created.setDoubleSided(resolved.doubleSided)
+
+                if (fogStateCache.ready && mat.hasParameter("uWaterFogColor")) {
+                    applyPrimWaterFog(
+                        created,
+                        fogStateCache.color,
+                        fogStateCache.density,
+                        fogStateCache.ks,
+                        fogStateCache.waterHeight,
+                    )
+                }
+
                 val isActive = mirrorBindingState.isActiveFor(mirrorLocalId)
                 applyMirrorToInstance(
                     mi = created,
                     mirrorTexture = if (isActive) mirrorBindingState.currentTexture else null,
                     mirrorMatrix = if (isActive) mirrorBindingState.currentMatrix else null,
                     strength = mirrorBindingState.currentStrength,
+                    maxLod = if (isActive) mirrorBindingState.currentMaxLod else 0f,
                 )
             }
         }
-        if (mat.hasParameter("uColor")) {
-            val uColor = LitMaterial.resolveMirrorColor(app)
-            mi.setParameter("uColor", uColor[0], uColor[1], uColor[2], uColor[3])
-        }
-        return mi
     }
 
     /**
@@ -3485,6 +3684,7 @@ class Materials(
         mirrorMatrix: FloatArray?,
         activeMirrorLocalId: Long? = null,
         strength: Float = 1f,
+        maxLod: Float = 0f,
     ) {
         val validTexture = texture?.takeIf { safeTextureNativeObject(it) != 0L }
         val changed = mirrorBindingState.update(
@@ -3492,6 +3692,7 @@ class Materials(
             mirrorMatrix = mirrorMatrix,
             activeMirrorLocalId = activeMirrorLocalId,
             strength = strength,
+            maxLod = maxLod,
         )
         if (!changed) return
 
@@ -3499,12 +3700,13 @@ class Materials(
         val effectiveTexture = mirrorBindingState.currentTexture
         val effectiveMatrix = if (mirrorBindingState.hasCurrentMatrix) mirrorBindingState.currentMatrix else null
         val safeStrength = mirrorBindingState.currentStrength
-        for ((localId, mi) in mirrorInstances.entries) {
+        val safeMaxLod = mirrorBindingState.currentMaxLod
+        for ((key, mi) in mirrorInstances.entries) {
             if (safeMaterialNativeObject(mi) != 0L) {
-                if (effectiveActiveId != null && localId == effectiveActiveId) {
-                    applyMirrorToInstance(mi, effectiveTexture, effectiveMatrix, safeStrength)
+                if (effectiveActiveId != null && key.mirrorLocalId == effectiveActiveId) {
+                    applyMirrorToInstance(mi, effectiveTexture, effectiveMatrix, safeStrength, safeMaxLod)
                 } else {
-                    applyMirrorToInstance(mi, null, null, safeStrength)
+                    applyMirrorToInstance(mi, null, null, safeStrength, 0f)
                 }
             }
         }
@@ -3519,8 +3721,14 @@ class Materials(
         mirrorTexture: Texture?,
         mirrorMatrix: FloatArray?,
         strength: Float,
+        maxLod: Float = 0f,
     ) {
         val caps = mirrorParamCapsFor(mi.material)
+        val mirrorSampler = if (mirrorTexture != null && maxLod > 0f) {
+            cubemapClampSampler
+        } else {
+            clampLinearSampler
+        }
         MirrorBindingLogic.applyMirrorParams(
             mirrorTexture = mirrorTexture,
             fallbackTexture = white,
@@ -3529,7 +3737,8 @@ class Materials(
             caps = caps,
             setFloat = { name, value -> mi.setParameter(name, value) },
             setMat4 = { name, matrix -> mi.setParameter(name, MaterialInstance.FloatElement.MAT4, matrix, 0, 1) },
-            setTexture = { name, tex -> mi.setParameter(name, tex, clampLinearSampler) },
+            setTexture = { name, tex -> mi.setParameter(name, tex, mirrorSampler) },
+            maxLod = maxLod,
         )
     }
 
@@ -3686,6 +3895,7 @@ class Materials(
         retiredLitBlendInstances.clear()
         retiredUnlitInstances.clear()
         retiredUnlitBlendInstances.clear()
+        retiredMirrorInstances.clear()
         mirrorParamCapsCache.clear()
         mirrorBindingState.clear()
         silhouetteParamCapsCache.clear()

@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -192,7 +194,35 @@ internal fun NonWorldSplitHost(
         }
     }
 
-    if (!sidePaneVisible) {
+    val sidePaneToggleBar: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .audioClickable(role = Role.Button) { onToggleSidePaneVisible() }
+                .testTag("non_world_side_pane_toggle"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (sidePaneVisible) {
+                    Icons.Filled.KeyboardArrowDown
+                } else {
+                    Icons.Filled.KeyboardArrowUp
+                },
+                contentDescription = stringResource(
+                    if (sidePaneVisible) {
+                        R.string.shell_side_pane_hide
+                    } else {
+                        R.string.shell_side_pane_show
+                    },
+                ),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
+    if (!sidePaneVisible && splitMode != SplitCockpitMode.TABLETOP) {
         Row(
             modifier = modifier
                 .fillMaxSize()
@@ -235,14 +265,21 @@ internal fun NonWorldSplitHost(
                     .fillMaxSize()
                     .testTag("non_world_split_host"),
             ) {
-                val topModifier = if (geometry != null) {
-                    Modifier
-                        .fillMaxWidth()
-                        .height(with(density) { geometry.leadingSizePx.toDp() })
-                } else {
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(NON_WORLD_SPLIT_PRIMARY_WEIGHT)
+                val topModifier = when {
+                    geometry != null ->
+                        Modifier
+                            .fillMaxWidth()
+                            .height(with(density) { geometry.leadingSizePx.toDp() })
+
+                    sidePaneVisible ->
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(NON_WORLD_SPLIT_PRIMARY_WEIGHT)
+
+                    else ->
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
                 }
                 Box(
                     modifier = topModifier.testTag("non_world_split_primary_pane"),
@@ -265,7 +302,11 @@ internal fun NonWorldSplitHost(
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
-                secondaryContent(Modifier.weight(1f).fillMaxWidth())
+                if (sidePaneVisible) {
+                    secondaryContent(Modifier.weight(1f).fillMaxWidth())
+                    ThemedHorizontalDivider()
+                }
+                sidePaneToggleBar()
             }
         }
 

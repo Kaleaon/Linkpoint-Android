@@ -1,6 +1,6 @@
 name: Sync Import-Build & Tests-Only Branches
 
-# Keeps `import-build` (<= 999 production/build files) and `tests-only`
+# Keeps `import-build` (production/build files) and `tests-only`
 # (separated tests, fixtures, mockgrid, test-vectors + SYNC_MANIFEST.json)
 # mirrored to `main` on every push to `main`, on a 30-minute catch-up schedule,
 # and via manual `workflow_dispatch`.
@@ -38,7 +38,7 @@ concurrency:
 
 jobs:
   sync-branches:
-    name: Mirror import-build & tests-only (< 1,000 files)
+    name: Mirror import-build & tests-only
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -49,7 +49,7 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Export import-build and tests-only trees and enforce 999-file budget
+      - name: Export import-build and tests-only trees
         id: export
         env:
           SOURCE_SHA: ${{ github.sha }}
@@ -62,7 +62,6 @@ jobs:
           python3 tools/ci/export_sync_branches.py \
             --source-dir "${GITHUB_WORKSPACE}" \
             --output-dir "${STAGE_DIR}" \
-            --max-import-files 999 \
             --source-sha "${SOURCE_SHA}" \
             --source-ref "${SOURCE_REF}" | tee "${LOG_FILE}"
           echo "log_file=${LOG_FILE}" >> "${GITHUB_OUTPUT}"
@@ -82,7 +81,6 @@ jobs:
             --source-dir "${GITHUB_WORKSPACE}"
             --publish-from-staging "${STAGE_DIR}"
             --remote origin
-            --max-import-files 999
             --source-sha "${SOURCE_SHA}"
           )
           if [ "${DRY_RUN}" = "true" ]; then
@@ -149,16 +147,19 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
+          cache-read-only: true
           gradle-home-cache-excludes: caches/build-cache-1
 
-      - name: Cache shared Gradle build cache (import-build-sync)
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore shared Gradle build cache (verify-import-build)
+        id: restore-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-import-build-sync-${{ github.sha }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-import-build-sync-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-
+            gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Export import-build tree for compile verification
         env:
@@ -171,26 +172,45 @@ jobs:
           python3 tools/ci/export_sync_branches.py \
             --source-dir "${GITHUB_WORKSPACE}" \
             --output-dir "${STAGE_DIR}" \
-            --max-import-files 999 \
             --source-sha "${SOURCE_SHA}" \
             --source-ref "${SOURCE_REF}"
+
+      - name: Restore Gradle configuration cache (import-build-sync)
+        id: restore-config-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache
+          key: gradle-config-cache-v2-${{ runner.os }}-import-build-sync-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py') }}
+
+      - name: Set up and restore ccache (import-build-sync)
+        id: restore-ccache
+        uses: ./.github/actions/setup-ccache
+        with:
+          base_dir: ${{ runner.temp }}/sync-verify-staging/import-build
+          key: ccache-v2-${{ runner.os }}-import-build-sync-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          restore_keys: |
+            ccache-v2-${{ runner.os }}-import-build-sync-ndk-28.2.13676358-
+            ccache-v2-${{ runner.os }}-app-build-ndk-28.2.13676358-
+            ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
 
       - name: Verify exported import-build compiles debug and release APKs
         run: |
           set -euo pipefail
           cd "${RUNNER_TEMP}/sync-verify-staging/import-build"
           ./gradlew \
+            --init-script "${GITHUB_WORKSPACE}/tools/ci/gradle-cache-retention.init.gradle.kts" \
             :app:assembleDebug \
-            --dependency-verification=strict \
-            --build-cache \
-            --no-daemon \
-            --stacktrace
-          ./gradlew \
             :app:assembleRelease \
+            -Plinkpoint.debugAbis=x86_64 \
+            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
             --stacktrace
+
+      - name: Print ccache statistics
+        if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
+        run: ccache -s
 
       - name: Verify debug and release APKs package all compiled Filament shaders
         run: |
@@ -231,3 +251,17 @@ jobs:
                   )
               print(f"OK: {apk} contains all {len(expected)} compiled assets/materials/*.filamat bundles.")
           PY
+
+      - name: Save Gradle configuration cache (import-build-sync)
+        if: success() && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache
+          key: gradle-config-cache-v2-${{ runner.os }}-import-build-sync-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py') }}
+
+      - name: Save ccache (import-build-sync)
+        if: success() && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-v2-${{ runner.os }}-import-build-sync-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}

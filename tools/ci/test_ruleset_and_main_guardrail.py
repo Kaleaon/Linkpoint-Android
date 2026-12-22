@@ -2327,9 +2327,11 @@ exit 2
             }
         )
 
-        # 1. Valid PR merge pushed after historical direct push MUST pass without loading stale baseline
+        # 1. Valid PR merge pushed after historical direct push loads baseline, keeps newer base,
+        # queries checkpoint runs, and skips querying historical_direct_push_sha
         api_url, requests = self._start_stub_github_api_by_sha(
-            {historical_direct_push_sha: (200, [])}
+            {historical_direct_push_sha: (200, [])},
+            workflow_runs_response=(200, {"workflow_runs": []}),
         )
         env_valid_push = {
             **base_env,
@@ -2354,17 +2356,23 @@ exit 2
             msg=f"Valid merge push should pass.\nstdout:\n{res_valid.stdout}\nstderr:\n{res_valid.stderr}",
         )
         self.assertIn(f"{valid_merge_sha} is a merge commit with 2 parents", res_valid.stdout)
+        self.assertIn(f"Loaded audited baseline SHA {old_baseline_sha}", res_valid.stdout)
         self.assertIn(
-            f"Checkpoint/base SHA {historical_direct_push_sha} is newer than audited baseline {old_baseline_sha}; keeping {historical_direct_push_sha}.",
+            f"Checkpoint/base SHA {historical_direct_push_sha} is newer than audited baseline {old_baseline_sha}; "
+            f"keeping {historical_direct_push_sha}.",
             res_valid.stdout,
         )
-        self.assertFalse(
-            any(historical_direct_push_sha in (r["path"] or "") for r in requests),
-            msg=f"Stale historical direct push should not be audited on push; requests={requests}",
+        self.assertTrue(
+            any("/actions/workflows/main-push-guardrail.yml/runs" in (r["path"] or "") for r in requests),
+            msg=f"Expected push run to query checkpoint workflow runs. requests={requests}",
         )
         self.assertTrue(
             all("/actions/workflows/" in (r["path"] or "") for r in requests),
             msg=f"Only checkpoint workflow lookup requests are expected on valid merge push; requests={requests}",
+        )
+        self.assertFalse(
+            any(historical_direct_push_sha in (r["path"] or "") for r in requests),
+            msg=f"Stale historical direct push should not be audited on push; requests={requests}",
         )
 
         # 2. Manual workflow_dispatch without baseline_sha STILL loads baseline file and audits full range
@@ -2421,6 +2429,63 @@ exit 2
         self.assertNotEqual(res_direct.returncode, 0)
         self.assertIn("::error title=Direct push detected on main::", res_direct.stdout)
         self.assertIn(new_direct_sha, res_direct.stdout)
+
+        # 4. Coalesced push with a prior successful checkpoint MUST still catch intermediate unauthorized commit
+        git("checkout", "-b", "valid-pr-2008")
+        (tmpdir / "pr2008.txt").write_text("pr 2008\n", encoding="utf-8")
+        git("add", "pr2008.txt")
+        git("commit", "-m", "pr 2008 change")
+        git("checkout", "main")
+        git("merge", "--no-ff", "valid-pr-2008", "-m", "Merge pull request #2008")
+        coalesced_merge_sha = git("rev-parse", "HEAD")
+
+        checkpoint_runs_payload = {
+            "workflow_runs": [
+                {
+                    "id": 9099,
+                    "head_sha": valid_merge_sha,
+                    "head_branch": "main",
+                    "event": "push",
+                    "conclusion": "success",
+                }
+            ]
+        }
+        api_url_coalesced, coalesced_requests = self._start_stub_github_api_by_sha(
+            {new_direct_sha: (200, [])},
+            workflow_runs_response=(200, checkpoint_runs_payload),
+        )
+        env_coalesced_push = {
+            **base_env,
+            "GITHUB_API_URL": api_url_coalesced,
+            "GITHUB_EVENT_NAME": "push",
+            "GITHUB_EVENT_BEFORE": new_direct_sha,
+            "TARGET_COMMIT": coalesced_merge_sha,
+            "INPUT_BASELINE_SHA": "",
+            "INPUT_ACKNOWLEDGMENT_REASON": "",
+        }
+        res_coalesced = subprocess.run(
+            ["bash", "-c", step_script],
+            cwd=tmpdir,
+            env=env_coalesced_push,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(res_coalesced.returncode, 0)
+        self.assertIn(
+            f"Resolved last successful 'main-push-guardrail.yml' checkpoint SHA: {valid_merge_sha}",
+            res_coalesced.stdout,
+        )
+        self.assertIn("::error title=Direct push detected on main::", res_coalesced.stdout)
+        self.assertIn(new_direct_sha, res_coalesced.stdout)
+        self.assertTrue(
+            any("/actions/workflows/main-push-guardrail.yml/runs" in (r["path"] or "") for r in coalesced_requests),
+            msg=f"Expected coalesced push run to query checkpoint workflow runs. requests={coalesced_requests}",
+        )
+        self.assertTrue(
+            any(f"/commits/{new_direct_sha}/pulls" in (r["path"] or "") for r in coalesced_requests),
+            msg=f"Expected coalesced push run to audit intermediate commit {new_direct_sha}. requests={coalesced_requests}",
+        )
 
     def test_check_main_merge_commit_unshallows_past_deepen_max_steps_and_fails_closed_if_still_missing(
         self,

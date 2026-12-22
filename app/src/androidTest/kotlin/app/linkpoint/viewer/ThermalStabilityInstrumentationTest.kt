@@ -599,22 +599,22 @@ class ThermalStabilityInstrumentationTest {
                         }
 
                         if (phase.name == "recovery") {
-                            // Poll until live tier recovery leaves CONSERVE (bounded for SwiftShader),
+                            // Poll until live tier recovery reaches FULL (bounded for SwiftShader),
                             // then ensure at least SAMPLES_PER_PHASE total samples for stability.
                             val recoveryDeadline = System.currentTimeMillis() + RECOVERY_STEP_UP_TIMEOUT_MS
-                            var recovered = false
+                            var recoveredToFull = false
                             var sampleIdx = 0
                             while (true) {
                                 if (sampleIdx > 0) Thread.sleep(PHASE_SAMPLE_INTERVAL_MS)
                                 val snap = recordSample()
                                 val tier = requireNotNull(snap.thermalGovernor).budgetTier
-                                if (tier == BudgetTier.BALANCED.name || tier == BudgetTier.FULL.name) {
-                                    recovered = true
+                                if (tier == BudgetTier.FULL.name) {
+                                    recoveredToFull = true
                                 }
                                 sampleIdx++
                                 val enoughSamples = sampleIdx >= SAMPLES_PER_PHASE
                                 val timedOut = System.currentTimeMillis() >= recoveryDeadline
-                                if ((recovered && enoughSamples) || timedOut) {
+                                if ((recoveredToFull && enoughSamples) || timedOut) {
                                     break
                                 }
                             }
@@ -667,10 +667,10 @@ class ThermalStabilityInstrumentationTest {
                         }
                         if (phase.name == "recovery") {
                             assertTrue(
-                                "[$backendName] Recovery phase must step up from CONSERVE to BALANCED or FULL " +
+                                "[$backendName] Recovery phase must step up from CONSERVE to FULL " +
                                     "(got ${finalTg.budgetTier}, sampledTiers=$sampleTiers, finalEma=${finalEmaFrameTimeMs}ms, " +
                                     "target=${finalTg.targetFrameTimeMs}ms)",
-                                finalTg.budgetTier == BudgetTier.BALANCED.name || finalTg.budgetTier == BudgetTier.FULL.name,
+                                finalTg.budgetTier == BudgetTier.FULL.name,
                             )
                         }
                         if (!pacingBudgetPassed) {
@@ -682,6 +682,7 @@ class ThermalStabilityInstrumentationTest {
                             pacingFailures += failureMsg
                         }
 
+                        val frameTelemetry = finalSnap.frameTelemetry
                         phaseSummaries += ThermalPhaseSummary(
                             phase = phase.name,
                             budgetTier = finalTg.budgetTier,
@@ -693,6 +694,10 @@ class ThermalStabilityInstrumentationTest {
                             maxAllowedPacingRatio = phase.maxAllowedPacingRatio,
                             pacingBudgetPassed = pacingBudgetPassed,
                             sampleCount = sampleTiers.size,
+                            jankPercent = frameTelemetry?.jankPercent?.takeIf { it.isFinite() } ?: 0f,
+                            p95Ms = frameTelemetry?.p95FrameMs?.takeIf { it.isFinite() } ?: 0f,
+                            p99Ms = frameTelemetry?.p99FrameMs?.takeIf { it.isFinite() } ?: 0f,
+                            gpuSampleCount = frameTelemetry?.gpuDurationSampleCount ?: 0,
                             thermalPressure = finalTg.thermalPressure,
                             thermalHeadroom = finalTg.thermalHeadroom,
                             thermalHeadroomTier = finalTg.thermalHeadroomTier,
@@ -756,6 +761,7 @@ class ThermalStabilityInstrumentationTest {
                         governorRamp.sawFullToBalanced &&
                         governorRamp.sawBalancedToConserve &&
                         governorRamp.sawConserveToBalanced &&
+                        governorRamp.sawBalancedToFull &&
                         governorRamp.sawPreferPowerEfficiencyTrue &&
                         governorRamp.sawPreferPowerEfficiencyFalseAfterRecovery
 
@@ -1053,6 +1059,10 @@ class ThermalStabilityInstrumentationTest {
         val maxAllowedPacingRatio: Float,
         val pacingBudgetPassed: Boolean,
         val sampleCount: Int,
+        val jankPercent: Float,
+        val p95Ms: Float,
+        val p99Ms: Float,
+        val gpuSampleCount: Int,
         val thermalPressure: String,
         val thermalHeadroom: Float?,
         val thermalHeadroomTier: String,
@@ -1103,20 +1113,20 @@ class ThermalStabilityInstrumentationTest {
         private const val SAMPLES_PER_PHASE = 8
         private const val PHASE_SAMPLE_INTERVAL_MS = 200L
         private const val PHASE_SYNC_TIMEOUT_MS = 8_000L
-        private const val RECOVERY_STEP_UP_TIMEOUT_MS = 10_000L
+        private const val RECOVERY_STEP_UP_TIMEOUT_MS = 15_000L
         private const val HARDWARE_NOMINAL_MAX_PACING_RATIO = 1.50f
         private const val HARDWARE_ELEVATED_MAX_PACING_RATIO = 1.75f
         private const val HARDWARE_THROTTLING_MAX_PACING_RATIO = 1.50f
         private const val HARDWARE_RECOVERY_MAX_PACING_RATIO = 1.25f
-        private const val EMULATOR_NOMINAL_MAX_PACING_RATIO = 3.25f
-        private const val EMULATOR_ELEVATED_MAX_PACING_RATIO = 3.25f
-        private const val EMULATOR_THROTTLING_MAX_PACING_RATIO = 2.50f
-        private const val EMULATOR_RECOVERY_MAX_PACING_RATIO = 2.50f
+        private const val EMULATOR_NOMINAL_MAX_PACING_RATIO = 2.60f
+        private const val EMULATOR_ELEVATED_MAX_PACING_RATIO = 2.75f
+        private const val EMULATOR_THROTTLING_MAX_PACING_RATIO = 2.25f
+        private const val EMULATOR_RECOVERY_MAX_PACING_RATIO = 2.25f
         private const val EXECUTION_PROFILE_SOFTWARE_EMULATOR = "software_emulator"
         private const val EXECUTION_PROFILE_PHYSICAL_DEVICE = "physical_device"
         private const val PROVENANCE_LIVE_RENDERER = "live_renderer"
         private const val PROVENANCE_DETERMINISTIC_BRIDGE = "deterministic_bridge"
-        private const val MAX_LIVE_OSCILLATIONS = 8
+        private const val MAX_LIVE_OSCILLATIONS = 4
         private const val MAX_RAMP_OSCILLATIONS = 6
         private const val SCENARIO_CLOSE_TIMEOUT_MS = 15_000L
 
