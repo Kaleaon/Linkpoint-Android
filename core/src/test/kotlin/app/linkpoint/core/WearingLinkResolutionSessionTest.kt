@@ -964,6 +964,7 @@ class WearingLinkResolutionSessionTest {
                 )
                 assertTrue(libTargetId in planBeforeRecovery.desiredLinksByTarget)
                 assertEquals(0, planBeforeRecovery.skippedBrokenLinkCount)
+                assertEquals(0, planBeforeRecovery.skippedLibraryItemCount)
 
                 // Attempt 3: FetchLib2 recovers and returns the Library item.
                 val thirdFetch = session.fetchInventoryItems(listOf(libTargetId))
@@ -974,6 +975,8 @@ class WearingLinkResolutionSessionTest {
                 assertTrue("Expected Resolved after FetchLib2 recovery, got $resolved", resolved is WearingLinkResolution.Resolved)
                 assertEquals(libTargetId, (resolved as WearingLinkResolution.Resolved).targetId)
 
+                // Once FetchLib2 loads the Library item, OutfitLinkPlanner classifies it as a
+                // read-only Library target and skips it instead of emitting an invalid AT_LINK.
                 val planAfterRecovery = OutfitLinkPlanner.plan(
                     inventory = session.inventory.value,
                     cofId = cofId,
@@ -981,8 +984,9 @@ class WearingLinkResolutionSessionTest {
                     confirmedMissingItemIds = session.confirmedMissingInventoryItemIds,
                     resolveWearableSlot = { _, _ -> null },
                 )
-                assertTrue(libTargetId in planAfterRecovery.desiredLinksByTarget)
+                assertFalse(libTargetId in planAfterRecovery.desiredLinksByTarget)
                 assertEquals(0, planAfterRecovery.skippedBrokenLinkCount)
+                assertEquals(1, planAfterRecovery.skippedLibraryItemCount)
             } finally {
                 session.logout()
                 scope.cancel()

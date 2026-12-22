@@ -184,8 +184,8 @@ class MacAquaChromeAndGeometryRobolectricTest {
         val railGelMods = activeRailNode.fetchSemanticsNode().layoutInfo
             .getModifierInfo()
             .map { it.modifier }
-            .filter { it.javaClass.simpleName == "MacAquaGelElement" }
-        assertTrue("Active wide rail tab must attach MacAquaGelElement", railGelMods.isNotEmpty())
+            .filter { it.javaClass.simpleName == "ThemedMacAquaGelElement" }
+        assertTrue("Active wide rail tab must attach ThemedMacAquaGelElement", railGelMods.isNotEmpty())
         assertTrue(
             "Active wide rail tab gel must use cornerRadius=10.0.dp, got: ${railGelMods.first()}",
             railGelMods.first().toString().contains("cornerRadius=10.0.dp"),
@@ -195,8 +195,8 @@ class MacAquaChromeAndGeometryRobolectricTest {
             .fetchSemanticsNode().layoutInfo
             .getModifierInfo()
             .map { it.modifier }
-            .filter { it.javaClass.simpleName == "MacAquaGelElement" }
-        assertTrue("Inactive wide rail tab must not attach MacAquaGelElement", inactiveRailMods.isEmpty())
+            .filter { it.javaClass.simpleName == "ThemedMacAquaGelElement" }
+        assertTrue("Inactive wide rail tab must not attach ThemedMacAquaGelElement", inactiveRailMods.isEmpty())
 
         // Switch to compact dock
         composeRule.runOnUiThread {
@@ -211,8 +211,8 @@ class MacAquaChromeAndGeometryRobolectricTest {
         val dockGelMods = activeDockNode.fetchSemanticsNode().layoutInfo
             .getModifierInfo()
             .map { it.modifier }
-            .filter { it.javaClass.simpleName == "MacAquaGelElement" }
-        assertTrue("Active compact dock tab must attach MacAquaGelElement", dockGelMods.isNotEmpty())
+            .filter { it.javaClass.simpleName == "ThemedMacAquaGelElement" }
+        assertTrue("Active compact dock tab must attach ThemedMacAquaGelElement", dockGelMods.isNotEmpty())
         assertTrue(
             "Active compact dock tab gel must use cornerRadius=10.0.dp, got: ${dockGelMods.first()}",
             dockGelMods.first().toString().contains("cornerRadius=10.0.dp"),
@@ -286,8 +286,8 @@ class MacAquaChromeAndGeometryRobolectricTest {
             .getModifierInfo()
             .map { it.modifier.javaClass.simpleName }
         assertTrue(
-            "MAC_AQUA settings section indicator must attach MacAquaGelElement",
-            "MacAquaGelElement" in indicatorMods,
+            "MAC_AQUA settings section indicator must attach ThemedMacAquaGelElement",
+            "ThemedMacAquaGelElement" in indicatorMods,
         )
 
         composeRule.runOnUiThread {
