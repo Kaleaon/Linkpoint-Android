@@ -880,13 +880,10 @@ private fun Main(
                                 explicitSidePaneModeDestination = currentDestination
                                 true
                             } else {
-                                val heightDp = with(currentDensity) {
-                                    currentWindowInfo.containerSize.height.toDp().value
-                                }
                                 floaterKeyboardController.updateWorkspaceBounds(
                                     DesktopWorkspaceBounds(
-                                        widthDp = widthDp,
-                                        heightDp = heightDp,
+                                        widthDp = currentWindowLayoutForKeys.widthDp,
+                                        heightDp = currentWindowLayoutForKeys.heightDp,
                                     ),
                                 )
                                 floaterKeyboardController.handleKeyEvent(
