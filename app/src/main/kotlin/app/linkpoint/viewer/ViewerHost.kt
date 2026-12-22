@@ -4451,11 +4451,13 @@ class ViewerHost(
     private val navigationRequestSeq = java.util.concurrent.atomic.AtomicLong(0L)
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
+    val pendingTabReturnPreserve = MutableStateFlow<Long?>(null)
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
     val pendingWearableEdit = MutableStateFlow<PendingWearableEditRequest?>(null)
     val pendingBuildStudioEdit = MutableStateFlow<PendingBuildStudioEditRequest?>(null)
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
+    val pendingMorePush = MutableStateFlow<Long?>(null)
     val activeWorldToolName = MutableStateFlow("NONE")
     val pendingWorldToolNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingHud2dEditLayoutRequest = MutableStateFlow<Long?>(null)
@@ -8123,6 +8125,8 @@ class ViewerHost(
         clearDiagnosticOverlays()
         paymentTarget.value = null
         profileTarget.value = null
+        pendingTabReturnPreserve.value = null
+        pendingMorePush.value = null
         imTarget.value = null
         inventoryShareTarget.value = null
         pendingChatDropPayload.value = null
@@ -8247,16 +8251,25 @@ class ViewerHost(
         paymentTarget.value = null
     }
 
-    /** Open the full tabbed resident profile dialog for [id]. */
+    /** Open the unified full-screen resident profile for [id]. */
     fun openProfile(id: UUID, name: String) {
         profileTarget.value = id to name.ifBlank { session.knownName(id) ?: "Resident" }
+        notificationDrawerOpen.value = false
+        placesDrawerOpen.value = false
+        val _ = requestAppNavigation(
+            tab = "MORE",
+            moreScreen = "PROFILE",
+            zenMode = false,
+            preserveReturnDestination = true,
+            pushMoreScreen = true,
+        )
     }
 
-    /** Open the signed-in resident's own editable profile dialog. */
+    /** Open the signed-in resident's own unified full-screen profile. */
     fun openOwnProfile() {
         val self = session.selfId ?: return
         val label = session.selfName?.takeIf { it.isNotBlank() } ?: session.knownName(self) ?: "My Profile"
-        profileTarget.value = self to label
+        openProfile(self, label)
     }
 
     fun dismissProfile() {
@@ -9054,7 +9067,6 @@ class ViewerHost(
                 bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Open Friend Profile (${action.friendName})")
                 if (session.state.value == ConnectionState.CONNECTED) {
                     openProfile(action.agentId, action.friendName)
-                    requestAppNavigation(tab = "PEOPLE")
                 } else {
                     pendingShortcutAction.value =
                         PendingShortcutAction.OpenFriendProfile(
@@ -9136,7 +9148,6 @@ class ViewerHost(
 
             is PendingShortcutAction.OpenFriendProfile -> {
                 openProfile(shortcut.agentId, shortcut.friendName)
-                requestAppNavigation(tab = "PEOPLE")
             }
         }
     }
@@ -11428,16 +11439,21 @@ class ViewerHost(
         worldTool: String? = null,
         zenMode: Boolean? = null,
         startupOverlay: String? = null,
+        preserveReturnDestination: Boolean = false,
+        pushMoreScreen: Boolean = false,
     ): Long {
         val stamp = navigationRequestSeq.incrementAndGet()
         if (!tab.isNullOrBlank()) {
             val cleanTab = tab.trim().uppercase()
+            pendingTabReturnPreserve.value = if (preserveReturnDestination) stamp else null
             pendingTabNavigation.value = stamp to cleanTab
         }
         if (clearMoreScreen) {
+            pendingMorePush.value = null
             pendingMoreNavigation.value = stamp to null
         } else if (!moreScreen.isNullOrBlank()) {
             val cleanMore = moreScreen.trim().uppercase()
+            pendingMorePush.value = if (pushMoreScreen) stamp else null
             pendingMoreNavigation.value = stamp to cleanMore
         }
         if (!worldTool.isNullOrBlank()) {
@@ -11465,6 +11481,7 @@ class ViewerHost(
 
     fun consumeTabNavigation(requestId: Long) {
         if (pendingTabNavigation.value?.first == requestId) pendingTabNavigation.value = null
+        if (pendingTabReturnPreserve.value == requestId) pendingTabReturnPreserve.value = null
     }
 
     /**
@@ -11537,6 +11554,7 @@ class ViewerHost(
 
     fun consumeMoreNavigation(requestId: Long) {
         if (pendingMoreNavigation.value?.first == requestId) pendingMoreNavigation.value = null
+        if (pendingMorePush.value == requestId) pendingMorePush.value = null
     }
 
     fun reportWorldTool(toolName: String) {
