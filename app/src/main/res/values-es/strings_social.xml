@@ -244,6 +244,7 @@
     <string name="inventory_action_new_notecard">Nueva nota</string>
     <string name="inventory_action_sheet_close_cd">Cerrar %1$s</string>
     <string name="inventory_action_upload_local_asset">Subir recurso local</string>
+    <string name="inventory_create_bulk_upload_assets">Subida masiva de recursos</string>
     <string name="inventory_create_menu">Crear</string>
     <string name="inventory_create_menu_title">Crear en %1$s</string>
     <string name="inventory_create_new_body_parts">Nuevas partes del cuerpo</string>

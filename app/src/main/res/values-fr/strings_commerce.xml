@@ -226,9 +226,13 @@
     <string name="commerce_linden_payment_error_self_transfer">Vous ne pouvez pas vous envoyer de L$ à vous-même.</string>
     <string name="commerce_linden_payment_modal_asset">Actifs</string>
     <string name="commerce_linden_payment_modal_asset_type">Type d\'actif</string>
+    <string name="commerce_linden_payment_modal_asset_types">Types de ressources</string>
     <string name="commerce_linden_payment_modal_asset_upload_subtitle">Téléversement de %1$s</string>
     <string name="commerce_linden_payment_modal_back">Précédent</string>
     <string name="commerce_linden_payment_modal_balance_after">Solde après</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_confirm_title">Confirmer les frais de téléversement en lot</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_items_label">Éléments</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_subtitle">Téléversement de ressources en lot</string>
     <string name="commerce_linden_payment_modal_buy_l">Acheter L$</string>
     <string name="commerce_linden_payment_modal_confirm_pay_l">Confirmer la paye L$ %1$s</string>
     <string name="commerce_linden_payment_modal_confirm_title">Confirmer le paiement en L$</string>
@@ -244,6 +248,7 @@
     <string name="commerce_linden_payment_modal_owner">Propriétaire</string>
     <string name="commerce_linden_payment_modal_pay_title">Payer en L$</string>
     <string name="commerce_linden_payment_modal_payment_note_optional">Note de paiement (facultative)</string>
+    <string name="commerce_linden_payment_modal_please_confirm_bulk_upload_fee">Veuillez confirmer le total des frais en L$ pour le téléversement en lot</string>
     <string name="commerce_linden_payment_modal_please_confirm_exact_payment_details">Merci de confirmer les détails du paiement</string>
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">Veuillez confirmer les frais de téléchargement L$ cités</string>
     <string name="commerce_linden_payment_modal_quick_amounts">Montants rapides</string>
@@ -254,6 +259,7 @@
     <string name="commerce_linden_payment_modal_review_payment">Vérifier le paiement</string>
     <string name="commerce_linden_payment_modal_target_folder">Dossier cible</string>
     <string name="commerce_linden_payment_modal_this_object_has_hidden_all">Cet objet a caché tous les boutons de paiement L$ et les entrées personnalisées.</string>
+    <string name="commerce_linden_payment_modal_total_upload_fee">Frais totaux de téléversement</string>
     <string name="commerce_linden_payment_modal_transaction_history">Historique de la transaction</string>
     <string name="commerce_linden_payment_modal_upload_fee">Frais d\'envoi</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Montants du vendeur</string>
@@ -480,6 +486,65 @@
     <string name="transactions_window_all">Tout</string>
     <string name="transactions_window_session">Session active</string>
     <string name="transactions_window_today">Aujourd\'hui</string>
+    <string name="upload_bulk_add_files">Ajouter des fichiers</string>
+    <string name="upload_bulk_add_photos">Ajouter des photos</string>
+    <string name="upload_bulk_clear">Effacer</string>
+    <string name="upload_bulk_complete_notice">Téléversement en lot terminé : %1$d téléversés, %2$d échoués, %3$d ignorés.</string>
+    <plurals name="upload_bulk_confirm_free">
+        <item quantity="one">Confirmer le téléversement gratuit (%1$d élément)</item>
+        <item quantity="many">Confirmer le téléversement gratuit (%1$d éléments)</item>
+        <item quantity="other">Confirmer le téléversement gratuit (%1$d éléments)</item>
+    </plurals>
+    <plurals name="upload_bulk_confirm_paid">
+        <item quantity="one">Confirmer et téléverser %1$d élément (%2$s)</item>
+        <item quantity="many">Confirmer et téléverser %1$d éléments (%2$s)</item>
+        <item quantity="other">Confirmer et téléverser %1$d éléments (%2$s)</item>
+    </plurals>
+    <string name="upload_bulk_dest_current">Actuel : %1$s</string>
+    <string name="upload_bulk_dest_default">Dossiers par défaut</string>
+    <string name="upload_bulk_dest_label">Destination</string>
+    <string name="upload_bulk_edit_cd">Modifier %1$s</string>
+    <string name="upload_bulk_edit_done">Terminé</string>
+    <string name="upload_bulk_edit_name_label">Nom de la ressource</string>
+    <string name="upload_bulk_empty_queue">Aucune ressource dans la file de téléversement</string>
+    <plurals name="upload_bulk_fee_subtext">
+        <item quantity="one">%1$d élément · Solde %2$s</item>
+        <item quantity="many">%1$d éléments · Solde %2$s</item>
+        <item quantity="other">%1$d éléments · Solde %2$s</item>
+    </plurals>
+    <string name="upload_bulk_include_item">Inclure</string>
+    <plurals name="upload_bulk_items_count">
+        <item quantity="one">%1$d élément</item>
+        <item quantity="many">%1$d éléments</item>
+        <item quantity="other">%1$d éléments</item>
+    </plurals>
+    <string name="upload_bulk_mesh_not_supported">Les maillages 3D doivent être téléversés individuellement</string>
+    <string name="upload_bulk_next_owner_label">Propriétaire suivant</string>
+    <string name="upload_bulk_preparing">Préparation…</string>
+    <string name="upload_bulk_queue_subtitle">File de téléversement en lot</string>
+    <string name="upload_bulk_queue_summary">File de téléversement · %1$d compatibles, %2$d ignorés</string>
+    <string name="upload_bulk_queue_summary_compatible_only">File de téléversement · %1$d compatibles</string>
+    <plurals name="upload_bulk_quote_and_upload">
+        <item quantity="one">Estimer et téléverser %1$d élément</item>
+        <item quantity="many">Estimer et téléverser %1$d éléments</item>
+        <item quantity="other">Estimer et téléverser %1$d éléments</item>
+    </plurals>
+    <string name="upload_bulk_quoting_progress">Devis %1$d / %2$d…</string>
+    <string name="upload_bulk_remove_cd">Supprimer %1$s</string>
+    <plurals name="upload_bulk_retry_failed">
+        <item quantity="one">Réessayer %1$d élément échoué</item>
+        <item quantity="many">Réessayer %1$d éléments échoués</item>
+        <item quantity="other">Réessayer %1$d éléments échoués</item>
+    </plurals>
+    <string name="upload_bulk_skip_item">Ignorer</string>
+    <string name="upload_bulk_skipped_prefix">Ignoré · %1$s</string>
+    <string name="upload_bulk_status_failed">Échec · %1$s</string>
+    <string name="upload_bulk_status_uploaded">Téléversé</string>
+    <string name="upload_bulk_status_uploading">Téléversement…</string>
+    <string name="upload_bulk_total_fee_label">Frais totaux de téléversement</string>
+    <string name="upload_bulk_unsupported_format">Format de fichier non pris en charge</string>
+    <string name="upload_bulk_uploading_progress">Téléversement %1$d / %2$d : %3$s…</string>
+    <string name="upload_bulk_user_skipped">Ignoré par l\'utilisateur</string>
     <string name="upload_camera_capturing">Capture en cours…</string>
     <string name="upload_camera_decode_failed">Échec du décodage de l\'image capturée</string>
     <string name="upload_camera_dialog_title">Capturer une photo de texture</string>

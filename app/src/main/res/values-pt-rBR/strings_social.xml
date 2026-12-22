@@ -244,6 +244,7 @@
     <string name="inventory_action_new_notecard">Nova nota</string>
     <string name="inventory_action_sheet_close_cd">Fechar %1$s</string>
     <string name="inventory_action_upload_local_asset">Enviar recurso local</string>
+    <string name="inventory_create_bulk_upload_assets">Enviar ativos em lote</string>
     <string name="inventory_create_menu">Criar</string>
     <string name="inventory_create_menu_title">Criar em %1$s</string>
     <string name="inventory_create_new_body_parts">Novas partes do corpo</string>

@@ -13,7 +13,7 @@ import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 
 /** Typed outcome of an EGL make-current or swap-buffers operation. */
-internal enum class GlesEglStatus {
+enum class GlesEglStatus {
     OK,
     CONTEXT_LOST,
     SURFACE_ERROR,
@@ -272,7 +272,7 @@ internal object GlesTextureCompressionPolicy {
  * [WorldSurfaceView] is hidden in the background (e.g., swapping to Chat/IM with background
  * retention enabled) without losing the [EGLContext], shader programs, VBOs, or GPU textures.
  */
-internal class GlesContextManager {
+class GlesContextManager {
     private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
     private var config: EGLConfig? = null
     private var context: EGLContext = EGL14.EGL_NO_CONTEXT

@@ -46,7 +46,7 @@ internal class NonInteractiveOffscreenWebViewHost(
 internal fun HudSharedMediaOffscreenHost(
     onHostChanged: (ViewGroup) -> Unit,
     onHostReleased: (ViewGroup) -> Unit,
-    modifier: Modifier = Modifier.size(1.dp),
+    modifier: Modifier = Modifier,
 ) {
     AndroidView(
         factory = { c ->
@@ -57,7 +57,7 @@ internal fun HudSharedMediaOffscreenHost(
         onRelease = { hostView ->
             onHostReleased(hostView)
         },
-        modifier = modifier,
+        modifier = modifier.size(1.dp),
     )
 }
 

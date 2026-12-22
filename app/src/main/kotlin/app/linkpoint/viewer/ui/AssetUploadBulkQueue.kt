@@ -485,6 +485,7 @@ internal object BulkUploadRunner {
         onItemUpdated: (itemId: Int, status: BulkUploadItemStatus, quote: AssetUploadQuote?, assetId: UUID?, error: String?) -> Unit = { _, _, _, _, _ -> },
         onProgress: (completed: Int, total: Int, currentName: String?, succeeded: Int, failed: Int) -> Unit = { _, _, _, _, _ -> },
         onItemUploaded: (BulkUploadItem, AssetUploadResult) -> Unit = { _, _ -> },
+        defaultFailureMessage: String = "Upload failed.",
     ): BulkUploadRunResult {
         val uploadable = items.filter { it.isUploadableNow }
         val total = uploadable.size
@@ -529,7 +530,7 @@ internal object BulkUploadRunner {
             } catch (ce: CancellationException) {
                 throw ce
             } catch (err: Exception) {
-                val message = err.message?.takeIf { it.isNotBlank() } ?: "Upload failed."
+                val message = err.message?.takeIf { it.isNotBlank() } ?: defaultFailureMessage
                 failedErrors[item.id] = message
                 onItemUpdated(item.id, BulkUploadItemStatus.FAILED, initialQuotes[item.id] ?: item.quote, null, message)
             }
@@ -1554,7 +1555,8 @@ internal class BulkUploadController(
         val startId = nextItemId
         nextItemId += uris.size
         val placeholders = uris.mapIndexed { idx, uri ->
-            val fallbackName = displayNames.getOrNull(idx)?.takeIf { it.isNotBlank() } ?: "asset_${startId + idx}"
+            val providedName = displayNames.getOrNull(idx)?.takeIf { it.isNotBlank() }
+            val fallbackName = providedName ?: defaultBulkAssetFileName(startId + idx)
             BulkUploadItem(
                 id = startId + idx,
                 sourceUri = uri.toString(),
@@ -1779,3 +1781,5 @@ internal class BulkUploadController(
         }
     }
 }
+
+private fun defaultBulkAssetFileName(id: Int): String = "asset_$id"

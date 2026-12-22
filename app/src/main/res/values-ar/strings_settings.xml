@@ -2088,7 +2088,6 @@
     <string name="settings_parcel_admin_deny_anonymous_summary">يتطلب وجود معلومات دفع مسجلة لدخول هذه القطعة</string>
     <string name="settings_parcel_admin_deny_anonymous_title">رفض السكان دون معلومات دفع</string>
     <string name="settings_parcel_admin_description">الوصف</string>
-    <string name="settings_parcel_admin_details_section_title">تفاصيل القطعة</string>
     <string name="settings_parcel_admin_discard_and_load_new">تجاهل وتحميل القطعة الجديدة</string>
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">أدخل معرّف UUID صالحاً للمقيم (مثال: 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">ابحث عن مقيم وحدده أولاً.</string>
@@ -2133,7 +2132,6 @@
     <string name="settings_parcel_admin_open_shared_media">فتح الوسائط المشتركة</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">المجموعة · المجسمات: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">المجسمات: %1$d</string>
-    <string name="settings_parcel_admin_owner_uuid">مالك: %1$s</string>
     <string name="settings_parcel_admin_parcel_fallback_with_id">القطعة #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">رابط وسائط القطعة</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">رابط بث موسيقى القطعة</string>

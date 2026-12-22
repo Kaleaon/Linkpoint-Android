@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -71,6 +70,7 @@ import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -701,7 +701,7 @@ internal fun LocalTextureSketchpadDialog(
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.width(74.dp),
                 )
-                Slider(
+                SkinSlider(
                     value = brushRadiusPx,
                     onValueChange = { brushRadiusPx = it },
                     valueRange = 2f..40f,
@@ -720,7 +720,7 @@ internal fun LocalTextureSketchpadDialog(
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.width(74.dp),
                 )
-                Slider(
+                SkinSlider(
                     value = brushOpacity,
                     onValueChange = { brushOpacity = it },
                     valueRange = 0.1f..1f,
