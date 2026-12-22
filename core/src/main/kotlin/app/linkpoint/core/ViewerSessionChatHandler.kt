@@ -17,10 +17,13 @@ import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.RentalDetectionSource
+import app.linkpoint.core.model.RentalNoticeParser
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.ImDialog
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.tools.LureReplyEvent
 import app.linkpoint.core.tools.PresenceStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
@@ -141,7 +144,16 @@ internal class ViewerSessionChatHandler(
                 }
 
                 ImDialog.MESSAGE_FROM_OBJECT -> {
-                    addChat(ChatEntry(nextId(), ChatKind.OBJECT_IM, m.fromAgentId, m.fromName, text, 1, null, false, clock()))
+                    val now = clock()
+                    addChat(ChatEntry(nextId(), ChatKind.OBJECT_IM, m.fromAgentId, m.fromName, text, 1, null, false, now))
+                    inspectRentalObjectMessage(
+                        session = session,
+                        senderId = m.fromAgentId,
+                        senderName = m.fromName,
+                        text = text,
+                        source = RentalDetectionSource.OBJECT_IM,
+                        nowMs = now,
+                    )
                 }
 
                 ImDialog.INVENTORY_OFFERED, ImDialog.TASK_INVENTORY_OFFERED -> {
@@ -308,6 +320,7 @@ internal class ViewerSessionChatHandler(
 
                 ImDialog.FROM_TASK_AS_ALERT -> {
                     if (text.isNotBlank()) {
+                        val now = clock()
                         onAlertMessage(
                             message = text,
                             modal = false,
@@ -315,18 +328,30 @@ internal class ViewerSessionChatHandler(
                             senderId = from.takeIf { it != Messages.NULL_UUID },
                             senderIsObject = true,
                         )
+                        inspectRentalObjectMessage(
+                            session = session,
+                            senderId = from.takeIf { it != Messages.NULL_UUID },
+                            senderName = m.fromName,
+                            text = text,
+                            source = RentalDetectionSource.OBJECT_ALERT,
+                            nowMs = now,
+                        )
                     }
                 }
 
                 ImDialog.FRIENDSHIP_ACCEPTED -> {
                     system("${m.fromName} accepted your friendship offer")
+                    _outgoingFriendRequests.update { it - from }
                     _friends.update { list -> if (list.any { it.id == from }) list else list + Friend(from, m.fromName, null, 0, 0) }
                     names[from] = m.fromName
                     knownNamesDirty.set(false)
                     _knownNames.value = names.toMap()
                 }
 
-                ImDialog.FRIENDSHIP_DECLINED -> system("${m.fromName} declined your friendship offer")
+                ImDialog.FRIENDSHIP_DECLINED -> {
+                    _outgoingFriendRequests.update { it - from }
+                    system("${m.fromName} declined your friendship offer")
+                }
 
                 ImDialog.GROUP_NOTICE_REQUESTED -> onGroupNoticeIm(m)
 
@@ -345,6 +370,36 @@ internal class ViewerSessionChatHandler(
 
                 ImDialog.TYPING_STOP -> {
                     if (!m.fromGroup) noteTypingPeer(from, typing = false)
+                }
+
+                ImDialog.ACCEPT_LURE -> {
+                    if (!m.fromGroup && from != Messages.NULL_UUID) {
+                        val _ = _lureReplyEvents.tryEmit(
+                            LureReplyEvent(
+                                fromAgentId = from,
+                                fromName = m.fromName.takeIf { it.isNotBlank() },
+                                accepted = true,
+                                message = text.takeIf { it.isNotBlank() },
+                                sessionId = m.sessionId,
+                                timestampMs = clock(),
+                            ),
+                        )
+                    }
+                }
+
+                ImDialog.DENY_LURE -> {
+                    if (!m.fromGroup && from != Messages.NULL_UUID) {
+                        val _ = _lureReplyEvents.tryEmit(
+                            LureReplyEvent(
+                                fromAgentId = from,
+                                fromName = m.fromName.takeIf { it.isNotBlank() },
+                                accepted = false,
+                                message = text.takeIf { it.isNotBlank() },
+                                sessionId = m.sessionId,
+                                timestampMs = clock(),
+                            ),
+                        )
+                    }
                 }
 
                 else -> Unit // other dialogs are not shown
@@ -1052,5 +1107,29 @@ internal class ViewerSessionChatHandler(
             }
             return GroupModerationResult(ok = true)
         }
+    }
+
+    private fun inspectRentalObjectMessage(
+        session: ViewerSession,
+        senderId: UUID?,
+        senderName: String,
+        text: String,
+        source: RentalDetectionSource,
+        nowMs: Long,
+    ) {
+        val regionName = session.region.value?.name.orEmpty()
+        val pos = session.agentPosition.value
+        val signal = RentalNoticeParser.parseObjectMessage(
+            senderId = senderId,
+            senderName = senderName,
+            text = text,
+            source = source,
+            currentRegionName = regionName,
+            nowMs = nowMs,
+            fallbackX = pos?.x?.toInt() ?: 128,
+            fallbackY = pos?.y?.toInt() ?: 128,
+            fallbackZ = pos?.z?.toInt() ?: 25,
+        ) ?: return
+        RentalNoticeSignalBus.dispatch(session, signal)
     }
 }

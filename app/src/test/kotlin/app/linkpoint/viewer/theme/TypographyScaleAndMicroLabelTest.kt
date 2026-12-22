@@ -362,4 +362,34 @@ class TypographyScaleAndMicroLabelTest {
             }
         }
     }
+
+    @Test
+    fun headerLetterSpacingResolvesOnResolvedLookAndSwissUsesBundledInter() {
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            assertEquals(
+                "${pack.key} ResolvedLook.headerLetterSpacing",
+                pack.headerLetterSpacing,
+                look.headerLetterSpacing,
+                0.0001f,
+            )
+        }
+
+        val swiss = CanonicalLayoutPacks.SWISS
+        assertEquals(PackFontRegistry.INTER, swiss.displayFontFamily)
+        assertEquals(PackFontRegistry.INTER, swiss.bodyFontFamily)
+        assertFalse(swiss.uppercaseHeaders)
+        assertEquals(0.2f, swiss.headerLetterSpacing, 0.0001f)
+
+        val swissLook = LookResolver.resolve(
+            layout = swiss,
+            colorScheme = buildLinkpointColorScheme(palette, swiss),
+            extra = buildLinkpointExtraColors(palette, swiss),
+        )
+        assertFalse(swissLook.uppercaseLabels)
+        assertEquals(0.2f, swissLook.headerLetterSpacing, 0.0001f)
+    }
 }
