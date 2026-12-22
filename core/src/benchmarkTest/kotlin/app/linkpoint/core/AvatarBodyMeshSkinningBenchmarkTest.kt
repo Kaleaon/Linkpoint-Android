@@ -24,15 +24,16 @@ class AvatarBodyMeshSkinningBenchmarkTest {
         }
 
         // Verify bind faces and skinned output sanity before timing.
+        val expectedFaceCount = AvatarBodyMesh.FACES.size
         val sanityFaces = AvatarBodyMesh.skinFor(poses.first())
-        assertEquals(4, sanityFaces.size)
+        assertEquals(expectedFaceCount, sanityFaces.size)
         assertTrue(sanityFaces.all { it.vertexCount > 20 })
 
         // Warmup JIT
         repeat(10) {
             for (pose in poses) {
                 val skinned = AvatarBodyMesh.skinFor(pose)
-                assertEquals(4, skinned.size)
+                assertEquals(expectedFaceCount, skinned.size)
             }
         }
 

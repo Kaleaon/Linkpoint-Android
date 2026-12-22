@@ -1,0 +1,234 @@
+package app.linkpoint.viewer.ui.components
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.tools.PoseStandStance
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+
+@StringRes
+private fun PoseStandStance.labelRes(): Int = when (this) {
+    PoseStandStance.T_POSE -> R.string.world_pose_stand_stance_t_pose
+    PoseStandStance.ARMS_DOWNWARD -> R.string.world_pose_stand_stance_arms_downward
+    PoseStandStance.ARMS_FORWARD -> R.string.world_pose_stand_stance_arms_forward
+    PoseStandStance.ARMS_STRAIGHT -> R.string.world_pose_stand_stance_arms_straight
+    PoseStandStance.ARMS_UPWARD -> R.string.world_pose_stand_stance_arms_upward
+    PoseStandStance.NEUTRAL_STAND -> R.string.world_pose_stand_stance_neutral_stand
+    PoseStandStance.NEUTRAL_SIT -> R.string.world_pose_stand_stance_neutral_sit
+}
+
+/**
+ * Compact shared client-side Pose Stand control card used across Body Shape Studio,
+ * Appearance, Phototools, and Quick Prefs.
+ *
+ * Matches the approved Body Shape Studio Pose Stand layout:
+ * - Top row: Pose Stand On/Off pill button, `AO Paused` status badge when client AO is paused,
+ *   and an optional `Auto-Stand` switch (enabled in Body Shape Studio).
+ * - Second row: horizontally scrollable neutral stance chips (T-Pose, Arms Down, Arms Forward,
+ *   Arms Straight, Arms Up, Stand, Sit).
+ * - Optional non-blocking hint if a worn scripted HUD AO is actively animating the avatar.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PoseStandControlCard(
+    host: ViewerHost,
+    tagPrefix: String,
+    modifier: Modifier = Modifier,
+    showAutoStandToggle: Boolean = false,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val poseStand by host.poseStandState.collectAsStateWithLifecycle()
+    val aoRuntime by host.aoRuntime.collectAsStateWithLifecycle()
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("${tagPrefix}_pose_stand_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ThemedClickableSurface(
+                        onClick = host::togglePoseStand,
+                        shape = look.chipShape,
+                        color = if (poseStand.active) cs.primaryContainer.copy(alpha = 0.15f) else cs.surfaceContainer,
+                        contentColor = if (poseStand.active) cs.primary else cs.onSurface,
+                        borderColor = if (poseStand.active) cs.primary else cs.outlineVariant,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics {
+                                role = Role.Switch
+                                selected = poseStand.active
+                            }
+                            .testTag("${tagPrefix}_pose_stand_toggle"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (poseStand.active) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(cs.primary),
+                                )
+                            }
+                            Text(
+                                text = stringResource(
+                                    if (poseStand.active) R.string.world_pose_stand_on else R.string.world_pose_stand_off,
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+
+                    if (poseStand.aoPausedByStand) {
+                        Text(
+                            text = stringResource(R.string.world_pose_stand_ao_paused),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier
+                                .linkpointPoliteStatus()
+                                .testTag("${tagPrefix}_pose_stand_ao_paused"),
+                        )
+                    }
+                }
+
+                if (showAutoStandToggle) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.world_pose_stand_auto_stand),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        ThemedSwitch(
+                            checked = poseStand.autoStandOnShapeStudio,
+                            onCheckedChange = host::setPoseStandAutoStand,
+                            modifier = Modifier.testTag("${tagPrefix}_pose_stand_auto_stand"),
+                        )
+                    }
+                }
+            }
+
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("${tagPrefix}_pose_stand_stances"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(vertical = 2.dp),
+            ) {
+                items(PoseStandStance.entries, key = { it.id }) { stance ->
+                    val isSelected = poseStand.selectedStance == stance
+                    ThemedClickableSurface(
+                        onClick = { host.selectPoseStandStance(stance) },
+                        shape = look.chipShape,
+                        color = if (isSelected) cs.primaryContainer.copy(alpha = 0.15f) else cs.surfaceContainer,
+                        contentColor = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
+                        borderColor = if (isSelected) cs.primary else cs.outlineVariant,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics { selected = isSelected }
+                            .testTag("${tagPrefix}_pose_stand_stance_${stance.id}"),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = stringResource(stance.labelRes()),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (poseStand.active && aoRuntime.hudAoConflictDetected) {
+                Text(
+                    text = stringResource(
+                        R.string.world_pose_stand_hud_ao_hint,
+                        aoRuntime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: "HUD AO",
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.tertiary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointPoliteStatus()
+                        .testTag("${tagPrefix}_pose_stand_hud_ao_hint"),
+                )
+            }
+        }
+    }
+}
+
+fun LazyListScope.poseStandControlItem(
+    host: ViewerHost,
+    tagPrefix: String,
+    showAutoStandToggle: Boolean = false,
+) {
+    item(key = "${tagPrefix}_pose_stand") {
+        PoseStandControlCard(
+            host = host,
+            tagPrefix = tagPrefix,
+            showAutoStandToggle = showAutoStandToggle,
+        )
+    }
+}

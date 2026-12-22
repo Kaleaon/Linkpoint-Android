@@ -6,6 +6,8 @@ import app.linkpoint.core.model.ScriptDebugEntry
 import app.linkpoint.core.model.ScriptDebugObjectGroup
 import app.linkpoint.core.net.ChatType
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.PCode
@@ -2171,5 +2173,131 @@ class ProjectedWorldLabelsTest {
             positionChangeThresholdPx = 10.0f,
         )
         assertEquals(snapshotBeforeMicroShift, coordinator.projectedWorldLabels.value)
+    }
+
+    @Test
+    fun `projectLabels attaches X-Ray ARC severity and respects RLVa hidden names`() {
+        val store = SceneStore()
+        val selfId = UUID(1L, 1L)
+        val heavyId = UUID(1L, 2L)
+        val lightId = UUID(1L, 3L)
+
+        store.putForTest(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(8f, 0f, 2f)))
+        store.putForTest(SimObject(localId = 2L, fullId = heavyId, pcode = PCode.AVATAR, position = Vec3(10f, -1f, 2f)))
+        store.putForTest(SimObject(localId = 3L, fullId = lightId, pcode = PCode.AVATAR, position = Vec3(10f, 1f, 2f)))
+
+        val pose = CameraPose(eye = Vec3(0f, 0f, 2.5f), center = Vec3(10f, 0f, 2.5f), up = Vec3(0f, 0f, 1f))
+        val names = mapOf(heavyId to "Heavy Avatar", lightId to "Light Avatar")
+        val reports = mapOf(
+            2L to AvatarComplexityReport(heavyId, 2L, score = 145_000, attachmentCount = 8, triangleEstimate = 50_000, isJellyDoll = true),
+            3L to AvatarComplexityReport(lightId, 3L, score = 25_000, attachmentCount = 2, triangleEstimate = 8_000, isJellyDoll = false),
+        )
+
+        // X-Ray enabled with names allowed (even when showAvatarNameplates = false).
+        val xrayLabels = WorldLabelProjector.projectLabels(
+            scene = store,
+            selfAvatarId = selfId,
+            knownNameProvider = names::get,
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = 1L,
+            width = 1080,
+            height = 2400,
+            showHoverText = false,
+            showAvatarNameplates = false,
+            allowAvatarNames = true,
+            showComplexityXRay = true,
+            avatarComplexityProvider = reports::get,
+            maxAvatarComplexity = 100_000,
+        )
+        assertEquals(2, xrayLabels.size)
+        val heavyLabel = xrayLabels.first { it.localId == 2L }
+        assertEquals(heavyId, heavyLabel.avatarFullId)
+        assertEquals("Heavy Avatar", heavyLabel.text)
+        assertEquals(145_000, heavyLabel.arcScore)
+        assertEquals(AvatarComplexitySeverity.JELLYDOLL, heavyLabel.complexitySeverity)
+        assertTrue(heavyLabel.isJellyDoll)
+
+        val lightLabel = xrayLabels.first { it.localId == 3L }
+        assertEquals(25_000, lightLabel.arcScore)
+        assertEquals(AvatarComplexitySeverity.LOW, lightLabel.complexitySeverity)
+        assertFalse(lightLabel.isJellyDoll)
+
+        // RLVa allowAvatarNames = false with X-Ray enabled: still projects ARC pills with empty name text.
+        val rlvaHiddenLabels = WorldLabelProjector.projectLabels(
+            scene = store,
+            selfAvatarId = selfId,
+            knownNameProvider = names::get,
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = 1L,
+            width = 1080,
+            height = 2400,
+            showHoverText = false,
+            showAvatarNameplates = true,
+            allowAvatarNames = false,
+            showComplexityXRay = true,
+            avatarComplexityProvider = reports::get,
+            maxAvatarComplexity = 100_000,
+        )
+        assertEquals(2, rlvaHiddenLabels.size)
+        assertTrue("RLVa hidden names must never leak resident names into X-Ray labels", rlvaHiddenLabels.all { it.text.isEmpty() })
+        assertEquals(145_000, rlvaHiddenLabels.first { it.localId == 2L }.arcScore)
+
+        // Coordinator detects ARC score changes without needing screen-position movement.
+        val coordinator = SharedProjectedWorldLabelCoordinator()
+        coordinator.showHoverTextLabels = false
+        coordinator.showAvatarNameplateLabels = false
+        coordinator.showComplexityXRay = true
+        val mutableReports = reports.toMutableMap()
+        val t0 = 1_000_000_000L
+        coordinator.update(
+            scene = store,
+            selfAvatarId = selfId,
+            knownNameProvider = names::get,
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = 1L,
+            viewportWidth = 1080,
+            viewportHeight = 2400,
+            nowNanos = t0,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            avatarComplexityProvider = mutableReports::get,
+            maxAvatarComplexity = 100_000,
+        )
+        assertEquals(25_000, coordinator.projectedWorldLabels.value.first { it.localId == 3L }.arcScore)
+
+        mutableReports[3L] = AvatarComplexityReport(lightId, 3L, score = 88_000, attachmentCount = 5, triangleEstimate = 32_000, isJellyDoll = false)
+        coordinator.update(
+            scene = store,
+            selfAvatarId = selfId,
+            knownNameProvider = names::get,
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = 1L,
+            viewportWidth = 1080,
+            viewportHeight = 2400,
+            nowNanos = t0 + 100_000_000L,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            avatarComplexityProvider = mutableReports::get,
+            maxAvatarComplexity = 100_000,
+        )
+        val updatedLight = coordinator.projectedWorldLabels.value.first { it.localId == 3L }
+        assertEquals(88_000, updatedLight.arcScore)
+        assertEquals(AvatarComplexitySeverity.NEAR_LIMIT, updatedLight.complexitySeverity)
     }
 }

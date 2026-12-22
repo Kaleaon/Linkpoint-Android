@@ -9,6 +9,7 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.ClickAction
@@ -4267,6 +4268,249 @@ class SharedHudCoordinatorTest {
         assertEquals(planarHit.pick.st.y, touches[0].st.y, 1e-5f)
         assertEquals(planarHit.pick.uv.x, touches[0].uv.x, 1e-5f)
         assertEquals(planarHit.pick.uv.y, touches[0].uv.y, 1e-5f)
+    }
+
+    @Test
+    fun `mouselook hides HUDs by default, cancels grabs and edit mode on forced sit mouselook without mutating MultiHudState, and honors opt-in toggle and RLVa precedence`() {
+        val scene = SceneStore()
+        val hudAlphaUuid = UUID.randomUUID()
+        val hudBetaUuid = UUID.randomUUID()
+        val hudAlpha = SimObject(
+            localId = 960L,
+            fullId = hudAlphaUuid,
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+            clickAction = ClickAction.TOUCH,
+        )
+        val hudBeta = SimObject(
+            localId = 961L,
+            fullId = hudBetaUuid,
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+            clickAction = ClickAction.TOUCH,
+        )
+        scene.putForTest(hudAlpha)
+        scene.putForTest(hudBeta)
+
+        val multiHudState = MultiHudState().apply {
+            restore(
+                displayedHudId = 961L,
+                scaleFactor = 1.25f,
+                offsetX = 0.15f,
+                offsetY = -0.1f,
+                visibleIds = listOf(960L, 961L),
+                knownWornIds = listOf(960L, 961L),
+            )
+        }
+        val rlva = app.linkpoint.core.tools.RlvaEngine(enabled = true)
+        val controller = UUID.randomUUID()
+        val cameraRig = CameraRig()
+        var showHudsInMouselook = false
+
+        var invalidations = 0
+        val touches = mutableListOf<String>()
+        var tapCalls = 0
+        var hudStateMutations = 0
+
+        val hitAlpha = HudPickHit(
+            hudRootId = 960L,
+            point = AttachmentPoint.of(AttachmentPoint.HUD_TOP_LEFT)!!,
+            pick = HudPick(960L, 0, Vec3.ZERO, Vec3(0.5f, 0.5f, 0f), Vec3(0.5f, 0.5f, 0f), 1f, Vec3(1f, 0f, 0f), Vec3(0f, 1f, 0f)),
+            position = Vec3(0f, 0.1f, 0.1f),
+        )
+        val hitBeta = HudPickHit(
+            hudRootId = 961L,
+            point = AttachmentPoint.of(AttachmentPoint.HUD_TOP_RIGHT)!!,
+            pick = HudPick(961L, 0, Vec3.ZERO, Vec3(0.5f, 0.5f, 0f), Vec3(0.5f, 0.5f, 0f), 1f, Vec3(1f, 0f, 0f), Vec3(0f, 1f, 0f)),
+            position = Vec3(0f, -0.1f, 0.1f),
+        )
+
+        val controls = SharedHudControlCoordinator(
+            multiHudState = multiHudState,
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = { invalidations++ },
+            performHaptic = { _, _ -> },
+            focusedHudNodeProvider = { null },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { x, _, _, _ -> if (x < 500f) hitAlpha else hitBeta },
+            pickHud = { id, _, _, _, _, _ -> if (id == 960L) hitAlpha else hitBeta },
+            onTap = { _, _, _, _ ->
+                tapCalls++
+                HudTapOutcome.HANDLED
+            },
+            activateVirtualPrim = { _, _, _, _, _ -> true },
+            beginTouchObject = { id, _, _, _, _, _, _ ->
+                touches += "begin:$id"
+                true
+            },
+            updateTouchObject = { id, _, _, _, _, _, _ -> touches += "update:$id" },
+            endTouchObject = { id, _, _, _, _, _, _ -> touches += "end:$id" },
+            sceneObjectProvider = scene::get,
+            linksetRootProvider = scene::linksetRoot,
+            canShowHudProvider = {
+                SharedHudControlCoordinator.canShowHuds(
+                    rlvaCanShowHud = rlva.canShowHud(),
+                    cameraMode = cameraRig.mode,
+                    showHudsInMouselook = showHudsInMouselook,
+                )
+            },
+            canTouchHudProvider = rlva::canTouchHud,
+            onHudStateMutated = { hudStateMutations++ },
+        )
+
+        // Baseline in ORBIT: both HUDs visible and interactive; start a grab on hudBeta
+        assertEquals(CameraMode.ORBIT, cameraRig.mode)
+        assertTrue(controls.canShowHud())
+        assertEquals(listOf(960L, 961L), controls.effectiveVisibleHudIds)
+        assertTrue(controls.onHudGrabDown(null, 1000, 1000, 800f, 500f))
+        assertNotNull(controls.activeHudGrab)
+        controls.hudEditLayoutMode = true
+
+        val durableBeforeMouselook = multiHudState.durableStateRevision
+        val mutationsBeforeMouselook = hudStateMutations
+        val transformBeforeMouselook = multiHudState.transformFor(961L)
+
+        // Forced mouselook via CameraRig.applySitCamera cancels active grab, exits edit mode,
+        // invalidates virtual nodes, and hides HUDs without mutating MultiHudState.
+        cameraRig.applySitCamera(
+            eyeOffset = Vec3.ZERO,
+            atOffset = Vec3.ZERO,
+            forceMouselook = true,
+            targetId = UUID.randomUUID(),
+        )
+        assertEquals(CameraMode.MOUSELOOK, cameraRig.mode)
+        val invBeforeSync = invalidations
+        assertTrue(controls.syncHudVisibilityIfChanged())
+        assertFalse(controls.canShowHud())
+        assertTrue(controls.effectiveVisibleHudIds.isEmpty())
+        assertEquals(listOf(960L, 961L), controls.visibleHudIds)
+        assertNull(controls.activeHudGrab)
+        assertTrue(touches.contains("end:961"))
+        assertFalse(controls.hudEditLayoutMode)
+        assertFalse(controls.isHudEditActive())
+        assertTrue(invalidations > invBeforeSync)
+
+        // While hidden in mouselook, touch grabs, picks, and taps do not intercept viewport input.
+        assertFalse(controls.hitsVisibleHud(800f, 500f, 1000, 1000))
+        assertNull(controls.pickVisibleHudAt(800f, 500f, 1000, 1000))
+        assertFalse(controls.onHudGrabDown(null, 1000, 1000, 800f, 500f))
+        assertNull(controls.dispatchHudTap(null, 800f, 500f, 1000, 1000, isDiagnosticPick = false))
+        assertEquals(0, tapCalls)
+        assertEquals(durableBeforeMouselook, multiHudState.durableStateRevision)
+        assertEquals(mutationsBeforeMouselook, hudStateMutations)
+
+        // Opt-in toggle re-enables HUDs in mouselook.
+        showHudsInMouselook = true
+        val invBeforeOptIn = invalidations
+        val _ = controls.syncHudVisibilityRestrictions()
+        assertTrue(invalidations > invBeforeOptIn)
+        assertTrue(controls.canShowHud())
+        assertEquals(listOf(960L, 961L), controls.effectiveVisibleHudIds)
+        assertTrue(controls.hitsVisibleHud(800f, 500f, 1000, 1000))
+        assertEquals(true, controls.dispatchHudTap(null, 800f, 500f, 1000, 1000, isDiagnosticPick = false))
+        assertEquals(1, tapCalls)
+
+        // RLVa @showhud=n always overrides showHudsInMouselook = true.
+        val _ = rlva.processCommand(controller, "Blindfold", "@showhud=n")
+        assertFalse(controls.canShowHud())
+        assertTrue(controls.effectiveVisibleHudIds.isEmpty())
+        assertFalse(controls.hitsVisibleHud(800f, 500f, 1000, 1000))
+        assertNull(controls.dispatchHudTap(null, 800f, 500f, 1000, 1000, isDiagnosticPick = false))
+
+        // Lifting @showhud=y and activating @touchhud=n blocks touches even with showHudsInMouselook = true.
+        val _ = rlva.processCommand(controller, "Blindfold", "@showhud=y")
+        val _ = rlva.processCommand(controller, "Cuffs", "@touchhud=n")
+        assertTrue(controls.canShowHud())
+        assertFalse(controls.hitsVisibleHud(800f, 500f, 1000, 1000))
+        assertFalse(controls.onHudGrabDown(null, 1000, 1000, 800f, 500f))
+        assertEquals(false, controls.dispatchHudTap(null, 800f, 500f, 1000, 1000, isDiagnosticPick = false))
+
+        // Exiting mouselook with showHudsInMouselook = false restores the exact HUD set and transforms.
+        val _ = rlva.processCommand(controller, "Cuffs", "@touchhud=y")
+        showHudsInMouselook = false
+        assertFalse(controls.canShowHud())
+        cameraRig.clearSitCamera()
+        assertEquals(CameraMode.ORBIT, cameraRig.mode)
+        val _ = controls.syncHudVisibilityIfChanged()
+        assertTrue(controls.canShowHud())
+        assertEquals(listOf(960L, 961L), controls.effectiveVisibleHudIds)
+        assertEquals(transformBeforeMouselook, multiHudState.transformFor(961L))
+        assertEquals(durableBeforeMouselook, multiHudState.durableStateRevision)
+        assertEquals(mutationsBeforeMouselook, hudStateMutations)
+    }
+
+    @Test
+    fun `SharedHudPassCoordinator enforces unified mouselook gate across pickAt, onTap, virtualNodes, and projectedHoverLabels`() {
+        val scene = SceneStore()
+        val hudUuid = UUID.randomUUID()
+        val hudObj = SimObject(
+            localId = 970L,
+            fullId = hudUuid,
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            scale = Vec3(0.1f, 0.4f, 0.4f),
+            text = "Combat Status",
+            textColor = 0xFFFFFFFF.toInt(),
+            clickAction = ClickAction.TOUCH,
+        )
+        scene.putForTest(hudObj)
+
+        val rlva = app.linkpoint.core.tools.RlvaEngine(enabled = true)
+        var cameraMode = CameraMode.ORBIT
+        var showHudsInMouselook = false
+        var touchCount = 0
+
+        val pass = SharedHudPassCoordinator(
+            scene = scene,
+            knownName = { "Combat HUD" },
+            touchObject = { _, _, _, _, _, _, _ -> touchCount++ },
+            requestMesh = {},
+            peekMesh = { _, _ -> null },
+            hasMeshFailure = { false },
+            requestSculpt = { false },
+            peekSculpt = { null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 1f },
+            geometrySignature = { 1 },
+            canShowHudProvider = {
+                SharedHudControlCoordinator.canShowHuds(
+                    rlvaCanShowHud = rlva.canShowHud(),
+                    cameraMode = cameraMode,
+                    showHudsInMouselook = showHudsInMouselook,
+                )
+            },
+            canTouchHudProvider = rlva::canTouchHud,
+        )
+
+        // In ORBIT: picking, tapping, virtualNodes, and hover labels are active
+        assertNotNull(pass.pickAt(listOf(970L), { HudLayoutTransform() }, 500f, 500f, 1000, 1000))
+        assertEquals(HudTapOutcome.HANDLED, pass.onTap(listOf(970L), { HudLayoutTransform() }, 500f, 500f, 1000, 1000))
+        assertEquals(1, touchCount)
+        assertTrue(pass.virtualNodes(listOf(970L), { HudLayoutTransform() }, 1000, 1000).isNotEmpty())
+        assertTrue(pass.projectedHoverLabels(listOf(970L), { HudLayoutTransform() }, 1000, 1000).isNotEmpty())
+
+        // In MOUSELOOK with default preference (false): all pass queries return empty / MISS / null
+        cameraMode = CameraMode.MOUSELOOK
+        assertNull(pass.pickAt(listOf(970L), { HudLayoutTransform() }, 500f, 500f, 1000, 1000))
+        assertEquals(HudTapOutcome.MISS, pass.onTap(listOf(970L), { HudLayoutTransform() }, 500f, 500f, 1000, 1000))
+        assertEquals(1, touchCount)
+        assertTrue(pass.virtualNodes(listOf(970L), { HudLayoutTransform() }, 1000, 1000).isEmpty())
+        assertTrue(pass.projectedHoverLabels(listOf(970L), { HudLayoutTransform() }, 1000, 1000).isEmpty())
+
+        // Enabling showHudsInMouselook restores pass queries in MOUSELOOK
+        showHudsInMouselook = true
+        assertNotNull(pass.pickAt(listOf(970L), { HudLayoutTransform() }, 500f, 500f, 1000, 1000))
+        assertEquals(HudTapOutcome.HANDLED, pass.onTap(listOf(970L), { HudLayoutTransform() }, 500f, 500f, 1000, 1000))
+        assertEquals(2, touchCount)
+        assertTrue(pass.virtualNodes(listOf(970L), { HudLayoutTransform() }, 1000, 1000).isNotEmpty())
+        assertTrue(pass.projectedHoverLabels(listOf(970L), { HudLayoutTransform() }, 1000, 1000).isNotEmpty())
     }
 
     @Test

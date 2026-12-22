@@ -55,8 +55,8 @@ class AsyncMaterialPreloadAndStagedInitTest {
     """.trimIndent()
 
     @Test
-    fun `material catalog partitions 17 core and 8 optional materials without overlap`() {
-        assertEquals(17, Materials.CORE_MATERIAL_NAMES.size)
+    fun `material catalog partitions 19 core and 8 optional materials without overlap`() {
+        assertEquals(19, Materials.CORE_MATERIAL_NAMES.size)
         assertEquals(8, Materials.OPTIONAL_MATERIAL_NAMES.size)
         val overlap = Materials.CORE_MATERIAL_NAMES.intersect(Materials.OPTIONAL_MATERIAL_NAMES.toSet())
         assertTrue("Core and optional material lists must be disjoint: $overlap", overlap.isEmpty())
@@ -84,7 +84,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
         )
 
         val constrainedCore = Materials.selectCoreStartupMaterialNames(DeviceTier.CONSTRAINED)
-        assertEquals(14, constrainedCore.size)
+        assertEquals(16, constrainedCore.size)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in constrainedCore)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in constrainedCore)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in constrainedCore)
@@ -249,7 +249,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 corePayloadMap
             },
             createEngine = { preloaded ->
-                assertEquals(17, preloaded?.size)
+                assertEquals(19, preloaded?.size)
                 events += "createEngine"
                 "filament-engine"
             },
@@ -656,7 +656,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
             assertEquals("Unlit dome/self-scattering material $domeName must use base mask 0", 0, mask)
         }
 
-        for (unlitWorldName in listOf("water", "weather_precip", "beacon", "particle", "particle_add", "flat")) {
+        for (unlitWorldName in listOf("water", "weather_precip", "beacon", "particle", "particle_add", "particle_multiply", "particle_screen", "flat")) {
             val mask = MaterialVariantWarmupCoordinator.variantMaskFor(unlitWorldName, ssrEnabled = true, vsmEnabled = true)
             assertEquals("Unlit world material $unlitWorldName must warm FOG only", expectedUnlitFogMask, mask)
             assertEquals("Unlit world material $unlitWorldName must omit lit/shadow/SSR/VSM bits", 0, mask and litOnlyBits)

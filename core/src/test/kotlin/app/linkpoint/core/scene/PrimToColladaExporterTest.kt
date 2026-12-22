@@ -6,12 +6,18 @@ import app.linkpoint.core.diagnostics.MeshAssetSourceKind
 import app.linkpoint.core.util.XmlSupport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import org.w3c.dom.Element
+import java.io.BufferedWriter
 import java.io.File
+import java.io.IOException
 import java.io.StringWriter
+import java.io.Writer
+import java.nio.file.Files
 import java.util.UUID
 import kotlin.math.abs
 
@@ -472,6 +478,356 @@ class PrimToColladaExporterTest {
             },
         )
         assertTrue(MeshAnomalyType.DEGENERATE_NORMALS in report.anomalies)
+    }
+
+    @Test
+    fun defaultExportToFileValidatesInlineWithoutReadingFileBackAndSupportsOptInDomValidation() {
+        val nodes = (0 until 10).map { i ->
+            PrimToColladaExporter.PrimExportNode(
+                id = "inline_prim_$i",
+                name = "InlinePrim_$i",
+                params = if (i % 2 == 0) PrimParams() else PrimParams(pathCurve = 0x10, profileCurve = 0),
+                position = Vec3(i * 1.5f, 0f, 0f),
+                localId = 2000L + i,
+                parentId = if (i == 0) 0L else 2000L,
+            )
+        }
+
+        val tempFile = File.createTempFile("linkpoint_inline_only_", ".dae")
+        try {
+            // Make the file write-only (non-readable) so any attempt to call outputFile.readBytes()
+            // fails with IOException. Default INLINE mode must still succeed and populate validation.
+            val readCleared = tempFile.setReadable(false)
+            val inlineSummary = PrimToColladaExporter.exportToFile(
+                nodes = nodes,
+                outputFile = tempFile,
+                options = PrimToColladaExporter.ColladaExportOptions(assetName = "InlineLinkset"),
+            )
+            assertEquals(10, inlineSummary.geometryCount)
+            val inlineValidation = requireNotNull(inlineSummary.validation)
+            assertEquals(inlineSummary.triangleCount, inlineValidation.totalTriangles)
+            assertEquals(inlineSummary.vertexCount, inlineValidation.totalVertices)
+            assertEquals(inlineSummary.faceCount, inlineValidation.parsedPrimitiveCount)
+            assertTrue(inlineValidation.diagnostics.isHealthy)
+            assertFalse(inlineValidation.diagnostics.hasReversedNormals)
+
+            // Explicit opt-in DOM_ROUND_TRIP must attempt to read the file back into ColladaDomParser.
+            if (readCleared && !tempFile.canRead()) {
+                try {
+                    val _ = PrimToColladaExporter.exportToFile(
+                        nodes = nodes,
+                        outputFile = tempFile,
+                        options = PrimToColladaExporter.ColladaExportOptions(
+                            assetName = "DomLinkset",
+                            validationMode = PrimToColladaExporter.ValidationMode.DOM_ROUND_TRIP,
+                        ),
+                    )
+                    fail("Expected IOException when DOM_ROUND_TRIP tries to read a non-readable file")
+                } catch (_: IOException) {
+                    // Expected: DOM_ROUND_TRIP reads serialized bytes from disk.
+                }
+            }
+
+            // Restore read permission and confirm opt-in DOM_ROUND_TRIP matches inline validation metrics.
+            val _ = tempFile.setReadable(true)
+            val domSummary = PrimToColladaExporter.exportToFile(
+                nodes = nodes,
+                outputFile = tempFile,
+                options = PrimToColladaExporter.ColladaExportOptions(
+                    assetName = "DomLinkset",
+                    validationMode = PrimToColladaExporter.ValidationMode.DOM_ROUND_TRIP,
+                ),
+            )
+            val domValidation = requireNotNull(domSummary.validation)
+            assertEquals(inlineValidation.parsedPrimitiveCount, domValidation.parsedPrimitiveCount)
+            assertEquals(inlineValidation.totalVertices, domValidation.totalVertices)
+            assertEquals(inlineValidation.totalTriangles, domValidation.totalTriangles)
+            assertTrue(domValidation.diagnostics.isHealthy)
+
+            // ValidationMode.NONE and validateOutput = false (including via copy()) skip validation.
+            val noneSummary = PrimToColladaExporter.exportToFile(
+                nodes = nodes,
+                outputFile = tempFile,
+                options = PrimToColladaExporter.ColladaExportOptions(
+                    validationMode = PrimToColladaExporter.ValidationMode.NONE,
+                ),
+            )
+            assertNull(noneSummary.validation)
+
+            val copiedDisabledSummary = PrimToColladaExporter.exportToFile(
+                nodes = nodes,
+                outputFile = tempFile,
+                options = PrimToColladaExporter.ColladaExportOptions().copy(validateOutput = false),
+            )
+            assertNull(copiedDisabledSummary.validation)
+        } finally {
+            val _ = tempFile.setReadable(true)
+            val _ = tempFile.delete()
+        }
+    }
+
+    @Test
+    fun exportLinksetToWriterStreamsOnePrimGeometryAtATime() {
+        val objects = (0 until 6).map { i ->
+            SimObject(
+                localId = 3000L + i,
+                parentId = if (i == 0) 0L else 3000L,
+                position = Vec3(i * 2f, 0f, 0f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+                params = if (i % 2 == 0) PrimParams() else PrimParams(pathCurve = 0x10, profileCurve = 0),
+            )
+        }
+
+        var inGeometryLibrary = false
+        val timeline = ArrayList<String>()
+        val backing = StringWriter()
+        val observingWriter = object : Writer() {
+            private val tail = StringBuilder()
+
+            override fun write(cbuf: CharArray, off: Int, len: Int) {
+                backing.write(cbuf, off, len)
+                val _ = tail.append(cbuf, off, len)
+                if (!inGeometryLibrary) {
+                    val startIdx = tail.indexOf("<library_geometries>")
+                    if (startIdx >= 0) {
+                        inGeometryLibrary = true
+                        val _ = tail.delete(0, startIdx + "<library_geometries>".length)
+                    }
+                }
+                if (inGeometryLibrary) {
+                    while (true) {
+                        val geomEnd = tail.indexOf("</geometry>")
+                        if (geomEnd < 0) break
+                        val _ = timeline.add("WRITE_GEOM")
+                        val _ = tail.delete(0, geomEnd + "</geometry>".length)
+                    }
+                    val libEnd = tail.indexOf("</library_geometries>")
+                    if (libEnd >= 0) {
+                        inGeometryLibrary = false
+                        val _ = tail.delete(0, libEnd + "</library_geometries>".length)
+                    }
+                }
+                // Keep only a short trailing window so tags split across writes are still matched.
+                if (tail.length > 64) {
+                    val _ = tail.delete(0, tail.length - 64)
+                }
+            }
+
+            override fun flush() = backing.flush()
+
+            override fun close() = backing.close()
+        }
+
+        val summary = PrimToColladaExporter.exportLinksetToWriter(
+            objects = objects,
+            writer = BufferedWriter(observingWriter, 1),
+            options = PrimToColladaExporter.ColladaExportOptions(assetName = "StreamOrderTest"),
+            meshResolver = { obj, detail ->
+                if (inGeometryLibrary) {
+                    val _ = timeline.add("RESOLVE_${obj.localId - 3000L}")
+                }
+                PrimVolume.build(obj.params, detail)
+            },
+        )
+
+        assertEquals(6, summary.geometryCount)
+        assertNotNull(summary.validation)
+        assertTrue(summary.validation!!.diagnostics.isHealthy)
+        // Each prim must be resolved and completely written before the next prim is resolved.
+        val expectedTimeline = listOf(
+            "RESOLVE_0",
+            "WRITE_GEOM",
+            "RESOLVE_1",
+            "WRITE_GEOM",
+            "RESOLVE_2",
+            "WRITE_GEOM",
+            "RESOLVE_3",
+            "WRITE_GEOM",
+            "RESOLVE_4",
+            "WRITE_GEOM",
+            "RESOLVE_5",
+            "WRITE_GEOM",
+        )
+        assertEquals(expectedTimeline, timeline)
+
+        // Confirm the streamed XML round-trips cleanly through ColladaDomParser.
+        val parsed = ColladaDomParser.parseGeometries(
+            ColladaDomParser.parseDocument(backing.toString().toByteArray(Charsets.UTF_8)),
+        )
+        assertEquals(summary.faceCount, parsed.size)
+        assertEquals(summary.triangleCount, parsed.sumOf { it.indices.size / 3 })
+    }
+
+    @Test
+    fun inlineValidationRejectsReversedNormalWindingMatchingValidateCollada() {
+        // Right-handed CCW triangle in XY plane has geometric normal +Z; supply unit normals pointing -Z.
+        val reversedFace = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
+            normals = floatArrayOf(0f, 0f, -1f, 0f, 0f, -1f, 0f, 0f, -1f),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2),
+        )
+        val reversedMesh = PrimMesh(listOf(reversedFace))
+
+        // Default INLINE validation via exportPrimMesh must reject reversed winding.
+        try {
+            val _ = PrimToColladaExporter.exportPrimMesh(
+                mesh = reversedMesh,
+                name = "ReversedTri",
+            )
+            fail("Expected IllegalStateException for reversed normal winding under inline validation")
+        } catch (e: IllegalStateException) {
+            assertTrue(
+                "Expected reversed normal winding message, got: ${e.message}",
+                e.message.orEmpty().contains("reversed normal winding"),
+            )
+        }
+
+        // Default INLINE validation via exportToFile must enforce the same check.
+        val tempFile = File.createTempFile("linkpoint_reversed_", ".dae")
+        try {
+            try {
+                val _ = PrimToColladaExporter.exportToFile(
+                    nodes = listOf(PrimToColladaExporter.PrimExportNode.fromPrimMesh(reversedMesh, name = "ReversedTri")),
+                    outputFile = tempFile,
+                    options = PrimToColladaExporter.ColladaExportOptions(assetName = "ReversedTri"),
+                )
+                fail("Expected IllegalStateException for reversed normal winding in exportToFile")
+            } catch (e: IllegalStateException) {
+                assertTrue(e.message.orEmpty().contains("reversed normal winding"))
+            }
+        } finally {
+            val _ = tempFile.delete()
+        }
+
+        // Exporting with ValidationMode.NONE succeeds, and validateCollada rejects the same mesh identically.
+        val unvalidated = PrimToColladaExporter.exportPrimMesh(
+            mesh = reversedMesh,
+            name = "ReversedTri",
+            options = PrimToColladaExporter.ColladaExportOptions(
+                assetName = "ReversedTri",
+                validationMode = PrimToColladaExporter.ValidationMode.NONE,
+            ),
+        )
+        assertNull(unvalidated.summary.validation)
+        try {
+            val _ = PrimToColladaExporter.validateCollada(unvalidated.daeBytes, assetName = "ReversedTri")
+            fail("Expected IllegalStateException from validateCollada for reversed normal winding")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message.orEmpty().contains("reversed normal winding"))
+        }
+    }
+
+    @Test
+    fun exportLinksetLodPackageToDirectoryWritesFiveSequentialFilesWithDecreasingLods() {
+        val objects = listOf(
+            SimObject(
+                localId = 10L,
+                parentId = 0L,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 2f),
+                params = PrimParams(pathCurve = 0x10, profileCurve = 0), // Cylinder
+            ),
+            SimObject(
+                localId = 11L,
+                parentId = 10L,
+                position = Vec3(2f, 0f, 0f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+                params = PrimParams(pathCurve = 0x20, profileCurve = 5), // Sphere
+            ),
+            SimObject(
+                localId = 12L,
+                parentId = 10L,
+                position = Vec3(-2f, 0f, 0f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+                params = PrimParams(), // Box
+            ),
+        )
+
+        val outDir = Files.createTempDirectory("linkpoint_lod_dir_").toFile()
+        try {
+            val pkg = PrimToColladaExporter.exportLinksetLodPackageToDirectory(
+                objects = objects,
+                outputDirectory = outDir,
+                options = PrimToColladaExporter.ColladaExportOptions(assetName = "DiskLodLinkset"),
+            )
+            assertEquals(outDir, pkg.outputDirectory)
+            val entries = pkg.entriesByName()
+            assertEquals(
+                setOf("high_lod", "medium_lod", "low_lod", "lowest_lod", "physics_convex"),
+                entries.keys,
+            )
+
+            val highTris = pkg.highLod.summary.triangleCount
+            val medTris = pkg.mediumLod.summary.triangleCount
+            val lowTris = pkg.lowLod.summary.triangleCount
+            val lowestTris = pkg.lowestLod.summary.triangleCount
+            val physTris = pkg.physicsConvex.summary.triangleCount
+
+            assertTrue(
+                "Expected strictly decreasing LOD triangles, got $highTris > $medTris > $lowTris > $lowestTris",
+                highTris > medTris && medTris > lowTris && lowTris > lowestTris && lowestTris >= 12,
+            )
+            assertTrue("Physics convex hull should have >= 12 triangles for 3 prims, got $physTris", physTris >= 12)
+            assertTrue("Physics convex hull should be simpler than high LOD", physTris < highTris)
+
+            for ((lodName, entry) in entries) {
+                assertEquals("$lodName.dae", entry.file.name)
+                assertTrue("$lodName file must exist and be non-empty", entry.file.isFile && entry.file.length() > 0L)
+                val inlineDiag = requireNotNull(entry.summary.validation).diagnostics
+                assertTrue("$lodName inline diagnostics healthy, anomalies=${inlineDiag.anomalies}", inlineDiag.isHealthy)
+                assertFalse("$lodName inline no reversed normals", inlineDiag.hasReversedNormals)
+
+                // Verify the written file on disk also passes full DOM round-trip & MeshUploadEncoder parsing.
+                val bytes = entry.file.readBytes()
+                val domValidation = PrimToColladaExporter.validateCollada(bytes, assetName = "DiskLodLinkset", lod = lodName)
+                assertEquals(entry.summary.triangleCount, domValidation.totalTriangles)
+                assertTrue("$lodName DOM diagnostics healthy", domValidation.diagnostics.isHealthy)
+                val parsed = MeshUploadEncoder.parseCollada(bytes, "$lodName.dae")
+                assertEquals(entry.summary.triangleCount, parsed.totalTriangles)
+            }
+        } finally {
+            val _ = outDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun exportLodPackageToDirectoryWorksForPrebuiltPrimMeshNodes() {
+        val cylinderMesh = PrimVolume.build(PrimParams(pathCurve = 0x10, profileCurve = 0), detail = 24)
+        val node = PrimToColladaExporter.PrimExportNode.fromPrimMesh(
+            mesh = cylinderMesh,
+            name = "PrebuiltCylinder",
+            scale = Vec3(1f, 1f, 2f),
+        )
+
+        val outDir = Files.createTempDirectory("linkpoint_meshonly_lod_").toFile()
+        try {
+            val pkg = PrimToColladaExporter.exportLodPackageToDirectory(
+                nodes = listOf(node),
+                outputDirectory = outDir,
+                options = PrimToColladaExporter.ColladaExportOptions(assetName = "PrebuiltCyl"),
+            )
+            val highTris = pkg.highLod.summary.triangleCount
+            val medTris = pkg.mediumLod.summary.triangleCount
+            val lowTris = pkg.lowLod.summary.triangleCount
+            val lowestTris = pkg.lowestLod.summary.triangleCount
+            assertTrue(
+                "Expected decreasing LOD triangles for prebuilt mesh, got $highTris > $medTris > $lowTris > $lowestTris",
+                highTris > medTris && medTris > lowTris && lowTris > lowestTris && lowestTris >= 4,
+            )
+            for ((lodName, entry) in pkg.entriesByName()) {
+                assertTrue("$lodName file must exist", entry.file.isFile && entry.file.length() > 0L)
+                val domValidation = PrimToColladaExporter.validateCollada(entry.file.readBytes(), assetName = "PrebuiltCyl", lod = lodName)
+                assertTrue("$lodName DOM diagnostics healthy", domValidation.diagnostics.isHealthy)
+            }
+        } finally {
+            val _ = outDir.deleteRecursively()
+        }
     }
 
     private fun multiplyRowMajor4x4(a: FloatArray, b: FloatArray): FloatArray {

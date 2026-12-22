@@ -120,6 +120,8 @@ class FilamentAtmosphereMaterialsTest {
             "stars.mat",
             "particle.mat",
             "particle_add.mat",
+            "particle_multiply.mat",
+            "particle_screen.mat",
         )
         for (name in unlitMainViewShaders) {
             val src = readCanonicalMat(name)
@@ -254,7 +256,7 @@ class FilamentAtmosphereMaterialsTest {
             "Materials.kt must not bypass precompiled .filamat assets with preferSourceOverAsset = true",
             materialsSrc.contains("preferSourceOverAsset = true"),
         )
-        for (name in listOf("prim_blend", "particle", "particle_add", "sky", "water", "underwater", "clouds", "stars")) {
+        for (name in listOf("prim_blend", "particle", "particle_add", "particle_multiply", "particle_screen", "sky", "water", "underwater", "clouds", "stars")) {
             assertTrue(
                 "Materials.kt must load precompiled '$name.filamat'",
                 materialsSrc.contains("load(\"$name\")"),
@@ -328,6 +330,8 @@ class FilamentAtmosphereMaterialsTest {
             "god_rays.mat",
             "particle.mat",
             "particle_add.mat",
+            "particle_multiply.mat",
+            "particle_screen.mat",
             "weather_precip.mat",
             "beacon.mat",
         )

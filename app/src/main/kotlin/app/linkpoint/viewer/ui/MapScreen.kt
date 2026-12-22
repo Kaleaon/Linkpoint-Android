@@ -1218,12 +1218,14 @@ fun MapScreen(host: ViewerHost) {
                 )
             }
 
+        val windowLayoutClass = LocalWindowLayoutClass.current
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val availW = maxWidth
             val availH = maxHeight
+            val useTwoPaneMap = windowLayoutClass.supportsTwoPaneForContainer(availW)
             if (isMiniMap) {
                 Box(Modifier.fillMaxSize()) {
-                    worldMapCanvas(Modifier.fillMaxSize(), availW < 600.dp, false, 0f)
+                    worldMapCanvas(Modifier.fillMaxSize(), !useTwoPaneMap, false, 0f)
                     MiniMapView(
                         availW = availW,
                         region = r,
@@ -1253,12 +1255,12 @@ fun MapScreen(host: ViewerHost) {
                         },
                         onBookmark = openBookmarkDialog,
                         modifier = Modifier
-                            .align(if (availW >= 600.dp) Alignment.TopEnd else Alignment.BottomCenter)
+                            .align(if (useTwoPaneMap) Alignment.TopEnd else Alignment.BottomCenter)
                             .padding(12.dp)
                             .safeBottomBarPadding(),
                     )
                 }
-            } else if (availW >= 600.dp) {
+            } else if (useTwoPaneMap) {
                 Row(
                     Modifier
                         .fillMaxSize()

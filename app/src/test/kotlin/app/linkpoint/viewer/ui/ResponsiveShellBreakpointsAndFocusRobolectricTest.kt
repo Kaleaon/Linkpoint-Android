@@ -24,6 +24,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -38,9 +40,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
@@ -55,6 +59,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
@@ -1855,6 +1860,163 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 .getUnclippedBoundsInRoot()
             assertEquals(48f, previewBounds.width.value, 0.5f)
             assertEquals(32f, previewBounds.height.value, 0.5f)
+        }
+    }
+
+    @Test
+    fun brutalistLoginHeaderAndShellNavTabs_useDisplayMonospaceFontWithZeroTracking() {
+        val host = testHost()
+        host.setLayout(LayoutPacks.BRUTALIST.key)
+        host.setPalette(Palettes.ALL.first().key)
+
+        var showLogin by mutableStateOf(true)
+        var isWide by mutableStateOf(false)
+        var largeType by mutableStateOf(false)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val viewportWidth = if (isWide) 840.dp else 360.dp
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.BRUTALIST,
+                largeTypeEnabled = largeType,
+            ) {
+                Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
+                    if (showLogin) {
+                        LoginScreen(host = host)
+                    } else {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BRUTALIST,
+                            state = makeState(
+                                isWide = isWide,
+                                selected = selected,
+                                onSelect = { selected = it },
+                            ),
+                        ) {
+                            Text("Brutalist body")
+                        }
+                    }
+                }
+            }
+        }
+
+        fun resolveTextLayout(matcher: SemanticsMatcher, label: String): TextLayoutResult {
+            val node = composeRule.onNode(matcher, useUnmergedTree = true)
+            val _ = node.assertExists()
+            val action = node.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            val results = mutableListOf<TextLayoutResult>()
+            assertTrue("Expected GetTextLayoutResult action on $label", action?.invoke(results) == true)
+            assertTrue("Expected non-empty TextLayoutResult for $label", results.isNotEmpty())
+            return results.first()
+        }
+
+        // 1. Login header banner uses PackFontRegistry.MONOSPACE and 0.sp tracking in normal and large-type modes.
+        for (large in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                showLogin = true
+                isWide = false
+                largeType = large
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("login_header_brutalist").assertExists()
+            val headerLayout = resolveTextLayout(
+                matcher = hasAnyAncestor(hasTestTag("login_header_brutalist")) and hasText("GRID ACCESS // LINKPOINT"),
+                label = "login_header_brutalist (largeType=$large)",
+            )
+            assertEquals(
+                "login_header_brutalist fontFamily (largeType=$large)",
+                PackFontRegistry.MONOSPACE,
+                headerLayout.layoutInput.style.fontFamily,
+            )
+            assertEquals(
+                "login_header_brutalist letterSpacing (largeType=$large)",
+                0.sp,
+                headerLayout.layoutInput.style.letterSpacing,
+            )
+            assertTrue(
+                "login_header_brutalist must not clip vertically (largeType=$large)",
+                !headerLayout.didOverflowHeight,
+            )
+        }
+
+        // 2. Compact bottom bar (360dp) and wide rail (840dp) tab labels use PackFontRegistry.MONOSPACE and 0.sp tracking.
+        for (large in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                showLogin = false
+                isWide = false
+                largeType = large
+                selected = NavDestination.CHAT
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("shell_brutalist_bar").assertExists()
+            composeRule.onNodeWithTag("shell_brutalist_rail").assertDoesNotExist()
+            for (dest in NavDestination.COMPACT_ITEMS) {
+                val tabTag = "nav_tab_${dest.testTagKey}"
+                val tabBounds = composeRule.onNodeWithTag(tabTag).getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Brutalist compact tab ${dest.testTagKey} height ${tabBounds.height} >= 48.dp (largeType=$large)",
+                    tabBounds.height >= 47.5.dp,
+                )
+                val tabTextLayout = resolveTextLayout(
+                    matcher = hasAnyAncestor(hasTestTag("shell_brutalist_bar")) and
+                        hasAnyAncestor(hasTestTag(tabTag)) and
+                        SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+                    label = "shell_brutalist_bar/$tabTag (largeType=$large)",
+                )
+                assertEquals(
+                    "shell_brutalist_bar $tabTag fontFamily (largeType=$large)",
+                    PackFontRegistry.MONOSPACE,
+                    tabTextLayout.layoutInput.style.fontFamily,
+                )
+                assertEquals(
+                    "shell_brutalist_bar $tabTag letterSpacing (largeType=$large)",
+                    0.sp,
+                    tabTextLayout.layoutInput.style.letterSpacing,
+                )
+                assertTrue(
+                    "shell_brutalist_bar $tabTag must not clip vertically (largeType=$large)",
+                    !tabTextLayout.didOverflowHeight,
+                )
+            }
+
+            composeRule.runOnUiThread {
+                isWide = true
+                selected = NavDestination.CHAT
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("shell_brutalist_rail").assertExists()
+            composeRule.onNodeWithTag("shell_brutalist_bar").assertDoesNotExist()
+            for (dest in NavDestination.ALL_ITEMS) {
+                val tabTag = "nav_tab_${dest.testTagKey}"
+                val tabBounds = composeRule.onNodeWithTag(tabTag).getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Brutalist rail tab ${dest.testTagKey} height ${tabBounds.height} >= 48.dp (largeType=$large)",
+                    tabBounds.height >= 47.5.dp,
+                )
+                val tabTextLayout = resolveTextLayout(
+                    matcher = hasAnyAncestor(hasTestTag("shell_brutalist_rail")) and
+                        hasAnyAncestor(hasTestTag(tabTag)) and
+                        SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+                    label = "shell_brutalist_rail/$tabTag (largeType=$large)",
+                )
+                assertEquals(
+                    "shell_brutalist_rail $tabTag fontFamily (largeType=$large)",
+                    PackFontRegistry.MONOSPACE,
+                    tabTextLayout.layoutInput.style.fontFamily,
+                )
+                assertEquals(
+                    "shell_brutalist_rail $tabTag letterSpacing (largeType=$large)",
+                    0.sp,
+                    tabTextLayout.layoutInput.style.letterSpacing,
+                )
+                assertTrue(
+                    "shell_brutalist_rail $tabTag must not clip vertically (largeType=$large)",
+                    !tabTextLayout.didOverflowHeight,
+                )
+            }
         }
     }
 }

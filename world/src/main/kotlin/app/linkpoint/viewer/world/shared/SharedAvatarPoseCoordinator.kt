@@ -203,12 +203,39 @@ class SharedAvatarPoseCoordinator(
      */
     @Volatile var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)? = null
 
+    /**
+     * Optional listener invoked (throttled to [NEARBY_COMPLEXITY_PUBLISH_INTERVAL_NANOS]) whenever
+     * the read-only snapshot of evaluated nearby [AvatarComplexityReport] records changes.
+     */
+    @Volatile var onNearbyComplexityUpdated: ((Map<UUID, AvatarComplexityReport>) -> Unit)? = null
+
     private var lastPublishedSelfComplexity: AvatarComplexityReport? = null
+    private var lastPublishedNearbyComplexity: Map<UUID, AvatarComplexityReport> = emptyMap()
+    private var lastPublishedNearbyComplexityNanos: Long = 0L
+    private var nearbyComplexityDirty: Boolean = false
 
     private fun publishSelfComplexity(report: AvatarComplexityReport?) {
         if (lastPublishedSelfComplexity != report) {
             lastPublishedSelfComplexity = report
             onSelfComplexityUpdated?.invoke(report)
+        }
+    }
+
+    private fun publishNearbyComplexityIfDue(nowNanos: Long, force: Boolean = false) {
+        if (!nearbyComplexityDirty && !force) return
+        if (!force &&
+            lastPublishedNearbyComplexityNanos != 0L &&
+            nowNanos - lastPublishedNearbyComplexityNanos < NEARBY_COMPLEXITY_PUBLISH_INTERVAL_NANOS
+        ) {
+            return
+        }
+        nearbyComplexityDirty = false
+        lastPublishedNearbyComplexityNanos = nowNanos
+        val listener = onNearbyComplexityUpdated ?: return
+        val snapshot = nearbyComplexityReports()
+        if (snapshot != lastPublishedNearbyComplexity) {
+            lastPublishedNearbyComplexity = snapshot
+            listener.invoke(snapshot)
         }
     }
 
@@ -492,6 +519,7 @@ class SharedAvatarPoseCoordinator(
 
         pruneAbsentStates()
         clearSelfComplexityIfAbsent()
+        publishNearbyComplexityIfDue(nowNanos)
     }
 
     /**
@@ -592,18 +620,24 @@ class SharedAvatarPoseCoordinator(
 
         pruneAbsentStates()
         clearSelfComplexityIfAbsent()
+        publishNearbyComplexityIfDue(nowNanos)
     }
 
     private fun pruneAbsentStates() {
         if (states.isNotEmpty()) {
             var removedJelly = false
+            var removedAny = false
             val it = states.entries.iterator()
             while (it.hasNext()) {
                 val entry = it.next()
                 if (entry.key !in seen) {
+                    removedAny = true
                     if (entry.value.jellyDolled) removedJelly = true
                     it.remove()
                 }
+            }
+            if (removedAny) {
+                nearbyComplexityDirty = true
             }
             if (removedJelly) {
                 val _ = jellyDollStateCounter.incrementAndGet()
@@ -941,6 +975,7 @@ class SharedAvatarPoseCoordinator(
             if (isSelf) {
                 publishSelfComplexity(report)
             }
+            nearbyComplexityDirty = true
             val activeAnimIds = appState?.animations.orEmpty()
             val activeAnimSequences = appState?.animationSequences.orEmpty()
             val initialSpeed = if (o.parentId == 0L && o.motionTimestampNanos > 0L) {
@@ -1097,7 +1132,10 @@ class SharedAvatarPoseCoordinator(
                     } else {
                         evaluatedReport
                     }
-                    existing.complexity = report
+                    if (existing.complexity != report) {
+                        existing.complexity = report
+                        nearbyComplexityDirty = true
+                    }
                     existing.baseJellyDolled = report.isJellyDoll
                     existing.hasMeshAttachments = hasAnyMeshAttachment(attachments)
                     existing.cachedArcStructuralVersion = structuralVer
@@ -1118,6 +1156,7 @@ class SharedAvatarPoseCoordinator(
             existing.complexity?.let { rep ->
                 if (rep.isJellyDoll != effectiveJelly) {
                     existing.complexity = rep.copy(isJellyDoll = effectiveJelly)
+                    nearbyComplexityDirty = true
                 }
             }
             if (effectiveJelly != wasJellyDolled) {
@@ -1343,7 +1382,20 @@ class SharedAvatarPoseCoordinator(
     fun isWorldAnimeshFrozen(objectLocalId: Long): Boolean = animeshStates[objectLocalId]?.wasCrowdFrozen == true
     fun activeWorldAnimeshCount(): Int = animeshStates.values.count { it.isWorldAnimesh && !it.wasCrowdFrozen }
     fun complexityReportFor(avatarFullId: UUID): AvatarComplexityReport? = states.values.firstOrNull { it.fullId == avatarFullId }?.complexity
+    fun complexityReportForLocalId(avatarLocalId: Long): AvatarComplexityReport? = states[avatarLocalId]?.complexity
     fun selfComplexityReport(): AvatarComplexityReport? = states.values.firstOrNull { it.cachedIsSelf }?.complexity
+
+    /** Read-only immutable snapshot of all evaluated avatar complexity reports keyed by avatar UUID. */
+    fun nearbyComplexityReports(): Map<UUID, AvatarComplexityReport> {
+        if (states.isEmpty()) return emptyMap()
+        val result = LinkedHashMap<UUID, AvatarComplexityReport>(states.size)
+        for (st in states.values) {
+            val id = st.fullId ?: continue
+            val report = st.complexity ?: continue
+            result[id] = report
+        }
+        return if (result.isEmpty()) emptyMap() else result
+    }
 
     fun isClassicSlotHidden(avatarLocalId: Long, bakedSlot: Int): Boolean {
         val st = states[avatarLocalId] ?: return false
@@ -1816,6 +1868,12 @@ class SharedAvatarPoseCoordinator(
         selfLiveFaceOverrides = LiveFacialOverride.EMPTY
         voiceLipSyncOverrides = emptyMap()
         publishSelfComplexity(null)
+        nearbyComplexityDirty = false
+        lastPublishedNearbyComplexityNanos = 0L
+        if (lastPublishedNearbyComplexity.isNotEmpty()) {
+            lastPublishedNearbyComplexity = emptyMap()
+            onNearbyComplexityUpdated?.invoke(emptyMap())
+        }
     }
 
     private fun hasAnyMeshAttachment(attachments: List<SimObject>): Boolean {
@@ -1997,6 +2055,7 @@ class SharedAvatarPoseCoordinator(
         private const val ACTIVE_SKIN_INTERVAL_NS = 33_000_000L
         private const val IDLE_SKIN_INTERVAL_NS = 100_000_000L
         private const val JELLYDOLL_SKIN_INTERVAL_NS = 250_000_000L
+        const val NEARBY_COMPLEXITY_PUBLISH_INTERVAL_NANOS = 250_000_000L
         private const val MID_CADENCE_DISTANCE_SQ = 16f * 16f
         private const val FAR_CADENCE_DISTANCE_SQ = 32f * 32f
         private const val DEFAULT_MAX_SKIN_DISTANCE_METERS = 96f

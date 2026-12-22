@@ -23,6 +23,7 @@ import app.linkpoint.viewer.data.voiceLiveCaptionsDisplayMode
 import app.linkpoint.viewer.data.voiceLiveCaptionsSpokenLanguageTag
 import app.linkpoint.viewer.data.voiceLiveCaptionsTranslationEnabled
 import app.linkpoint.viewer.locale.AppLocaleController
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +37,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.DecimalStyle
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -130,7 +132,10 @@ data class VoiceCaptionState(
      * Outputs bilingual lines with language pair, translated text, and original text when a
      * translation is present, and preserves single-language `Speaker: text` formatting otherwise.
      */
-    fun formatTranscript(formatTimestamp: (Long) -> String = ::formatCaptionTimestamp): String {
+    fun formatTranscript(
+        locale: Locale = LocaleFormatters.defaultLocale(),
+        formatTimestamp: (Long) -> String = { timestampMs -> formatCaptionTimestamp(timestampMs, locale) },
+    ): String {
         val all = buildList {
             addAll(segments)
             val partial = partialSegment
@@ -145,7 +150,7 @@ data class VoiceCaptionState(
                 val src = seg.sourceLanguage?.takeIf { it.isNotBlank() }
                 val dst = seg.targetLanguage?.takeIf { it.isNotBlank() }
                 val langPair = if (src != null && dst != null) {
-                    " [${src.uppercase(Locale.US)}->${dst.uppercase(Locale.US)}]"
+                    " [${src.uppercase(locale)}->${dst.uppercase(locale)}]"
                 } else {
                     ""
                 }
@@ -157,10 +162,13 @@ data class VoiceCaptionState(
     }
 
     companion object {
-        private val CAPTION_TIME_FORMATTER: DateTimeFormatter =
-            DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)
-
-        internal fun formatCaptionTimestamp(timestampMs: Long): String = CAPTION_TIME_FORMATTER.format(Instant.ofEpochMilli(timestampMs).atZone(ZoneId.systemDefault()))
+        internal fun formatCaptionTimestamp(
+            timestampMs: Long,
+            locale: Locale = LocaleFormatters.defaultLocale(),
+            zoneId: ZoneId = ZoneId.systemDefault(),
+        ): String = DateTimeFormatter.ofPattern("HH:mm:ss", locale)
+            .withDecimalStyle(DecimalStyle.of(locale))
+            .format(Instant.ofEpochMilli(timestampMs).atZone(zoneId))
     }
 }
 

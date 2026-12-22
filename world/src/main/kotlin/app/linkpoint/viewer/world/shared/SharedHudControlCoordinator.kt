@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.shared
 
 import android.view.View
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
 import app.linkpoint.core.scene.PickHit
@@ -68,6 +69,8 @@ class SharedHudControlCoordinator(
         onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
         onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
         mediaEnabledProvider: () -> Boolean = { true },
+        cameraModeProvider: () -> CameraMode = { CameraMode.ORBIT },
+        showHudsInMouselookProvider: () -> Boolean = { false },
         onHudStateMutated: (immediate: Boolean) -> Unit = {},
     ) : this(
         multiHudState = multiHudState,
@@ -110,10 +113,19 @@ class SharedHudControlCoordinator(
         clearObjectMediaFocus = session::clearObjectMediaFocus,
         onHudMediaPickProvider = onHudMediaPickProvider,
         onHudClickActionProvider = onHudClickActionProvider,
-        canShowHudProvider = session.rlva::canShowHud,
+        canShowHudProvider = {
+            canShowHuds(
+                rlvaCanShowHud = session.rlva.canShowHud(),
+                cameraMode = cameraModeProvider(),
+                showHudsInMouselook = showHudsInMouselookProvider(),
+            )
+        },
         canTouchHudProvider = session.rlva::canTouchHud,
         onHudStateMutated = onHudStateMutated,
     )
+
+    @Volatile
+    private var lastObservedCanShowHud: Boolean? = null
 
     @Volatile
     var wornHuds: List<HudOption> = emptyList()
@@ -146,11 +158,14 @@ class SharedHudControlCoordinator(
 
     /**
      * Reconcile active HUD grab, layout edit mode, and accessibility virtual nodes against
-     * current RLVa `@showhud` / `@touchhud` restrictions without mutating [multiHudState].
+     * current RLVa `@showhud` / `@touchhud` restrictions and mouselook visibility without
+     * mutating [multiHudState].
      */
-    fun syncRlvaHudRestrictions(): Boolean {
+    fun syncHudVisibilityRestrictions(): Boolean {
+        val canShow = canShowHudProvider()
+        lastObservedCanShowHud = canShow
         var changed = false
-        if (!canShowHudProvider()) {
+        if (!canShow) {
             if (hudEditLayoutMode) {
                 hudEditLayoutMode = false
                 changed = true
@@ -169,6 +184,25 @@ class SharedHudControlCoordinator(
         invalidateVirtualNodes()
         return changed
     }
+
+    /**
+     * Reconcile active HUD grab, layout edit mode, and accessibility virtual nodes only when
+     * the effective HUD visibility gate has changed since the previous observation (for example,
+     * on entering or exiting [CameraMode.MOUSELOOK]).
+     */
+    fun syncHudVisibilityIfChanged(): Boolean {
+        val current = canShowHudProvider()
+        val previous = lastObservedCanShowHud
+        if (previous == current) return false
+        lastObservedCanShowHud = current
+        return syncHudVisibilityRestrictions()
+    }
+
+    /**
+     * Reconcile active HUD grab, layout edit mode, and accessibility virtual nodes against
+     * current RLVa `@showhud` / `@touchhud` restrictions without mutating [multiHudState].
+     */
+    fun syncRlvaHudRestrictions(): Boolean = syncHudVisibilityRestrictions()
 
     fun hudTransformFor(id: Long): HudLayoutTransform = multiHudState.transformFor(id)
     fun hudLayoutSnapshots(): Map<Long, HudLayoutTransform> = multiHudState.layoutSnapshots()
@@ -730,5 +764,16 @@ class SharedHudControlCoordinator(
 
         /** LSL `TOUCH_INVALID_TEXCOORD` sentinel emitted for UV/ST when a HUD drag leaves the grabbed prim. */
         val TOUCH_INVALID_TEXCOORD: Vec3 = Vec3(-1f, -1f, 0f)
+
+        /**
+         * Unified HUD visibility gate shared across rendering, picking, touch interception,
+         * and accessibility projection. RLVa `@showhud=n` always takes precedence over
+         * [showHudsInMouselook].
+         */
+        fun canShowHuds(
+            rlvaCanShowHud: Boolean,
+            cameraMode: CameraMode,
+            showHudsInMouselook: Boolean,
+        ): Boolean = rlvaCanShowHud && (cameraMode != CameraMode.MOUSELOOK || showHudsInMouselook)
     }
 }
