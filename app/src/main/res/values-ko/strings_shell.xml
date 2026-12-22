@@ -922,7 +922,7 @@
     <string name="shell_crystal_loader_content_description">로딩 중</string>
     <string name="shell_crystal_logo_content_description">Linkpoint 크리스털 로고</string>
     <string name="shell_design_pack_chevron">셰브론 %1$s · %2$s</string>
-    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // 잠금</string>
+    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // 잠금</string>
     <string name="shell_design_pack_link">LINK 소개</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ] _ (주)피에스</string>
     <string name="shell_design_pack_sgc">SGC</string>
@@ -1389,6 +1389,14 @@
     <string name="shell_split_cockpit_pane_search">검색</string>
     <string name="shell_split_cockpit_pane_sound">사운드</string>
     <string name="shell_split_cockpit_pane_voice">음성</string>
+    <string name="shell_stargate_chevron_strip_state">셰브론 %1$d/%2$d 잠금: %3$s (%4$s)</string>
+    <string name="shell_stargate_sector_armory">무기고</string>
+    <string name="shell_stargate_sector_cartography">지도 제작</string>
+    <string name="shell_stargate_sector_command">지휘부</string>
+    <string name="shell_stargate_sector_comms">통신</string>
+    <string name="shell_stargate_sector_contacts">연락처</string>
+    <string name="shell_stargate_sector_gate_room">게이트 룸</string>
+    <string name="shell_stargate_sector_operations">작전</string>
     <string name="shell_state_off">꺼짐</string>
     <string name="shell_state_on">켜짐</string>
     <plurals name="shell_tab_unread_count">

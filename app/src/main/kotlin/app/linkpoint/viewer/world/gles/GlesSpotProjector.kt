@@ -152,7 +152,25 @@ internal fun resolveGlesSpotProjectors(
     )
 }
 
-/** Reusable scratch arrays for uploading ES 3.0 [SpotProjector] frustum uniforms without per-frame allocation. */
+/** Fixed 512x512 resolution of the ES 3.0 primary spotlight projector shadow map. */
+internal const val GLES_PROJECTOR_SHADOW_MAP_SIZE: Int = 512
+
+/** Default depth bias for the ES 3.0 primary spotlight projector shadow 2x2 PCF comparison. */
+internal const val GLES_PROJECTOR_SHADOW_BIAS: Float = 0.0025f
+
+/** Default shadow occlusion strength (`1.0` = full occlusion) for the ES 3.0 primary spotlight projector. */
+internal const val GLES_PROJECTOR_SHADOW_STRENGTH: Float = 1.0f
+
+/**
+ * Resolve the texture unit bound to `uProjShadowMap`, immediately after the last projector color
+ * map (`uProjMap0`, `uProjMap1`).
+ *
+ * - Lit prim/avatar pass (`firstTextureUnit = 5`): unit `7` (8 total fragment texture units).
+ * - ES 3.0 terrain pass (`firstTextureUnit = 6`): unit `8` (9 total fragment texture units).
+ */
+internal fun resolveGlesProjectorShadowTextureUnit(firstTextureUnit: Int): Int = firstTextureUnit + GlesShaderCatalog.MAX_SPOT_PROJECTORS
+
+/** Reusable scratch arrays for uploading ES 3.0 [SpotProjector] frustum and shadow uniforms without per-frame allocation. */
 internal class GlesProjectorUniformBuffers {
     val originNear = FloatArray(GlesShaderCatalog.MAX_SPOT_PROJECTORS * 4)
     val axisTanHalf = FloatArray(GlesShaderCatalog.MAX_SPOT_PROJECTORS * 4)
@@ -161,6 +179,12 @@ internal class GlesProjectorUniformBuffers {
     val centerSize = FloatArray(GlesShaderCatalog.MAX_SPOT_PROJECTORS * 4)
     val colorFalloff = FloatArray(GlesShaderCatalog.MAX_SPOT_PROJECTORS * 4)
     val focusAmbLodFlip = FloatArray(GlesShaderCatalog.MAX_SPOT_PROJECTORS * 4)
+    val shadowViewProj = FloatArray(16)
+    val shadowParams = FloatArray(4)
+    var shadowMapTexId: Int = 0
+        private set
+    val isShadowEnabled: Boolean
+        get() = shadowParams[0] > 0.5f && shadowMapTexId != 0
     var activeCount: Int = 0
         private set
 
@@ -173,6 +197,33 @@ internal class GlesProjectorUniformBuffers {
         centerSize.fill(0f)
         colorFalloff.fill(0f)
         focusAmbLodFlip.fill(0f)
+        clearShadow()
+    }
+
+    fun clearShadow() {
+        shadowViewProj.fill(0f)
+        shadowParams.fill(0f)
+        shadowMapTexId = 0
+    }
+
+    fun packShadow(
+        enabled: Boolean,
+        viewProj: FloatArray?,
+        shadowMapTexId: Int,
+        shadowMapSize: Int = GLES_PROJECTOR_SHADOW_MAP_SIZE,
+        bias: Float = GLES_PROJECTOR_SHADOW_BIAS,
+        strength: Float = GLES_PROJECTOR_SHADOW_STRENGTH,
+    ) {
+        if (!enabled || viewProj == null || viewProj.size < 16 || shadowMapTexId == 0 || shadowMapSize <= 0) {
+            clearShadow()
+            return
+        }
+        viewProj.copyInto(shadowViewProj, destinationOffset = 0, startIndex = 0, endIndex = 16)
+        shadowParams[0] = 1f
+        shadowParams[1] = 1f / shadowMapSize.toFloat()
+        shadowParams[2] = bias
+        shadowParams[3] = strength
+        this.shadowMapTexId = shadowMapTexId
     }
 
     fun pack(projectors: List<GlesActiveProjector>) {
@@ -251,6 +302,7 @@ internal fun scrubGlesActiveProjectorsOnTextureDestroy(
     val validReplacement = replacementGlId?.takeIf { it != 0 }
     val updatedProjLod = replacementWidth?.takeIf { it > 0 }?.let { projectorLod(it) }
     var changed = false
+    var primaryRemoved = false
     for (i in activeProjectors.lastIndex downTo 0) {
         val entry = activeProjectors[i]
         if (entry.textureGlId != oldGlId) continue
@@ -269,11 +321,15 @@ internal fun scrubGlesActiveProjectorsOnTextureDestroy(
                     flipY = replacementFlipY,
                 )
         } else {
+            if (i == 0) primaryRemoved = true
             val _ = activeProjectors.removeAt(i)
         }
     }
     if (changed) {
         buffers.pack(activeProjectors)
+        if (primaryRemoved || activeProjectors.isEmpty()) {
+            buffers.clearShadow()
+        }
     }
     return changed
 }
@@ -326,6 +382,27 @@ internal fun uploadGlesProjectorUniforms(
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glId)
             GLES20.glUniform1i(samplerLoc, unit)
         }
+    }
+    val shadowActive = count > 0 && buffers.isShadowEnabled
+    val shadowVpLoc = program.uniform("uProjShadowViewProj")
+    if (shadowVpLoc >= 0) {
+        GLES20.glUniformMatrix4fv(shadowVpLoc, 1, false, buffers.shadowViewProj, 0)
+    }
+    val shadowParamsLoc = program.uniform("uProjShadowParams")
+    if (shadowParamsLoc >= 0) {
+        if (shadowActive) {
+            GLES20.glUniform4fv(shadowParamsLoc, 1, buffers.shadowParams, 0)
+        } else {
+            GLES20.glUniform4f(shadowParamsLoc, 0f, 0f, 0f, 0f)
+        }
+    }
+    val shadowMapLoc = program.uniform("uProjShadowMap")
+    if (shadowMapLoc >= 0) {
+        val shadowUnit = resolveGlesProjectorShadowTextureUnit(firstTextureUnit)
+        activateTextureUnit(shadowUnit)
+        val shadowGlId = if (shadowActive) buffers.shadowMapTexId else whiteTextureId
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, shadowGlId)
+        GLES20.glUniform1i(shadowMapLoc, shadowUnit)
     }
 }
 
@@ -383,3 +460,176 @@ internal fun bindGlesLitEs3MapsShadowAndProjectors(
         activateTextureUnit = activateTextureUnit,
     )
 }
+
+internal fun spotProjectorDeclsSnippet(indent: String): String =
+    """
+        uniform int uProjCount;
+        uniform highp vec4 uProjOriginNear[${GlesShaderCatalog.MAX_SPOT_PROJECTORS}];
+        uniform highp vec4 uProjAxisTanHalf[${GlesShaderCatalog.MAX_SPOT_PROJECTORS}];
+        uniform highp vec4 uProjRightAspect[${GlesShaderCatalog.MAX_SPOT_PROJECTORS}];
+        uniform highp vec4 uProjUpRange[${GlesShaderCatalog.MAX_SPOT_PROJECTORS}];
+        uniform highp vec4 uProjCenterSize[${GlesShaderCatalog.MAX_SPOT_PROJECTORS}];
+        uniform highp vec4 uProjColorFalloff[${GlesShaderCatalog.MAX_SPOT_PROJECTORS}];
+        uniform highp vec4 uProjFocusAmbLodFlip[${GlesShaderCatalog.MAX_SPOT_PROJECTORS}];
+        uniform sampler2D uProjMap0;
+        uniform sampler2D uProjMap1;
+        uniform highp mat4 uProjShadowViewProj;
+        uniform highp vec4 uProjShadowParams;
+        uniform highp sampler2D uProjShadowMap;
+    """.trimIndent().prependIndent(indent).trimStart()
+
+internal fun spotProjectorCommonHelpersSnippet(indent: String): String =
+    """
+        vec4 sampleProjectorMap(int idx, vec2 tc, float lod) {
+            if (idx == 0) return textureLod(uProjMap0, tc, lod);
+            return textureLod(uProjMap1, tc, lod);
+        }
+
+        float sampleProjectorShadowPcf(highp vec3 worldPos, float projNl) {
+            if (uProjShadowParams.x < 0.5) return 1.0;
+            highp vec4 lightClip = uProjShadowViewProj * vec4(worldPos, 1.0);
+            if (lightClip.w <= 1e-5) return 1.0;
+            highp vec3 proj = (lightClip.xyz / lightClip.w) * 0.5 + 0.5;
+            if (proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0 || proj.z < 0.0 || proj.z > 1.0) {
+                return 1.0;
+            }
+            highp float bias = max(uProjShadowParams.z * (1.0 - projNl), uProjShadowParams.z * 0.35);
+            highp float t = uProjShadowParams.y;
+            float lit = 0.0;
+            lit += (proj.z - bias <= texture(uProjShadowMap, proj.xy + vec2(-0.5 * t, -0.5 * t)).r) ? 1.0 : 0.0;
+            lit += (proj.z - bias <= texture(uProjShadowMap, proj.xy + vec2( 0.5 * t, -0.5 * t)).r) ? 1.0 : 0.0;
+            lit += (proj.z - bias <= texture(uProjShadowMap, proj.xy + vec2(-0.5 * t,  0.5 * t)).r) ? 1.0 : 0.0;
+            lit += (proj.z - bias <= texture(uProjShadowMap, proj.xy + vec2( 0.5 * t,  0.5 * t)).r) ? 1.0 : 0.0;
+            return mix(1.0, lit * 0.25, uProjShadowParams.w);
+        }
+    """.trimIndent().prependIndent(indent).trimStart()
+
+internal fun spotProjectorDiffuseHelperSnippet(indent: String): String =
+    """
+        vec3 evalSpotProjectorsDiffuse(highp vec3 worldPos, vec3 n, vec3 albedoLin) {
+            if (uProjCount <= 0) return vec3(0.0);
+            vec3 total = vec3(0.0);
+            for (int i = 0; i < ${GlesShaderCatalog.MAX_SPOT_PROJECTORS}; i++) {
+                if (i >= uProjCount) break;
+                highp vec3 origin = uProjOriginNear[i].xyz;
+                highp float nearPlane = uProjOriginNear[i].w;
+                highp vec3 axis = uProjAxisTanHalf[i].xyz;
+                highp float tanHalf = uProjAxisTanHalf[i].w;
+                highp vec3 rightAxis = uProjRightAspect[i].xyz;
+                highp float aspect = uProjRightAspect[i].w;
+                highp vec3 upAxis = uProjUpRange[i].xyz;
+                highp float projRange = max(uProjUpRange[i].w, 1e-3);
+                highp vec3 center = uProjCenterSize[i].xyz;
+                highp float size = max(uProjCenterSize[i].w, 1e-3);
+                highp float centerDist = length(worldPos - center);
+                highp vec3 rel = worldPos - origin;
+                highp float projZ = dot(rel, axis);
+                if (centerDist >= size || projZ < nearPlane) continue;
+                highp float projU = 0.5 + 0.5 * (dot(rel, rightAxis) / max(projZ * tanHalf * aspect, 1e-5));
+                highp float projV = 0.5 + 0.5 * (dot(rel, upAxis) / max(projZ * tanHalf, 1e-5));
+                if (projU <= 0.0 || projU >= 1.0 || projV <= 0.0 || projV >= 1.0) continue;
+                float focus = uProjFocusAmbLodFlip[i].x;
+                float ambiance = uProjFocusAmbLodFlip[i].y;
+                float maxLod = uProjFocusAmbLodFlip[i].z;
+                float flipY = uProjFocusAmbLodFlip[i].w;
+                vec2 projTc = vec2(projU, mix(projV, 1.0 - projV, flipY));
+                highp float lDist = dot(worldPos - center, axis);
+                float diff = clamp((lDist - focus) / projRange, 0.0, 1.0);
+                float lod = diff * maxLod;
+                vec4 plcol = sampleProjectorMap(i, projTc, lod);
+                plcol.rgb = srgbToLinear(plcol.rgb);
+                float det = maxLod > 0.0 ? min(lod / (maxLod * 0.5), 1.0) : 1.0;
+                float edge = 0.25 * det;
+                float dmin = min(0.5 - abs(projU - 0.5), 0.5 - abs(projV - 0.5));
+                float edgeFade = edge > 0.0 ? clamp(dmin / edge, 0.0, 1.0) : 1.0;
+                float falloff = uProjColorFalloff[i].w;
+                float distN = centerDist / size;
+                float atten = 1.0 - clamp((distN + falloff) / (1.0 + falloff), 0.0, 1.0);
+                float distAtten = atten * atten * 2.0;
+                vec3 projL = normalize(origin - worldPos);
+                float projNl = max(dot(n, projL), 0.0);
+                float projVis = (i == 0) ? sampleProjectorShadowPcf(worldPos, projNl) : 1.0;
+                vec3 projColor = uProjColorFalloff[i].xyz;
+                vec3 dlit = projColor * plcol.rgb * plcol.a * edgeFade;
+                vec3 projDiffuse = dlit * (3.25 * distAtten * projNl) * (albedoLin / 3.14159265);
+                vec4 ambTex = sampleProjectorMap(i, projTc, maxLod);
+                ambTex.rgb = srgbToLinear(ambTex.rgb);
+                vec2 ambOff = vec2(projU, projV) - vec2(0.5);
+                float radial = clamp((0.25 - dot(ambOff, ambOff)) / 0.25, 0.0, 1.0);
+                float ambDa = min(ambiance * (1.0 + (projNl * projNl * 0.5 + 0.5)) * distAtten, max(1.0 - projNl, 0.0));
+                vec3 projAmb = ambDa * projColor * (ambTex.rgb * ambTex.a * radial) * 3.25 * (albedoLin / 3.14159265);
+                total += (projDiffuse + projAmb) * projVis;
+            }
+            return total;
+        }
+    """.trimIndent().prependIndent(indent).trimStart()
+
+internal fun spotProjectorPbrHelperSnippet(indent: String): String =
+    """
+        vec3 evalSpotProjectorsPbr(
+            highp vec3 worldPos,
+            vec3 n,
+            vec3 viewDir,
+            vec3 albedoLin,
+            float metallic,
+            float roughness,
+            vec3 F0,
+            float ao
+        ) {
+            if (uProjCount <= 0) return vec3(0.0);
+            vec3 total = vec3(0.0);
+            for (int i = 0; i < ${GlesShaderCatalog.MAX_SPOT_PROJECTORS}; i++) {
+                if (i >= uProjCount) break;
+                highp vec3 origin = uProjOriginNear[i].xyz;
+                highp float nearPlane = uProjOriginNear[i].w;
+                highp vec3 axis = uProjAxisTanHalf[i].xyz;
+                highp float tanHalf = uProjAxisTanHalf[i].w;
+                highp vec3 rightAxis = uProjRightAspect[i].xyz;
+                highp float aspect = uProjRightAspect[i].w;
+                highp vec3 upAxis = uProjUpRange[i].xyz;
+                highp float projRange = max(uProjUpRange[i].w, 1e-3);
+                highp vec3 center = uProjCenterSize[i].xyz;
+                highp float size = max(uProjCenterSize[i].w, 1e-3);
+                highp float centerDist = length(worldPos - center);
+                highp vec3 rel = worldPos - origin;
+                highp float projZ = dot(rel, axis);
+                if (centerDist >= size || projZ < nearPlane) continue;
+                highp float projU = 0.5 + 0.5 * (dot(rel, rightAxis) / max(projZ * tanHalf * aspect, 1e-5));
+                highp float projV = 0.5 + 0.5 * (dot(rel, upAxis) / max(projZ * tanHalf, 1e-5));
+                if (projU <= 0.0 || projU >= 1.0 || projV <= 0.0 || projV >= 1.0) continue;
+                float focus = uProjFocusAmbLodFlip[i].x;
+                float ambiance = uProjFocusAmbLodFlip[i].y;
+                float maxLod = uProjFocusAmbLodFlip[i].z;
+                float flipY = uProjFocusAmbLodFlip[i].w;
+                vec2 projTc = vec2(projU, mix(projV, 1.0 - projV, flipY));
+                highp float lDist = dot(worldPos - center, axis);
+                float diff = clamp((lDist - focus) / projRange, 0.0, 1.0);
+                float lod = diff * maxLod;
+                vec4 plcol = sampleProjectorMap(i, projTc, lod);
+                plcol.rgb = srgbToLinear(plcol.rgb);
+                float det = maxLod > 0.0 ? min(lod / (maxLod * 0.5), 1.0) : 1.0;
+                float edge = 0.25 * det;
+                float dmin = min(0.5 - abs(projU - 0.5), 0.5 - abs(projV - 0.5));
+                float edgeFade = edge > 0.0 ? clamp(dmin / edge, 0.0, 1.0) : 1.0;
+                float falloff = uProjColorFalloff[i].w;
+                float distN = centerDist / size;
+                float atten = 1.0 - clamp((distN + falloff) / (1.0 + falloff), 0.0, 1.0);
+                float distAtten = atten * atten * 2.0;
+                vec3 projL = normalize(origin - worldPos);
+                float projNl = max(dot(n, projL), 0.0);
+                float projVis = (i == 0) ? sampleProjectorShadowPcf(worldPos, projNl) : 1.0;
+                vec3 projColor = uProjColorFalloff[i].xyz;
+                vec3 dlit = projColor * plcol.rgb * plcol.a * edgeFade;
+                vec3 projRadiance = dlit * (3.25 * distAtten);
+                vec3 projDirect = evalPbrLightF0(n, viewDir, projL, projRadiance, albedoLin, metallic, roughness, F0);
+                vec4 ambTex = sampleProjectorMap(i, projTc, maxLod);
+                ambTex.rgb = srgbToLinear(ambTex.rgb);
+                vec2 ambOff = vec2(projU, projV) - vec2(0.5);
+                float radial = clamp((0.25 - dot(ambOff, ambOff)) / 0.25, 0.0, 1.0);
+                float ambDa = min(ambiance * (1.0 + (projNl * projNl * 0.5 + 0.5)) * distAtten, max(1.0 - projNl, 0.0));
+                vec3 projAmb = ambDa * projColor * (ambTex.rgb * ambTex.a * radial) * 3.25 * (albedoLin / 3.14159265) * (1.0 - metallic) * ao;
+                total += (projDirect + projAmb) * projVis;
+            }
+            return total;
+        }
+    """.trimIndent().prependIndent(indent).trimStart()

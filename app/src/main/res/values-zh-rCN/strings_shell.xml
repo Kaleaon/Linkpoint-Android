@@ -922,7 +922,7 @@
     <string name="shell_crystal_loader_content_description">正在加载</string>
     <string name="shell_crystal_logo_content_description">Linkpoint 水晶标志</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
-    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // 锁起</string>
+    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // 锁起</string>
     <string name="shell_design_pack_link">链接</string>
     <string name="shell_design_pack_pip_os">[PIP-OS] (英语).</string>
     <string name="shell_design_pack_sgc">SGC</string>
@@ -1389,6 +1389,14 @@
     <string name="shell_split_cockpit_pane_search">搜索</string>
     <string name="shell_split_cockpit_pane_sound">声音</string>
     <string name="shell_split_cockpit_pane_voice">语音</string>
+    <string name="shell_stargate_chevron_strip_state">第 %1$d / %2$d 组星标已锁定：%3$s（%4$s）</string>
+    <string name="shell_stargate_sector_armory">军械库</string>
+    <string name="shell_stargate_sector_cartography">制图</string>
+    <string name="shell_stargate_sector_command">指挥部</string>
+    <string name="shell_stargate_sector_comms">通讯</string>
+    <string name="shell_stargate_sector_contacts">联系人</string>
+    <string name="shell_stargate_sector_gate_room">星门室</string>
+    <string name="shell_stargate_sector_operations">行动部</string>
     <string name="shell_state_off">关</string>
     <string name="shell_state_on">开</string>
     <plurals name="shell_tab_unread_count">
