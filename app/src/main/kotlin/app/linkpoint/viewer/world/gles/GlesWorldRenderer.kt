@@ -4367,21 +4367,23 @@ class GlesWorldRenderer(
             val wantOffscreenPost = postBloomProgram != null
             val wantBloom = wantOffscreenPost && aurora.bloomEnabled
             val wantDofDepth = wantOffscreenPost && grade.dofEnabled
-            val wantWaterRefraction =
-                isEs3 &&
-                    !fboBroken &&
-                    softwareRendererCaps.allowOffscreenPostProcessing &&
-                    !pictureInPictureMode &&
-                    effectiveFilter.showWater &&
-                    effectiveFilter.isolatedLocalId == null &&
-                    (wantOffscreenPost || isScaled || !effectiveBatterySaver)
+            val wantWaterRefraction = shouldUseGlesWaterRefraction(
+                isEs3 = isEs3,
+                fboBroken = fboBroken,
+                allowOptionalPost = allowOptionalPost,
+                deviceTier = deviceTier,
+                allowWaterRefractionBudget = currentBudget.allowWaterRefraction,
+                showWater = effectiveFilter.showWater,
+                isolatedLocalId = effectiveFilter.isolatedLocalId,
+            )
             val wantOffscreenScene = wantOffscreenPost || isScaled || wantWaterRefraction
-            val (sceneW, sceneH) =
-                if (wantOffscreenScene) {
-                    GlesRenderScaleController.scaledDimensions(viewportWidth, viewportHeight, targetScale)
-                } else {
-                    viewportWidth to viewportHeight
-                }
+            val (sceneW, sceneH) = resolveGlesOffscreenSceneDimensions(
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight,
+                targetScale = targetScale,
+                wantOffscreenScene = wantOffscreenScene,
+                fixedSurfaceScaled = surfaceScaleState.fixedSizeApplied,
+            )
             val usingOffscreen =
                 post?.beginScenePass(
                     sceneWidth = sceneW,
@@ -4392,17 +4394,17 @@ class GlesWorldRenderer(
                     wantHdrColorTarget = wantOffscreenPost,
                     wantWaterRefraction = wantWaterRefraction,
                 ) == true
-            val fixedSurfaceScaled = !usingOffscreen && surfaceScaleState.fixedSizeApplied
+            val fixedSurfaceScaled = surfaceScaleState.fixedSizeApplied
             val effectiveScale =
                 when {
-                    usingOffscreen -> targetScale
-
                     fixedSurfaceScaled -> resolveGlesSurfaceScale(
                         deviceTier = deviceTier,
                         batterySaverEnabled = effectiveBatterySaver,
                         pictureInPictureMode = pictureInPictureMode,
                         thermalTier = appliedThermalTier,
                     )
+
+                    usingOffscreen -> targetScale
 
                     else -> 1.0f
                 }
@@ -7638,6 +7640,27 @@ internal fun isGlesOptionalPostAllowed(
     gpuOverloaded: Boolean = false,
 ): Boolean = !batterySaverEnabled && deviceTier != DeviceTier.CONSTRAINED && allowOptionalPostFx && !gpuOverloaded
 
+/**
+ * Pure-Kotlin gate deciding whether OpenGL ES 3.0 water refraction (pre-water color and depth
+ * snapshot in [GlesPostBloomPass]) may execute on the active context, [DeviceTier],
+ * [AdaptiveFrameGovernor] budget, power mode, and scene debug filter.
+ */
+internal fun shouldUseGlesWaterRefraction(
+    isEs3: Boolean,
+    fboBroken: Boolean,
+    allowOptionalPost: Boolean,
+    deviceTier: DeviceTier,
+    allowWaterRefractionBudget: Boolean,
+    showWater: Boolean,
+    isolatedLocalId: Long?,
+): Boolean = isEs3 &&
+    !fboBroken &&
+    allowOptionalPost &&
+    RenderTierPolicy.forTier(deviceTier).allowWaterRefraction &&
+    allowWaterRefractionBudget &&
+    showWater &&
+    isolatedLocalId == null
+
 internal const val GLES_GOD_RAYS_MIN_STRENGTH: Float = 0.004f
 
 /**
@@ -7727,6 +7750,26 @@ internal fun shouldUseGlesOffscreenScaledScene(
     if (!isEs3 || fboBroken || targetScale >= 0.999f) return false
     if (deviceTier == DeviceTier.CONSTRAINED && fixedSurfaceScaled && !allowOptionalPost) return false
     return true
+}
+
+/**
+ * Resolve the offscreen `sceneFbo` dimensions for [GlesWorldRenderer].
+ *
+ * When [wantOffscreenScene] is `false`, or when [fixedSurfaceScaled] is `true` (meaning the
+ * `SurfaceHolder` buffer is already scaled via `setFixedSize`), returns
+ * `viewportWidth to viewportHeight` so offscreen [targetScale] is never multiplied onto an
+ * already downscaled surface.
+ */
+internal fun resolveGlesOffscreenSceneDimensions(
+    viewportWidth: Int,
+    viewportHeight: Int,
+    targetScale: Float,
+    wantOffscreenScene: Boolean,
+    fixedSurfaceScaled: Boolean,
+): Pair<Int, Int> = if (wantOffscreenScene && !fixedSurfaceScaled) {
+    GlesRenderScaleController.scaledDimensions(viewportWidth, viewportHeight, targetScale)
+} else {
+    viewportWidth to viewportHeight
 }
 
 /**

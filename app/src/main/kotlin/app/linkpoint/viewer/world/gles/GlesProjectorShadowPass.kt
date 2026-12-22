@@ -253,80 +253,9 @@ internal class GlesProjectorShadowPass(
         if (fbo != 0 && depthTex != 0) return true
         destroyResources()
 
-        val targetSize = GLES_PROJECTOR_SHADOW_MAP_SIZE
-        val texIds = IntArray(1)
-        GLES20.glGenTextures(1, texIds, 0)
-        val texId = texIds[0]
-        if (texId == 0) return false
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-        val depthAllocated = allocateShadowDepthTextureWithFallback(
-            glNoError = GLES20.GL_NO_ERROR,
-            getError = GLES20::glGetError,
-            allocate24Bit = {
-                GLES20.glTexImage2D(
-                    GLES20.GL_TEXTURE_2D,
-                    0,
-                    GLES30.GL_DEPTH_COMPONENT24,
-                    targetSize,
-                    targetSize,
-                    0,
-                    GLES20.GL_DEPTH_COMPONENT,
-                    GLES20.GL_UNSIGNED_INT,
-                    null,
-                )
-            },
-            allocate16Bit = {
-                GLES20.glTexImage2D(
-                    GLES20.GL_TEXTURE_2D,
-                    0,
-                    GLES20.GL_DEPTH_COMPONENT16,
-                    targetSize,
-                    targetSize,
-                    0,
-                    GLES20.GL_DEPTH_COMPONENT,
-                    GLES20.GL_UNSIGNED_SHORT,
-                    null,
-                )
-            },
-        )
-        if (!depthAllocated) {
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
-            GLES20.glDeleteTextures(1, intArrayOf(texId), 0)
-            return false
-        }
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-        GLES30.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES30.GL_TEXTURE_COMPARE_MODE, GLES20.GL_NONE)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
-
-        val fboIds = IntArray(1)
-        GLES20.glGenFramebuffers(1, fboIds, 0)
-        val fboId = fboIds[0]
-        if (fboId == 0) {
-            GLES20.glDeleteTextures(1, intArrayOf(texId), 0)
-            return false
-        }
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fboId)
-        GLES20.glFramebufferTexture2D(
-            GLES20.GL_FRAMEBUFFER,
-            GLES20.GL_DEPTH_ATTACHMENT,
-            GLES20.GL_TEXTURE_2D,
-            texId,
-            0,
-        )
-        GLES30.glDrawBuffers(1, intArrayOf(GLES20.GL_NONE), 0)
-        GLES30.glReadBuffer(GLES20.GL_NONE)
-        val status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-        if (status != GLES20.GL_FRAMEBUFFER_COMPLETE) {
-            GLES20.glDeleteFramebuffers(1, intArrayOf(fboId), 0)
-            GLES20.glDeleteTextures(1, intArrayOf(texId), 0)
-            return false
-        }
-        fbo = fboId
-        depthTex = texId
+        val target = createGlesShadowDepthTarget(GLES_PROJECTOR_SHADOW_MAP_SIZE) ?: return false
+        fbo = target.fbo
+        depthTex = target.depthTex
         return true
     }
 

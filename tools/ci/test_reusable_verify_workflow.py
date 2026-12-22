@@ -78,7 +78,8 @@ EXPECTED_CONFIG_CACHE_HASH = (
 EXPECTED_IMPORT_BUILD_CONFIG_CACHE_HASH = (
     "hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
     "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
-    "'gradle/signing.gradle.kts', 'tools/ci/export_sync_branches.py')"
+    "'gradle/signing.gradle.kts', 'tools/ci/export_sync_branches.py', "
+    "'tools/ci/import_build_manifest.py')"
 )
 
 EXPECTED_MODE_SCOPED_CONFIG_CACHE_KEYS = {
