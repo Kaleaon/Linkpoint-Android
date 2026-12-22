@@ -50,6 +50,9 @@
     <plurals name="dest_grid_console_resume_buffered">
         <item quantity="other">재개 (+%1$d 새 항목)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">오류</string>
+    <string name="dest_grid_console_severity_info">정보</string>
+    <string name="dest_grid_console_severity_warn">경고</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="other">실시간 원격 측정 로그 (%1$d 항목)</item>
     </plurals>
