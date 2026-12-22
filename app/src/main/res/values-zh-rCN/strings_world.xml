@@ -630,6 +630,11 @@
     <plurals name="world_action_arc_label_jellydoll">
         <item quantity="other">ARC %1$d · %2$d 个附件 (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">果冻人</string>
+    <string name="world_action_arc_triage_near_limit">接近上限</string>
+    <string name="world_action_arc_triage_over_limit">超出上限</string>
+    <string name="world_action_arc_triage_title">渲染复杂度 (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">预算内</string>
     <string name="world_action_attach_blocked_rlva">RLVa 限制了附加操作</string>
     <string name="world_action_attached_object">已附加 %1$s</string>
     <string name="world_action_build_chip">建造</string>
@@ -2009,6 +2014,8 @@
     <string name="world_hud_action_front_cd">将 %1$s 置于最前</string>
     <string name="world_hud_action_reattach">重新佩戴</string>
     <string name="world_hud_attached_section">已佩戴</string>
+    <string name="world_hud_complexity_xray_cd">切换实时化身渲染复杂度徽章</string>
+    <string name="world_hud_complexity_xray_chip">ARC 透视</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">已卸下</string>
     <string name="world_hud_drop_confirm_action">丢弃 HUD</string>
@@ -3394,6 +3401,12 @@
     <string name="world_world_up">上边</string>
     <string name="world_xr_head_track_off">头轨: 关闭</string>
     <string name="world_xr_head_track_on">头轨: 打开</string>
+    <string name="world_xray_badge_arc_anon_cd">附近居民，ARC %1$s，点按调整</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">附近居民，ARC %1$s，果冻人已启用，点按调整</string>
+    <string name="world_xray_badge_arc_cd">%1$s，ARC %2$s，点按调整</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s，ARC %2$s，果冻人已启用，点按调整</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">进入 Zen 3D 模式</string>
     <string name="world_zen_mode_exit_cd">退出 Zen 3D 模式</string>
 </resources>

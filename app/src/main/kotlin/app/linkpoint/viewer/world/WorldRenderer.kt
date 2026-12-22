@@ -2567,6 +2567,12 @@ class WorldRenderer(
             projectedLabels.allowAvatarNameplateLabels = value
         }
 
+    override var showComplexityXRay: Boolean
+        get() = projectedLabels.showComplexityXRay
+        set(value) {
+            projectedLabels.showComplexityXRay = value
+        }
+
     override var showLookAtCrosshairs: Boolean
         get() = projectedLabels.showLookAtCrosshairs
         set(value) {
@@ -2703,6 +2709,14 @@ class WorldRenderer(
         }
 
     override fun selfComplexityReport(): AvatarComplexityReport? = avatarRenderer.selfComplexityReport()
+
+    override var onNearbyComplexityUpdated: ((Map<UUID, AvatarComplexityReport>) -> Unit)?
+        get() = avatarRenderer.onNearbyComplexityUpdated
+        set(value) {
+            avatarRenderer.onNearbyComplexityUpdated = value
+        }
+
+    override fun nearbyComplexityReports(): Map<UUID, AvatarComplexityReport> = avatarRenderer.nearbyComplexityReports()
 
     private var lastAppliedFov = 60.0
     private var lastStereoApplied = false
@@ -6244,6 +6258,8 @@ class WorldRenderer(
                 maxScriptErrorBadges = effectsBudget.maxVisibleScriptErrorBadges,
                 maxDistanceMeters = effectsBudget.maxWorldLabelDistanceMeters,
                 positionChangeThresholdPx = effectsBudget.worldLabelPositionThresholdPx,
+                avatarComplexityProvider = { avatarRenderer.complexityReportForLocalId(it) },
+                maxAvatarComplexity = avatarRenderer.maxAvatarComplexity,
             )
             gizmoController.updateFrame(
                 pose = pose,

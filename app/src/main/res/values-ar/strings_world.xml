@@ -705,6 +705,11 @@
         <item quantity="many">ARC %1$d · %2$d مرفقًا (JellyDoll)</item>
         <item quantity="other">ARC %1$d · %2$d مرفق (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">جيلي دول</string>
+    <string name="world_action_arc_triage_near_limit">قريب من الحد</string>
+    <string name="world_action_arc_triage_over_limit">فوق الحد</string>
+    <string name="world_action_arc_triage_title">تعقيد التصيير (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">ضمن الحد</string>
     <string name="world_action_attach_blocked_rlva">الإرفاق محظور بواسطة RLVa</string>
     <string name="world_action_attached_object">تم إرفاق %1$s</string>
     <string name="world_action_build_chip">بناء</string>
@@ -2434,6 +2439,8 @@
     <string name="world_hud_action_front_cd">إحضار %1$s إلى الأمام</string>
     <string name="world_hud_action_reattach">إعادة الإرفاق</string>
     <string name="world_hud_attached_section">مرفق</string>
+    <string name="world_hud_complexity_xray_cd">تبديل شارات تعقيد الأفاتار المباشرة</string>
+    <string name="world_hud_complexity_xray_chip">أشعة ARC</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">تم فصله</string>
     <string name="world_hud_drop_confirm_action">إسقاط شاشة العرض</string>
@@ -3954,6 +3961,12 @@
     <string name="world_world_up">فوق</string>
     <string name="world_xr_head_track_off">المسار الرئيسي:</string>
     <string name="world_xr_head_track_on">المسار الرئيسي:</string>
+    <string name="world_xray_badge_arc_anon_cd">مقيم قريب، تعقيد %1$s، انقر للفرز</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">مقيم قريب، تعقيد %1$s، جيلي دول نشط، انقر للفرز</string>
+    <string name="world_xray_badge_arc_cd">%1$s، تعقيد %2$s، انقر للفرز</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s، تعقيد %2$s، جيلي دول نشط، انقر للفرز</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">الدخول إلى وضع Zen ثلاثي الأبعاد</string>
     <string name="world_zen_mode_exit_cd">الخروج من وضع Zen ثلاثي الأبعاد</string>
 </resources>

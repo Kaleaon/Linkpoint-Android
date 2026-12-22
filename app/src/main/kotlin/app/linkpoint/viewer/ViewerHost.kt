@@ -3519,8 +3519,29 @@ class ViewerHost(
      */
     val selfAvatarComplexity: StateFlow<AvatarComplexityReport?> = _selfAvatarComplexity.asStateFlow()
 
+    private val _nearbyAvatarComplexity = MutableStateFlow<Map<UUID, AvatarComplexityReport>>(emptyMap())
+
+    /**
+     * Throttled read-only snapshot of evaluated Avatar Rendering Cost (ARC) reports for nearby
+     * avatars published by the active 3D renderer (Filament or GLES), keyed by avatar UUID.
+     */
+    val nearbyAvatarComplexity: StateFlow<Map<UUID, AvatarComplexityReport>> = _nearbyAvatarComplexity.asStateFlow()
+
+    private val _complexityXRayEnabled = MutableStateFlow(false)
+
+    /** Live viewport Complexity X-Ray toggle showing ARC badges and one-tap triage over nearby avatars. */
+    val complexityXRayEnabled: StateFlow<Boolean> = _complexityXRayEnabled.asStateFlow()
+
+    fun setComplexityXRayEnabled(enabled: Boolean) {
+        _complexityXRayEnabled.value = enabled
+    }
+
     internal fun updateSelfAvatarComplexity(report: AvatarComplexityReport?) {
         _selfAvatarComplexity.value = report
+    }
+
+    internal fun updateNearbyAvatarComplexity(reports: Map<UUID, AvatarComplexityReport>) {
+        _nearbyAvatarComplexity.value = reports
     }
 
     /**
@@ -3566,13 +3587,17 @@ class ViewerHost(
         val previous = _activeWorldRenderEngine.value
         if (previous != null && previous !== engine) {
             previous.onSelfComplexityUpdated = null
+            previous.onNearbyComplexityUpdated = null
         }
         _activeWorldRenderEngine.value = engine
         if (engine != null) {
             engine.onSelfComplexityUpdated = ::updateSelfAvatarComplexity
             _selfAvatarComplexity.value = engine.selfComplexityReport()
+            engine.onNearbyComplexityUpdated = ::updateNearbyAvatarComplexity
+            _nearbyAvatarComplexity.value = engine.nearbyComplexityReports()
         } else {
             _selfAvatarComplexity.value = null
+            _nearbyAvatarComplexity.value = emptyMap()
         }
         if (engine == null || !engine.supportsExternalPresentationDisplay) {
             _externalPresentationState.update { current ->

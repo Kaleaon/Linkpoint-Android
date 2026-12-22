@@ -685,6 +685,12 @@ class GlesWorldRenderer(
             projectedLabels.allowAvatarNameplateLabels = value
         }
 
+    override var showComplexityXRay: Boolean
+        get() = projectedLabels.showComplexityXRay
+        set(value) {
+            projectedLabels.showComplexityXRay = value
+        }
+
     override var showLookAtCrosshairs: Boolean
         get() = projectedLabels.showLookAtCrosshairs
         set(value) {
@@ -1101,6 +1107,14 @@ class GlesWorldRenderer(
         }
 
     override fun selfComplexityReport(): AvatarComplexityReport? = avatarTracker.selfComplexityReport()
+
+    override var onNearbyComplexityUpdated: ((Map<UUID, AvatarComplexityReport>) -> Unit)?
+        get() = avatarTracker.onNearbyComplexityUpdated
+        set(value) {
+            avatarTracker.onNearbyComplexityUpdated = value
+        }
+
+    override fun nearbyComplexityReports(): Map<UUID, AvatarComplexityReport> = avatarTracker.nearbyComplexityReports()
 
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
         val prevHighlight = renderDebugFilter.highlightTransparent
@@ -2419,6 +2433,8 @@ class GlesWorldRenderer(
                 maxScriptErrorBadges = labelEffectsBudget.maxVisibleScriptErrorBadges,
                 maxDistanceMeters = labelEffectsBudget.maxWorldLabelDistanceMeters,
                 positionChangeThresholdPx = labelEffectsBudget.worldLabelPositionThresholdPx,
+                avatarComplexityProvider = { avatarTracker.complexityReportForLocalId(it) },
+                maxAvatarComplexity = avatarTracker.maxAvatarComplexity,
             )
             gizmoController.updateFrame(
                 pose = pose,
