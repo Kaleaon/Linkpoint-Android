@@ -99,6 +99,33 @@ class FrustumCuller private constructor(
         }
 
         /**
+         * Construct the 6 frustum planes for a planar-reflection camera mirrored across
+         * `z = waterHeight`, matching `proj * view * M(waterHeight)` where
+         * `M(x, y, z) = (x, y, 2 * waterHeight - z)`.
+         */
+        fun fromMirroredCamera(
+            pose: CameraPose,
+            waterHeight: Float,
+            aspect: Float,
+            near: Float = 0.1f,
+            far: Float = 256f,
+        ): FrustumCuller {
+            val twoH = 2f * waterHeight
+            val mirroredPose = CameraPose(
+                eye = Vec3(pose.eye.x, pose.eye.y, twoH - pose.eye.z),
+                center = Vec3(pose.center.x, pose.center.y, twoH - pose.center.z),
+                up = Vec3(pose.up.x, pose.up.y, -pose.up.z),
+                fovYDegrees = pose.fovYDegrees,
+            )
+            return fromCamera(
+                pose = mirroredPose,
+                aspect = aspect,
+                near = near,
+                far = far,
+            )
+        }
+
+        /**
          * Construct the 6 frustum planes for a [SpotProjector] matching `ProjectorShadowPass`
          * (`origin`, `axis`, `up`, `tanHalfFov`, `aspect`, `near`, and `far` clamped to `size`).
          */
