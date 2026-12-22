@@ -3200,6 +3200,8 @@
     <string name="world_sound_ears_avatar_summary">3D 패닝이 아바타 위치와 방향을 따릅니다</string>
     <string name="world_sound_ears_camera_summary">3D 패닝이 카메라 위치와 시선 방향을 따릅니다</string>
     <string name="world_sound_enter_an_http_or_https">http:// 또는 https:// 스트림 URL을 입력하십시오.</string>
+    <string name="world_sound_environment_acoustics">환경 음향</string>
+    <string name="world_sound_environment_acoustics_summary">3D 월드 오디오에 수중 감쇠, 실내 잔향 및 폭풍 공기 감쇠를 적용합니다</string>
     <string name="world_sound_explorer_blacklist_perm">차단 목록 (영구)</string>
     <string name="world_sound_explorer_blacklist_temp">차단 목록 (세션)</string>
     <string name="world_sound_explorer_blacklisted">차단됨</string>

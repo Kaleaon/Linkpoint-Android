@@ -198,7 +198,9 @@ class ReconnectingSimulatorGateTest {
 
     @Test
     fun buildStudioSheetGatesSimulatorControlsAndShowsReconnectingBanner() {
-        val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt")
+        val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") +
+            readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt") +
+            readAppSource("app/linkpoint/viewer/ui/BuildStudioPbrSection.kt")
 
         assertTrue(
             "BuildStudioSheet must collect session.state",
@@ -586,7 +588,8 @@ class ReconnectingSimulatorGateTest {
 
     @Test
     fun mapScreenGatesSimulatorActionsWhileKeepingLocalControlsInteractive() {
-        val map = readAppSource("app/linkpoint/viewer/ui/MapScreen.kt")
+        val map = readAppSource("app/linkpoint/viewer/ui/MapScreen.kt") +
+            readAppSource("app/linkpoint/viewer/ui/MapInspectorQuickActionsSection.kt")
 
         assertTrue(
             "MapScreen must collect host.session.state",
@@ -722,7 +725,8 @@ class ReconnectingSimulatorGateTest {
         val candidates = filterAddToTaskInventoryCandidates(state, "")
         assertEquals(listOf(normalItem.id), candidates.map { it.id })
 
-        val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt")
+        val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") +
+            readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt")
         assertTrue(
             "BuildStudioSheet must guard no-copy moves with !invItem.canOwnerCopy",
             buildStudio.contains("if (!invItem.canOwnerCopy)"),

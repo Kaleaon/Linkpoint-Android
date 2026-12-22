@@ -682,7 +682,7 @@ class UiSemanticTokenGuardrailTest {
     private val circularBoxAllowlist = mapOf(
         "AssetUploadPreviewCards.kt" to 1,
         "BuildStudioAlignUi.kt" to 1,
-        "BuildStudioSheet.kt" to 1,
+        "BuildStudioPbrSection.kt" to 1,
         "CacheSettingsSection.kt" to 2,
         "ChatRichContent.kt" to 1,
         "ContactSetsUi.kt" to 8,
