@@ -1107,6 +1107,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioModels.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioContentsTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTextureTab.kt",
@@ -2068,6 +2069,7 @@ class AccessibleControlsTest {
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioModels.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTextureTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt",
