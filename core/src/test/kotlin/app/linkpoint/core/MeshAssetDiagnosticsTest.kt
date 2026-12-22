@@ -56,7 +56,7 @@ class MeshAssetDiagnosticsTest {
         assertFalse("System avatar body rig should not have reversed normals", avatarReport.hasReversedNormals)
         assertFalse("System avatar body rig should not have inverted UVs", avatarReport.hasInvertedUvs)
         assertFalse("System avatar body rig should not have negative scaling", avatarReport.hasNegativeScaling)
-        assertEquals(4, avatarReport.faceReports.size)
+        assertEquals(5, avatarReport.faceReports.size)
         for (faceReport in avatarReport.faceReports) {
             assertFalse("Face ${faceReport.faceIndex} should not have reversed normals", faceReport.hasReversedNormals)
             assertFalse(
@@ -64,8 +64,9 @@ class MeshAssetDiagnosticsTest {
                 faceReport.hasInvertedUvs,
             )
         }
-        // HEAD and EYES faces should have zero inverted UV triangles.
-        assertEquals(0, avatarReport.faceReports[AvatarBodyMesh.FACE_HEAD].invertedUvTriangleCount)
+        // Both HEAD sub-faces and EYES face should have zero inverted UV triangles.
+        assertEquals(0, avatarReport.faceReports[AvatarBodyMesh.FACE_HEAD_LOWER].invertedUvTriangleCount)
+        assertEquals(0, avatarReport.faceReports[AvatarBodyMesh.FACE_HEAD_UPPER].invertedUvTriangleCount)
         assertEquals(0, avatarReport.faceReports[AvatarBodyMesh.FACE_EYES].invertedUvTriangleCount)
     }
 
