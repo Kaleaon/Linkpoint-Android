@@ -89,6 +89,22 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "test-vectors/",
     "tools/opensim/",
     "tools/j2k/",
+    "tools/ci/test_",
+)
+
+TESTS_ONLY_EXACT_FILES: frozenset[str] = frozenset(
+    {
+        "tools/ci/benchmark_baseline.json",
+        "tools/ci/collect_as_state_allowlist.txt",
+        "tools/ci/macrobenchmark_baseline.json",
+        "tools/ci/opensim_live_latency_baseline.json",
+        "tools/ci/opensim_workload_baseline.json",
+        "tools/ci/pss_soak_baseline.json",
+        "tools/ci/real_dispatcher_test_baseline.txt",
+        "tools/ci/source_scraping_test_allowlist.txt",
+        "tools/ci/thermal_stability_baseline.json",
+        "tools/ci/wall_clock_polling_baseline.txt",
+    }
 )
 
 DEFAULT_AUTHOR_NAME = "github-actions[bot]"
@@ -222,7 +238,7 @@ def _run_git_with_retry(
 
 def is_tests_only_path(rel_path: str) -> bool:
     norm = _normalize_rel_path(rel_path)
-    return norm.startswith(TESTS_ONLY_DIR_PREFIXES)
+    return norm in TESTS_ONLY_EXACT_FILES or norm.startswith(TESTS_ONLY_DIR_PREFIXES)
 
 
 def list_source_files(source_dir: Path) -> list[str]:
@@ -583,6 +599,7 @@ def export_sync_trees(
         "tests_only_file_count": len(tests_files),
         "tests_only_total_files": len(tests_files) + 1,
         "included_prefixes": list(TESTS_ONLY_DIR_PREFIXES),
+        "included_exact_files": sorted(TESTS_ONLY_EXACT_FILES),
     }
     manifest_path = tests_dir / SYNC_MANIFEST_FILENAME
     manifest_path.write_text(
@@ -678,6 +695,8 @@ def _mirror_tests_only_to_external_repo(
     author_name: str = DEFAULT_AUTHOR_NAME,
     author_email: str = DEFAULT_AUTHOR_EMAIL,
     target_branch: str = "main",
+    source_repo_dir: Path | None = None,
+    source_remote: str = "origin",
 ) -> str | None:
     """Mirror staged `tests-only` tree to an external repository using an isolated repo."""
     try:
@@ -774,6 +793,16 @@ def _mirror_tests_only_to_external_repo(
                 )
             parent_sha = rev_proc.stdout.strip()
 
+        if parent_sha is not None and source_repo_dir is not None:
+            _ensure_monotonic_source_commit(
+                repo_dir=source_repo_dir,
+                remote=source_remote,
+                branch_name=f"{external_repo}:{target_branch}",
+                parent_sha=parent_sha,
+                source_sha=source_sha,
+                parent_repo_dir=mirror_repo,
+            )
+
         tree_sha = _build_tree_from_dir(mirror_repo, tests_dir)
         if parent_sha is not None:
             parent_tree_proc = _run_git(
@@ -833,9 +862,10 @@ def _ensure_monotonic_source_commit(
     branch_name: str,
     parent_sha: str,
     source_sha: str,
+    parent_repo_dir: Path | None = None,
 ) -> None:
     """Reject publishing `source_sha` if it is strictly older than `parent_sha`'s `Source-Commit`."""
-    existing_source_sha = _read_source_commit_trailer(repo_dir, parent_sha)
+    existing_source_sha = _read_source_commit_trailer(parent_repo_dir or repo_dir, parent_sha)
     if existing_source_sha is None or existing_source_sha == source_sha:
         return
 
@@ -1003,6 +1033,8 @@ def publish_staged_branches(
             source_sha=sha,
             author_name=author_name,
             author_email=author_email,
+            source_repo_dir=resolved_repo,
+            source_remote=remote,
         )
 
     return updates
