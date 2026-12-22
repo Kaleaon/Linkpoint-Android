@@ -843,6 +843,74 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
+    fun polishedGlassShell_compactDockHas12dpFloatingMarginsAndPillTouchTargets() {
+        val viewportWidth = 360.dp
+        val viewportHeight = 640.dp
+        var glassEnabled by mutableStateOf(true)
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_DOCK }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                isWide = false,
+                                selected = selected,
+                                onSelect = { selected = it },
+                            ),
+                        ) {
+                            Text("Polished body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (effectsEnabled in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+                selected = NavDestination.WORLD
+            }
+            composeRule.waitForIdle()
+
+            val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+            assertEquals(
+                "Polished dock start margin must be 12.dp (glass=$effectsEnabled)",
+                12f,
+                dockBounds.left.value,
+                1.0f,
+            )
+            assertEquals(
+                "Polished dock end margin must be 12.dp (glass=$effectsEnabled)",
+                12f,
+                (viewportWidth - dockBounds.right).value,
+                1.0f,
+            )
+            assertEquals(
+                "Polished dock bottom margin must be 12.dp (glass=$effectsEnabled)",
+                12f,
+                (viewportHeight - dockBounds.bottom).value,
+                1.0f,
+            )
+
+            for (dest in NavDestination.COMPACT_ITEMS) {
+                val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Tab ${dest.testTagKey} width ${tabBounds.width} must be >= 48.dp (glass=$effectsEnabled)",
+                    tabBounds.width >= 47.5.dp,
+                )
+                assertTrue(
+                    "Tab ${dest.testTagKey} height ${tabBounds.height} must be >= 48.dp (glass=$effectsEnabled)",
+                    tabBounds.height >= 47.5.dp,
+                )
+            }
+        }
+    }
+
+    @Test
     fun orbitalHudCanopyAndFrostedChrome_renderAccessibleSubtitleAndGlassOffFallback() {
         val targetPalettes = listOf("metro_magenta", "bauhaus").map { key ->
             Palettes.ALL.first { it.key == key }
@@ -1359,7 +1427,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
         assertEquals("Scrolling to and clicking last rail tab should select $lastDest", lastDest, selected)
 
-        // 2. Portrait phone (360x800dp): full bottom telemetry bar with MOD, LINK, L$, CRT; no side rail
+        // 2. Portrait phone (360x800dp): full bottom telemetry bar with POS, LINK, L$, CRT; no side rail
         composeRule.runOnUiThread {
             viewportWidth = 360.dp
             viewportHeight = 800.dp
@@ -1372,7 +1440,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertExists()
         val inBottomTelemetry = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("MOD")).assertExists()
+        val _ = composeRule.onNode(inBottomTelemetry and hasText("POS")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("LINK")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("L$")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("1,250")).assertExists()
@@ -1401,7 +1469,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             "Tablet bottom telemetry bar ($tabletBottomChrome) must remain >= 52.dp",
             tabletBottomChrome >= 51.5.dp,
         )
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("MOD")).assertExists()
+        val _ = composeRule.onNode(inBottomTelemetry and hasText("POS")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("LINK")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("L$")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("1,250")).assertExists()
@@ -1631,6 +1699,69 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").performClick()
         composeRule.waitForIdle()
         assertEquals("Press wide rail tab activation should select WORLD", NavDestination.WORLD, selected)
+    }
+
+    @Test
+    fun brutalistShell_rendersCompactBottomBarAt360dpAndWideRailAt840dp() {
+        var isWide by mutableStateOf(false)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val viewportWidth = if (isWide) 840.dp else 360.dp
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.BRUTALIST) {
+                Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BRUTALIST,
+                        state = makeState(
+                            isWide = isWide,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Brutalist body")
+                    }
+                }
+            }
+        }
+
+        // Compact (360dp): renders shell_brutalist_bar without shell_brutalist_rail, >= 48dp touch targets, and tab selection.
+        val _ = composeRule.onNodeWithTag("shell_brutalist_bar").assertExists()
+        composeRule.onNodeWithTag("shell_brutalist_rail").assertDoesNotExist()
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+            val bounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Brutalist compact tab ${dest.testTagKey} width ${bounds.width} must be >= 48.dp",
+                bounds.width >= 47.5.dp,
+            )
+            assertTrue(
+                "Brutalist compact tab ${dest.testTagKey} height ${bounds.height} must be >= 48.dp",
+                bounds.height >= 47.5.dp,
+            )
+        }
+
+        val _ = composeRule
+            .onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals("Brutalist compact tab activation should select MAP", NavDestination.MAP, selected)
+
+        // Wide (840dp): renders shell_brutalist_rail without shell_brutalist_bar and exposes all 12 destinations.
+        composeRule.runOnUiThread {
+            isWide = true
+            selected = NavDestination.CHAT
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_brutalist_rail").assertExists()
+        composeRule.onNodeWithTag("shell_brutalist_bar").assertDoesNotExist()
+        for (dest in NavDestination.ALL_ITEMS) {
+            val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+        }
+
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Brutalist wide rail tab activation should select WORLD", NavDestination.WORLD, selected)
     }
 
     @Test

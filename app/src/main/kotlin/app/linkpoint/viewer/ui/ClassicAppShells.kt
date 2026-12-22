@@ -415,7 +415,7 @@ internal fun Win95ClassicShell(
                     .background(cs.surface)
                     .shadow(chromeElevation, RectangleShape)
                     .bevel3DFrame(sunken = false)
-                    .testTag("shell_win95_rail"),
+                    .testTag("shell_win95_compact_rail"),
                 contentPadding = PaddingValues((spacingUnit * 0.6f).coerceIn(4.dp, 8.dp)),
                 verticalArrangement = Arrangement.spacedBy((panelGap * 0.5f).coerceIn(2.dp, 6.dp)),
             ) {
@@ -469,7 +469,7 @@ internal fun Win95ClassicShell(
             state = state,
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            hideBottomBarOnWide = showCompactRail,
+            hideBottomBarOnWide = false,
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
@@ -581,143 +581,147 @@ internal fun Win95ClassicShell(
                     }
                 }
             },
-            bottomBar = {
-                ShellBottomBarContainer(
-                    minHeight = dockBarHeight,
-                    color = cs.surface,
-                    border = null,
-                    tonalElevation = chromeElevation,
-                    shadowElevation = chromeElevation,
-                    containerModifier = Modifier.bevel3DFrame(raised = true, thickness = 2.dp),
-                    modifier = Modifier.testTag("shell_win95_taskbar"),
-                ) {
-                    val taskbarItems =
-                        (if (state.isWide) NavDestination.ALL_ITEMS else NavDestination.COMPACT_ITEMS)
-                            .filterNot { it == NavDestination.MORE }
-                    val selectedTaskbarItem =
-                        if (state.isWide) {
-                            state.selectedDestination
-                        } else {
-                            state.selectedDestination.compactSelection()
-                        }
-                    AdaptiveCompactNavBar(
-                        items = taskbarItems,
-                        selectedItem = selectedTaskbarItem,
-                        forceScroll = state.isWide,
-                        contentPadding = PaddingValues(
-                            horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
-                            vertical = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
-                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
-                        verticalAlignment = Alignment.CenterVertically,
-                        leadingContent = {
-                            // Classic Start button opening More hub
-                            val startSelected =
-                                if (state.isWide) {
-                                    state.isDestinationActive(NavDestination.MORE)
-                                } else {
-                                    state.selectedDestination.compactSelection() == NavDestination.MORE
-                                }
-                            val startInteractionSource = remember { MutableInteractionSource() }
-                            Row(
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(navShape)
-                                    .background(cs.surface)
-                                    .bevel3DFrame(sunken = startSelected)
-                                    .shellTabFocusRing(startInteractionSource, navShape)
-                                    .audioClickable(
-                                        interactionSource = startInteractionSource,
-                                        indication = ripple(),
-                                        role = Role.Button,
-                                        sound = null,
-                                    ) { state.onSelectDestination(NavDestination.MORE) }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                                    .testTag("win95_start_button"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.GridView,
-                                    contentDescription = stringResource(R.string.shell_classic_start_menu),
-                                    tint = cs.primary,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = stringResource(R.string.shell_classic_start),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                )
-                            }
-                        },
-                    ) { dest, itemModifier, isScrollable ->
-                        val active =
+            bottomBar = if (showCompactRail) {
+                null
+            } else {
+                {
+                    ShellBottomBarContainer(
+                        minHeight = dockBarHeight,
+                        color = cs.surface,
+                        border = null,
+                        tonalElevation = chromeElevation,
+                        shadowElevation = chromeElevation,
+                        containerModifier = Modifier.bevel3DFrame(raised = true, thickness = 2.dp),
+                        modifier = Modifier.testTag("shell_win95_taskbar"),
+                    ) {
+                        val taskbarItems =
+                            (if (state.isWide) NavDestination.ALL_ITEMS else NavDestination.COMPACT_ITEMS)
+                                .filterNot { it == NavDestination.MORE }
+                        val selectedTaskbarItem =
                             if (state.isWide) {
-                                state.isDestinationActive(dest)
+                                state.selectedDestination
                             } else {
-                                state.selectedDestination.compactSelection() == dest
+                                state.selectedDestination.compactSelection()
                             }
-                        val tabModifier = itemModifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(navShape)
-                            .background(if (active) cs.surfaceContainerHigh else cs.surface)
-                            .bevel3DFrame(sunken = active, doubleBevel = false)
-                            .shellTabSelectable(
-                                selected = active,
-                                shape = navShape,
-                                onClick = { state.onSelectDestination(dest) },
-                            )
-                            .shellChatDropTarget(state, dest, navShape)
-                            .padding(horizontal = if (isScrollable) 10.dp else 2.dp, vertical = 4.dp)
-                            .testTag("nav_tab_${dest.testTagKey}")
-                        if (state.isWide) {
-                            Row(
-                                modifier = tabModifier,
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.primary else cs.onSurface,
-                                    iconSize = 16.dp,
-                                    active = active,
+                        AdaptiveCompactNavBar(
+                            items = taskbarItems,
+                            selectedItem = selectedTaskbarItem,
+                            forceScroll = state.isWide,
+                            contentPadding = PaddingValues(
+                                horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                                vertical = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
+                            scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
+                            verticalAlignment = Alignment.CenterVertically,
+                            leadingContent = {
+                                // Classic Start button opening More hub
+                                val startSelected =
+                                    if (state.isWide) {
+                                        state.isDestinationActive(NavDestination.MORE)
+                                    } else {
+                                        state.selectedDestination.compactSelection() == NavDestination.MORE
+                                    }
+                                val startInteractionSource = remember { MutableInteractionSource() }
+                                Row(
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .clip(navShape)
+                                        .background(cs.surface)
+                                        .bevel3DFrame(sunken = startSelected)
+                                        .shellTabFocusRing(startInteractionSource, navShape)
+                                        .audioClickable(
+                                            interactionSource = startInteractionSource,
+                                            indication = ripple(),
+                                            role = Role.Button,
+                                            sound = null,
+                                        ) { state.onSelectDestination(NavDestination.MORE) }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                                        .testTag("win95_start_button"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.GridView,
+                                        contentDescription = stringResource(R.string.shell_classic_start_menu),
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.shell_classic_start),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = cs.onSurface,
+                                        maxLines = 1,
+                                    )
+                                }
+                            },
+                        ) { dest, itemModifier, isScrollable ->
+                            val active =
+                                if (state.isWide) {
+                                    state.isDestinationActive(dest)
+                                } else {
+                                    state.selectedDestination.compactSelection() == dest
+                                }
+                            val tabModifier = itemModifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .clip(navShape)
+                                .background(if (active) cs.surfaceContainerHigh else cs.surface)
+                                .bevel3DFrame(sunken = active, doubleBevel = false)
+                                .shellTabSelectable(
+                                    selected = active,
+                                    shape = navShape,
+                                    onClick = { state.onSelectDestination(dest) },
                                 )
-                                Text(
-                                    text = localizedTabLabel(dest, useRailLabel = true),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Clip,
-                                )
-                            }
-                        } else {
-                            Column(
-                                modifier = tabModifier,
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.primary else cs.onSurface,
-                                    iconSize = 16.dp,
-                                    active = active,
-                                )
-                                Text(
-                                    text = localizedTabLabel(dest),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                    softWrap = !isScrollable,
-                                    overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                )
+                                .shellChatDropTarget(state, dest, navShape)
+                                .padding(horizontal = if (isScrollable) 10.dp else 2.dp, vertical = 4.dp)
+                                .testTag("nav_tab_${dest.testTagKey}")
+                            if (state.isWide) {
+                                Row(
+                                    modifier = tabModifier,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    ShellBadgedTabIcon(
+                                        destination = dest,
+                                        badgeCount = state.badgeCount(dest),
+                                        tint = if (active) cs.primary else cs.onSurface,
+                                        iconSize = 16.dp,
+                                        active = active,
+                                    )
+                                    Text(
+                                        text = localizedTabLabel(dest, useRailLabel = true),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                        color = cs.onSurface,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Clip,
+                                    )
+                                }
+                            } else {
+                                Column(
+                                    modifier = tabModifier,
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    ShellBadgedTabIcon(
+                                        destination = dest,
+                                        badgeCount = state.badgeCount(dest),
+                                        tint = if (active) cs.primary else cs.onSurface,
+                                        iconSize = 16.dp,
+                                        active = active,
+                                    )
+                                    Text(
+                                        text = localizedTabLabel(dest),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                        color = cs.onSurface,
+                                        maxLines = 1,
+                                        softWrap = !isScrollable,
+                                        overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }
