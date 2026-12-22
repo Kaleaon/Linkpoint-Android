@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
@@ -479,7 +480,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         key = SETTINGS_CONTROLS_PANEL_KEY,
         titleRes = R.string.settings_controls_panel_title,
         keywordsRes = R.string.settings_search_keywords_controls,
-        keywords = listOf("controls", "gamepad", "controller", "haptics"),
+        keywords = listOf("controls", "gamepad", "controller", "haptics", "typing", "animation", "indicator"),
         category = SettingsPanelCategory.GRAPHICS_CONTROLS,
         defaultExpanded = false,
     ),
@@ -578,6 +579,25 @@ internal fun defaultSettingsPanelExpandedState(
     descriptors: List<SettingsPanelDescriptor> = SETTINGS_PANEL_DESCRIPTORS,
 ): Map<String, Boolean> = descriptors.associate { it.key to it.defaultExpanded }
 
+internal fun settingsPanelExpandedStateForFilter(
+    selectedCategory: SettingsPanelCategory?,
+    searchQuery: String,
+    matchingDescriptors: List<SettingsPanelDescriptor>,
+    descriptors: List<SettingsPanelDescriptor> = SETTINGS_PANEL_DESCRIPTORS,
+): Map<String, Boolean> {
+    if (selectedCategory == null && searchQuery.isBlank()) {
+        return defaultSettingsPanelExpandedState(descriptors)
+    }
+    val expandedKeys = if (searchQuery.isNotBlank()) {
+        matchingDescriptors.mapTo(HashSet()) { it.key }
+    } else {
+        filterSettingsPanelsByCategory(descriptors, selectedCategory).mapTo(HashSet()) { it.key }
+    }
+    return descriptors.associate { descriptor ->
+        descriptor.key to (descriptor.defaultExpanded || descriptor.key in expandedKeys)
+    }
+}
+
 internal fun filterSettingsPanelsByCategory(
     descriptors: List<SettingsPanelDescriptor>,
     category: SettingsPanelCategory?,
@@ -653,6 +673,35 @@ internal fun filterSettingsPanels(
  * with blank format arguments where only the template words matter.
  * Kept outside [SettingsScreen] so its composable-size ceiling holds.
  */
+/**
+ * Advanced-panel subtitle (RLVa state). Kept outside [SettingsScreen] so
+ * its composable-size ceiling holds, like [settingsPanelSearchText].
+ */
+@Composable
+private fun settingsAdvancedSubtitle(rlvaEnabled: Boolean, restrictionCount: Int): String =
+    if (rlvaEnabled) {
+        pluralStringResource(
+            R.plurals.settings_advanced_subtitle_rlva_active,
+            restrictionCount,
+            restrictionCount,
+        )
+    } else {
+        stringResource(R.string.settings_advanced_subtitle_rlva_disabled)
+    }
+
+/** Diagnostics-panel subtitle (auto-capture state + report count). */
+@Composable
+private fun settingsDiagnosticsSubtitle(autoCapture: Boolean, reportCount: Int): String =
+    pluralStringResource(
+        if (autoCapture) {
+            R.plurals.settings_diagnostics_subtitle_auto_capture_on
+        } else {
+            R.plurals.settings_diagnostics_subtitle_auto_capture_off
+        },
+        reportCount,
+        reportCount,
+    )
+
 @Composable
 internal fun settingsPanelSearchText(
     brandSubtitle: String,
@@ -767,8 +816,9 @@ private fun SettingsSearchAndCategoryHeader(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = densityTokens.screenPadding, bottom = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(top = densityTokens.screenPadding)
+            .testTag("settings_search_and_category_header"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(
             modifier = Modifier
@@ -828,28 +878,34 @@ private fun SettingsCategoryPillBar(
     onSelectCategory: (SettingsPanelCategory?) -> Unit,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    ThemedFlowActionRow(
+    LazyRow(
         modifier = Modifier
-            .padding(horizontal = densityTokens.screenPadding)
+            .fillMaxWidth()
             .selectableGroup()
             .testTag("settings_category_pill_bar"),
-        horizontalSpacing = 8.dp,
-        verticalSpacing = 6.dp,
+        contentPadding = PaddingValues(horizontal = densityTokens.screenPadding),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        ThemedChip(
-            selected = selectedCategory == null,
-            onClick = { onSelectCategory(null) },
-            label = {
-                Text(
-                    text = stringResource(R.string.enum_controls_section_filter_all),
-                    maxLines = 1,
-                )
-            },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag(settingsCategoryPillTag(null)),
-        )
-        for (category in SettingsPanelCategory.entries) {
+        item(key = settingsCategoryPillTag(null)) {
+            ThemedChip(
+                selected = selectedCategory == null,
+                onClick = { onSelectCategory(null) },
+                label = {
+                    Text(
+                        text = stringResource(R.string.enum_controls_section_filter_all),
+                        maxLines = 1,
+                    )
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag(settingsCategoryPillTag(null)),
+            )
+        }
+        items(
+            items = SettingsPanelCategory.entries,
+            key = { settingsCategoryPillTag(it) },
+        ) { category ->
             ThemedChip(
                 selected = selectedCategory == category,
                 onClick = { onSelectCategory(category) },
@@ -1062,24 +1118,8 @@ internal fun SettingsScreen(
             lovenseConfig.intensityCap,
         )
     }
-    val advancedSubtitle = if (rlvaEnabled) {
-        pluralStringResource(
-            R.plurals.settings_advanced_subtitle_rlva_active,
-            rlvaRestrictions.size,
-            rlvaRestrictions.size,
-        )
-    } else {
-        stringResource(R.string.settings_advanced_subtitle_rlva_disabled)
-    }
-    val diagnosticsSubtitle = pluralStringResource(
-        if (autoCapture) {
-            R.plurals.settings_diagnostics_subtitle_auto_capture_on
-        } else {
-            R.plurals.settings_diagnostics_subtitle_auto_capture_off
-        },
-        reportCount.size,
-        reportCount.size,
-    )
+    val advancedSubtitle = settingsAdvancedSubtitle(rlvaEnabled, rlvaRestrictions.size)
+    val diagnosticsSubtitle = settingsDiagnosticsSubtitle(autoCapture, reportCount.size)
     val (panelSubtitles, panelCategories) = settingsPanelSearchText(
         brandSubtitle = "${activeLayout.name} · ${activePalette.name} · ${stringResource(activeGroup.labelRes)}",
         graphicsLabel = graphicsLabel,
@@ -1118,7 +1158,7 @@ internal fun SettingsScreen(
         }
         searchQuery = ""
         selectedCategoryName = null
-        expandedPanels = expandedPanels + (targetKey to true)
+        expandedPanels = (if (needsRecompose) defaultSettingsPanelExpandedState() else expandedPanels) + (targetKey to true)
         if (needsRecompose) {
             snapshotFlow {
                 val currentSubView = host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_SETTINGS] ?: "prefs"
@@ -1155,22 +1195,46 @@ internal fun SettingsScreen(
             if (activeSubView != "cache") {
                 SettingsSearchAndCategoryHeader(
                     searchQuery = searchQuery,
-                    onSearchQueryChange = { searchQuery = it },
+                    onSearchQueryChange = { nextQuery ->
+                        val prevTrimmed = searchQuery.trim()
+                        searchQuery = nextQuery
+                        if (nextQuery.trim() != prevTrimmed) {
+                            val matching = filterSettingsPanels(
+                                descriptors = categoryDescriptors,
+                                query = nextQuery,
+                                titleProvider = { panelTitles[it.key].orEmpty() },
+                                subtitleProvider = { panelSubtitles[it.key].orEmpty() },
+                                keywordsProvider = { panelKeywords[it.key].orEmpty() },
+                                categoryProvider = { panelCategories[it.key].orEmpty() },
+                                locale = activeLocale,
+                            )
+                            expandedPanels = settingsPanelExpandedStateForFilter(selectedCategory, nextQuery, matching)
+                        }
+                    },
                     onClearSearch = {
                         searchQuery = ""
+                        expandedPanels = settingsPanelExpandedStateForFilter(selectedCategory, "", categoryDescriptors)
                         val expectedCount = categoryDescriptors.size
                         settingsScrollScope.launch {
-                            snapshotFlow { settingsListState.layoutInfo.totalItemsCount }
-                                .first { it >= expectedCount }
+                            snapshotFlow { settingsListState.layoutInfo.totalItemsCount }.first { it >= expectedCount }
                             settingsListState.scrollToItem(0)
                         }
                     },
                     selectedCategory = selectedCategory,
                     onSelectCategory = { nextCategory ->
                         selectedCategoryName = nextCategory?.name
-                        settingsScrollScope.launch {
-                            settingsListState.scrollToItem(0)
-                        }
+                        val nextCategoryDescriptors = filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, nextCategory)
+                        val matching = filterSettingsPanels(
+                            descriptors = nextCategoryDescriptors,
+                            query = searchQuery,
+                            titleProvider = { panelTitles[it.key].orEmpty() },
+                            subtitleProvider = { panelSubtitles[it.key].orEmpty() },
+                            keywordsProvider = { panelKeywords[it.key].orEmpty() },
+                            categoryProvider = { panelCategories[it.key].orEmpty() },
+                            locale = activeLocale,
+                        )
+                        expandedPanels = settingsPanelExpandedStateForFilter(nextCategory, searchQuery, matching)
+                        settingsScrollScope.launch { settingsListState.scrollToItem(0) }
                     },
                 )
             }
@@ -1196,6 +1260,7 @@ internal fun SettingsScreen(
                             onAction = {
                                 searchQuery = ""
                                 selectedCategoryName = null
+                                expandedPanels = defaultSettingsPanelExpandedState()
                                 settingsScrollScope.launch {
                                     snapshotFlow { settingsListState.layoutInfo.totalItemsCount }
                                         .first { it >= SETTINGS_PANEL_DESCRIPTORS.size }
@@ -1537,6 +1602,7 @@ internal fun SettingsScreen(
                                         onCheckedChange = { enabled -> host.setAutoSendDictatedChat(enabled) },
                                         modifier = Modifier.testTag("settings_auto_send_dictated_chat_toggle"),
                                     )
+                                    SettingsChatTypingSection(host = host)
                                     SettingsChatCommandAndAutoReplaceSection(
                                         host = host,
                                         buttonShape = buttonShape,
@@ -2215,6 +2281,56 @@ private fun SettingsDiagnosticsPanel(
             )
         }
     }
+}
+
+@Composable
+private fun SettingsChatTypingSection(host: ViewerHost) {
+    val playTypingAnimation by host.playTypingAnimation.collectAsStateWithLifecycle()
+    val sendLocalTypingIndicators by host.sendLocalTypingIndicators.collectAsStateWithLifecycle()
+    val sendImTypingIndicators by host.sendImTypingIndicators.collectAsStateWithLifecycle()
+
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_chat_play_typing_animation_title),
+        summary =
+        stringResource(
+            if (playTypingAnimation) {
+                R.string.settings_chat_play_typing_animation_summary_on
+            } else {
+                R.string.settings_chat_play_typing_animation_summary_off
+            },
+        ),
+        checked = playTypingAnimation,
+        onCheckedChange = { enabled -> host.setPlayTypingAnimation(enabled) },
+        modifier = Modifier.testTag("settings_play_typing_animation_toggle"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_chat_send_local_typing_indicators_title),
+        summary =
+        stringResource(
+            if (sendLocalTypingIndicators) {
+                R.string.settings_chat_send_local_typing_indicators_summary_on
+            } else {
+                R.string.settings_chat_send_local_typing_indicators_summary_off
+            },
+        ),
+        checked = sendLocalTypingIndicators,
+        onCheckedChange = { enabled -> host.setSendLocalTypingIndicators(enabled) },
+        modifier = Modifier.testTag("settings_send_local_typing_indicators_toggle"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_chat_send_im_typing_indicators_title),
+        summary =
+        stringResource(
+            if (sendImTypingIndicators) {
+                R.string.settings_chat_send_im_typing_indicators_summary_on
+            } else {
+                R.string.settings_chat_send_im_typing_indicators_summary_off
+            },
+        ),
+        checked = sendImTypingIndicators,
+        onCheckedChange = { enabled -> host.setSendImTypingIndicators(enabled) },
+        modifier = Modifier.testTag("settings_send_im_typing_indicators_toggle"),
+    )
 }
 
 @Composable
