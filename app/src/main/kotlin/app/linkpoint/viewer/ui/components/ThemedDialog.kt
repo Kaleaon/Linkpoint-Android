@@ -55,6 +55,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
@@ -176,10 +177,11 @@ internal fun modalChromeTokens(
         CardStyle.FROSTED, CardStyle.RULE, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL,
         -> pack.borderWidth.coerceAtLeast(1.dp)
     }
-    val border: BorderStroke? = if (pack.look.card == CardStyle.BEVEL) {
-        resolved.panelBorder
-    } else {
-        BorderStroke(borderWidth, borderColor)
+    val isFrosted = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED
+    val border: BorderStroke? = when {
+        isFrosted && glassEnabled -> null
+        pack.look.card == CardStyle.BEVEL -> resolved.panelBorder
+        else -> BorderStroke(borderWidth, borderColor)
     }
 
     val rawDragHandleColor = when (pack.look.card) {
@@ -277,6 +279,7 @@ fun ThemedModalDialog(
         }
     }
 
+    RegisterBackdropBlurOverlay()
     Dialog(
         onDismissRequest = handleDismiss,
         properties = properties,
@@ -293,8 +296,12 @@ fun ThemedModalDialog(
  *
  * Applies [LocalLinkpointLook] and [panelChromeStyle] (shape, contrast-verified border, pack
  * decorators such as LCARS elbow spines, Win95/Winamp 3D bevels, Pip-Boy corner brackets, and
- * Liquid Glass blur), sets TalkBack `paneTitle` and `heading()` semantics, preserves `imePadding()`,
- * and guarantees >= 48dp minimum touch targets on close and footer controls.
+ * Liquid Glass frosted surfaces with palette overlay tints), activates gated API 31+ `RenderEffect`
+ * backdrop blur on underlying 2D Compose container layers when `SurfaceTreatment.FROSTED`,
+ * `LocalGlassEffectsEnabled`, and `UiEffectsPolicy` permit (falling back cleanly to procedural
+ * frosted fills on API < 31, constrained hardware, or active power/thermal throttling without
+ * touching `WorldSurfaceView`), sets TalkBack `paneTitle` and `heading()` semantics, preserves
+ * `imePadding()`, and guarantees >= 48dp minimum touch targets on close and footer controls.
  */
 @Composable
 fun ThemedDialog(
@@ -446,6 +453,7 @@ internal fun ThemedDialog(
     val resolvedSurfaceColor = if (containerColor != Color.Unspecified) containerColor else tokens.surfaceColor
     val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else tokens.contentColor
 
+    RegisterBackdropBlurOverlay()
     Dialog(
         onDismissRequest = handleDismiss,
         properties = properties,

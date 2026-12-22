@@ -7,7 +7,6 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1272,224 +1271,6 @@ fun chatAnnouncementLabels(): ChatAnnouncementLabels {
 }
 
 private fun String.announceFormat(vararg args: Any): String = LocaleFormatters.format(this, *args)
-
-/**
- * Pure state machine that suppresses historical chat scrollback on mount, filters outgoing and
- * muted messages, and coalesces bursts of newly arrived chat/IM or group-chat messages into
- * rate-limited polite announcements (`throttleMs`, default 1.5s).
- */
-class ChatAnnouncementCoalescer(
-    val throttleMs: Long = AccessibleControlsDefaults.CHAT_ANNOUNCE_THROTTLE_MS,
-    val labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
-) {
-    private sealed class PendingItem {
-        data class Chat(val entry: ChatEntry, val displaySender: String? = null) : PendingItem()
-        data class Group(val entry: GroupChatEntry, val groupName: String?) : PendingItem()
-        data class Conference(val entry: ConferenceChatEntry, val conferenceTitle: String?) : PendingItem()
-    }
-
-    private var initialized = false
-    private var lastSeenId: Long = Long.MIN_VALUE
-    private var initializedGroup = false
-    private val lastSeenGroupIds = HashMap<UUID, Long>()
-    private var initializedConference = false
-    private val lastSeenConferenceIds = HashMap<UUID, Long>()
-    private var lastEmitMs: Long = Long.MIN_VALUE
-    private val pending = ArrayList<PendingItem>()
-
-    val hasPending: Boolean
-        get() = pending.isNotEmpty()
-
-    /** Clears any queued announcements without resetting the high-water marks. */
-    fun discardPending() {
-        pending.clear()
-    }
-
-    /**
-     * Ingests the current transcript snapshot. On the first call, establishes the baseline high-water
-     * mark so existing scrollback is not re-announced. When [suppress] is `true`, advances the
-     * high-water mark and discards pending entries so suppressed messages are never replayed later.
-     * Returns `true` when new announceable entries were queued.
-     */
-    fun ingest(
-        entries: List<ChatEntry>,
-        mutedIds: Set<UUID> = emptySet(),
-        suppress: Boolean = false,
-        senderDisplay: ((ChatEntry) -> String)? = null,
-    ): Boolean {
-        if (!initialized) {
-            initialized = true
-            lastSeenId = entries.filterNot { it.isHistorical }.maxOfOrNull { it.id } ?: Long.MIN_VALUE
-            return false
-        }
-        var added = false
-        for (entry in entries) {
-            if (entry.isHistorical) continue
-            if (entry.id <= lastSeenId) continue
-            lastSeenId = entry.id
-            if (suppress) continue
-            if (entry.outgoing) continue
-            if (entry.fromId != null && entry.fromId in mutedIds) continue
-            if (entry.text.isBlank()) continue
-            pending += PendingItem.Chat(entry, senderDisplay?.invoke(entry))
-            added = true
-        }
-        if (suppress) {
-            pending.clear()
-            return false
-        }
-        return added
-    }
-
-    /**
-     * Ingests a group-chat transcript snapshot ([GroupChatEntry] list). On the first call,
-     * establishes per-group high-water marks so scrollback is not re-announced.
-     */
-    fun ingestGroupChat(
-        entries: List<GroupChatEntry>,
-        groupNames: Map<UUID, String> = emptyMap(),
-        mutedIds: Set<UUID> = emptySet(),
-        suppress: Boolean = false,
-    ): Boolean {
-        if (!initializedGroup) {
-            initializedGroup = true
-            for (entry in entries) {
-                if (entry.isHistorical) continue
-                val prev = lastSeenGroupIds[entry.groupId] ?: Long.MIN_VALUE
-                if (entry.id > prev) lastSeenGroupIds[entry.groupId] = entry.id
-            }
-            return false
-        }
-        var added = false
-        for (entry in entries) {
-            if (entry.isHistorical) continue
-            val prev = lastSeenGroupIds[entry.groupId] ?: Long.MIN_VALUE
-            if (entry.id <= prev) continue
-            lastSeenGroupIds[entry.groupId] = entry.id
-            if (suppress) continue
-            if (entry.outgoing) continue
-            if (entry.fromId != null && entry.fromId in mutedIds) continue
-            if (entry.text.isBlank()) continue
-            pending += PendingItem.Group(entry, groupNames[entry.groupId])
-            added = true
-        }
-        if (suppress) {
-            pending.clear()
-            return false
-        }
-        return added
-    }
-
-    /**
-     * Ingests a conference-chat transcript snapshot ([ConferenceChatEntry] list). On the first
-     * call, establishes per-conference high-water marks so scrollback is not re-announced.
-     */
-    fun ingestConferenceChat(
-        entries: List<ConferenceChatEntry>,
-        conferenceTitles: Map<UUID, String> = emptyMap(),
-        mutedIds: Set<UUID> = emptySet(),
-        suppress: Boolean = false,
-    ): Boolean {
-        if (!initializedConference) {
-            initializedConference = true
-            for (entry in entries) {
-                val prev = lastSeenConferenceIds[entry.sessionId] ?: Long.MIN_VALUE
-                if (entry.id > prev) lastSeenConferenceIds[entry.sessionId] = entry.id
-            }
-            return false
-        }
-        var added = false
-        for (entry in entries) {
-            val prev = lastSeenConferenceIds[entry.sessionId] ?: Long.MIN_VALUE
-            if (entry.id <= prev) continue
-            lastSeenConferenceIds[entry.sessionId] = entry.id
-            if (suppress) continue
-            if (entry.outgoing) continue
-            if (entry.fromId != null && entry.fromId in mutedIds) continue
-            if (entry.text.isBlank()) continue
-            pending += PendingItem.Conference(entry, conferenceTitles[entry.sessionId])
-            added = true
-        }
-        if (suppress) {
-            pending.clear()
-            return false
-        }
-        return added
-    }
-
-    /**
-     * Remaining delay in milliseconds before the next announcement may be emitted at [nowMs].
-     */
-    fun remainingDelayMs(nowMs: Long): Long {
-        if (pending.isEmpty()) return 0L
-        if (lastEmitMs == Long.MIN_VALUE) return throttleMs
-        val elapsed = (nowMs - lastEmitMs).coerceAtLeast(0L)
-        return (throttleMs - elapsed).coerceAtLeast(0L)
-    }
-
-    /**
-     * Flushes all queued entries if the throttle window has elapsed (or when [force] is true after
-     * a scheduled coroutine delay) and returns the coalesced polite announcement text.
-     */
-    fun flush(nowMs: Long, force: Boolean = false): String? {
-        if (pending.isEmpty()) return null
-        if (!force && lastEmitMs != Long.MIN_VALUE && (nowMs - lastEmitMs) < throttleMs) {
-            return null
-        }
-        val snapshot = pending.toList()
-        pending.clear()
-        lastEmitMs = nowMs
-        if (snapshot.all { it is PendingItem.Chat }) {
-            val chatItems = snapshot.map { it as PendingItem.Chat }
-            val displayById = chatItems.associate { it.entry.id to it.displaySender }
-            return AccessibleControlsDefaults.formatCoalescedChatAnnouncement(
-                chatItems.map { it.entry },
-                { entry ->
-                    displayById[entry.id] ?: entry.fromName.ifBlank { labels.unknownSender }
-                },
-                labels,
-            )
-        }
-        if (snapshot.all { it is PendingItem.Group }) {
-            val groupEntries = snapshot.map { (it as PendingItem.Group).entry }
-            val names = buildMap {
-                for (item in snapshot) {
-                    val g = item as PendingItem.Group
-                    if (!g.groupName.isNullOrBlank()) put(g.entry.groupId, g.groupName)
-                }
-            }
-            return AccessibleControlsDefaults.formatCoalescedGroupChatAnnouncement(groupEntries, names, labels)
-        }
-        if (snapshot.all { it is PendingItem.Conference }) {
-            val conferenceEntries = snapshot.map { (it as PendingItem.Conference).entry }
-            val titles = buildMap {
-                for (item in snapshot) {
-                    val conf = item as PendingItem.Conference
-                    if (!conf.conferenceTitle.isNullOrBlank()) put(conf.entry.sessionId, conf.conferenceTitle)
-                }
-            }
-            return AccessibleControlsDefaults.formatCoalescedConferenceChatAnnouncement(conferenceEntries, titles, labels)
-        }
-        return when (val latest = snapshot.last()) {
-            is PendingItem.Chat -> {
-                val sender = latest.displaySender?.takeIf { it.isNotBlank() }
-                    ?: latest.entry.fromName.ifBlank { labels.unknownSender }
-                val body = AccessibleControlsDefaults.formatChatBodyText(latest.entry, labels)
-                labels.newMessagesLatest(snapshot.size, sender, body)
-            }
-
-            is PendingItem.Group -> {
-                val sender = latest.entry.fromName.ifBlank { labels.unknownSender }
-                labels.newMessagesLatest(snapshot.size, sender, latest.entry.text)
-            }
-
-            is PendingItem.Conference -> {
-                val sender = latest.entry.fromName.ifBlank { labels.unknownSender }
-                labels.newMessagesLatest(snapshot.size, sender, latest.entry.text)
-            }
-        }
-    }
-}
 
 /** Localized Auto-Pilot TalkBack announcement templates; English defaults preserve tests. */
 data class AutoPilotAnnouncementLabels(
@@ -2838,7 +2619,6 @@ fun ThemedExpandableRow(
  * opens a numeric entry [ThemedDialog], and double-tap reset to [defaultValue]. All precision
  * options default to disabled so compact non-studio callers preserve their existing layout.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ThemedLabeledSlider(
     label: String,
@@ -3387,7 +3167,6 @@ internal fun stepPrecisionSliderValue(
     return scaled.coerceIn(valueRange.start, valueRange.endInclusive)
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SliderNumericValueChip(
     label: String,
