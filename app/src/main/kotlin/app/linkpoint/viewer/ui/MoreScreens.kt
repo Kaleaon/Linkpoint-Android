@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -610,359 +611,362 @@ fun MoreScreen(
         val cardBorder = hubChrome.sectionCardBorder
         val profileAndTileBorder = hubChrome.profileAndTileBorder
 
-        ResponsiveLazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            listModifier = Modifier.testTag("more_menu_list"),
-            maxWidth = 760.dp,
-        ) {
-            item(key = "my_profile") {
-                val dotColor =
-                    when (presence.status) {
-                        PresenceStatus.ONLINE -> cs.primary
-                        PresenceStatus.AWAY -> cs.tertiary
-                        PresenceStatus.BUSY -> cs.error
-                    }
-                val residentTitle =
-                    if (navChrome == NavChrome.PIP_BOY) {
-                        "[ ${host.activeAccountLabel().uppercase()} ]"
-                    } else {
-                        host.activeAccountLabel()
-                    }
-                val profileDecor =
-                    when (look.previewCardChrome) {
-                        PreviewCardChrome.LIQUID_GLASS -> {
-                            Modifier.themedLiquidGlass(
-                                cornerRadius = 26.dp,
-                                alpha = 0.80f,
-                                refractionStrength = 0.9f,
-                            )
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val quickTileColumns = if (maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT) 1 else 2
+            ResponsiveLazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                listModifier = Modifier.testTag("more_menu_list"),
+                maxWidth = 760.dp,
+            ) {
+                item(key = "my_profile") {
+                    val dotColor =
+                        when (presence.status) {
+                            PresenceStatus.ONLINE -> cs.primary
+                            PresenceStatus.AWAY -> cs.tertiary
+                            PresenceStatus.BUSY -> cs.error
                         }
-
-                        PreviewCardChrome.BEVEL_3D -> {
-                            Modifier.bevel3DFrame(
-                                raised = true,
-                                thickness = 2.dp,
-                            )
+                    val residentTitle =
+                        if (navChrome == NavChrome.PIP_BOY) {
+                            "[ ${host.activeAccountLabel().uppercase()} ]"
+                        } else {
+                            host.activeAccountLabel()
                         }
-
-                        PreviewCardChrome.FRUTIGER_AERO_GLOSS -> {
-                            if (hubChrome.useAeroProfileGloss) {
-                                Modifier.frutigerAeroGloss(
-                                    cornerRadius = hubChrome.profileGlossCornerRadius,
-                                    tint = cs.surfaceContainerHigh,
+                    val profileDecor =
+                        when (look.previewCardChrome) {
+                            PreviewCardChrome.LIQUID_GLASS -> {
+                                Modifier.themedLiquidGlass(
+                                    cornerRadius = 26.dp,
+                                    alpha = 0.80f,
+                                    refractionStrength = 0.9f,
                                 )
-                            } else {
+                            }
+
+                            PreviewCardChrome.BEVEL_3D -> {
+                                Modifier.bevel3DFrame(
+                                    raised = true,
+                                    thickness = 2.dp,
+                                )
+                            }
+
+                            PreviewCardChrome.FRUTIGER_AERO_GLOSS -> {
+                                if (hubChrome.useAeroProfileGloss) {
+                                    Modifier.frutigerAeroGloss(
+                                        cornerRadius = hubChrome.profileGlossCornerRadius,
+                                        tint = cs.surfaceContainerHigh,
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            }
+
+                            PreviewCardChrome.ART_DECO_STEPPED -> {
+                                Modifier.artDecoSteppedFrame(
+                                    metallic = LocalLinkpoint.current.metallic,
+                                    fallbackAccent = cs.primary,
+                                )
+                            }
+
+                            PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+                            PreviewCardChrome.SWISS_HAIRLINE,
+                            PreviewCardChrome.BRUTALIST_FRAME,
+                            PreviewCardChrome.SKEUOMORPH_TACTILE,
+                            PreviewCardChrome.CYBERPUNK_CHAMFER,
+                            PreviewCardChrome.LCARS_CAP,
+                            PreviewCardChrome.CRT_TERMINAL,
+                            PreviewCardChrome.METRO_FLAT,
+                            PreviewCardChrome.STANDARD,
+                            -> {
                                 Modifier
                             }
                         }
-
-                        PreviewCardChrome.ART_DECO_STEPPED -> {
-                            Modifier.artDecoSteppedFrame(
-                                metallic = LocalLinkpoint.current.metallic,
-                                fallbackAccent = cs.primary,
-                            )
-                        }
-
-                        PreviewCardChrome.MAC_AQUA_PINSTRIPE,
-                        PreviewCardChrome.SWISS_HAIRLINE,
+                    val profileElevation = if (look.previewCardChrome == PreviewCardChrome.SKEUOMORPH_TACTILE) {
+                        look.cardElevation
+                    } else {
+                        0.dp
+                    }
+                    val avatarBorder = when (look.previewCardChrome) {
                         PreviewCardChrome.BRUTALIST_FRAME,
-                        PreviewCardChrome.SKEUOMORPH_TACTILE,
+                        PreviewCardChrome.SWISS_HAIRLINE,
+                        PreviewCardChrome.ART_DECO_STEPPED,
                         PreviewCardChrome.CYBERPUNK_CHAMFER,
-                        PreviewCardChrome.LCARS_CAP,
                         PreviewCardChrome.CRT_TERMINAL,
+                        -> BorderStroke(look.controlBorderWidth, look.controlBorder)
+
+                        PreviewCardChrome.LCARS_CAP -> BorderStroke(1.5.dp, look.cardAccentBarColor)
+
+                        PreviewCardChrome.SKEUOMORPH_TACTILE,
+                        PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+                        -> BorderStroke(1.dp, cs.outlineVariant)
+
+                        PreviewCardChrome.LIQUID_GLASS,
+                        PreviewCardChrome.BEVEL_3D,
+                        PreviewCardChrome.FRUTIGER_AERO_GLOSS,
                         PreviewCardChrome.METRO_FLAT,
                         PreviewCardChrome.STANDARD,
-                        -> {
-                            Modifier
-                        }
+                        -> null
                     }
-                val profileElevation = if (look.previewCardChrome == PreviewCardChrome.SKEUOMORPH_TACTILE) {
-                    look.cardElevation
-                } else {
-                    0.dp
-                }
-                val avatarBorder = when (look.previewCardChrome) {
-                    PreviewCardChrome.BRUTALIST_FRAME,
-                    PreviewCardChrome.SWISS_HAIRLINE,
-                    PreviewCardChrome.ART_DECO_STEPPED,
-                    PreviewCardChrome.CYBERPUNK_CHAMFER,
-                    PreviewCardChrome.CRT_TERMINAL,
-                    -> BorderStroke(look.controlBorderWidth, look.controlBorder)
-
-                    PreviewCardChrome.LCARS_CAP -> BorderStroke(1.5.dp, look.cardAccentBarColor)
-
-                    PreviewCardChrome.SKEUOMORPH_TACTILE,
-                    PreviewCardChrome.MAC_AQUA_PINSTRIPE,
-                    -> BorderStroke(1.dp, cs.outlineVariant)
-
-                    PreviewCardChrome.LIQUID_GLASS,
-                    PreviewCardChrome.BEVEL_3D,
-                    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
-                    PreviewCardChrome.METRO_FLAT,
-                    PreviewCardChrome.STANDARD,
-                    -> null
-                }
-                Surface(
-                    shape = profileShape,
-                    color = profileSurfaceColor,
-                    border = profileAndTileBorder,
-                    tonalElevation = profileElevation,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .then(profileDecor)
-                        .clip(profileShape)
-                        .audioClickable(role = Role.Button) {
-                            if (host.session.selfId != null) {
-                                host.openOwnProfile()
-                            } else {
-                                host.dismissProfile()
-                                openRoute(MoreScreen.PROFILE)
-                            }
-                        }
-                        .testTag("more_item_my_profile"),
-                ) {
-                    Row(
+                    Surface(
+                        shape = profileShape,
+                        color = profileSurfaceColor,
+                        border = profileAndTileBorder,
+                        tonalElevation = profileElevation,
                         modifier =
                         Modifier
                             .fillMaxWidth()
-                            .moreSurfaceInnerBackdrop(previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome))
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            .then(profileDecor)
+                            .clip(profileShape)
+                            .audioClickable(role = Role.Button) {
+                                if (host.session.selfId != null) {
+                                    host.openOwnProfile()
+                                } else {
+                                    host.dismissProfile()
+                                    openRoute(MoreScreen.PROFILE)
+                                }
+                            }
+                            .testTag("more_item_my_profile"),
                     ) {
-                        Box(
+                        Row(
                             modifier =
                             Modifier
-                                .size(44.dp)
-                                .clip(look.avatarClipShape)
-                                .then(
-                                    if (avatarBorder != null) {
-                                        Modifier.border(avatarBorder, look.avatarClipShape)
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .background(cs.primaryContainer),
-                            contentAlignment = Alignment.Center,
+                                .fillMaxWidth()
+                                .moreSurfaceInnerBackdrop(previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome))
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.AccountCircle,
-                                contentDescription = null,
-                                tint = cs.onPrimaryContainer,
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            Box(
+                                modifier =
+                                Modifier
+                                    .size(44.dp)
+                                    .clip(look.avatarClipShape)
+                                    .then(
+                                        if (avatarBorder != null) {
+                                            Modifier.border(avatarBorder, look.avatarClipShape)
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .background(cs.primaryContainer),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Text(
-                                    text = residentTitle,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (navChrome == NavChrome.PIP_BOY) cs.primary else cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Box(
-                                    modifier =
-                                    Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(dotColor),
-                                )
-                                Text(
-                                    text = presence.status.localizedLabel().let { if (layout.uppercaseHeaders) it.uppercase() else it },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                Icon(
+                                    imageVector = Icons.Filled.AccountCircle,
+                                    contentDescription = null,
+                                    tint = cs.onPrimaryContainer,
+                                    modifier = Modifier.size(28.dp),
                                 )
                             }
-                            Text(
-                                text = stringResource(R.string.shell_more_my_profile_bio_picks_classifieds),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint =
-                            if (navChrome == NavChrome.PIP_BOY ||
-                                navChrome == NavChrome.STARGATE_COMMAND
-                            ) {
-                                cs.primary
-                            } else {
-                                cs.onSurfaceVariant
-                            },
-                        )
-                    }
-                }
-            }
-
-            item(key = "quick_tiles") {
-                val metroTileColors =
-                    listOf(
-                        cs.primary to cs.onPrimary,
-                        cs.secondary to cs.onSecondary,
-                        cs.tertiary to cs.onTertiary,
-                        cs.primaryContainer to cs.onPrimaryContainer,
-                    )
-                Column(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .testTag("more_quick_tiles"),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    quickTiles.chunked(2).forEachIndexed { rowIdx, rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            rowItems.forEachIndexed { colIdx, tile ->
-                                val tileIndex = rowIdx * 2 + colIdx
-                                if (navChrome == NavChrome.TOP_PIVOT) {
-                                    // Authentic Windows Phone 7 / Metro 0dp solid-accent Live Tile
-                                    val (liveBg, liveFg) = metroTileColors[tileIndex % metroTileColors.size]
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = residentTitle,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (navChrome == NavChrome.PIP_BOY) cs.primary else cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                     Box(
                                         modifier =
                                         Modifier
-                                            .weight(1f)
-                                            .defaultMinSize(minHeight = 96.dp)
-                                            .background(liveBg, RectangleShape)
-                                            .audioClickable(role = Role.Button) { openItem(tile) }
-                                            .padding(12.dp)
-                                            .testTag("more_item_${tile.name.lowercase()}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = tile.icon,
-                                            contentDescription = null,
-                                            tint = liveFg,
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(dotColor),
+                                    )
+                                    Text(
+                                        text = presence.status.localizedLabel().let { if (layout.uppercaseHeaders) it.uppercase() else it },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(R.string.shell_more_my_profile_bio_picks_classifieds),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint =
+                                if (navChrome == NavChrome.PIP_BOY ||
+                                    navChrome == NavChrome.STARGATE_COMMAND
+                                ) {
+                                    cs.primary
+                                } else {
+                                    cs.onSurfaceVariant
+                                },
+                            )
+                        }
+                    }
+                }
+
+                item(key = "quick_tiles") {
+                    val metroTileColors =
+                        listOf(
+                            cs.primary to cs.onPrimary,
+                            cs.secondary to cs.onSecondary,
+                            cs.tertiary to cs.onTertiary,
+                            cs.primaryContainer to cs.onPrimaryContainer,
+                        )
+                    Column(
+                        modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("more_quick_tiles"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        quickTiles.chunked(quickTileColumns).forEachIndexed { rowIdx, rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                rowItems.forEachIndexed { colIdx, tile ->
+                                    val tileIndex = rowIdx * quickTileColumns + colIdx
+                                    if (navChrome == NavChrome.TOP_PIVOT) {
+                                        // Authentic Windows Phone 7 / Metro 0dp solid-accent Live Tile
+                                        val (liveBg, liveFg) = metroTileColors[tileIndex % metroTileColors.size]
+                                        Box(
                                             modifier =
                                             Modifier
-                                                .size(30.dp)
-                                                .align(Alignment.Center),
-                                        )
-                                        Text(
-                                            text = stringResource(tile.shortTitleRes).lowercase(),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = liveFg,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.align(Alignment.BottomStart),
-                                        )
-                                    }
-                                } else {
-                                    val tileDecor =
-                                        when (navChrome) {
-                                            NavChrome.LIQUID_GLASS -> {
-                                                Modifier.themedLiquidGlass(
-                                                    cornerRadius = 20.dp,
-                                                    alpha = 0.76f,
-                                                    refractionStrength = 0.85f,
-                                                )
-                                            }
-
-                                            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
-                                                Modifier.bevel3DFrame(
-                                                    raised = true,
-                                                    thickness = 1.5.dp,
-                                                )
-                                            }
-
-                                            NavChrome.FRUTIGER_AERO -> {
-                                                if (hubChrome.useAeroTileGloss) {
-                                                    Modifier.frutigerAeroGloss(
-                                                        cornerRadius = hubChrome.tileGlossCornerRadius,
-                                                        tint = cs.surfaceContainerHigh,
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 96.dp)
+                                                .background(liveBg, RectangleShape)
+                                                .audioClickable(role = Role.Button) { openItem(tile) }
+                                                .padding(12.dp)
+                                                .testTag("more_item_${tile.name.lowercase()}"),
+                                        ) {
+                                            Icon(
+                                                imageVector = tile.icon,
+                                                contentDescription = null,
+                                                tint = liveFg,
+                                                modifier =
+                                                Modifier
+                                                    .size(30.dp)
+                                                    .align(Alignment.Center),
+                                            )
+                                            Text(
+                                                text = stringResource(tile.shortTitleRes).lowercase(),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = liveFg,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.align(Alignment.BottomStart),
+                                            )
+                                        }
+                                    } else {
+                                        val tileDecor =
+                                            when (navChrome) {
+                                                NavChrome.LIQUID_GLASS -> {
+                                                    Modifier.themedLiquidGlass(
+                                                        cornerRadius = 20.dp,
+                                                        alpha = 0.76f,
+                                                        refractionStrength = 0.85f,
                                                     )
-                                                } else {
+                                                }
+
+                                                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
+                                                    Modifier.bevel3DFrame(
+                                                        raised = true,
+                                                        thickness = 1.5.dp,
+                                                    )
+                                                }
+
+                                                NavChrome.FRUTIGER_AERO -> {
+                                                    if (hubChrome.useAeroTileGloss) {
+                                                        Modifier.frutigerAeroGloss(
+                                                            cornerRadius = hubChrome.tileGlossCornerRadius,
+                                                            tint = cs.surfaceContainerHigh,
+                                                        )
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                }
+
+                                                else -> {
                                                     Modifier
                                                 }
                                             }
-
-                                            else -> {
-                                                Modifier
-                                            }
-                                        }
-                                    Surface(
-                                        shape = tileShape,
-                                        color = tileSurfaceColor,
-                                        border = profileAndTileBorder,
-                                        modifier =
-                                        Modifier
-                                            .weight(1f)
-                                            .defaultMinSize(minHeight = 68.dp)
-                                            .then(tileDecor)
-                                            .clip(tileShape)
-                                            .audioClickable(role = Role.Button) { openItem(tile) }
-                                            .testTag("more_item_${tile.name.lowercase()}"),
-                                    ) {
-                                        Row(
+                                        Surface(
+                                            shape = tileShape,
+                                            color = tileSurfaceColor,
+                                            border = profileAndTileBorder,
                                             modifier =
                                             Modifier
-                                                .fillMaxWidth()
-                                                .moreSurfaceInnerBackdrop(moreTileAppliesBackdropInsideSurfaceClip(navChrome))
-                                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 68.dp)
+                                                .then(tileDecor)
+                                                .clip(tileShape)
+                                                .audioClickable(role = Role.Button) { openItem(tile) }
+                                                .testTag("more_item_${tile.name.lowercase()}"),
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(36.dp)
-                                                    .clip(
-                                                        resolveMoreQuickTileIconBadgeShape(
-                                                            navChrome = navChrome,
-                                                            shapes = MaterialTheme.shapes,
-                                                        ),
-                                                    )
-                                                    .background(
-                                                        if (navChrome == NavChrome.PIP_BOY) {
-                                                            cs.primary.copy(alpha = 0.16f)
-                                                        } else {
-                                                            cs.opaqueContainerColors(ContainerTone.PRIMARY).container
-                                                        },
-                                                    ),
-                                                contentAlignment = Alignment.Center,
+                                            Row(
+                                                modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .moreSurfaceInnerBackdrop(moreTileAppliesBackdropInsideSurfaceClip(navChrome))
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                             ) {
-                                                Icon(
-                                                    imageVector = tile.icon,
-                                                    contentDescription = null,
-                                                    tint =
-                                                    if (navChrome ==
-                                                        NavChrome.PIP_BOY
-                                                    ) {
-                                                        cs.primary
-                                                    } else {
-                                                        cs.opaqueContainerColors(ContainerTone.PRIMARY).content
-                                                    },
-                                                    modifier = Modifier.size(20.dp),
-                                                )
-                                            }
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text =
-                                                    SettingsThemeStyle.formatTitle(
-                                                        stringResource(tile.shortTitleRes),
-                                                        layout,
-                                                    ),
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                Text(
-                                                    text = stringResource(tile.subtitleRes),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = cs.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(36.dp)
+                                                        .clip(
+                                                            resolveMoreQuickTileIconBadgeShape(
+                                                                navChrome = navChrome,
+                                                                shapes = MaterialTheme.shapes,
+                                                            ),
+                                                        )
+                                                        .background(
+                                                            if (navChrome == NavChrome.PIP_BOY) {
+                                                                cs.primary.copy(alpha = 0.16f)
+                                                            } else {
+                                                                cs.opaqueContainerColors(ContainerTone.PRIMARY).container
+                                                            },
+                                                        ),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = tile.icon,
+                                                        contentDescription = null,
+                                                        tint =
+                                                        if (navChrome ==
+                                                            NavChrome.PIP_BOY
+                                                        ) {
+                                                            cs.primary
+                                                        } else {
+                                                            cs.opaqueContainerColors(ContainerTone.PRIMARY).content
+                                                        },
+                                                        modifier = Modifier.size(20.dp),
+                                                    )
+                                                }
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text =
+                                                        SettingsThemeStyle.formatTitle(
+                                                            stringResource(tile.shortTitleRes),
+                                                            layout,
+                                                        ),
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Text(
+                                                        text = stringResource(tile.subtitleRes),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = cs.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -971,48 +975,48 @@ fun MoreScreen(
                         }
                     }
                 }
-            }
 
-            MoreSection.entries.forEach { section ->
-                val sectionItems = MoreScreen.entries.filter { it.section == section }
-                val sectionExpanded = section !in collapsedSections
-                item(key = "section_${section.name}") {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        MoreSectionToggleHeader(
-                            section = section,
-                            expanded = sectionExpanded,
-                            onToggle = {
-                                collapsedSectionNames =
-                                    toggleMoreSectionCollapsed(collapsedSections, section)
-                                        .map { it.name }
-                            },
-                        )
-                        Surface(
-                            shape = sectionShape,
-                            color = sectionSurfaceColor,
-                            border = cardBorder,
+                MoreSection.entries.forEach { section ->
+                    val sectionItems = MoreScreen.entries.filter { it.section == section }
+                    val sectionExpanded = section !in collapsedSections
+                    item(key = "section_${section.name}") {
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                if (section == MoreSection.SYSTEM_AND_ACCOUNT && pendingOutbox.isNotEmpty()) {
-                                    PendingOutboxMoreRow(pendingOutbox.size, sectionExpanded && sectionItems.isNotEmpty()) { host.openOutboxReviewSheet() }
-                                }
-                                if (sectionExpanded) {
-                                    sectionItems.forEachIndexed { idx, m ->
-                                        MoreMenuSectionItemRow(
-                                            item = m,
-                                            unreadNotifications = unreadNotifications,
-                                            unreadGroupNotices = unreadGroupNotices,
-                                            onOpen = { openItem(m) },
-                                        )
-                                        if (idx < sectionItems.lastIndex) {
-                                            ThemedHorizontalDivider(
-                                                modifier = Modifier.padding(start = 48.dp),
-                                                style = ThemedDividerStyle.SUBTLE,
+                            MoreSectionToggleHeader(
+                                section = section,
+                                expanded = sectionExpanded,
+                                onToggle = {
+                                    collapsedSectionNames =
+                                        toggleMoreSectionCollapsed(collapsedSections, section)
+                                            .map { it.name }
+                                },
+                            )
+                            Surface(
+                                shape = sectionShape,
+                                color = sectionSurfaceColor,
+                                border = cardBorder,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    if (section == MoreSection.SYSTEM_AND_ACCOUNT && pendingOutbox.isNotEmpty()) {
+                                        PendingOutboxMoreRow(pendingOutbox.size, sectionExpanded && sectionItems.isNotEmpty()) { host.openOutboxReviewSheet() }
+                                    }
+                                    if (sectionExpanded) {
+                                        sectionItems.forEachIndexed { idx, m ->
+                                            MoreMenuSectionItemRow(
+                                                item = m,
+                                                unreadNotifications = unreadNotifications,
+                                                unreadGroupNotices = unreadGroupNotices,
+                                                onOpen = { openItem(m) },
                                             )
+                                            if (idx < sectionItems.lastIndex) {
+                                                ThemedHorizontalDivider(
+                                                    modifier = Modifier.padding(start = 48.dp),
+                                                    style = ThemedDividerStyle.SUBTLE,
+                                                )
+                                            }
                                         }
                                     }
                                 }
