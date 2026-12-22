@@ -5333,4 +5333,120 @@ class BodyShapeStudioTest {
         assertFalse("Legacy (SHIRT, null) entry must drop on item-scoped invalidation", WearableType.SHIRT to null in sessionDirtyLayers)
         assertEquals(setOf(WearableType.SHIRT to shirtAId), sessionDirtyLayers)
     }
+
+    @Test
+    fun composeCachedLayerChipSwitchRefreshesParamsAndLiveScenePreviewImmediately() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val avatarId = UUID.fromString("eeeeeeee-4444-4444-8444-111111111101")
+        val shapeItemId = UUID.fromString("eeeeeeee-4444-4444-8444-111111111102")
+        val shirtLayer0Id = UUID.fromString("eeeeeeee-4444-4444-8444-111111111103")
+        val shirtLayer1Id = UUID.fromString("eeeeeeee-4444-4444-8444-111111111104")
+        val sleeveSpec = VisualParams.slidersFor(WearableType.SHIRT).first { it.paramIndex >= 0 }
+        val wornMap = mapOf(
+            WearableType.SHAPE to listOf(WornWearable(WearableType.SHAPE, shapeItemId, UUID.randomUUID(), "My Shape")),
+            WearableType.SHIRT to listOf(
+                WornWearable(WearableType.SHIRT, shirtLayer0Id, UUID.randomUUID(), "Inner Tee"),
+                WornWearable(WearableType.SHIRT, shirtLayer1Id, UUID.randomUUID(), "Outer Shirt"),
+            ),
+        )
+
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+        val selfIdField = host.session.javaClass.getDeclaredField("agentIdBacking").apply { isAccessible = true }
+        val previousSelfId = selfIdField.get(host.session) as UUID?
+        try {
+            selfIdField.set(host.session, avatarId)
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow(host.session, "_wornWearables", wornMap)
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+
+            val baseShirt0 = LLWearable.createDefault(WearableType.SHIRT, "Inner Tee")
+                .withSliderNormalized(sleeveSpec, 0.20f)
+            val baseShirt1 = LLWearable.createDefault(WearableType.SHIRT, "Outer Shirt")
+                .withSliderNormalized(sleeveSpec, 0.50f)
+            val editedShirt0 = baseShirt0.withSliderNormalized(sleeveSpec, 0.12f)
+            val editedShirt1 = baseShirt1.withSliderNormalized(sleeveSpec, 0.88f)
+            val expectedLayer0Byte = editedShirt0.applyToVisualParams(VisualParams.defaultParams())[sleeveSpec.paramIndex]
+            val expectedLayer1Byte = editedShirt1.applyToVisualParams(VisualParams.defaultParams())[sleeveSpec.paramIndex]
+
+            val _ = host.session.scene.applyAvatarAppearance(
+                avatarId = avatarId,
+                textureEntryBytes = ByteArray(0),
+                visualParams = baseShirt1.applyToVisualParams(VisualParams.defaultParams()),
+                appearanceVersion = 1,
+                cofVersion = 2,
+                hoverHeight = Vec3.ZERO,
+                authoritative = true,
+            )
+            host.appearanceDraft.reset(
+                selfId = avatarId,
+                appearance = host.session.scene.avatarAppearance(avatarId),
+            )
+            val baseShape = LLWearable.createDefault(WearableType.SHAPE, "My Shape")
+            val wornOrder = listOf<UUID?>(shirtLayer0Id, shirtLayer1Id)
+            host.appearanceDraft.onWearableLoaded(WearableType.SHAPE, baseShape, shapeItemId)
+            host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirt0, shirtLayer0Id, wornOrder)
+            host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirt1, shirtLayer1Id, wornOrder)
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SHIRT,
+                editedShirt0,
+                VisualParams.writeSlider(host.appearanceDraft.state.value.params, sleeveSpec, 0.12f),
+                shirtLayer0Id,
+            )
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SHIRT,
+                editedShirt1,
+                VisualParams.writeSlider(host.appearanceDraft.state.value.params, sleeveSpec, 0.88f),
+                shirtLayer1Id,
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AppearanceEditorTab(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Switch to SHIRT slot (defaults to last layer, Layer 1).
+            val _ = composeRule.onNodeWithTag("appearance_slot_shirt").performClick()
+            composeRule.waitForIdle()
+
+            // Tap cached Layer 0 chip -> params and live SceneStore preview refresh immediately without slider move.
+            val _ = composeRule.onNodeWithTag("appearance_layer_shirt_0").performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                "Tapping cached Layer 0 chip must update BodyShapeEditorState.params immediately",
+                expectedLayer0Byte,
+                host.appearanceDraft.state.value.params[sleeveSpec.paramIndex],
+            )
+            assertEquals(
+                "Tapping cached Layer 0 chip must push previewParams to SceneStore immediately",
+                expectedLayer0Byte,
+                host.session.scene.avatarAppearance(avatarId)!!.visualParams[sleeveSpec.paramIndex],
+            )
+
+            // Tap cached Layer 1 chip -> params and live SceneStore preview switch immediately to Layer 1.
+            val _ = composeRule.onNodeWithTag("appearance_layer_shirt_1").performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                "Tapping cached Layer 1 chip must update BodyShapeEditorState.params immediately",
+                expectedLayer1Byte,
+                host.appearanceDraft.state.value.params[sleeveSpec.paramIndex],
+            )
+            assertEquals(
+                "Tapping cached Layer 1 chip must push previewParams to SceneStore immediately",
+                expectedLayer1Byte,
+                host.session.scene.avatarAppearance(avatarId)!!.visualParams[sleeveSpec.paramIndex],
+            )
+        } finally {
+            selfIdField.set(host.session, previousSelfId)
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = previousSelfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
 }
