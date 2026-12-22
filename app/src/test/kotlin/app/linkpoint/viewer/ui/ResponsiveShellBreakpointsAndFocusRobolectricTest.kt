@@ -44,6 +44,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -96,6 +97,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         selected: NavDestination,
         onSelect: (NavDestination) -> Unit,
         isCompactHeight: Boolean = false,
+        viewportWidthDp: Dp? = null,
         isUltraCompactWidth: Boolean = false,
         subtitle: String = "Welcome Island · 128,128",
         onOpenBalance: () -> Unit = {},
@@ -108,6 +110,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         balance = "L$1,250",
         isWide = isWide,
         isCompactHeight = isCompactHeight,
+        viewportWidthDp = viewportWidthDp,
         isUltraCompactWidth = isUltraCompactWidth,
         snack = SnackbarHostState(),
         host = testHost(),
@@ -2305,6 +2308,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                         state = makeState(
                             isWide = isWide,
                             isCompactHeight = isCompactHeight,
+                            viewportWidthDp = viewportWidth,
                             selected = selected,
                             onSelect = { selected = it },
                         ),
@@ -2386,7 +2390,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
         assertEquals("CompactDock compact-height tab click should select WORLD", NavDestination.WORLD, selected)
 
-        // Wide compact-height landscape (840x440dp): side rail shown, bottom bar hidden, compact top bar preserved.
+        // Wide compact-height landscape (840x440dp): side rail shown, bottom bar hidden, header actions merged into rail.
         composeRule.runOnUiThread {
             viewportWidth = 840.dp
             viewportHeight = 440.dp
@@ -2396,7 +2400,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("shell_compact_rail").assertIsDisplayed()
         composeRule.onNodeWithTag("shell_compact_bar").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("shell_compact_topbar").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_compact_topbar").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_rail_header_actions_button").assertIsDisplayed()
         composeRule.onNodeWithText("Welcome Island · 128,128").assertDoesNotExist()
         for (dest in NavDestination.ALL_ITEMS) {
             val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)

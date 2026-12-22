@@ -3086,6 +3086,9 @@
     <string name="world_places_tab_history">История</string>
     <string name="world_places_tab_landmarks">Закладки</string>
     <string name="world_places_unpin_from_favorites">Открепить от избранного</string>
+    <string name="world_places_view_mode_list">Список</string>
+    <string name="world_places_view_mode_tiles">Плитки</string>
+    <string name="world_places_view_mode_toggle_cd">Переключить отображение мест: плитки или список</string>
     <string name="world_planet_leave">Выйти</string>
     <string name="world_planet_leave_confirm_message">Выйти из %1$s и вернуться на экран входа?</string>
     <string name="world_planet_leave_confirm_title">Выйти из мира?</string>

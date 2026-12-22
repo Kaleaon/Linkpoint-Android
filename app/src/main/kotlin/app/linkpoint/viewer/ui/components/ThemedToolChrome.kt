@@ -494,6 +494,8 @@ internal fun panelChromeStyle(
 
             pack.navChrome == NavChrome.WINAMP_CLASSIC -> PaddingValues(horizontal = 8.dp, vertical = 5.dp)
 
+            pack.navChrome == NavChrome.COMPACT_DOCK -> PaddingValues(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+
             look.card == CardStyle.CAP -> PaddingValues(horizontal = 12.dp, vertical = 6.dp)
 
             look.card in setOf(
@@ -716,20 +718,25 @@ internal fun resolveChromeSurfaceDecorationKind(
     pack: LayoutPack,
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
-): ChromeSurfaceDecorationKind = when (LookResolver.surfaceTreatmentFor(pack)) {
-    SurfaceTreatment.FROSTED -> if (hasContainerColorOverride || !glassEnabled) {
-        ChromeSurfaceDecorationKind.STANDARD
-    } else {
-        ChromeSurfaceDecorationKind.FROSTED
+): ChromeSurfaceDecorationKind {
+    // Keep hasContainerColorOverride for API stability; both FROSTED and GLOSS pass
+    // containerColorOverride through as a custom tint instead of skipping their surface decoration.
+    val _ = hasContainerColorOverride
+    return when (LookResolver.surfaceTreatmentFor(pack)) {
+        SurfaceTreatment.FROSTED -> if (glassEnabled) {
+            ChromeSurfaceDecorationKind.FROSTED
+        } else {
+            ChromeSurfaceDecorationKind.STANDARD
+        }
+
+        SurfaceTreatment.GLOSS -> ChromeSurfaceDecorationKind.GLOSS
+
+        SurfaceTreatment.AQUA_PORCELAIN -> ChromeSurfaceDecorationKind.AQUA_PORCELAIN
+
+        SurfaceTreatment.BEVEL -> ChromeSurfaceDecorationKind.BEVEL
+
+        SurfaceTreatment.STANDARD -> ChromeSurfaceDecorationKind.STANDARD
     }
-
-    SurfaceTreatment.GLOSS -> ChromeSurfaceDecorationKind.GLOSS
-
-    SurfaceTreatment.AQUA_PORCELAIN -> ChromeSurfaceDecorationKind.AQUA_PORCELAIN
-
-    SurfaceTreatment.BEVEL -> ChromeSurfaceDecorationKind.BEVEL
-
-    SurfaceTreatment.STANDARD -> ChromeSurfaceDecorationKind.STANDARD
 }
 
 /**
@@ -1085,6 +1092,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 alpha = glassAlpha,
                 refractionStrength = 0.95f,
                 bottomCornerRadius = bottomCornerRadius ?: effectiveCornerRadius,
+                tintOverride = containerColorOverride,
                 borderColor = rimBorderColor,
                 rimWidth = rimBorderWidth,
                 drawRim = drawRim,

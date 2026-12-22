@@ -4700,7 +4700,7 @@ internal fun LoginCardShell(
             if (glassEnabled) {
                 Box(
                     modifier = modifier.themedLiquidGlass(
-                        cornerRadius = 28.dp,
+                        cornerRadius = LocalLinkpointLayout.current.cornerLarge,
                         alpha = 0.84f,
                         refractionStrength = 1.0f,
                     ),
