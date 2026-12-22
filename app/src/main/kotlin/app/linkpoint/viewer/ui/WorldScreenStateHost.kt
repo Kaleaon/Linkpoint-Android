@@ -184,9 +184,6 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -1998,19 +1995,4 @@ internal fun WorldScreenState.SyncSessionAndControlFlows() {
         }
     }
     this.syncWorldRenderState = syncWorldRenderState
-}
-
-internal fun Modifier.consumeUnconsumedScrollEvents(): Modifier = pointerInput(Unit) {
-    awaitPointerEventScope {
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Main)
-            if (event.type == PointerEventType.Scroll) {
-                event.changes.forEach { change ->
-                    if (!change.isConsumed) {
-                        change.consume()
-                    }
-                }
-            }
-        }
-    }
 }

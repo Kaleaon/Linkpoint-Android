@@ -2579,39 +2579,6 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
     )
 }
 
-@Composable
-internal fun resolveThemedDropdownMenuItemColors(
-    look: ResolvedLook,
-    colorScheme: ColorScheme,
-    selected: Boolean?,
-): MenuItemColors {
-    val stateTokens = ThemedControlStateTokens.resolve(look, colorScheme)
-    val isSelected = selected == true
-    val textColor = if (isSelected) {
-        stateTokens.dropdownSelectedContentColor
-    } else {
-        stateTokens.dropdownUnselectedContentColor
-    }
-    val iconColor = if (isSelected) {
-        stateTokens.dropdownSelectedIconColor
-    } else {
-        stateTokens.dropdownUnselectedContentColor
-    }
-    val disabledColor = if (isSelected) {
-        stateTokens.dropdownSelectedDisabledContentColor
-    } else {
-        stateTokens.dropdownDisabledContentColor
-    }
-    return MenuDefaults.itemColors(
-        textColor = textColor,
-        leadingIconColor = iconColor,
-        trailingIconColor = iconColor,
-        disabledTextColor = disabledColor,
-        disabledLeadingIconColor = disabledColor,
-        disabledTrailingIconColor = disabledColor,
-    )
-}
-
 /**
  * Focus-ring-aware wrapper around Material 3 [DropdownMenuItem].
  *
@@ -2686,47 +2653,6 @@ fun ThemedDropdownMenuItem(
             interactionSource = resolvedInteractionSource,
         )
     }
-}
-
-internal data class ThemedClickableSurfaceColors(
-    val containerColor: Color,
-    val contentColor: Color,
-    val border: BorderStroke?,
-)
-
-internal fun resolveThemedClickableSurfaceColors(
-    enabled: Boolean,
-    color: Color,
-    contentColor: Color,
-    border: BorderStroke?,
-): ThemedClickableSurfaceColors {
-    if (enabled) {
-        return ThemedClickableSurfaceColors(
-            containerColor = color,
-            contentColor = contentColor,
-            border = border,
-        )
-    }
-    val disabledAlpha = ThemedControlStateTokens.DISABLED_ALPHA
-    val dimmedContainer = if (color == Color.Transparent) {
-        Color.Transparent
-    } else {
-        color.copy(alpha = color.alpha * disabledAlpha)
-    }
-    val dimmedContent = contentColor.copy(alpha = contentColor.alpha * disabledAlpha)
-    val dimmedBorder = border?.let { stroke ->
-        val solidColor = (stroke.brush as? SolidColor)?.value
-        if (solidColor != null) {
-            BorderStroke(stroke.width, solidColor.copy(alpha = solidColor.alpha * disabledAlpha))
-        } else {
-            stroke
-        }
-    }
-    return ThemedClickableSurfaceColors(
-        containerColor = dimmedContainer,
-        contentColor = dimmedContent,
-        border = dimmedBorder,
-    )
 }
 
 /**

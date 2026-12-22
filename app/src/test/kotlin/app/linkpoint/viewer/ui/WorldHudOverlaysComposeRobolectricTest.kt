@@ -33,6 +33,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -1676,5 +1677,112 @@ class WorldHudOverlaysComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("metro_tool_panel_sample").assertIsDisplayed()
         assertEquals(1.dp, resolvedBorderWidth)
         assertEquals(false, resolvedCardBorderPresent)
+    }
+
+    @Test
+    fun worldHudOverlaysRenderAndHandleActionsUnderCyberpunkPackWithCanonicalPalettes() {
+        val cyberpunkPalettes = listOf(
+            Palettes.requireByKey("cyber_ice"),
+            Palettes.requireByKey("vaporwave"),
+        )
+        var activePalette by mutableStateOf(cyberpunkPalettes.first())
+        var zoomClicks = 0
+        var rotateClicks = 0
+        var closeClicks = 0
+        var stopClicks = 0
+        var alwaysRun by mutableStateOf(false)
+        var alwaysRunToggles = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = activePalette,
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                Column {
+                    WorldMinimapOverlay(
+                        state = MiniMapState(visible = true),
+                        selfPos = Vec3(128f, 128f, 25f),
+                        selfId = null,
+                        cameraYawRad = 0f,
+                        nearbyAvatars = emptyList(),
+                        rlvaCanShowMinimap = true,
+                        rlvaCanShowLocation = true,
+                        onTapWalk = { _, _ -> },
+                        onLongPressTeleport = { _, _ -> },
+                        onCycleZoom = { zoomClicks++ },
+                        onToggleRotate = { rotateClicks++ },
+                        onClose = { closeClicks++ },
+                        compact = false,
+                    )
+                    WaypointAutopilotStrip(
+                        selfPos = Vec3(128f, 128f, 25f),
+                        waypoint = WaypointTarget(140f, 140f, 25f, "Cyber Plaza"),
+                        autoPilotState = AutoPilotState.WalkingTo(
+                            label = "Cyber Plaza",
+                            targetX = 140f,
+                            targetY = 140f,
+                            targetZ = 25f,
+                            distanceMeters = 17f,
+                        ),
+                        onStop = { stopClicks++ },
+                    )
+                    AlwaysRunToggleButton(
+                        alwaysRun = alwaysRun,
+                        enabled = true,
+                        rlvaLocked = false,
+                        onToggle = {
+                            alwaysRunToggles++
+                            alwaysRun = !alwaysRun
+                        },
+                    )
+                }
+            }
+        }
+
+        cyberpunkPalettes.forEachIndexed { index, palette ->
+            composeRule.runOnUiThread { activePalette = palette }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("world_minimap_overlay")
+                .assertIsDisplayed()
+                .assertWidthIsEqualTo(196.dp)
+            val _ = composeRule.onNodeWithTag("minimap_canvas").assertExists()
+
+            val _ = composeRule.onNodeWithTag("minimap_close_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performSemanticsAction(SemanticsActions.OnClick)
+            val _ = composeRule.onNodeWithTag("minimap_zoom_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performSemanticsAction(SemanticsActions.OnClick)
+            val _ = composeRule.onNodeWithTag("minimap_rotate_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performSemanticsAction(SemanticsActions.OnClick)
+
+            val _ = composeRule.onNodeWithTag("world_autopilot_strip")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("autopilot_stop_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performSemanticsAction(SemanticsActions.OnClick)
+
+            val _ = composeRule.onNodeWithTag("world_always_run_toggle")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performSemanticsAction(SemanticsActions.OnClick)
+
+            composeRule.waitForIdle()
+            val expectedCount = index + 1
+            assertEquals("closeClicks mismatch for ${palette.key}", expectedCount, closeClicks)
+            assertEquals("zoomClicks mismatch for ${palette.key}", expectedCount, zoomClicks)
+            assertEquals("rotateClicks mismatch for ${palette.key}", expectedCount, rotateClicks)
+            assertEquals("stopClicks mismatch for ${palette.key}", expectedCount, stopClicks)
+            assertEquals("alwaysRunToggles mismatch for ${palette.key}", expectedCount, alwaysRunToggles)
+        }
     }
 }

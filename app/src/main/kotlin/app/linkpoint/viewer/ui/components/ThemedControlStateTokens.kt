@@ -1,12 +1,16 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.MenuItemColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -416,4 +420,78 @@ internal fun resolveThemedButtonColors(
             disabledContentColor = stateTokens.buttonTextDisabledContentColor,
         )
     }
+}
+
+@Composable
+internal fun resolveThemedDropdownMenuItemColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    selected: Boolean?,
+): MenuItemColors {
+    val stateTokens = ThemedControlStateTokens.resolve(look, colorScheme)
+    val isSelected = selected == true
+    val textColor = if (isSelected) {
+        stateTokens.dropdownSelectedContentColor
+    } else {
+        stateTokens.dropdownUnselectedContentColor
+    }
+    val iconColor = if (isSelected) {
+        stateTokens.dropdownSelectedIconColor
+    } else {
+        stateTokens.dropdownUnselectedContentColor
+    }
+    val disabledColor = if (isSelected) {
+        stateTokens.dropdownSelectedDisabledContentColor
+    } else {
+        stateTokens.dropdownDisabledContentColor
+    }
+    return MenuDefaults.itemColors(
+        textColor = textColor,
+        leadingIconColor = iconColor,
+        trailingIconColor = iconColor,
+        disabledTextColor = disabledColor,
+        disabledLeadingIconColor = disabledColor,
+        disabledTrailingIconColor = disabledColor,
+    )
+}
+
+internal data class ThemedClickableSurfaceColors(
+    val containerColor: Color,
+    val contentColor: Color,
+    val border: BorderStroke?,
+)
+
+internal fun resolveThemedClickableSurfaceColors(
+    enabled: Boolean,
+    color: Color,
+    contentColor: Color,
+    border: BorderStroke?,
+): ThemedClickableSurfaceColors {
+    if (enabled) {
+        return ThemedClickableSurfaceColors(
+            containerColor = color,
+            contentColor = contentColor,
+            border = border,
+        )
+    }
+    val disabledAlpha = ThemedControlStateTokens.DISABLED_ALPHA
+    val dimmedContainer = if (color == Color.Transparent) {
+        Color.Transparent
+    } else {
+        color.copy(alpha = color.alpha * disabledAlpha)
+    }
+    val dimmedContent = contentColor.copy(alpha = contentColor.alpha * disabledAlpha)
+    val dimmedBorder = border?.let { stroke ->
+        val solidColor = (stroke.brush as? SolidColor)?.value
+        if (solidColor != null) {
+            BorderStroke(stroke.width, solidColor.copy(alpha = solidColor.alpha * disabledAlpha))
+        } else {
+            stroke
+        }
+    }
+    return ThemedClickableSurfaceColors(
+        containerColor = dimmedContainer,
+        contentColor = dimmedContent,
+        border = dimmedBorder,
+    )
 }
