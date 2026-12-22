@@ -569,7 +569,6 @@ internal class WorldScreenState(
     var touchFirePressed by mutableStateOf(false)
     var selectedPick by mutableStateOf<PickHit?>(null)
     var selectedPickPresentation by mutableStateOf(WorldPickPresentation.ACTION_SHEET)
-    var radialProfileTarget by mutableStateOf<Pair<UUID, String>?>(null)
     var sharedMediaTarget by mutableStateOf<SharedMediaTarget?>(null)
     var visualLensTarget by mutableStateOf<VisualLensSessionTarget?>(null)
     var quickBuyTarget by mutableStateOf<PickHit?>(null)
@@ -788,7 +787,6 @@ internal class WorldScreenState(
         measuredTopEndWidth = with(density) { topEndHudWidthPx.toDp() },
     )
     val anyOverlayOpen: Boolean get() = selectedPick != null ||
-        radialProfileTarget != null ||
         sharedMediaTarget != null ||
         visualLensTarget != null ||
         quickBuyTarget != null ||
@@ -999,7 +997,6 @@ internal class WorldScreenState(
     }
 
     fun openPick(hit: PickHit, preferRadial: Boolean = host.radialPieMenuEnabled.value) {
-        radialProfileTarget = null
         selectedPickPresentation = resolveWorldPickPresentation(preferRadial)
         applyOverlayState(currentOverlayState().openPick(), nextPick = hit)
     }
@@ -2001,4 +1998,24 @@ internal fun WorldScreenState.SyncSessionAndControlFlows() {
         }
     }
     this.syncWorldRenderState = syncWorldRenderState
+}
+
+/**
+ * Consumes leftover [PointerEventType.Scroll] events on [PointerEventPass.Main] after child
+ * scrollables have had a chance to scroll, preventing mouse-wheel gestures over docked panel
+ * headers, drag handles, padding, or overscrolled list edges from leaking to `WorldSurfaceView`.
+ */
+internal fun Modifier.consumeUnconsumedScrollEvents(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Main)
+            if (event.type == PointerEventType.Scroll) {
+                event.changes.forEach { change ->
+                    if (!change.isConsumed) {
+                        change.consume()
+                    }
+                }
+            }
+        }
+    }
 }
