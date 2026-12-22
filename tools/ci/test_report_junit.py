@@ -1,0 +1,625 @@
+#!/usr/bin/env python3
+"""Unit tests for tools/ci/report_junit.py."""
+import contextlib
+import io
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(__file__))
+import report_junit
+
+
+class SharedReportJunitTest(unittest.TestCase):
+    def test_multi_suite_parsing_across_directories_and_globs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            core_dir = os.path.join(tmp, "core")
+            mockgrid_dir = os.path.join(tmp, "mockgrid")
+            os.makedirs(core_dir)
+            os.makedirs(mockgrid_dir)
+
+            with open(os.path.join(core_dir, "TEST-core.xml"), "w", encoding="utf-8") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuites>\n'
+                    '  <testsuite name="app.linkpoint.core.SuiteA" tests="2" skipped="0" failures="1" errors="0">\n'
+                    '    <testcase name="passes" classname="app.linkpoint.core.SuiteA"/>\n'
+                    '    <testcase name="fails" classname="app.linkpoint.core.SuiteA">\n'
+                    '      <failure message="expected 1 but was 2">AssertionError: expected 1 but was 2\n'
+                    '        at SuiteA.kt:12</failure>\n'
+                    '    </testcase>\n'
+                    '  </testsuite>\n'
+                    '  <testsuite name="app.linkpoint.core.SuiteB" tests="1" skipped="1" failures="0" errors="0">\n'
+                    '    <testcase name="ignored" classname="app.linkpoint.core.SuiteB">\n'
+                    '      <skipped/>\n'
+                    '    </testcase>\n'
+                    '  </testsuite>\n'
+                    '</testsuites>\n'
+                )
+
+            with open(os.path.join(mockgrid_dir, "TEST-mockgrid.xml"), "w", encoding="utf-8") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="app.linkpoint.mockgrid.GridTest" tests="2" skipped="0" failures="0" errors="1">\n'
+                    '  <testcase name="boots" classname="app.linkpoint.mockgrid.GridTest"/>\n'
+                    '  <testcase name="crashes" classname="app.linkpoint.mockgrid.GridTest">\n'
+                    '    <error type="java.lang.IllegalStateException">java.lang.IllegalStateException: boom\n'
+                    '      at GridTest.kt:44</error>\n'
+                    '  </testcase>\n'
+                    '</testsuite>\n'
+                )
+
+            # Pass both a directory and a glob pattern, plus a duplicate entry to verify deduplication.
+            glob_pattern = os.path.join(mockgrid_dir, "TEST-*.xml")
+            totals, failures = report_junit.parse_junit_reports([core_dir, glob_pattern, mockgrid_dir])
+
+            self.assertEqual(totals["files"], 2)
+            self.assertEqual(totals["tests"], 5)
+            self.assertEqual(totals["passed"], 2)
+            self.assertEqual(totals["failures"], 1)
+            self.assertEqual(totals["errors"], 1)
+            self.assertEqual(totals["skipped"], 1)
+            self.assertEqual(len(failures), 2)
+            self.assertEqual(failures[0]["classname"], "app.linkpoint.core.SuiteA")
+            self.assertEqual(failures[0]["kind"], "failure")
+            self.assertEqual(failures[0]["message"], "expected 1 but was 2")
+            self.assertEqual(failures[1]["classname"], "app.linkpoint.mockgrid.GridTest")
+            self.assertEqual(failures[1]["kind"], "error")
+            self.assertEqual(failures[1]["message"], "java.lang.IllegalStateException: boom")
+
+    def test_slowest_tests_ranked_deterministically_and_invalid_times_ignored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "TEST-timed.xml"), "w", encoding="utf-8") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="TimedSuite" tests="8" failures="1" errors="1" skipped="1">\n'
+                    '  <testcase name="idleTimeout" classname="pkg.GestureSuite" time="60.125">\n'
+                    '    <failure message="AppNotIdle">AppNotIdleException</failure>\n'
+                    '  </testcase>\n'
+                    '  <testcase name="tieB" classname="pkg.BSuite" time="2.5"/>\n'
+                    '  <testcase name="tieA" classname="pkg.ASuite" time="2.5"/>\n'
+                    '  <testcase name="skippedSlow" classname="pkg.ASuite" time="1.25">'
+                    '<skipped/></testcase>\n'
+                    '  <testcase name="errored" classname="pkg.ASuite" time="0.5">'
+                    '<error message="boom">boom</error></testcase>\n'
+                    '  <testcase name="noTime" classname="pkg.ASuite"/>\n'
+                    '  <testcase name="badTimes" classname="pkg.ASuite" time="NaN"/>\n'
+                    '  <testcase name="negative" classname="pkg.ASuite" time="-3"/>\n'
+                    '</testsuite>\n'
+                )
+
+            totals, failures = report_junit.parse_junit_reports([tmp])
+            # Counts are exactly as before durations were reported.
+            self.assertEqual(totals["tests"], 8)
+            self.assertEqual(totals["passed"], 5)
+            self.assertEqual(totals["failures"], 1)
+            self.assertEqual(totals["errors"], 1)
+            self.assertEqual(totals["skipped"], 1)
+            self.assertEqual(len(failures), 2)
+            # Only finite, non-negative times count; NaN/negative/missing do not.
+            self.assertEqual(totals["timed_tests"], 5)
+            self.assertAlmostEqual(totals["total_time_seconds"], 66.875)
+            self.assertEqual(
+                [(item["classname"], item["name"], item["outcome"]) for item in totals["slowest"]],
+                [
+                    ("pkg.GestureSuite", "idleTimeout", "failure"),
+                    ("pkg.ASuite", "tieA", "passed"),
+                    ("pkg.BSuite", "tieB", "passed"),
+                    ("pkg.ASuite", "skippedSlow", "skipped"),
+                    ("pkg.ASuite", "errored", "error"),
+                ],
+            )
+
+            limited, _ = report_junit.parse_junit_reports([tmp], slowest_limit=2)
+            self.assertEqual([item["name"] for item in limited["slowest"]], ["idleTimeout", "tieA"])
+            disabled, _ = report_junit.parse_junit_reports([tmp], slowest_limit=0)
+            self.assertEqual(disabled["slowest"], [])
+
+    def test_slowest_section_rendered_and_omitted_without_timings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "TEST-timed.xml"), "w", encoding="utf-8") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="TimedSuite" tests="2" failures="0" errors="0" skipped="0">\n'
+                    '  <testcase name="idleTimeout" classname="pkg.GestureSuite" time="60.0"/>\n'
+                    '  <testcase name="fast" classname="pkg.GestureSuite" time="20.0"/>\n'
+                    '</testsuite>\n'
+                )
+            summary_path = os.path.join(tmp, "summary.md")
+            rc = report_junit.main([
+                "--title", "Timed Suite",
+                "--results-dir", tmp,
+                "--step-outcome", "success",
+                "--summary-file", summary_path,
+            ])
+            self.assertEqual(rc, 0)
+            with open(summary_path, encoding="utf-8") as f:
+                summary = f.read()
+            self.assertIn("### Slowest Tests", summary)
+            self.assertIn("Summed testcase time: 80.0 s across 2 timed tests", summary)
+            self.assertIn("| 60.000 | 75.0% | `pkg.GestureSuite.idleTimeout` | passed |", summary)
+            self.assertLess(summary.index("idleTimeout"), summary.index("pkg.GestureSuite.fast"))
+
+            # --slowest-tests 0 disables the section without touching counts.
+            summary_off = os.path.join(tmp, "summary-off.md")
+            rc_off = report_junit.main([
+                "--title", "Timed Suite",
+                "--results-dir", tmp,
+                "--slowest-tests", "0",
+                "--step-outcome", "success",
+                "--summary-file", summary_off,
+            ])
+            self.assertEqual(rc_off, 0)
+            with open(summary_off, encoding="utf-8") as f:
+                content_off = f.read()
+            self.assertIn("| 2 | 2 | 0 | 0 | 0 |", content_off)
+            self.assertNotIn("Slowest Tests", content_off)
+
+    def test_missing_xml_files_returns_zero_and_writes_notice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing_dir = os.path.join(tmp, "does-not-exist")
+            summary_path = os.path.join(tmp, "out", "summary.md")
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_junit.main([
+                    "--title", "Core & MockGrid JVM Tests",
+                    "--results-dir", missing_dir,
+                    "--step-outcome", "skipped",
+                    "--summary-file", summary_path,
+                ])
+
+            self.assertEqual(rc, 0)
+            self.assertEqual(stdout_buf.getvalue(), "")
+            with open(summary_path, encoding="utf-8") as f:
+                summary = f.read()
+            self.assertIn("## Core & MockGrid JVM Tests", summary)
+            self.assertIn("**Step outcome:** `SKIPPED`", summary)
+            self.assertIn("No JUnit XML reports were found in the test results directory.", summary)
+
+    def test_xml_parse_error_returns_zero_and_continues_parsing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "TEST-01-broken.xml"), "w", encoding="utf-8") as f:
+                f.write("<testsuite><testcase></testsuite>")
+            with open(os.path.join(tmp, "TEST-02-valid.xml"), "w", encoding="utf-8") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="ValidSuite" tests="1" failures="0" errors="0" skipped="0">\n'
+                    '  <testcase name="ok" classname="ValidSuite"/>\n'
+                    '</testsuite>\n'
+                )
+
+            summary_path = os.path.join(tmp, "summary.md")
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_junit.main([
+                    "--title", "Android App Unit Tests",
+                    "--results-dir", tmp,
+                    "--step-outcome", "failure",
+                    "--summary-file", summary_path,
+                ])
+
+            self.assertEqual(rc, 0)
+            annotations = stdout_buf.getvalue()
+            self.assertIn("::error title=TEST-01-broken.xml.<xml-parse-error>::Failed to parse JUnit XML:", annotations)
+
+            with open(summary_path, encoding="utf-8") as f:
+                summary = f.read()
+            self.assertIn("| 1 | 0 | 0 | 1 | 0 |", summary)
+            self.assertIn("`TEST-01-broken.xml.<xml-parse-error>`", summary)
+
+    def test_annotation_escaping(self):
+        self.assertEqual(
+            report_junit.escape_annotation_property("Suite:A,B%1\r\nName"),
+            "Suite%3AA%2CB%251%0D%0AName",
+        )
+        self.assertEqual(
+            report_junit.escape_annotation_value("100% failed\r\nline 2: ok, done"),
+            "100%25 failed%0D%0Aline 2: ok, done",
+        )
+
+        stdout_buf = io.StringIO()
+        report_junit.emit_annotations(
+            [{
+                "classname": "pkg.Suite:1,2",
+                "name": "test%case",
+                "kind": "failure",
+                "message": "50% mismatch\nline2",
+                "detail": "",
+            }],
+            stream=stdout_buf,
+        )
+        self.assertEqual(
+            stdout_buf.getvalue(),
+            "::error title=pkg.Suite%3A1%2C2.test%25case::50%25 mismatch%0Aline2\n",
+        )
+
+    def test_summary_output_with_stack_trace_and_optional_log_section(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            long_trace = "java.lang.AssertionError: boom\n" + ("x" * (report_junit.MAX_TRACE_CHARS + 50))
+            with open(os.path.join(tmp, "TEST-app.xml"), "w", encoding="utf-8") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="AppSuite" tests="2" failures="1" errors="0" skipped="0">\n'
+                    '  <testcase name="passes" classname="AppSuite"/>\n'
+                    '  <testcase name="failsLong" classname="AppSuite">\n'
+                    f'    <failure message="boom">{long_trace}</failure>\n'
+                    '  </testcase>\n'
+                    '</testsuite>\n'
+                )
+
+            log_path = os.path.join(tmp, "runner.log")
+            with open(log_path, "w", encoding="utf-8") as f:
+                f.write("boot ok\nFATAL: tail line\n")
+
+            summary_path = os.path.join(tmp, "summary.md")
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_junit.main([
+                    "--title", "Custom Report Title",
+                    "--results-dir", tmp,
+                    "--step-outcome", "failure",
+                    "--log-file", log_path,
+                    "--log-title", "Runner Log (tail)",
+                    "--summary-file", summary_path,
+                ])
+
+            self.assertEqual(rc, 0)
+            with open(summary_path, encoding="utf-8") as f:
+                summary = f.read()
+
+            self.assertIn("## Custom Report Title", summary)
+            self.assertIn("**Step outcome:** `FAILED (failure)`", summary)
+            self.assertIn("| 2 | 1 | 1 | 0 | 0 |", summary)
+            self.assertIn("<details><summary>Stack trace</summary>", summary)
+            self.assertIn("...(truncated)...", summary)
+            self.assertIn("### Runner Log (tail)", summary)
+            self.assertIn("FATAL: tail line", summary)
+
+    def test_log_on_failure_only_omits_log_on_success_and_notes_missing_log_on_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "TEST-ok.xml"), "w", encoding="utf-8") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="OkSuite" tests="1" failures="0" errors="0" skipped="0">\n'
+                    '  <testcase name="passes" classname="OkSuite"/>\n'
+                    '</testsuite>\n'
+                )
+
+            missing_log = os.path.join(tmp, "missing.log")
+            summary_ok = os.path.join(tmp, "summary-ok.md")
+            rc_ok = report_junit.main([
+                "--title", "Passing Suite",
+                "--results-dir", tmp,
+                "--step-outcome", "success",
+                "--log-file", missing_log,
+                "--log-title", "Service Log (tail)",
+                "--log-on-failure-only",
+                "--summary-file", summary_ok,
+            ])
+            self.assertEqual(rc_ok, 0)
+            with open(summary_ok, encoding="utf-8") as f:
+                content_ok = f.read()
+            self.assertIn("**Step outcome:** `PASSED`", content_ok)
+            self.assertNotIn("Service Log (tail)", content_ok)
+
+            summary_fail = os.path.join(tmp, "summary-fail.md")
+            rc_fail = report_junit.main([
+                "--title", "Failing Suite",
+                "--results-dir", tmp,
+                "--step-outcome", "failure",
+                "--log-file", missing_log,
+                "--log-title", "Service Log (tail)",
+                "--log-on-failure-only",
+                "--summary-file", summary_fail,
+            ])
+            self.assertEqual(rc_fail, 0)
+            with open(summary_fail, encoding="utf-8") as f:
+                content_fail = f.read()
+            self.assertIn("### Service Log (tail)", content_fail)
+            self.assertIn("_`missing.log` was not found._", content_fail)
+
+    def test_latency_json_reports_render_table_and_preserve_junit_counts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "results")
+            latency_dir = os.path.join(tmp, "live-latency")
+            os.makedirs(results_dir)
+            os.makedirs(latency_dir)
+
+            with open(os.path.join(results_dir, "TEST-live.xml"), "w", encoding="utf-8") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="OpenSimLiveTest" tests="2" failures="0" errors="0" skipped="0">\n'
+                    '  <testcase name="logsInAndStreamsTheRegion" classname="OpenSimLiveTest"/>\n'
+                    '  <testcase name="streamsAndDecodesRegionContent" classname="OpenSimLiveTest"/>\n'
+                    '</testsuite>\n'
+                )
+
+            with open(os.path.join(latency_dir, "OpenSimLiveTest-logsInAndStreamsTheRegion.json"), "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "suite": "OpenSimLiveTest",\n'
+                    '  "testName": "logsInAndStreamsTheRegion",\n'
+                    '  "status": "PASS",\n'
+                    '  "enforcementMode": "warn",\n'
+                    '  "totalElapsedMs": 4200,\n'
+                    '  "lastPingRttMs": 38,\n'
+                    '  "packetLossRatio": 0.0125,\n'
+                    '  "operations": [\n'
+                    '    {"name": "login", "elapsedMs": 620, "budgetMs": 15000, "withinBudget": true},\n'
+                    '    {"name": "terrain_completion", "elapsedMs": 1100, "p95Ms": 1150, "budgetMs": 20000, "withinBudget": true}\n'
+                    '  ],\n'
+                    '  "assets": {"requested": 10, "decoded": 10, "failed": 0, "pending": 0, "completionRatio": 1.0},\n'
+                    '  "budgetViolations": []\n'
+                    '}\n'
+                )
+
+            with open(os.path.join(latency_dir, "OpenSimLiveSessionTest-warnCase.json"), "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "suite": "OpenSimLiveSessionTest",\n'
+                    '  "testName": "warnCase",\n'
+                    '  "status": "WARN",\n'
+                    '  "enforcementMode": "warn",\n'
+                    '  "totalElapsedMs": 1900,\n'
+                    '  "lastPingRttMs": null,\n'
+                    '  "packetLossRatio": 0.08,\n'
+                    '  "operations": [{"name": "chat_echo", "elapsedMs": 310}],\n'
+                    '  "budgetViolations": [\n'
+                    '    {"metric": "circuit.packetLossRatio", "measured": "8.00%", "threshold": "<=5.00%", "message": "Circuit.packetLossRatio was 8.00% (budget <=5.00%)"}\n'
+                    '  ]\n'
+                    '}\n'
+                )
+
+            # Malformed JSON must be ignored gracefully without failing summary generation.
+            with open(os.path.join(latency_dir, "corrupt.json"), "w", encoding="utf-8") as f:
+                f.write("{not valid json")
+
+            summary_path = os.path.join(tmp, "summary.md")
+            rc = report_junit.main([
+                "--title", "OpenSim Live Protocol Tests",
+                "--results-dir", results_dir,
+                "--latency-dir", latency_dir,
+                "--step-outcome", "success",
+                "--summary-file", summary_path,
+            ])
+            self.assertEqual(rc, 0)
+            with open(summary_path, encoding="utf-8") as f:
+                summary = f.read()
+
+            self.assertIn("| 2 | 2 | 0 | 0 | 0 |", summary)
+            self.assertIn("### Protocol Latency & Packet-Loss Baselines", summary)
+            self.assertIn("`OpenSimLiveTest.logsInAndStreamsTheRegion`", summary)
+            self.assertIn("login=620, terrain_completion=1100 (p95=1150)", summary)
+            self.assertIn("| 38 | 1.25% | 10/10 (100%) | `PASS` |", summary)
+            self.assertIn("| — | 8.00% | — | `WARN` |", summary)
+            self.assertIn("#### Budget Threshold Notices", summary)
+            self.assertIn("Circuit.packetLossRatio was 8.00% (budget <=5.00%)", summary)
+
+    def test_latency_baseline_comparison_renders_table_annotations_and_fail_flag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "results")
+            latency_dir = os.path.join(tmp, "latency")
+            os.makedirs(results_dir)
+            os.makedirs(latency_dir)
+            with open(os.path.join(results_dir, "TEST-social.xml"), "w", encoding="utf-8") as f:
+                f.write('<testsuite tests="1" failures="0"><testcase classname="OpenSimLiveSocialTest" name="instantMessagesTravelBothWays"/></testsuite>')
+
+            with open(os.path.join(latency_dir, "social.json"), "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "suite": "OpenSimLiveSocialTest",\n'
+                    '  "testName": "instantMessagesTravelBothWays",\n'
+                    '  "status": "PASS",\n'
+                    '  "totalElapsedMs": 1800,\n'
+                    '  "operations": [\n'
+                    '    {"name": "im_send_a_to_b", "elapsedMs": 120},\n'
+                    '    {"name": "im_reply_b_to_a", "elapsedMs": 1200}\n'
+                    '  ]\n'
+                    '}\n'
+                )
+
+            baseline_path = os.path.join(tmp, "latency_baseline.json")
+            with open(baseline_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "schemaVersion": 1,\n'
+                    '  "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 200.0},\n'
+                    '  "metrics": {\n'
+                    '    "OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_send_a_to_b": {"elapsedMs": 100.0},\n'
+                    '    "OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_reply_b_to_a": {"elapsedMs": 300.0}\n'
+                    '  }\n'
+                    '}\n'
+                )
+
+            summary_path = os.path.join(tmp, "summary.md")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = report_junit.main([
+                    "--title", "OpenSim Live Protocol Tests",
+                    "--results-dir", results_dir,
+                    "--latency-dir", latency_dir,
+                    "--latency-baseline", baseline_path,
+                    "--fail-on-latency-regression",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn("::error title=Live Latency Regression%3A OpenSimLiveSocialTest.instantMessagesTravelBothWays%3A%3Aim_reply_b_to_a::", out.getvalue())
+            with open(summary_path, encoding="utf-8") as f:
+                summary = f.read()
+            self.assertIn("#### Live Latency Baseline Comparison", summary)
+            self.assertIn("`OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_send_a_to_b` | 120 | 100 | +20ms (+20.0%) | `PASS`", summary)
+            self.assertIn("`OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_reply_b_to_a` | 1200 | 300 | +900ms (+300.0%) | `FAIL`", summary)
+
+    def test_validate_latency_baseline_accepts_committed_and_minimal_documents(self):
+        committed_path = os.path.join(
+            os.path.dirname(__file__),
+            "opensim_live_latency_baseline.json",
+        )
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = report_junit.main(["--validate-latency-baseline", committed_path])
+        self.assertEqual(rc, 0, err.getvalue())
+        self.assertEqual(err.getvalue(), "")
+        self.assertIn("[report_junit] OK: validated", out.getvalue())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            minimal_path = os.path.join(tmp, "minimal_baseline.json")
+            with open(minimal_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "schemaVersion": 1,\n'
+                    '  "defaults": {"softThresholdPct": 50, "hardThresholdPct": 150, "minDeltaMs": 0},\n'
+                    '  "metrics": {\n'
+                    '    "Suite.test::op_a": {"elapsedMs": 0},\n'
+                    '    "Suite.test::op_b": {"elapsedMs": 125.5, "softThresholdPct": 25.0, "hardThresholdPct": 75.0, "minDeltaMs": 100.0}\n'
+                    '  }\n'
+                    '}\n'
+                )
+            out = io.StringIO()
+            err = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = report_junit.main(["--validate-latency-baseline", minimal_path])
+            self.assertEqual(rc, 0, err.getvalue())
+            self.assertIn("2 metric(s)", out.getvalue())
+
+    def test_validate_latency_baseline_rejects_invalid_documents(self):
+        valid_base = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 50.0,
+                "hardThresholdPct": 150.0,
+                "minDeltaMs": 250.0,
+            },
+            "metrics": {
+                "Suite.test::op": {"elapsedMs": 100.0},
+            },
+        }
+        invalid_cases = [
+            ("non_object", []),
+            ("bad_schema_version", {**valid_base, "schemaVersion": 2}),
+            ("bool_schema_version", {**valid_base, "schemaVersion": True}),
+            ("invalid_commit", {**valid_base, "commit": "abc123"}),
+            ("invalid_environment", {**valid_base, "environment": ["Linux"]}),
+            ("missing_defaults", {"schemaVersion": 1, "metrics": valid_base["metrics"]}),
+            (
+                "inverted_default_thresholds",
+                {
+                    **valid_base,
+                    "defaults": {"softThresholdPct": 200.0, "hardThresholdPct": 100.0, "minDeltaMs": 250.0},
+                },
+            ),
+            (
+                "bool_default_threshold",
+                {
+                    **valid_base,
+                    "defaults": {"softThresholdPct": True, "hardThresholdPct": 150.0, "minDeltaMs": 250.0},
+                },
+            ),
+            (
+                "negative_default_min_delta",
+                {
+                    **valid_base,
+                    "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": -1.0},
+                },
+            ),
+            (
+                "nan_default_threshold",
+                {
+                    **valid_base,
+                    "defaults": {"softThresholdPct": float("nan"), "hardThresholdPct": 150.0, "minDeltaMs": 250.0},
+                },
+            ),
+            (
+                "inf_default_threshold",
+                {
+                    **valid_base,
+                    "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": float("inf"), "minDeltaMs": 250.0},
+                },
+            ),
+            ("empty_metrics", {**valid_base, "metrics": {}}),
+            ("blank_metric_key", {**valid_base, "metrics": {"   ": {"elapsedMs": 10.0}}}),
+            ("non_object_metric_entry", {**valid_base, "metrics": {"Suite.test::op": 10.0}}),
+            ("missing_elapsed_ms", {**valid_base, "metrics": {"Suite.test::op": {"minDeltaMs": 100.0}}}),
+            ("negative_elapsed_ms", {**valid_base, "metrics": {"Suite.test::op": {"elapsedMs": -5.0}}}),
+            ("bool_elapsed_ms", {**valid_base, "metrics": {"Suite.test::op": {"elapsedMs": False}}}),
+            (
+                "metric_soft_gt_default_hard",
+                {**valid_base, "metrics": {"Suite.test::op": {"elapsedMs": 100.0, "softThresholdPct": 200.0}}},
+            ),
+            (
+                "metric_hard_lt_default_soft",
+                {**valid_base, "metrics": {"Suite.test::op": {"elapsedMs": 100.0, "hardThresholdPct": 25.0}}},
+            ),
+            (
+                "metric_non_numeric_threshold",
+                {**valid_base, "metrics": {"Suite.test::op": {"elapsedMs": 100.0, "minDeltaMs": "fast"}}},
+            ),
+        ]
+
+        for name, doc in invalid_cases:
+            with self.subTest(case=name):
+                with self.assertRaises(ValueError):
+                    report_junit.validate_latency_baseline_document(doc, source=f"{name}.json")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_json = os.path.join(tmp, "malformed.json")
+            with open(bad_json, "w", encoding="utf-8") as f:
+                f.write("{not-valid-json")
+
+            for label, path in (
+                ("missing", os.path.join(tmp, "does_not_exist.json")),
+                ("malformed_json", bad_json),
+            ):
+                with self.subTest(cli_case=label):
+                    err = io.StringIO()
+                    with contextlib.redirect_stderr(err):
+                        rc = report_junit.main(["--validate-latency-baseline", path])
+                    self.assertEqual(rc, 1)
+                    self.assertIn("Latency baseline validation failed", err.getvalue())
+
+    def test_main_fails_closed_on_missing_malformed_or_invalid_latency_baseline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "results")
+            os.makedirs(results_dir)
+            with open(os.path.join(results_dir, "TEST-ok.xml"), "w", encoding="utf-8") as f:
+                f.write('<testsuite tests="1" failures="0"><testcase classname="Suite" name="ok"/></testsuite>')
+
+            malformed_path = os.path.join(tmp, "malformed.json")
+            with open(malformed_path, "w", encoding="utf-8") as f:
+                f.write("{broken")
+
+            invalid_schema_path = os.path.join(tmp, "invalid_schema.json")
+            with open(invalid_schema_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "schemaVersion": 1,\n'
+                    '  "defaults": {"softThresholdPct": "bad", "hardThresholdPct": 150.0, "minDeltaMs": 250.0},\n'
+                    '  "metrics": {"Suite.ok::op": {"elapsedMs": 100.0}}\n'
+                    '}\n'
+                )
+
+            missing_path = os.path.join(tmp, "missing.json")
+            summary_path = os.path.join(tmp, "summary.md")
+
+            for label, baseline_path in (
+                ("missing", missing_path),
+                ("malformed", malformed_path),
+                ("invalid_schema", invalid_schema_path),
+            ):
+                with self.subTest(case=label):
+                    err = io.StringIO()
+                    with contextlib.redirect_stderr(err):
+                        rc = report_junit.main([
+                            "--results-dir", results_dir,
+                            "--latency-baseline", baseline_path,
+                            "--summary-file", summary_path,
+                        ])
+                    self.assertEqual(rc, 1)
+                    self.assertIn("Latency baseline validation failed", err.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

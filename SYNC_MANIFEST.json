@@ -1,6 +1,20 @@
 {
   "branch": "tests-only",
-  "import_build_file_count": 998,
+  "import_build_file_count": 1021,
+  "included_exact_files": [
+    "tools/ci/benchmark_baseline.json",
+    "tools/ci/collect_as_state_allowlist.txt",
+    "tools/ci/composable_size_allowlist.txt",
+    "tools/ci/kotlin_file_size_allowlist.txt",
+    "tools/ci/macrobenchmark_baseline.json",
+    "tools/ci/opensim_live_latency_baseline.json",
+    "tools/ci/opensim_workload_baseline.json",
+    "tools/ci/pss_soak_baseline.json",
+    "tools/ci/real_dispatcher_test_baseline.txt",
+    "tools/ci/source_scraping_test_allowlist.txt",
+    "tools/ci/thermal_stability_baseline.json",
+    "tools/ci/wall_clock_polling_baseline.txt"
+  ],
   "included_prefixes": [
     "app/src/test/",
     "app/src/androidTest/",
@@ -17,11 +31,12 @@
     "mockgrid/",
     "test-vectors/",
     "tools/opensim/",
-    "tools/j2k/"
+    "tools/j2k/",
+    "tools/ci/test_"
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "f713260ff43f101e0381bc2e85ff557849f6d8e9",
-  "tests_only_file_count": 1568,
-  "tests_only_total_files": 1569
+  "source_sha": "1dafefc1cf4edb46cc66f0ed882de625a0c56301",
+  "tests_only_file_count": 1624,
+  "tests_only_total_files": 1625
 }
