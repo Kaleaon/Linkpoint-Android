@@ -21,6 +21,7 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BeaconClassifier
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CategoryBeacon
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentRenderPolicy
@@ -38,6 +39,7 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleBatchSet
+import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.ParticleSprite
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PlanarUvProjector
@@ -449,7 +451,7 @@ internal class GlesEnvironmentPasses(
 
             override fun drawParticleBatch(
                 textureId: UUID,
-                emissive: Boolean,
+                blendMode: Int,
                 indexCount: Int,
                 indexByteOffset: Int,
             ) {
@@ -461,7 +463,10 @@ internal class GlesEnvironmentPasses(
                 val glTex = particleTex?.glId ?: textures.whiteTextureId
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glTex)
                 GLES20.glUniform1f(activeParticleTexFlipYLoc, if (particleTex?.isTopDown == true) 1f else 0f)
-                GLES20.glBlendFunc(STANDARD_PARTICLE_BLEND_SRC, resolveStandardParticleBlendDstFactor(emissive))
+                GLES20.glBlendFunc(
+                    resolveParticleBlendSrcFactor(blendMode),
+                    resolveParticleBlendDstFactor(blendMode),
+                )
                 GLES20.glDrawElements(GLES20.GL_TRIANGLES, indexCount, GLES20.GL_UNSIGNED_SHORT, indexByteOffset)
                 activeParticleCounters?.recordIndexedTriangles(indexCount)
             }
@@ -1934,7 +1939,11 @@ internal class GlesEnvironmentPasses(
         } else {
             val scratch = legacySingleParticleBatch ?: ParticleBatchSet(1).also { legacySingleParticleBatch = it }
             scratch.clear()
-            val buf = scratch.getOrCreate(FaceAppearance.BLANK_ID, emissive = false, expectedAdditionalSprites = sprites.size)
+            val buf = scratch.getOrCreate(
+                FaceAppearance.BLANK_ID,
+                blendMode = ParticleParams.DEFAULT_BLEND_MODE,
+                expectedAdditionalSprites = sprites.size,
+            )
             for (i in sprites.indices) {
                 buf.add(sprites[i])
             }
@@ -2869,6 +2878,25 @@ internal class GlesEnvironmentPasses(
         internal fun resolveStandardParticleBlendDstFactor(
             @Suppress("UNUSED_PARAMETER") emissive: Boolean,
         ): Int = STANDARD_PARTICLE_BLEND_DST
+
+        /** Maps an LSL `PSYS_PART_BF_*` constant to its exact OpenGL ES `glBlendFunc` factor. */
+        internal fun lslBlendFactorToGl(lslFactor: Int, fallback: Int): Int = when (lslFactor) {
+            ParticleParams.BF_ONE -> GLES20.GL_ONE
+            ParticleParams.BF_ZERO -> GLES20.GL_ZERO
+            ParticleParams.BF_DEST_COLOR -> GLES20.GL_DST_COLOR
+            ParticleParams.BF_SOURCE_COLOR -> GLES20.GL_SRC_COLOR
+            ParticleParams.BF_ONE_MINUS_DEST_COLOR -> GLES20.GL_ONE_MINUS_DST_COLOR
+            ParticleParams.BF_ONE_MINUS_SOURCE_COLOR -> GLES20.GL_ONE_MINUS_SRC_COLOR
+            ParticleParams.BF_SOURCE_ALPHA -> GLES20.GL_SRC_ALPHA
+            ParticleParams.BF_ONE_MINUS_SOURCE_ALPHA -> GLES20.GL_ONE_MINUS_SRC_ALPHA
+            else -> fallback
+        }
+
+        /** Resolves the exact OpenGL ES source blend factor from a packed [blendMode]. */
+        internal fun resolveParticleBlendSrcFactor(blendMode: Int): Int = lslBlendFactorToGl(ParticleParams.unpackBlendFuncSource(blendMode), STANDARD_PARTICLE_BLEND_SRC)
+
+        /** Resolves the exact OpenGL ES destination blend factor from a packed [blendMode]. */
+        internal fun resolveParticleBlendDstFactor(blendMode: Int): Int = lslBlendFactorToGl(ParticleParams.unpackBlendFuncDest(blendMode), STANDARD_PARTICLE_BLEND_DST)
     }
 }
 
@@ -2891,6 +2919,8 @@ internal class GlesHudPass(
     onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
     onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
     mediaEnabledProvider: () -> Boolean = { true },
+    cameraModeProvider: () -> CameraMode = { CameraMode.ORBIT },
+    showHudsInMouselookProvider: () -> Boolean = { false },
     private val materialFetcher: MaterialFetcher? = null,
     private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
     private val drawOps: GlesHudDrawOps = RealGlesHudDrawOps,
@@ -2940,6 +2970,8 @@ internal class GlesHudPass(
         onHudMediaPickProvider = onHudMediaPickProvider,
         onHudClickActionProvider = onHudClickActionProvider,
         mediaEnabledProvider = mediaEnabledProvider,
+        cameraModeProvider = cameraModeProvider,
+        showHudsInMouselookProvider = showHudsInMouselookProvider,
     )
     private val slots = LinkedHashMap<Long, GlesHudSlot>()
     private val orthoProj = FloatArray(16)

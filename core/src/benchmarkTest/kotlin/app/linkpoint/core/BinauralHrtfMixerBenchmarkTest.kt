@@ -40,8 +40,8 @@ class BinauralHrtfMixerBenchmarkTest {
 
         val outBuf = ShortArray(BinauralHrtfMixer.BLOCK_FRAMES * 2)
 
-        // Warm up JIT for realistic steady-state CPU measurement.
-        repeat(60) {
+        // Warm up JIT across ~3 full passes for steady-state CPU measurement without early-pass spikes.
+        repeat(500) {
             val _ = mixer.renderBlock(outBuf)
         }
 
@@ -91,14 +91,14 @@ class BinauralHrtfMixerBenchmarkTest {
         assertTrue("Expected non-silent mixed output", peakSample > 1_000)
         assertTrue("Expected soft limiter to keep output within PCM16 bounds", peakSample <= 32767)
         assertTrue("Expected buffer latency < 50 ms (got $targetBufferLatencyMs ms)", targetBufferLatencyMs < 50.0)
-        // Average block render time must stay well under the 5.8 ms real-time deadline (no underruns).
+        // Calibrated bounds well below the 5.8 ms real-time deadline (~0.085 ms steady-state baseline median).
         assertTrue(
-            "Expected average 256-frame block render < 3.0 ms to avoid underruns (got $avgBlockMs ms)",
-            avgBlockMs < 3.0,
+            "Expected average 256-frame block render < 0.75 ms to avoid underruns (got $avgBlockMs ms)",
+            avgBlockMs < 0.75,
         )
         assertTrue(
-            "Expected total CPU overhead < 50% of real-time for 16 looping 3D sources (got $cpuPercent%)",
-            cpuPercent < 50.0,
+            "Expected median CPU overhead < 15% of real-time for 16 looping 3D sources (got $cpuPercent%)",
+            cpuPercent < 15.0,
         )
     }
 }

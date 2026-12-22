@@ -362,6 +362,8 @@
     <string name="radar_action_freeze">冻结</string>
     <string name="radar_action_moderation">管理</string>
     <string name="radar_action_mute_owner">屏蔽所有者</string>
+    <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
+    <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
         <item quantity="other">%1$d 变相器 ^ %2$d 在聊天范围内</item>
     </plurals>
@@ -381,9 +383,14 @@
     <string name="radar_filter_attachments">附件</string>
     <string name="radar_filter_chat_range">聊天 ≤20米</string>
     <string name="radar_filter_friends">好友</string>
+    <string name="radar_filter_heavy">高负载</string>
     <string name="radar_filter_lights">光源</string>
     <string name="radar_filter_same_altitude">同高度</string>
     <string name="radar_filter_scripted">含脚本</string>
+    <string name="radar_jellydoll_toggle_enable">果冻人</string>
+    <string name="radar_jellydoll_toggle_enable_cd">将 %1$s 简化为果冻人</string>
+    <string name="radar_jellydoll_toggle_restore">恢复</string>
+    <string name="radar_jellydoll_toggle_restore_cd">恢复 %1$s 的完整渲染</string>
     <string name="radar_moderation_avatar_header">管理 — 长按</string>
     <string name="radar_moderation_no_land_permission">需要地块或庄园管理权限</string>
     <string name="radar_moderation_object_header">物体 — 长按</string>
@@ -413,6 +420,7 @@
     <string name="radar_search_objects_placeholder">搜索物体…</string>
     <string name="radar_sort_altitude">高度</string>
     <string name="radar_sort_chip_label">排序：%1$s</string>
+    <string name="radar_sort_complexity">复杂度 (ARC)</string>
     <string name="radar_sort_distance">距离</string>
     <string name="radar_sort_friends_first">好友优先</string>
     <string name="radar_sort_name">名称</string>
