@@ -591,8 +591,17 @@ internal fun Main(
     var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
     var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
     var explicitSidePaneModeDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
-    // Declutter slice 4 (#2444): side pane opt-in, collapsed by default.
-    var sidePaneVisible by rememberSaveable { mutableStateOf(false) }
+    var sidePaneVisible by rememberSaveable { mutableStateOf(true) }
+    val splitSelectionState = remember { NonWorldSplitSelectionState() }
+    val activeAccountScope = host.activeAccountKey()
+    LaunchedEffect(activeAccountScope, state) {
+        if (state == ConnectionState.DISCONNECTED) {
+            splitSelectionState.clearAll()
+        }
+    }
+    LaunchedEffect(activeAccountScope) {
+        splitSelectionState.clearAll()
+    }
 
     SyncPersistedZenMode(host = host, zenMode = zenMode, onZenModeSync = { zenMode = it })
     val region by session.region.collectAsStateWithLifecycle()
@@ -883,13 +892,19 @@ internal fun Main(
                     Modifier
                         .fillMaxSize()
                         .onPreviewKeyEvent { keyEvent ->
-                            val persistentRadarMapVisible = isSwitchableSecondaryPaneVisible(
-                                destination = currentDestination,
-                                availWidthDp = currentWindowClassForKeys.widthDp,
-                                posture = currentWindowClassForKeys.posture,
-                                sidePaneVisible = sidePaneVisible,
-                                availHeightDp = currentWindowClassForKeys.heightDp,
-                            )
+                            val persistentRadarMapVisible =
+                                (
+                                    !currentDestination.isDetailSplitDestination() ||
+                                        currentDestination == NavDestination.RADAR ||
+                                        currentDestination == NavDestination.MAP
+                                    ) &&
+                                    isSwitchableSecondaryPaneVisible(
+                                        destination = currentDestination,
+                                        availWidthDp = currentWindowClassForKeys.widthDp,
+                                        posture = currentWindowClassForKeys.posture,
+                                        sidePaneVisible = sidePaneVisible,
+                                        availHeightDp = currentWindowClassForKeys.heightDp,
+                                    )
                             if (shouldCyclePersistentPaneOnKeyEvent(
                                     key = keyEvent.key,
                                     type = keyEvent.type,
@@ -1088,6 +1103,7 @@ internal fun Main(
                                         },
                                         sidePaneVisible = sidePaneVisible,
                                         onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                                        selectionState = splitSelectionState,
                                         hasExplicitPaneMode = explicitSidePaneModeDestination == currentDestination,
                                         primaryContent = destinationBody,
                                     )

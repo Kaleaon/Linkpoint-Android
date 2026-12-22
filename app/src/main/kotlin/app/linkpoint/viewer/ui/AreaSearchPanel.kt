@@ -485,6 +485,7 @@ fun AreaSearchPanel(
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     var teleportStatus by remember { mutableStateOf<String?>(null) }
     var detailsHit by remember { mutableStateOf<PickHit?>(null) }
+    val splitSelection = LocalNonWorldSplitSelection.current
     var editStudioLocalIds by remember { mutableStateOf<List<Long>?>(null) }
     var pendingBulkAction by remember { mutableStateOf<PendingAreaSearchBulkAction?>(null) }
     val teleportLabel = stringResource(R.string.world_area_search_action_teleport)
@@ -1255,19 +1256,24 @@ fun AreaSearchPanel(
                                 sitStandStatus = if (ok) null else standBlockedRlvaMessage
                             },
                             onInspect = {
-                                session.scene.get(item.localId)?.let { obj ->
-                                    detailsHit = PickHit(
-                                        obj = obj,
-                                        distance = item.distanceMeters,
-                                        worldPoint = item.worldPos,
-                                        localPoint = Vec3.ZERO,
-                                        faceIndex = 0,
-                                        uv = Vec3.ZERO,
-                                        isAvatar = item.isAvatar,
-                                        fullId = item.fullId,
-                                    )
-                                    if (onClose == null) {
-                                        host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "inspect")
+                                if (splitSelection?.isSplitDetailPaneActive == true) {
+                                    splitSelection.selectObject(item)
+                                    resolvedActions.onRequestObjectProperties(item.localId, item.fullId, false)
+                                } else {
+                                    session.scene.get(item.localId)?.let { obj ->
+                                        detailsHit = PickHit(
+                                            obj = obj,
+                                            distance = item.distanceMeters,
+                                            worldPoint = item.worldPos,
+                                            localPoint = Vec3.ZERO,
+                                            faceIndex = 0,
+                                            uv = Vec3.ZERO,
+                                            isAvatar = item.isAvatar,
+                                            fullId = item.fullId,
+                                        )
+                                        if (onClose == null) {
+                                            host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "inspect")
+                                        }
                                     }
                                 }
                             },

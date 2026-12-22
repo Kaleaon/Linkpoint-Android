@@ -6,7 +6,6 @@
 #
 # Format: <repo-relative-path> <max_collect_as_state_calls>
 app/src/main/kotlin/app/linkpoint/viewer/BubbleChatActivity.kt 9
-app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveNonWorldSplitHost.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/AnimationExplorerPanel.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt 7
