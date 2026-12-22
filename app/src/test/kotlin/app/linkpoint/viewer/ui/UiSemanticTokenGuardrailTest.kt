@@ -728,7 +728,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldScreen.kt" to 3,
         "components/LiquidGlassShaders.kt" to 1,
         "components/RegionHealthBadge.kt" to 1,
-        "components/SkinNativeControls.kt" to 19,
+        "components/SkinNativeControls.kt" to 18,
         "components/ThemedToolChrome.kt" to 4,
     )
 

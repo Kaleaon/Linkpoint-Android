@@ -242,9 +242,10 @@ class SessionTeardownAndWorldLifecycleTest {
             captureEffectBody.contains("baseTimeoutMs = 4_000L") && captureEffectBody.contains("captureStatus = null"),
         )
 
-        val bannerStart = worldSrc.indexOf("internal fun WorldCaptureStatusBanner(")
-        val bannerEnd = worldSrc.indexOf("internal fun WorldQuickTouchBanner(", bannerStart)
-        val bannerBody = worldSrc.substring(bannerStart, bannerEnd)
+        val bannerSrc = readAppSource("app/linkpoint/viewer/ui/WorldStatusBanners.kt")
+        val bannerStart = bannerSrc.indexOf("internal fun WorldCaptureStatusBanner(")
+        val bannerEnd = bannerSrc.indexOf("internal fun WorldQuickTouchBanner(", bannerStart)
+        val bannerBody = bannerSrc.substring(bannerStart, bannerEnd)
 
         assertTrue(
             "CAPTURE_STATUS banner must include an IconButton that clears captureStatus when capture is not in progress",
