@@ -1456,4 +1456,118 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         val _ = composeRule.onNodeWithText("[ LOCAL CHAT ]").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("shell_terminal_rail").assertExists()
     }
+
+    @Test
+    fun compactDockShell_preservesTouchTargetsAt360dpAndTightensTopBarUnderCompactHeight() {
+        var viewportWidth by mutableStateOf(360.dp)
+        var viewportHeight by mutableStateOf(800.dp)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val isWide = viewportWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp
+            val isCompactHeight = viewportHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.COMPACT) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.COMPACT_DOCK,
+                        state = makeState(
+                            isWide = isWide,
+                            isCompactHeight = isCompactHeight,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Compact Dock body")
+                    }
+                }
+            }
+        }
+
+        // Standard phone (360x800dp): bottom dock shown, subtitle visible, all compact tabs >= 48dp.
+        composeRule.onNodeWithTag("shell_compact_rail").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_compact_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shell_compact_topbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Local Chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Welcome Island · 128,128").assertIsDisplayed()
+        val standardTopBarHeight = composeRule
+            .onNodeWithTag("shell_compact_topbar")
+            .getUnclippedBoundsInRoot()
+            .height
+
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+            val bounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "CompactDock 360dp tab ${dest.testTagKey} width ${bounds.width} must be >= 48.dp",
+                bounds.width >= 47.5.dp,
+            )
+            assertTrue(
+                "CompactDock 360dp tab ${dest.testTagKey} height ${bounds.height} must be >= 48.dp",
+                bounds.height >= 47.5.dp,
+            )
+        }
+
+        val _ = composeRule
+            .onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals("CompactDock 360dp tab click should select MAP", NavDestination.MAP, selected)
+
+        // Compact-height phone (360x440dp, < 480dp): top bar tightens, title stays readable, tabs keep >= 48dp.
+        composeRule.runOnUiThread {
+            viewportWidth = 360.dp
+            viewportHeight = 440.dp
+            selected = NavDestination.CHAT
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shell_compact_rail").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_compact_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shell_compact_topbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Local Chat").assertIsDisplayed()
+        composeRule.onNodeWithText("Welcome Island · 128,128").assertDoesNotExist()
+        val compactTopBarHeight = composeRule
+            .onNodeWithTag("shell_compact_topbar")
+            .getUnclippedBoundsInRoot()
+            .height
+        assertTrue(
+            "CompactDock compact-height top bar ($compactTopBarHeight) must be shorter than standard ($standardTopBarHeight)",
+            standardTopBarHeight - compactTopBarHeight >= 3.5.dp,
+        )
+
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+            val bounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "CompactDock compact-height tab ${dest.testTagKey} width ${bounds.width} must be >= 48.dp",
+                bounds.width >= 47.5.dp,
+            )
+            assertTrue(
+                "CompactDock compact-height tab ${dest.testTagKey} height ${bounds.height} must be >= 48.dp",
+                bounds.height >= 47.5.dp,
+            )
+        }
+
+        val _ = composeRule
+            .onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals("CompactDock compact-height tab click should select WORLD", NavDestination.WORLD, selected)
+
+        // Wide compact-height landscape (840x440dp): side rail shown, bottom bar hidden, compact top bar preserved.
+        composeRule.runOnUiThread {
+            viewportWidth = 840.dp
+            viewportHeight = 440.dp
+            selected = NavDestination.CHAT
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_compact_rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_compact_bar").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_compact_topbar").assertIsDisplayed()
+        composeRule.onNodeWithText("Welcome Island · 128,128").assertDoesNotExist()
+        for (dest in NavDestination.ALL_ITEMS) {
+            val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+        }
+    }
 }

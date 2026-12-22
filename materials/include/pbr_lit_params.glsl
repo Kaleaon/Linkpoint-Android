@@ -50,6 +50,18 @@
         { type : float4, name : uKhrEmissiveXform },
         { type : float,  name : uKhrEmissiveRotation },
         { type : sampler2d, name : uEmissiveMap },
+        // KHR_materials_ior and KHR_materials_specular (packed RGBA specular map
+        // matching upstream Second Life PR #5536: RGB = sRGB specular color,
+        // A = linear specular factor). Keeps total user samplers at 9 (<= 9 ceiling
+        // for Filament Feature Level 1 / OpenGL ES 3.0 with reflections : screenspace).
+        // uUseSpecularMap: 0 = none, 1 = hardware-decoded SRGB8_A8, 2 = shader sRGB decode.
+        { type : float,  name : uIor },
+        { type : float,  name : uSpecularFactor },
+        { type : float3, name : uSpecularColorFactor },
+        { type : float,  name : uUseSpecularMap },
+        { type : float4, name : uKhrSpecularXform },
+        { type : float,  name : uKhrSpecularRotation },
+        { type : sampler2d, name : uSpecularMap },
         // Spot-light projector (design §6, E-3 material pass, session 246;
         // pinned spotLightF.glsl + deferredUtil.glsl at cf58687): the single
         // bound textured spot's frustum, resolved by SpotProjector.kt.
