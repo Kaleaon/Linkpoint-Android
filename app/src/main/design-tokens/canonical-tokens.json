@@ -3,7 +3,7 @@
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 5,
   "sourceCommit": "6598a98e4fcc81e7f85c7d396c5c8ca027af1f38",
-  "contentHash": "sha256:9f8284ef869c3409592d88e6831cf93805621a8d0a3e14cccf624a4038fa1f7e",
+  "contentHash": "sha256:3bedb4f16fd6b3598c0f768ec43d36849ddb3c5649e81fe7d1c3f8497e0c1880",
   "layoutAliases": {
     "art_deco": "rule_rail",
     "modern_glass": "liquid_glass",
@@ -2000,7 +2000,7 @@
         "surf2": "#2B2114",
         "ink": "#FBF0D9",
         "ink2": "#D6C6A8",
-        "muted": "#8B7951",
+        "muted": "#A8956A",
         "pri": "#E8BD38",
         "onpri": "#171204",
         "priC": "#8F7121",
@@ -2024,13 +2024,13 @@
         "gnd2": "#0b0a0a"
       },
       "surfaceTokens": {
-        "surfaceDim": "#0B0A0A",
-        "surfaceContainerLowest": "#0F0E0F",
-        "surfaceContainerLow": "#141314",
-        "surfaceContainer": "#1B191C",
-        "surfaceContainerHigh": "#232124",
-        "surfaceContainerHighest": "#2C2A2D",
-        "surfaceBright": "#353336"
+        "surfaceDim": "#0B0805",
+        "surfaceContainerLowest": "#0D0A06",
+        "surfaceContainerLow": "#140F09",
+        "surfaceContainer": "#1A140C",
+        "surfaceContainerHigh": "#231B11",
+        "surfaceContainerHighest": "#2B2114",
+        "surfaceBright": "#362A1A"
       },
       "effects": {
         "metallic": {

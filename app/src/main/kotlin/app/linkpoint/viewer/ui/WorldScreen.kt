@@ -6098,16 +6098,17 @@ internal fun WorldStatsAndPerformanceOverlay(
     } else if (showRenderStats) {
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
+        val look = LocalLinkpointLook.current
         // Compact telemetry strip (toggled via World Tools -> Stats)
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
             shape = MaterialTheme.shapes.small,
-            containerColor = cs.surface.copy(alpha = 0.78f),
+            containerColor = look.viewportOverlaySurface.copy(alpha = 0.78f),
             contentColor = cs.onSurface,
             border = if (layout.borderWidth > 0.dp) {
-                LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.75f), width = layout.borderWidth)
+                look.borderStroke(cs.outlineVariant.copy(alpha = 0.75f), width = layout.borderWidth)
             } else {
-                null
+                look.viewportOverlayBorder
             },
             useDefaultBorder = false,
             modifier = modifier
