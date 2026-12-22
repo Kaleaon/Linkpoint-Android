@@ -228,6 +228,7 @@ fun LcarsElbowHeader(
     accentBlockWidth: Dp = LocalLinkpointLook.current.lcars.sweepAccentBlockWidth,
     endCapWidth: Dp = LocalLinkpointLook.current.lcars.sweepEndCapWidth,
     endCapShape: Shape = LocalLinkpointLook.current.navIndicatorShape,
+    showSweepBar: Boolean = true,
     headerContent: (@Composable () -> Unit)? = null,
 ) {
     Row(
@@ -235,7 +236,7 @@ fun LcarsElbowHeader(
             .fillMaxWidth()
             .heightIn(min = minHeight)
             .height(IntrinsicSize.Min),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = if (showSweepBar) Alignment.Top else Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
@@ -273,18 +274,20 @@ fun LcarsElbowHeader(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight(),
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = if (showSweepBar) Arrangement.SpaceBetween else Arrangement.Center,
         ) {
-            LcarsSweepBar(
-                height = barHeight,
-                gap = gap,
-                primaryColor = sweepPrimaryColor,
-                secondaryColor = sweepSecondaryColor,
-                tertiaryColor = sweepTertiaryColor,
-                accentBlockWidth = accentBlockWidth,
-                endCapWidth = endCapWidth,
-                endCapShape = endCapShape,
-            )
+            if (showSweepBar) {
+                LcarsSweepBar(
+                    height = barHeight,
+                    gap = gap,
+                    primaryColor = sweepPrimaryColor,
+                    secondaryColor = sweepSecondaryColor,
+                    tertiaryColor = sweepTertiaryColor,
+                    accentBlockWidth = accentBlockWidth,
+                    endCapWidth = endCapWidth,
+                    endCapShape = endCapShape,
+                )
+            }
             if (headerContent != null) {
                 headerContent()
             }

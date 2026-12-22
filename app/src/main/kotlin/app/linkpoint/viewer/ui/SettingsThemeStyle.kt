@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -370,6 +371,17 @@ fun PresetGroupHeaderStrip(
 
             NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> {
                 Box(Modifier.size(width = 3.dp, height = 16.dp).background(groupAccent))
+            }
+
+            NavChrome.CYBERPUNK -> {
+                Text(
+                    text = "[//]",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        letterSpacing = layout.headerLetterSpacing.sp,
+                    ),
+                    color = groupAccent,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
             }
 
             else -> {
