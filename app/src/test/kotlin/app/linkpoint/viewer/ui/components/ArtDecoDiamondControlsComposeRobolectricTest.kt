@@ -79,7 +79,7 @@ class ArtDecoDiamondControlsComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("obsidian_amber"),
+                palette = Palettes.byKey("deco"),
                 layout = artDecoPack,
             ) {
                 capturedLook = LocalLinkpointLook.current
@@ -174,7 +174,7 @@ class ArtDecoDiamondControlsComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("paper_day"),
+                palette = Palettes.byKey("paper"),
                 layout = artDecoPack,
             ) {
                 capturedLook = LocalLinkpointLook.current
@@ -251,6 +251,13 @@ class ArtDecoDiamondControlsComposeRobolectricTest {
                 "Unselected Art Deco diamond radio border must match resolved.controlBorder",
                 bitmap.hasColorNearInBounds(unselectedRadioBounds, compositeOver(look.controlBorder, capturedSurface)),
             )
+
+            // Selected diamond radio must render primary border and inner diamond fill pixels
+            val selectedRadioBounds = composeRule.onNodeWithTag("selected_radio_capture").fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "Selected Art Deco diamond radio must render primary fill/border pixels",
+                bitmap.hasColorNearInBounds(selectedRadioBounds, capturedPrimary),
+            )
         } finally {
             bitmap.recycle()
         }
@@ -263,7 +270,7 @@ class ArtDecoDiamondControlsComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("high_contrast"),
+                palette = Palettes.byKey("noir"),
                 layout = artDecoPack,
             ) {
                 Column(
