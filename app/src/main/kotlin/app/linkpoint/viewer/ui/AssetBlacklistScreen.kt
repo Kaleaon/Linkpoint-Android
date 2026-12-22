@@ -47,6 +47,7 @@ import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import java.time.ZoneId
@@ -175,27 +176,34 @@ internal fun AssetBlacklistScreen(
                         }
                     }
                 }
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 6.dp,
                 ) {
                     ThemedChip(
                         selected = scopeFilter == BlacklistScopeFilter.ALL,
                         onClick = { scopeFilter = BlacklistScopeFilter.ALL },
                         label = { Text(stringResource(R.string.blacklist_filter_all)) },
-                        modifier = Modifier.testTag("blacklist_scope_all"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("blacklist_scope_all"),
                     )
                     ThemedChip(
                         selected = scopeFilter == BlacklistScopeFilter.TEMPORARY,
                         onClick = { scopeFilter = BlacklistScopeFilter.TEMPORARY },
                         label = { Text(stringResource(R.string.blacklist_filter_temporary)) },
-                        modifier = Modifier.testTag("blacklist_scope_temporary"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("blacklist_scope_temporary"),
                     )
                     ThemedChip(
                         selected = scopeFilter == BlacklistScopeFilter.PERMANENT,
                         onClick = { scopeFilter = BlacklistScopeFilter.PERMANENT },
                         label = { Text(stringResource(R.string.blacklist_filter_permanent)) },
-                        modifier = Modifier.testTag("blacklist_scope_permanent"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("blacklist_scope_permanent"),
                     )
                 }
                 FlowRow(

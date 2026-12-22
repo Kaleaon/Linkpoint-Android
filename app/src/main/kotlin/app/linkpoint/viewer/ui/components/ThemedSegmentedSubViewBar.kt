@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -13,9 +16,12 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +40,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -41,12 +48,17 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.theme.LocalFocusRingShape
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.shouldScrollCompactNavBar
 import kotlinx.coroutines.launch
@@ -70,6 +82,27 @@ internal fun shouldScrollSegmentedSubViewBar(
         fontScale = fontScale,
         largeTypeEnabled = largeTypeEnabled,
     )
+
+internal fun segmentedSubViewLetterSpacing(
+    segStyle: SegStyle,
+    uppercaseLabels: Boolean,
+    headerLetterSpacing: Float,
+    isCompactMetroPivot: Boolean = false,
+): TextUnit = if (isCompactMetroPivot) {
+    0.sp
+} else {
+    when (segStyle) {
+        SegStyle.PIVOT -> (-0.25).sp
+
+        SegStyle.FILL -> if (uppercaseLabels) 0.8.sp else 0.sp
+
+        SegStyle.TEXT -> when {
+            uppercaseLabels -> 0.8.sp
+            headerLetterSpacing != 0f -> headerLetterSpacing.sp
+            else -> 0.sp
+        }
+    }
+}
 
 /**
  * Identifies the [app.linkpoint.viewer.ScreenSubViewRegistry] screen key whose sub-views are
@@ -95,6 +128,9 @@ fun ThemedSegmentedSubViewBar(
     modifier: Modifier = Modifier,
     hideOnLcars: Boolean = false,
     scrollable: Boolean = entries.size > 3,
+    compact: Boolean = false,
+    rowTestTag: String? = null,
+    enabledProvider: (SubViewEntry) -> Boolean = { true },
     labelProvider: @Composable (SubViewEntry) -> String = { it.label },
     badgeCountProvider: (SubViewEntry) -> Int = { 0 },
     badgeTagProvider: (SubViewEntry) -> String? = { null },
@@ -104,9 +140,12 @@ fun ThemedSegmentedSubViewBar(
     val isHostedByLcarsRail = LocalLcarsRailHostedSubViewKey.current != null
     if (hideOnLcars && isHostedByLcarsRail) return
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
 
     val segStyle = look.look.seg
+    val isCompactMetroPivot = segStyle == SegStyle.PIVOT && look.navChrome == NavChrome.TOP_PIVOT
     val segShape = look.segShape
+    val isRetroBevel = look.usesRetroBevelChrome()
     val activeContainer = look.segActiveContainer
     val activeContent = look.segActiveContent
     val inactiveContainer = look.segInactiveContainer
@@ -118,7 +157,12 @@ fun ThemedSegmentedSubViewBar(
         SegStyle.PIVOT, SegStyle.TEXT -> Color.Transparent
     }
     val containerBorder = when (segStyle) {
-        SegStyle.FILL -> look.cardBorder ?: BorderStroke(look.controlBorderWidth, dividerColor)
+        SegStyle.FILL -> if (isRetroBevel) {
+            null
+        } else {
+            look.cardBorder ?: BorderStroke(look.controlBorderWidth, dividerColor)
+        }
+
         SegStyle.PIVOT, SegStyle.TEXT -> null
     }
     val containerShape = when (segStyle) {
@@ -126,19 +170,35 @@ fun ThemedSegmentedSubViewBar(
         SegStyle.PIVOT, SegStyle.TEXT -> RectangleShape
     }
     val densityTokens = look.densityTokens
-    val outerHorizontalPadding = when (segStyle) {
-        SegStyle.FILL -> densityTokens.listSpacing
-        SegStyle.PIVOT -> densityTokens.menuItemHorizontalPadding
-        SegStyle.TEXT -> densityTokens.listSpacing
+    val outerHorizontalPadding = if (compact) {
+        0.dp
+    } else {
+        when (segStyle) {
+            SegStyle.FILL -> densityTokens.listSpacing
+            SegStyle.PIVOT -> densityTokens.menuItemHorizontalPadding
+            SegStyle.TEXT -> densityTokens.listSpacing
+        }
     }
-    val outerVerticalPadding = when (segStyle) {
-        SegStyle.FILL -> densityTokens.controlVerticalPadding / 2
-        SegStyle.PIVOT -> densityTokens.controlVerticalPadding / 3
-        SegStyle.TEXT -> 0.dp
+    val outerVerticalPadding = when {
+        compact || isCompactMetroPivot -> 0.dp
+        segStyle == SegStyle.FILL -> densityTokens.controlVerticalPadding / 2
+        segStyle == SegStyle.PIVOT -> densityTokens.controlVerticalPadding / 3
+        else -> 0.dp
     }
     val containerModifier = modifier
         .fillMaxWidth()
         .padding(horizontal = outerHorizontalPadding, vertical = outerVerticalPadding)
+        .then(
+            if (isRetroBevel && segStyle == SegStyle.FILL) {
+                Modifier.retroBevelChrome(
+                    look = look,
+                    polarity = RetroBevelPolarity.SUNKEN,
+                    doubleBevel = false,
+                )
+            } else {
+                Modifier
+            },
+        )
         .then(
             if (segStyle == SegStyle.TEXT) {
                 Modifier.drawBehind {
@@ -155,16 +215,20 @@ fun ThemedSegmentedSubViewBar(
         )
         .testTag("themed_segmented_subview_bar")
 
-    Surface(
+    ThemedSurface(
         modifier = containerModifier,
+        role = ThemedSurfaceRole.BADGE,
         shape = containerShape,
-        color = containerColor,
+        containerColor = containerColor,
         border = containerBorder,
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         val innerPadding = if (segStyle == SegStyle.FILL) densityTokens.controlVerticalPadding / 2 else 0.dp
         val itemSpacing = when (segStyle) {
             SegStyle.FILL -> densityTokens.listSpacing / 2
-            SegStyle.PIVOT -> densityTokens.controlHorizontalPadding
+            SegStyle.PIVOT -> if (compact) densityTokens.listSpacing else densityTokens.controlHorizontalPadding
             SegStyle.TEXT -> densityTokens.listSpacing
         }
         val adaptiveScroll = rememberShouldScrollCompactNavBar()
@@ -199,6 +263,8 @@ fun ThemedSegmentedSubViewBar(
                     .fillMaxWidth()
                     .selectableGroup()
                     .padding(innerPadding)
+            }.let { base ->
+                if (rowTestTag != null) base.testTag(rowTestTag) else base
             }
 
             Row(
@@ -208,6 +274,7 @@ fun ThemedSegmentedSubViewBar(
             ) {
                 entries.forEach { entry ->
                     val selected = entry.id == selectedId
+                    val enabled = enabledProvider(entry)
                     val bringIntoViewRequester = remember { BringIntoViewRequester() }
                     LaunchedEffect(selected, useScroll) {
                         if (useScroll && selected) {
@@ -221,8 +288,14 @@ fun ThemedSegmentedSubViewBar(
                         SegStyle.FILL, SegStyle.TEXT ->
                             if (look.uppercaseLabels) rawLabel.uppercase() else rawLabel
                     }
-                    val segBg = if (selected) activeContainer else inactiveContainer
-                    val segFg = if (selected) activeContent else inactiveContent
+                    val segBg = if (selected) {
+                        if (enabled) activeContainer else activeContainer.copy(alpha = 0.38f)
+                    } else {
+                        inactiveContainer
+                    }
+                    val baseFg = if (selected) activeContent else inactiveContent
+                    val segFg = if (enabled) baseFg else baseFg.copy(alpha = 0.38f)
+                    val underlineColor = if (enabled) activeContent else activeContent.copy(alpha = 0.38f)
 
                     val itemBaseModifier = if (useScroll) {
                         Modifier
@@ -244,9 +317,9 @@ fun ThemedSegmentedSubViewBar(
 
                         SegStyle.PIVOT -> if (selected) {
                             Modifier.drawBehind {
-                                val barPx = 3.dp.toPx()
+                                val barPx = if (isCompactMetroPivot) 2.dp.toPx() else 3.dp.toPx()
                                 drawRect(
-                                    color = activeContent,
+                                    color = underlineColor,
                                     topLeft = Offset(0f, size.height - barPx),
                                     size = Size(size.width, barPx),
                                 )
@@ -259,7 +332,7 @@ fun ThemedSegmentedSubViewBar(
                             Modifier.drawBehind {
                                 val barPx = 2.dp.toPx()
                                 drawRect(
-                                    color = activeContent,
+                                    color = underlineColor,
                                     topLeft = Offset(0f, size.height - barPx),
                                     size = Size(size.width, barPx),
                                 )
@@ -269,41 +342,84 @@ fun ThemedSegmentedSubViewBar(
                         }
                     }
 
-                    val textStyle = when (segStyle) {
-                        SegStyle.PIVOT -> MaterialTheme.typography.headlineSmall
-                        SegStyle.FILL, SegStyle.TEXT -> MaterialTheme.typography.labelMedium
+                    val textStyle = when {
+                        isCompactMetroPivot -> MaterialTheme.typography.titleSmall
+                        segStyle == SegStyle.PIVOT && compact -> MaterialTheme.typography.titleMedium
+                        segStyle == SegStyle.PIVOT -> MaterialTheme.typography.headlineSmall
+                        else -> MaterialTheme.typography.labelMedium
                     }
-                    val textWeight = when (segStyle) {
-                        SegStyle.PIVOT -> if (selected) FontWeight.Normal else FontWeight.Light
-                        SegStyle.FILL, SegStyle.TEXT -> if (selected) FontWeight.Bold else FontWeight.Medium
+                    val textWeight = when {
+                        isCompactMetroPivot -> if (selected) FontWeight.SemiBold else FontWeight.Normal
+                        segStyle == SegStyle.PIVOT -> if (selected) FontWeight.Normal else FontWeight.Light
+                        else -> if (selected) FontWeight.Bold else FontWeight.Medium
                     }
-                    val textLetterSpacing = when (segStyle) {
-                        SegStyle.PIVOT -> (-0.25).sp
-                        SegStyle.FILL, SegStyle.TEXT -> if (look.uppercaseLabels) 0.8.sp else 0.sp
-                    }
+                    val textLetterSpacing = segmentedSubViewLetterSpacing(
+                        segStyle = segStyle,
+                        uppercaseLabels = look.uppercaseLabels,
+                        headerLetterSpacing = look.headerLetterSpacing,
+                        isCompactMetroPivot = isCompactMetroPivot,
+                    )
                     val horizontalItemPad = when (segStyle) {
                         SegStyle.PIVOT -> densityTokens.listSpacing / 2
                         SegStyle.FILL, SegStyle.TEXT -> densityTokens.menuItemHorizontalPadding
                     }
-                    val verticalItemPad = densityTokens.controlVerticalPadding
+                    val verticalItemPad = when {
+                        isCompactMetroPivot -> (densityTokens.controlVerticalPadding / 2).coerceAtLeast(2.dp)
+                        compact -> densityTokens.controlVerticalPadding / 2
+                        else -> densityTokens.controlVerticalPadding
+                    }
 
                     val badgeCount = badgeCountProvider(entry)
                     val badgeTag = badgeTagProvider(entry)
+                    val segmentInteractionSource = remember { MutableInteractionSource() }
+                    val isSegmentPressed = if (isRetroBevel) {
+                        segmentInteractionSource.collectIsPressedAsState().value
+                    } else {
+                        false
+                    }
+                    val segmentBevelPolarity = resolveRetroBevelPolarity(
+                        selectedOrChecked = selected,
+                        pressed = isSegmentPressed,
+                    )
+                    val useAeroSegmentGloss = segStyle == SegStyle.FILL &&
+                        selected &&
+                        look.navChrome == NavChrome.FRUTIGER_AERO
                     CompositionLocalProvider(LocalFocusRingShape provides segShape) {
                         Box(
                             modifier = itemBaseModifier
                                 .clip(segShape)
-                                .background(segBg)
+                                .then(
+                                    if (useAeroSegmentGloss) {
+                                        Modifier.frutigerAeroGloss(
+                                            cornerRadius = layout.cornerSmall,
+                                            tint = segBg,
+                                        )
+                                    } else {
+                                        Modifier.background(segBg)
+                                    },
+                                )
+                                .retroBevelChrome(
+                                    look = look,
+                                    polarity = segmentBevelPolarity,
+                                    doubleBevel = false,
+                                )
                                 .then(underlineModifier)
                                 .audioSelectable(
                                     selected = selected,
+                                    interactionSource = segmentInteractionSource,
+                                    indication = LocalIndication.current,
+                                    enabled = enabled,
                                     role = Role.Tab,
                                     sound = UiInteractionSound.TAB_SWITCH,
                                     onClick = { onSelect(entry.id) },
                                 )
                                 .padding(horizontal = horizontalItemPad, vertical = verticalItemPad)
                                 .testTag(testTagProvider(entry)),
-                            contentAlignment = if (segStyle == SegStyle.PIVOT) Alignment.BottomStart else Alignment.Center,
+                            contentAlignment = when {
+                                isCompactMetroPivot -> Alignment.CenterStart
+                                segStyle == SegStyle.PIVOT -> Alignment.BottomStart
+                                else -> Alignment.Center
+                            },
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -325,6 +441,120 @@ fun ThemedSegmentedSubViewBar(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+internal data class HairlineChipTabTokens(
+    val containerColor: Color,
+    val contentColor: Color,
+    val underlineColor: Color?,
+    val shape: Shape,
+)
+
+internal fun resolveHairlineChipTabTokens(
+    selected: Boolean?,
+    enabled: Boolean,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+): HairlineChipTabTokens {
+    val contentColor = when {
+        !enabled -> stateTokens.buttonTextDisabledContentColor
+        selected == true -> look.segActiveContent
+        selected == false -> look.segInactiveContent
+        else -> look.chipInactiveContent
+    }
+    val underlineColor = when {
+        selected == true && enabled -> look.chipActiveContainer
+        selected == true && !enabled -> stateTokens.buttonOutlinedDisabledBorderColor
+        else -> null
+    }
+    return HairlineChipTabTokens(
+        containerColor = Color.Transparent,
+        contentColor = contentColor,
+        underlineColor = underlineColor,
+        shape = RectangleShape,
+    )
+}
+
+@Composable
+internal fun ThemedHairlineChipTab(
+    onClick: () -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier,
+    selected: Boolean?,
+    enabled: Boolean,
+    playInteractionSound: Boolean,
+    leadingIcon: (@Composable () -> Unit)?,
+    interactionSource: MutableInteractionSource,
+    tokens: HairlineChipTabTokens,
+    minTouchTarget: Dp,
+    horizontalPadding: Dp,
+    verticalPadding: Dp,
+) {
+    val indication = LocalIndication.current
+    val interactionModifier = if (selected != null) {
+        Modifier.audioSelectable(
+            selected = selected,
+            interactionSource = interactionSource,
+            indication = indication,
+            enabled = enabled,
+            role = Role.Tab,
+            sound = if (playInteractionSound) UiInteractionSound.SELECTION_TICK else null,
+            suppressWhenSelected = false,
+            onClick = onClick,
+        )
+    } else {
+        Modifier.audioClickable(
+            interactionSource = interactionSource,
+            indication = indication,
+            enabled = enabled,
+            role = Role.Button,
+            sound = if (playInteractionSound) UiInteractionSound.BUTTON_TAP else null,
+            onClick = onClick,
+        )
+    }
+    val underlineModifier = tokens.underlineColor?.let { ruleColor ->
+        Modifier.drawBehind {
+            val barPx = 2.dp.toPx()
+            drawRect(
+                color = ruleColor,
+                topLeft = Offset(0f, size.height - barPx),
+                size = Size(size.width, barPx),
+            )
+        }
+    } ?: Modifier
+    val baseStyle = MaterialTheme.typography.labelLarge
+    val labelStyle = baseStyle.copy(
+        fontWeight = if (selected == true) FontWeight.Bold else FontWeight.Medium,
+    )
+
+    CompositionLocalProvider(LocalFocusRingShape provides tokens.shape) {
+        Box(
+            modifier = modifier
+                .minimumInteractiveComponentSize()
+                .defaultMinSize(minHeight = minTouchTarget)
+                .linkpointFocusRingIndicator(interactionSource, shape = tokens.shape)
+                .clip(tokens.shape)
+                .background(tokens.containerColor)
+                .then(underlineModifier)
+                .then(interactionModifier)
+                .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+            contentAlignment = Alignment.Center,
+        ) {
+            CompositionLocalProvider(
+                LocalContentColor provides tokens.contentColor,
+                LocalTextStyle provides labelStyle,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    leadingIcon?.invoke()
+                    label()
                 }
             }
         }

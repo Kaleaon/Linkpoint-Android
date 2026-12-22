@@ -676,6 +676,17 @@ class LocalUiSounds internal constructor(
     internal fun interactionCueCacheSize(): Int = cueCache.size
 
     /**
+     * Immediately stops active UI chimes and custom tones and releases UI chime focus when
+     * Android OS audio policy transitions to a blocked state (Silent, Vibrate, DND, or
+     * non-normal call mode), without invalidating cached policy state.
+     */
+    fun onSystemAudioPolicyChanged() {
+        if (policyCoordinator?.allowsActiveUiChime() == false) {
+            stop()
+        }
+    }
+
+    /**
      * Stops active UI chimes and custom tones, cancels pending loads and focus-release timers,
      * and clears active chime focus leases without invalidating cached OS audio policy state.
      */
@@ -789,7 +800,7 @@ class LocalUiSounds internal constructor(
         policyCoordinator?.abandonFocusOnBackground()
     }
 
-    private fun isAllowedByPolicy(
+    internal fun isAllowedByPolicy(
         effect: UiSoundEffect,
         volume: Float,
         userInitiated: Boolean,
@@ -799,7 +810,7 @@ class LocalUiSounds internal constructor(
         volume > MIN_AUDIBLE_VOLUME
     }
 
-    private fun isInteractionAllowedByPolicy(
+    internal fun isInteractionAllowedByPolicy(
         volume: Float,
         userInitiated: Boolean,
     ): Boolean = if (policyCoordinator != null) {

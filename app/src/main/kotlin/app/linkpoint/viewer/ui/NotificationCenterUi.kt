@@ -100,6 +100,7 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -118,8 +119,10 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -133,6 +136,8 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
+import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -868,6 +873,8 @@ fun LoadUrlCautionModal(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("load_url_copy_link"),
                         variant = ThemedButtonVariant.OUTLINED,
+                        colors = themedContainerOutlinedButtonColors(contentColor = cs.onErrorContainer),
+                        border = themedContainerOutlinedButtonBorder(borderColor = cs.onErrorContainer),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.ContentCopy,
@@ -1336,55 +1343,28 @@ private fun NotificationHubContent(
         Spacer(Modifier.height(10.dp))
 
         if (!fullScreen) {
-            // Horizontal filter chips (drawer quick-triage mode)
-            val filterTabShape = LocalLinkpointLook.current.badgeShape
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(bottom = LocalLinkpointLook.current.densityTokens.listSpacing),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                NotificationFilterTab.entries.forEach { tab ->
-                    val active = tab == selectedFilter
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        shape = filterTabShape,
-                        containerColor = if (active) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh,
-                        border = BorderStroke(
-                            LocalLinkpointLook.current.controlBorderWidth,
-                            if (active) cs.primary else cs.outlineVariant,
-                        ),
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(filterTabShape)
-                            .audioClickable(
-                                role = Role.Tab,
-                                sound = if (selectedFilter != tab) UiInteractionSound.TAB_SWITCH else null,
-                            ) {
-                                if (selectedFilter != tab) {
-                                    selectedFilter = tab
-                                }
-                            }
-                            .testTag("notification_filter_${tab.name.lowercase()}"),
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(
-                                horizontal = LocalLinkpointLook.current.densityTokens.screenPadding,
-                                vertical = LocalLinkpointLook.current.densityTokens.listSpacing,
-                            ),
-                        ) {
-                            Text(
-                                text = stringResource(tab.labelRes),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (active) cs.primary else cs.onSurfaceVariant,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            )
+            // Horizontal filter tabs (drawer quick-triage mode)
+            val filterEntries = NotificationFilterTab.entries.map { tab ->
+                SubViewEntry(
+                    id = tab.name.lowercase(),
+                    label = stringResource(tab.labelRes),
+                )
+            }
+            ThemedSegmentedSubViewBar(
+                entries = filterEntries,
+                selectedId = selectedFilter.name.lowercase(),
+                onSelect = { id ->
+                    NotificationFilterTab.entries.firstOrNull { it.name.lowercase() == id }?.let { tab ->
+                        if (selectedFilter != tab) {
+                            selectedFilter = tab
                         }
                     }
-                }
-            }
+                },
+                compact = true,
+                hideOnLcars = false,
+                modifier = Modifier.padding(bottom = LocalLinkpointLook.current.densityTokens.listSpacing),
+                testTagProvider = { entry -> "notification_filter_${entry.id}" },
+            )
         }
 
         // Notification cards list
@@ -1808,6 +1788,7 @@ private fun NotificationCard(
                                         Text(
                                             text = stringResource(R.string.shell_notification_center_decline),
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
@@ -2008,9 +1989,11 @@ private fun NotificationCard(
                             } else {
                                 liveOffer.fromAgentId?.takeIf { it != UUID(0, 0) && it != host.session.selfId }
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            val offerSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                            ThemedFlowActionRow(
+                                modifier = Modifier.padding(top = 4.dp),
+                                horizontalSpacing = offerSpacing,
+                                verticalSpacing = offerSpacing,
                             ) {
                                 ThemedButton(
                                     onClick = {
@@ -2023,9 +2006,13 @@ private fun NotificationCard(
                                         }
                                     },
                                     enabled = isConnected,
-                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notif_offer_accept_${item.id}"),
                                 ) {
-                                    Text(stringResource(R.string.shell_notification_center_accept), maxLines = 1)
+                                    Text(
+                                        text = stringResource(R.string.shell_notification_center_accept),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                                 ThemedButton(
                                     onClick = {
@@ -2034,10 +2021,14 @@ private fun NotificationCard(
                                         }
                                     },
                                     enabled = isConnected,
-                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notif_offer_decline_${item.id}"),
                                     variant = ThemedButtonVariant.OUTLINED,
                                 ) {
-                                    Text(stringResource(R.string.shell_notification_center_decline), maxLines = 1)
+                                    Text(
+                                        text = stringResource(R.string.shell_notification_center_decline),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                                 if (blockableId != null) {
                                     ThemedButton(
@@ -2055,10 +2046,14 @@ private fun NotificationCard(
                                         enabled = isConnected,
                                         border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.error.copy(alpha = 0.6f)),
                                         colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notif_offer_block_${item.id}"),
                                         variant = ThemedButtonVariant.OUTLINED,
                                     ) {
-                                        Text(stringResource(R.string.shell_more_block), maxLines = 1)
+                                        Text(
+                                            text = stringResource(R.string.shell_more_block),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
                                 }
                             }
