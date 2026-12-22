@@ -260,7 +260,7 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
     shoutRadius: Float,
     primary: Color,
     secondary: Color,
-    primaryContainer: Color,
+    subtlePrimaryTint: Color,
     reticleStroke: Color,
     reticleHalo: Color,
     specularHighlight: Color,
@@ -309,7 +309,7 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
 
         NavChrome.M3_EXPRESSIVE -> {
             drawCircle(
-                color = primaryContainer.copy(alpha = 0.10f),
+                color = subtlePrimaryTint,
                 radius = shoutRadius,
                 center = scopeCenter,
             )

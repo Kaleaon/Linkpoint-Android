@@ -9,8 +9,10 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureAsset
 import app.linkpoint.core.tools.GestureAuthoringError
 import app.linkpoint.core.tools.GestureAuthoringIoException
@@ -26,6 +28,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -38,6 +41,8 @@ class GestureAuthoringSessionTest {
 
     private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
     private val gesturesFolderId = UUID.fromString("00000000-0000-4000-8000-000000000021")
+    private val trashFolderId = UUID.fromString("00000000-0000-4000-8000-000000000014")
+    private val trashSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000114")
     private val libraryRootId = UUID.fromString("00000000-0000-4000-8000-000000000099")
     private val libraryGesturesId = UUID.fromString("00000000-0000-4000-8000-000000000098")
 
@@ -59,6 +64,8 @@ class GestureAuthoringSessionTest {
         inventorySkeleton = listOf(
             InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
             InventoryFolder(gesturesFolderId, rootId, "Gestures", 21, 1),
+            InventoryFolder(trashFolderId, rootId, "Trash", 14, 1),
+            InventoryFolder(trashSubfolderId, trashFolderId, "Old Gestures", -1, 1),
         ),
         libraryRootId = libraryRootId.toString(),
         librarySkeleton = listOf(
@@ -476,6 +483,256 @@ class GestureAuthoringSessionTest {
             assertEquals(2, fetchCount.get())
             assertTrue(session.inventory.value.items[gesturesFolderId].orEmpty().isEmpty())
             assertTrue(session.pendingCreations.isEmpty())
+        } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun saveGestureAssetRejectsNullUuidNewAssetWithoutMutatingCacheInventoryOrActiveGestures() = runBlocking {
+        val sim = FakeSim()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val cacheDir = File.createTempFile("gesture-nil-cache", "").apply {
+            val _ = delete()
+            val _ = mkdirs()
+        }
+        val diskCache = DiskByteCache(cacheDir, 1024L * 1024L)
+        val itemId = UUID.randomUUID()
+        val originalAssetId = UUID.randomUUID()
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("UpdateGestureAgentInventory" to "https://sim.test/update-gesture")).toByteArray(),
+                )
+
+                "https://sim.test/update-gesture" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("uploader" to "https://sim.test/upload-gesture")).toByteArray(),
+                )
+
+                "https://sim.test/upload-gesture" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "state" to "complete",
+                            "new_asset" to Messages.NULL_UUID,
+                        ),
+                    ).toByteArray(),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val session = createTestViewerSession(http = http, scope = scope, assetDiskCache = diskCache)
+        try {
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
+            val _ = session.capabilities.awaitState(what = "UpdateGestureAgentInventory cap") {
+                "UpdateGestureAgentInventory" in it
+            }
+            val item = InventoryItem(
+                id = itemId,
+                parentId = gesturesFolderId,
+                name = "Existing Wave",
+                assetType = 21,
+                invType = 20,
+                description = "",
+                assetId = originalAssetId,
+                ownerMask = InventoryPermissions.PERM_ALL,
+            )
+            session.updateInventoryState { st, _ ->
+                st.copy(items = st.items + (gesturesFolderId to listOf(item)))
+            }
+            session._activeGestures.value = listOf(
+                ActiveGesture(
+                    itemId = itemId,
+                    assetId = originalAssetId,
+                    name = "Existing Wave",
+                    trigger = "/old",
+                    replaceWith = "old",
+                    loaded = true,
+                ),
+            )
+
+            try {
+                val _ = session.saveGestureAsset(item, GestureAsset(trigger = "/new", replaceWith = "new"))
+                fail("Expected saveGestureAsset to reject Messages.NULL_UUID new_asset")
+            } catch (e: GestureAuthoringIoException) {
+                assertEquals(GestureAuthoringError.INVALID_ASSET_ID, e.error)
+            }
+
+            assertNull(diskCache.get("gesture_${Messages.NULL_UUID}"))
+            assertEquals(originalAssetId, session.inventory.value.findItem(itemId)?.assetId)
+            val active = session.activeGestures.value.single { it.itemId == itemId }
+            assertEquals(originalAssetId, active.assetId)
+            assertEquals("/old", active.trigger)
+        } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun saveGestureAssetAndCreateGestureAsyncEnforceBrokenLinkLibraryWrapperAndTrashGuards() = runBlocking {
+        val sim = FakeSim()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("UpdateGestureAgentInventory" to "https://sim.test/update-gesture")).toByteArray(),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val session = createTestViewerSession(http = http, scope = scope)
+        try {
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
+            val _ = session.capabilities.awaitState(what = "UpdateGestureAgentInventory cap") {
+                "UpdateGestureAgentInventory" in it
+            }
+
+            val personalGesture = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = gesturesFolderId,
+                name = "Personal Wave",
+                assetType = 21,
+                invType = 20,
+                description = "",
+                assetId = UUID.randomUUID(),
+                ownerMask = InventoryPermissions.PERM_ALL,
+            )
+            val libraryWrapperLink = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = libraryGesturesId,
+                name = "Library Wrapper Link",
+                assetType = ViewerSession.AT_LINK,
+                invType = 20,
+                description = "",
+                assetId = personalGesture.id,
+            )
+            val trashedGesture = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = trashSubfolderId,
+                name = "Trashed Wave",
+                assetType = 21,
+                invType = 20,
+                description = "",
+                assetId = UUID.randomUUID(),
+                ownerMask = InventoryPermissions.PERM_ALL,
+            )
+            val linkToTrashedGesture = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = gesturesFolderId,
+                name = "Link To Trashed Wave",
+                assetType = ViewerSession.AT_LINK,
+                invType = 20,
+                description = "",
+                assetId = trashedGesture.id,
+            )
+            val brokenLink = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = gesturesFolderId,
+                name = "Broken Link",
+                assetType = ViewerSession.AT_LINK,
+                invType = 20,
+                description = "",
+                assetId = UUID.randomUUID(),
+            )
+            session.updateInventoryState { st, _ ->
+                st.copy(
+                    items = st.items +
+                        (gesturesFolderId to listOf(personalGesture, linkToTrashedGesture, brokenLink)) +
+                        (libraryGesturesId to listOf(libraryWrapperLink)) +
+                        (trashSubfolderId to listOf(trashedGesture)),
+                )
+            }
+
+            try {
+                val _ = session.saveGestureAsset(brokenLink, GestureAsset(trigger = "/broken"))
+                fail("Expected broken link save to be blocked")
+            } catch (e: GestureAuthoringValidationException) {
+                assertEquals(GestureAuthoringError.LINK_TARGET_NOT_LOADED, e.error)
+            }
+
+            try {
+                val _ = session.saveGestureAsset(libraryWrapperLink, GestureAsset(trigger = "/libwrap"))
+                fail("Expected library wrapper link save to be blocked")
+            } catch (e: GestureAuthoringValidationException) {
+                assertEquals(GestureAuthoringError.LIBRARY_GESTURE_READ_ONLY, e.error)
+            }
+
+            try {
+                val _ = session.saveGestureAsset(trashedGesture, GestureAsset(trigger = "/trash"))
+                fail("Expected trashed gesture save to be blocked")
+            } catch (e: GestureAuthoringValidationException) {
+                assertEquals(GestureAuthoringError.GESTURE_IN_TRASH, e.error)
+            }
+
+            try {
+                val _ = session.saveGestureAsset(linkToTrashedGesture, GestureAsset(trigger = "/trashtarget"))
+                fail("Expected link targeting trashed gesture save to be blocked")
+            } catch (e: GestureAuthoringValidationException) {
+                assertEquals(GestureAuthoringError.GESTURE_IN_TRASH, e.error)
+            }
+
+            try {
+                val _ = session.createGestureAsync(trashFolderId, "In Trash Root")
+                fail("Expected createGestureAsync in Trash root to be blocked")
+            } catch (e: GestureAuthoringValidationException) {
+                assertEquals(GestureAuthoringError.TRASH_FOLDER_READ_ONLY, e.error)
+            }
+
+            try {
+                val _ = session.createGestureAsync(trashSubfolderId, "In Trash Subfolder")
+                fail("Expected createGestureAsync in Trash subfolder to be blocked")
+            } catch (e: GestureAuthoringValidationException) {
+                assertEquals(GestureAuthoringError.TRASH_FOLDER_READ_ONLY, e.error)
+            }
         } finally {
             session.logout()
             sim.close()
