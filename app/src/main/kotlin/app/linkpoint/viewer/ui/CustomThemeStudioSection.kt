@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +26,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -203,7 +201,10 @@ internal fun CustomThemeStudioTabContent(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = lp.warn.copy(alpha = 0.12f),
-                    border = BorderStroke(warningLook.controlBorderWidth.coerceAtLeast(1.dp), lp.warn.copy(alpha = 0.40f)),
+                    border = warningLook.borderStroke(
+                        color = lp.warn.copy(alpha = 0.40f),
+                        width = warningLook.controlBorderWidth.coerceAtLeast(1.dp),
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(mergeDescendants = true)
@@ -357,10 +358,11 @@ private fun TokenSwatchTile(
     val cs = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.small
 
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
         shape = shape,
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainer,
+        borderColor = cs.outlineVariant,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
@@ -418,8 +420,10 @@ internal fun CustomThemeStudioFooter(
     val performHaptic = rememberHapticPerformer()
     val buttonShape = MaterialTheme.shapes.small
 
-    Surface(
-        color = cs.surfaceContainerLow,
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        containerColor = cs.surfaceContainerLow,
+        useDefaultBorder = false,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -519,10 +523,11 @@ private fun StudioSecondaryFooterButton(
     val cs = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.small
 
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
         shape = shape,
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainer,
+        borderColor = cs.outlineVariant,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)

@@ -480,6 +480,7 @@ fun TransactionsScreen(
     var showClearConfirm by remember { mutableStateOf(false) }
     var selectedReceipt by remember { mutableStateOf<PaymentNotice?>(null) }
     var statusBanner by remember { mutableStateOf<TransactionsStatusBanner?>(null) }
+    val splitSelection = LocalNonWorldSplitSelection.current
 
     val filtered = remember(notices, activeSubView, activeWindow, sessionNoticeIds, searchQuery) {
         TransactionsLogic.filterNotices(
@@ -702,7 +703,13 @@ fun TransactionsScreen(
                     items(filtered, key = { it.id }) { notice ->
                         TransactionLedgerCard(
                             notice = notice,
-                            onViewReceipt = { selectedReceipt = notice },
+                            onViewReceipt = {
+                                if (splitSelection?.isSplitDetailPaneActive == true) {
+                                    splitSelection.selectTransaction(notice.id)
+                                } else {
+                                    selectedReceipt = notice
+                                }
+                            },
                             onOpenProfile = { targetId, targetName ->
                                 host.openProfile(targetId, targetName)
                             },

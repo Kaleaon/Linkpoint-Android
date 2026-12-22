@@ -20,6 +20,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.resolveDecoratedChromeSurfaceStyle
+import app.linkpoint.viewer.ui.resolveFrutigerAeroChromeBase
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.resolveWinampLoginHeaderColors
 import org.junit.Assert.assertEquals
@@ -654,6 +655,98 @@ class ThemedToolPanelStyleTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun frutigerAeroGlossEnforcesOpaqueFallbackSingleOuterRimAndWcagRimContrast() {
+        val typo = Typography()
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val frostedPack = LayoutPacks.LIQUID_GLASS
+        val bevelPack = LayoutPacks.SKEUOMORPH
+
+        for (palette in Palettes.ALL) {
+            val aeroCs = buildLinkpointColorScheme(palette, aeroPack)
+            val aeroExtra = buildLinkpointExtraColors(palette, aeroPack)
+            val aeroLook = LookResolver.resolve(aeroPack, aeroCs, aeroExtra)
+
+            // 1. Opaque alpha = 1f fallback when glassEnabled is false
+            val glassOffPolicy = resolveThemedSurfaceBackdropPolicy(
+                surfaceTreatment = SurfaceTreatment.GLOSS,
+                colorScheme = aeroCs,
+                glassEnabled = false,
+                resolvedContainerColor = aeroLook.panelSurface,
+                defaultBorder = aeroLook.panelBorder,
+            )
+            assertFalse("${palette.key} GLOSS with glassEnabled=false must disable shader backdrop", glassOffPolicy.useShaderBackdrop)
+            assertEquals(
+                "${palette.key} GLOSS with glassEnabled=false must force opaque alpha=1f",
+                1f,
+                glassOffPolicy.surfaceColor.alpha,
+                0.001f,
+            )
+
+            val translucentBase = aeroCs.surfaceContainerHigh.copy(alpha = 0.88f)
+            assertEquals(
+                "${palette.key} resolveFrutigerAeroGlossBase(glass=false) must force alpha=1f",
+                1f,
+                resolveFrutigerAeroGlossBase(translucentBase, glassEnabled = false).alpha,
+                0.001f,
+            )
+            assertEquals(
+                "${palette.key} resolveFrutigerAeroGlossBase(glass=true) must preserve alpha",
+                translucentBase.alpha,
+                resolveFrutigerAeroGlossBase(translucentBase, glassEnabled = true).alpha,
+                0.001f,
+            )
+            assertEquals(
+                "${palette.key} resolveFrutigerAeroChromeBase(glass=false) must force alpha=1f",
+                1f,
+                resolveFrutigerAeroChromeBase(aeroCs.primaryContainer, 0.86f, glassEnabled = false).alpha,
+                0.001f,
+            )
+
+            // 2. Single 1dp outer rim painted by drawFrutigerAeroGloss (no stacked BorderStroke on GLOSS panels/dialogs)
+            val aeroPanel = panelChromeStyle(aeroPack, aeroCs.primary, aeroCs, typo, aeroExtra, aeroLook)
+            assertNull("${palette.key} CardStyle.GLOSS panel must omit stacked BorderStroke", aeroPanel.border)
+
+            val aeroModal = modalChromeTokens(aeroPack, aeroCs.primary, aeroCs, typo, aeroExtra, aeroLook)
+            assertNull("${palette.key} CardStyle.GLOSS modal must omit stacked BorderStroke", aeroModal.border)
+
+            // 3. Single outer rim stroke meets WCAG 2.2 AA 3.0:1 non-text contrast
+            val opaqueBase = aeroCs.surfaceContainerHigh.copy(alpha = 1f)
+            val rimColor = resolveFrutigerAeroOuterRimColor(opaqueBase, aeroCs.primary)
+            val rimContrast = ColorContrast.contrastRatio(rimColor, opaqueBase)
+            assertTrue(
+                "${palette.key} Frutiger Aero outer rim contrast ${"%.2f".format(rimContrast)}:1 < 3.0:1",
+                rimContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            )
+        }
+
+        // Non-Aero packs preserve existing borders and backdrop behavior
+        val firstPalette = Palettes.ALL.first()
+        val frostedCs = buildLinkpointColorScheme(firstPalette, frostedPack)
+        val frostedExtra = buildLinkpointExtraColors(firstPalette, frostedPack)
+        val frostedLook = LookResolver.resolve(frostedPack, frostedCs, frostedExtra)
+        assertNotNull(
+            "CardStyle.FROSTED panel must preserve its fallback border when glass is disabled",
+            panelChromeStyle(frostedPack, frostedCs.primary, frostedCs, typo, frostedExtra, frostedLook, glassEnabled = false).border,
+        )
+        assertNotNull(
+            "CardStyle.FROSTED modal must preserve its fallback border when glass is disabled",
+            modalChromeTokens(frostedPack, frostedCs.primary, frostedCs, typo, frostedExtra, frostedLook, glassEnabled = false).border,
+        )
+
+        val bevelCs = buildLinkpointColorScheme(firstPalette, bevelPack)
+        val bevelExtra = buildLinkpointExtraColors(firstPalette, bevelPack)
+        val bevelLook = LookResolver.resolve(bevelPack, bevelCs, bevelExtra)
+        assertNotNull(
+            "CardStyle.BEVEL (Skeuomorph) panel must preserve its border",
+            panelChromeStyle(bevelPack, bevelCs.primary, bevelCs, typo, bevelExtra, bevelLook).border,
+        )
+        assertNotNull(
+            "CardStyle.BEVEL (Skeuomorph) modal must preserve its border",
+            modalChromeTokens(bevelPack, bevelCs.primary, bevelCs, typo, bevelExtra, bevelLook).border,
+        )
     }
 
     @Test

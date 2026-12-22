@@ -93,10 +93,13 @@ internal data class SoundRadarContrastColors(
     val avatarChevronHalo: Color,
     val objectChevron: Color,
     val objectChevronHalo: Color,
-    val stargatePrimaryTick: Color = frontTick,
-    val stargatePrimaryTickHalo: Color = tickHalo,
-    val stargateSecondaryTick: Color = sideTick,
-    val stargateSecondaryTickHalo: Color = tickHalo,
+    val stargatePrimaryChevron: Color,
+    val stargateSecondaryChevron: Color,
+    val stargateChevronHalo: Color,
+    val stargatePrimaryTick: Color = stargatePrimaryChevron,
+    val stargatePrimaryTickHalo: Color = stargateChevronHalo,
+    val stargateSecondaryTick: Color = stargateSecondaryChevron,
+    val stargateSecondaryTickHalo: Color = stargateChevronHalo,
 )
 
 /**
@@ -130,15 +133,22 @@ internal fun resolveSoundRadarContrastColors(
     val voiceBase = extra.info.copy(alpha = 1f)
     val avatarBase = extra.warn.copy(alpha = 1f)
     val objectBase = extra.ok.copy(alpha = 1f)
-    val stargatePrimaryBase = colorScheme.primary.copy(alpha = 1f)
-    val stargateSecondaryBase = colorScheme.secondary.copy(alpha = 1f)
 
     val guideHalo = resolveHalo(guideBase)
     val voiceHalo = resolveHalo(voiceBase)
     val avatarHalo = resolveHalo(avatarBase)
     val objectHalo = resolveHalo(objectBase)
-    val stargatePrimaryHalo = resolveHalo(stargatePrimaryBase)
-    val stargateSecondaryHalo = resolveHalo(stargateSecondaryBase)
+
+    val stargatePrimaryBase = ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary,
+        bg = guideHalo,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val stargateSecondaryBase = ColorContrast.ensureMinContrast(
+        fg = colorScheme.secondary,
+        bg = guideHalo,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
 
     return SoundRadarContrastColors(
         guideRingIdle = guideBase.copy(alpha = SOUND_RADAR_GUIDE_IDLE_ALPHA),
@@ -163,10 +173,13 @@ internal fun resolveSoundRadarContrastColors(
         avatarChevronHalo = avatarHalo,
         objectChevron = objectBase,
         objectChevronHalo = objectHalo,
+        stargatePrimaryChevron = stargatePrimaryBase,
+        stargateSecondaryChevron = stargateSecondaryBase,
+        stargateChevronHalo = guideHalo,
         stargatePrimaryTick = stargatePrimaryBase.copy(alpha = SOUND_RADAR_FRONT_TICK_ALPHA),
-        stargatePrimaryTickHalo = stargatePrimaryHalo,
+        stargatePrimaryTickHalo = guideHalo,
         stargateSecondaryTick = stargateSecondaryBase.copy(alpha = SOUND_RADAR_SIDE_TICK_ALPHA),
-        stargateSecondaryTickHalo = stargateSecondaryHalo,
+        stargateSecondaryTickHalo = guideHalo,
     )
 }
 
@@ -281,7 +294,7 @@ private fun DrawScope.drawSoundRadarRing(
     val arcTopLeft = Offset(center.x - radius, center.y - radius)
     val arcSize = Size(radius * 2f, radius * 2f)
 
-    // Dual-layer peripheral guide ring + cardinal ticks (top tick stronger for front azimuth 0)
+    // Dual-layer peripheral guide ring + pack-adapted perimeter ticks
     val guideStrokePx = 1.25.dp.toPx()
     val guideHaloPadPx = 2.dp.toPx()
     val guideColor = if (blips.isEmpty()) colors.guideRingIdle else colors.guideRingActive
@@ -299,62 +312,68 @@ private fun DrawScope.drawSoundRadarRing(
     )
 
     val tickHaloPadPx = 2.dp.toPx()
-    if (navChrome == NavChrome.STARGATE_COMMAND) {
-        // 7 radial Stargate chevron ticks aligned with PeopleScreens radar reticle
-        for (i in 0 until 7) {
-            val rad = (-90.0 + i * (360.0 / 7.0)) * PI / 180.0
-            val cosA = cos(rad).toFloat()
-            val sinA = sin(rad).toFloat()
-            val tickInner = radius - 6.dp.toPx()
-            val tickOuter = radius + 4.dp.toPx()
-            val tickStart = Offset(center.x + cosA * tickInner, center.y + sinA * tickInner)
-            val tickEnd = Offset(center.x + cosA * tickOuter, center.y + sinA * tickOuter)
-            val tickStrokePx = if (i == 0) 2.6.dp.toPx() else 1.8.dp.toPx()
-            drawLine(
-                color = if (i == 0) colors.stargatePrimaryTickHalo else colors.stargateSecondaryTickHalo,
-                start = tickStart,
-                end = tickEnd,
-                strokeWidth = tickStrokePx + tickHaloPadPx,
-                cap = StrokeCap.Square,
-            )
-            drawLine(
-                color = if (i == 0) colors.stargatePrimaryTick else colors.stargateSecondaryTick,
-                start = tickStart,
-                end = tickEnd,
-                strokeWidth = tickStrokePx,
-                cap = StrokeCap.Square,
-            )
+    when (navChrome) {
+        NavChrome.STARGATE_COMMAND -> {
+            // 7 radial chevron ticks around the peripheral ring matching PeopleScreens radar reticle
+            val innerOffset = 6.dp.toPx()
+            val outerOffset = 4.dp.toPx()
+            for (i in 0 until 7) {
+                val angleRad = (-90.0 + i * (360.0 / 7.0)) * PI / 180.0
+                val cosA = cos(angleRad).toFloat()
+                val sinA = sin(angleRad).toFloat()
+                val tickInner = (radius - innerOffset).coerceAtLeast(4f)
+                val tickOuter = radius + outerOffset
+                val tickStart = Offset(center.x + cosA * tickInner, center.y + sinA * tickInner)
+                val tickEnd = Offset(center.x + cosA * tickOuter, center.y + sinA * tickOuter)
+                val tickStrokePx = if (i == 0) 2.5.dp.toPx() else 1.75.dp.toPx()
+                drawLine(
+                    color = colors.stargateChevronHalo,
+                    start = tickStart,
+                    end = tickEnd,
+                    strokeWidth = tickStrokePx + tickHaloPadPx,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = if (i == 0) colors.stargatePrimaryChevron else colors.stargateSecondaryChevron,
+                    start = tickStart,
+                    end = tickEnd,
+                    strokeWidth = tickStrokePx,
+                    cap = StrokeCap.Round,
+                )
+            }
         }
-    } else {
-        val cardinalAnglesDeg = floatArrayOf(-90f, 0f, 90f, 180f)
-        for (deg in cardinalAnglesDeg) {
-            val isFront = deg == -90f
-            val rad = Math.toRadians(deg.toDouble())
-            val tickInner = radius - (if (isFront) 4.dp.toPx() else 2.5.dp.toPx())
-            val tickOuter = radius + (if (isFront) 4.dp.toPx() else 2.5.dp.toPx())
-            val tickStart = Offset(
-                x = center.x + (cos(rad) * tickInner).toFloat(),
-                y = center.y + (sin(rad) * tickInner).toFloat(),
-            )
-            val tickEnd = Offset(
-                x = center.x + (cos(rad) * tickOuter).toFloat(),
-                y = center.y + (sin(rad) * tickOuter).toFloat(),
-            )
-            val tickStrokePx = if (isFront) 2.dp.toPx() else 1.25.dp.toPx()
-            drawLine(
-                color = colors.tickHalo,
-                start = tickStart,
-                end = tickEnd,
-                strokeWidth = tickStrokePx + tickHaloPadPx,
-                cap = StrokeCap.Round,
-            )
-            drawLine(
-                color = if (isFront) colors.frontTick else colors.sideTick,
-                start = tickStart,
-                end = tickEnd,
-                strokeWidth = tickStrokePx,
-                cap = StrokeCap.Round,
-            )
+
+        else -> {
+            val cardinalAnglesDeg = floatArrayOf(-90f, 0f, 90f, 180f)
+            for (deg in cardinalAnglesDeg) {
+                val isFront = deg == -90f
+                val rad = Math.toRadians(deg.toDouble())
+                val tickInner = radius - (if (isFront) 4.dp.toPx() else 2.5.dp.toPx())
+                val tickOuter = radius + (if (isFront) 4.dp.toPx() else 2.5.dp.toPx())
+                val tickStart = Offset(
+                    x = center.x + (cos(rad) * tickInner).toFloat(),
+                    y = center.y + (sin(rad) * tickInner).toFloat(),
+                )
+                val tickEnd = Offset(
+                    x = center.x + (cos(rad) * tickOuter).toFloat(),
+                    y = center.y + (sin(rad) * tickOuter).toFloat(),
+                )
+                val tickStrokePx = if (isFront) 2.dp.toPx() else 1.25.dp.toPx()
+                drawLine(
+                    color = colors.tickHalo,
+                    start = tickStart,
+                    end = tickEnd,
+                    strokeWidth = tickStrokePx + tickHaloPadPx,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = if (isFront) colors.frontTick else colors.sideTick,
+                    start = tickStart,
+                    end = tickEnd,
+                    strokeWidth = tickStrokePx,
+                    cap = StrokeCap.Round,
+                )
+            }
         }
     }
 

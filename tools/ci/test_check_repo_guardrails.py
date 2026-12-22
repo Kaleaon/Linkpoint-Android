@@ -4014,7 +4014,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 0,
                 msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
             )
-            self.assertIn("7 [plugins], and 0 ktlint entries", result.stdout)
+            self.assertIn("8 [plugins], and 0 ktlint entries", result.stdout)
 
         with self.subTest(case="fails_when_android_test_trusted_key_is_ignored_by_full_fingerprint"):
             fixture = self._create_repo_fixture()

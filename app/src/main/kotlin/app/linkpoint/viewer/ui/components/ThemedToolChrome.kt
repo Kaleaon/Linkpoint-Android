@@ -44,7 +44,6 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -293,29 +292,30 @@ internal fun panelChromeStyle(
         glassEnabled = glassEnabled,
     )
     val border: BorderStroke? = when {
-        LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && glassEnabled -> null
+        (LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && glassEnabled) ||
+            look.card == CardStyle.GLOSS -> null
 
         pack.navChrome == NavChrome.LIQUID_GLASS ||
             pack.navChrome == NavChrome.BOTTOM_DOCK ||
             look.card == CardStyle.FROSTED ||
             look.card == CardStyle.SOFT ->
-            BorderStroke(1.dp, colorScheme.outlineVariant)
+            resolved.borderStroke(color = colorScheme.outlineVariant, width = 1.dp)
 
         chromeProfile == ChromeProfile.TERMINAL_CRT ->
-            BorderStroke(pack.borderWidth.coerceAtLeast(1.dp), accentColor.copy(alpha = 0.78f))
+            resolved.borderStroke(color = accentColor.copy(alpha = 0.78f), width = pack.borderWidth.coerceAtLeast(1.dp))
 
-        look.card == CardStyle.CHAMFER -> BorderStroke(
-            1.25.dp,
-            ColorContrast.ensureMinContrast(
+        look.card == CardStyle.CHAMFER -> resolved.borderStroke(
+            color = ColorContrast.ensureMinContrast(
                 accentColor,
                 if (containerColor.alpha == 0f) resolved.panelSurface else containerColor,
                 ColorContrast.WCAG_AA_CHROME,
             ),
+            width = 1.25.dp,
         )
 
         look.card == CardStyle.FLAT -> resolved.viewportOverlayBorder
 
-        look.card == CardStyle.BEVEL || look.card == CardStyle.GLOSS -> resolved.panelBorder
+        look.card == CardStyle.BEVEL -> resolved.panelBorder
 
         else -> resolved.panelBorder
     }
@@ -807,15 +807,65 @@ internal fun resolveChromeSurfaceBorder(
 }
 
 /**
- * WCAG 2.2 AA contrast-verified tactical colors for `STARGATE_COMMAND` framing and chevron
- * telemetry accents against a resolved container background.
+ * WCAG 2.2 AA contrast-verified color set for Stargate Command tactical framing,
+ * chevron telemetry accents, and divider rules across both light and dark palettes.
  */
 @Immutable
 internal data class StargateTacticalColors(
     val border: Color,
     val chevronActive: Color,
-    val chevronMuted: Color,
-)
+    val chevronIdle: Color,
+    val divider: Color,
+    val labelColor: Color,
+) {
+    val chevronMuted: Color get() = chevronIdle
+}
+
+/**
+ * Computes WCAG 2.2 AA contrast-safe colors for Stargate Command tactical borders,
+ * chevron telemetry accents (>= 3.0:1 non-text contrast), and tactical labels (>= 4.5:1 text contrast)
+ * against [surfaceBackground].
+ */
+internal fun stargateTacticalColors(
+    colorScheme: ColorScheme,
+    accentColor: Color = colorScheme.primary,
+    surfaceBackground: Color = colorScheme.surfaceContainerLow,
+): StargateTacticalColors {
+    val bg = surfaceBackground.copy(alpha = 1f)
+    val border = ColorContrast.ensureMinContrast(
+        fg = accentColor,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val chevronActive = ColorContrast.ensureMinContrast(
+        fg = accentColor,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val chevronIdle = ColorContrast.ensureMinContrast(
+        fg = colorScheme.secondary,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val divider = ColorContrast.ensureMinContrast(
+        fg = accentColor,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val labelColor = ColorContrast.bestOnColor(
+        container = bg,
+        preferred = accentColor,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return StargateTacticalColors(
+        border = border,
+        chevronActive = chevronActive,
+        chevronIdle = chevronIdle,
+        divider = divider,
+        labelColor = labelColor,
+    )
+}
 
 /**
  * Resolves WCAG 2.2 AA (`>= 3.0:1` non-text contrast) border and chevron colors for Stargate
@@ -825,40 +875,23 @@ internal fun resolveStargateTacticalColors(
     accentColor: Color,
     containerColor: Color,
     colorScheme: ColorScheme,
-): StargateTacticalColors {
-    val refBg = containerColor.copy(alpha = 1f)
-    val border = ColorContrast.ensureMinContrast(
-        fg = accentColor,
-        bg = refBg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
-    val chevronActive = ColorContrast.ensureMinContrast(
-        fg = accentColor,
-        bg = refBg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
-    val chevronMuted = ColorContrast.ensureMinContrast(
-        fg = colorScheme.secondary,
-        bg = refBg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
-    return StargateTacticalColors(
-        border = border,
-        chevronActive = chevronActive,
-        chevronMuted = chevronMuted,
-    )
-}
+): StargateTacticalColors = stargateTacticalColors(
+    colorScheme = colorScheme,
+    accentColor = accentColor,
+    surfaceBackground = containerColor,
+)
 
 /**
- * Draws Stargate Command chamfered corner bevels and tactical chevron accent ticks around a
- * panel, HUD overlay, chat bar, or split-pane control without altering layout bounds or touch
- * targets.
+ * Draws crisp Stargate Command chamfered tactical corner brackets and optional top-edge
+ * chevron telemetry notches around a HUD surface, drawer, chat bar, or split-pane control
+ * without altering layout bounds.
  */
 fun Modifier.stargateTacticalFrame(
     borderColor: Color,
     chevronColor: Color = borderColor,
-    chamferSize: Dp = 8.dp,
+    chamferSize: Dp = 7.dp,
     strokeWidth: Dp = 1.5.dp,
+    showChevronNotches: Boolean = true,
 ): Modifier = drawWithContent {
     drawContent()
     val w = size.width
@@ -866,26 +899,51 @@ fun Modifier.stargateTacticalFrame(
     if (w <= 0f || h <= 0f) return@drawWithContent
 
     val sw = strokeWidth.toPx().coerceAtLeast(1f)
-    val half = sw * 0.5f
-    val minDim = minOf(w, h)
-    val chamfer = chamferSize.toPx().coerceAtMost(minDim * 0.25f)
-    val arm = (chamfer * 1.4f).coerceAtMost(minDim * 0.32f)
+    val half = sw / 2f
+    val chamfer = chamferSize.toPx().coerceAtMost(minOf(w, h) * 0.25f)
+    val arm = (chamfer * 1.4f).coerceAtMost(minOf(w, h) * 0.35f)
 
-    // Chamfered corner bevels (top-left, top-right, bottom-left, bottom-right)
-    drawLine(borderColor, Offset(half, chamfer), Offset(chamfer, half), sw, StrokeCap.Square)
-    drawLine(borderColor, Offset(w - chamfer, half), Offset(w - half, chamfer), sw, StrokeCap.Square)
-    drawLine(borderColor, Offset(half, h - chamfer), Offset(chamfer, h - half), sw, StrokeCap.Square)
-    drawLine(borderColor, Offset(w - chamfer, h - half), Offset(w - half, h - chamfer), sw, StrokeCap.Square)
+    // Top-left chamfered corner bracket
+    drawLine(borderColor, Offset(half, half + chamfer), Offset(half + chamfer, half), sw, StrokeCap.Square)
+    drawLine(borderColor, Offset(half + chamfer, half), Offset(half + chamfer + arm, half), sw, StrokeCap.Square)
+    drawLine(borderColor, Offset(half, half + chamfer), Offset(half, half + chamfer + arm), sw, StrokeCap.Square)
 
-    // Tactical corner extension ticks extending from each chamfer
-    drawLine(chevronColor, Offset(chamfer, half), Offset(chamfer + arm, half), sw, StrokeCap.Square)
-    drawLine(chevronColor, Offset(half, chamfer), Offset(half, chamfer + arm), sw, StrokeCap.Square)
-    drawLine(chevronColor, Offset(w - chamfer - arm, half), Offset(w - chamfer, half), sw, StrokeCap.Square)
-    drawLine(chevronColor, Offset(w - half, chamfer), Offset(w - half, chamfer + arm), sw, StrokeCap.Square)
-    drawLine(chevronColor, Offset(chamfer, h - half), Offset(chamfer + arm, h - half), sw, StrokeCap.Square)
-    drawLine(chevronColor, Offset(half, h - chamfer - arm), Offset(half, h - chamfer), sw, StrokeCap.Square)
-    drawLine(chevronColor, Offset(w - chamfer - arm, h - half), Offset(w - chamfer, h - half), sw, StrokeCap.Square)
-    drawLine(chevronColor, Offset(w - half, h - chamfer - arm), Offset(w - half, h - chamfer), sw, StrokeCap.Square)
+    // Top-right chamfered corner bracket
+    drawLine(borderColor, Offset(w - half - chamfer, half), Offset(w - half, half + chamfer), sw, StrokeCap.Square)
+    drawLine(borderColor, Offset(w - half - chamfer - arm, half), Offset(w - half - chamfer, half), sw, StrokeCap.Square)
+    drawLine(borderColor, Offset(w - half, half + chamfer), Offset(w - half, half + chamfer + arm), sw, StrokeCap.Square)
+
+    // Bottom-left chamfered corner bracket
+    drawLine(borderColor, Offset(half, h - half - chamfer), Offset(half + chamfer, h - half), sw, StrokeCap.Square)
+    drawLine(borderColor, Offset(half + chamfer, h - half), Offset(half + chamfer + arm, h - half), sw, StrokeCap.Square)
+    drawLine(borderColor, Offset(half, h - half - chamfer - arm), Offset(half, h - half - chamfer), sw, StrokeCap.Square)
+
+    // Bottom-right chamfered corner bracket
+    drawLine(borderColor, Offset(w - half - chamfer, h - half), Offset(w - half, h - half - chamfer), sw, StrokeCap.Square)
+    drawLine(borderColor, Offset(w - half - chamfer - arm, h - half), Offset(w - half - chamfer, h - half), sw, StrokeCap.Square)
+    drawLine(borderColor, Offset(w - half, h - half - chamfer - arm), Offset(w - half, h - half - chamfer), sw, StrokeCap.Square)
+
+    // Subtle top-center chevron notch accents when the surface is wide enough
+    if (showChevronNotches && w >= 64.dp.toPx() && h >= 20.dp.toPx()) {
+        val notchW = 8.dp.toPx()
+        val notchH = 2.5.dp.toPx()
+        val notchGap = 4.dp.toPx()
+        val totalNotchW = notchW * 3f + notchGap * 2f
+        val startX = (w - totalNotchW) * 0.5f
+        for (i in 0 until 3) {
+            val left = startX + i * (notchW + notchGap)
+            val tip = 2.dp.toPx()
+            val path = Path().apply {
+                moveTo(left, half)
+                lineTo(left + notchW, half)
+                lineTo(left + notchW - tip, half + notchH)
+                lineTo(left + tip, half + notchH)
+                close()
+            }
+            val alpha = if (i == 1) 1f else 0.72f
+            drawPath(path = path, color = chevronColor.copy(alpha = alpha))
+        }
+    }
 }
 
 /**
@@ -909,44 +967,36 @@ internal fun Modifier.stargateTacticalFrameForSurface(
 }
 
 /**
- * Compact Stargate Command chevron telemetry accent strip shared across HUD overlays, drawers,
- * chat bars, and split-pane rails. Colors are clamped through [resolveStargateTacticalColors]
- * to preserve WCAG 2.2 AA (`>= 3.0:1`) contrast on both light and dark palettes.
+ * Shared Stargate Command angled chevron telemetry accent strip matching `DesignPackShells`.
+ * Uses [stargateTacticalColors] so active and idle chevrons satisfy WCAG 2.2 AA contrast.
  */
 @Composable
 fun StargateChevronTelemetryAccent(
     modifier: Modifier = Modifier,
-    accentColor: Color = MaterialTheme.colorScheme.primary,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    chevronCount: Int = 3,
     activeIndex: Int = 0,
-    compact: Boolean = false,
+    chevronCount: Int = 7,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
     val cs = MaterialTheme.colorScheme
-    val count = chevronCount.coerceAtLeast(1)
-    val lockedIndex = activeIndex.coerceIn(0, count - 1)
-    val tacticalColors = resolveStargateTacticalColors(
-        accentColor = accentColor,
-        containerColor = containerColor,
+    val tactical = stargateTacticalColors(
         colorScheme = cs,
+        accentColor = accentColor,
+        surfaceBackground = surfaceBackground,
     )
-    val segWidthDp = if (compact) 8.dp else 10.dp
-    val gapDp = if (compact) 2.dp else 3.dp
-    val defaultWidth = segWidthDp * count + gapDp * (count - 1)
-    val defaultHeight = if (compact) 6.dp else 8.dp
-
-    Canvas(
-        modifier = modifier
-            .defaultMinSize(minWidth = defaultWidth, minHeight = defaultHeight)
-            .size(width = defaultWidth, height = defaultHeight)
-            .clearAndSetSemantics {},
-    ) {
-        val gap = gapDp.toPx()
-        val segWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(3f)
-        val tip = (2.dp.toPx()).coerceAtMost(segWidth * 0.25f)
-        for (i in 0 until count) {
+    Canvas(modifier = modifier) {
+        if (chevronCount <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
+        val gap = 4.dp.toPx()
+        val segWidth = ((size.width - gap * (chevronCount - 1)) / chevronCount).coerceAtLeast(4f)
+        val clampedActive = ((activeIndex % chevronCount) + chevronCount) % chevronCount
+        for (i in 0 until chevronCount) {
             val left = i * (segWidth + gap)
-            val color = if (i == lockedIndex) tacticalColors.chevronActive else tacticalColors.chevronMuted
+            val color = when {
+                i == clampedActive -> tactical.chevronActive
+                i < clampedActive -> tactical.chevronIdle
+                else -> tactical.chevronIdle.copy(alpha = 0.55f)
+            }
+            val tip = 2.5.dp.toPx().coerceAtMost(segWidth * 0.25f)
             val path = Path().apply {
                 moveTo(left + tip, 0f)
                 lineTo(left + segWidth - tip, 0f)
@@ -1077,15 +1127,14 @@ internal fun Modifier.themedChromeSurfaceDecoration(
         NavChrome.PIP_BOY -> treatmentModifier.pipBoyCornerBrackets(color = accentColor)
 
         NavChrome.STARGATE_COMMAND -> {
-            val refBg = (containerColorOverride ?: colorScheme.surfaceContainerLow).copy(alpha = 1f)
-            val stargateColors = resolveStargateTacticalColors(
-                accentColor = accentColor,
-                containerColor = refBg,
+            val tactical = stargateTacticalColors(
                 colorScheme = colorScheme,
+                accentColor = accentColor,
+                surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
             )
             treatmentModifier.stargateTacticalFrame(
-                borderColor = stargateColors.border,
-                chevronColor = stargateColors.chevronActive,
+                borderColor = tactical.border,
+                chevronColor = tactical.chevronActive,
             )
         }
 
@@ -1289,7 +1338,7 @@ fun ThemedHudSurface(
     val borderPolicy = resolveHudSurfaceBorderPolicy(
         pack = pack,
         styleBorder = style.border,
-        fallbackBorder = resolvedLook.panelBorder ?: BorderStroke(1.dp, cs.outlineVariant),
+        fallbackBorder = resolvedLook.panelBorder ?: resolvedLook.borderStroke(color = cs.outlineVariant, width = 1.dp),
         borderOverride = borderOverride,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
@@ -1315,12 +1364,14 @@ fun ThemedHudSurface(
         resolvedCardElevation = resolvedLook.cardElevation,
     )
 
-    Surface(
+    ThemedSurface(
         modifier = surfaceModifier,
+        role = ThemedSurfaceRole.PANEL,
         shape = style.shape,
-        color = effectiveContainerColor,
+        containerColor = effectiveContainerColor,
         contentColor = contentColor,
         border = borderPolicy.surfaceBorder,
+        useDefaultBorder = false,
         tonalElevation = elevation.tonal,
         shadowElevation = elevation.shadow,
     ) {
@@ -1588,11 +1639,13 @@ fun ThemedToolPanel(
             cardStyle = pack.look.card,
             resolvedCardElevation = resolvedLook.cardElevation,
         )
-        Surface(
+        ThemedSurface(
             modifier = surfaceModifier,
+            role = ThemedSurfaceRole.PANEL,
             shape = style.shape,
-            color = effectiveContainerColor,
+            containerColor = effectiveContainerColor,
             border = effectiveBorder,
+            useDefaultBorder = false,
             tonalElevation = elevation.tonal,
             shadowElevation = elevation.shadow,
         ) {
@@ -1989,9 +2042,9 @@ internal fun hudChipBorder(
     activeCueColor: Color,
 ): BorderStroke? = if (showStatefulActiveCue) {
     if (navChrome == NavChrome.TOP_PIVOT) {
-        BorderStroke(1.dp, chipBorderColor)
+        resolvedLook.borderStroke(color = chipBorderColor, width = 1.dp)
     } else {
-        BorderStroke(hudChipActiveCueThickness(navChrome), activeCueColor)
+        resolvedLook.borderStroke(color = activeCueColor, width = hudChipActiveCueThickness(navChrome))
     }
 } else {
     when {
@@ -2000,9 +2053,12 @@ internal fun hudChipBorder(
 
         resolvedLook.look.card == CardStyle.TONAL -> null
 
-        resolvedLook.look.card == CardStyle.CAP -> BorderStroke(1.5.dp, chipBorderColor)
+        resolvedLook.look.card == CardStyle.CAP -> resolvedLook.borderStroke(color = chipBorderColor, width = 1.5.dp)
 
-        else -> BorderStroke(resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp), chipBorderColor)
+        else -> resolvedLook.borderStroke(
+            color = chipBorderColor,
+            width = resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp),
+        )
     }
 }
 
@@ -2075,9 +2131,9 @@ fun ThemedHudChip(
     val effectiveBorder = if (enabled || border == null) {
         border
     } else {
-        BorderStroke(
-            width = border.width,
+        resolvedLook.borderStroke(
             color = effectiveBorderColor.copy(alpha = effectiveBorderColor.alpha * 0.38f),
+            width = border.width,
         )
     }
     val topPivotBarModifier = if (showStatefulActiveCue && pack.navChrome == NavChrome.TOP_PIVOT) {
