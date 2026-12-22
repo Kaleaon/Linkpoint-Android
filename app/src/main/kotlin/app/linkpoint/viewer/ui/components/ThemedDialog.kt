@@ -180,7 +180,7 @@ internal fun modalChromeTokens(
     }
     val isFrosted = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED
     val border: BorderStroke? = when {
-        isFrosted && glassEnabled -> null
+        (isFrosted && glassEnabled) || pack.look.card == CardStyle.GLOSS -> null
         pack.look.card == CardStyle.BEVEL -> resolved.panelBorder
         pack.look.card == CardStyle.TONAL -> null
         else -> BorderStroke(borderWidth, borderColor)

@@ -158,6 +158,30 @@ class CompactHeightAllShellsRobolectricTest {
                         violations += "$chrome: expected floating canopy height <= 48.dp, got $canopyHeight"
                     }
                 }
+            } else if (chrome == NavChrome.LIQUID_GLASS) {
+                val railNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_liquid_glass_rail"),
+                ).fetchSemanticsNodes()
+                if (railNodes.isEmpty()) {
+                    violations += "$chrome: expected floating start rail (shell_liquid_glass_rail)"
+                }
+                val dockNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_liquid_glass_dock"),
+                ).fetchSemanticsNodes()
+                if (dockNodes.isNotEmpty()) {
+                    violations += "$chrome: expected floating bottom dock suppressed (shell_liquid_glass_dock)"
+                }
+                val topBarNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_liquid_glass_topbar"),
+                ).fetchSemanticsNodes()
+                if (topBarNodes.isEmpty()) {
+                    violations += "$chrome: expected compact floating topbar (shell_liquid_glass_topbar)"
+                } else {
+                    val topBarHeight = composeRule.onNodeWithTag("shell_liquid_glass_topbar").getUnclippedBoundsInRoot().height
+                    if (topBarHeight > 48.5.dp) {
+                        violations += "$chrome: expected floating topbar height <= 48.dp, got $topBarHeight"
+                    }
+                }
             } else {
                 if (contentBounds.left <= 0.dp) {
                     violations += "$chrome: expected start rail (contentBounds.left > 0.dp), got ${contentBounds.left}"
@@ -173,17 +197,22 @@ class CompactHeightAllShellsRobolectricTest {
                 violations += "$chrome: content area collapsed (${contentBounds.width}x${contentBounds.height})"
             }
 
-            // Verify nav_tab_<key> test tags and >= 48dp touch targets.
+            // Verify nav_tab_<key> test tags (or aero_start_orb_button for Frutiger Aero MORE) and >= 48dp touch targets.
             for (dest in NavDestination.COMPACT_ITEMS) {
+                val expectedTag = if (chrome == NavChrome.FRUTIGER_AERO && dest == NavDestination.MORE) {
+                    "aero_start_orb_button"
+                } else {
+                    "nav_tab_${dest.testTagKey}"
+                }
                 val tabNodes = composeRule.onAllNodes(
-                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "nav_tab_${dest.testTagKey}"),
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, expectedTag),
                 )
                 if (tabNodes.fetchSemanticsNodes().isEmpty()) {
-                    violations += "$chrome: missing nav_tab_${dest.testTagKey}"
+                    violations += "$chrome: missing $expectedTag"
                 } else {
-                    val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                    val tabBounds = composeRule.onNodeWithTag(expectedTag).getUnclippedBoundsInRoot()
                     if (tabBounds.height < 47.5.dp) {
-                        violations += "$chrome: nav_tab_${dest.testTagKey} height ${tabBounds.height} < 48.dp"
+                        violations += "$chrome: $expectedTag height ${tabBounds.height} < 48.dp"
                     }
                 }
             }
@@ -273,6 +302,25 @@ class CompactHeightAllShellsRobolectricTest {
                 ).fetchSemanticsNodes()
                 if (canopyNodes.isNotEmpty()) {
                     violations += "$chrome: expected floating canopy omitted at 800x360dp when merged into rail"
+                }
+            } else if (chrome == NavChrome.LIQUID_GLASS) {
+                val railNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_liquid_glass_rail"),
+                ).fetchSemanticsNodes()
+                if (railNodes.isEmpty()) {
+                    violations += "$chrome: expected floating start rail at 800x360dp (shell_liquid_glass_rail)"
+                }
+                val dockNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_liquid_glass_dock"),
+                ).fetchSemanticsNodes()
+                if (dockNodes.isNotEmpty()) {
+                    violations += "$chrome: expected floating bottom dock omitted at 800x360dp"
+                }
+                val topBarNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_liquid_glass_topbar"),
+                ).fetchSemanticsNodes()
+                if (topBarNodes.isNotEmpty()) {
+                    violations += "$chrome: expected floating topbar omitted at 800x360dp when merged into rail"
                 }
             } else {
                 if (contentBounds.left <= 0.dp) {

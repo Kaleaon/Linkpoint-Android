@@ -3851,6 +3851,16 @@ enum class TeleportPresentationMode {
     BANNER_REMOTE,
 }
 
+/** Bounded full-region/parcel-full auto-retry countdown state attached to a failed teleport. */
+data class TeleportAutoRetryState(
+    val attempt: Int,
+    val maxAttempts: Int,
+    val remainingSeconds: Int,
+    val delaySeconds: Int,
+    val reasonCode: String,
+    val nextRetryAtMs: Long,
+)
+
 /** Active teleport session state for lightweight teleport banner and visual progress indicators. */
 data class TeleportSessionState(
     val active: Boolean = true,
@@ -3877,6 +3887,11 @@ data class TeleportSessionState(
      * layer to display a localized explanation.
      */
     val reasonCode: String? = null,
+    /**
+     * Active bounded backoff auto-retry countdown when a teleport failed with `region_full` or
+     * `parcel_full`, or `null` when no automatic retry is scheduled.
+     */
+    val autoRetry: TeleportAutoRetryState? = null,
 )
 
 /**

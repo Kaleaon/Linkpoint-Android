@@ -1129,7 +1129,9 @@ fun FriendsScreen(host: ViewerHost) {
                             .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                             .fillMaxSize()
                             .testTag("friends_list"),
-                        contentPadding = PaddingValues(bottom = 8.dp),
+                        contentPadding = PaddingValues(bottom = 8.dp).withAddedBottom(
+                            LocalShellOverlayInsets.current.calculateBottomPadding(),
+                        ),
                     ) {
                         item(key = "friends_header_section") {
                             Column(Modifier.fillMaxWidth()) {
@@ -4209,7 +4211,9 @@ private fun ColumnScope.RadarObjectListSection(
                 modifier = Modifier
                     .weight(1f)
                     .testTag("radar_object_list"),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp).withAddedBottom(
+                    LocalShellOverlayInsets.current.calculateBottomPadding(),
+                ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(displayedObjects, key = { it.localId }) { obj ->
@@ -4629,7 +4633,9 @@ private fun ColumnScope.RadarAvatarListSection(
                 modifier = Modifier
                     .weight(1f)
                     .onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp).withAddedBottom(
+                    LocalShellOverlayInsets.current.calculateBottomPadding(),
+                ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(displayedNearby, key = { it.id }) { a ->

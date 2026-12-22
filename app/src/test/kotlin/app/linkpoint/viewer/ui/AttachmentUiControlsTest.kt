@@ -133,7 +133,7 @@ class AttachmentUiControlsTest {
     fun uiScreensWireResolvedLabelsAddWearAndWorldAttachDetachActions() {
         val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
         val outfitDialogsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt")
-        val infoSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt")
+        val infoSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt") + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt")
         val pickerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt")
         val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt")
 

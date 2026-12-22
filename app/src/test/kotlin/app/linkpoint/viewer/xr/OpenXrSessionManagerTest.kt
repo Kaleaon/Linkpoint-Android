@@ -25,9 +25,13 @@ import kotlin.math.PI
 class OpenXrSessionManagerTest {
 
     private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
+        val candidates = listOf(
+            File(relativePath),
+            File("app/$relativePath"),
+            File("../world/$relativePath"),
+            File("world/$relativePath"),
+        )
+        return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
     }
 
     private fun degToRad(deg: Float): Float = (deg * PI / 180.0).toFloat()
@@ -236,8 +240,8 @@ class OpenXrSessionManagerTest {
 
     @Test
     fun bothRenderersUseStereoFrustumCullerAndHeadTrackedForwardInStereoPreview() {
-        val glesSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val filamentSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val glesSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val filamentSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
 
         assertTrue(
             "GlesWorldRenderer must build frustumCuller with FrustumCuller.fromStereoEyes",
