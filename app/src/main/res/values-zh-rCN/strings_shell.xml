@@ -996,6 +996,11 @@
     <string name="shell_design_pack_link">链接</string>
     <string name="shell_design_pack_pip_os">[PIP-OS] (英语).</string>
     <string name="shell_design_pack_sgc">SGC</string>
+    <string name="shell_desktop_cam_hud">相机 HUD</string>
+    <string name="shell_desktop_floater_open">打开</string>
+    <string name="shell_desktop_nearby_chat_placeholder">附近聊天…</string>
+    <string name="shell_desktop_say_button">发送</string>
+    <string name="shell_desktop_theme_studio">主题工作室</string>
     <string name="shell_dest_account_create_failed">无法创建账户：%1$s</string>
     <string name="shell_dest_account_saved">已保存本地账户 %1$s。</string>
     <string name="shell_dest_invalid_input">无效输入</string>
