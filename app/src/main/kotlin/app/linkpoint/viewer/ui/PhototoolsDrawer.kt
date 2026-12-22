@@ -736,12 +736,7 @@ private fun PhototoolsCaptureTabContent(
                 )
             }
         }
-    // Client-side Pose Stand for staging portraits without leaving Phototools
-    PoseStandControlCard(
-        host = host,
-        tagPrefix = "phototools",
-        showAutoStandToggle = false,
-    )
+    PoseStandControlCard(host = host, tagPrefix = "phototools", showAutoStandToggle = false)
     // Snapshot & video capture settings
     Row(
         modifier = Modifier.fillMaxWidth(),
