@@ -126,6 +126,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
@@ -135,6 +136,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
@@ -161,6 +163,7 @@ import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
@@ -1036,6 +1039,7 @@ private fun ColumnScope.LoginBrandHeader(
 
         LoginHeaderStyle.ORBITAL_BEACON -> {
             Row(
+                modifier = Modifier.testTag("login_header_orbital"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -1418,10 +1422,24 @@ private fun ColumnScope.LoginBrandHeader(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .artDecoSteppedFrame(
+                        metallic = LocalLinkpoint.current.metallic,
+                        fallbackAccent = cs.primary,
+                        outerStrokeWidth = 1.dp,
+                        bracketStrokeWidth = 1.5.dp,
+                        stepOuterLength = 8.dp,
+                        stepInnerLength = 4.dp,
+                        stepInset = 2.5.dp,
+                    )
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
                     .testTag("login_header_artdeco"),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                ThemedHorizontalDivider(color = cs.primary)
+                ArtDecoRuleHeaderDivider(
+                    metallic = LocalLinkpoint.current.metallic,
+                    fallbackAccent = cs.primary,
+                    showSteppedTicks = true,
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1439,7 +1457,11 @@ private fun ColumnScope.LoginBrandHeader(
                         color = cs.onSurfaceVariant,
                     )
                 }
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                ArtDecoRuleHeaderDivider(
+                    metallic = LocalLinkpoint.current.metallic,
+                    fallbackAccent = cs.primary,
+                    showSteppedTicks = false,
+                )
             }
         }
 

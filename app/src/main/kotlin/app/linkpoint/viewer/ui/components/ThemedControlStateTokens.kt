@@ -63,6 +63,12 @@ data class ThemedControlStateTokens(
     val chipDisabledSelectedContainerColor: Color,
     val chipDisabledSelectedContentColor: Color,
     val chipDisabledSelectedBorderColor: Color,
+    val switchUncheckedAccentBorderColor: Color,
+    val switchUncheckedLedIndicatorColor: Color,
+    val switchUncheckedOutlineColor: Color,
+    val switchUncheckedTrackColor: Color,
+    val radioUnselectedAccentBorderColor: Color,
+    val sliderUnfilledSegmentBorderColor: Color,
     val disabledAlpha: Float = DISABLED_ALPHA,
 ) {
     companion object {
@@ -76,13 +82,19 @@ data class ThemedControlStateTokens(
         private const val DISABLED_BORDER_MIN_CONTRAST: Double = 2.0
         private const val DROPDOWN_SELECTED_MIN_CONTRAST: Double = 1.15
 
-        fun resolve(look: ResolvedLook, colorScheme: ColorScheme): ThemedControlStateTokens {
+        private fun opaqueOverSurface(color: Color, surfaceOpaque: Color): Color = if (color.alpha < 1f) {
+            ColorContrast.blend(surfaceOpaque, color, color.alpha)
+        } else {
+            color.copy(alpha = 1f)
+        }
+
+        fun resolve(
+            look: ResolvedLook,
+            colorScheme: ColorScheme,
+            trackFill: Color? = null,
+        ): ThemedControlStateTokens {
             val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
-            val cardSurfaceOpaque = if (look.cardSurface.alpha < 1f) {
-                ColorContrast.blend(surfaceOpaque, look.cardSurface, look.cardSurface.alpha)
-            } else {
-                look.cardSurface.copy(alpha = 1f)
-            }
+            val cardSurfaceOpaque = opaqueOverSurface(look.cardSurface, surfaceOpaque)
 
             // Text field error tokens: keep the themed inputContainer fill and ensure contrast.
             val errorContainerColor = if (look.inputContainer.alpha < 1f) {
@@ -302,6 +314,47 @@ data class ThemedControlStateTokens(
                 minRatio = DISABLED_BORDER_MIN_CONTRAST,
             )
 
+            // Active-inactive control boundary tokens: opaque, muted toward surface, and clamped
+            // to WCAG 2.1 SC 1.4.11 (>= 3.0:1) against all adjacent control backgrounds.
+            val activeInactiveControlBackgrounds = listOfNotNull(
+                surfaceOpaque,
+                opaqueOverSurface(colorScheme.surfaceContainer, surfaceOpaque),
+                opaqueOverSurface(colorScheme.surfaceContainerHigh, surfaceOpaque),
+                opaqueOverSurface(look.cardContrastSurface, surfaceOpaque),
+                opaqueOverSurface(colorScheme.background, surfaceOpaque),
+                trackFill?.let { opaqueOverSurface(it, surfaceOpaque) },
+            )
+            val switchUncheckedAccentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.primary, surfaceOpaque, 0.45f),
+                backgrounds = activeInactiveControlBackgrounds,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            val switchUncheckedLedIndicatorColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.outlineVariant, surfaceOpaque, 0.50f),
+                backgrounds = activeInactiveControlBackgrounds,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            val switchUncheckedOutlineColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.outlineVariant, surfaceOpaque, 0.35f),
+                backgrounds = activeInactiveControlBackgrounds,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            val switchUncheckedTrackColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.outlineVariant, surfaceOpaque, 0.40f),
+                backgrounds = activeInactiveControlBackgrounds,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            val radioUnselectedAccentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.primary, surfaceOpaque, 0.45f),
+                backgrounds = activeInactiveControlBackgrounds,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            val sliderUnfilledSegmentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.secondary, surfaceOpaque, 0.45f),
+                backgrounds = activeInactiveControlBackgrounds,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+
             return ThemedControlStateTokens(
                 errorContainerColor = errorContainerColor,
                 errorBorderColor = errorBorderColor,
@@ -341,6 +394,12 @@ data class ThemedControlStateTokens(
                 chipDisabledSelectedContainerColor = chipDisabledSelectedContainerColor,
                 chipDisabledSelectedContentColor = chipDisabledSelectedContentColor,
                 chipDisabledSelectedBorderColor = chipDisabledSelectedBorderColor,
+                switchUncheckedAccentBorderColor = switchUncheckedAccentBorderColor,
+                switchUncheckedLedIndicatorColor = switchUncheckedLedIndicatorColor,
+                switchUncheckedOutlineColor = switchUncheckedOutlineColor,
+                switchUncheckedTrackColor = switchUncheckedTrackColor,
+                radioUnselectedAccentBorderColor = radioUnselectedAccentBorderColor,
+                sliderUnfilledSegmentBorderColor = sliderUnfilledSegmentBorderColor,
                 disabledAlpha = DISABLED_ALPHA,
             )
         }
