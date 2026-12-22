@@ -46,7 +46,7 @@ class SharedViewportPickCoordinatorSelfPickTest {
         focusedHudNodeProvider = { null },
         surfaceSizeProvider = { 1000 to 1000 },
         pickAt = { _, _, _, _ -> null },
-        pickHud = { _, _, _, _, _ -> null },
+        pickHud = { _, _, _, _, _, _ -> null },
         onTap = { _, _, _, _ -> HudTapOutcome.MISS },
         activateVirtualPrim = { _, _, _, _, _ -> false },
         beginTouchObject = { _, _, _, _, _, _, _ -> false },
