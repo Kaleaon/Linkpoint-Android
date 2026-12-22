@@ -51,6 +51,7 @@ import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.PosePreset
 import app.linkpoint.core.scene.PoseRetargetOptions
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -66,6 +67,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -218,34 +220,55 @@ fun PoserDrawer(
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSectionTitle(stringResource(R.string.world_poser_section_quick_presets))
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                for (preset in AvatarPoser.BUILT_IN_PRESETS) {
-                    ThemedChip(
-                        selected = poseState.activePresetName == preset.name,
-                        onClick = { host.applyPosePreset(preset) },
-                        label = { Text(preset.name) },
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("poser_preset_${preset.id}"),
-                    )
+            val builtInPresetEntries = remember {
+                AvatarPoser.BUILT_IN_PRESETS.map { preset ->
+                    SubViewEntry(id = preset.id, label = preset.name)
                 }
             }
+            val selectedBuiltInPresetId = AvatarPoser.BUILT_IN_PRESETS
+                .firstOrNull { it.name == poseState.activePresetName }
+                ?.id
+                .orEmpty()
+            ThemedSegmentedSubViewBar(
+                entries = builtInPresetEntries,
+                selectedId = selectedBuiltInPresetId,
+                onSelect = { id ->
+                    AvatarPoser.BUILT_IN_PRESETS.firstOrNull { it.id == id }?.let { host.applyPosePreset(it) }
+                },
+                compact = true,
+                hideOnLcars = false,
+                testTagProvider = { entry -> "poser_preset_${entry.id}" },
+            )
 
             if (customPresets.isNotEmpty()) {
+                val customPresetEntries = remember(customPresets) {
+                    customPresets.map { preset ->
+                        SubViewEntry(id = preset.id, label = preset.name)
+                    }
+                }
+                val selectedCustomPresetId = customPresets
+                    .firstOrNull { it.name == poseState.activePresetName }
+                    ?.id
+                    .orEmpty()
+                ThemedSegmentedSubViewBar(
+                    entries = customPresetEntries,
+                    selectedId = selectedCustomPresetId,
+                    onSelect = { id ->
+                        customPresets.firstOrNull { it.id == id }?.let { host.applyPosePreset(it) }
+                    },
+                    compact = true,
+                    hideOnLcars = false,
+                    testTagProvider = { entry -> "poser_preset_${entry.id}" },
+                )
                 ThemedFlowActionRow(
                     horizontalSpacing = 6.dp,
                 ) {
                     for (preset in customPresets) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            ThemedChip(
-                                selected = poseState.activePresetName == preset.name,
-                                onClick = { host.applyPosePreset(preset) },
-                                label = { Text(preset.name) },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            Text(
+                                text = preset.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
                             )
                             ThemedIconButton(
                                 onClick = { pendingDeletePreset = preset },
