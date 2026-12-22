@@ -13,6 +13,7 @@ import java.net.InetSocketAddress
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -1194,6 +1195,8 @@ class MonotonicCircuitAndPauseTest {
             receiveBufferSize = 1 shl 20
         }
         val sc = scope()
+        val threads = 4
+        val workerDispatcher = Executors.newFixedThreadPool(threads + 2).asCoroutineDispatcher()
         val circuit = Circuit(
             scope = sc,
             remote = InetSocketAddress("127.0.0.1", peer.localPort),
@@ -1203,7 +1206,6 @@ class MonotonicCircuitAndPauseTest {
         )
         circuit.start()
         try {
-            val threads = 4
             val perThread = 25
             val total = threads * perThread
             val agentId = UUID.randomUUID()
@@ -1211,7 +1213,7 @@ class MonotonicCircuitAndPauseTest {
             val serial = AtomicInteger(0)
 
             val receivedSequences = ArrayList<Int>(total)
-            val receiver = sc.launch(Dispatchers.IO) {
+            val receiver = sc.launch(workerDispatcher) {
                 val buf = ByteArray(2048)
                 val deadline = System.currentTimeMillis() + 5_000L
                 while (receivedSequences.size < total && System.currentTimeMillis() < deadline) {
@@ -1231,7 +1233,7 @@ class MonotonicCircuitAndPauseTest {
 
             val ready = CountDownLatch(threads)
             val start = CountDownLatch(1)
-            withContext(Dispatchers.IO) {
+            withContext(workerDispatcher) {
                 val workers = (1..threads).map {
                     async {
                         ready.countDown()
@@ -1266,6 +1268,7 @@ class MonotonicCircuitAndPauseTest {
             circuit.close()
             peer.close()
             sc.cancel()
+            workerDispatcher.close()
         }
     }
 
