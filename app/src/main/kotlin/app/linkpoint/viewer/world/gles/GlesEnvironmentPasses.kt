@@ -614,16 +614,27 @@ internal class GlesEnvironmentPasses(
     }
 
     /**
+     * Release ES 3.0 terrain PBR `GL_TEXTURE_2D_ARRAY` handles, staging buffers, CPU slices,
+     * layer state, and slice caches so live texture/material flushes drop stale PBR terrain
+     * data and re-upload fresh slices on the next [updateTerrain] pass. Safe no-op on ES 2.0 /
+     * software OpenGL ES where [useTerrainPbrArrays] is false.
+     */
+    fun resetTerrainPbrCaches() {
+        if (!useTerrainPbrArrays) return
+        releaseTerrainPbrArrayTextures()
+        terrainPbrUploader.trimStagingPool()
+        terrainPbrUploader.clearCpuSlices()
+        terrainPbrState.clearAll { textures.touch(it) }
+        terrainSliceCache.reset()
+    }
+
+    /**
      * Release terrain PBR texture arrays and reset layer/slice state on region change so stale
      * slices from the previous region are not retained across teleports.
      */
     fun resetTerrainForRegionChange() {
         releaseTerrainStagingBuffers()
-        if (useTerrainPbrArrays) {
-            releaseTerrainPbrArrayTextures()
-            terrainPbrState.clearAll { textures.touch(it) }
-            terrainSliceCache.reset()
-        }
+        resetTerrainPbrCaches()
         resetEs2TerrainDetailSlots(touchTextures = true)
         releaseWaterTerrainHeightTexture()
     }
