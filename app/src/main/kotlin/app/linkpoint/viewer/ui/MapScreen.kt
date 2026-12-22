@@ -5216,9 +5216,9 @@ internal fun MiniMapView(
     onRecenter: () -> Unit,
     onTeleportHome: () -> Unit,
     onBookmark: () -> Unit,
+    modifier: Modifier = Modifier,
     isConnected: Boolean = true,
     mapTileLoader: MapTileLoader? = null,
-    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
