@@ -64,6 +64,7 @@
     <string name="commerce_grid_search_badge_auction">Auction</string>
     <string name="commerce_grid_search_badge_for_sale">For Sale</string>
     <string name="commerce_grid_search_badge_member">Member</string>
+    <string name="commerce_grid_search_badge_offered">Offered</string>
     <string name="commerce_grid_search_cancel">Cancel</string>
     <string name="commerce_grid_search_category_any">Any</string>
     <string name="commerce_grid_search_category_chip">Category: %1$s</string>

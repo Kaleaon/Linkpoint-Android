@@ -1393,50 +1393,6 @@ internal class FilamentGpuCompletionTracker(
 }
 
 /**
- * Result of initializing Filament's native [Engine] with automatic Vulkan -> OpenGL ES fallback.
- */
-internal data class FilamentEngineInitResult<E>(
-    val engine: E,
-    val activeApi: FilamentBackendApi,
-    val fallbackReason: RenderFallbackReason? = null,
-)
-
-/**
- * Pure-Kotlin guarded factory that attempts [FilamentBackendApi.VULKAN] when requested and falls
- * back cleanly to [FilamentBackendApi.OPENGL_ES] with a structured [RenderFallbackReason.VulkanInitFailed]
- * if native Vulkan initialization throws.
- */
-internal fun <E> createFilamentEngineWithFallback(
-    requestedApi: FilamentBackendApi,
-    createEngine: (FilamentBackendApi) -> E,
-    onVulkanInitFailed: (Throwable) -> Unit = {},
-): FilamentEngineInitResult<E> {
-    if (requestedApi == FilamentBackendApi.VULKAN) {
-        return try {
-            FilamentEngineInitResult(
-                engine = createEngine(FilamentBackendApi.VULKAN),
-                activeApi = FilamentBackendApi.VULKAN,
-                fallbackReason = null,
-            )
-        } catch (t: Throwable) {
-            onVulkanInitFailed(t)
-            val detail = t.message?.trim()?.takeIf { it.isNotEmpty() }?.take(120)
-                ?: t::class.java.simpleName
-            FilamentEngineInitResult(
-                engine = createEngine(FilamentBackendApi.OPENGL_ES),
-                activeApi = FilamentBackendApi.OPENGL_ES,
-                fallbackReason = RenderFallbackReason.VulkanInitFailed(detail),
-            )
-        }
-    }
-    return FilamentEngineInitResult(
-        engine = createEngine(FilamentBackendApi.OPENGL_ES),
-        activeApi = FilamentBackendApi.OPENGL_ES,
-        fallbackReason = null,
-    )
-}
-
-/**
  * Draws the region with Filament: prims and meshes from the scene store, full avatars
  * (skinned system bodies, Bakes on Mesh, `.anim` keyframe blending, VisualParams morphs,
  * Animesh, and rigged/rigid body attachments), particles, 3D beacons, terrain and water.
@@ -1491,10 +1447,12 @@ class WorldRenderer(
         onVulkanInitFailed = { t ->
             android.util.Log.w("WorldRenderer", "Filament Vulkan init failed; falling back to OpenGL ES", t)
         },
+        isAsynchronousModeEnabled = { engine -> engine.isAsynchronousModeEnabled() },
     )
     private val engine: Engine = engineInitResult.engine
     val activeFilamentApi: FilamentBackendApi = engineInitResult.activeApi
     val vulkanFallbackReason: RenderFallbackReason? = engineInitResult.fallbackReason
+    val isAsynchronousModeEnabled: Boolean = engineInitResult.asynchronousModeEnabled
     private val renderer: Renderer = engine.createRenderer()
     private val scene: Scene = engine.createScene()
     private val view: View = engine.createView()
@@ -4181,9 +4139,15 @@ class WorldRenderer(
         syncVSyncAndDisplayInfo()
         val decision = currentVSyncDecision
         val capturingCubemap = cubemapPoseOverride != null
-        if (!framePacing.shouldRenderFrame(
+        if (!shouldRenderOrSkipFilamentFrame(
+                destroyed = destroyed,
+                hasRenderer = true,
+                shouldRender = framePacing.shouldRenderFrame(
+                    frameTimeNanos = frameTimeNanos,
+                    capturingCubemap = capturingCubemap,
+                ),
                 frameTimeNanos = frameTimeNanos,
-                capturingCubemap = capturingCubemap,
+                onSkipFrame = { renderer.skipFrame(it) },
             )
         ) {
             return
@@ -5144,9 +5108,15 @@ class WorldRenderer(
         syncVSyncAndDisplayInfo()
         val decision = currentVSyncDecision
         val capturingCubemap = cubemapPoseOverride != null
-        if (!framePacing.shouldRenderFrame(
+        if (!shouldRenderOrSkipFilamentFrame(
+                destroyed = destroyed,
+                hasRenderer = true,
+                shouldRender = framePacing.shouldRenderFrame(
+                    frameTimeNanos = frameTimeNanos,
+                    capturingCubemap = capturingCubemap,
+                ),
                 frameTimeNanos = frameTimeNanos,
-                capturingCubemap = capturingCubemap,
+                onSkipFrame = { renderer.skipFrame(it) },
             )
         ) {
             return
