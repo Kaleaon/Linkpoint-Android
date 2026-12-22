@@ -217,10 +217,7 @@ class ReflowAndOverflowUiTest {
         // Explicit allowlist of verified fixed multi-button Row sites under
         // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
         // New 3+ button action bars must use ThemedFlowActionRow instead of Row.
-        val allowlist: Map<String, Int> = linkedMapOf(
-            // 1: Compact hero primary actions (transactions_primary_actions) intentionally kept single-row
-            "DestinationScreens.kt" to 1,
-        )
+        val allowlist: Map<String, Int> = linkedMapOf()
 
         val root = uiRootDir()
         val actualCounts = linkedMapOf<String, Int>()
