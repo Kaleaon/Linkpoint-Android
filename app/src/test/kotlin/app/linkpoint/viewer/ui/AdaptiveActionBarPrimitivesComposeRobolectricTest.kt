@@ -50,6 +50,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.UUID
 
@@ -344,8 +345,8 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h600dp")
     fun transactionsHeroKeepsSingleActionRowAndInsightsToggleVisibleOn360x600At1x() {
+        RuntimeEnvironment.setQualifiers("w360dp-h600dp")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
