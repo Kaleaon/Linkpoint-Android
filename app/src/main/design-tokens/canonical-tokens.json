@@ -3,7 +3,7 @@
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 5,
   "sourceCommit": "001dacaafbdeafeb6152995c9c4143a31b4a3187",
-  "contentHash": "sha256:d4b1dc2fd009e2f1eb209f323c86235ce0d3a8d0e8f5aafba301762555eab91d",
+  "contentHash": "sha256:b5508ae9e800ae730bb632ff562541982aea601f4560e9b1dac562453858ee8b",
   "layoutAliases": {
     "art_deco": "rule_rail",
     "modern_glass": "liquid_glass",
@@ -221,8 +221,8 @@
       "uppercaseHeaders": false,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
-      "displayFontToken": "SANS_SERIF",
-      "bodyFontToken": "SANS_SERIF",
+      "displayFontToken": "INTER",
+      "bodyFontToken": "INTER",
       "spacingUnitDp": 16,
       "headerLetterSpacing": 0.2,
       "look": {
@@ -414,7 +414,7 @@
       "displayFontToken": "NUNITO_SANS",
       "bodyFontToken": "NUNITO_SANS",
       "spacingUnitDp": 14,
-      "headerLetterSpacing": 0.2,
+      "headerLetterSpacing": 0.96,
       "look": {
         "head": "STACK",
         "card": "GLOSS",
@@ -4809,9 +4809,9 @@
       "effects": {
         "shadows": {
           "enabled": true,
-          "elevation": 4,
-          "blur": 10,
-          "color": "#00000029"
+          "elevation": 2,
+          "blur": 0,
+          "color": "#00000073"
         }
       }
     },

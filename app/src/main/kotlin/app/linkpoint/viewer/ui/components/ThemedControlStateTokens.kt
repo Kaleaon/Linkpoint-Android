@@ -5,7 +5,6 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MenuItemColors
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
@@ -15,6 +14,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.SurfaceTreatment
 
 /**
@@ -415,89 +415,29 @@ fun Modifier.themedEnabledState(
     disabledAlpha: Float = ThemedControlStateTokens.DISABLED_ALPHA,
 ): Modifier = if (enabled) this else this.alpha(disabledAlpha)
 
-/**
- * Visual rule style for [ThemedHorizontalDivider] and [ThemedVerticalDivider].
- *
- * - [SINGLE]: Standard structural separator using the active pack's resolved `controlBorderWidth`
- *   (`1.dp` or `1.5.dp`) and WCAG-verified `headerDividerColor`.
- * - [DOUBLE_EDITORIAL]: Dual-rule editorial separator pairing a primary heavy rule with a
- *   secondary hairline rule (`0.5.dp`) separated by a `2.dp` gap, matching editorial headers.
- * - [SUBTLE]: Hairline-weight subtle divider preserving WCAG AA chrome contrast (`>= 3.0:1`)
- *   while stepping thickness down proportionally to the active pack's border weight.
- */
-enum class ThemedDividerStyle {
-    SINGLE,
-    DOUBLE_EDITORIAL,
-    SUBTLE,
-}
-
-@Immutable
-internal data class ResolvedThemedDividerStyle(
-    val color: Color,
-    val thickness: Dp,
-    val secondaryColor: Color,
-    val secondaryThickness: Dp,
-    val doubleRuleGap: Dp = 2.dp,
-)
-
-internal fun resolveThemedDividerStyle(
+internal fun resolveThemedOutlinedButtonBorder(
+    enabled: Boolean,
+    isRetroBevel: Boolean,
     look: ResolvedLook,
-    style: ThemedDividerStyle = ThemedDividerStyle.SINGLE,
-    surfaceColor: Color = look.cardSurface,
-): ResolvedThemedDividerStyle {
-    val bgRef = when {
-        surfaceColor == Color.Transparent -> null
-        surfaceColor.alpha < 1f -> ColorContrast.blend(look.panelSurface.copy(alpha = 1f), surfaceColor, surfaceColor.alpha)
-        else -> surfaceColor
-    }
-    val verifiedColor = if (bgRef != null) {
-        ColorContrast.ensureMinContrast(
-            look.headerDividerColor,
-            bgRef,
-            ColorContrast.WCAG_AA_CHROME,
-        )
-    } else {
-        look.headerDividerColor
-    }
-    val baseThickness = look.controlBorderWidth
-    return when (style) {
-        ThemedDividerStyle.SINGLE -> ResolvedThemedDividerStyle(
-            color = verifiedColor,
-            thickness = baseThickness,
-            secondaryColor = verifiedColor,
-            secondaryThickness = baseThickness,
-        )
-
-        ThemedDividerStyle.DOUBLE_EDITORIAL -> {
-            val primaryColor = if (bgRef != null) {
-                ColorContrast.ensureMinContrast(
-                    look.cardContentColor,
-                    bgRef,
-                    ColorContrast.WCAG_AA_CHROME,
-                )
-            } else {
-                look.cardContentColor
-            }
-            ResolvedThemedDividerStyle(
-                color = primaryColor,
-                thickness = (baseThickness * 1.5f).coerceAtLeast(1.5.dp),
-                secondaryColor = verifiedColor,
-                secondaryThickness = 0.5.dp,
-                doubleRuleGap = 2.dp,
-            )
-        }
-
-        ThemedDividerStyle.SUBTLE -> {
-            val subtleThickness = (baseThickness * 0.5f).coerceAtLeast(0.5.dp)
-            ResolvedThemedDividerStyle(
-                color = verifiedColor,
-                thickness = subtleThickness,
-                secondaryColor = verifiedColor,
-                secondaryThickness = subtleThickness,
-            )
-        }
-    }
+    stateTokens: ThemedControlStateTokens,
+): BorderStroke? = if (isRetroBevel) {
+    null
+} else {
+    BorderStroke(
+        width = look.controlBorderWidth,
+        color = if (enabled) {
+            look.outlinedButtonBorder
+        } else {
+            stateTokens.buttonOutlinedDisabledBorderColor
+        },
+    )
 }
+
+internal fun resolveRetroChipBevelRaised(
+    selected: Boolean?,
+    isPressed: Boolean,
+    tokens: RetroControlBevelTokens,
+): Boolean = if (selected == true || isPressed) tokens.sunkenPolarity else tokens.raisedPolarity
 
 internal data class ThemedSurfaceBackdropPolicy(
     val useShaderBackdrop: Boolean,

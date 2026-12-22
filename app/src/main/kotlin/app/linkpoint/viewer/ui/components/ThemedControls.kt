@@ -85,8 +85,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -128,7 +128,6 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
@@ -309,6 +308,9 @@ fun ThemedButton(
                         refractionStrength = 0.65f,
                         glassEnabled = true,
                         borderColor = look.outlinedButtonBorder,
+                        overlayColor = look.paletteOverlayColor,
+                        overlayOpacity = look.paletteOverlayOpacity,
+                        overlayBlendMode = look.paletteOverlayBlendMode,
                     )
             } else if (glassEnabled) {
                 Modifier
@@ -481,24 +483,6 @@ internal fun resolveThemedButtonColors(
             disabledContentColor = stateTokens.buttonTextDisabledContentColor,
         )
     }
-}
-
-internal fun resolveThemedOutlinedButtonBorder(
-    enabled: Boolean,
-    isRetroBevel: Boolean,
-    look: ResolvedLook,
-    stateTokens: ThemedControlStateTokens,
-): BorderStroke? = if (isRetroBevel) {
-    null
-} else {
-    BorderStroke(
-        width = look.controlBorderWidth,
-        color = if (enabled) {
-            look.outlinedButtonBorder
-        } else {
-            stateTokens.buttonOutlinedDisabledBorderColor
-        },
-    )
 }
 
 /**
@@ -1051,12 +1035,6 @@ internal fun resolveThemedFilterChipColors(
     )
 }
 
-internal fun resolveRetroChipBevelRaised(
-    selected: Boolean?,
-    isPressed: Boolean,
-    tokens: RetroControlBevelTokens,
-): Boolean = if (selected == true || isPressed) tokens.sunkenPolarity else tokens.raisedPolarity
-
 @Composable
 internal fun resolveThemedFilterChipBorder(
     enabled: Boolean,
@@ -1188,6 +1166,90 @@ fun ThemedCheckbox(
             contentAlignment = Alignment.Center,
         ) {
             SkinCheckboxIndicator(checked = checked, enabled = enabled)
+        }
+    }
+}
+
+/**
+ * Visual rule style for [ThemedHorizontalDivider] and [ThemedVerticalDivider].
+ *
+ * - [SINGLE]: Standard structural separator using the active pack's resolved `controlBorderWidth`
+ *   (`1.dp` or `1.5.dp`) and WCAG-verified `headerDividerColor`.
+ * - [DOUBLE_EDITORIAL]: Dual-rule editorial separator pairing a primary heavy rule with a
+ *   secondary hairline rule (`0.5.dp`) separated by a `2.dp` gap, matching editorial headers.
+ * - [SUBTLE]: Hairline-weight subtle divider preserving WCAG AA chrome contrast (`>= 3.0:1`)
+ *   while stepping thickness down proportionally to the active pack's border weight.
+ */
+enum class ThemedDividerStyle {
+    SINGLE,
+    DOUBLE_EDITORIAL,
+    SUBTLE,
+}
+
+@Immutable
+internal data class ResolvedThemedDividerStyle(
+    val color: Color,
+    val thickness: Dp,
+    val secondaryColor: Color,
+    val secondaryThickness: Dp,
+    val doubleRuleGap: Dp = 2.dp,
+)
+
+internal fun resolveThemedDividerStyle(
+    look: ResolvedLook,
+    style: ThemedDividerStyle = ThemedDividerStyle.SINGLE,
+    surfaceColor: Color = look.cardSurface,
+): ResolvedThemedDividerStyle {
+    val bgRef = when {
+        surfaceColor == Color.Transparent -> null
+        surfaceColor.alpha < 1f -> ColorContrast.blend(look.panelSurface.copy(alpha = 1f), surfaceColor, surfaceColor.alpha)
+        else -> surfaceColor
+    }
+    val verifiedColor = if (bgRef != null) {
+        ColorContrast.ensureMinContrast(
+            look.headerDividerColor,
+            bgRef,
+            ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        look.headerDividerColor
+    }
+    val baseThickness = look.controlBorderWidth
+    return when (style) {
+        ThemedDividerStyle.SINGLE -> ResolvedThemedDividerStyle(
+            color = verifiedColor,
+            thickness = baseThickness,
+            secondaryColor = verifiedColor,
+            secondaryThickness = baseThickness,
+        )
+
+        ThemedDividerStyle.DOUBLE_EDITORIAL -> {
+            val primaryColor = if (bgRef != null) {
+                ColorContrast.ensureMinContrast(
+                    look.cardContentColor,
+                    bgRef,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+            } else {
+                look.cardContentColor
+            }
+            ResolvedThemedDividerStyle(
+                color = primaryColor,
+                thickness = (baseThickness * 1.5f).coerceAtLeast(1.5.dp),
+                secondaryColor = verifiedColor,
+                secondaryThickness = 0.5.dp,
+                doubleRuleGap = 2.dp,
+            )
+        }
+
+        ThemedDividerStyle.SUBTLE -> {
+            val subtleThickness = (baseThickness * 0.5f).coerceAtLeast(0.5.dp)
+            ResolvedThemedDividerStyle(
+                color = verifiedColor,
+                thickness = subtleThickness,
+                secondaryColor = verifiedColor,
+                secondaryThickness = subtleThickness,
+            )
         }
     }
 }
@@ -1569,6 +1631,96 @@ internal fun resolveThemedSurfaceShadowElevation(
     else -> shadowElevation ?: styleElevation
 }
 
+@Immutable
+internal data class ThemedCardRuleStyle(
+    val topRuleWidth: Dp,
+    val bottomRuleWidth: Dp,
+    val ruleColor: Color,
+)
+
+internal fun resolveThemedSurfaceRuleStyle(
+    look: ResolvedLook,
+    role: ThemedSurfaceRole,
+    useDefaultBorder: Boolean,
+    border: BorderStroke?,
+    borderColor: Color?,
+    containerColor: Color? = null,
+    colorScheme: ColorScheme? = null,
+): ThemedCardRuleStyle {
+    if (role != ThemedSurfaceRole.CARD || !useDefaultBorder || border != null) {
+        return ThemedCardRuleStyle(
+            topRuleWidth = 0.dp,
+            bottomRuleWidth = 0.dp,
+            ruleColor = Color.Transparent,
+        )
+    }
+    val topWidth = look.cardTopRuleWidth
+    val bottomWidth = look.cardBottomRuleWidth
+    if (topWidth <= 0.dp && bottomWidth <= 0.dp) {
+        return ThemedCardRuleStyle(
+            topRuleWidth = 0.dp,
+            bottomRuleWidth = 0.dp,
+            ruleColor = Color.Transparent,
+        )
+    }
+    val contrastBg = when {
+        containerColor == null || containerColor == Color.Transparent -> look.cardContrastSurface
+        containerColor.alpha < 1f && colorScheme != null -> containerColor.compositeOver(colorScheme.surface)
+        else -> containerColor
+    }
+    val resolvedRuleColor = borderColor
+        ?.takeIf { it != Color.Transparent }
+        ?.let { ColorContrast.ensureMinContrast(it, contrastBg, ColorContrast.WCAG_AA_CHROME) }
+        ?: look.headerDividerColor
+    return ThemedCardRuleStyle(
+        topRuleWidth = topWidth,
+        bottomRuleWidth = bottomWidth,
+        ruleColor = resolvedRuleColor,
+    )
+}
+
+internal fun resolveThemedCardRuleStyle(
+    look: ResolvedLook,
+    accentBarColor: Color?,
+    containerColor: Color? = null,
+    colorScheme: ColorScheme? = null,
+): ThemedCardRuleStyle {
+    val topWidth = look.cardTopRuleWidth
+    val bottomWidth = look.cardBottomRuleWidth
+    val contrastBg = when {
+        containerColor == null || containerColor == Color.Transparent -> look.cardContrastSurface
+        containerColor.alpha < 1f && colorScheme != null -> containerColor.compositeOver(colorScheme.surface)
+        else -> containerColor
+    }
+    val resolvedRuleColor = accentBarColor
+        ?.takeIf { it != Color.Transparent }
+        ?.let { ColorContrast.ensureMinContrast(it, contrastBg, ColorContrast.WCAG_AA_CHROME) }
+        ?: look.headerDividerColor
+    return ThemedCardRuleStyle(
+        topRuleWidth = topWidth,
+        bottomRuleWidth = bottomWidth,
+        ruleColor = resolvedRuleColor,
+    )
+}
+
+internal fun resolveThemedCardContentPadding(
+    look: ResolvedLook,
+    contentPadding: PaddingValues?,
+): PaddingValues {
+    if (contentPadding != null) return contentPadding
+    val defaultPadding = look.densityTokens.cardContentPadding
+    return if (look.look.card == CardStyle.RULE) {
+        PaddingValues(
+            start = 2.dp,
+            top = defaultPadding.calculateTopPadding(),
+            end = 2.dp,
+            bottom = defaultPadding.calculateBottomPadding(),
+        )
+    } else {
+        defaultPadding
+    }
+}
+
 /**
  * Lightweight look-driven container primitive backed by [LocalLinkpointLook].
  *
@@ -1610,10 +1762,43 @@ fun ThemedSurface(
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
     )
-    val cornerRadius = when (role) {
-        ThemedSurfaceRole.BADGE -> layout.cornerSmall
-        ThemedSurfaceRole.PANEL -> layout.cornerLarge
-        ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE -> layout.cornerMedium
+    val cornerRadius = when {
+        style.shape == RectangleShape -> 0.dp
+        role == ThemedSurfaceRole.BADGE -> layout.cornerSmall
+        role == ThemedSurfaceRole.PANEL -> layout.cornerLarge
+        else -> layout.cornerMedium
+    }
+    val ruleStyle = resolveThemedSurfaceRuleStyle(
+        look = look,
+        role = role,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        borderColor = borderColor,
+        containerColor = style.containerColor,
+        colorScheme = cs,
+    )
+    val ruleDecorationModifier = if (ruleStyle.topRuleWidth > 0.dp || ruleStyle.bottomRuleWidth > 0.dp) {
+        Modifier.drawWithContent {
+            drawContent()
+            if (ruleStyle.topRuleWidth > 0.dp) {
+                val rulePx = ruleStyle.topRuleWidth.toPx()
+                drawRect(
+                    color = ruleStyle.ruleColor,
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, rulePx),
+                )
+            }
+            if (ruleStyle.bottomRuleWidth > 0.dp) {
+                val rulePx = ruleStyle.bottomRuleWidth.toPx()
+                drawRect(
+                    color = ruleStyle.ruleColor,
+                    topLeft = Offset(0f, size.height - rulePx),
+                    size = Size(size.width, rulePx),
+                )
+            }
+        }
+    } else {
+        Modifier
     }
 
     Surface(
@@ -1637,8 +1822,12 @@ fun ThemedSurface(
                     glassEnabled = glassEnabled,
                     useShaderBackdrop = surfacePolicy.useShaderBackdrop,
                     frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+                    overlayColor = look.paletteOverlayColor,
+                    overlayOpacity = look.paletteOverlayOpacity,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
                     isSharpBevel = LookResolver.isSharpBevel(layout),
                 )
+                .then(ruleDecorationModifier)
                 .padding(contentPadding),
             propagateMinConstraints = true,
         ) {
@@ -1673,7 +1862,7 @@ fun ThemedCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
-    val resolvedContentPadding = contentPadding ?: look.densityTokens.cardContentPadding
+    val resolvedContentPadding = resolveThemedCardContentPadding(look, contentPadding)
     val layout = LocalLinkpointLayout.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
@@ -1694,9 +1883,15 @@ fun ThemedCard(
     )
     val accentWidth = look.cardAccentBarWidth
     val resolvedAccentColor = accentBarColor ?: look.cardAccentBarColor
-    val topRuleWidth = look.cardTopRuleWidth
-    val bottomRuleWidth = look.cardBottomRuleWidth
-    val ruleColor = look.headerDividerColor
+    val ruleStyle = resolveThemedCardRuleStyle(
+        look = look,
+        accentBarColor = accentBarColor,
+        containerColor = resolvedContainer,
+        colorScheme = cs,
+    )
+    val topRuleWidth = ruleStyle.topRuleWidth
+    val bottomRuleWidth = ruleStyle.bottomRuleWidth
+    val ruleColor = ruleStyle.ruleColor
     val decorationModifier = Modifier.drawWithContent {
         drawContent()
         if (accentWidth > 0.dp && resolvedAccentColor != Color.Transparent) {
@@ -1740,6 +1935,9 @@ fun ThemedCard(
                     glassEnabled = glassEnabled,
                     useShaderBackdrop = surfacePolicy.useShaderBackdrop,
                     frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+                    overlayColor = look.paletteOverlayColor,
+                    overlayOpacity = look.paletteOverlayOpacity,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
                     isSharpBevel = LookResolver.isSharpBevel(layout),
                 )
                 .then(decorationModifier)
@@ -2259,6 +2457,9 @@ private fun Modifier.themedDropdownSurfaceTreatment(
         glassEnabled = glassEnabled,
         useShaderBackdrop = surfacePolicy.useShaderBackdrop,
         frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+        overlayColor = look.paletteOverlayColor,
+        overlayOpacity = look.paletteOverlayOpacity,
+        overlayBlendMode = look.paletteOverlayBlendMode,
         isSharpBevel = LookResolver.isSharpBevel(layout),
     )
     val decorated = if (style.showCrtBrackets) {
@@ -2581,6 +2782,9 @@ fun ThemedClickableSurface(
                             glassEnabled = glassEnabled,
                             useShaderBackdrop = surfacePolicy.useShaderBackdrop,
                             frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+                            overlayColor = look.paletteOverlayColor,
+                            overlayOpacity = look.paletteOverlayOpacity,
+                            overlayBlendMode = look.paletteOverlayBlendMode,
                             isSharpBevel = LookResolver.isSharpBevel(layout),
                         )
                         .then(if (contentPadding != null) Modifier.padding(contentPadding) else Modifier),
