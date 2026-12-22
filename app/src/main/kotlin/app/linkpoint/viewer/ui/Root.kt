@@ -79,6 +79,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,6 +102,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -243,6 +245,17 @@ fun LinkpointApp(
         }
     }
     val windowPosture = rememberWindowPosture()
+    val windowDensity = LocalDensity.current
+    val windowContainerSize = LocalWindowInfo.current.containerSize
+    val windowLayoutClass = remember(windowContainerSize, windowDensity, windowPosture) {
+        with(windowDensity) {
+            classifyWindowLayout(
+                widthDp = windowContainerSize.width.toDp().value,
+                heightDp = windowContainerSize.height.toDp().value,
+                posture = windowPosture,
+            )
+        }
+    }
     val activePack = LayoutPacks.byKey(layoutKey)
     val uiAudioFeedback = remember(host, activePack.navChrome) {
         { sound: UiInteractionSound ->
@@ -255,6 +268,7 @@ fun LinkpointApp(
         LocalReduceMotionPreference provides reduceMotionEnabled,
         LocalLayoutDirection provides resolvedLayoutDirection,
         LocalWindowPosture provides windowPosture,
+        LocalWindowLayoutClass provides windowLayoutClass,
     ) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
@@ -528,13 +542,13 @@ private fun Main(
     val session = host.session
     val layout = LocalLinkpointLayout.current
     val windowPosture = LocalWindowPosture.current
-    val windowWidthDp =
-        with(LocalDensity.current) {
-            LocalWindowInfo.current.containerSize.width
-                .toDp()
-        }
+    val windowLayoutClass = LocalWindowLayoutClass.current
     val initialSplitEligible =
-        resolveSplitCockpitMode(windowWidthDp.value, windowPosture) != SplitCockpitMode.NONE
+        resolveSplitCockpitMode(
+            availWidthDp = windowLayoutClass.widthDp,
+            posture = windowPosture,
+            availHeightDp = windowLayoutClass.heightDp,
+        ) != SplitCockpitMode.NONE
     var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
     var returnDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var zenMode by rememberSaveable { mutableStateOf(host.layoutState.value.zen) }
@@ -802,8 +816,11 @@ private fun Main(
                     }
                 val teleportSession by session.teleportSession.collectAsStateWithLifecycle()
                 val currentDensity = LocalDensity.current
-                val currentWindowInfo = LocalWindowInfo.current
                 val currentPostureForKeys = LocalWindowPosture.current
+                val currentWindowLayoutForKeys = LocalWindowLayoutClass.current
+                var activeContentWidthDp by remember {
+                    mutableFloatStateOf(currentWindowLayoutForKeys.widthDp)
+                }
                 val hasOpenModal = showAppearanceSheet ||
                     showBalanceDialog ||
                     inventoryShareTarget != null ||
@@ -812,12 +829,16 @@ private fun Main(
                 Box(
                     Modifier
                         .fillMaxSize()
+                        .onSizeChanged { size ->
+                            activeContentWidthDp = with(currentDensity) { size.width.toDp().value }
+                        }
                         .onPreviewKeyEvent { keyEvent ->
-                            val widthDp = with(currentDensity) {
-                                currentWindowInfo.containerSize.width.toDp().value
-                            }
                             val nonWorldSplitActive = currentDestination != NavDestination.WORLD &&
-                                resolveNonWorldSplitMode(widthDp, currentPostureForKeys) != SplitCockpitMode.NONE
+                                resolveNonWorldSplitMode(
+                                    availWidthDp = activeContentWidthDp,
+                                    posture = currentPostureForKeys,
+                                    availHeightDp = currentWindowLayoutForKeys.heightDp,
+                                ) != SplitCockpitMode.NONE
                             val persistentRadarMapVisible = nonWorldSplitActive &&
                                 sidePaneVisible &&
                                 !currentDestination.isDetailSplitDestination()
@@ -868,16 +889,18 @@ private fun Main(
                                     containerOriginInWindow = coords.positionInWindow()
                                 },
                         ) {
-                            val density = LocalDensity.current
                             val currentPosture = LocalWindowPosture.current
-                            val currentWindowWidthDp =
-                                with(density) {
-                                    LocalWindowInfo.current.containerSize.width
-                                        .toDp()
-                                }
-                            val splitMode = resolveSplitCockpitMode(currentWindowWidthDp.value, currentPosture)
-                            val canSplit = splitMode != SplitCockpitMode.NONE || isSplitCockpitEligible(currentWindowWidthDp)
-                            val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowWidthDp)
+                            val currentWindowLayout = LocalWindowLayoutClass.current
+                            val effectiveViewportWidthDp = maxWidth
+                            val currentWindowHeightDp = currentWindowLayout.heightDp.dp
+                            val splitMode = resolveSplitCockpitMode(
+                                availWidthDp = effectiveViewportWidthDp.value,
+                                posture = currentPosture,
+                                availHeightDp = currentWindowLayout.heightDp,
+                            )
+                            val canSplit = splitMode != SplitCockpitMode.NONE ||
+                                isSplitCockpitEligible(effectiveViewportWidthDp, currentWindowHeightDp)
+                            val (worldWeight, dockedWeight) = splitCockpitWeights(effectiveViewportWidthDp)
                             SideEffect { splitCockpitAvailable = canSplit }
                             val useSplitCockpit = currentDestination == NavDestination.WORLD && !isZen && canSplit && splitCockpitEnabled
                             val mountWorldViewport = shouldMountWorldViewport(
@@ -892,7 +915,7 @@ private fun Main(
                                     host = host,
                                     splitMode = splitMode,
                                     currentPosture = currentPosture,
-                                    currentWindowWidthDp = currentWindowWidthDp,
+                                    currentWindowWidthDp = effectiveViewportWidthDp,
                                     containerOriginInWindow = containerOriginInWindow,
                                     containerMaxWidthPx = constraints.maxWidth.toFloat(),
                                     containerMaxHeightPx = constraints.maxHeight.toFloat(),
@@ -913,7 +936,11 @@ private fun Main(
                                 )
                             } else {
                                 val nonWorldSplitMode = if (currentDestination != NavDestination.WORLD) {
-                                    resolveNonWorldSplitMode(currentWindowWidthDp.value, currentPosture)
+                                    resolveNonWorldSplitMode(
+                                        availWidthDp = effectiveViewportWidthDp.value,
+                                        posture = currentPosture,
+                                        availHeightDp = currentWindowLayout.heightDp,
+                                    )
                                 } else {
                                     SplitCockpitMode.NONE
                                 }

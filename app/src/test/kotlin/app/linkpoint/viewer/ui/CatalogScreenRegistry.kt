@@ -426,9 +426,18 @@ object CatalogScreenRegistry {
             )
         }
 
+        val windowLayoutClass = remember(config.viewportWidthDp, config.viewportHeightDp, posture) {
+            classifyWindowLayout(
+                widthDp = config.viewportWidthDp,
+                heightDp = config.viewportHeightDp,
+                posture = posture,
+            )
+        }
+
         CompositionLocalProvider(
             LocalDensity provides effectiveDensity,
             LocalWindowPosture provides posture,
+            LocalWindowLayoutClass provides windowLayoutClass,
             LocalReduceMotionPreference provides true,
         ) {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
@@ -471,7 +480,11 @@ object CatalogScreenRegistry {
 
                         config.useSplitHost &&
                             config.postureKind == DevicePostureKind.FLAT &&
-                            config.viewportWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP &&
+                            resolveNonWorldSplitMode(
+                                availWidthDp = config.viewportWidthDp,
+                                posture = posture,
+                                availHeightDp = config.viewportHeightDp,
+                            ) == SplitCockpitMode.WIDE_HORIZONTAL &&
                             splitDestination != null -> {
                             NonWorldSplitHost(
                                 host = host,
@@ -634,8 +647,15 @@ object CatalogScreenRegistry {
             verifyBookHingeInvariants(composeRule, cellLabel, config.viewportWidthDp, failures)
         } else if (usesSplit && config.postureKind == DevicePostureKind.TABLETOP) {
             verifyTabletopHingeInvariants(composeRule, cellLabel, config.viewportHeightDp, failures)
-        } else if (usesSplit && config.viewportWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP) {
+        } else if (usesSplit && config.viewportWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP && config.viewportHeightDp >= COMPACT_HEIGHT_MIN_DP) {
             verifyWideSplitInvariants(composeRule, cellLabel, config.viewportWidthDp, failures)
+        } else if (config.postureKind == DevicePostureKind.FLAT && config.viewportHeightDp < COMPACT_HEIGHT_MIN_DP) {
+            val toggleRailNodes = composeRule
+                .onAllNodesWithTag("non_world_side_pane_toggle", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+            if (toggleRailNodes.isNotEmpty()) {
+                failures += "$cellLabel: compact-height landscape phone unexpectedly mounted 'non_world_side_pane_toggle'"
+            }
         }
 
         return failures

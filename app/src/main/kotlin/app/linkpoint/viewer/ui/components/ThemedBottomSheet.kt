@@ -64,6 +64,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
 
@@ -127,56 +128,68 @@ val LocalAdaptiveSheetSpec = compositionLocalOf {
 }
 
 /**
- * Pure breakpoint resolver mapping [windowWidthDp] and [archetype] to an [AdaptiveSheetSpec].
+ * Pure breakpoint resolver mapping [windowWidthDp], [archetype], and [windowHeightDp] to an
+ * [AdaptiveSheetSpec]. Compact-height viewports (`< 480.dp`, such as phones in landscape) stay
+ * in single-column [AdaptiveSheetPresentation.BOTTOM_SHEET] mode.
  */
 fun resolveAdaptiveSheetSpec(
     windowWidthDp: Dp,
     archetype: AdaptiveSheetArchetype,
-): AdaptiveSheetSpec = when (archetype) {
-    AdaptiveSheetArchetype.DEFAULT -> AdaptiveSheetSpec(
-        presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
-        maxWidth = Dp.Unspecified,
-        twoColumn = false,
-    )
-
-    AdaptiveSheetArchetype.CONTENT_READER -> when {
-        windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+    windowHeightDp: Dp = COMPACT_HEIGHT_MIN_DP.dp,
+): AdaptiveSheetSpec {
+    if (windowHeightDp < COMPACT_HEIGHT_MIN_DP.dp) {
+        return AdaptiveSheetSpec(
             presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
             maxWidth = Dp.Unspecified,
-            twoColumn = false,
-        )
-
-        windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
-            presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-            maxWidth = 480.dp,
-            twoColumn = false,
-        )
-
-        else -> AdaptiveSheetSpec(
-            presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
-            maxWidth = 560.dp,
             twoColumn = false,
         )
     }
-
-    AdaptiveSheetArchetype.CREATIVE_STUDIO -> when {
-        windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+    return when (archetype) {
+        AdaptiveSheetArchetype.DEFAULT -> AdaptiveSheetSpec(
             presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
             maxWidth = Dp.Unspecified,
             twoColumn = false,
         )
 
-        windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
-            presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-            maxWidth = 720.dp,
-            twoColumn = true,
-        )
+        AdaptiveSheetArchetype.CONTENT_READER -> when {
+            windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                maxWidth = Dp.Unspecified,
+                twoColumn = false,
+            )
 
-        else -> AdaptiveSheetSpec(
-            presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
-            maxWidth = 860.dp,
-            twoColumn = true,
-        )
+            windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+                maxWidth = 480.dp,
+                twoColumn = false,
+            )
+
+            else -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
+                maxWidth = 560.dp,
+                twoColumn = false,
+            )
+        }
+
+        AdaptiveSheetArchetype.CREATIVE_STUDIO -> when {
+            windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                maxWidth = Dp.Unspecified,
+                twoColumn = false,
+            )
+
+            windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+                maxWidth = 720.dp,
+                twoColumn = true,
+            )
+
+            else -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
+                maxWidth = 860.dp,
+                twoColumn = true,
+            )
+        }
     }
 }
 
@@ -738,7 +751,11 @@ private fun ThemedBottomSheetImpl(
     val containerSize = LocalWindowInfo.current.containerSize
     val windowWidthDp = with(density) { containerSize.width.toDp() }
     val windowHeightDp = with(density) { containerSize.height.toDp() }
-    val adaptiveSpec = resolveAdaptiveSheetSpec(windowWidthDp = windowWidthDp, archetype = archetype)
+    val adaptiveSpec = resolveAdaptiveSheetSpec(
+        windowWidthDp = windowWidthDp,
+        archetype = archetype,
+        windowHeightDp = windowHeightDp,
+    )
     val adaptiveSheetShape = adaptiveSheetShapeFor(
         pack = pack,
         presentation = adaptiveSpec.presentation,

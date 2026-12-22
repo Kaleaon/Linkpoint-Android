@@ -8,6 +8,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
@@ -69,11 +70,69 @@ data class HingeSplitGeometry(
     val trailingSizePx: Float,
 )
 
+internal const val TWO_PANE_MIN_WIDTH_DP = 600f
 internal const val WIDE_SPLIT_MIN_WIDTH_DP = 840f
+internal const val COMPACT_HEIGHT_MIN_DP = 480f
 internal const val DEFAULT_MIN_CREASE_GAP_DP = 16f
 internal const val DEFAULT_MIN_PANE_SIZE_DP = 120f
 
+/**
+ * Shared window-level adaptive layout classification combining window width, window height,
+ * and physical foldable [WindowPostureState].
+ *
+ * Height classification is derived from the top-level window container (`LocalWindowInfo`),
+ * never inner `BoxWithConstraints.maxHeight`, so opening the soft keyboard on a tablet does
+ * not collapse multi-pane screens mid-edit.
+ */
+data class WindowLayoutClass(
+    val widthDp: Float,
+    val heightDp: Float,
+    val posture: WindowPostureState = WindowPostureState.FLAT,
+) {
+    val isCompactHeight: Boolean
+        get() = heightDp < COMPACT_HEIGHT_MIN_DP
+
+    val supportsTwoPane: Boolean
+        get() = !isCompactHeight && widthDp >= TWO_PANE_MIN_WIDTH_DP
+
+    val supportsWideSplit: Boolean
+        get() = posture.isTabletop ||
+            posture.isBook ||
+            (!isCompactHeight && widthDp >= WIDE_SPLIT_MIN_WIDTH_DP)
+
+    val supportsSideSheet: Boolean
+        get() = !isCompactHeight && widthDp >= TWO_PANE_MIN_WIDTH_DP
+
+    /**
+     * Evaluates two-pane eligibility for a screen or panel with [containerWidthDp], combining
+     * the window-level compact-height guard with the container's available width.
+     */
+    fun supportsTwoPaneForContainer(containerWidthDp: Dp): Boolean = !isCompactHeight && containerWidthDp.value >= TWO_PANE_MIN_WIDTH_DP
+
+    companion object {
+        /** Safe flat-portrait phone default for isolated Compose tests that do not mount `Root`. */
+        val DEFAULT = WindowLayoutClass(
+            widthDp = 412f,
+            heightDp = 915f,
+            posture = WindowPostureState.FLAT,
+        )
+    }
+}
+
+/** Classifies window dimensions and [posture] into a shared [WindowLayoutClass]. */
+internal fun classifyWindowLayout(
+    widthDp: Float,
+    heightDp: Float,
+    posture: WindowPostureState = WindowPostureState.FLAT,
+): WindowLayoutClass = WindowLayoutClass(
+    widthDp = widthDp,
+    heightDp = heightDp,
+    posture = posture,
+)
+
 val LocalWindowPosture = compositionLocalOf { WindowPostureState.FLAT }
+
+val LocalWindowLayoutClass = compositionLocalOf { WindowLayoutClass.DEFAULT }
 
 /**
  * Pure classification helper mapping folding-feature flags and window-coordinate hinge bounds
@@ -119,18 +178,25 @@ internal fun classifyWindowLayoutInfo(layoutInfo: WindowLayoutInfo): WindowPostu
 }
 
 /**
- * Resolves the active [SplitCockpitMode] from the container width and current [WindowPostureState].
+ * Resolves the active [SplitCockpitMode] from the available viewport width, window height, and
+ * current [WindowPostureState].
  *
- * Non-foldable devices and flat unfolded devices preserve the existing 840dp wide horizontal split.
- * Separating tabletop and book postures activate split mode regardless of the 840dp threshold.
+ * Non-foldable devices and flat unfolded devices activate `WIDE_HORIZONTAL` only when both
+ * `availWidthDp >= 840dp` and `availHeightDp >= 480dp`, keeping landscape phones single-pane.
+ * Separating tabletop and book postures activate split mode regardless of flat-screen thresholds.
  */
 internal fun resolveSplitCockpitMode(
     availWidthDp: Float,
     posture: WindowPostureState,
+    availHeightDp: Float = COMPACT_HEIGHT_MIN_DP,
 ): SplitCockpitMode = when {
     posture.isTabletop -> SplitCockpitMode.TABLETOP
+
     posture.isBook -> SplitCockpitMode.BOOK
-    availWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP -> SplitCockpitMode.WIDE_HORIZONTAL
+
+    availWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP && availHeightDp >= COMPACT_HEIGHT_MIN_DP ->
+        SplitCockpitMode.WIDE_HORIZONTAL
+
     else -> SplitCockpitMode.NONE
 }
 
