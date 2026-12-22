@@ -3938,7 +3938,7 @@ private fun LcarsSplitFrameShell(
                                         Text(
                                             text = stringResource(R.string.shell_root_lcars_47),
                                             style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Black,
+                                            fontWeight = FontWeight.Bold,
                                             letterSpacing = 0.8.sp,
                                             color = cs.onPrimary,
                                             maxLines = 1,
