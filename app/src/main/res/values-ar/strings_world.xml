@@ -1263,7 +1263,7 @@
     <string name="world_build_rez_studio_plan_blocker_rlva">إنشاء الكائنات مقيد حاليًا بواسطة RLVa.</string>
     <string name="world_build_rez_studio_plan_cancel_button">إلغاء</string>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
-        <item quantity="zero">تم إلغاء الإنشاء. لم يتم إنشاء أي كائن في العالم.</item>
+        <item quantity="zero">تم إلغاء الإنشاء. لم يتم إنشاء أي كائن في العالم (%1$d).</item>
         <item quantity="one">تم إلغاء الإنشاء. تم إنشاء كائن واحد (%1$d) في العالم بالفعل. احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
         <item quantity="two">تم إلغاء الإنشاء. تم إنشاء كائنين (%1$d) في العالم بالفعل. احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
         <item quantity="few">تم إلغاء الإنشاء. تم إنشاء %1$d كائنات في العالم بالفعل. احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
@@ -1343,7 +1343,7 @@
     <string name="world_build_rez_studio_plan_progress_step">الخطوة %1$d من %2$d</string>
     <string name="world_build_rez_studio_plan_quote_button">تقدير رسوم الرفع</string>
     <string name="world_build_rez_studio_plan_quote_error">تعذر تقدير رسوم الرفع: %1$s</string>
-    <string name="world_build_rez_studio_plan_quote_total">رسوم الرفع المقدرة: L$%1$d</string>
+    <string name="world_build_rez_studio_plan_quote_total">رسوم الرفع المقدرة: &#x2066;L$%1$d&#x2069;</string>
     <string name="world_build_rez_studio_plan_quoting">جارٍ تقدير رسوم رفع الأنسجة…</string>
     <string name="world_build_rez_studio_plan_rez_button">إنشاء الخطة</string>
     <string name="world_build_rez_studio_plan_section_plan">الخطة المحددة</string>
@@ -1391,7 +1391,6 @@
     <string name="world_build_studio_base_material_load_failed">فشل تحميل أصل المادة الأساسية.</string>
     <string name="world_build_studio_blank">فارغ</string>
     <string name="world_build_studio_blank_texture_name">ملمس فارغ</string>
-    <string name="world_build_studio_blue">أزرق</string>
     <string name="world_build_studio_browse">استعراض</string>
     <string name="world_build_studio_bumpiness">الخشونة</string>
     <string name="world_build_studio_bumpiness_bark">لحاء</string>
@@ -1413,6 +1412,18 @@
     <string name="world_build_studio_bumpiness_suction">أكواب شفط</string>
     <string name="world_build_studio_bumpiness_weave">نسيج</string>
     <string name="world_build_studio_bumpiness_woodgrain">عروق الخشب</string>
+    <string name="world_build_studio_camera_eyedropper_cd">التقاط لون من كاميرا الهاتف</string>
+    <string name="world_build_studio_camera_eyedropper_freeze">تثبيت الإطار</string>
+    <string name="world_build_studio_camera_eyedropper_grant_permission">السماح بالكاميرا</string>
+    <string name="world_build_studio_camera_eyedropper_label">الكاميرا</string>
+    <string name="world_build_studio_camera_eyedropper_no_hardware">لا تتوفر كاميرا على هذا الجهاز. استخدم قطارة المشهد أو منزلقات الألوان.</string>
+    <string name="world_build_studio_camera_eyedropper_palette_title">الألوان السائدة</string>
+    <string name="world_build_studio_camera_eyedropper_permission_denied">تم رفض إذن الكاميرا. يمكنك التقاط الألوان من المشهد ثلاثي الأبعاد أو ضبط المنزلقات.</string>
+    <string name="world_build_studio_camera_eyedropper_permission_required">يلزم إذن الكاميرا لالتقاط الألوان مباشرة من العالم الحقيقي.</string>
+    <string name="world_build_studio_camera_eyedropper_switch_camera">تبديل الكاميرا</string>
+    <string name="world_build_studio_camera_eyedropper_title">قطارة ألوان الكاميرا</string>
+    <string name="world_build_studio_camera_eyedropper_torch">المصباح</string>
+    <string name="world_build_studio_camera_eyedropper_unfreeze">استئناف البث</string>
     <string name="world_build_studio_clear_selection">خالي</string>
     <string name="world_build_studio_click_action_buy">شراء</string>
     <string name="world_build_studio_click_action_ignore">تجاهل</string>
@@ -1457,6 +1468,9 @@
     <string name="world_build_studio_edit">تحرير</string>
     <string name="world_build_studio_edit_linked">تعديل الأجزاء المرتبطة</string>
     <string name="world_build_studio_edit_permissions">أذون الإصدار</string>
+    <string name="world_build_studio_eyedropper_apply_color">تطبيق اللون</string>
+    <string name="world_build_studio_eyedropper_live_readout_desc">اللون الملتقط %1$s، أحمر %2$d، أخضر %3$d، أزرق %4$d</string>
+    <string name="world_build_studio_eyedropper_swatch_cd">تطبيق عينة اللون %1$s</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_copied_status">تم نسخ معاملات مظهر الوجه</string>
     <string name="world_build_studio_face_indexed">الوجه F%1$d</string>
@@ -1518,7 +1532,6 @@
     <string name="world_build_studio_flag_temporary">مؤقت</string>
     <string name="world_build_studio_fullbright">سطوع كامل</string>
     <string name="world_build_studio_glow">توهّج</string>
-    <string name="world_build_studio_green">أخضر</string>
     <string name="world_build_studio_grid_decimal_precision_label">الدقة العشرية</string>
     <string name="world_build_studio_grid_frame_local">محلي</string>
     <string name="world_build_studio_grid_frame_reference">مرجع</string>
@@ -1543,6 +1556,7 @@
     <string name="world_build_studio_inspect">فحص</string>
     <string name="world_build_studio_invalid_number_error">رقم غير صالح</string>
     <string name="world_build_studio_invalid_uuid_error">أدخلوا جهازاً صالحاً من طراز UUID أو إختطاف من Inventory.</string>
+    <string name="world_build_studio_legacy_tint_color">لون الصبغة</string>
     <string name="world_build_studio_link">ربط</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="zero">تم ربط %1$d مجسم (الجذر #%2$d)</item>
@@ -1739,7 +1753,6 @@
     <string name="world_build_studio_profile_cut_end">نهاية قص المقطع</string>
     <string name="world_build_studio_quick_permissions">الأذون السريعة</string>
     <string name="world_build_studio_read">اقرأ</string>
-    <string name="world_build_studio_red">أحمر</string>
     <string name="world_build_studio_region_pos_section">موقع المنطقة (م)</string>
     <string name="world_build_studio_region_pos_subtitle">موقع المنطقة %1$s، %2$s، %3$s</string>
     <string name="world_build_studio_remove_from_object_body">إزالة \"%1$s\" نهائياً من محتويات هذا الكائن؟</string>
@@ -1936,6 +1949,12 @@
     <string name="world_build_studio_twist_begin">بداية الالتواء</string>
     <string name="world_build_studio_unlocked_status">تم فتح قفل الكائن</string>
     <string name="world_build_studio_update_name_description">الاسم المستكمل</string>
+    <string name="world_build_studio_viewport_eyedropper_cd">التقاط لون من المشهد ثلاثي الأبعاد</string>
+    <string name="world_build_studio_viewport_eyedropper_label">المشهد</string>
+    <string name="world_build_studio_viewport_eyedropper_unavailable">لقطة المشهد غير متوفرة حالياً.</string>
+    <string name="world_build_studio_viewport_loupe_hint">اسحب عبر إطار المشهد المثبت لالتقاط لون ثم اتركه للتطبيق.</string>
+    <string name="world_build_studio_viewport_loupe_surface_desc">لوحة التقاط الألوان من المشهد ثلاثي الأبعاد</string>
+    <string name="world_build_studio_viewport_loupe_title">قطارة ألوان المشهد</string>
     <string name="world_build_undo_kind_applied">تم التراجع عن تعديل %1$s</string>
     <string name="world_build_undo_kind_cd">تراجع عن %1$s</string>
     <string name="world_cam_pitch_down_cd">كاميرا الخياطة</string>
@@ -3715,8 +3734,11 @@
     <string name="world_tools_teleport_history_title">سجل الانتقال</string>
     <string name="world_tools_teleports">الانتقالات الفورية</string>
     <string name="world_tools_world_map">خريطة العالم</string>
+    <string name="world_touch_cockpit_disconnected_state">غير متصل</string>
     <string name="world_touch_cockpit_exit">إنهاء المسرح</string>
     <string name="world_touch_cockpit_exit_cd">إنهاء وضع المسرح وإعادة العالم ثلاثي الأبعاد إلى هذه الشاشة</string>
+    <string name="world_touch_cockpit_exit_mouselook">إنهاء منظور الشخص الأول</string>
+    <string name="world_touch_cockpit_exit_mouselook_cd">إنهاء منظور الشخص الأول والعودة إلى كاميرا الشخص الثالث</string>
     <string name="world_touch_cockpit_external_display_fallback">شاشة خارجية</string>
     <string name="world_touch_cockpit_hud_free_badge">عرض بدون HUD</string>
     <string name="world_touch_cockpit_hud_visible_badge">عرض HUD مفعل</string>
@@ -3728,6 +3750,7 @@
     <string name="world_touch_cockpit_preset_front">أمام</string>
     <string name="world_touch_cockpit_preset_overhead">علوي</string>
     <string name="world_touch_cockpit_preset_reset">إعادة تعيين</string>
+    <string name="world_touch_cockpit_release_keys_active_state">عناصر التحكم مقيدة بواسطة نص برمجي</string>
     <string name="world_touch_cockpit_show_hud">HUD خارجي</string>
     <string name="world_touch_cockpit_show_hud_cd">إظهار عناصر HUD المرتداة على الشاشة الخارجية</string>
     <string name="world_touch_cockpit_tab_chat">الدردشة</string>

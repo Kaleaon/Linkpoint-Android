@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -218,7 +217,6 @@ fun Modifier.audioClickable(
  * - Preserves `onLongClick = null` so drag-and-drop gestures are not intercepted when no
  *   long-click handler is provided.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Modifier.audioCombinedClickable(
     onClickLabel: String,

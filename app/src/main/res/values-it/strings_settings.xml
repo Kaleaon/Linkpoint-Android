@@ -621,6 +621,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">Archivia le cache nella memoria esterna privata dell\'app</string>
     <string name="settings_cache_shared_appsearch_index_label">Indice di ricerca precedente</string>
     <string name="settings_cache_shared_bug_reports_label">Segnalazioni diagnostiche di bug</string>
+    <string name="settings_cache_shared_build_studio_projects_label">Progetti di Build Studio</string>
     <string name="settings_cache_shared_chat_logs_label">Trascrizioni chat precedenti</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiali shader compilati</string>
     <string name="settings_cache_shared_linden_ledger_label">Registro transazioni L$</string>
@@ -2097,7 +2098,7 @@
     <string name="settings_search_keywords_chat_ai">chat ia riepilogo risposte rapide aicore locale</string>
     <string name="settings_search_keywords_chat_translation">chat traduzione traduci offline pacchetto lingua</string>
     <string name="settings_search_keywords_connection">connessione riconnessione wifi batteria sfondo rete connettività</string>
-    <string name="settings_search_keywords_controls">controlli ingresso gamepad tastiera aptica vibrazione riduci movimento testo grande dettatura digitazione scrittura animazione indicatore typing animation indicator</string>
+    <string name="settings_search_keywords_controls">controlli ingresso gamepad tastiera aptica vibrazione riduci movimento testo grande dettatura digitazione scrittura animazione indicatore</string>
     <string name="settings_search_keywords_diagnostics">sviluppatore diagnostica errore segnalazione registri arresto prestazioni monitor</string>
     <string name="settings_search_keywords_display_name">nome visualizzato nome utente storico avatar formato</string>
     <string name="settings_search_keywords_graphics">grafica qualità fotogrammi distanza ombre dettaglio risparmio batteria memoria</string>

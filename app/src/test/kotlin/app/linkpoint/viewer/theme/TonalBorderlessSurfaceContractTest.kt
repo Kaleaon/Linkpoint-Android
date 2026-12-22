@@ -43,7 +43,16 @@ class TonalBorderlessSurfaceContractTest {
                     assertNull("${pack.key} panelBorder must remain null", resolved.panelBorder)
                 }
 
-                CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER, CardStyle.BEVEL,
+                CardStyle.BEVEL -> {
+                    val isSharpBevel = pack.navChrome == NavChrome.WIN95_CLASSIC || pack.navChrome == NavChrome.WINAMP_CLASSIC
+                    if (isSharpBevel) {
+                        assertNull("${pack.key} sharp bevel panelBorder must be null", resolved.panelBorder)
+                    } else {
+                        assertNotNull("${pack.key} non-sharp bevel panelBorder must remain non-null", resolved.panelBorder)
+                    }
+                }
+
+                CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER,
                 CardStyle.GLOSS, CardStyle.FROSTED,
                 -> {
                     assertNotNull("${pack.key} panelBorder must remain non-null", resolved.panelBorder)
@@ -98,6 +107,7 @@ class TonalBorderlessSurfaceContractTest {
 
             val expectNullBorder = pack.navChrome == NavChrome.WINAMP_CLASSIC ||
                 pack.navChrome == NavChrome.WIN95_CLASSIC ||
+                LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED ||
                 pack.look.card == CardStyle.TONAL
 
             if (expectNullBorder) {
