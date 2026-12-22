@@ -243,6 +243,8 @@ fun LinkpointApp(
         }
     }
     val windowPosture = rememberWindowPosture()
+    val keypadModeOverride by host.keypadModeOverrideEnabled.collectAsStateWithLifecycle()
+    val keypadMode = rememberKeypadMode(developerOverrideEnabled = keypadModeOverride)
     val activePack = LayoutPacks.byKey(layoutKey)
     val uiAudioFeedback = remember(host, activePack.navChrome) {
         { sound: UiInteractionSound ->
@@ -255,6 +257,8 @@ fun LinkpointApp(
         LocalReduceMotionPreference provides reduceMotionEnabled,
         LocalLayoutDirection provides resolvedLayoutDirection,
         LocalWindowPosture provides windowPosture,
+        LocalKeypadMode provides keypadMode,
+        LocalSoftKeyRegistry provides host.softKeyHost,
     ) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
@@ -1122,6 +1126,34 @@ private fun Main(
                             }
                         }
                     }
+                    val softKeyOptionsLabel = stringResource(R.string.shell_soft_key_options)
+                    val softKeySelectLabel = stringResource(R.string.shell_soft_key_select)
+                    val softKeyBackLabel = stringResource(R.string.shell_soft_key_back)
+                    RegisterSoftKeys(
+                        left = SoftKeyAction(
+                            label = softKeyOptionsLabel,
+                            onInvoke = {
+                                if (destination != NavDestination.MORE) {
+                                    handleSelectDestination(NavDestination.MORE)
+                                } else {
+                                    showAppearanceSheet = true
+                                }
+                            },
+                        ),
+                        center = SoftKeyAction(
+                            label = softKeySelectLabel,
+                            enabled = false,
+                            onInvoke = {},
+                        ),
+                        right = if (destination != NavDestination.CHAT) {
+                            SoftKeyAction(
+                                label = softKeyBackLabel,
+                                onInvoke = { handleSelectDestination(NavDestination.CHAT) },
+                            )
+                        } else {
+                            null
+                        },
+                    )
                     LinkpointNavChromeShell(
                         navChrome = layout.navChrome,
                         state = chromeState,
@@ -3187,8 +3219,18 @@ internal fun ShellScaffoldFrame(
         },
         topBar = topBar,
         bottomBar = {
-            if (bottomBar != null && (!hideBottomBarOnWide || !state.isWide) && !imeVisible) {
+            val keypadActive = LocalKeypadMode.current.isKeypadActive
+            val showNavBottomBar = bottomBar != null && (!hideBottomBarOnWide || !state.isWide) && !imeVisible
+            val showSoftKeyBar = keypadActive && !imeVisible
+            if (showNavBottomBar && showSoftKeyBar) {
+                Column(Modifier.fillMaxWidth()) {
+                    bottomBar()
+                    SoftKeyBar()
+                }
+            } else if (showNavBottomBar) {
                 bottomBar()
+            } else if (showSoftKeyBar) {
+                SoftKeyBar()
             }
         },
     ) { pad ->
@@ -3247,93 +3289,96 @@ internal fun LinkpointNavChromeShell(
     state: ShellChromeState,
     content: @Composable () -> Unit,
 ) {
-    when (navChrome) {
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
+    val effectiveNavChrome = resolveEffectiveNavChrome(requested = navChrome, keypadActive = keypadActive)
+    val effectiveState = if (keypadActive && state.isWide) state.copy(isWide = false) else state
+    when (effectiveNavChrome) {
         NavChrome.LCARS_SPLIT_FRAME -> {
             LcarsSplitFrameShell(
-                state = state,
-                host = state.host,
+                state = effectiveState,
+                host = effectiveState.host,
                 content = content,
             )
         }
 
         NavChrome.TOP_PIVOT -> {
-            MetroPivotShell(state = state, content = content)
+            MetroPivotShell(state = effectiveState, content = content)
         }
 
         NavChrome.LEFT_RAIL -> {
-            RuleAndRailShell(state = state, content = content)
+            RuleAndRailShell(state = effectiveState, content = content)
         }
 
         NavChrome.BOTTOM_TERMINAL -> {
-            TerminalWireframeShell(state = state, content = content)
+            TerminalWireframeShell(state = effectiveState, content = content)
         }
 
         NavChrome.BOTTOM_EDITORIAL -> {
-            PressEditorialShell(state = state, content = content)
+            PressEditorialShell(state = effectiveState, content = content)
         }
 
         NavChrome.BOTTOM_DOCK -> {
-            PolishedGlassShell(state = state, content = content)
+            PolishedGlassShell(state = effectiveState, content = content)
         }
 
         NavChrome.ORBITAL_HUD -> {
-            OrbitalHudShell(state = state, content = content)
+            OrbitalHudShell(state = effectiveState, content = content)
         }
 
         NavChrome.COMPACT_DOCK -> {
-            CompactDockShell(state = state, content = content)
+            CompactDockShell(state = effectiveState, content = content)
         }
 
         NavChrome.PIP_BOY -> {
-            PipBoyConsoleShell(state = state, content = content)
+            PipBoyConsoleShell(state = effectiveState, content = content)
         }
 
         NavChrome.STARGATE_COMMAND -> {
-            StargateCommandShell(state = state, content = content)
+            StargateCommandShell(state = effectiveState, content = content)
         }
 
         NavChrome.LIQUID_GLASS -> {
-            LiquidGlassShell(state = state, content = content)
+            LiquidGlassShell(state = effectiveState, content = content)
         }
 
         NavChrome.M3_EXPRESSIVE -> {
-            M3ExpressiveShell(state = state, content = content)
+            M3ExpressiveShell(state = effectiveState, content = content)
         }
 
         NavChrome.WINAMP_CLASSIC -> {
-            WinampClassicShell(state = state, content = content)
+            WinampClassicShell(state = effectiveState, content = content)
         }
 
         NavChrome.WIN95_CLASSIC -> {
-            Win95ClassicShell(state = state, content = content)
+            Win95ClassicShell(state = effectiveState, content = content)
         }
 
         NavChrome.FRUTIGER_AERO -> {
-            FrutigerAeroShell(state = state, content = content)
+            FrutigerAeroShell(state = effectiveState, content = content)
         }
 
         NavChrome.PSP_XMB -> {
-            PspXmbShell(state = state, content = content)
+            PspXmbShell(state = effectiveState, content = content)
         }
 
         NavChrome.MAC_AQUA -> {
-            MacAquaShell(state = state, content = content)
+            MacAquaShell(state = effectiveState, content = content)
         }
 
         NavChrome.SWISS_GRID -> {
-            SwissGridShell(state = state, content = content)
+            SwissGridShell(state = effectiveState, content = content)
         }
 
         NavChrome.BRUTALIST -> {
-            BrutalistShell(state = state, content = content)
+            BrutalistShell(state = effectiveState, content = content)
         }
 
         NavChrome.SKEUOMORPH -> {
-            SkeuomorphShell(state = state, content = content)
+            SkeuomorphShell(state = effectiveState, content = content)
         }
 
         NavChrome.CYBERPUNK -> {
-            CyberpunkShell(state = state, content = content)
+            CyberpunkShell(state = effectiveState, content = content)
         }
     }
 }
@@ -5231,10 +5276,12 @@ private fun CompactDockShell(
                 }
             },
             bottomBar = {
+                val keypadActive = LocalKeypadMode.current.isKeypadActive
                 ShellBottomBarContainer(
                     minHeight = dockBarHeight,
                     color = cs.surfaceContainerLow,
                     border = chromeBorder,
+                    applySystemBarPadding = !keypadActive,
                     modifier = Modifier.testTag("shell_compact_bar"),
                 ) {
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)

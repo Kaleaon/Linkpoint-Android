@@ -1050,6 +1050,12 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d report salvati · %2$s</item>
     </plurals>
     <string name="shell_dev_file_log_export_title">Esportazione file di log</string>
+    <string name="shell_dev_keypad_mode_active_subtitle">Forzatura della navigazione a schede inferiori compatte e SoftKeyBar</string>
+    <string name="shell_dev_keypad_mode_disabled_summary">Disattivato — segue automaticamente la configurazione di touchscreen, D-pad e tastierino a 12 tasti.</string>
+    <string name="shell_dev_keypad_mode_enabled_summary">Attivato — simula un telefono a conchiglia non touch con schede inferiori compatte e suggerimenti soft-key.</string>
+    <string name="shell_dev_keypad_mode_inactive_subtitle">Rilevamento hardware automatico</string>
+    <string name="shell_dev_keypad_mode_switch_title">Forza modalità tastierino / telefono a conchiglia</string>
+    <string name="shell_dev_keypad_mode_title">Anteprima tastierino / telefono a conchiglia</string>
     <string name="shell_dev_manual_export">Esportazione manuale</string>
     <string name="shell_dev_overlays_logging_subtitle">Attiva diagnostica scena 3D, esportazione log e telemetria prestazioni in tempo reale</string>
     <string name="shell_dev_overlays_logging_title">Overlay e log sviluppatore</string>
@@ -1490,6 +1496,10 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slurl_webview_preview_load_failed">Impossibile caricare l\'anteprima web</string>
     <string name="shell_slurl_webview_preview_unavailable">Anteprima web non disponibile</string>
     <string name="shell_slurl_webview_renderer_closed">Il renderer dell\'anteprima web si è chiuso: tocca Ricarica o Apri nel browser.</string>
+    <string name="shell_soft_key_back">Indietro</string>
+    <string name="shell_soft_key_close">Chiudi</string>
+    <string name="shell_soft_key_options">Opzioni</string>
+    <string name="shell_soft_key_select">Seleziona</string>
     <string name="shell_split_cockpit_pane_search">Cerca</string>
     <string name="shell_split_cockpit_pane_sound">Suono</string>
     <string name="shell_split_cockpit_pane_voice">Voce</string>

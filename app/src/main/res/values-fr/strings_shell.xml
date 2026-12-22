@@ -1050,6 +1050,12 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="other">%1$d rapports stockés · %2$s</item>
     </plurals>
     <string name="shell_dev_file_log_export_title">Export des journaux en fichier</string>
+    <string name="shell_dev_keypad_mode_active_subtitle">Navigation par onglets inférieurs compacts et SoftKeyBar forcés</string>
+    <string name="shell_dev_keypad_mode_disabled_summary">Désactivé — suit automatiquement la configuration tactile, croix directionnelle et clavier 12 touches.</string>
+    <string name="shell_dev_keypad_mode_enabled_summary">Activé — simule un téléphone à clapet non tactile avec onglets inférieurs compacts et indications de touches contextuelles.</string>
+    <string name="shell_dev_keypad_mode_inactive_subtitle">Détection matérielle automatique</string>
+    <string name="shell_dev_keypad_mode_switch_title">Forcer le mode clavier / téléphone à clapet</string>
+    <string name="shell_dev_keypad_mode_title">Aperçu clavier / téléphone à clapet</string>
     <string name="shell_dev_manual_export">Export manuel</string>
     <string name="shell_dev_overlays_logging_subtitle">Activez les diagnostics de scène 3D, l\'export de journaux et la télémétrie en direct</string>
     <string name="shell_dev_overlays_logging_title">Superpositions et journaux développeur</string>
@@ -1490,6 +1496,10 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_slurl_webview_preview_load_failed">Impossible de charger l\'aperçu web</string>
     <string name="shell_slurl_webview_preview_unavailable">Aperçu web indisponible</string>
     <string name="shell_slurl_webview_renderer_closed">Le moteur de l\'aperçu web s\'est fermé — touchez Recharger ou Ouvrir dans le navigateur.</string>
+    <string name="shell_soft_key_back">Retour</string>
+    <string name="shell_soft_key_close">Fermer</string>
+    <string name="shell_soft_key_options">Options</string>
+    <string name="shell_soft_key_select">Sélectionner</string>
     <string name="shell_split_cockpit_pane_search">Recherche</string>
     <string name="shell_split_cockpit_pane_sound">Son</string>
     <string name="shell_split_cockpit_pane_voice">Voix</string>

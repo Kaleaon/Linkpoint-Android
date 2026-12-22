@@ -1,0 +1,297 @@
+package app.linkpoint.viewer.ui
+
+import android.content.res.Configuration
+import android.view.KeyEvent
+import app.linkpoint.viewer.theme.NavChrome
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+
+class KeypadModeTest {
+
+    @Test
+    fun detectKeypadHardwareReturnsTrueForNoTouchscreen() {
+        val state = detectKeypadHardware(
+            touchscreen = Configuration.TOUCHSCREEN_NOTOUCH,
+            navigation = Configuration.NAVIGATION_NONAV,
+            keyboard = Configuration.KEYBOARD_NOKEYS,
+        )
+        assertTrue(state.hasNoTouchscreen)
+        assertFalse(state.hasDpadNavigation)
+        assertFalse(state.has12KeyKeyboard)
+        assertTrue(state.hardwareDetected)
+        assertTrue(state.isKeypadActive)
+    }
+
+    @Test
+    fun detectKeypadHardwareReturnsTrueForDpadNavigation() {
+        val state = detectKeypadHardware(
+            touchscreen = Configuration.TOUCHSCREEN_FINGER,
+            navigation = Configuration.NAVIGATION_DPAD,
+            keyboard = Configuration.KEYBOARD_NOKEYS,
+        )
+        assertFalse(state.hasNoTouchscreen)
+        assertTrue(state.hasDpadNavigation)
+        assertFalse(state.has12KeyKeyboard)
+        assertTrue(state.hardwareDetected)
+        assertTrue(state.isKeypadActive)
+    }
+
+    @Test
+    fun detectKeypadHardwareReturnsTrueFor12KeyKeyboard() {
+        val state = detectKeypadHardware(
+            touchscreen = Configuration.TOUCHSCREEN_FINGER,
+            navigation = Configuration.NAVIGATION_NONAV,
+            keyboard = Configuration.KEYBOARD_12KEY,
+        )
+        assertFalse(state.hasNoTouchscreen)
+        assertFalse(state.hasDpadNavigation)
+        assertTrue(state.has12KeyKeyboard)
+        assertTrue(state.hardwareDetected)
+        assertTrue(state.isKeypadActive)
+    }
+
+    @Test
+    fun detectKeypadHardwareReturnsFalseForTouchOnlyDevices() {
+        val touchPhone = detectKeypadHardware(
+            touchscreen = Configuration.TOUCHSCREEN_FINGER,
+            navigation = Configuration.NAVIGATION_NONAV,
+            keyboard = Configuration.KEYBOARD_NOKEYS,
+        )
+        assertFalse(touchPhone.hardwareDetected)
+        assertFalse(touchPhone.isKeypadActive)
+
+        val touchWithQwerty = detectKeypadHardware(
+            touchscreen = Configuration.TOUCHSCREEN_FINGER,
+            navigation = Configuration.NAVIGATION_NONAV,
+            keyboard = Configuration.KEYBOARD_QWERTY,
+        )
+        assertFalse(touchWithQwerty.hardwareDetected)
+        assertFalse(touchWithQwerty.isKeypadActive)
+
+        val undefined = detectKeypadHardware(
+            touchscreen = Configuration.TOUCHSCREEN_UNDEFINED,
+            navigation = Configuration.NAVIGATION_UNDEFINED,
+            keyboard = Configuration.KEYBOARD_UNDEFINED,
+        )
+        assertFalse(undefined.hardwareDetected)
+        assertFalse(undefined.isKeypadActive)
+    }
+
+    @Test
+    fun developerOverrideEnablesKeypadModeOnTouchHardware() {
+        val state = detectKeypadHardware(
+            touchscreen = Configuration.TOUCHSCREEN_FINGER,
+            navigation = Configuration.NAVIGATION_NONAV,
+            keyboard = Configuration.KEYBOARD_NOKEYS,
+            developerOverrideEnabled = true,
+        )
+        assertFalse(state.hardwareDetected)
+        assertTrue(state.developerOverrideEnabled)
+        assertTrue(state.isKeypadActive)
+    }
+
+    @Test
+    fun resolveEffectiveNavChromeForcesCompactDockForAll21LayoutPacksWhenKeypadActive() {
+        assertEquals(21, NavChrome.entries.size)
+        for (chrome in NavChrome.entries) {
+            assertEquals(
+                "Expected $chrome to resolve to COMPACT_DOCK when keypad mode is active",
+                NavChrome.COMPACT_DOCK,
+                resolveEffectiveNavChrome(requested = chrome, keypadActive = true),
+            )
+            assertEquals(
+                "Expected $chrome to remain unchanged when keypad mode is inactive",
+                chrome,
+                resolveEffectiveNavChrome(requested = chrome, keypadActive = false),
+            )
+        }
+    }
+
+    @Test
+    fun softKeyHostMaintainsLifoStackAndDispatchesSoftKeys() {
+        val host = SoftKeyHost()
+        var screenLeftCount = 0
+        var screenRightCount = 0
+        var dialogLeftCount = 0
+        var dialogRightCount = 0
+
+        host.pushOrUpdate(
+            SoftKeyEntry(
+                id = "screen",
+                left = SoftKeyAction("Options") { screenLeftCount++ },
+                center = SoftKeyAction("Select") {},
+                right = SoftKeyAction("Back") { screenRightCount++ },
+            ),
+        )
+        assertEquals(1, host.depth)
+        assertEquals("Options", host.activeEntry.value?.left?.label)
+
+        // Push modal dialog on top
+        host.pushOrUpdate(
+            SoftKeyEntry(
+                id = "dialog",
+                left = SoftKeyAction("Confirm") { dialogLeftCount++ },
+                right = SoftKeyAction("Cancel") { dialogRightCount++ },
+            ),
+        )
+        assertEquals(2, host.depth)
+        assertEquals("Confirm", host.activeEntry.value?.left?.label)
+        assertEquals("Cancel", host.activeEntry.value?.right?.label)
+
+        // Dispatch left soft key -> invokes dialog confirm
+        assertTrue(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
+        assertTrue(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_UP))
+        assertEquals(1, dialogLeftCount)
+        assertEquals(0, screenLeftCount)
+
+        // Key repeat on ACTION_DOWN should be consumed without re-invoking
+        assertTrue(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, repeatCount = 1))
+        assertEquals(1, dialogLeftCount)
+
+        // KEYCODE_MENU aliases to left soft key
+        assertTrue(host.dispatchKeyEvent(KeyEvent.KEYCODE_MENU, KeyEvent.ACTION_DOWN))
+        assertEquals(2, dialogLeftCount)
+
+        // Dispatch right soft key -> invokes dialog cancel
+        assertTrue(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        assertEquals(1, dialogRightCount)
+
+        // Pop dialog -> restores screen entry
+        host.pop("dialog")
+        assertEquals(1, host.depth)
+        assertEquals("Options", host.activeEntry.value?.left?.label)
+        assertEquals("Back", host.activeEntry.value?.right?.label)
+
+        assertTrue(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        assertEquals(1, screenRightCount)
+
+        host.pop("screen")
+        assertEquals(0, host.depth)
+        assertNull(host.activeEntry.value)
+        assertFalse(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
+    }
+
+    @Test
+    fun softKeyHostRespectsDisabledActionsAndInterceptGuards() {
+        var blocked = false
+        var invoked = 0
+        val host = SoftKeyHost(isInterceptBlocked = { blocked })
+        host.pushOrUpdate(
+            SoftKeyEntry(
+                id = "screen",
+                left = SoftKeyAction("Options", enabled = true) { invoked++ },
+                right = SoftKeyAction("Disabled", enabled = false) { invoked++ },
+            ),
+        )
+
+        // Disabled right soft key does not consume or invoke
+        assertFalse(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        assertEquals(0, invoked)
+
+        // Intercept blocked (e.g. text field or key-rebind capture) does not consume or invoke
+        blocked = true
+        assertFalse(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
+        assertEquals(0, invoked)
+
+        blocked = false
+        assertTrue(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
+        assertEquals(1, invoked)
+    }
+
+    @Test
+    fun shouldInterceptSoftKeyEventGuardsTextFieldsAndKeyRebindCapture() {
+        assertTrue(
+            shouldInterceptSoftKeyEvent(
+                keyCode = KeyEvent.KEYCODE_SOFT_LEFT,
+                textInputFocused = false,
+                rebindCaptureActive = false,
+                isTextEditorFocused = false,
+            ),
+        )
+        assertTrue(
+            shouldInterceptSoftKeyEvent(
+                keyCode = KeyEvent.KEYCODE_SOFT_RIGHT,
+                textInputFocused = false,
+                rebindCaptureActive = false,
+                isTextEditorFocused = false,
+            ),
+        )
+        assertTrue(
+            shouldInterceptSoftKeyEvent(
+                keyCode = KeyEvent.KEYCODE_MENU,
+                textInputFocused = false,
+                rebindCaptureActive = false,
+                isTextEditorFocused = false,
+            ),
+        )
+        // Non-soft-key codes are never intercepted
+        assertFalse(
+            shouldInterceptSoftKeyEvent(
+                keyCode = KeyEvent.KEYCODE_DPAD_CENTER,
+                textInputFocused = false,
+                rebindCaptureActive = false,
+                isTextEditorFocused = false,
+            ),
+        )
+        // Active text field, rebind capture, or Android text editor view block interception
+        assertFalse(
+            shouldInterceptSoftKeyEvent(
+                keyCode = KeyEvent.KEYCODE_SOFT_LEFT,
+                textInputFocused = true,
+                rebindCaptureActive = false,
+                isTextEditorFocused = false,
+            ),
+        )
+        assertFalse(
+            shouldInterceptSoftKeyEvent(
+                keyCode = KeyEvent.KEYCODE_SOFT_RIGHT,
+                textInputFocused = false,
+                rebindCaptureActive = true,
+                isTextEditorFocused = false,
+            ),
+        )
+        assertFalse(
+            shouldInterceptSoftKeyEvent(
+                keyCode = KeyEvent.KEYCODE_MENU,
+                textInputFocused = false,
+                rebindCaptureActive = false,
+                isTextEditorFocused = true,
+            ),
+        )
+    }
+
+    @Test
+    fun androidManifestDeclaresOptionalTouchscreenFeature() {
+        val candidates = listOf(
+            File("src/main/AndroidManifest.xml"),
+            File("app/src/main/AndroidManifest.xml"),
+        )
+        val manifestFile = candidates.firstOrNull { it.isFile }
+        assertNotNull("Expected AndroidManifest.xml to exist", manifestFile)
+
+        val doc = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+        }.newDocumentBuilder().parse(manifestFile!!)
+        val features = doc.getElementsByTagName("uses-feature")
+        var foundOptionalTouchscreen = false
+        for (i in 0 until features.length) {
+            val attrs = features.item(i).attributes
+            val name = attrs.getNamedItemNS("http://schemas.android.com/apk/res/android", "name")?.nodeValue
+            val required = attrs.getNamedItemNS("http://schemas.android.com/apk/res/android", "required")?.nodeValue
+            if (name == "android.hardware.touchscreen" && required == "false") {
+                foundOptionalTouchscreen = true
+                break
+            }
+        }
+        assertTrue(
+            "AndroidManifest.xml must declare <uses-feature android:name=\"android.hardware.touchscreen\" android:required=\"false\" />",
+            foundOptionalTouchscreen,
+        )
+    }
+}

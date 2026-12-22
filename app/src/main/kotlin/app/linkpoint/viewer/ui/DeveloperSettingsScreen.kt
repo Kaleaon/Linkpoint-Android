@@ -92,6 +92,7 @@ internal fun DeveloperSettingsScreen(
     val buttonShape = SettingsThemeStyle.buttonShape(layout)
 
     val diagnosticHudEnabled by host.developerModeEnabled.collectAsStateWithLifecycle()
+    val keypadModeOverride by host.keypadModeOverrideEnabled.collectAsStateWithLifecycle()
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
     val renderDebugFilter by host.renderDebugFilter.collectAsStateWithLifecycle()
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsStateWithLifecycle()
@@ -162,6 +163,10 @@ internal fun DeveloperSettingsScreen(
                             text = if (perfMonitorEnabled) "Perf Overlay: ON" else "Perf Overlay: OFF",
                             accent = if (perfMonitorEnabled) cs.tertiary else cs.outline,
                         )
+                        SettingsAccentBadge(
+                            text = if (keypadModeOverride) "Keypad Preview: ON" else "Keypad Preview: OFF",
+                            accent = if (keypadModeOverride) lp.ok else cs.outline,
+                        )
                     }
                     Text(
                         text = stringResource(R.string.settings_developer_settings_changes_apply_immediately_across_the),
@@ -208,6 +213,35 @@ internal fun DeveloperSettingsScreen(
                         selected = mouselookSelfVisibility,
                         onSelect = host::setMouselookSelfVisibility,
                         testTagPrefix = "dev_settings_mouselook_visibility",
+                    )
+                }
+            }
+
+            item(key = "dev_settings_keypad_mode_panel") {
+                ThemedToolPanel(
+                    title = stringResource(R.string.shell_dev_keypad_mode_title),
+                    subtitle = stringResource(
+                        if (keypadModeOverride) {
+                            R.string.shell_dev_keypad_mode_active_subtitle
+                        } else {
+                            R.string.shell_dev_keypad_mode_inactive_subtitle
+                        },
+                    ),
+                    accentColor = diagAccent,
+                    modifier = Modifier.testTag("dev_settings_keypad_mode_panel"),
+                ) {
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.shell_dev_keypad_mode_switch_title),
+                        summary = stringResource(
+                            if (keypadModeOverride) {
+                                R.string.shell_dev_keypad_mode_enabled_summary
+                            } else {
+                                R.string.shell_dev_keypad_mode_disabled_summary
+                            },
+                        ),
+                        checked = keypadModeOverride,
+                        onCheckedChange = host::setKeypadModeOverrideEnabled,
+                        modifier = Modifier.testTag("dev_settings_keypad_mode_toggle"),
                     )
                 }
             }

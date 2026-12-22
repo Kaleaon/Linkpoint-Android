@@ -1176,6 +1176,12 @@
         <item quantity="other">%1$d تقرير محفوظ · %2$s</item>
     </plurals>
     <string name="shell_dev_file_log_export_title">تصدير ملفات السجل</string>
+    <string name="shell_dev_keypad_mode_active_subtitle">فرض التنقل السفلي المدمج وشريط مفاتيح الاختيار</string>
+    <string name="shell_dev_keypad_mode_disabled_summary">معطّل — يتبع تلقائياً إعدادات شاشة اللمس ولوحة الاتجاهات ولوحة المفاتيح ذات 12 مفتاحاً.</string>
+    <string name="shell_dev_keypad_mode_enabled_summary">مفعّل — يحاكي هاتفاً قابلاً للطي بدون شاشة لمس مع علامات تبويب سفلية مدمجة وتلميحات مفاتيح الاختيار.</string>
+    <string name="shell_dev_keypad_mode_inactive_subtitle">اكتشاف الأجهزة تلقائياً</string>
+    <string name="shell_dev_keypad_mode_switch_title">فرض وضع لوحة المفاتيح / الهاتف القابل للطي</string>
+    <string name="shell_dev_keypad_mode_title">معاينة لوحة المفاتيح / الهاتف القابل للطي</string>
     <string name="shell_dev_manual_export">تصدير يدوي</string>
     <string name="shell_dev_overlays_logging_subtitle">فعّل تشخيص مشهد 3D وتصدير السجلات وقياس الأداء المباشر</string>
     <string name="shell_dev_overlays_logging_title">طبقات المطورين والسجلات</string>
@@ -1643,6 +1649,10 @@
     <string name="shell_slurl_webview_preview_load_failed">تعذّر تحميل معاينة الويب</string>
     <string name="shell_slurl_webview_preview_unavailable">معاينة الويب غير متاحة</string>
     <string name="shell_slurl_webview_renderer_closed">أُغلق عارض معاينة الويب — اضغط إعادة التحميل أو الفتح في المتصفح.</string>
+    <string name="shell_soft_key_back">رجوع</string>
+    <string name="shell_soft_key_close">إغلاق</string>
+    <string name="shell_soft_key_options">خيارات</string>
+    <string name="shell_soft_key_select">اختيار</string>
     <string name="shell_split_cockpit_pane_search">بحث</string>
     <string name="shell_split_cockpit_pane_sound">الصوتيات</string>
     <string name="shell_split_cockpit_pane_voice">الصوت</string>

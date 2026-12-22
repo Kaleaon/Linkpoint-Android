@@ -49,12 +49,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -745,8 +747,20 @@ private fun ThemedBottomSheetImpl(
         dialogShape = tokens.dialogShape,
     )
 
+    val softKeyRegistry = app.linkpoint.viewer.ui.LocalSoftKeyRegistry.current
+    val sheetCloseSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
     val sheetSurfaceContent: @Composable (Modifier, Boolean, Modifier?) -> Unit =
         { surfaceModifier, displayDragHandle, surfaceInsetsModifier ->
+            app.linkpoint.viewer.ui.RegisterSoftKeys(
+                right = if (canDismiss) {
+                    app.linkpoint.viewer.ui.SoftKeyAction(
+                        label = sheetCloseSoftKeyLabel,
+                        onInvoke = handleDismissRequest,
+                    )
+                } else {
+                    null
+                },
+            )
             CompositionLocalProvider(LocalAdaptiveSheetSpec provides adaptiveSpec) {
                 NonModalPanelFocusEffect(
                     panelFocusRequester = headerFocusRequester,
@@ -756,7 +770,9 @@ private fun ThemedBottomSheetImpl(
 
                 ThemedDockedSheetSurface(
                     modifier = surfaceModifier.onPreviewKeyEvent { keyEvent ->
-                        if (
+                        if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                            true
+                        } else if (
                             shouldDismissOverlayOnKeyEvent(
                                 keyEvent.key,
                                 keyEvent.type,

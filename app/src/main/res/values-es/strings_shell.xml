@@ -1050,6 +1050,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d informes guardados · %2$s</item>
     </plurals>
     <string name="shell_dev_file_log_export_title">Exportación de registros a archivo</string>
+    <string name="shell_dev_keypad_mode_active_subtitle">Forzando la navegación inferior compacta y SoftKeyBar</string>
+    <string name="shell_dev_keypad_mode_disabled_summary">Desactivado — sigue automáticamente la configuración de pantalla táctil, cruceta y teclado de 12 teclas.</string>
+    <string name="shell_dev_keypad_mode_enabled_summary">Activado — simula un teléfono plegable sin pantalla táctil con pestañas inferiores compactas e indicaciones de teclas programables.</string>
+    <string name="shell_dev_keypad_mode_inactive_subtitle">Detección automática de hardware</string>
+    <string name="shell_dev_keypad_mode_switch_title">Forzar modo teclado / teléfono plegable</string>
+    <string name="shell_dev_keypad_mode_title">Vista previa de teclado / teléfono plegable</string>
     <string name="shell_dev_manual_export">Exportación manual</string>
     <string name="shell_dev_overlays_logging_subtitle">Activa diagnósticos de escena 3D, exportación de registros y telemetría de rendimiento en vivo</string>
     <string name="shell_dev_overlays_logging_title">Superposiciones y registros de desarrollador</string>
@@ -1490,6 +1496,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slurl_webview_preview_load_failed">No se pudo cargar la vista previa web</string>
     <string name="shell_slurl_webview_preview_unavailable">Vista previa web no disponible</string>
     <string name="shell_slurl_webview_renderer_closed">El renderizador de la vista previa web se cerró: toca Recargar o Abrir en el navegador.</string>
+    <string name="shell_soft_key_back">Atrás</string>
+    <string name="shell_soft_key_close">Cerrar</string>
+    <string name="shell_soft_key_options">Opciones</string>
+    <string name="shell_soft_key_select">Seleccionar</string>
     <string name="shell_split_cockpit_pane_search">Buscar</string>
     <string name="shell_split_cockpit_pane_sound">Sonido</string>
     <string name="shell_split_cockpit_pane_voice">Voz</string>
