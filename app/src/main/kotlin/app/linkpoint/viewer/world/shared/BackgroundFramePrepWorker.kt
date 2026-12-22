@@ -317,6 +317,87 @@ class BackgroundFramePrepWorker(
     }
 
     /**
+     * Checks whether the latest snapshot or in-flight/pending job is already fresh for
+     * [cullingParams] and schedules a new background culling pass when stale.
+     */
+    fun scheduleIfStale(
+        cullingParams: CubemapCullingParams,
+        scene: SceneStore,
+        drawDistanceMeters: Float,
+        culler: FrustumCuller?,
+        filter: RenderDebugFilter,
+        selfLocalId: Long?,
+        isMouselook: Boolean,
+        waterHiddenLocalIds: Set<Long>,
+        isAvatarJellyDolled: (Long) -> Boolean,
+        derenderedIds: Set<UUID> = emptySet(),
+        selfAvatarId: UUID? = null,
+        blacklistVersion: Long = 0L,
+        minScreenSizePx: Float = 0f,
+        exemptLocalIds: Set<Long> = emptySet(),
+        priorVisibleLocalIds: Set<Long> = emptySet(),
+        meshDecodeVersion: Long = 0L,
+        isHeadRiggedMesh: (UUID) -> Boolean = { false },
+        jellyDollStateVersion: Long = 0L,
+        crowdBudget: CrowdBudgetResolution,
+        maxDrawnObjects: Int = 0,
+    ) {
+        if (closed || cullingParams.bypassBackgroundPrepCache) return
+        if (hasFreshOrInFlight(
+                sceneVersion = scene.structuralVersion,
+                camPos = cullingParams.camPos,
+                drawDistanceMeters = drawDistanceMeters,
+                isMouselook = isMouselook,
+                filter = filter,
+                selfLocalId = selfLocalId,
+                blacklistVersion = blacklistVersion,
+                camForward = cullingParams.camForward,
+                minScreenSizePx = minScreenSizePx,
+                viewportHeightPx = cullingParams.viewportHeightPx,
+                fovYDegrees = cullingParams.fovYDegrees,
+                exemptLocalIds = exemptLocalIds,
+                meshDecodeVersion = meshDecodeVersion,
+                jellyDollStateVersion = jellyDollStateVersion,
+                cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
+                maxDrawnObjects = maxDrawnObjects,
+                minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
+            )
+        ) {
+            return
+        }
+        val jellySnapshot = HashSet<Long>()
+        for (av in scene.avatars()) {
+            if (isAvatarJellyDolled(av.localId)) jellySnapshot += av.localId
+        }
+        schedule(
+            scene = scene,
+            camPos = cullingParams.camPos,
+            drawDistanceMeters = drawDistanceMeters,
+            culler = culler,
+            filter = filter,
+            selfLocalId = selfLocalId,
+            isMouselook = isMouselook,
+            waterHiddenLocalIds = waterHiddenLocalIds,
+            isJellyDolledSnapshot = jellySnapshot,
+            derenderedIds = derenderedIds,
+            selfAvatarId = selfAvatarId,
+            blacklistVersion = blacklistVersion,
+            camForward = cullingParams.camForward,
+            minScreenSizePx = minScreenSizePx,
+            viewportHeightPx = cullingParams.viewportHeightPx,
+            fovYDegrees = cullingParams.fovYDegrees,
+            exemptLocalIds = exemptLocalIds,
+            priorVisibleLocalIds = priorVisibleLocalIds,
+            meshDecodeVersion = meshDecodeVersion,
+            isHeadRiggedMesh = isHeadRiggedMesh,
+            jellyDollStateVersion = jellyDollStateVersion,
+            cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
+            maxDrawnObjects = maxDrawnObjects,
+            minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
+        )
+    }
+
+    /**
      * Submit an async octree culling job. When a job is already running, stores the newest request
      * in a single pending slot and executes it after the active job completes so at most one
      * culling task is queued on the shared executor at a time.

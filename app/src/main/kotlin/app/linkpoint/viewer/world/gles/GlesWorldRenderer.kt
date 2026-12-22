@@ -2560,77 +2560,31 @@ class GlesWorldRenderer(
             fovDegrees = fovDegrees,
         )
         if (cullingParams.bypassBackgroundPrepCache) return
-        val filter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfLocalId)
-        val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
-        val drawDist = effectiveDrawDistanceMeters()
-        val sceneVersion = session.scene.structuralVersion
-        val blVer = blacklistVersion.get()
-        val minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(
-            deviceTier = deviceTier,
-            thermalTier = framePacing.appliedThermalTier,
-            batterySaverEnabled = effectiveBatterySaver,
-        )
-        val vpHeight = cullingParams.viewportHeightPx
-        val currentFov = cullingParams.fovYDegrees
-        val exemptIds = selectedLocalIds
-        val meshDecodeVer = meshes.decodeCompletionVersion
-        val maxObjects = effectiveMaxDrawnObjects()
-        val crowdBudget = SharedCrowdBudgetPolicy.resolve(
-            tierPolicy = RenderTierPolicy.forTier(deviceTier),
-            budget = currentBudget,
-        )
-        val jellyStateVer = avatarTracker.jellyDollStateVersion
-        if (bgPrepWorker.hasFreshOrInFlight(
-                sceneVersion = sceneVersion,
-                camPos = cullingParams.camPos,
-                drawDistanceMeters = drawDist,
-                isMouselook = isMouselook,
-                filter = filter,
-                selfLocalId = selfLocalId,
-                blacklistVersion = blVer,
-                camForward = cullingParams.camForward,
-                minScreenSizePx = minScreenSizePx,
-                viewportHeightPx = vpHeight,
-                fovYDegrees = currentFov,
-                exemptLocalIds = exemptIds,
-                meshDecodeVersion = meshDecodeVer,
-                jellyDollStateVersion = jellyStateVer,
-                cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
-                maxDrawnObjects = maxObjects,
-                minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
-            )
-        ) {
-            return
-        }
-        val jellySnapshot = HashSet<Long>()
-        for (av in session.scene.avatars()) {
-            if (avatarTracker.isJellyDolled(av.localId)) jellySnapshot += av.localId
-        }
-        bgPrepWorker.schedule(
+        bgPrepWorker.scheduleIfStale(
+            cullingParams = cullingParams,
             scene = session.scene,
-            camPos = cullingParams.camPos,
-            drawDistanceMeters = drawDist,
+            drawDistanceMeters = effectiveDrawDistanceMeters(),
             culler = frustumCuller,
-            filter = filter,
+            filter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfLocalId),
             selfLocalId = selfLocalId,
-            isMouselook = isMouselook,
+            isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
             waterHiddenLocalIds = waterHiddenLocalIds,
-            isJellyDolledSnapshot = jellySnapshot,
+            isAvatarJellyDolled = avatarTracker::isJellyDolled,
             derenderedIds = assetBlacklist.objectAndAvatarIds,
             selfAvatarId = session.selfId,
-            blacklistVersion = blVer,
-            camForward = cullingParams.camForward,
-            minScreenSizePx = minScreenSizePx,
-            viewportHeightPx = vpHeight,
-            fovYDegrees = currentFov,
-            exemptLocalIds = exemptIds,
+            blacklistVersion = blacklistVersion.get(),
+            minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(
+                deviceTier = deviceTier,
+                thermalTier = framePacing.appliedThermalTier,
+                batterySaverEnabled = effectiveBatterySaver,
+            ),
+            exemptLocalIds = selectedLocalIds,
             priorVisibleLocalIds = lastVisibleCandidateIds,
-            meshDecodeVersion = meshDecodeVer,
+            meshDecodeVersion = meshes.decodeCompletionVersion,
             isHeadRiggedMesh = meshes::peekIsHeadRigged,
-            jellyDollStateVersion = jellyStateVer,
-            cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
-            maxDrawnObjects = maxObjects,
-            minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
+            jellyDollStateVersion = avatarTracker.jellyDollStateVersion,
+            crowdBudget = SharedCrowdBudgetPolicy.resolve(RenderTierPolicy.forTier(deviceTier), currentBudget),
+            maxDrawnObjects = effectiveMaxDrawnObjects(),
         )
     }
 
@@ -8603,93 +8557,3 @@ internal fun <T> drainAndUploadGlesMediaFrames(
     }
     return mediaTextureCreatedOrReplaced
 }
-
-/**
- * Resolve the base-color [GlesTexture] for a world prim face.
- *
- * Synthetic media UUIDs from [SimObject.mediaTextureIds] are looked up via
- * [GlesTextureCache.getResidentMedia] and never call [GlesTextureCache.enqueuePriority] or trigger
- * network texture fetches when a media frame has not arrived yet.
- */
-internal fun resolveGlesFaceBaseTexture(
-    textures: GlesTextureCache,
-    effectiveTexId: UUID?,
-    mediaId: UUID?,
-    isJelly: Boolean,
-    isInvisibleTex: Boolean,
-    priorityTier: Int,
-    distanceSq: Float,
-    targetMaxDimension: Int,
-    highPriority: Boolean,
-    colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
-    allowCompactRgb565: Boolean = true,
-    usage: TextureUsage = defaultTextureUsage(colorSpace),
-    onPendingTexture: () -> Unit,
-): GlesTexture? {
-    if (isJelly || isInvisibleTex || effectiveTexId == null) return null
-    val sanitizedMediaId = mediaId?.takeUnless { it == FaceAppearance.NULL_ID }
-    if (sanitizedMediaId != null && effectiveTexId == sanitizedMediaId) {
-        return textures.getResidentMedia(effectiveTexId, colorSpace)
-    }
-    val res =
-        textures.get(
-            id = effectiveTexId,
-            highPriority = highPriority,
-            targetMaxDimension = targetMaxDimension,
-            colorSpace = colorSpace,
-            allowCompactRgb565 = allowCompactRgb565,
-            usage = usage,
-        )
-    if (res == null || res.isPreviewMip) {
-        textures.enqueuePriority(
-            id = effectiveTexId,
-            priorityTier = priorityTier,
-            distanceSq = distanceSq,
-            targetMaxDimension = targetMaxDimension,
-            highPriority = highPriority,
-            colorSpace = colorSpace,
-            allowCompactRgb565 = allowCompactRgb565,
-            usage = usage,
-        )
-        onPendingTexture()
-    }
-    return res
-}
-
-/**
- * Resolve a non-base-color material slot [GlesTexture] (normal, metallic-roughness, or PBR
- * emissive) for a world prim face.
- *
- * When [slotTexId] matches the face's non-null, non-[FaceAppearance.NULL_ID] [mediaId] (for
- * example a PBR emissive slot overridden by `effectiveSlotTexture(..., TextureSlot.EMISSIVE,
- * mediaId)`), this resolves via [GlesTextureCache.getResidentMedia] and never enqueues a priority
- * asset fetch or marks pending textures.
- */
-internal fun resolveGlesFaceSlotTexture(
-    textures: GlesTextureCache,
-    slotTexId: UUID?,
-    mediaId: UUID?,
-    isJelly: Boolean,
-    priorityTier: Int,
-    distanceSq: Float,
-    targetMaxDimension: Int,
-    highPriority: Boolean,
-    colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
-    allowCompactRgb565: Boolean = true,
-    usage: TextureUsage = defaultTextureUsage(colorSpace),
-    onPendingTexture: () -> Unit,
-): GlesTexture? = resolveGlesFaceBaseTexture(
-    textures = textures,
-    effectiveTexId = slotTexId,
-    mediaId = mediaId,
-    isJelly = isJelly,
-    isInvisibleTex = false,
-    priorityTier = priorityTier,
-    distanceSq = distanceSq,
-    targetMaxDimension = targetMaxDimension,
-    highPriority = highPriority,
-    colorSpace = colorSpace,
-    allowCompactRgb565 = allowCompactRgb565,
-    usage = usage,
-    onPendingTexture = onPendingTexture,
-)
