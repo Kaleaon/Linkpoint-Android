@@ -223,7 +223,6 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var confirmClearRecent by remember { mutableStateOf(false) }
     var selectedPersonId by remember { mutableStateOf<UUID?>(null) }
-    var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
 
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(recentPeople.isNotEmpty()) {
@@ -246,10 +245,6 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
         if (selectedPersonId != null && recentPeople.none { it.id == selectedPersonId }) {
             selectedPersonId = null
         }
-    }
-
-    profileOf?.let { (id, name) ->
-        ProfileDialog(host, id, name) { profileOf = null }
     }
 
     if (confirmClearRecent) {
@@ -376,7 +371,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                                 isSelected = selectedPersonId == person.id,
                                 onSelect = { selectedPersonId = person.id },
                                 onMessage = { host.imTarget.value = person.id to (rawName ?: "") },
-                                onOpenProfile = { profileOf = person.id to (rawName ?: "") },
+                                onOpenProfile = { host.openProfile(person.id, rawName ?: "") },
                             )
                             ThemedHorizontalDivider()
                         }
@@ -408,7 +403,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                             isConnected = isConnected,
                             nowMs = nowMs,
                             onClose = { selectedPersonId = null },
-                            onOpenProfile = { id, name -> profileOf = id to name },
+                            onOpenProfile = { id, name -> host.openProfile(id, name) },
                         )
                     }
                 }
@@ -448,7 +443,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                         isConnected = isConnected,
                         nowMs = nowMs,
                         onClose = { selectedPersonId = null },
-                        onOpenProfile = { id, name -> profileOf = id to name },
+                        onOpenProfile = { id, name -> host.openProfile(id, name) },
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
