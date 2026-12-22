@@ -148,6 +148,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -456,6 +457,8 @@ internal data class WorldHudLayoutMetrics(
     val hudBottomClearance: Dp,
     val anyBottomSheetExpanded: Boolean,
     val protectedTopEndBounds: HudRect,
+    val imeBottomInsetDp: Dp,
+    val resolved2dClusterPlacements: Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement>,
 )
 
 internal class WorldScreenState(
@@ -513,6 +516,7 @@ internal class WorldScreenState(
     var performUiAudio: (UiInteractionSound) -> Unit = {}
     var worldReducedMotion by mutableStateOf(false)
     var imeVisible by mutableStateOf(false)
+    var imeBottomInsetDp by mutableStateOf(0.dp)
     var currentSplitCockpitDocked by mutableStateOf(false)
     var currentOnOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null
     var currentAnyOverlayOpen by mutableStateOf(false)
@@ -607,6 +611,20 @@ internal class WorldScreenState(
     var hudEditLayoutMode by mutableStateOf(false)
     var hud2dEditLayoutMode by mutableStateOf(false)
     var active2dDragGuide by mutableStateOf<Hud2dActiveDragGuide?>(null)
+    val hud2dClusterSizesDp = mutableStateMapOf<Hud2dClusterId, Pair<Float, Float>>()
+
+    fun reportHud2dClusterSize(clusterId: Hud2dClusterId, widthDp: Float, heightDp: Float) {
+        val clampedW = widthDp.coerceAtLeast(48f)
+        val clampedH = heightDp.coerceAtLeast(48f)
+        val previous = hud2dClusterSizesDp[clusterId]
+        if (
+            previous == null ||
+            kotlin.math.abs(previous.first - clampedW) > 0.5f ||
+            kotlin.math.abs(previous.second - clampedH) > 0.5f
+        ) {
+            hud2dClusterSizesDp[clusterId] = clampedW to clampedH
+        }
+    }
     var hudPanExpanded by mutableStateOf(false)
     var hudScalePercent by mutableIntStateOf((renderer.hudScaleFactor * 100f).roundToInt())
     var detachedSessionHuds by mutableStateOf<List<HudOption>>(emptyList())

@@ -994,7 +994,9 @@ private fun WorldScreenActiveContent(
     state.performHaptic = performHaptic
     state.performUiAudio = performUiAudio
     state.worldReducedMotion = worldReducedMotion
-    state.imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    state.imeVisible = imeBottomPx > 0
+    state.imeBottomInsetDp = with(density) { imeBottomPx.toDp() }
 
     with(state) {
         SyncRendererSettingsAndFlows()
@@ -2861,6 +2863,45 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     extraTopPadding = extraHudPadTop,
                 )
 
+                val resolved2dClusterPlacements = if (!zenMode && (hud2dEditLayoutMode || hudOverlayLayout.clusterPositions.isNotEmpty())) {
+                    val activeSpecs = buildList {
+                        for (clusterId in Hud2dClusterId.entries) {
+                            val isClusterActive = when (clusterId) {
+                                Hud2dClusterId.TOP_ESSENTIALS -> hudVisibility.showTopEssentialsBar || hud2dEditLayoutMode
+                                Hud2dClusterId.PERF_LAG -> hudVisibility.showPerformanceOverlays || hud2dEditLayoutMode
+                                Hud2dClusterId.MINIMAP -> (miniMapState.visible && !anyBottomSheetExpanded && !dockedTrailingDrawerActive) || hud2dEditLayoutMode
+                                Hud2dClusterId.MOVEMENT_PAD -> !imeVisible && (hudVisibility.showMovementPad || hud2dEditLayoutMode)
+                                Hud2dClusterId.ACTION_CLUSTER -> !imeVisible && (hudVisibility.showActionCluster || hud2dEditLayoutMode)
+                                Hud2dClusterId.CHAT_BAR -> (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) || liveCaptionHeightPx > 0 || hud2dEditLayoutMode
+                            }
+                            val usesGrid = hud2dEditLayoutMode || hudOverlayLayout.clusterPositions.containsKey(clusterId)
+                            if (isClusterActive && usesGrid) {
+                                val measured = hud2dClusterSizesDp[clusterId]
+                                add(
+                                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                                        clusterId = clusterId,
+                                        widthDp = measured?.first ?: 48f,
+                                        heightDp = measured?.second ?: 48f,
+                                        customPosition = hudOverlayLayout.clusterPositions[clusterId],
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                    WorldHudSlotLayout.solve2dClusterLayout(
+                        viewportWidthDp = maxWidth.value,
+                        viewportHeightDp = maxHeight.value,
+                        clusters = activeSpecs,
+                        layoutSettings = hudOverlayLayout,
+                        thumbstickPlacement = thumbstickPlacement,
+                        protectedTopEndBounds = protectedTopEndBounds,
+                        trailingDrawerClearanceDp = trailingDrawerClearance.value,
+                        imeBottomInsetDp = imeBottomInsetDp.value,
+                    )
+                } else {
+                    emptyMap()
+                }
+
                 val metrics = WorldHudLayoutMetrics(
                     maxWidth = maxWidth,
                     maxHeight = maxHeight,
@@ -2896,11 +2937,15 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     hudBottomClearance = hudBottomClearance,
                     anyBottomSheetExpanded = anyBottomSheetExpanded,
                     protectedTopEndBounds = protectedTopEndBounds,
+                    imeBottomInsetDp = imeBottomInsetDp,
+                    resolved2dClusterPlacements = resolved2dClusterPlacements,
                 )
                 if (!zenMode && hud2dEditLayoutMode) {
                     Hud2dSnapGridOverlay(
                         layoutSettings = hudOverlayLayout,
                         activeDragGuide = active2dDragGuide,
+                        trailingDrawerClearanceDp = trailingDrawerClearance,
+                        imeBottomInsetDp = imeBottomInsetDp,
                     )
                 }
                 val radarSuppressed = zenMode || capturing360 || dockedViewportHostActive
@@ -3603,6 +3648,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                             }
                         }
                     }
+                    val topEssentialsTopPadPx = with(density) { (8.dp + extraHudPadTop).roundToPx() }
                     Hud2dClusterSlotBox(
                         clusterId = Hud2dClusterId.TOP_ESSENTIALS,
                         editMode = hud2dEditLayoutMode,
@@ -3612,14 +3658,26 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         thumbstickPlacement = thumbstickPlacement,
                         protectedTopEndBounds = protectedTopEndBounds,
                         defaultAlignment = Alignment.TopStart,
-                        modifier = Modifier
-                            .onSizeChanged {
-                                topEssentialsHeightPx = it.height
-                                if (perfLagCustom || !perfLagActive) {
-                                    topHudHeightPx = it.height
-                                }
+                        modifier = Modifier.onSizeChanged {
+                            val measuredHeightPx = if (!hud2dEditLayoutMode && !topEssentialsCustom) {
+                                it.height + topEssentialsTopPadPx
+                            } else {
+                                it.height
                             }
-                            .padding(start = 8.dp + extraHudPadH, top = 8.dp + extraHudPadTop, end = topStartEndPadding),
+                            topEssentialsHeightPx = measuredHeightPx
+                            if (perfLagCustom || !perfLagActive) {
+                                topHudHeightPx = measuredHeightPx
+                            }
+                        },
+                        defaultModeModifier = Modifier.padding(
+                            start = 8.dp + extraHudPadH,
+                            top = 8.dp + extraHudPadTop,
+                            end = topStartEndPadding,
+                        ),
+                        trailingDrawerClearanceDp = trailingDrawerClearance,
+                        imeBottomInsetDp = imeBottomInsetDp,
+                        resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.TOP_ESSENTIALS]?.bounds,
+                        onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.TOP_ESSENTIALS, wDp, hDp) },
                         onCommitPosition = host::setHud2dClusterPosition,
                         onResetClusterPosition = host::clearHud2dClusterPosition,
                         onDragGuideChange = { active2dDragGuide = it },
@@ -3657,17 +3715,20 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         thumbstickPlacement = thumbstickPlacement,
                         protectedTopEndBounds = protectedTopEndBounds,
                         defaultAlignment = Alignment.TopStart,
-                        modifier = Modifier
-                            .padding(
-                                start = 8.dp + extraHudPadH,
-                                top = topEssentialsBottomDp + 6.dp,
-                                end = topStartEndPadding,
-                            )
-                            .onSizeChanged {
-                                if (!topEssentialsCustom && !perfLagCustom) {
-                                    topHudHeightPx = topEssentialsHeightPx + it.height + with(density) { 6.dp.roundToPx() }
-                                }
-                            },
+                        modifier = Modifier.onSizeChanged {
+                            if (!perfLagCustom) {
+                                topHudHeightPx = topEssentialsHeightPx + it.height + with(density) { 6.dp.roundToPx() }
+                            }
+                        },
+                        defaultModeModifier = Modifier.padding(
+                            start = 8.dp + extraHudPadH,
+                            top = topEssentialsBottomDp + 6.dp,
+                            end = topStartEndPadding,
+                        ),
+                        trailingDrawerClearanceDp = trailingDrawerClearance,
+                        imeBottomInsetDp = imeBottomInsetDp,
+                        resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.PERF_LAG]?.bounds,
+                        onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.PERF_LAG, wDp, hDp) },
                         onCommitPosition = host::setHud2dClusterPosition,
                         onResetClusterPosition = host::clearHud2dClusterPosition,
                         onDragGuideChange = { active2dDragGuide = it },
@@ -3883,7 +3944,11 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         thumbstickPlacement = thumbstickPlacement,
                         protectedTopEndBounds = protectedTopEndBounds,
                         defaultAlignment = Alignment.TopEnd,
-                        modifier = Modifier.padding(top = minimapTopClearance, end = 10.dp + extraHudPadH),
+                        defaultModeModifier = Modifier.padding(top = minimapTopClearance, end = 10.dp + extraHudPadH),
+                        trailingDrawerClearanceDp = trailingDrawerClearance,
+                        imeBottomInsetDp = imeBottomInsetDp,
+                        resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.MINIMAP]?.bounds,
+                        onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.MINIMAP, wDp, hDp) },
                         onCommitPosition = host::setHud2dClusterPosition,
                         onResetClusterPosition = host::clearHud2dClusterPosition,
                         onDragGuideChange = { active2dDragGuide = it },
