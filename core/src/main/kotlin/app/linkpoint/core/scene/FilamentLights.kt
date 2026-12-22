@@ -39,15 +39,15 @@ import kotlin.math.PI
  *   `intensityCandela` (see [filamentIntensityCandela]).
  * - Projection texture / focus / ambiance: applied by the MATERIAL-side
  *   `postLighting` term (design §6, E-3 material pass; session 246), not by
- *   the entity — Filament 1.53.4 `LightManager` has no light-cookie /
- *   projection-texture API. The single bound projector (the nearest textured
- *   spot with a resident texture, resolved by `selectBoundProjector`) is
- *   bound into every lit material instance by `Materials.reproject`, and
- *   `WorldRenderer.syncLights` suppresses that light's Filament entity so
- *   the texture-modulated term is the light, not an addition to it. Other
- *   textured spots keep their entities and render as plain cones. The term
- *   is diffuse + ambiance only (no specular lobe yet); the shadow factor is
- *   1.0 (the bound projector is excluded from the spot shadow slots).
+ *   the entity — Filament `LightManager` has no light-cookie /
+ *   projection-texture API. Up to [MAX_SPOT_SHADOWS] (2) bound projectors
+ *   (the nearest textured spots with resident textures, resolved by
+ *   `selectBoundProjectors`, falling back to 1 on `DeviceTier.CONSTRAINED`
+ *   or GPU load step-down) are bound into lit material instances by
+ *   `Materials.reproject`, and `WorldRenderer.syncLights` suppresses their
+ *   Filament entities so the texture-modulated terms are the lights, not
+ *   additions to them. Any additional textured spots beyond the bound slots
+ *   keep their entities and render as plain Filament cones.
  * - Fade: modelled in `LightFade.kt` (`NearbyLightFader`, session 240 —
  *   the iOS port, verbatim). The capture's split matters: the trunk is
  *   forward, so fade scales entity intensity per frame (the forward-path

@@ -400,6 +400,8 @@
     <string name="radar_action_freeze">Blocca</string>
     <string name="radar_action_moderation">Moderazione</string>
     <string name="radar_action_mute_owner">Silenzia proprietario</string>
+    <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
+    <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d avatar · %2$d a portata di chat</item>
         <item quantity="many">%1$d avatar · %2$d a portata di chat</item>
@@ -423,9 +425,14 @@
     <string name="radar_filter_attachments">Allegati</string>
     <string name="radar_filter_chat_range">In chat ≤20 m</string>
     <string name="radar_filter_friends">Amici</string>
+    <string name="radar_filter_heavy">Pesanti</string>
     <string name="radar_filter_lights">Luci</string>
     <string name="radar_filter_same_altitude">Stessa quota</string>
     <string name="radar_filter_scripted">Con script</string>
+    <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
+    <string name="radar_jellydoll_toggle_enable_cd">Semplifica %1$s come JellyDoll</string>
+    <string name="radar_jellydoll_toggle_restore">Ripristina</string>
+    <string name="radar_jellydoll_toggle_restore_cd">Ripristina rendering completo per %1$s</string>
     <string name="radar_moderation_avatar_header">MODERATORE — PRESSIONE LUNGA</string>
     <string name="radar_moderation_no_land_permission">Richiede i permessi di moderazione della parcella o tenuta</string>
     <string name="radar_moderation_object_header">OGGETTO — PRESSIONE LUNGA</string>
@@ -459,6 +466,7 @@
     <string name="radar_search_objects_placeholder">Cerca oggetti…</string>
     <string name="radar_sort_altitude">Altitudine</string>
     <string name="radar_sort_chip_label">Ordina: %1$s</string>
+    <string name="radar_sort_complexity">Complessità (ARC)</string>
     <string name="radar_sort_distance">Distanza</string>
     <string name="radar_sort_friends_first">Prima gli amici</string>
     <string name="radar_sort_name">Nome</string>

@@ -95,6 +95,14 @@ class AdaptiveSplitCockpitTest {
         assertTrue(isSplitCockpitEligible(960.dp))
         assertTrue(isSplitCockpitEligible(1280.dp))
 
+        // Compact-height landscape phones stay ineligible even at wide widths.
+        assertFalse(isSplitCockpitEligible(640.dp, 360.dp))
+        assertFalse(isSplitCockpitEligible(800.dp, 360.dp))
+        assertFalse(isSplitCockpitEligible(844.dp, 384.dp))
+        assertFalse(isSplitCockpitEligible(915.dp, 412.dp))
+        assertTrue(isSplitCockpitEligible(840.dp, 480.dp))
+        assertTrue(isSplitCockpitEligible(1024.dp, 768.dp))
+
         assertEquals(0.60f to 0.40f, splitCockpitWeights(840.dp))
         assertEquals(0.60f to 0.40f, splitCockpitWeights(900.dp))
         assertEquals(0.60f to 0.40f, splitCockpitWeights(959.dp))
@@ -258,8 +266,8 @@ class AdaptiveSplitCockpitTest {
         assertTrue(viewportBlock.contains("splitPaneTab = pane"))
 
         assertTrue(rootSrc.contains("internal fun SubViewBarHost("))
-        assertTrue(rootSrc.contains("isSplitCockpitEligible(currentWindowWidthDp)"))
-        assertTrue(rootSrc.contains("splitCockpitWeights(currentWindowWidthDp)"))
+        assertTrue(rootSrc.contains("isSplitCockpitEligible(effectiveViewportWidthDp, currentWindowHeightDp)"))
+        assertTrue(rootSrc.contains("splitCockpitWeights(effectiveViewportWidthDp)"))
         assertTrue(rootSrc.contains("resolveShellDestinationSelection("))
         assertTrue(rootSrc.contains("dockedDestination ="))
     }

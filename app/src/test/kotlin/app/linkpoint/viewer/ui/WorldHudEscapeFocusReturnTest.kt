@@ -610,7 +610,7 @@ class WorldHudEscapeFocusReturnTest {
                         throw e
                     }
                 }
-                LinkpointTheme(palette = Palettes.ALL.first()) {
+                LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
                     Box(Modifier.fillMaxSize()) {
                         AndroidView(
                             factory = { ctx ->
