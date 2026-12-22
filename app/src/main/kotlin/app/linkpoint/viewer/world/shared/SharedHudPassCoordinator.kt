@@ -173,7 +173,11 @@ class SharedHudPassCoordinator(
         return null
     }
 
-    /** Hit-test a single visible HUD [hudRootId] at pixel ([x], [y]) for sustained drag-grab updates. */
+    /**
+     * Hit-test a single visible HUD [hudRootId] at pixel ([x], [y]) for sustained drag-grab updates.
+     * When [targetLocalId] is non-null, only that prim is raycast so closer sibling prims cannot
+     * occlude the grabbed prim during a drag.
+     */
     fun pickHud(
         hudRootId: Long,
         transform: HudLayoutTransform,
@@ -181,6 +185,7 @@ class SharedHudPassCoordinator(
         y: Float,
         viewWidth: Int,
         viewHeight: Int,
+        targetLocalId: Long? = null,
     ): HudPickHit? {
         if (!canShowHudProvider() || viewWidth <= 0 || viewHeight <= 0) return null
         val snap = snapshotFor(hudRootId) ?: return null
@@ -204,11 +209,12 @@ class SharedHudPassCoordinator(
         )
         val liveRoot = scene.get(snap.rootObj.localId) ?: snap.rootObj
         val prims = snap.placements.mapNotNull { p ->
+            if (targetLocalId != null && p.obj.localId != targetLocalId) return@mapNotNull null
             val liveObj = scene.get(p.obj.localId) ?: p.obj
             if (resolveEffectiveHudClickAction(liveObj, scene, fallbackRoot = liveRoot) == ClickAction.IGNORE) {
                 return@mapNotNull null
             }
-            val faces = cpuFacesFor(liveObj) ?: return@mapNotNull null
+            val faces = rawCpuFacesFor(liveObj) ?: return@mapNotNull null
             HudPickPrim(liveObj.localId, p, liveObj.scale, faces, appearancesFor(liveObj, faces))
         }
         val hit = HudLayout.pick(origin, dir, prims) ?: return null
@@ -588,7 +594,7 @@ class SharedHudPassCoordinator(
             paddingTop = transform.paddingTop,
             paddingBottom = transform.paddingBottom,
         )
-        val faces = cpuFacesFor(liveObj)
+        val faces = rawCpuFacesFor(liveObj)
         if (faces != null) {
             val ndcX = 2f * centerX / viewWidth.coerceAtLeast(1) - 1f
             val ndcY = 1f - 2f * centerY / viewHeight.coerceAtLeast(1)
@@ -867,7 +873,7 @@ class SharedHudPassCoordinator(
         return PrimVolume.build(o.params).faces
     }
 
-    /** CPU geometry lookup for HUD picking and GLES upload fallback. */
+    /** CPU geometry lookup with planar UV projection applied for GLES HUD render upload fallback. */
     fun cpuFacesFor(o: SimObject): List<MeshFace>? {
         val rawFaces = rawCpuFacesFor(o) ?: return null
         if (o.pcode != PCode.PRIM) return rawFaces

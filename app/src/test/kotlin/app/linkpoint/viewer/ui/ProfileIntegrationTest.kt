@@ -130,8 +130,7 @@ class ProfileIntegrationTest {
     @Test
     fun myProfileAndResidentEntryPointsAreWiredAcrossShellsAndScreens() {
         val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
-        assertTrue("Root must collect host.profileTarget", rootSrc.contains("host.profileTarget.collectAsStateWithLifecycle()"))
-        assertTrue("Root must mount ProfileDialog for profileTarget", rootSrc.contains("ProfileDialog("))
+        assertFalse("Root must not mount legacy modal ProfileDialog", rootSrc.contains("ProfileDialog("))
         assertTrue("HeaderActionIcons must expose topbar_my_profile_button", rootSrc.contains("topbar_my_profile_button"))
         assertTrue(
             "HeaderActionIcons(ShellChromeState) must forward state.onOpenMyProfile",
@@ -163,6 +162,10 @@ class ProfileIntegrationTest {
 
         val moreSrc = listOf("MoreScreens.kt", "ContactsScreen.kt", "ProfileScreen.kt")
             .joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
+        assertTrue(
+            "MoreScreens must collect host.profileTarget for full-screen ProfileScreen",
+            moreSrc.contains("host.profileTarget.collectAsStateWithLifecycle()"),
+        )
         assertTrue("MoreScreen must expose My Profile entry", moreSrc.contains("more_item_my_profile"))
         assertTrue("MoreScreen My Profile entry must call host.openOwnProfile()", moreSrc.contains("host.openOwnProfile()"))
         assertTrue("ContactsScreen must expose Open Profile button", moreSrc.contains("contact_open_profile_"))
