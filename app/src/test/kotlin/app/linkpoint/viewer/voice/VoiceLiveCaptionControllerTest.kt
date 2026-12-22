@@ -1,8 +1,15 @@
 package app.linkpoint.viewer.voice
 
 import android.speech.SpeechRecognizer
+import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.chat.ChatTranslationController
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -23,11 +30,24 @@ class VoiceLiveCaptionControllerTest {
         var releaseCount = 0
         var activeRingBuffer: VoiceCaptionPcmRingBuffer? = null
         var callback: VoiceCaptionRecognizerCallback? = null
+        var lastLanguageTagOverride: String? = null
 
         override fun start(ringBuffer: VoiceCaptionPcmRingBuffer, callback: VoiceCaptionRecognizerCallback) {
             startCount++
             activeRingBuffer = ringBuffer
             this.callback = callback
+            lastLanguageTagOverride = null
+        }
+
+        override fun start(
+            ringBuffer: VoiceCaptionPcmRingBuffer,
+            callback: VoiceCaptionRecognizerCallback,
+            languageTagOverride: String?,
+        ) {
+            startCount++
+            activeRingBuffer = ringBuffer
+            this.callback = callback
+            lastLanguageTagOverride = languageTagOverride
         }
 
         override fun stop() {
@@ -318,5 +338,298 @@ class VoiceLiveCaptionControllerTest {
         } finally {
             TimeZone.setDefault(previousZone)
         }
+    }
+
+    @Test
+    fun spokenLanguageTagPassesOverrideToRecognizerAndRestartsCleanly() {
+        val recognizer = FakeRecognizerClient()
+        val controller = VoiceLiveCaptionController(
+            isSupportedProvider = { true },
+            recognizerClient = recognizer,
+            setAudioTap = { _, _ -> },
+            resolveSpeakerName = { "Alice Linden" },
+            initialEnabled = true,
+            initialSpokenLanguageTag = "ja",
+        )
+
+        controller.onVoiceSessionStateChanged(VoiceSessionState.CONNECTED)
+        assertEquals(1, recognizer.startCount)
+        assertEquals("ja", recognizer.lastLanguageTagOverride)
+        assertEquals("ja", controller.state.value.spokenLanguageTag)
+
+        recognizer.callback?.onFinalCaption("おはようございます")
+        assertEquals(1, controller.state.value.segments.size)
+
+        // Changing spoken language restarts recognizer cleanly while preserving finalized segments.
+        controller.setSpokenLanguageTag("es")
+        assertEquals(1, recognizer.stopCount)
+        assertEquals(2, recognizer.startCount)
+        assertEquals("es", recognizer.lastLanguageTagOverride)
+        assertEquals("es", controller.state.value.spokenLanguageTag)
+        assertEquals(1, controller.state.value.segments.size)
+
+        // Resetting to null reverts to default app locale without override.
+        controller.setSpokenLanguageTag(null)
+        assertEquals(2, recognizer.stopCount)
+        assertEquals(3, recognizer.startCount)
+        assertNull(recognizer.lastLanguageTagOverride)
+        assertNull(controller.state.value.spokenLanguageTag)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun finalizedCaptionTranslatesAsynchronouslyAndPatchesSegmentWithoutDroppingPartial() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val recognizer = FakeRecognizerClient()
+        val gate = CompletableDeferred<ChatTranslationController.AdHocTranslationOutcome>()
+
+        val controller = VoiceLiveCaptionController(
+            isSupportedProvider = { true },
+            recognizerClient = recognizer,
+            setAudioTap = { _, _ -> },
+            resolveSpeakerName = { "Alice Linden" },
+            initialEnabled = true,
+            initialTranslationEnabled = true,
+            initialSpokenLanguageTag = "ja",
+            translationScope = this,
+            translationDispatcher = dispatcher,
+            translateAdHoc = { _, _ -> gate.await() },
+        )
+
+        controller.onVoiceSessionStateChanged(VoiceSessionState.CONNECTED)
+        recognizer.callback?.onFinalCaption("こんにちは")
+
+        // Immediately stored with TRANSLATING status.
+        val before = controller.state.value.segments.single()
+        assertEquals("こんにちは", before.text)
+        assertNull(before.translatedText)
+        assertEquals(VoiceCaptionTranslationStatus.TRANSLATING, before.translationStatus)
+
+        // A new live partial arrives while translation is still in flight.
+        recognizer.callback?.onPartialCaption("お元気ですか")
+        assertEquals("お元気ですか", controller.state.value.partialSegment?.text)
+
+        // Translation completes and patches segment by ID without dropping the live partial.
+        gate.complete(
+            ChatTranslationController.AdHocTranslationOutcome(
+                result = TranslationResult.Translated(
+                    translatedText = "Hello",
+                    sourceLanguage = "ja",
+                    targetLanguage = "en",
+                ),
+                isMeteredConnection = false,
+                wifiOnlyEnabled = true,
+                isLowStorage = false,
+            ),
+        )
+        advanceUntilIdle()
+
+        val after = controller.state.value
+        val seg = after.segments.single()
+        assertEquals(before.id, seg.id)
+        assertEquals("こんにちは", seg.text)
+        assertEquals("Hello", seg.translatedText)
+        assertEquals("ja", seg.sourceLanguage)
+        assertEquals("en", seg.targetLanguage)
+        assertEquals(VoiceCaptionTranslationStatus.TRANSLATED, seg.translationStatus)
+        assertEquals("お元気ですか", after.partialSegment?.text)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun modelDownloadRequiredSurfacesGovernancePromptConfirmRetriesAndLowStorageCannotBypass() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val recognizer = FakeRecognizerClient()
+        val recordedAllowMetered = mutableListOf<Boolean>()
+        var lowStorageMode = false
+
+        val controller = VoiceLiveCaptionController(
+            isSupportedProvider = { true },
+            recognizerClient = recognizer,
+            setAudioTap = { _, _ -> },
+            resolveSpeakerName = { "Alice Linden" },
+            initialEnabled = true,
+            initialTranslationEnabled = true,
+            translationScope = this,
+            translationDispatcher = dispatcher,
+            translateAdHoc = { _, allowMetered ->
+                recordedAllowMetered += allowMetered
+                if (!allowMetered || lowStorageMode) {
+                    ChatTranslationController.AdHocTranslationOutcome(
+                        result = TranslationResult.ModelDownloadRequired(
+                            sourceLanguage = "ja",
+                            targetLanguage = "en",
+                            estimatedSizeMb = 30,
+                        ),
+                        isMeteredConnection = true,
+                        wifiOnlyEnabled = true,
+                        isLowStorage = lowStorageMode,
+                    )
+                } else {
+                    ChatTranslationController.AdHocTranslationOutcome(
+                        result = TranslationResult.Translated(
+                            translatedText = "Welcome",
+                            sourceLanguage = "ja",
+                            targetLanguage = "en",
+                        ),
+                        isMeteredConnection = true,
+                        wifiOnlyEnabled = true,
+                        isLowStorage = false,
+                    )
+                }
+            },
+        )
+
+        controller.onVoiceSessionStateChanged(VoiceSessionState.CONNECTED)
+        recognizer.callback?.onFinalCaption("ようこそ")
+        advanceUntilIdle()
+
+        val prompt = controller.state.value.pendingModelDownload
+        assertNotNull(prompt)
+        assertEquals("ja", prompt?.sourceLanguage)
+        assertEquals("en", prompt?.targetLanguage)
+        assertEquals(30, prompt?.estimatedSizeMb)
+        assertTrue(prompt?.isMeteredConnection == true)
+        assertTrue(prompt?.wifiOnlyEnabled == true)
+        assertFalse(prompt?.isLowStorage == true)
+        assertEquals("ようこそ", controller.state.value.segments.single().text)
+        assertEquals(
+            VoiceCaptionTranslationStatus.MODEL_DOWNLOAD_REQUIRED,
+            controller.state.value.segments.single().translationStatus,
+        )
+
+        // Confirming metered download retries with allowMeteredDownload = true.
+        controller.confirmPendingModelDownload()
+        advanceUntilIdle()
+
+        assertEquals(listOf(false, true), recordedAllowMetered)
+        assertNull(controller.state.value.pendingModelDownload)
+        assertEquals("Welcome", controller.state.value.segments.single().translatedText)
+        assertEquals(
+            VoiceCaptionTranslationStatus.TRANSLATED,
+            controller.state.value.segments.single().translationStatus,
+        )
+
+        // Low-storage block cannot be bypassed via confirmPendingModelDownload.
+        lowStorageMode = true
+        recognizer.callback?.onFinalCaption("ありがとう")
+        advanceUntilIdle()
+
+        val lowStoragePrompt = controller.state.value.pendingModelDownload
+        assertNotNull(lowStoragePrompt)
+        assertTrue(lowStoragePrompt?.isLowStorage == true)
+        val callsBeforeConfirm = recordedAllowMetered.size
+        controller.confirmPendingModelDownload()
+        advanceUntilIdle()
+
+        assertEquals(callsBeforeConfirm, recordedAllowMetered.size)
+        assertNull(controller.state.value.pendingModelDownload)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun inFlightTranslationsCancelledOnClearDisconnectReleaseAndDisable() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val recognizer = FakeRecognizerClient()
+        var activeGate = CompletableDeferred<ChatTranslationController.AdHocTranslationOutcome>()
+        var cancelledCount = 0
+
+        val controller = VoiceLiveCaptionController(
+            isSupportedProvider = { true },
+            recognizerClient = recognizer,
+            setAudioTap = { _, _ -> },
+            resolveSpeakerName = { "Alice Linden" },
+            initialEnabled = true,
+            initialTranslationEnabled = true,
+            translationScope = this,
+            translationDispatcher = dispatcher,
+            translateAdHoc = { _, _ ->
+                try {
+                    activeGate.await()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    cancelledCount++
+                    throw e
+                }
+            },
+        )
+
+        controller.onVoiceSessionStateChanged(VoiceSessionState.CONNECTED)
+
+        // 1. Cancelled on clearTranscript
+        recognizer.callback?.onFinalCaption("First line")
+        advanceUntilIdle()
+        controller.clearTranscript()
+        advanceUntilIdle()
+        assertEquals(1, cancelledCount)
+        assertTrue(controller.state.value.segments.isEmpty())
+
+        // 2. Cancelled on setTranslationEnabled(false)
+        activeGate = CompletableDeferred()
+        recognizer.callback?.onFinalCaption("Second line")
+        advanceUntilIdle()
+        controller.setTranslationEnabled(false)
+        advanceUntilIdle()
+        assertEquals(2, cancelledCount)
+        assertEquals(
+            VoiceCaptionTranslationStatus.NONE,
+            controller.state.value.segments.single().translationStatus,
+        )
+
+        // 3. Cancelled on resetForDisconnect
+        controller.setTranslationEnabled(true)
+        activeGate = CompletableDeferred()
+        recognizer.callback?.onFinalCaption("Third line")
+        advanceUntilIdle()
+        controller.resetForDisconnect()
+        advanceUntilIdle()
+        assertEquals(3, cancelledCount)
+        assertTrue(controller.state.value.segments.isEmpty())
+
+        // 4. Cancelled on release
+        controller.onVoiceSessionStateChanged(VoiceSessionState.CONNECTED)
+        activeGate = CompletableDeferred()
+        recognizer.callback?.onFinalCaption("Fourth line")
+        advanceUntilIdle()
+        controller.release()
+        advanceUntilIdle()
+        assertEquals(4, cancelledCount)
+    }
+
+    @Test
+    fun formatTranscriptOutputsBilingualForTranslatedAndSingleLanguageForUntranslated() {
+        val state = VoiceCaptionState(
+            supported = true,
+            enabled = true,
+            translationEnabled = true,
+            segments = listOf(
+                VoiceCaptionSegment(
+                    id = 1L,
+                    speakerId = UUID.randomUUID(),
+                    speakerName = "Alice Linden",
+                    text = "おはようございます",
+                    timestampMs = 1_000L,
+                    isFinal = true,
+                    translatedText = "Good morning",
+                    sourceLanguage = "ja",
+                    targetLanguage = "en",
+                    translationStatus = VoiceCaptionTranslationStatus.TRANSLATED,
+                ),
+                VoiceCaptionSegment(
+                    id = 2L,
+                    speakerId = UUID.randomUUID(),
+                    speakerName = "Bob Builder",
+                    text = "Welcome to the sandbox",
+                    timestampMs = 2_000L,
+                    isFinal = true,
+                ),
+            ),
+        )
+
+        val transcript = state.formatTranscript { "12:00:00" }
+        assertEquals(
+            "[12:00:00] Alice Linden [JA->EN]: Good morning (おはようございます)\n" +
+                "[12:00:00] Bob Builder: Welcome to the sandbox",
+            transcript,
+        )
     }
 }
