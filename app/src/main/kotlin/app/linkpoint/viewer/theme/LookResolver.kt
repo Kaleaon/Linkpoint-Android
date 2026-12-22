@@ -1095,7 +1095,6 @@ object LookResolver {
         NavChrome.TOP_PIVOT,
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
-        NavChrome.PSP_XMB,
         -> SliderTrackStyle.SHARP
 
         NavChrome.SKEUOMORPH -> SliderTrackStyle.TACTILE_GROOVE
@@ -1110,6 +1109,7 @@ object LookResolver {
         NavChrome.FRUTIGER_AERO,
         NavChrome.MAC_AQUA,
         NavChrome.LIQUID_GLASS,
+        NavChrome.PSP_XMB,
         NavChrome.M3_EXPRESSIVE,
         -> SliderTrackStyle.ROUNDED
     }
