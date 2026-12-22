@@ -250,6 +250,10 @@ fun LinkpointApp(
         }
     }
     val windowPosture = rememberWindowPosture()
+    val windowClass = rememberLinkpointWindowClass(
+        posture = windowPosture,
+        largeTypeEnabled = largeTypeEnabled,
+    )
     val keypadModeOverride by host.keypadModeOverrideEnabled.collectAsStateWithLifecycle()
     val keypadMode = rememberKeypadMode(developerOverrideEnabled = keypadModeOverride)
     val windowDensity = LocalDensity.current
@@ -275,6 +279,7 @@ fun LinkpointApp(
         LocalReduceMotionPreference provides reduceMotionEnabled,
         LocalLayoutDirection provides resolvedLayoutDirection,
         LocalWindowPosture provides windowPosture,
+        LocalLinkpointWindowClass provides windowClass,
         LocalWindowLayoutClass provides windowLayoutClass,
         LocalKeypadMode provides keypadMode,
         LocalSoftKeyRegistry provides host.softKeyHost,
@@ -561,7 +566,7 @@ private fun DeepLinkNavigationEffect(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Main(
+internal fun Main(
     host: ViewerHost,
     state: ConnectionState,
     isInPictureInPictureMode: Boolean = false,
@@ -569,14 +574,11 @@ private fun Main(
 ) {
     val session = host.session
     val layout = LocalLinkpointLayout.current
-    val windowPosture = LocalWindowPosture.current
+    val windowClass = currentLinkpointWindowClass()
     val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
-    val windowLayoutClass = LocalWindowLayoutClass.current
     val initialSplitEligible =
         resolveSplitCockpitMode(
-            availWidthDp = windowLayoutClass.widthDp,
-            posture = windowPosture,
-            availHeightDp = windowLayoutClass.heightDp,
+            windowClass = windowClass,
             desktopFloatersEnabled = desktopFloatersEnabled,
         ) != SplitCockpitMode.NONE
     var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
@@ -821,9 +823,7 @@ private fun Main(
     val currentPerformHaptic by rememberUpdatedState(performHaptic)
     val handleSelectDestination: (NavDestination) -> Unit = { tapped ->
         val activeSplitMode = resolveSplitCockpitMode(
-            availWidthDp = windowLayoutClass.widthDp,
-            posture = windowPosture,
-            availHeightDp = windowLayoutClass.heightDp,
+            windowClass = windowClass,
             desktopFloatersEnabled = desktopFloatersEnabled,
         )
         val floaterPanelId = tapped.toDesktopFloaterPanelId()
@@ -868,12 +868,7 @@ private fun Main(
                         )
                     }
                 val teleportSession by session.teleportSession.collectAsStateWithLifecycle()
-                val currentDensity = LocalDensity.current
-                val currentPostureForKeys = LocalWindowPosture.current
-                val currentWindowLayoutForKeys = LocalWindowLayoutClass.current
-                var activeContentWidthDp by remember {
-                    mutableFloatStateOf(currentWindowLayoutForKeys.widthDp)
-                }
+                val currentWindowClassForKeys = currentLinkpointWindowClass()
                 val hasOpenModal = showAppearanceSheet ||
                     showBalanceDialog ||
                     inventoryShareTarget != null ||
@@ -887,16 +882,13 @@ private fun Main(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .onSizeChanged { size ->
-                            activeContentWidthDp = with(currentDensity) { size.width.toDp().value }
-                        }
                         .onPreviewKeyEvent { keyEvent ->
                             val persistentRadarMapVisible = isSwitchableSecondaryPaneVisible(
                                 destination = currentDestination,
-                                availWidthDp = activeContentWidthDp,
-                                posture = currentPostureForKeys,
+                                availWidthDp = currentWindowClassForKeys.widthDp,
+                                posture = currentWindowClassForKeys.posture,
                                 sidePaneVisible = sidePaneVisible,
-                                availHeightDp = currentWindowLayoutForKeys.heightDp,
+                                availHeightDp = currentWindowClassForKeys.heightDp,
                             )
                             if (shouldCyclePersistentPaneOnKeyEvent(
                                     key = keyEvent.key,
@@ -918,8 +910,8 @@ private fun Main(
                             } else {
                                 floaterKeyboardController.updateWorkspaceBounds(
                                     DesktopWorkspaceBounds(
-                                        widthDp = currentWindowLayoutForKeys.widthDp,
-                                        heightDp = currentWindowLayoutForKeys.heightDp,
+                                        widthDp = currentWindowClassForKeys.widthDp,
+                                        heightDp = currentWindowClassForKeys.heightDp,
                                     ),
                                 )
                                 floaterKeyboardController.handleKeyEvent(
@@ -977,19 +969,15 @@ private fun Main(
                                     containerOriginInWindow = coords.positionInWindow()
                                 },
                         ) {
-                            val currentPosture = LocalWindowPosture.current
-                            val currentWindowLayout = LocalWindowLayoutClass.current
-                            val effectiveViewportWidthDp = maxWidth
-                            val currentWindowHeightDp = currentWindowLayout.heightDp.dp
+                            val currentWindowClass = currentLinkpointWindowClass()
+                            val currentPosture = currentWindowClass.posture
                             val splitMode = resolveSplitCockpitMode(
-                                availWidthDp = effectiveViewportWidthDp.value,
-                                posture = currentPosture,
-                                availHeightDp = currentWindowLayout.heightDp,
+                                windowClass = currentWindowClass,
                                 desktopFloatersEnabled = desktopFloatersEnabled,
                             )
                             val canSplit = splitMode != SplitCockpitMode.NONE ||
-                                isSplitCockpitEligible(effectiveViewportWidthDp, currentWindowHeightDp)
-                            val (worldWeight, dockedWeight) = splitCockpitWeights(effectiveViewportWidthDp)
+                                isSplitCockpitEligible(currentWindowClass)
+                            val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowClass)
                             SideEffect { splitCockpitAvailable = canSplit }
                             val useDesktopFloaters = currentDestination == NavDestination.WORLD &&
                                 !isZen &&
@@ -1018,7 +1006,6 @@ private fun Main(
                                     host = host,
                                     splitMode = splitMode,
                                     currentPosture = currentPosture,
-                                    currentWindowWidthDp = effectiveViewportWidthDp,
                                     containerOriginInWindow = containerOriginInWindow,
                                     containerMaxWidthPx = constraints.maxWidth.toFloat(),
                                     containerMaxHeightPx = constraints.maxHeight.toFloat(),
@@ -1039,11 +1026,7 @@ private fun Main(
                                 )
                             } else {
                                 val nonWorldSplitMode = if (currentDestination != NavDestination.WORLD) {
-                                    resolveNonWorldSplitMode(
-                                        availWidthDp = effectiveViewportWidthDp.value,
-                                        posture = currentPosture,
-                                        availHeightDp = currentWindowLayout.heightDp,
-                                    )
+                                    resolveNonWorldSplitMode(currentWindowClass)
                                 } else {
                                     SplitCockpitMode.NONE
                                 }
@@ -1207,7 +1190,11 @@ private fun Main(
             } else {
                 val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val isWide = maxWidth >= MEDIUM_WIDTH_BREAKPOINT
+                    val isWide = classifyLinkpointWindowClass(
+                        widthDp = maxWidth.value,
+                        heightDp = maxHeight.value,
+                        posture = windowClass.posture,
+                    ).useWideRail
                     val shellHeight = maxHeight
                     val isCompactHeight = shellHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
                     val isUltraCompactWidth = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
@@ -1534,7 +1521,6 @@ internal fun RootSplitCockpitContent(
     host: ViewerHost,
     splitMode: SplitCockpitMode,
     currentPosture: WindowPostureState,
-    currentWindowWidthDp: Dp,
     containerOriginInWindow: Offset,
     containerMaxWidthPx: Float,
     containerMaxHeightPx: Float,
@@ -1563,15 +1549,14 @@ internal fun RootSplitCockpitContent(
 
             else -> null
         }
-    val isWideTablet = currentWindowWidthDp >= SPLIT_COCKPIT_WIDE_WIDTH_DP
     FoldableTwoPaneScaffold(
         splitMode = splitMode,
         posture = currentPosture,
         containerOriginInWindow = containerOriginInWindow,
         containerWidthPx = containerMaxWidthPx,
         containerHeightPx = containerMaxHeightPx,
-        primaryWeight = if (isWideTablet) 0.64f else worldWeight,
-        secondaryWeight = if (isWideTablet) 0.36f else dockedWeight,
+        primaryWeight = worldWeight,
+        secondaryWeight = dockedWeight,
         tabletopFallbackPrimaryWeight = 0.5f,
         tabletopFallbackSecondaryWeight = 1f,
         bookFallbackPrimaryWeight = 0.5f,
@@ -2486,10 +2471,19 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
 }
 
 internal fun shouldCollapseHeaderActions(
+    windowClass: LinkpointWindowClass,
+): Boolean = windowClass.collapseHeaderActions
+
+internal fun shouldCollapseHeaderActions(
     screenWidthDp: Int,
     fontScale: Float,
     largeTypeEnabled: Boolean = false,
-): Boolean = screenWidthDp < 840 || effectiveFontScale(fontScale, largeTypeEnabled) > 1.3f
+): Boolean = classifyLinkpointWindowClass(
+    widthDp = screenWidthDp.toFloat(),
+    heightDp = 0f,
+    fontScale = fontScale,
+    largeTypeEnabled = largeTypeEnabled,
+).collapseHeaderActions
 
 internal fun shouldFoldBalanceIntoOverflow(screenWidthDp: Int): Boolean = screenWidthDp < 360
 
@@ -2508,16 +2502,15 @@ internal fun HeaderActionIcons(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val density = LocalDensity.current
     val performUiAudio = rememberUiAudioPerformer()
     val coroutineScope = rememberCoroutineScope()
     val resolvedSnack = snack ?: LocalSnackbarHostState.current
-    val largeTypeEnabled = LocalLargeTypeEnabled.current
-    val windowWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }
-    val foldBalanceIntoOverflow = isUltraCompactWidth || shouldFoldBalanceIntoOverflow(windowWidthDp)
+    val windowClass = currentLinkpointWindowClass()
+    val foldBalanceIntoOverflow =
+        isUltraCompactWidth || shouldFoldBalanceIntoOverflow(windowClass.widthDp.toInt())
     val collapseSecondary =
         forceCollapseSecondary ||
-            shouldCollapseHeaderActions(windowWidthDp, density.fontScale, largeTypeEnabled) ||
+            shouldCollapseHeaderActions(windowClass) ||
             foldBalanceIntoOverflow
     var showAccountHub by rememberSaveable { mutableStateOf(false) }
     var showAltSwitcher by rememberSaveable { mutableStateOf(false) }
