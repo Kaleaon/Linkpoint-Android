@@ -576,7 +576,10 @@ class MultiHudStateTest {
         val repoRoot = if (projectRoot.name == "app" || projectRoot.name == "world") projectRoot.parentFile else projectRoot
         val appRoot = File(repoRoot, "app")
         val worldRoot = File(repoRoot, "world")
-        val worldScreen = File(appRoot, "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
+        val worldScreen = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/WorldWornHudSheets.kt",
+        ).joinToString("\n") { File(appRoot, it).readText() }
         val worldRenderer = File(worldRoot, "src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt").readText()
         val glesRenderer = File(worldRoot, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt").readText()
         val sharedControls = File(worldRoot, "src/main/kotlin/app/linkpoint/viewer/world/shared/SharedHudControlCoordinator.kt").readText()

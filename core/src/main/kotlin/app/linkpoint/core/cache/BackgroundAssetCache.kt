@@ -96,12 +96,18 @@ class BackgroundAssetCacheEngine(
     fun updateCacheLimits(maxPendingWriteBytes: Long) {
         this.maxPendingWriteBytes = maxPendingWriteBytes.coerceAtLeast(0L)
     }
-    private data class PendingKey(val generation: Long, val bucket: CacheBucket, val key: String)
+    private data class PendingKey(
+        val generation: Long,
+        val bucket: CacheBucket,
+        val dirName: String,
+        val key: String,
+    )
 
     private data class WriteRequest(
         val generation: Long,
         val dirGeneration: Long,
         val bucket: CacheBucket,
+        val dirName: String,
         val cache: DiskByteCache,
         val key: String,
         val data: ByteArray,
@@ -146,7 +152,7 @@ class BackgroundAssetCacheEngine(
 
         writerJob = scope.launch(ioDispatcher) {
             for (req in writeQueue) {
-                val pk = PendingKey(req.generation, req.bucket, req.key)
+                val pk = PendingKey(req.generation, req.bucket, req.dirName, req.key)
                 try {
                     // Drop stale writes queued before a grid switch or full cache clear so they never land in the new grid.
                     if (req.generation != cacheGeneration.get()) continue
@@ -214,9 +220,8 @@ class BackgroundAssetCacheEngine(
         hooks: AvatarPrefetchHooks,
         pollIntervalMs: Long = DEFAULT_PREFETCH_POLL_MS,
         enabled: StateFlow<Boolean> = ALWAYS_ENABLED,
-        maxAvatars: Int = DEFAULT_PREFETCH_MAX_AVATARS,
+        maxAvatars: StateFlow<Int> = DEFAULT_PREFETCH_MAX_AVATARS_FLOW,
     ) {
-        val safeMaxAvatars = maxAvatars.coerceAtLeast(0)
         prefetchJob?.cancel()
         prefetchJob = scope.launch(ioDispatcher) {
             var lastVersion = -1L
@@ -235,7 +240,7 @@ class BackgroundAssetCacheEngine(
                                 scene = scene,
                                 selfId = selfIdProvider(),
                                 hooks = hooks,
-                                maxAvatars = safeMaxAvatars,
+                                maxAvatars = maxAvatars.value.coerceAtLeast(0),
                             )
                         }
                     }
@@ -247,6 +252,27 @@ class BackgroundAssetCacheEngine(
                 }
             }
         }
+    }
+
+    /**
+     * Backward-compatible overload accepting a fixed [maxAvatars] integer cap.
+     */
+    fun startAvatarPrefetcher(
+        sceneProvider: () -> SceneStore?,
+        selfIdProvider: () -> UUID?,
+        hooks: AvatarPrefetchHooks,
+        pollIntervalMs: Long = DEFAULT_PREFETCH_POLL_MS,
+        enabled: StateFlow<Boolean> = ALWAYS_ENABLED,
+        maxAvatars: Int,
+    ) {
+        startAvatarPrefetcher(
+            sceneProvider = sceneProvider,
+            selfIdProvider = selfIdProvider,
+            hooks = hooks,
+            pollIntervalMs = pollIntervalMs,
+            enabled = enabled,
+            maxAvatars = MutableStateFlow(maxAvatars),
+        )
     }
 
     /**
@@ -349,7 +375,7 @@ class BackgroundAssetCacheEngine(
                 if (overrides != null) {
                     for (override in overrides.values) {
                         override.textures.forEachIndexed { idx, rawId ->
-                            if (rawId == null || TextureSlot.entries.getOrNull(idx) == null) return@forEachIndexed
+                            if (rawId == null || app.linkpoint.core.scene.wireOverrideSlot(idx) == null) return@forEachIndexed
                             val resolved = AvatarAppearanceResolver.resolveTexture(rawId, appearance, avatar.textures)
                             if (!resolved.isInvisible) {
                                 warmTexture(resolved.textureId)
@@ -452,7 +478,7 @@ class BackgroundAssetCacheEngine(
         resetPendingWrites()
         while (true) {
             val req = writeQueue.tryReceive().getOrNull() ?: break
-            val pk = PendingKey(req.generation, req.bucket, req.key)
+            val pk = PendingKey(req.generation, req.bucket, req.dirName, req.key)
             if (pendingWrites.remove(pk, req.data)) {
                 pendingWriteBytes.addAndGet(-req.data.size.toLong())
             }
@@ -476,27 +502,30 @@ class BackgroundAssetCacheEngine(
     }
 
     private fun attachCacheHooks() {
-        for ((bucket, cache) in cacheManager.allDiskCaches()) {
-            cache.pendingReader = { key -> pendingWrites[PendingKey(cacheGeneration.get(), bucket, key)] }
+        for (managed in cacheManager.allManagedDiskCaches()) {
+            val bucket = managed.bucket
+            val dirName = managed.dirName
+            val cache = managed.cache
+            cache.pendingReader = { key -> pendingWrites[PendingKey(cacheGeneration.get(), bucket, dirName, key)] }
             cache.pendingRemover = { key ->
-                val removed = pendingWrites.remove(PendingKey(cacheGeneration.get(), bucket, key))
+                val removed = pendingWrites.remove(PendingKey(cacheGeneration.get(), bucket, dirName, key))
                 if (removed != null) {
                     val _ = pendingWriteBytes.addAndGet(-removed.size.toLong())
                 }
             }
             cache.backgroundWriter = { key, data, ts, expectedDirGen ->
-                enqueueWrite(bucket, cache, key, data, ts, expectedDirGen)
+                enqueueWrite(bucket, dirName, cache, key, data, ts, expectedDirGen)
             }
             cache.onBytesWritten = ::recordPersistedBytes
         }
     }
 
     private fun detachCacheHooks() {
-        for ((_, cache) in cacheManager.allDiskCaches()) {
-            cache.pendingReader = null
-            cache.pendingRemover = null
-            cache.backgroundWriter = null
-            cache.onBytesWritten = null
+        for (managed in cacheManager.allManagedDiskCaches()) {
+            managed.cache.pendingReader = null
+            managed.cache.pendingRemover = null
+            managed.cache.backgroundWriter = null
+            managed.cache.onBytesWritten = null
         }
     }
 
@@ -518,6 +547,7 @@ class BackgroundAssetCacheEngine(
 
     private fun enqueueWrite(
         bucket: CacheBucket,
+        dirName: String,
         cache: DiskByteCache,
         key: String,
         data: ByteArray,
@@ -535,11 +565,11 @@ class BackgroundAssetCacheEngine(
         val copy = data.copyOf()
         val generation = cacheGeneration.get()
         val dirGeneration = expectedDirGeneration ?: currentDirGen
-        val pk = PendingKey(generation, bucket, key)
+        val pk = PendingKey(generation, bucket, dirName, key)
         val previous = pendingWrites.put(pk, copy)
         if (previous != null) pendingWriteBytes.addAndGet(-previous.size.toLong())
         pendingWriteBytes.addAndGet(payloadSize)
-        val sent = writeQueue.trySend(WriteRequest(generation, dirGeneration, bucket, cache, key, copy, timestampMs))
+        val sent = writeQueue.trySend(WriteRequest(generation, dirGeneration, bucket, dirName, cache, key, copy, timestampMs))
         if (sent.isSuccess) {
             publishTelemetry()
             return true
@@ -603,6 +633,7 @@ class BackgroundAssetCacheEngine(
         const val DEFAULT_PREFETCH_MAX_AVATARS: Int = 24
         const val CONSTRAINED_PREFETCH_MAX_AVATARS: Int = 8
         private val ALWAYS_ENABLED: StateFlow<Boolean> = MutableStateFlow(true)
+        private val DEFAULT_PREFETCH_MAX_AVATARS_FLOW: StateFlow<Int> = MutableStateFlow(DEFAULT_PREFETCH_MAX_AVATARS)
 
         private val BAKED_SLOTS_TO_PREFETCH = intArrayOf(
             AvatarTextureSlots.HEAD_BAKED,

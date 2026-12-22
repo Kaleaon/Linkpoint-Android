@@ -689,10 +689,11 @@ class BoundedRenderCachesTest {
                 "gpuTextures.clearMediaTextures()" in worldRenderer,
         )
         assertTrue(
-            "GlesWorldRenderer uses PendingGpuCacheFlushSignal, drains it on the GL thread, and clears on context loss",
+            "GlesWorldRenderer uses PendingGpuCacheFlushSignal, drains it on the GL thread, resets terrain PBR caches, and clears on context loss",
             glesRenderer.contains("private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()") &&
                 glesRenderer.contains("drainPendingGpuCacheFlush()") &&
                 glesRenderer.contains("textures?.flushCachedTextures()") &&
+                "envPasses?.resetTerrainPbrCaches()" in glesRenderer &&
                 "textures?.clearMediaTextures()" in glesRenderer &&
                 glesRenderer.contains("pendingGpuCacheFlush.clear()"),
         )

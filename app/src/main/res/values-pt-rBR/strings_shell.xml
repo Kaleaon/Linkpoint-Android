@@ -58,6 +58,9 @@
         <item quantity="many">RETOMAR (+%1$d novos)</item>
         <item quantity="other">RETOMAR (+%1$d novos)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">ERRO</string>
+    <string name="dest_grid_console_severity_info">INFO</string>
+    <string name="dest_grid_console_severity_warn">AVISO</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Registro de telemetria ao vivo (%1$d entrada)</item>
         <item quantity="many">Registro de telemetria ao vivo (%1$d entradas)</item>
@@ -562,6 +565,9 @@
     <string name="parcel_audio_bar_badge_live">AO VIVO</string>
     <string name="parcel_audio_bar_badge_paused">PAUSADO</string>
     <string name="parcel_audio_bar_badge_stopped">PARADO</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">Alternar háptica reativa ao ritmo da música</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">Háptica de ritmo desativada</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">Háptica de ritmo ativada</string>
     <string name="parcel_audio_bar_collapse_cd">Recolher controles de música da parcela</string>
     <string name="parcel_audio_bar_collapsed_state">Recolhido</string>
     <string name="parcel_audio_bar_error_fallback">Erro de transmissão. Toque em Tentar novamente para reconectar.</string>
@@ -681,6 +687,8 @@
     <string name="service_live_update_chip_voice_connecting">Voz…</string>
     <string name="service_live_update_chip_voice_listen_only">Ouvir</string>
     <string name="service_live_update_chip_voice_muted">Mudo</string>
+    <string name="service_live_update_rally_content">Reunião · %1$s · %2$d/%3$d chegaram</string>
+    <string name="service_live_update_rally_content_short">Reunião · %1$d/%2$d chegaram</string>
     <string name="service_region_restart_content">Região reiniciando</string>
     <string name="service_status_audio_muted">Áudio do mundo silenciado</string>
     <string name="service_status_connected">Conectado</string>
@@ -988,12 +996,18 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_chrome_audio_off">Áudio desativado</string>
     <string name="shell_chrome_audio_on">Áudio ativado</string>
     <string name="shell_chrome_close_named_cd">Fechar %1$s</string>
-    <string name="shell_classic_app_file_view_world_help">Arquivo View World Help</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
     <string name="shell_classic_app_playlist">LISTA DE REPRODUÇÃO</string>
+    <string name="shell_classic_menu_balance">Saldo</string>
+    <string name="shell_classic_menu_file">Arquivo</string>
+    <string name="shell_classic_menu_help">Ajuda</string>
+    <string name="shell_classic_menu_more_hub">Central Mais</string>
+    <string name="shell_classic_menu_view">Exibir</string>
+    <string name="shell_classic_menu_world">Mundo</string>
     <string name="shell_classic_start">Comecem.</string>
     <string name="shell_classic_start_menu">Menu de início</string>
+    <string name="shell_classic_winamp_status_online">Second Life · Online</string>
     <string name="shell_crystal_loader_content_description">Carregando</string>
     <string name="shell_crystal_logo_content_description">Logotipo de cristal do Linkpoint</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>

@@ -2,11 +2,12 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v1.json",
   "schemaVersion": 1,
   "sourceCommit": "001dacaafbdeafeb6152995c9c4143a31b4a3187",
-  "contentHash": "sha256:162bc27bd3bb584c639ed44337fcd38cb9a778010d3ca87aa74f44b887d20b19",
+  "contentHash": "sha256:5d420d634fd29b36735c82cf5f6e56bbd29cb4584117174e553678a5946c057c",
+  "sourceContentHash": "sha256:5d420d634fd29b36735c82cf5f6e56bbd29cb4584117174e553678a5946c057c",
   "metadata": {
     "id": "linkpoint-skin-contracts",
     "name": "Linkpoint Canonical Skin-Control & AGSL Shader Contracts",
-    "description": "Canonical parameter ranges for Android 13+ AGSL RuntimeShaders, all 21 NavChrome values, and all 41 chrome enum values across SliderTrackStyle, LoginHeaderStyle, and PreviewCardChrome, paired with docs/layout-schema.v3.json and docs/shared/look.js.",
+    "description": "Canonical parameter ranges for Android 13+ AGSL RuntimeShaders, all 21 NavChrome values, and all 42 chrome enum values across SliderTrackStyle, LoginHeaderStyle, and PreviewCardChrome, paired with docs/layout-schema.v3.json and docs/shared/look.js.",
     "version": "1.0.0",
     "references": {
       "layoutSchema": "docs/layout-schema.v3.json",
@@ -105,7 +106,7 @@
       "minApiLevel": 33,
       "fallbackMinApiLevel": 26,
       "fallbackStrategy": "Solid base round-rect fill + 4-stop vertical wet-glass horizon gradient overlay",
-      "defaultCornerRadiusDp": 14,
+      "defaultCornerRadiusDp": 12,
       "uniforms": [
         {
           "name": "uResolution",
@@ -442,6 +443,10 @@
       {
         "name": "SWISS_HAIRLINE",
         "description": "Minimal hairline-ruled Swiss grid preview card."
+      },
+      {
+        "name": "ART_DECO_STEPPED",
+        "description": "Stepped geometric Art Deco preview card with metallic gold corner hairlines."
       },
       {
         "name": "BRUTALIST_FRAME",

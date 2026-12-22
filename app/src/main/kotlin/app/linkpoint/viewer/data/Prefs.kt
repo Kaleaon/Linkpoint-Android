@@ -3654,6 +3654,18 @@ class Prefs(
         get() = sp.getString("phototools_saved_look_presets_json", "[]") ?: "[]"
         set(v) = sp.edit { putString("phototools_saved_look_presets_json", v) }
 
+    fun loadCinematicLook(): app.linkpoint.core.scene.CinematicLookSettings = app.linkpoint.core.scene.CinematicLookCodec.decodeSettings(cinematicLookJson)
+
+    fun saveCinematicLook(settings: app.linkpoint.core.scene.CinematicLookSettings) {
+        cinematicLookJson = app.linkpoint.core.scene.CinematicLookCodec.encodeSettings(settings)
+    }
+
+    fun loadSavedLookPresets(): List<app.linkpoint.core.scene.SavedLookPreset> = app.linkpoint.core.scene.CinematicLookCodec.decodePresets(savedLookPresetsJson)
+
+    fun saveSavedLookPresets(presets: List<app.linkpoint.core.scene.SavedLookPreset>) {
+        savedLookPresetsJson = app.linkpoint.core.scene.CinematicLookCodec.encodePresets(presets)
+    }
+
     /** Per-grid persisted recent teleport history for the searchable dropdown picker. */
     fun loadRecentTeleportLocations(gridKey: String): List<app.linkpoint.core.model.TeleportHistoryEntry> {
         val canonicalKey = "recent_teleports_${canonicalGridCacheKey(gridKey)}"
@@ -3951,4 +3963,15 @@ class Prefs(
         }
     }
 
+    fun registerOnSharedPreferenceChangeListener(
+        listener: SharedPreferences.OnSharedPreferenceChangeListener,
+    ) {
+        sp.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun unregisterOnSharedPreferenceChangeListener(
+        listener: SharedPreferences.OnSharedPreferenceChangeListener,
+    ) {
+        sp.unregisterOnSharedPreferenceChangeListener(listener)
+    }
 }

@@ -467,10 +467,12 @@ class PlanetRenderer(
         onVulkanInitFailed = { t ->
             Log.w(TAG, "Filament Vulkan init failed in PlanetRenderer; falling back to OpenGL ES", t)
         },
+        isAsynchronousModeEnabled = { engine -> engine.isAsynchronousModeEnabled() },
     )
     private val engine: Engine = engineInitResult.engine
     val activeFilamentApi: FilamentBackendApi = engineInitResult.activeApi
     val vulkanFallbackReason: RenderFallbackReason? = engineInitResult.fallbackReason
+    val isAsynchronousModeEnabled: Boolean = engineInitResult.asynchronousModeEnabled
 
     /**
      * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android
@@ -1025,15 +1027,21 @@ class PlanetRenderer(
         }
         drainPendingDeviceTier()
         syncVSyncAndDisplayInfo()
-        if (!AdaptiveVSyncController.shouldRenderFrame(
+        val shouldRender = AdaptiveVSyncController.shouldRenderFrame(
+            frameTimeNanos = frameTimeNs,
+            lastRenderedFrameNanos = lastRenderedFrameNanos,
+            decision = currentVSyncDecision,
+        ) && WorldRenderOptimization.shouldRenderFrame(
+            frameTimeNanos = frameTimeNs,
+            lastRenderedFrameNanos = lastRenderedFrameNanos,
+            batterySaverEnabled = activeProfile.capTo30Fps,
+        )
+        if (!shouldRenderOrSkipFilamentFrame(
+                destroyed = destroyed,
+                hasRenderer = true,
+                shouldRender = shouldRender,
                 frameTimeNanos = frameTimeNs,
-                lastRenderedFrameNanos = lastRenderedFrameNanos,
-                decision = currentVSyncDecision,
-            ) ||
-            !WorldRenderOptimization.shouldRenderFrame(
-                frameTimeNanos = frameTimeNs,
-                lastRenderedFrameNanos = lastRenderedFrameNanos,
-                batterySaverEnabled = activeProfile.capTo30Fps,
+                onSkipFrame = { renderer.skipFrame(it) },
             )
         ) {
             return
@@ -1530,6 +1538,18 @@ internal class PlanetMaterials(
             setFloat4("uKhrEmissiveXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
             setFloat("uKhrEmissiveRotation", identityKhr.rotation)
             setTexture2d("uEmissiveMap", fallbackTexture2d)
+            setFloat("uIor", pbr.ior)
+            setFloat("uSpecularFactor", pbr.specularFactor)
+            setFloat3(
+                "uSpecularColorFactor",
+                pbr.specularColorFactor.getOrElse(0) { 1f },
+                pbr.specularColorFactor.getOrElse(1) { 1f },
+                pbr.specularColorFactor.getOrElse(2) { 1f },
+            )
+            setFloat("uUseSpecularMap", 0f)
+            setFloat4("uKhrSpecularXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
+            setFloat("uKhrSpecularRotation", identityKhr.rotation)
+            setTexture2d("uSpecularMap", fallbackTexture2d)
             setFloat("uUseProjector", 0f)
             ProjectorShadowBindingLogic.applyShadowParams(
                 shadowTexture = null,

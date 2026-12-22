@@ -284,7 +284,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": False,
-                "import_build": False,
+                "import_build": True,
                 "benchmarks": True,
                 "opensim": True,
             },
@@ -530,7 +530,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": False,
-                "import_build": False,
+                "import_build": True,
                 "benchmarks": True,
                 "opensim": False,
             },
@@ -699,6 +699,12 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertFalse(flags["filament_matc"], flags)
 
     def test_macrobenchmark_paths_trigger_app_instrumentation(self) -> None:
+        refresh_workflows = (
+            ".github/workflows/thermal-stability-baseline-refresh.yml",
+            ".github/workflows/macrobenchmark-baseline-refresh.yml",
+            ".github/workflows/baseline-profile-refresh.yml",
+            ".github/workflows/pss-soak-baseline-refresh.yml",
+        )
         for path in (
             "macrobenchmark/build.gradle.kts",
             "macrobenchmark/src/main/kotlin/app/linkpoint/macrobenchmark/StartupBenchmark.kt",
@@ -709,7 +715,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "tools/ci/report_pss_soak.py",
             "tools/ci/thermal_stability_baseline.json",
             "tools/ci/verify_thermal_stability_report.py",
-            ".github/workflows/thermal-stability-baseline-refresh.yml",
+            *refresh_workflows,
             "tools/ci/report_benchmarks.py",
         ):
             with self.subTest(path=path):
@@ -718,6 +724,33 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertFalse(flags["core"], flags)
                 self.assertFalse(flags["mockgrid"], flags)
                 self.assertFalse(flags["import_build"], flags)
+                if path in refresh_workflows:
+                    self.assertTrue(flags["ci_helpers"], flags)
+                    self.assertFalse(flags["benchmarks"], flags)
+
+    def test_install_ccache_script_triggers_app_build_and_instrumentation_only(self) -> None:
+        flags = detector.classify_changed_files(["tools/ci/install_ccache.sh"])
+        self.assertEqual(
+            flags,
+            {
+                "code": True,
+                "ci_helpers": True,
+                "spotless": False,
+                "spotless_full": False,
+                "core": False,
+                "mockgrid": False,
+                "jvm_gradle": False,
+                "jvm_tests": False,
+                "app": False,
+                "wear": False,
+                "filament_matc": False,
+                "app_build": True,
+                "app_instrumentation": True,
+                "import_build": False,
+                "benchmarks": False,
+                "opensim": False,
+            },
+        )
 
     def test_world_renderer_and_core_viewport_ui_paths_trigger_app_instrumentation(self) -> None:
         for path in (
@@ -881,6 +914,16 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertFalse(gmd_flags["filament_matc"])
         self.assertFalse(gmd_flags["jvm_gradle"])
 
+        ccache_flags = detector.classify_changed_files([".github/actions/setup-ccache/action.yml"])
+        self.assertTrue(ccache_flags["ci_helpers"])
+        self.assertTrue(ccache_flags["app_build"])
+        self.assertTrue(ccache_flags["app_instrumentation"])
+        self.assertTrue(ccache_flags["import_build"])
+        self.assertFalse(ccache_flags["app"])
+        self.assertFalse(ccache_flags["wear"])
+        self.assertFalse(ccache_flags["filament_matc"])
+        self.assertFalse(ccache_flags["jvm_gradle"])
+
     def test_wear_paths_trigger_wear_without_app_or_matc(self) -> None:
         for path in (
             "wear/src/main/AndroidManifest.xml",
@@ -986,9 +1029,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             ("tools/ci/benchmark_baseline.json", False, False),
             ("tools/ci/report_benchmarks.py", True, True),
             (".github/workflows/benchmark-baseline-refresh.yml", False, False),
-            (".github/workflows/macrobenchmark-baseline-refresh.yml", False, False),
-            (".github/workflows/baseline-profile-refresh.yml", False, False),
-            (".github/workflows/pss-soak-baseline-refresh.yml", False, False),
         ):
             with self.subTest(path=path):
                 flags = detector.classify_changed_files([path])
@@ -1075,6 +1115,11 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "app/src/debug/res/xml/network_security_config.xml",
             "app/src/main/AndroidManifest.xml",
             "app/src/main/res/values/strings.xml",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt",
+            "core/src/main/kotlin/app/linkpoint/core/util/Protocol.kt",
+            "app/src/main/java/app/linkpoint/viewer/LegacyHelper.java",
+            "app/src/main/assets/fonts/default.ttf",
+            "app/src/main/baseline-prof.txt",
             "core/src/main/resources/message_template.msg",
             "gradle/libs.versions.toml",
             "gradlew",
@@ -1100,6 +1145,8 @@ class ClassifyChangedFilesTest(unittest.TestCase):
 
         non_import_build_paths = [
             "docs/IMPORT-BUILD.md",
+            "app/src/main/design-tokens/tokens.json",
+            "materials/README.md",
             "core/src/test/kotlin/app/linkpoint/core/FooTest.kt",
             "app/src/test/kotlin/app/linkpoint/viewer/UiTest.kt",
             "tools/ci/report_junit.py",
@@ -2628,9 +2675,9 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             if str(step.get("uses") or "").startswith("gradle/actions/setup-gradle@")
         ]
         self.assertEqual(len(gradle_steps), 1)
-        self.assertEqual(
+        self.assertIs(
             gradle_steps[0].get("with", {}).get("cache-read-only"),
-            "${{ github.event_name == 'pull_request' }}",
+            True,
         )
 
     def _run_opensim_workload_select_step(self, env_overrides: dict[str, str]) -> dict[str, str]:
@@ -2703,21 +2750,18 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
     def test_opensim_live_workflow_opt_in_pr_workload_job_guards_and_baseline_check(self) -> None:
         workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
-        self.assertIn("opensim-workload-pr", workflow["jobs"])
-        pr_job = workflow["jobs"]["opensim-workload-pr"]
-        self.assertEqual(pr_job.get("name"), "OpenSim Workload (PR Opt-In)")
-        self.assertEqual(
-            pr_job.get("if"),
-            "github.event_name == 'pull_request' && !github.event.pull_request.draft "
-            "&& github.event.action != 'closed' "
-            "&& contains(github.event.pull_request.labels.*.name, 'run-opensim-workload')",
-        )
+        triggers = workflow.get("on") or workflow.get("true") or workflow.get(True) or {}
+        dispatch_inputs = triggers.get("workflow_dispatch", {}).get("inputs", {})
+        self.assertNotIn("refresh_baseline", dispatch_inputs)
+        self.assertNotIn("opensim-workload-baseline-refresh", workflow["jobs"])
+        self.assertNotIn("opensim-workload-pr", workflow["jobs"])
 
-        steps = pr_job["steps"]
-        gradle_steps = [s for s in steps if str(s.get("uses") or "").startswith("gradle/actions/setup-gradle@")]
-        self.assertEqual(len(gradle_steps), 1)
-        self.assertIs(gradle_steps[0].get("with", {}).get("cache-read-only"), True)
+        workload_job = workflow["jobs"]["opensim-workload-benchmarks"]
+        workload_if = str(workload_job.get("if") or "")
+        self.assertIn("contains(github.event.pull_request.labels.*.name, 'run-opensim-benchmarks')", workload_if)
+        self.assertNotIn("run-opensim-workload", workload_if)
 
+        steps = workload_job["steps"]
         by_id = {s.get("id"): (idx, s) for idx, s in enumerate(steps) if isinstance(s, dict) and s.get("id")}
         self.assertIn("run-workload", by_id)
         self.assertIn("compare-workload-baseline", by_id)
@@ -2727,14 +2771,16 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
         run_cmd = str(run_step.get("run") or "")
         self.assertIn("python3 tools/opensim/live.py", run_cmd)
-        self.assertIn("--profile sparse-baseline", run_cmd)
+        self.assertIn('--profile "${{ matrix.profile }}"', run_cmd)
         self.assertIn("--report-dir build/opensim-workload-reports", run_cmd)
+        self.assertNotIn("REFRESH_BASELINE", run_cmd)
 
         cmp_cmd = str(cmp_step.get("run") or "")
         self.assertIn("python3 tools/ci/report_benchmarks.py", cmp_cmd)
         self.assertIn("--baseline tools/ci/opensim_workload_baseline.json", cmp_cmd)
-        self.assertIn("--suite sparse-baseline", cmp_cmd)
+        self.assertIn('--suite "${{ matrix.profile }}"', cmp_cmd)
         self.assertIn("--min-samples 1", cmp_cmd)
+        self.assertNotIn("REFRESH_BASELINE", cmp_cmd)
 
     def test_opensim_decision_step_handles_api_skip_run_fallback_and_events(self) -> None:
         live_pages: dict[str, tuple[int, object, dict[str, str] | None]] = {}

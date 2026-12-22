@@ -7,12 +7,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.layout.LpLayoutModel
 
 /**
  * Structural navigation chrome for each of Linkpoint's orthogonal layout packs
@@ -350,6 +353,7 @@ object LayoutPacks {
 
     /** Curated signature combinations from linkpoint-design and classic app skins for one-tap selection. */
     val FEATURED_COMBOS: List<FeaturedDesignCombo> = listOf(
+        FeaturedDesignCombo("terminal_ink", "Ink Terminal", TERMINAL.key, "ink"),
         FeaturedDesignCombo("cyberpunk_vaporwave", "Cyberpunk", CYBERPUNK.key, "vaporwave"),
         FeaturedDesignCombo("liquid_glass_light", "Liquid Glass", LIQUID_GLASS.key, "liquid_glass"),
         FeaturedDesignCombo("pipboy_3000", "Pip-Boy 3000", PIP_BOY.key, "pipboy_green"),
@@ -357,12 +361,19 @@ object LayoutPacks {
         FeaturedDesignCombo("metro_zune_hd", "Zune Metro", METRO.key, "metro_zune"),
         FeaturedDesignCombo("winamp_classic_combo", "Winamp 2.x", WINAMP.key, "winamp_classic"),
         FeaturedDesignCombo("win95_desktop", "Windows 95", WIN95.key, "win95_classic"),
-        FeaturedDesignCombo("frutiger_aero_glass", "Frutiger Aero", FRUTIGER_AERO.key, "aero_aurora"),
+        FeaturedDesignCombo(
+            id = "frutiger_aero_glass",
+            label = "Frutiger Aero",
+            layoutKey = FRUTIGER_AERO.key,
+            paletteKey = "aero",
+            labelRes = R.string.settings_theme_combo_frutiger_aero_glass_label,
+        ),
         FeaturedDesignCombo("psp_xmb_wave", "PSP XMB", PSP_XMB.key, "xmb_wave"),
         FeaturedDesignCombo("mac_aqua_gel", "Mac OS Aqua", MAC_AQUA.key, "aqua_pinstripe"),
         FeaturedDesignCombo("stargate_atlantis", "Stargate Atlantis", STARGATE.key, "stargate_atlantis"),
         FeaturedDesignCombo("m3_expressive_dark", "M3 Expressive", M3_EXPRESSIVE.key, "material_design_dark"),
         FeaturedDesignCombo("lcars_tng", "LCARS TNG", LCARS.key, "lcars_tng"),
+        FeaturedDesignCombo("art_deco_gold", "Art Deco", RULE_RAIL.key, "deco"),
     )
 
     fun byKey(key: String?): LayoutPack {
@@ -421,8 +432,9 @@ object LayoutPacks {
 
             else -> FontWeight.SemiBold
         }
-        if (!largeTypeEnabled) {
-            return Typography(
+        val minMetadataDp = LpLayoutModel.geometryFor(pack.key).minMetadataDp
+        val resolved = if (!largeTypeEnabled) {
+            Typography(
                 displayLarge = base.displayLarge.copy(fontFamily = df, fontWeight = headlineWeight),
                 displayMedium = base.displayMedium.copy(fontFamily = df, fontWeight = headlineWeight),
                 displaySmall = base.displaySmall.copy(fontFamily = df, fontWeight = headlineWeight),
@@ -439,61 +451,120 @@ object LayoutPacks {
                 labelMedium = base.labelMedium.copy(fontFamily = bf, fontWeight = FontWeight.Medium),
                 labelSmall = base.labelSmall.copy(fontFamily = bf),
             )
+        } else {
+            Typography(
+                displayLarge = base.displayLarge.copy(fontFamily = df, fontWeight = headlineWeight, fontSize = 36.sp, lineHeight = 48.sp),
+                displayMedium = base.displayMedium.copy(fontFamily = df, fontWeight = headlineWeight, fontSize = 34.sp, lineHeight = 46.sp),
+                displaySmall = base.displaySmall.copy(fontFamily = df, fontWeight = headlineWeight, fontSize = 32.sp, lineHeight = 44.sp),
+                headlineLarge = base.headlineLarge.copy(
+                    fontFamily = df,
+                    fontWeight = headlineWeight,
+                    letterSpacing = tracking,
+                    fontSize = 32.sp,
+                    lineHeight = 44.sp,
+                ),
+                headlineMedium = base.headlineMedium.copy(
+                    fontFamily = df,
+                    fontWeight = headlineWeight,
+                    letterSpacing = tracking,
+                    fontSize = 28.sp,
+                    lineHeight = 40.sp,
+                ),
+                headlineSmall = base.headlineSmall.copy(
+                    fontFamily = df,
+                    fontWeight = headlineWeight,
+                    letterSpacing = tracking,
+                    fontSize = 26.sp,
+                    lineHeight = 36.sp,
+                ),
+                titleLarge = base.titleLarge.copy(
+                    fontFamily = df,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = tracking,
+                    fontSize = 22.sp,
+                    lineHeight = 32.sp,
+                ),
+                titleMedium = base.titleMedium.copy(
+                    fontFamily = df,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = tracking,
+                    fontSize = 20.sp,
+                    lineHeight = 28.sp,
+                ),
+                titleSmall = base.titleSmall.copy(
+                    fontFamily = df,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = tracking,
+                    fontSize = 18.sp,
+                    lineHeight = 26.sp,
+                ),
+                bodyLarge = base.bodyLarge.copy(fontFamily = bf, fontSize = 18.sp, lineHeight = 29.sp),
+                bodyMedium = base.bodyMedium.copy(fontFamily = bf, fontSize = 18.sp, lineHeight = 29.sp),
+                bodySmall = base.bodySmall.copy(fontFamily = bf, fontSize = 16.sp, lineHeight = 26.sp),
+                labelLarge = base.labelLarge.copy(fontFamily = df, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp),
+                labelMedium = base.labelMedium.copy(fontFamily = bf, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 22.sp),
+                labelSmall = base.labelSmall.copy(fontFamily = bf, fontSize = 14.sp, lineHeight = 22.sp),
+            )
         }
-        return Typography(
-            displayLarge = base.displayLarge.copy(fontFamily = df, fontWeight = headlineWeight, fontSize = 36.sp, lineHeight = 48.sp),
-            displayMedium = base.displayMedium.copy(fontFamily = df, fontWeight = headlineWeight, fontSize = 34.sp, lineHeight = 46.sp),
-            displaySmall = base.displaySmall.copy(fontFamily = df, fontWeight = headlineWeight, fontSize = 32.sp, lineHeight = 44.sp),
-            headlineLarge = base.headlineLarge.copy(
-                fontFamily = df,
-                fontWeight = headlineWeight,
-                letterSpacing = tracking,
-                fontSize = 32.sp,
-                lineHeight = 44.sp,
-            ),
-            headlineMedium = base.headlineMedium.copy(
-                fontFamily = df,
-                fontWeight = headlineWeight,
-                letterSpacing = tracking,
-                fontSize = 28.sp,
-                lineHeight = 40.sp,
-            ),
-            headlineSmall = base.headlineSmall.copy(
-                fontFamily = df,
-                fontWeight = headlineWeight,
-                letterSpacing = tracking,
-                fontSize = 26.sp,
-                lineHeight = 36.sp,
-            ),
-            titleLarge = base.titleLarge.copy(
-                fontFamily = df,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = tracking,
-                fontSize = 22.sp,
-                lineHeight = 32.sp,
-            ),
-            titleMedium = base.titleMedium.copy(
-                fontFamily = df,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = tracking,
-                fontSize = 20.sp,
-                lineHeight = 28.sp,
-            ),
-            titleSmall = base.titleSmall.copy(
-                fontFamily = df,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = tracking,
-                fontSize = 18.sp,
-                lineHeight = 26.sp,
-            ),
-            bodyLarge = base.bodyLarge.copy(fontFamily = bf, fontSize = 18.sp, lineHeight = 29.sp),
-            bodyMedium = base.bodyMedium.copy(fontFamily = bf, fontSize = 18.sp, lineHeight = 29.sp),
-            bodySmall = base.bodySmall.copy(fontFamily = bf, fontSize = 16.sp, lineHeight = 26.sp),
-            labelLarge = base.labelLarge.copy(fontFamily = df, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp),
-            labelMedium = base.labelMedium.copy(fontFamily = bf, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 22.sp),
-            labelSmall = base.labelSmall.copy(fontFamily = bf, fontSize = 14.sp, lineHeight = 22.sp),
-        )
+        return resolved.clampToMinMetadataDp(minMetadataDp)
     }
+}
+
+/**
+ * Clamps a metadata font [size] up to [minMetadataDp] (in `sp`) when [minMetadataDp] is positive.
+ * Returns [size] unchanged when [minMetadataDp] <= 0, [size] is not in `sp`, or [size] already
+ * meets the floor.
+ */
+fun clampMetadataFontSize(size: TextUnit, minMetadataDp: Int): TextUnit {
+    if (minMetadataDp <= 0 || !size.isSp) return size
+    val floor = minMetadataDp.toFloat()
+    return if (size.value < floor) floor.sp else size
+}
+
+/**
+ * Scales [lineHeight] proportionally when [fontSize] is raised to [minMetadataDp] (in `sp`),
+ * preventing vertical clipping on monospaced lines. Returns [lineHeight] unchanged when no
+ * clamping applies.
+ */
+fun clampMetadataLineHeight(
+    fontSize: TextUnit,
+    lineHeight: TextUnit,
+    minMetadataDp: Int,
+): TextUnit {
+    if (minMetadataDp <= 0 || !fontSize.isSp || !lineHeight.isSp) return lineHeight
+    val floor = minMetadataDp.toFloat()
+    if (fontSize.value <= 0f || fontSize.value >= floor) return lineHeight
+    return (lineHeight.value * (floor / fontSize.value)).sp
+}
+
+private fun TextStyle.clampToMinMetadataDp(minMetadataDp: Int): TextStyle {
+    val clampedFontSize = clampMetadataFontSize(fontSize, minMetadataDp)
+    if (clampedFontSize == fontSize) return this
+    return copy(
+        fontSize = clampedFontSize,
+        lineHeight = clampMetadataLineHeight(fontSize, lineHeight, minMetadataDp),
+    )
+}
+
+private fun Typography.clampToMinMetadataDp(minMetadataDp: Int): Typography {
+    if (minMetadataDp <= 0) return this
+    return Typography(
+        displayLarge = displayLarge.clampToMinMetadataDp(minMetadataDp),
+        displayMedium = displayMedium.clampToMinMetadataDp(minMetadataDp),
+        displaySmall = displaySmall.clampToMinMetadataDp(minMetadataDp),
+        headlineLarge = headlineLarge.clampToMinMetadataDp(minMetadataDp),
+        headlineMedium = headlineMedium.clampToMinMetadataDp(minMetadataDp),
+        headlineSmall = headlineSmall.clampToMinMetadataDp(minMetadataDp),
+        titleLarge = titleLarge.clampToMinMetadataDp(minMetadataDp),
+        titleMedium = titleMedium.clampToMinMetadataDp(minMetadataDp),
+        titleSmall = titleSmall.clampToMinMetadataDp(minMetadataDp),
+        bodyLarge = bodyLarge.clampToMinMetadataDp(minMetadataDp),
+        bodyMedium = bodyMedium.clampToMinMetadataDp(minMetadataDp),
+        bodySmall = bodySmall.clampToMinMetadataDp(minMetadataDp),
+        labelLarge = labelLarge.clampToMinMetadataDp(minMetadataDp),
+        labelMedium = labelMedium.clampToMinMetadataDp(minMetadataDp),
+        labelSmall = labelSmall.clampToMinMetadataDp(minMetadataDp),
+    )
 }
 
 /** Palette families per docs/NEW-VERSION-DESIGN.md §7. */
@@ -512,6 +583,7 @@ data class FeaturedDesignCombo(
     val label: String,
     val layoutKey: String,
     val paletteKey: String,
+    @param:StringRes val labelRes: Int? = null,
 )
 
 /**

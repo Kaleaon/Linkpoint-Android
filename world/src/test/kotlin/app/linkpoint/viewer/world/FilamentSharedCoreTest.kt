@@ -74,6 +74,7 @@ class FilamentSharedCoreTest {
                 file,
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
+                File(file.parentFile, "WorldModeBanners.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(

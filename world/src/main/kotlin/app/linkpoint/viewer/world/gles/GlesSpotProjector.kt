@@ -407,7 +407,7 @@ internal fun uploadGlesProjectorUniforms(
 }
 
 /**
- * Bind ES 3.0 lit-program PBR sampler units (`uNormalMap`, `uMetallicRoughnessMap`, `uEmissiveMap`),
+ * Bind ES 3.0 lit-program PBR sampler units (`uNormalMap`, `uMetallicRoughnessMap`, `uEmissiveMap`, `uOcclusionMap`),
  * directional sun shadow map + matrix/parameters (`uShadowMap`, `uLightViewProj`, `uShadowParams`),
  * and active spotlight projector uniforms/textures on consecutive texture units starting at 5.
  */
@@ -428,6 +428,8 @@ internal fun bindGlesLitEs3MapsShadowAndProjectors(
     if (mrLoc >= 0) GLES20.glUniform1i(mrLoc, 2)
     val emLoc = program.uniform("uEmissiveMap")
     if (emLoc >= 0) GLES20.glUniform1i(emLoc, 3)
+    val occLoc = program.uniform("uOcclusionMap")
+    if (occLoc >= 0) GLES20.glUniform1i(occLoc, 8)
     val shLoc = program.uniform("uShadowMap")
     if (shLoc >= 0) {
         activateTextureUnit(4)

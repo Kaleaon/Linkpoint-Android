@@ -1,8 +1,14 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.BulkScriptRecompileItemState
+import app.linkpoint.core.model.BulkScriptRecompileProgress
+import app.linkpoint.core.model.BulkScriptRecompileSkipReason
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.ScriptTarget
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.ViewerNotice
@@ -14,6 +20,8 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -52,6 +60,7 @@ class BuildStudioScriptActionsProtocolTest {
         private val taskInventoryText: String,
         private val scriptRunningByItem: Map<UUID, Pair<Boolean, Boolean>> = emptyMap(),
         val agentId: UUID = UUID.randomUUID(),
+        private val onTransferRequest: ((ScriptTaskFakeSim, UUID, Int, Int, ByteArray) -> Unit)? = null,
     ) : Closeable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 50 }
         val getScriptRunningCalls = CopyOnWriteArrayList<Pair<UUID, UUID>>()
@@ -182,6 +191,16 @@ class BuildStudioScriptActionsProtocolTest {
                         activityVersion.value++
                     }
 
+                    Msg.TransferRequest -> {
+                        val r = WireReader(p.body)
+                        val transferId = r.uuid()
+                        val channelType = r.s32()
+                        val sourceType = r.s32()
+                        val _ = r.f32() // priority
+                        val params = r.bin2()
+                        onTransferRequest?.invoke(this, transferId, channelType, sourceType, params)
+                    }
+
                     Msg.LogoutRequest -> {
                         send(
                             Outgoing(
@@ -218,14 +237,14 @@ class BuildStudioScriptActionsProtocolTest {
         }
     }
 
-    private fun loginResult(sim: ScriptTaskFakeSim) = LoginResult(
+    private fun loginResult(sim: ScriptTaskFakeSim, seedCapability: String = "") = LoginResult(
         agentId = sim.agentId.toString(),
         sessionId = UUID.randomUUID().toString(),
         secureSessionId = "",
         circuitCode = 142,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "",
+        seedCapability = seedCapability,
         firstName = "Script",
         lastName = "Tester",
         regionX = 256000,
@@ -720,6 +739,574 @@ class BuildStudioScriptActionsProtocolTest {
                 }
                 assertFalse(reconciled.running)
             } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun recompileTaskScriptsHandlesMixedPermissionsPreservesRunningStateAndSkipsReadOnly() = runBlocking {
+        val taskId = UUID.randomUUID()
+        val ownerId = UUID.randomUUID()
+        val scriptRunning = UUID.randomUUID()
+        val scriptStopped = UUID.randomUUID()
+        val scriptReadOnly = UUID.randomUUID()
+        val assetRunning = UUID.randomUUID()
+        val assetStopped = UUID.randomUUID()
+        val assetReadOnly = UUID.randomUUID()
+
+        val scripts = listOf(
+            TaskInventoryItem(
+                itemId = scriptRunning,
+                parentId = taskId,
+                assetId = assetRunning,
+                name = "MainController.lsl",
+                description = "",
+                assetType = 10,
+                invType = 10,
+                ownerId = ownerId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            TaskInventoryItem(
+                itemId = scriptReadOnly,
+                parentId = taskId,
+                assetId = assetReadOnly,
+                name = "ProtectedCore.lsl",
+                description = "",
+                assetType = 10,
+                invType = 10,
+                ownerId = ownerId,
+                ownerMask = 0x00008000L, // no modify
+            ),
+            TaskInventoryItem(
+                itemId = scriptStopped,
+                parentId = taskId,
+                assetId = assetStopped,
+                name = "BackupTimer.lsl",
+                description = "",
+                assetType = 10,
+                invType = 10,
+                ownerId = ownerId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+        )
+        val raw = buildTaskInventoryText(taskId, ownerId, emptyList())
+        val replies = mapOf(
+            scriptRunning to (true to true),
+            scriptStopped to (false to true),
+        )
+        val updateRequests = CopyOnWriteArrayList<Triple<UUID, String, Int>>()
+        val seedUrl = "https://sim.example.test/seed"
+        val viewerAssetUrl = "https://sim.example.test/cap/asset"
+        val updateScriptUrl = "https://sim.example.test/cap/update-script"
+
+        ScriptTaskFakeSim(taskId, raw, replies, agentId = ownerId).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val http = FakeHttp { reqUrl, reqBody ->
+                when {
+                    reqUrl == seedUrl -> {
+                        val body = Llsd.toXml(
+                            mapOf(
+                                "ViewerAsset" to viewerAssetUrl,
+                                "UpdateScriptTask" to updateScriptUrl,
+                            ),
+                        ).toByteArray(Charsets.UTF_8)
+                        HttpResponse(200, body)
+                    }
+
+                    reqUrl.startsWith(viewerAssetUrl) -> {
+                        val source = "default { state_entry() { llOwnerSay(\"ok\"); } }"
+                        HttpResponse(200, source.toByteArray(Charsets.UTF_8))
+                    }
+
+                    reqUrl == updateScriptUrl -> {
+                        val parsed = Llsd.parseXml(reqBody).asLlsdMap()!!
+                        val itemId = parsed["item_id"] as UUID
+                        val target = parsed["target"].toString()
+                        val isRunning = (parsed["is_script_running"] as Number).toInt()
+                        updateRequests += Triple(itemId, target, isRunning)
+                        val body = Llsd.toXml(
+                            mapOf("uploader" to "https://sim.example.test/upload/$itemId"),
+                        ).toByteArray(Charsets.UTF_8)
+                        HttpResponse(200, body)
+                    }
+
+                    reqUrl.startsWith("https://sim.example.test/upload/") -> {
+                        val body = Llsd.toXml(
+                            mapOf(
+                                "state" to "complete",
+                                "compiled" to true,
+                                "new_asset" to UUID.randomUUID(),
+                            ),
+                        ).toByteArray(Charsets.UTF_8)
+                        HttpResponse(200, body)
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val session = createTestViewerSession(http, sc)
+            try {
+                session.connect(loginResult(sim, seedCapability = seedUrl))
+                sim.send(
+                    Outgoing(
+                        Msg.ObjectProperties,
+                        buildObjectPropertiesBody(
+                            objectId = taskId,
+                            ownerId = ownerId,
+                            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                            name = "Workshop Console",
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.capabilities.awaitStateValue(what = "script capabilities") { caps ->
+                    if ("ViewerAsset" in caps && "UpdateScriptTask" in caps) caps else null
+                }
+                val _ = session.objectProperties.awaitStateValue(what = "workshop properties") { it[taskId] }
+                session.queryScriptRunning(taskId, scriptRunning)
+                session.queryScriptRunning(taskId, scriptStopped)
+                val _ = session.scriptRunningStates.awaitStateValue(what = "initial running states") { map ->
+                    if ((taskId to scriptRunning) in map && (taskId to scriptStopped) in map) map else null
+                }
+
+                val progressSnapshots = mutableListOf<BulkScriptRecompileProgress>()
+                val finalProgress = session.recompileTaskScripts(
+                    taskId = taskId,
+                    scripts = scripts,
+                    target = ScriptTarget.MONO,
+                    onProgress = { progressSnapshots += it },
+                )
+
+                assertFalse(finalProgress.cancelled)
+                assertEquals(3, finalProgress.totalCount)
+                assertEquals(3, finalProgress.completedCount)
+                assertEquals(2, finalProgress.compiledCount)
+                assertEquals(1, finalProgress.skippedCount)
+                assertEquals(0, finalProgress.failedCount)
+                assertEquals(BulkScriptRecompileItemState.COMPILED, finalProgress.results[0].state)
+                assertEquals(BulkScriptRecompileItemState.SKIPPED, finalProgress.results[1].state)
+                assertEquals(BulkScriptRecompileSkipReason.NO_MODIFY_PERMISSION, finalProgress.results[1].skipReason)
+                assertEquals(BulkScriptRecompileItemState.COMPILED, finalProgress.results[2].state)
+                assertEquals(
+                    listOf(
+                        Triple(scriptRunning, "mono", 1),
+                        Triple(scriptStopped, "mono", 0),
+                    ),
+                    updateRequests.toList(),
+                )
+                assertTrue("Expected multiple progress emissions", progressSnapshots.size >= 4)
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun recompileTaskScriptsFallsBackToUdpTransferForMaskedAssetsAndSkipsInsufficientPermissions() = runBlocking {
+        val taskId = UUID.randomUUID()
+        val ownerId = UUID.randomUUID()
+        val okScriptId = UUID.randomUUID()
+        val deniedScriptId = UUID.randomUUID()
+        val scripts = listOf(
+            TaskInventoryItem(
+                itemId = deniedScriptId,
+                parentId = taskId,
+                assetId = Messages.NULL_UUID,
+                name = "DeniedTransfer.lsl",
+                description = "",
+                assetType = 10,
+                invType = 10,
+                ownerId = ownerId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            TaskInventoryItem(
+                itemId = okScriptId,
+                parentId = taskId,
+                assetId = null,
+                name = "MaskedSource.lsl",
+                description = "",
+                assetType = 10,
+                invType = 10,
+                ownerId = ownerId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+        )
+        val raw = buildTaskInventoryText(taskId, ownerId, emptyList())
+        val seedUrl = "https://sim.example.test/seed"
+        val updateScriptUrl = "https://sim.example.test/cap/update-script"
+        val uploadedSources = CopyOnWriteArrayList<Pair<String, String>>()
+        val lslSource = "default { state_entry() { llSay(0, \"udp\"); } }"
+
+        ScriptTaskFakeSim(
+            taskId = taskId,
+            taskInventoryText = raw,
+            agentId = ownerId,
+            onTransferRequest = { sim, transferId, channelType, _, params ->
+                val pr = WireReader(params)
+                val _ = pr.uuid() // agentId
+                val _ = pr.uuid() // sessionId
+                val _ = pr.uuid() // ownerId
+                val _ = pr.uuid() // taskId
+                val reqItem = pr.uuid()
+                if (reqItem == deniedScriptId) {
+                    sim.send(
+                        Messages.transferInfo(
+                            transferId = transferId,
+                            channelType = channelType,
+                            status = Messages.TRANSFER_STATUS_INSUFFICIENT_PERMISSIONS,
+                            size = 0,
+                        ),
+                        zero = true,
+                    )
+                } else {
+                    val bytes = lslSource.toByteArray(Charsets.UTF_8)
+                    sim.send(
+                        Messages.transferInfo(
+                            transferId = transferId,
+                            channelType = channelType,
+                            status = Messages.TRANSFER_STATUS_OK,
+                            size = bytes.size,
+                        ),
+                        zero = true,
+                    )
+                    sim.send(
+                        Messages.transferPacket(
+                            transferId = transferId,
+                            channelType = channelType,
+                            packet = 0,
+                            status = Messages.TRANSFER_STATUS_DONE,
+                            data = bytes,
+                        ),
+                    )
+                }
+            },
+        ).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val http = FakeHttp { reqUrl, reqBody ->
+                when {
+                    reqUrl == seedUrl -> {
+                        HttpResponse(200, Llsd.toXml(mapOf("UpdateScriptTask" to updateScriptUrl)).toByteArray(Charsets.UTF_8))
+                    }
+
+                    reqUrl == updateScriptUrl -> {
+                        val parsed = Llsd.parseXml(reqBody).asLlsdMap()!!
+                        val target = parsed["target"].toString()
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("uploader" to "https://sim.example.test/upload/$target")).toByteArray(Charsets.UTF_8),
+                        )
+                    }
+
+                    reqUrl.startsWith("https://sim.example.test/upload/") -> {
+                        val target = reqUrl.substringAfterLast('/')
+                        uploadedSources += (target to reqBody)
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("state" to "complete", "compiled" to true, "new_asset" to UUID.randomUUID())).toByteArray(Charsets.UTF_8),
+                        )
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val session = createTestViewerSession(http, sc)
+            try {
+                session.connect(loginResult(sim, seedCapability = seedUrl))
+                sim.send(
+                    Outgoing(
+                        Msg.ObjectProperties,
+                        buildObjectPropertiesBody(
+                            objectId = taskId,
+                            ownerId = ownerId,
+                            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.capabilities.awaitStateValue(what = "update script capability") { caps ->
+                    if ("UpdateScriptTask" in caps) caps else null
+                }
+                val _ = session.objectProperties.awaitStateValue(what = "prim properties") { it[taskId] }
+
+                val finalProgress = session.recompileTaskScripts(
+                    taskId = taskId,
+                    scripts = scripts,
+                    target = ScriptTarget.LSL2,
+                )
+
+                assertEquals(1, finalProgress.skippedCount)
+                assertEquals(1, finalProgress.compiledCount)
+                assertEquals(0, finalProgress.failedCount)
+                assertEquals(BulkScriptRecompileSkipReason.INSUFFICIENT_PERMISSIONS, finalProgress.results[0].skipReason)
+                assertEquals(BulkScriptRecompileItemState.COMPILED, finalProgress.results[1].state)
+                assertEquals(listOf("lsl2" to lslSource), uploadedSources.toList())
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun recompileTaskScriptsReportsCompilerErrorsAndSkipsLanguageMismatches() = runBlocking {
+        val taskId = UUID.randomUUID()
+        val ownerId = UUID.randomUUID()
+        val brokenId = UUID.randomUUID()
+        val sluaId = UUID.randomUUID()
+        val goodId = UUID.randomUUID()
+        val brokenAsset = UUID.randomUUID()
+        val sluaAsset = UUID.randomUUID()
+        val goodAsset = UUID.randomUUID()
+
+        val scripts = listOf(
+            TaskInventoryItem(
+                itemId = brokenId,
+                parentId = taskId,
+                assetId = brokenAsset,
+                name = "DoorHinge.lsl",
+                description = "",
+                assetType = 10,
+                invType = 10,
+                ownerId = ownerId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            TaskInventoryItem(
+                itemId = sluaId,
+                parentId = taskId,
+                assetId = sluaAsset,
+                name = "LuauHelper.luau",
+                description = "",
+                assetType = 10,
+                invType = 10,
+                ownerId = ownerId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            TaskInventoryItem(
+                itemId = goodId,
+                parentId = taskId,
+                assetId = goodAsset,
+                name = "ValidScript.lsl",
+                description = "",
+                assetType = 10,
+                invType = 10,
+                ownerId = ownerId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+        )
+        val raw = buildTaskInventoryText(taskId, ownerId, emptyList())
+        val seedUrl = "https://sim.example.test/seed"
+        val viewerAssetUrl = "https://sim.example.test/cap/asset"
+        val updateScriptUrl = "https://sim.example.test/cap/update-script"
+
+        ScriptTaskFakeSim(taskId, raw, agentId = ownerId).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val http = FakeHttp { reqUrl, reqBody ->
+                when {
+                    reqUrl == seedUrl -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "ViewerAsset" to viewerAssetUrl,
+                                "UpdateScriptTask" to updateScriptUrl,
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    reqUrl.contains(brokenAsset.toString()) -> HttpResponse(
+                        200,
+                        "default { state_entry() { llSetLinkAlpha( } }".toByteArray(Charsets.UTF_8),
+                    )
+
+                    reqUrl.contains(sluaAsset.toString()) -> HttpResponse(
+                        200,
+                        "local function greet()\n    ll.OwnerSay(\"hi\")\nend\n".toByteArray(Charsets.UTF_8),
+                    )
+
+                    reqUrl.contains(goodAsset.toString()) -> HttpResponse(
+                        200,
+                        "default { state_entry() { llOwnerSay(\"good\"); } }".toByteArray(Charsets.UTF_8),
+                    )
+
+                    reqUrl == updateScriptUrl -> {
+                        val parsed = Llsd.parseXml(reqBody).asLlsdMap()!!
+                        val itemId = parsed["item_id"] as UUID
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("uploader" to "https://sim.example.test/upload/$itemId")).toByteArray(Charsets.UTF_8),
+                        )
+                    }
+
+                    reqUrl == "https://sim.example.test/upload/$brokenId" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "state" to "complete",
+                                "compiled" to false,
+                                "errors" to listOf("Line 42: Syntax error near 'llSetLinkAlpha'"),
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    reqUrl == "https://sim.example.test/upload/$goodId" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "state" to "complete",
+                                "compiled" to true,
+                                "new_asset" to UUID.randomUUID(),
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val session = createTestViewerSession(http, sc)
+            try {
+                session.connect(loginResult(sim, seedCapability = seedUrl))
+                sim.send(
+                    Outgoing(
+                        Msg.ObjectProperties,
+                        buildObjectPropertiesBody(
+                            objectId = taskId,
+                            ownerId = ownerId,
+                            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.capabilities.awaitStateValue(what = "script capabilities") { caps ->
+                    if ("ViewerAsset" in caps && "UpdateScriptTask" in caps) caps else null
+                }
+                val _ = session.objectProperties.awaitStateValue(what = "prim properties") { it[taskId] }
+
+                val finalProgress = session.recompileTaskScripts(
+                    taskId = taskId,
+                    scripts = scripts,
+                    target = ScriptTarget.MONO,
+                )
+
+                assertEquals(1, finalProgress.failedCount)
+                assertEquals(1, finalProgress.skippedCount)
+                assertEquals(1, finalProgress.compiledCount)
+                assertEquals(BulkScriptRecompileItemState.FAILED, finalProgress.results[0].state)
+                assertEquals(listOf("Line 42: Syntax error near 'llSetLinkAlpha'"), finalProgress.results[0].errors)
+                assertEquals(BulkScriptRecompileItemState.SKIPPED, finalProgress.results[1].state)
+                assertEquals(BulkScriptRecompileSkipReason.LANGUAGE_MISMATCH, finalProgress.results[1].skipReason)
+                assertEquals(BulkScriptRecompileItemState.COMPILED, finalProgress.results[2].state)
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun recompileTaskScriptsMidQueueCancellationReportsCompiledCount() = runBlocking {
+        val taskId = UUID.randomUUID()
+        val ownerId = UUID.randomUUID()
+        val s1 = UUID.randomUUID()
+        val s2 = UUID.randomUUID()
+        val s3 = UUID.randomUUID()
+        val a1 = UUID.randomUUID()
+        val a2 = UUID.randomUUID()
+        val a3 = UUID.randomUUID()
+        val scripts = listOf(
+            TaskInventoryItem(s1, taskId, a1, "First.lsl", "", 10, 10, ownerId = ownerId, ownerMask = ObjectPermissionsLogic.PERM_ALL),
+            TaskInventoryItem(s2, taskId, a2, "Second.lsl", "", 10, 10, ownerId = ownerId, ownerMask = ObjectPermissionsLogic.PERM_ALL),
+            TaskInventoryItem(s3, taskId, a3, "Third.lsl", "", 10, 10, ownerId = ownerId, ownerMask = ObjectPermissionsLogic.PERM_ALL),
+        )
+        val raw = buildTaskInventoryText(taskId, ownerId, emptyList())
+        val seedUrl = "https://sim.example.test/seed"
+        val viewerAssetUrl = "https://sim.example.test/cap/asset"
+        val updateScriptUrl = "https://sim.example.test/cap/update-script"
+        val enteredSecondScript = CompletableDeferred<Unit>()
+        val blockSecondScript = CompletableDeferred<Unit>()
+        val uploadedIds = CopyOnWriteArrayList<UUID>()
+
+        ScriptTaskFakeSim(taskId, raw, agentId = ownerId).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val http = FakeHttp { reqUrl, reqBody ->
+                when {
+                    reqUrl == seedUrl -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "ViewerAsset" to viewerAssetUrl,
+                                "UpdateScriptTask" to updateScriptUrl,
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    reqUrl.startsWith(viewerAssetUrl) -> {
+                        if (reqUrl.contains(a2.toString())) {
+                            val _ = enteredSecondScript.complete(Unit)
+                            blockSecondScript.await()
+                        }
+                        HttpResponse(200, "default { state_entry() {} }".toByteArray(Charsets.UTF_8))
+                    }
+
+                    reqUrl == updateScriptUrl -> {
+                        val parsed = Llsd.parseXml(reqBody).asLlsdMap()!!
+                        val itemId = parsed["item_id"] as UUID
+                        uploadedIds += itemId
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("uploader" to "https://sim.example.test/upload/$itemId")).toByteArray(Charsets.UTF_8),
+                        )
+                    }
+
+                    reqUrl.startsWith("https://sim.example.test/upload/") -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("state" to "complete", "compiled" to true, "new_asset" to UUID.randomUUID())).toByteArray(Charsets.UTF_8),
+                    )
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val session = createTestViewerSession(http, sc)
+            try {
+                session.connect(loginResult(sim, seedCapability = seedUrl))
+                sim.send(
+                    Outgoing(
+                        Msg.ObjectProperties,
+                        buildObjectPropertiesBody(
+                            objectId = taskId,
+                            ownerId = ownerId,
+                            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.capabilities.awaitStateValue(what = "script capabilities") { caps ->
+                    if ("ViewerAsset" in caps && "UpdateScriptTask" in caps) caps else null
+                }
+                val _ = session.objectProperties.awaitStateValue(what = "prim properties") { it[taskId] }
+
+                val snapshots = CopyOnWriteArrayList<BulkScriptRecompileProgress>()
+                val job = sc.async {
+                    session.recompileTaskScripts(
+                        taskId = taskId,
+                        scripts = scripts,
+                        target = ScriptTarget.MONO,
+                        onProgress = { snapshots += it },
+                    )
+                }
+
+                withTimeout(5_000L) { enteredSecondScript.await() }
+                job.cancel()
+                val err = runCatching { job.await() }.exceptionOrNull()
+                assertTrue("Expected CancellationException, got: $err", err is CancellationException)
+                val last = snapshots.last()
+                assertTrue("Expected cancelled=true in last progress snapshot", last.cancelled)
+                assertEquals(1, last.compiledCount)
+                assertEquals(1, last.completedCount)
+                assertEquals(listOf(s1), uploadedIds.toList())
+            } finally {
+                val _ = blockSecondScript.complete(Unit)
                 session.logout()
                 sc.cancel()
             }

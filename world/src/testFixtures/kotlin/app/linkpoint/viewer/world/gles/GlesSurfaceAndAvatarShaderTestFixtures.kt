@@ -9,6 +9,7 @@ object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtureGroup {
         "uNormalMap",
         "uMetallicRoughnessMap",
         "uEmissiveMap",
+        "uOcclusionMap",
         "uPbrParams",
         "uPbrMapFlags",
         "uPbrMapFlipY",
@@ -22,6 +23,8 @@ object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtureGroup {
         "uKhrMrRot",
         "uKhrEmissiveXform",
         "uKhrEmissiveRot",
+        "uKhrOcclusionXform",
+        "uKhrOcclusionRot",
         "uLegacyNormalUv",
         "uLegacySpecularMode",
         "uSpecColor",
@@ -33,6 +36,10 @@ object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtureGroup {
         "uProjCount",
         "uProjMap0",
         "uProjMap1",
+        "uIblEnvMap",
+        "uBrdfLut",
+        "uIblSh",
+        "uIblParams",
         "uWaterClipZ",
     )
 

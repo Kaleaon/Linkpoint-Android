@@ -126,6 +126,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
@@ -133,8 +134,10 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
@@ -156,11 +159,13 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTerminalBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
@@ -1027,15 +1032,15 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.TERMINAL_BANNER -> {
-            Text(
-                text = stringResource(R.string.shell_login_grid_authentication_terminal),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
+            ThemedTerminalBanner(
+                label = stringResource(R.string.shell_login_grid_authentication_terminal),
+                modifier = Modifier.testTag("login_header_terminal"),
             )
         }
 
         LoginHeaderStyle.ORBITAL_BEACON -> {
             Row(
+                modifier = Modifier.testTag("login_header_orbital"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -1373,7 +1378,7 @@ private fun ColumnScope.LoginBrandHeader(
                             .background(cs.primary),
                     )
                     Text(
-                        text = "${layout.name} · ${stringResource(R.string.shell_login_tab_sign_in)}",
+                        text = "${layout.localizedName()} · ${stringResource(R.string.shell_login_tab_sign_in)}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = look.headerForeground,
@@ -1400,7 +1405,7 @@ private fun ColumnScope.LoginBrandHeader(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = layout.name,
+                        text = layout.localizedName(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = look.headerForeground,
@@ -1418,17 +1423,31 @@ private fun ColumnScope.LoginBrandHeader(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .artDecoSteppedFrame(
+                        metallic = LocalLinkpoint.current.metallic,
+                        fallbackAccent = cs.primary,
+                        outerStrokeWidth = 1.dp,
+                        bracketStrokeWidth = 1.5.dp,
+                        stepOuterLength = 8.dp,
+                        stepInnerLength = 4.dp,
+                        stepInset = 2.5.dp,
+                    )
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
                     .testTag("login_header_artdeco"),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                ThemedHorizontalDivider(color = cs.primary)
+                ArtDecoRuleHeaderDivider(
+                    metallic = LocalLinkpoint.current.metallic,
+                    fallbackAccent = cs.primary,
+                    showSteppedTicks = true,
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = layout.name.uppercase(),
+                        text = layout.localizedName().uppercase(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = cs.primary,
@@ -1439,7 +1458,11 @@ private fun ColumnScope.LoginBrandHeader(
                         color = cs.onSurfaceVariant,
                     )
                 }
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                ArtDecoRuleHeaderDivider(
+                    metallic = LocalLinkpoint.current.metallic,
+                    fallbackAccent = cs.primary,
+                    showSteppedTicks = false,
+                )
             }
         }
 
@@ -2996,7 +3019,7 @@ private fun LoginTopBar(
             Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(
-                text = "${LayoutPacks.byKey(layoutKey).name} · ${Palettes.byKey(paletteKey).name}",
+                text = "${LayoutPacks.byKey(layoutKey).localizedName()} · ${Palettes.byKey(paletteKey).localizedName()}",
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 softWrap = false,
@@ -4651,7 +4674,7 @@ private fun LoginFailedErrorCard(
 }
 
 @Composable
-private fun LoginCardShell(
+internal fun LoginCardShell(
     layout: app.linkpoint.viewer.theme.LayoutPack,
     look: app.linkpoint.viewer.theme.ResolvedLook,
     glassEnabled: Boolean,
@@ -4669,17 +4692,22 @@ private fun LoginCardShell(
         }
 
         CardStyle.RULE -> {
-            Row(modifier = modifier.height(IntrinsicSize.Min)) {
+            Column(modifier = modifier) {
                 Box(
                     modifier = Modifier
-                        .width(3.dp)
-                        .fillMaxHeight()
-                        .background(cs.primary),
+                        .fillMaxWidth()
+                        .height(look.cardTopRuleWidth.coerceAtLeast(1.dp))
+                        .background(look.headerDividerColor)
+                        .testTag("login_card_shell_top_rule"),
                 )
-                Spacer(Modifier.width(12.dp))
                 Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = 2.dp,
+                            vertical = look.densityTokens.cardContentPadding.calculateTopPadding(),
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
                     content = formContent,
                 )
             }

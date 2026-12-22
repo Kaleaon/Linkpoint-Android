@@ -9,6 +9,9 @@ import java.io.File
 import java.lang.management.ManagementFactory
 import java.math.BigDecimal
 import java.math.BigInteger
+import java.net.HttpURLConnection
+import java.net.URI
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.time.Duration
 
@@ -20,7 +23,6 @@ plugins {
     // compiler plugin below is still applied explicitly.
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.roborazzi)
 }
 
 apply(from = rootProject.file("gradle/signing.gradle.kts"))
@@ -33,6 +35,13 @@ val hasLocalTestSuites =
 val isImportBuild =
     providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true ||
         !hasLocalTestSuites
+
+if (!isImportBuild) {
+    apply(plugin = libs.plugins.roborazzi.get().pluginId)
+    extensions.configure<io.github.takahirom.roborazzi.RoborazziExtension> {
+        outputDir.set(layout.projectDirectory.dir("src/test/snapshots"))
+    }
+}
 val hasCoreTestFixtures =
     !isImportBuild && rootProject.layout.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
 val hasWorldTestFixtures =
@@ -69,6 +78,7 @@ abstract class CompileFilamentMaterialsTask
 constructor(
     private val execOperations: org.gradle.process.ExecOperations,
 ) : org.gradle.api.DefaultTask() {
+    @get:org.gradle.work.Incremental
     @get:org.gradle.api.tasks.InputDirectory
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     abstract val materialsDir: org.gradle.api.file.DirectoryProperty
@@ -170,20 +180,78 @@ constructor(
     }
 
     @org.gradle.api.tasks.TaskAction
-    fun compile() {
+    fun compile(inputChanges: org.gradle.work.InputChanges) {
+        val materialsRoot = materialsDir.get().asFile
+        val out = outputDir.get().asFile
+        out.mkdirs()
+
+        val targetMatFiles: List<File>? =
+            if (!inputChanges.isIncremental) {
+                out.listFiles { f -> f.isFile && f.extension == "filamat" }?.forEach { it.delete() }
+                null
+            } else {
+                val dirtyMatFiles = sortedSetOf<File>(compareBy { it.absolutePath })
+                val changedIncludes = linkedSetOf<String>()
+
+                for (change in inputChanges.getFileChanges(materialsDir)) {
+                    if (change.fileType == org.gradle.api.file.FileType.DIRECTORY) continue
+                    val normalizedPath = change.normalizedPath
+                    val file = change.file
+                    when {
+                        '/' !in normalizedPath && file.extension == "mat" -> {
+                            if (change.changeType == org.gradle.work.ChangeType.REMOVED) {
+                                File(out, "${file.nameWithoutExtension}.filamat").delete()
+                            } else {
+                                dirtyMatFiles += file
+                            }
+                        }
+
+                        normalizedPath.startsWith("include/") -> {
+                            changedIncludes += normalizedPath.removePrefix("include/")
+                        }
+                    }
+                }
+
+                if (changedIncludes.isNotEmpty()) {
+                    val includeDirectiveRegex = Regex("""^\s*//!include\s+(\S+)\s*$""")
+                    materialsRoot
+                        .listFiles { f -> f.isFile && f.extension == "mat" }
+                        .orEmpty()
+                        .forEach { matFile ->
+                            val referencesChangedInclude =
+                                matFile.useLines { lines ->
+                                    lines.any { line ->
+                                        val match = includeDirectiveRegex.matchEntire(line)
+                                        match != null && match.groupValues[1].trim('"') in changedIncludes
+                                    }
+                                }
+                            if (referencesChangedInclude) {
+                                dirtyMatFiles += matFile
+                            }
+                        }
+                }
+
+                if (dirtyMatFiles.isEmpty()) {
+                    return
+                }
+                dirtyMatFiles.toList()
+            }
+
         val version = filamentVersion.get()
         val matcBinary = resolveMatcExecutable(version)
         val script = compileScript.get().asFile
-        val out = outputDir.get().asFile
-        if (out.exists()) {
-            out.listFiles { f -> f.isFile && f.extension == "filamat" }?.forEach { it.delete() }
-        }
-        out.mkdirs()
+        val command =
+            if (targetMatFiles == null) {
+                listOf("bash", script.absolutePath)
+            } else {
+                listOf("bash", script.absolutePath) + targetMatFiles.map { it.absolutePath }
+            }
 
         val result =
             execOperations.exec {
-                commandLine("bash", script.absolutePath)
+                commandLine(command)
                 environment("MATC", matcBinary.absolutePath)
+                environment("SRC_DIR", materialsRoot.absolutePath)
                 environment("OUT_DIR", out.absolutePath)
                 isIgnoreExitValue = true
             }
@@ -1061,15 +1129,6 @@ androidComponents {
                 StampManifestBugReportKeyTask::updatedManifest,
             ).toTransform(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
     }
-    if (isImportBuild) {
-        onVariants(selector().withBuildType("debug")) { variant ->
-            // Compress native .so libraries inside import-build debug APKs (~103 MiB
-            // smaller) so cloud streaming emulators can download and install
-            // app-debug.apk reliably, while keeping release jniLibs uncompressed
-            // for 16 KB ELF page alignment.
-            variant.packaging.jniLibs.useLegacyPackaging.set(true)
-        }
-    }
     onVariants(selector().withBuildType("release")) { variant ->
         // Release ships ARM ABIs only (see release abiFilters above), but
         // abiFilters alone can retain prebuilt x86/x86_64 .so files from
@@ -1223,10 +1282,6 @@ composeCompiler {
         reportsDestination.set(composeCompilerOut)
         metricsDestination.set(composeCompilerOut)
     }
-}
-
-roborazzi {
-    outputDir.set(layout.projectDirectory.dir("src/test/snapshots"))
 }
 
 internal object DesignTokenCodegen {
@@ -1710,6 +1765,7 @@ internal object SkinContractsVerifier {
             "schemaVersion",
             "sourceCommit",
             "contentHash",
+            "sourceContentHash",
             "metadata",
             "shaders",
             "navChrome",
@@ -1718,13 +1774,87 @@ internal object SkinContractsVerifier {
             "accessibilityGuardrails",
         )
     private val requiredShaders = listOf("REFRACTIVE_GLASS_AGSL", "FRUTIGER_AERO_GLOSS_AGSL")
-    private val requiredSurfaceTreatments = setOf("STANDARD", "BEVEL", "GLOSS", "FROSTED")
-    private val requiredChromeEnumMinCounts =
-        mapOf(
-            "SliderTrackStyle" to 7,
-            "LoginHeaderStyle" to 22,
-            "PreviewCardChrome" to 12,
+    private val requiredSurfaceTreatments = setOf("STANDARD", "BEVEL", "GLOSS", "FROSTED", "AQUA_PORCELAIN")
+    private val expectedNavChrome =
+        setOf(
+            "BOTTOM_DOCK",
+            "BOTTOM_EDITORIAL",
+            "BOTTOM_TERMINAL",
+            "BRUTALIST",
+            "COMPACT_DOCK",
+            "CYBERPUNK",
+            "FRUTIGER_AERO",
+            "LCARS_SPLIT_FRAME",
+            "LEFT_RAIL",
+            "LIQUID_GLASS",
+            "M3_EXPRESSIVE",
+            "MAC_AQUA",
+            "ORBITAL_HUD",
+            "PIP_BOY",
+            "PSP_XMB",
+            "SKEUOMORPH",
+            "STARGATE_COMMAND",
+            "SWISS_GRID",
+            "TOP_PIVOT",
+            "WIN95_CLASSIC",
+            "WINAMP_CLASSIC",
         )
+    private val expectedChromeEnums =
+        mapOf(
+            "SliderTrackStyle" to
+                setOf(
+                    "ROUNDED",
+                    "SHARP",
+                    "HAIRLINE",
+                    "TACTILE_GROOVE",
+                    "CHAMFERED",
+                    "SEGMENTED_BLOCKS",
+                    "SEGMENTED_PILLS",
+                ),
+            "LoginHeaderStyle" to
+                setOf(
+                    "NONE",
+                    "LCARS_ELBOW",
+                    "EDITORIAL_RULES",
+                    "TERMINAL_BANNER",
+                    "ORBITAL_BEACON",
+                    "PIP_BOY_CONSOLE",
+                    "STARGATE_CHEVRONS",
+                    "LIQUID_GLASS_PILL",
+                    "M3_EXPRESSIVE_PILL",
+                    "WINAMP_DECK",
+                    "WIN95_TITLEBAR",
+                    "FRUTIGER_AERO_GLOSS",
+                    "PSP_XMB_DOT",
+                    "MAC_AQUA_TITLEBAR",
+                    "SWISS_GRID_RULE",
+                    "BRUTALIST_BLOCK",
+                    "SKEUOMORPH_BEZEL",
+                    "CYBERPUNK_HUD",
+                    "DOCK_PILL",
+                    "COMPACT_STRIP",
+                    "ART_DECO_RULE",
+                    "METRO_PIVOT",
+                ),
+            "PreviewCardChrome" to
+                setOf(
+                    "STANDARD",
+                    "LIQUID_GLASS",
+                    "BEVEL_3D",
+                    "FRUTIGER_AERO_GLOSS",
+                    "SWISS_HAIRLINE",
+                    "ART_DECO_STEPPED",
+                    "BRUTALIST_FRAME",
+                    "SKEUOMORPH_TACTILE",
+                    "CYBERPUNK_CHAMFER",
+                    "LCARS_CAP",
+                    "MAC_AQUA_PINSTRIPE",
+                    "CRT_TERMINAL",
+                    "METRO_FLAT",
+                ),
+        )
+    private const val UPSTREAM_DESIGN_RAW_BASE_URL =
+        "https://raw.githubusercontent.com/Kaleaon/linkpoint-design"
 
     private fun escapeJsonString(raw: String): String = buildString(raw.length + 2) {
         append('"')
@@ -1798,7 +1928,7 @@ internal object SkinContractsVerifier {
     fun computeContentHash(parsed: Map<String, Any?>): String {
         val payload = linkedMapOf<String, Any?>()
         for ((key, value) in parsed) {
-            if (key == "sourceCommit" || key == "contentHash") continue
+            if (key == "sourceCommit" || key == "contentHash" || key == "sourceContentHash") continue
             payload[key] = value
         }
         val canonical = canonicalizeJson(payload)
@@ -1811,9 +1941,98 @@ internal object SkinContractsVerifier {
     }
 
     @Suppress("UNCHECKED_CAST")
+    private fun loadUpstreamSkinContractsJson(
+        sourceCommit: String,
+        upstreamDesignRepoDir: File?,
+        verifyUpstreamRemote: Boolean,
+        errors: MutableList<String>,
+    ): Map<String, Any?>? {
+        if (upstreamDesignRepoDir != null) {
+            if (!upstreamDesignRepoDir.isDirectory) {
+                errors += "upstream linkpoint-design checkout directory does not exist: ${upstreamDesignRepoDir.path}"
+                return null
+            }
+            val process =
+                try {
+                    ProcessBuilder(
+                        "git",
+                        "-C",
+                        upstreamDesignRepoDir.absolutePath,
+                        "show",
+                        "$sourceCommit:docs/skin-contracts.v1.json",
+                    ).redirectErrorStream(false)
+                        .start()
+                } catch (e: Exception) {
+                    errors += "failed to run git show in upstream linkpoint-design checkout '${upstreamDesignRepoDir.path}': ${e.message}"
+                    return null
+                }
+            val stdout = process.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val stderr = process.errorStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val exitCode = process.waitFor()
+            if (exitCode != 0) {
+                errors +=
+                    "upstream linkpoint-design commit '$sourceCommit' does not contain docs/skin-contracts.v1.json " +
+                    "in '${upstreamDesignRepoDir.path}' (git exit $exitCode: ${stderr.trim()}). " +
+                    "Update linkpoint-design/docs/skin-contracts.v1.json first and sync sourceCommit."
+                return null
+            }
+            return try {
+                groovy.json.JsonSlurper().parseText(stdout) as? Map<String, Any?>
+            } catch (e: Exception) {
+                errors += "failed to parse upstream docs/skin-contracts.v1.json at commit '$sourceCommit': ${e.message}"
+                null
+            }
+        }
+        if (verifyUpstreamRemote) {
+            val url = "$UPSTREAM_DESIGN_RAW_BASE_URL/$sourceCommit/docs/skin-contracts.v1.json"
+            val connection =
+                try {
+                    URI(url).toURL().openConnection() as HttpURLConnection
+                } catch (e: Exception) {
+                    errors += "failed to open upstream skin-contracts URL '$url': ${e.message}"
+                    return null
+                }
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 15_000
+            val statusCode =
+                try {
+                    connection.responseCode
+                } catch (e: Exception) {
+                    errors += "failed to fetch upstream skin-contracts at '$url': ${e.message}"
+                    connection.disconnect()
+                    return null
+                }
+            val body =
+                try {
+                    if (statusCode == HttpURLConnection.HTTP_OK) {
+                        connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    } else {
+                        errors +=
+                            "upstream skin-contracts fetch failed with HTTP $statusCode for '$url'. " +
+                            "Update linkpoint-design/docs/skin-contracts.v1.json first and sync sourceCommit."
+                        null
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            if (body == null) return null
+            return try {
+                groovy.json.JsonSlurper().parseText(body) as? Map<String, Any?>
+            } catch (e: Exception) {
+                errors += "failed to parse upstream docs/skin-contracts.v1.json from '$url': ${e.message}"
+                null
+            }
+        }
+        return null
+    }
+
+    @Suppress("UNCHECKED_CAST")
     fun verify(
         skinContractsFile: File,
         canonicalTokensFile: File,
+        upstreamDesignRepoDir: File? = null,
+        verifyUpstreamRemote: Boolean = false,
     ) {
         val errors = mutableListOf<String>()
 
@@ -1852,14 +2071,49 @@ internal object SkinContractsVerifier {
         }
 
         val declaredHash = parsed["contentHash"] as? String
+        val declaredSourceHash = parsed["sourceContentHash"] as? String
+        val hasAllTopLevelKeys = errors.none { it.startsWith("missing required top-level key") }
+        val expectedHash = if (hasAllTopLevelKeys) computeContentHash(parsed) else null
+
         if (declaredHash == null || !contentHashRegex.matches(declaredHash)) {
             errors += "contentHash must match 'sha256:<64 hex chars>' (found '$declaredHash')"
-        } else if (errors.none { it.startsWith("missing required top-level key") }) {
-            val expectedHash = computeContentHash(parsed)
-            if (declaredHash != expectedHash) {
-                errors +=
-                    "contentHash mismatch: declared '$declaredHash' does not match computed '$expectedHash'. " +
-                    "Do not hand-edit skin-contracts.v1.json without syncing upstream linkpoint-design and updating contentHash/sourceCommit."
+        } else if (expectedHash != null && declaredHash != expectedHash) {
+            errors +=
+                "contentHash mismatch: declared '$declaredHash' does not match computed '$expectedHash'. " +
+                "Do not hand-edit skin-contracts.v1.json without updating linkpoint-design/docs/skin-contracts.v1.json first " +
+                "and re-syncing sourceCommit, contentHash, and sourceContentHash."
+        }
+
+        if (declaredSourceHash == null || !contentHashRegex.matches(declaredSourceHash)) {
+            errors += "sourceContentHash must match 'sha256:<64 hex chars>' (found '$declaredSourceHash')"
+        } else if (expectedHash != null && declaredSourceHash != expectedHash) {
+            errors +=
+                "sourceContentHash mismatch: declared '$declaredSourceHash' does not match computed payload '$expectedHash'. " +
+                "Update linkpoint-design/docs/skin-contracts.v1.json first and re-sync sourceCommit, contentHash, and sourceContentHash."
+        }
+
+        if (
+            (upstreamDesignRepoDir != null || verifyUpstreamRemote) &&
+            sourceCommit != null &&
+            gitShaRegex.matches(sourceCommit) &&
+            declaredSourceHash != null &&
+            contentHashRegex.matches(declaredSourceHash)
+        ) {
+            val upstreamParsed =
+                loadUpstreamSkinContractsJson(
+                    sourceCommit = sourceCommit,
+                    upstreamDesignRepoDir = upstreamDesignRepoDir,
+                    verifyUpstreamRemote = verifyUpstreamRemote,
+                    errors = errors,
+                )
+            if (upstreamParsed != null) {
+                val upstreamHash = computeContentHash(upstreamParsed)
+                if (declaredSourceHash != upstreamHash) {
+                    errors +=
+                        "upstream provenance mismatch: sourceContentHash '$declaredSourceHash' does not match " +
+                        "canonical SHA-256 '$upstreamHash' of linkpoint-design@$sourceCommit docs/skin-contracts.v1.json. " +
+                        "Update linkpoint-design/docs/skin-contracts.v1.json first and re-sync Android."
+                }
             }
         }
 
@@ -1905,10 +2159,15 @@ internal object SkinContractsVerifier {
                     }
                 }
             }
-            for (req in requiredSurfaceTreatments) {
-                if (req !in looksByTreatment) {
-                    errors += "surfaceTreatments missing required entry '$req'"
-                }
+            val missingTreatments = requiredSurfaceTreatments - looksByTreatment.keys
+            val unexpectedTreatments = looksByTreatment.keys - requiredSurfaceTreatments
+            for (req in missingTreatments.sorted()) {
+                errors += "surfaceTreatments missing required entry '$req'"
+            }
+            if (unexpectedTreatments.isNotEmpty()) {
+                errors +=
+                    "surfaceTreatments contains unlisted entries ${unexpectedTreatments.sorted()}. " +
+                    "Update linkpoint-design/docs/skin-contracts.v1.json first."
             }
         }
 
@@ -1916,9 +2175,6 @@ internal object SkinContractsVerifier {
         if (navChrome == null) {
             errors += "'navChrome' must be a JSON array"
         } else {
-            if (navChrome.size < 21) {
-                errors += "navChrome must contain at least 21 entries (found ${navChrome.size})"
-            }
             val seenNav = linkedSetOf<String>()
             for (entry in navChrome) {
                 val name = entry["name"] as? String
@@ -1938,13 +2194,29 @@ internal object SkinContractsVerifier {
                     errors += "navChrome '$name' webCardLook '$webCardLook' is not in surfaceTreatments['$treatment'].webCardLooks ($allowed)"
                 }
             }
+            val missingNav = expectedNavChrome - seenNav
+            val unexpectedNav = seenNav - expectedNavChrome
+            if (missingNav.isNotEmpty()) {
+                errors += "navChrome missing expected entries: ${missingNav.sorted()}"
+            }
+            if (unexpectedNav.isNotEmpty()) {
+                errors +=
+                    "navChrome contains unlisted entries: ${unexpectedNav.sorted()}. " +
+                    "Update linkpoint-design/docs/skin-contracts.v1.json first."
+            }
         }
 
         val chromeEnums = parsed["chromeEnums"] as? Map<String, Any?>
         if (chromeEnums == null) {
             errors += "'chromeEnums' must be a JSON object"
         } else {
-            for ((enumName, minCount) in requiredChromeEnumMinCounts) {
+            val unexpectedEnumGroups = chromeEnums.keys - expectedChromeEnums.keys
+            if (unexpectedEnumGroups.isNotEmpty()) {
+                errors +=
+                    "chromeEnums contains unlisted enum groups: ${unexpectedEnumGroups.sorted()}. " +
+                    "Update linkpoint-design/docs/skin-contracts.v1.json first."
+            }
+            for ((enumName, expectedValues) in expectedChromeEnums) {
                 val entries = chromeEnums[enumName] as? List<Map<String, Any?>>
                 if (entries == null) {
                     errors += "chromeEnums missing required array '$enumName'"
@@ -1958,8 +2230,15 @@ internal object SkinContractsVerifier {
                             errors += "chromeEnums.$enumName contains duplicate value '$name'"
                         }
                     }
-                    if (names.size < minCount) {
-                        errors += "chromeEnums.$enumName must contain at least $minCount values (found ${names.size})"
+                    val missingValues = expectedValues - names
+                    val unexpectedValues = names - expectedValues
+                    if (missingValues.isNotEmpty()) {
+                        errors += "chromeEnums.$enumName missing expected values: ${missingValues.sorted()}"
+                    }
+                    if (unexpectedValues.isNotEmpty()) {
+                        errors +=
+                            "chromeEnums.$enumName contains unlisted values: ${unexpectedValues.sorted()}. " +
+                            "Update linkpoint-design/docs/skin-contracts.v1.json first."
                     }
                 }
             }
@@ -2007,6 +2286,14 @@ abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     abstract val palettesFile: org.gradle.api.file.RegularFileProperty
 
+    @get:org.gradle.api.tasks.Input
+    @get:org.gradle.api.tasks.Optional
+    abstract val upstreamDesignRepoDir: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    @get:org.gradle.api.tasks.Optional
+    abstract val verifyUpstreamRemote: org.gradle.api.provider.Property<Boolean>
+
     @get:org.gradle.api.tasks.OutputFile
     abstract val reportFile: org.gradle.api.file.RegularFileProperty
 
@@ -2037,10 +2324,174 @@ abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
                     "\nRun `./gradlew :app:generateDesignTokens` and commit the updated files.",
             )
         }
-        SkinContractsVerifier.verify(skinContractsFile.get().asFile, canonicalSnapshot)
+        val upstreamDir =
+            upstreamDesignRepoDir.orNull
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let(::File)
+        SkinContractsVerifier.verify(
+            skinContractsFile = skinContractsFile.get().asFile,
+            canonicalTokensFile = canonicalSnapshot,
+            upstreamDesignRepoDir = upstreamDir,
+            verifyUpstreamRemote = verifyUpstreamRemote.getOrElse(false),
+        )
         val outFile = reportFile.get().asFile
         outFile.parentFile?.mkdirs()
         outFile.writeText("OK\n", Charsets.UTF_8)
+    }
+}
+
+abstract class TestSkinContractsVerifierTask : org.gradle.api.DefaultTask() {
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val snapshotFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val skinContractsFile: org.gradle.api.file.RegularFileProperty
+
+    @Suppress("UNCHECKED_CAST")
+    @org.gradle.api.tasks.TaskAction
+    fun runSelfTests() {
+        val canonicalSnapshot = snapshotFile.get().asFile
+        val liveSkinContracts = skinContractsFile.get().asFile
+        val tempRoot = Files.createTempDirectory("skin-contracts-verifier-test-").toFile()
+
+        fun writeJson(
+            file: File,
+            data: Map<String, Any?>,
+        ) {
+            file.parentFile?.mkdirs()
+            file.writeText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data)) + "\n", Charsets.UTF_8)
+        }
+
+        fun cloneLive(): MutableMap<String, Any?> {
+            val raw = liveSkinContracts.readText(Charsets.UTF_8)
+            return groovy.json.JsonSlurper().parseText(raw) as MutableMap<String, Any?>
+        }
+
+        fun expectFailure(
+            caseName: String,
+            expectedSubstring: String,
+            block: () -> Unit,
+        ) {
+            val failure =
+                try {
+                    block()
+                    null
+                } catch (e: org.gradle.api.GradleException) {
+                    e
+                }
+            if (failure == null) {
+                throw org.gradle.api.GradleException("Expected SkinContractsVerifier failure for '$caseName', but verification passed.")
+            }
+            if (expectedSubstring !in failure.message.orEmpty()) {
+                throw org.gradle.api.GradleException(
+                    "Expected failure message for '$caseName' to contain '$expectedSubstring', got:\n${failure.message}",
+                )
+            }
+        }
+
+        fun runGit(
+            dir: File,
+            vararg args: String,
+        ): String {
+            val proc =
+                ProcessBuilder(listOf("git", "-C", dir.absolutePath) + args.toList())
+                    .redirectErrorStream(true)
+                    .start()
+            val output = proc.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val code = proc.waitFor()
+            if (code != 0) {
+                throw org.gradle.api.GradleException("git ${args.joinToString(" ")} failed ($code): $output")
+            }
+            return output.trim()
+        }
+
+        try {
+            // 1. Live snapshot passes offline verification.
+            SkinContractsVerifier.verify(liveSkinContracts, canonicalSnapshot)
+
+            // 2. Adding an unlisted chrome enum value fails even if hashes are recomputed.
+            val unlistedMap = cloneLive()
+            val chromeEnums = unlistedMap["chromeEnums"] as MutableMap<String, Any?>
+            val headers = (chromeEnums["LoginHeaderStyle"] as List<Map<String, Any?>>).toMutableList()
+            headers += mapOf("name" to "UNLISTED_LOCAL_HEADER", "description" to "Local-only header.")
+            chromeEnums["LoginHeaderStyle"] = headers
+            val recomputedUnlisted = SkinContractsVerifier.computeContentHash(unlistedMap)
+            unlistedMap["contentHash"] = recomputedUnlisted
+            unlistedMap["sourceContentHash"] = recomputedUnlisted
+            val unlistedFile = File(tempRoot, "unlisted-enum.json")
+            writeJson(unlistedFile, unlistedMap)
+            expectFailure("unlisted chrome enum", "UNLISTED_LOCAL_HEADER") {
+                SkinContractsVerifier.verify(unlistedFile, canonicalSnapshot)
+            }
+
+            // 3. Editing contentHash without matching sourceContentHash fails provenance check.
+            val tamperedMap = cloneLive()
+            val meta = tamperedMap["metadata"] as MutableMap<String, Any?>
+            meta["version"] = "1.0.1"
+            tamperedMap["contentHash"] = SkinContractsVerifier.computeContentHash(tamperedMap)
+            val tamperedFile = File(tempRoot, "mismatched-source-hash.json")
+            writeJson(tamperedFile, tamperedMap)
+            expectFailure("mismatched sourceContentHash", "sourceContentHash mismatch") {
+                SkinContractsVerifier.verify(tamperedFile, canonicalSnapshot)
+            }
+
+            // 4. Cross-repo git verification passes for matching commit and fails for drifted commit.
+            val mockUpstreamRepo = File(tempRoot, "mock-linkpoint-design").apply { mkdirs() }
+            runGit(mockUpstreamRepo, "init")
+            runGit(mockUpstreamRepo, "config", "user.email", "test@linkpoint.app")
+            runGit(mockUpstreamRepo, "config", "user.name", "Linkpoint Test")
+            val upstreamPayload = cloneLive().apply {
+                remove("sourceCommit")
+                remove("contentHash")
+                remove("sourceContentHash")
+            }
+            val upstreamContractsFile = File(mockUpstreamRepo, "docs/skin-contracts.v1.json")
+            writeJson(upstreamContractsFile, upstreamPayload)
+            runGit(mockUpstreamRepo, "add", "docs/skin-contracts.v1.json")
+            runGit(mockUpstreamRepo, "commit", "-m", "matching upstream skin contracts")
+            val matchingCommit = runGit(mockUpstreamRepo, "rev-parse", "HEAD")
+
+            val syncedAndroid = cloneLive().apply {
+                put("sourceCommit", matchingCommit)
+            }
+            val syncedAndroidFile = File(tempRoot, "synced-android.json")
+            writeJson(syncedAndroidFile, syncedAndroid)
+            SkinContractsVerifier.verify(
+                skinContractsFile = syncedAndroidFile,
+                canonicalTokensFile = canonicalSnapshot,
+                upstreamDesignRepoDir = mockUpstreamRepo,
+            )
+
+            // Commit a drifted upstream snapshot and verify Android snapshot referencing that commit fails.
+            val driftedUpstream = cloneLive().apply {
+                remove("sourceCommit")
+                remove("contentHash")
+                remove("sourceContentHash")
+                (get("metadata") as MutableMap<String, Any?>)["version"] = "1.0.9"
+            }
+            writeJson(upstreamContractsFile, driftedUpstream)
+            runGit(mockUpstreamRepo, "add", "docs/skin-contracts.v1.json")
+            runGit(mockUpstreamRepo, "commit", "-m", "drifted upstream skin contracts")
+            val driftedCommit = runGit(mockUpstreamRepo, "rev-parse", "HEAD")
+
+            val driftedAndroid = cloneLive().apply {
+                put("sourceCommit", driftedCommit)
+            }
+            val driftedAndroidFile = File(tempRoot, "drifted-android.json")
+            writeJson(driftedAndroidFile, driftedAndroid)
+            expectFailure("upstream provenance mismatch", "upstream provenance mismatch") {
+                SkinContractsVerifier.verify(
+                    skinContractsFile = driftedAndroidFile,
+                    canonicalTokensFile = canonicalSnapshot,
+                    upstreamDesignRepoDir = mockUpstreamRepo,
+                )
+            }
+        } finally {
+            tempRoot.deleteRecursively()
+        }
     }
 }
 
@@ -2635,142 +3086,171 @@ val verifyDesignTokensParity =
             group = "verification"
             description =
                 "Verifies checked-in generated design token Kotlin catalogs match canonical-tokens.json " +
-                "and validates skin-contracts.v1.json schema, SHA-256 contentHash, and sourceCommit provenance."
+                "and validates skin-contracts.v1.json exact enum sets, SHA-256 contentHash, and upstream sourceContentHash provenance."
             snapshotFile.set(canonicalTokensSnapshot)
             skinContractsFile.set(skinContractsSnapshot)
             layoutPacksFile.set(generatedLayoutPacksKt)
             palettesFile.set(generatedPalettesKt)
+            upstreamDesignRepoDir.set(
+                providers
+                    .gradleProperty("linkpoint.designRepoDir")
+                    .orElse(providers.environmentVariable("LINKPOINT_DESIGN_REPO_DIR")),
+            )
+            verifyUpstreamRemote.set(
+                providers
+                    .gradleProperty("linkpoint.verifyUpstreamDesign")
+                    .orElse(providers.environmentVariable("LINKPOINT_VERIFY_UPSTREAM_DESIGN"))
+                    .map { it.equals("true", ignoreCase = true) },
+            )
             reportFile.set(layout.buildDirectory.file("reports/design-tokens-parity.txt"))
+            outputs.upToDateWhen {
+                upstreamDesignRepoDir.orNull.isNullOrBlank() && !verifyUpstreamRemote.getOrElse(false)
+            }
             generateDesignTokens?.let { mustRunAfter(it) }
         }
     } else {
         null
     }
 
-val hostOsNameProvider = providers.systemProperty("os.name").orElse("unknown")
-val hostOsArchProvider = providers.systemProperty("os.arch").orElse("unknown")
-val hostCCompilerProvider =
-    providers
-        .environmentVariable("CC")
-        .map { it.trim().ifEmpty { "cc" } }
-        .orElse("cc")
-val hostCxxCompilerProvider =
-    providers
-        .environmentVariable("CXX")
-        .map { it.trim().ifEmpty { "c++" } }
-        .orElse("c++")
-val hostCCompilerVersionProvider =
-    providers.of(CompilerVersionValueSource::class) {
-        parameters.executable.set(hostCCompilerProvider)
+if (!isImportBuild) {
+    tasks.register<TestSkinContractsVerifierTask>("testSkinContractsVerifier") {
+        group = "verification"
+        description =
+            "Runs self-tests for SkinContractsVerifier covering exact chrome enum sets and upstream sourceContentHash provenance."
+        snapshotFile.set(canonicalTokensSnapshot)
+        skinContractsFile.set(skinContractsSnapshot)
     }
-val hostCxxCompilerVersionProvider =
-    providers.of(CompilerVersionValueSource::class) {
-        parameters.executable.set(hostCxxCompilerProvider)
-    }
-
-val testNativeTexcomp =
-    if (hasNativeTexcompTestSource) {
-        tasks.register<TestNativeTexcompTask>("testNativeTexcomp") {
-            group = "verification"
-            description = "Compiles and runs host C++17 tests for linkpoint_texcomp using CXX or c++."
-            headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.h"))
-            sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.cpp"))
-            testSourceFile.set(nativeTexcompTestSource)
-            compilerExecutable.set(hostCxxCompilerProvider)
-            compilerVersion.set(hostCxxCompilerVersionProvider)
-            hostOsName.set(hostOsNameProvider)
-            hostOsArch.set(hostOsArchProvider)
-            outputDir.set(layout.buildDirectory.dir("native-tests/texcomp"))
-            resultFile.set(layout.buildDirectory.file("native-tests/texcomp/test-passed.txt"))
-        }
-    } else {
-        null
-    }
-
-val compileNativeOpenJpegHost =
-    if (hasNativeJ2kTestSource) {
-        tasks.register<CompileNativeOpenJpegHostTask>("compileNativeOpenJpegHost") {
-            group = "verification"
-            description = "Compiles host OpenJPEG amalgamated C object for linkpoint_j2k tests using CC or cc."
-            openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
-            cCompilerExecutable.set(hostCCompilerProvider)
-            cCompilerVersion.set(hostCCompilerVersionProvider)
-            hostOsName.set(hostOsNameProvider)
-            hostOsArch.set(hostOsArchProvider)
-            objectFile.set(layout.buildDirectory.file("native-tests/j2k-obj/openjp2_amalgam.o"))
-        }
-    } else {
-        null
-    }
-
-val testNativeJ2k =
-    if (hasNativeJ2kTestSource && compileNativeOpenJpegHost != null) {
-        tasks.register<TestNativeJ2kTask>("testNativeJ2k") {
-            group = "verification"
-            description = "Compiles and runs host C++17 OpenJPEG decoder tests for linkpoint_j2k using CC/cc and CXX/c++."
-            headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_j2k.h"))
-            sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_j2k.cpp"))
-            testSourceFile.set(nativeJ2kTestSource)
-            openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
-            openjpegObjectFile.set(compileNativeOpenJpegHost.flatMap { it.objectFile })
-            corpusDir.set(nativeJ2kCorpusDir)
-            cxxCompilerExecutable.set(hostCxxCompilerProvider)
-            cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
-            hostOsName.set(hostOsNameProvider)
-            hostOsArch.set(hostOsArchProvider)
-            outputDir.set(layout.buildDirectory.dir("native-tests/j2k"))
-            resultFile.set(layout.buildDirectory.file("native-tests/j2k/test-passed.txt"))
-        }
-    } else {
-        null
-    }
-
-val compileNativeVorbisHost =
-    if (hasNativeVorbisTestSource) {
-        tasks.register<CompileNativeVorbisHostTask>("compileNativeVorbisHost") {
-            group = "verification"
-            description = "Compiles host libogg/libvorbisenc amalgamated C objects for linkpoint_vorbis tests using CC or cc."
-            oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
-            vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
-            cCompilerExecutable.set(hostCCompilerProvider)
-            cCompilerVersion.set(hostCCompilerVersionProvider)
-            hostOsName.set(hostOsNameProvider)
-            hostOsArch.set(hostOsArchProvider)
-            oggObjectFile.set(layout.buildDirectory.file("native-tests/vorbis-obj/ogg_amalgam.o"))
-            vorbisObjectFile.set(layout.buildDirectory.file("native-tests/vorbis-obj/vorbis_amalgam.o"))
-        }
-    } else {
-        null
-    }
-
-val testNativeVorbis =
-    if (hasNativeVorbisTestSource && compileNativeVorbisHost != null) {
-        tasks.register<TestNativeVorbisTask>("testNativeVorbis") {
-            group = "verification"
-            description = "Compiles and runs host C++17 libogg/libvorbisenc tests for linkpoint_vorbis using CC/cc and CXX/c++."
-            headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_vorbis.h"))
-            sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_vorbis.cpp"))
-            testSourceFile.set(nativeVorbisTestSource)
-            oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
-            vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
-            oggObjectFile.set(compileNativeVorbisHost.flatMap { it.oggObjectFile })
-            vorbisObjectFile.set(compileNativeVorbisHost.flatMap { it.vorbisObjectFile })
-            cxxCompilerExecutable.set(hostCxxCompilerProvider)
-            cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
-            hostOsName.set(hostOsNameProvider)
-            hostOsArch.set(hostOsArchProvider)
-            outputDir.set(layout.buildDirectory.dir("native-tests/vorbis"))
-            resultFile.set(layout.buildDirectory.file("native-tests/vorbis/test-passed.txt"))
-        }
-    } else {
-        null
-    }
+}
 
 tasks.named("check") {
     verifyDesignTokensParity?.let { dependsOn(it) }
-    testNativeTexcomp?.let { dependsOn(it) }
-    testNativeJ2k?.let { dependsOn(it) }
-    testNativeVorbis?.let { dependsOn(it) }
+}
+
+if (!isImportBuild) {
+    val hostOsNameProvider = providers.systemProperty("os.name").orElse("unknown")
+    val hostOsArchProvider = providers.systemProperty("os.arch").orElse("unknown")
+    val hostCCompilerProvider =
+        providers
+            .environmentVariable("CC")
+            .map { it.trim().ifEmpty { "cc" } }
+            .orElse("cc")
+    val hostCxxCompilerProvider =
+        providers
+            .environmentVariable("CXX")
+            .map { it.trim().ifEmpty { "c++" } }
+            .orElse("c++")
+    val hostCCompilerVersionProvider =
+        providers.of(CompilerVersionValueSource::class) {
+            parameters.executable.set(hostCCompilerProvider)
+        }
+    val hostCxxCompilerVersionProvider =
+        providers.of(CompilerVersionValueSource::class) {
+            parameters.executable.set(hostCxxCompilerProvider)
+        }
+
+    val testNativeTexcomp =
+        if (hasNativeTexcompTestSource) {
+            tasks.register<TestNativeTexcompTask>("testNativeTexcomp") {
+                group = "verification"
+                description = "Compiles and runs host C++17 tests for linkpoint_texcomp using CXX or c++."
+                headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.h"))
+                sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.cpp"))
+                testSourceFile.set(nativeTexcompTestSource)
+                compilerExecutable.set(hostCxxCompilerProvider)
+                compilerVersion.set(hostCxxCompilerVersionProvider)
+                hostOsName.set(hostOsNameProvider)
+                hostOsArch.set(hostOsArchProvider)
+                outputDir.set(layout.buildDirectory.dir("native-tests/texcomp"))
+                resultFile.set(layout.buildDirectory.file("native-tests/texcomp/test-passed.txt"))
+            }
+        } else {
+            null
+        }
+
+    val compileNativeOpenJpegHost =
+        if (hasNativeJ2kTestSource) {
+            tasks.register<CompileNativeOpenJpegHostTask>("compileNativeOpenJpegHost") {
+                group = "verification"
+                description = "Compiles host OpenJPEG amalgamated C object for linkpoint_j2k tests using CC or cc."
+                openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
+                cCompilerExecutable.set(hostCCompilerProvider)
+                cCompilerVersion.set(hostCCompilerVersionProvider)
+                hostOsName.set(hostOsNameProvider)
+                hostOsArch.set(hostOsArchProvider)
+                objectFile.set(layout.buildDirectory.file("native-tests/j2k-obj/openjp2_amalgam.o"))
+            }
+        } else {
+            null
+        }
+
+    val testNativeJ2k =
+        if (hasNativeJ2kTestSource && compileNativeOpenJpegHost != null) {
+            tasks.register<TestNativeJ2kTask>("testNativeJ2k") {
+                group = "verification"
+                description = "Compiles and runs host C++17 OpenJPEG decoder tests for linkpoint_j2k using CC/cc and CXX/c++."
+                headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_j2k.h"))
+                sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_j2k.cpp"))
+                testSourceFile.set(nativeJ2kTestSource)
+                openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
+                openjpegObjectFile.set(compileNativeOpenJpegHost.flatMap { it.objectFile })
+                corpusDir.set(nativeJ2kCorpusDir)
+                cxxCompilerExecutable.set(hostCxxCompilerProvider)
+                cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
+                hostOsName.set(hostOsNameProvider)
+                hostOsArch.set(hostOsArchProvider)
+                outputDir.set(layout.buildDirectory.dir("native-tests/j2k"))
+                resultFile.set(layout.buildDirectory.file("native-tests/j2k/test-passed.txt"))
+            }
+        } else {
+            null
+        }
+
+    val compileNativeVorbisHost =
+        if (hasNativeVorbisTestSource) {
+            tasks.register<CompileNativeVorbisHostTask>("compileNativeVorbisHost") {
+                group = "verification"
+                description = "Compiles host libogg/libvorbisenc amalgamated C objects for linkpoint_vorbis tests using CC or cc."
+                oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
+                vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
+                cCompilerExecutable.set(hostCCompilerProvider)
+                cCompilerVersion.set(hostCCompilerVersionProvider)
+                hostOsName.set(hostOsNameProvider)
+                hostOsArch.set(hostOsArchProvider)
+                oggObjectFile.set(layout.buildDirectory.file("native-tests/vorbis-obj/ogg_amalgam.o"))
+                vorbisObjectFile.set(layout.buildDirectory.file("native-tests/vorbis-obj/vorbis_amalgam.o"))
+            }
+        } else {
+            null
+        }
+
+    val testNativeVorbis =
+        if (hasNativeVorbisTestSource && compileNativeVorbisHost != null) {
+            tasks.register<TestNativeVorbisTask>("testNativeVorbis") {
+                group = "verification"
+                description = "Compiles and runs host C++17 libogg/libvorbisenc tests for linkpoint_vorbis using CC/cc and CXX/c++."
+                headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_vorbis.h"))
+                sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_vorbis.cpp"))
+                testSourceFile.set(nativeVorbisTestSource)
+                oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
+                vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
+                oggObjectFile.set(compileNativeVorbisHost.flatMap { it.oggObjectFile })
+                vorbisObjectFile.set(compileNativeVorbisHost.flatMap { it.vorbisObjectFile })
+                cxxCompilerExecutable.set(hostCxxCompilerProvider)
+                cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
+                hostOsName.set(hostOsNameProvider)
+                hostOsArch.set(hostOsArchProvider)
+                outputDir.set(layout.buildDirectory.dir("native-tests/vorbis"))
+                resultFile.set(layout.buildDirectory.file("native-tests/vorbis/test-passed.txt"))
+            }
+        } else {
+            null
+        }
+
+    tasks.named("check") {
+        testNativeTexcomp?.let { dependsOn(it) }
+        testNativeJ2k?.let { dependsOn(it) }
+        testNativeVorbis?.let { dependsOn(it) }
+    }
 }
 
 if (hasAppBenchmarkTestSources) {

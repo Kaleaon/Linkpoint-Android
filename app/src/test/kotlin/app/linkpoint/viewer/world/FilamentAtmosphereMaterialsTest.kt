@@ -342,8 +342,10 @@ class FilamentAtmosphereMaterialsTest {
 
         val mirrorFragment = MatFileParser.parse(readCanonicalMat("prim_mirror.mat")).fragmentCode
         assertTrue(
-            "prim_mirror.mat must scale reflected postAdd by getExposure() without scaling postLightingColor.a",
-            "material.postLightingColor = vec4(postAdd * getExposure(), 0.0);" in mirrorFragment,
+            "prim_mirror.mat must scale reflected postAdd by getExposure() above water without scaling postLightingColor.a",
+            "float exposure = getExposure();" in mirrorFragment &&
+                "material.postLightingColor = vec4(postAdd * exposure, 0.0);" in mirrorFragment &&
+                "(postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure," in mirrorFragment,
         )
 
         for (hudName in listOf("flat.mat")) {

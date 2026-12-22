@@ -4,6 +4,7 @@ import androidx.tracing.Trace
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.*
@@ -68,13 +69,257 @@ internal class GlesDrawnObject(
     val appliedNormalIds = arrayOfNulls<UUID>(faces.size)
     val appliedMrIds = arrayOfNulls<UUID>(faces.size)
     val appliedEmissiveIds = arrayOfNulls<UUID>(faces.size)
+    val appliedOcclusionIds = arrayOfNulls<UUID>(faces.size)
     val appliedPbrAlphaMode = arrayOfNulls<String>(faces.size)
     var hasTransparentFace: Boolean = false
+
+    val ownedGeometryBytes: Long =
+        if (!ownsFaces) {
+            0L
+        } else {
+            var total = 0L
+            for (i in faces.indices) {
+                total += faces[i].estimatedGpuBytes()
+            }
+            total
+        }
 
     fun destroy() {
         if (ownsFaces) {
             for (f in faces) f.destroy()
         }
+    }
+}
+
+/**
+ * Reusable, zero-allocation per-frame draw-call and triangle accumulator owned by
+ * [GlesWorldRenderer] and passed into active render passes.
+ */
+internal class GlesFrameCounters {
+    var drawCalls: Int = 0
+        private set
+    var triangleCount: Int = 0
+        private set
+
+    fun reset() {
+        drawCalls = 0
+        triangleCount = 0
+    }
+
+    fun recordTriangles(triangles: Int) {
+        drawCalls++
+        if (triangles > 0) {
+            triangleCount += triangles
+        }
+    }
+
+    fun recordIndexedTriangles(indexCount: Int) {
+        drawCalls++
+        val tris = indexCount / 3
+        if (tris > 0) {
+            triangleCount += tris
+        }
+    }
+
+    fun recordQuad() {
+        drawCalls++
+        triangleCount += 2
+    }
+}
+
+/**
+ * Reusable, zero-allocation holder for the most recent frame's live OpenGL ES post-processing
+ * execution state, written on the GL thread at the end of `renderFrame` and read by
+ * `captureSceneDiagnostics`.
+ */
+internal class GlesPostPassTelemetrySnapshot {
+    @Volatile
+    var postProcessingEnabled: Boolean = false
+        private set
+
+    @Volatile
+    var toneMapping: String = DIRECT_TONE_MAPPING
+        private set
+
+    @Volatile
+    var bloomEnabled: Boolean = false
+        private set
+
+    @Volatile
+    var bloomStrength: Float = 0f
+        private set
+
+    @Volatile
+    var bloomLevels: Int = 0
+        private set
+
+    @Volatile
+    var godRaysActive: Boolean = false
+        private set
+
+    @Volatile
+    var godRaysStrength: Float = 0f
+        private set
+
+    @Volatile
+    var refractionPassActive: Boolean = false
+        private set
+
+    fun reset() {
+        postProcessingEnabled = false
+        toneMapping = DIRECT_TONE_MAPPING
+        bloomEnabled = false
+        bloomStrength = 0f
+        bloomLevels = 0
+        godRaysActive = false
+        godRaysStrength = 0f
+        refractionPassActive = false
+    }
+
+    fun update(
+        usePostComposite: Boolean,
+        toneMapper: ToneMapperCurve,
+        runBloom: Boolean,
+        appliedBloomStrength: Float,
+        bloomLevels: Int,
+        godRaysActive: Boolean,
+        godRaysStrength: Float,
+        refractionPassActive: Boolean,
+    ) {
+        postProcessingEnabled = usePostComposite
+        toneMapping =
+            if (usePostComposite) {
+                FilamentRenderPolicy.toneMappingLabel(toneMapper)
+            } else {
+                DIRECT_TONE_MAPPING
+            }
+        val activeBloom = usePostComposite && runBloom
+        bloomEnabled = activeBloom
+        bloomStrength = if (activeBloom) appliedBloomStrength.coerceAtLeast(0f) else 0f
+        this.bloomLevels = if (activeBloom) bloomLevels.coerceAtLeast(0) else 0
+        this.godRaysActive = godRaysActive
+        this.godRaysStrength = if (godRaysActive) godRaysStrength.coerceAtLeast(0f) else 0f
+        this.refractionPassActive = refractionPassActive
+    }
+
+    fun toRenderPipelineTelemetry(
+        isEs3: Boolean,
+        dynamicResolutionEnabled: Boolean,
+        maxRenderScalePercent: Int,
+        auroraSkyActive: Boolean,
+    ): RenderPipelineTelemetry = RenderPipelineTelemetry(
+        backendLabel = if (isEs3) "OpenGL ES 3.0" else "OpenGL ES 2.0",
+        postProcessingEnabled = postProcessingEnabled,
+        toneMapping = toneMapping,
+        bloomEnabled = bloomEnabled,
+        bloomStrength = bloomStrength,
+        bloomLevels = bloomLevels,
+        bloomHighlightClamp = 1f,
+        viewFogEnabled = false,
+        viewFogIblColor = false,
+        dynamicResolutionEnabled = dynamicResolutionEnabled,
+        maxRenderScalePercent = maxRenderScalePercent,
+        auroraSkyActive = auroraSkyActive,
+        godRaysActive = godRaysActive,
+        godRaysStrength = godRaysStrength,
+        refractionPassActive = refractionPassActive,
+    )
+
+    companion object {
+        const val DIRECT_TONE_MAPPING: String = "DIRECT"
+    }
+}
+
+/**
+ * Reusable, zero-allocation GPU memory breakdown populated by [GlesWorldRenderer.computeGpuMemoryBreakdown].
+ */
+internal class GlesGpuMemoryBreakdown {
+    var textureBytes: Long = 0L
+        private set
+    var geometryBytes: Long = 0L
+        private set
+    var passBufferBytes: Long = 0L
+        private set
+
+    val totalBytes: Long
+        get() = textureBytes + geometryBytes + passBufferBytes
+
+    fun update(
+        textureBytes: Long,
+        geometryBytes: Long,
+        passBufferBytes: Long,
+    ): GlesGpuMemoryBreakdown {
+        this.textureBytes = textureBytes.coerceAtLeast(0L)
+        this.geometryBytes = geometryBytes.coerceAtLeast(0L)
+        this.passBufferBytes = passBufferBytes.coerceAtLeast(0L)
+        return this
+    }
+
+    companion object {
+        /**
+         * Pure-Kotlin aggregation helper summing all live GLES GPU memory owners without
+         * allocating or including transient CPU scratch pools.
+         */
+        fun populate(
+            out: GlesGpuMemoryBreakdown,
+            cachedTextureBytes: Long,
+            mediaTextureBytes: Long,
+            legacyBumpTextureBytes: Long,
+            sharedGeometryCacheBytes: Long,
+            ownedDrawnGeometryBytes: Long,
+            environmentGeometryBytes: Long,
+            waterPrimGeometryBytes: Long,
+            parcelOverlayGeometryBytes: Long,
+            hudGeometryBytes: Long,
+            postPassGeometryBytes: Long,
+            shadowTargetBytes: Long,
+            postTargetBytes: Long,
+            waterReflectionTargetBytes: Long,
+        ): GlesGpuMemoryBreakdown = out.update(
+            textureBytes =
+            cachedTextureBytes.coerceAtLeast(0L) +
+                mediaTextureBytes.coerceAtLeast(0L) +
+                legacyBumpTextureBytes.coerceAtLeast(0L),
+            geometryBytes =
+            sharedGeometryCacheBytes.coerceAtLeast(0L) +
+                ownedDrawnGeometryBytes.coerceAtLeast(0L) +
+                environmentGeometryBytes.coerceAtLeast(0L) +
+                waterPrimGeometryBytes.coerceAtLeast(0L) +
+                parcelOverlayGeometryBytes.coerceAtLeast(0L) +
+                hudGeometryBytes.coerceAtLeast(0L) +
+                postPassGeometryBytes.coerceAtLeast(0L),
+            passBufferBytes =
+            shadowTargetBytes.coerceAtLeast(0L) +
+                postTargetBytes.coerceAtLeast(0L) +
+                waterReflectionTargetBytes.coerceAtLeast(0L),
+        )
+    }
+}
+
+/**
+ * Incremental tracker for unshared GPU face buffers owned by [GlesDrawnObject] entries where
+ * `ownsFaces == true`.
+ */
+internal class GlesOwnedGeometryTracker {
+    @Volatile
+    var totalBytes: Long = 0L
+        private set
+
+    fun onReplace(
+        old: GlesDrawnObject?,
+        replacement: GlesDrawnObject,
+    ) {
+        val removed = old?.ownedGeometryBytes ?: 0L
+        totalBytes = (totalBytes - removed + replacement.ownedGeometryBytes).coerceAtLeast(0L)
+    }
+
+    fun onRemove(removed: GlesDrawnObject?) {
+        if (removed == null) return
+        totalBytes = (totalBytes - removed.ownedGeometryBytes).coerceAtLeast(0L)
+    }
+
+    fun clear() {
+        totalBytes = 0L
     }
 }
 
