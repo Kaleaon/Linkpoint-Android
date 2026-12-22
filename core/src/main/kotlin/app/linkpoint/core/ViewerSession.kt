@@ -8123,7 +8123,7 @@ class ViewerSession(
                     message = m.message,
                     channel = m.channel,
                     imageId = m.imageId,
-                    buttons = m.buttons,
+                    buttons = m.buttons.ifEmpty { listOf(ScriptDialog.DEFAULT_OK_BUTTON) },
                     ownerId = m.ownerId,
                     receivedAt = now,
                     isFromWornHud = isWornHudObject(m.objectId),
@@ -33564,7 +33564,7 @@ class ViewerSession(
     fun answerDialog(dialog: ScriptDialog, buttonIndex: Int): Boolean {
         requireConnected()
         if (dialog.isTextBox) return false
-        val label = dialog.buttons.getOrNull(buttonIndex) ?: return false
+        val label = dialog.effectiveButtons.getOrNull(buttonIndex) ?: return false
         if (label.toByteArray(Charsets.UTF_8).size > ScriptDialog.MAX_REPLY_BYTES) return false
         circuit!!.send(Messages.scriptDialogReply(agentId, sessionId, dialog.objectId, dialog.channel, buttonIndex, label))
         _dialogs.update { list -> list - dialog }
