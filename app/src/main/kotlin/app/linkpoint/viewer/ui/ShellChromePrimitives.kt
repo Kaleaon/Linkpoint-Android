@@ -1643,4 +1643,3 @@ internal fun MetroCompactAppBarRow(
         )
     }
 }
-

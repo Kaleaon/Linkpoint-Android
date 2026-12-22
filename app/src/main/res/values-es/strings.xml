@@ -47,7 +47,10 @@
     <string name="chat_link_copy_link">Copiar el enlace</string>
     <string name="chat_link_copy_message">Mensaje de copia</string>
     <string name="chat_link_copy_specific_link">Enlace de copia: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">Acciones del enlace</string>
     <string name="chat_link_open_copy_menu_a11y">Opciones de copia abierta</string>
+    <string name="chat_link_open_link">Abrir enlace</string>
+    <string name="chat_link_open_specific_link">Abrir enlace: %1$s</string>
     <string name="chat_logs_channels_more_cd">Más canales de registro (%1$d)</string>
     <string name="contacts_open_link_failed">No hay ninguna aplicación disponible para abrir este enlace.</string>
     <string name="core_appearance_bake_in_progress">Horneando apariencia…</string>
@@ -376,6 +379,7 @@
     <string name="core_notice_teleport_failed">Error en el teletransporte</string>
     <string name="core_notice_teleport_failed_detail">Error en el teletransporte: %1$s</string>
     <string name="core_notice_teleport_timed_out">Se agotó el tiempo del teletransporte</string>
+    <string name="core_notice_temp_attachment_cannot_drop">Los accesorios temporales no se pueden soltar en el terreno.</string>
     <string name="core_notice_trash_folder_cannot_remove">No se pueden quitar atuendos mientras estén en la Papelera.</string>
     <string name="core_notice_trash_folder_cannot_update">No se puede actualizar un atuendo mientras esté en la Papelera.</string>
     <string name="core_notice_trash_folder_cannot_wear">No se puede vestir un atuendo mientras esté en la Papelera.</string>
@@ -1357,7 +1361,6 @@
     <string name="offline_grid_assets_refresh">Actualizar escena</string>
     <string name="offline_grid_assets_search">Filtrar objetos de escena</string>
     <string name="offline_grid_cache_budget_announced">Límite de caché sin conexión actualizado a %1$s.</string>
-    <string name="offline_grid_cache_clear_all">Limpiar todas las cachés de red</string>
     <string name="offline_grid_cache_clear_bucket">Limpiar</string>
     <string name="offline_grid_cache_gauge_cd">Uso de capacidad de caché sin conexión</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -1387,7 +1390,11 @@
     <string name="offline_grid_recovery_cancel_btn">CANCELAR</string>
     <string name="offline_grid_recovery_cancelled_notice">Recuperación automática cancelada.</string>
     <string name="offline_grid_recovery_exhausted_badge">Agotado</string>
-    <string name="offline_grid_recovery_exhausted_body">La reconexión automática se detuvo tras %1$d intentos. Reintenta manualmente o reinicia el servidor local.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="one">La reconexión automática se detuvo tras %1$d intento. Reintenta manualmente o reinicia el servidor local.</item>
+        <item quantity="many">La reconexión automática se detuvo tras %1$d intentos. Reintenta manualmente o reinicia el servidor local.</item>
+        <item quantity="other">La reconexión automática se detuvo tras %1$d intentos. Reintenta manualmente o reinicia el servidor local.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">Progreso de espera de recuperación automática</string>
     <string name="offline_grid_recovery_progress_state">%1$d%% de progreso de recuperación</string>
     <string name="offline_grid_recovery_retry_btn">REINTENTAR RECONEXIÓN AHORA</string>
@@ -2096,7 +2103,11 @@
     <string name="world_eep_slider_cloud_coverage">Cobertura de nubes</string>
     <string name="world_eep_slider_cloud_scale">Escala de nubes</string>
     <string name="world_eep_slider_day_length">Duración del día</string>
-    <string name="world_eep_slider_day_length_hours">%1$d h</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="one">%1$d h</item>
+        <item quantity="many">%1$d h</item>
+        <item quantity="other">%1$d h</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">Densidad de niebla</string>
     <string name="world_eep_slider_fresnel_offset">Desplazamiento Fresnel</string>
     <string name="world_eep_slider_fresnel_scale">Escala Fresnel</string>

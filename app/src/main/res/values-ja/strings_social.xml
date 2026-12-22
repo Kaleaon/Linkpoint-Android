@@ -555,7 +555,9 @@
     <string name="social_chat_logs_loading">チャットログを読み込み中…</string>
     <string name="social_chat_lure_from">%1$sから</string>
     <string name="social_chat_mention_chip_cd">%1$s をメンション</string>
-    <string name="social_chat_mention_chip_distance_cd">%1$s をメンション（%2$dメートル先）</string>
+    <plurals name="social_chat_mention_chip_distance_cd">
+        <item quantity="other">%1$s をメンション（%2$dメートル先）</item>
+    </plurals>
     <string name="social_chat_mention_distance_short">· %1$dメートル</string>
     <string name="social_chat_message_actions">メッセージのアクション</string>
     <string name="social_chat_messages">メッセージ</string>
@@ -1045,6 +1047,13 @@
     <string name="social_profile_copy_name">名前をコピー</string>
     <string name="social_profile_create_classified_ad">クラシファイド広告を作成</string>
     <string name="social_profile_current_region">現在のリージョン: %1$s</string>
+    <string name="social_profile_delete_classified_confirm">クラシファイドを削除</string>
+    <string name="social_profile_delete_classified_message">クラシファイド「%1$s」を完全に削除しますか？プロフィールと検索から削除されます。週間 L$ 掲載料は返金されません。</string>
+    <string name="social_profile_delete_classified_message_with_fee">クラシファイド「%1$s」（L$%2$d/週）を完全に削除しますか？プロフィールと検索から削除されます。週間 L$ 掲載料は返金されません。</string>
+    <string name="social_profile_delete_classified_title">クラシファイドを削除しますか？</string>
+    <string name="social_profile_delete_pick_confirm">ピックを削除</string>
+    <string name="social_profile_delete_pick_message">ピック「%1$s」を完全に削除しますか？プロフィールから削除され、元に戻せません。</string>
+    <string name="social_profile_delete_pick_title">ピックを削除しますか？</string>
     <string name="social_profile_display_name_cooldown_hint">Second Lifeは、7日ごとに表示名を変更できます。</string>
     <string name="social_profile_display_name_cooldown_until">%1$s 以降は、次の変更が可能です。</string>
     <string name="social_profile_display_name_dialog_title">表示名を編集する</string>
