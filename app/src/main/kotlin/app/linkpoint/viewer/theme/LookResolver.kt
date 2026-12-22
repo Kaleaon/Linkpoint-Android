@@ -174,6 +174,7 @@ enum class PreviewCardChrome {
     BEVEL_3D,
     FRUTIGER_AERO_GLOSS,
     SWISS_HAIRLINE,
+    ART_DECO_STEPPED,
     BRUTALIST_FRAME,
     SKEUOMORPH_TACTILE,
     CYBERPUNK_CHAMFER,
@@ -1211,7 +1212,9 @@ object LookResolver {
 
         NavChrome.FRUTIGER_AERO -> PreviewCardChrome.FRUTIGER_AERO_GLOSS
 
-        NavChrome.SWISS_GRID, NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> PreviewCardChrome.SWISS_HAIRLINE
+        NavChrome.SWISS_GRID, NavChrome.BOTTOM_EDITORIAL -> PreviewCardChrome.SWISS_HAIRLINE
+
+        NavChrome.LEFT_RAIL -> PreviewCardChrome.ART_DECO_STEPPED
 
         NavChrome.BRUTALIST -> PreviewCardChrome.BRUTALIST_FRAME
 
@@ -1383,7 +1386,10 @@ object LookResolver {
         val cardBorder = when (look.card) {
             CardStyle.FLAT, CardStyle.CAP, CardStyle.TONAL, CardStyle.RULE, CardStyle.QUIET -> null
 
-            CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED ->
+            CardStyle.BEVEL ->
+                if (!isSharpBevel(layout) && borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
+
+            CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER, CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED ->
                 if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
         }
         val panelBorder = when (look.card) {

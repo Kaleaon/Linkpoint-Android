@@ -7,8 +7,6 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.sunShadowsEnabled
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /** Identifier for each shader program in Linkpoint's Lumiya-inspired OpenGL ES pipeline. */
 enum class GlesShaderProgramId(
@@ -908,6 +906,7 @@ object GlesShaderCatalog {
             ${d.header}
             ${d.fragPrecisionPreamble("            ")}
             precision mediump sampler2DArray;
+            precision mediump samplerCube;
             ${d.vIn} ${d.highp} vec3 vWorldPos;
             ${d.vIn} vec3 vNormal;
             ${d.vIn} vec2 vUv;
@@ -975,12 +974,14 @@ object GlesShaderCatalog {
             uniform highp vec4 uShadowParams;
             uniform float uLinearOutput;
             ${spotProjectorDeclsSnippet("            ")}
+            ${GlesSkyIblShaderSnippets.iblUniformsDeclsSnippet("            ")}
             ${d.outDecl}
             ${acesFilmSnippet("            ")}
             ${srgbToLinearSnippet("            ")}
             ${linearToSrgbSnippet("            ")}
             ${sampleShadowPcfSnippet("            ")}
             ${evalPbrLightF0Snippet("            ")}
+            ${GlesSkyIblShaderSnippets.evalShIrradianceSnippet("            ")}
             ${spotProjectorCommonHelpersSnippet("            ")}
             ${spotProjectorPbrHelperSnippet("            ")}
             ${applyWaterFogSnippet(d.highp, "            ", linearSpace = true)}
@@ -1453,8 +1454,7 @@ object GlesShaderCatalog {
                 float ndv = max(dot(n, viewDir), 0.0);
                 vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
                 vec3 fogLin = srgbToLinear(uFogColor);
-                vec3 envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * ambEnv;
-                vec3 envSpec = Fenv * mix(uAmbientColor, fogLin, 0.45) * (1.0 - roughness * 0.7) * ao;
+                ${GlesSkyIblShaderSnippets.iblEnvDiffuseSpecSnippet("                ")}
                 for (int i = 0; i < $MAX_POINT_LIGHTS; i++) {
                     if (i >= uLightCount) break;
                     highp vec3 toLight = uLightPosRange[i].xyz - vWorldPos;
@@ -2851,6 +2851,7 @@ object GlesShaderCatalog {
         return """
             ${d.header}
             ${d.fragPrecisionPreamble("            ")}
+            precision mediump samplerCube;
             ${d.vIn} ${d.highp} vec3 vWorldPos;
             ${d.vIn} vec3 vNormal;
             ${d.vIn} vec2 vUv;
@@ -2862,6 +2863,7 @@ object GlesShaderCatalog {
             uniform sampler2D uNormalMap;
             uniform sampler2D uMetallicRoughnessMap;
             uniform sampler2D uEmissiveMap;
+            uniform sampler2D uOcclusionMap;
             uniform highp sampler2D uShadowMap;
             uniform highp mat4 uLightViewProj;
             uniform highp vec4 uShadowParams;
@@ -2889,7 +2891,10 @@ object GlesShaderCatalog {
             uniform vec2 uKhrMrRot;
             uniform vec4 uKhrEmissiveXform;
             uniform vec2 uKhrEmissiveRot;
+            uniform vec4 uKhrOcclusionXform;
+            uniform vec2 uKhrOcclusionRot;
             ${spotProjectorDeclsSnippet("            ")}
+            ${GlesSkyIblShaderSnippets.iblUniformsDeclsSnippet("            ")}
             ${d.outDecl}
 
             ${acesFilmSnippet("            ")}
@@ -2926,6 +2931,8 @@ object GlesShaderCatalog {
             ${sampleShadowPcfSnippet("            ")}
 
             ${evalPbrLightF0Snippet("            ")}
+
+            ${GlesSkyIblShaderSnippets.evalShIrradianceSnippet("            ")}
 
             vec3 evalPbrLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness) {
                 return evalPbrLightF0(N, V, L, radiance, albedo, metallic, roughness, mix(vec3(0.04), albedo, metallic));
@@ -2983,6 +2990,7 @@ object GlesShaderCatalog {
                 vec3 lit;
                 if (uPbrParams.z > 0.5) {
                     float ao = 1.0;
+                    float packedOcc = 1.0;
                     float roughness = clamp(uPbrParams.y, 0.04, 1.0);
                     float metallic = clamp(uPbrParams.x, 0.0, 1.0);
                     vec3 texLin = (uColorTexLinear.x > 0.5) ? srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) : clamp(tex.rgb, 0.0, 1.0);
@@ -3005,14 +3013,24 @@ object GlesShaderCatalog {
                         float f0Scalar = 0.16 * reflectance * reflectance;
                         vec3 specChroma = (specPeak > 0.001) ? (specTint / specPeak) : vec3(1.0);
                         F0 = vec3(f0Scalar) * srgbToLinear(clamp(specChroma, 0.0, 1.0));
-                    } else if (uPbrMapFlags.y > 0.5) {
-                        vec2 mrUv = khrUv(vUv, uKhrMrXform, uKhrMrRot);
-                        vec2 mrSampleUv = vec2(mrUv.x, mix(mrUv.y, 1.0 - mrUv.y, uPbrMapFlipY.y));
-                        vec3 mr = ${d.texFn}(uMetallicRoughnessMap, mrSampleUv).rgb;
-                        ao = mix(1.0, mr.r, uOcclusionStrength);
-                        roughness = clamp(mr.g * uPbrParams.y, 0.04, 1.0);
-                        metallic = clamp(mr.b * uPbrParams.x, 0.0, 1.0);
-                        F0 = mix(vec3(0.04), albedoLin, metallic);
+                    } else {
+                        if (uPbrMapFlags.y > 0.5) {
+                            vec2 mrUv = khrUv(vUv, uKhrMrXform, uKhrMrRot);
+                            vec2 mrSampleUv = vec2(mrUv.x, mix(mrUv.y, 1.0 - mrUv.y, uPbrMapFlipY.y));
+                            vec3 mr = ${d.texFn}(uMetallicRoughnessMap, mrSampleUv).rgb;
+                            packedOcc = mr.r;
+                            roughness = clamp(mr.g * uPbrParams.y, 0.04, 1.0);
+                            metallic = clamp(mr.b * uPbrParams.x, 0.0, 1.0);
+                            F0 = mix(vec3(0.04), albedoLin, metallic);
+                        }
+                        if (uPbrMapFlags.w > 1.5) {
+                            vec2 occUv = khrUv(vUv, uKhrOcclusionXform, uKhrOcclusionRot);
+                            vec2 occSampleUv = vec2(occUv.x, mix(occUv.y, 1.0 - occUv.y, uPbrMapFlipY.w));
+                            float occSample = ${d.texFn}(uOcclusionMap, occSampleUv).r;
+                            ao = mix(1.0, occSample, uOcclusionStrength);
+                        } else if (uPbrMapFlags.w > 0.5 && uPbrMapFlags.y > 0.5) {
+                            ao = mix(1.0, packedOcc, uOcclusionStrength);
+                        }
                     }
                     if (uEmissiveMask > 0.5) {
                         emissive += albedoLin * tex.a;
@@ -3034,23 +3052,7 @@ object GlesShaderCatalog {
                     vec3 ambEnv = uAmbientColor * mix(0.68, 1.18, hemi) * ao;
                     float ndv = max(dot(n, viewDir), 0.0);
                     vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
-                    vec3 envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * ambEnv;
-                    vec3 reflDir = reflect(-viewDir, n);
-                    float reflUp = clamp(reflDir.z, -1.0, 1.0);
-                    vec3 skyHorizon = mix(fogLin, uAmbientColor, 0.35);
-                    vec3 skyZenith = max(uAmbientColor * 1.45, fogLin * 0.75);
-                    vec3 groundBounce = uAmbientColor * 0.42;
-                    float skyT = pow(clamp(reflUp, 0.0, 1.0), 0.55);
-                    float groundT = clamp(-reflUp, 0.0, 1.0);
-                    vec3 sharpEnv = mix(skyHorizon, skyZenith, skyT);
-                    sharpEnv = mix(sharpEnv, groundBounce, smoothstep(0.0, 0.65, groundT));
-                    float sunSpecDot = max(dot(reflDir, lDir), 0.0);
-                    float sunPower = mix(96.0, 4.0, roughness * roughness);
-                    float sunSheenWeight = (1.0 - roughness * 0.85) * (0.28 * shadow + 0.06);
-                    vec3 sunSheen = uLightColor * (pow(sunSpecDot, sunPower) * sunSheenWeight);
-                    vec3 roughEnv = mix(uAmbientColor, skyHorizon, 0.5);
-                    vec3 envColor = mix(sharpEnv, roughEnv, roughness * roughness) + sunSheen;
-                    vec3 envSpec = Fenv * envColor * (1.0 - roughness * 0.55) * ao;
+                    ${GlesSkyIblShaderSnippets.iblEnvDiffuseSpecSnippet("                    ")}
                     vec3 pbrLin = envDiff + envSpec + direct;
                     lit = mix(pbrLin, albedoLin, clamp(uFullbright, 0.0, 1.0)) + emissive + albedoLin * (uGlow * (0.85 + uBloomStrength * 0.55));
                 } else {
@@ -3113,6 +3115,10 @@ internal class GlesProgram(
     var uKhrEmissiveXformLoc: Int = -1
         private set
     var uKhrEmissiveRotLoc: Int = -1
+        private set
+    var uKhrOcclusionXformLoc: Int = -1
+        private set
+    var uKhrOcclusionRotLoc: Int = -1
         private set
     var uEmissiveFactorLoc: Int = -1
         private set
@@ -3193,6 +3199,8 @@ internal class GlesProgram(
         uKhrMrRotLoc = uniformLookup("uKhrMrRot")
         uKhrEmissiveXformLoc = uniformLookup("uKhrEmissiveXform")
         uKhrEmissiveRotLoc = uniformLookup("uKhrEmissiveRot")
+        uKhrOcclusionXformLoc = uniformLookup("uKhrOcclusionXform")
+        uKhrOcclusionRotLoc = uniformLookup("uKhrOcclusionRot")
         uEmissiveFactorLoc = uniformLookup("uEmissiveFactor")
         uEmissiveMaskLoc = uniformLookup("uEmissiveMask")
         uLegacyNormalUvLoc = uniformLookup("uLegacyNormalUv")
@@ -3252,6 +3260,8 @@ internal class GlesProgram(
         uKhrMrRotLoc = -1
         uKhrEmissiveXformLoc = -1
         uKhrEmissiveRotLoc = -1
+        uKhrOcclusionXformLoc = -1
+        uKhrOcclusionRotLoc = -1
         uEmissiveFactorLoc = -1
         uEmissiveMaskLoc = -1
         uLegacyNormalUvLoc = -1
@@ -3279,199 +3289,6 @@ internal class GlesProgram(
         aUvLoc = -1
         aJointsLoc = -1
         aWeightsLoc = -1
-    }
-}
-
-/** Manages ES 3.0 std140 UBO buffers for per-frame camera/lighting/fog and bone palettes. */
-internal class GlesUniformBuffers {
-    private var frameUbo = 0
-    private var boneUbo = 0
-    private val frameArray = FloatArray(GlesShaderCatalog.FRAME_UBO_FLOATS)
-    private val frameBuf =
-        ByteBuffer
-            .allocateDirect(GlesShaderCatalog.FRAME_UBO_FLOATS * 4)
-            .order(ByteOrder.nativeOrder())
-    private val boneBuf =
-        ByteBuffer
-            .allocateDirect(GlesShaderCatalog.MAX_GPU_BONES_ES3 * 64)
-            .order(ByteOrder.nativeOrder())
-
-    val isReady: Boolean get() = frameUbo != 0 && boneUbo != 0
-
-    fun init() {
-        if (frameUbo != 0) return
-        val ids = IntArray(2)
-        GLES20.glGenBuffers(2, ids, 0)
-        frameUbo = ids[0]
-        boneUbo = ids[1]
-        if (frameUbo != 0) {
-            GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, frameUbo)
-            GLES20.glBufferData(
-                GLES30.GL_UNIFORM_BUFFER,
-                GlesShaderCatalog.FRAME_UBO_FLOATS * 4,
-                null,
-                GLES30.GL_DYNAMIC_DRAW,
-            )
-        }
-        if (boneUbo != 0) {
-            GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, boneUbo)
-            GLES20.glBufferData(
-                GLES30.GL_UNIFORM_BUFFER,
-                GlesShaderCatalog.MAX_GPU_BONES_ES3 * 64,
-                null,
-                GLES30.GL_DYNAMIC_DRAW,
-            )
-        }
-        GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, 0)
-    }
-
-    fun uploadFrame(
-        viewProj: FloatArray,
-        fogColor: FloatArray,
-        waterHeight: Float,
-        fogDensity: Float,
-        fogHeightFalloff: Float,
-        bloomStrength: Float,
-        toneMapEnabled: Float,
-        fogInscatter: FloatArray,
-        waterFogColor: FloatArray,
-        waterFogDensity: Float,
-        waterFogKS: Float,
-        camPos: FloatArray,
-        lightCount: Int,
-        lightDir: FloatArray,
-        lightColor: FloatArray,
-        ambientColor: FloatArray,
-        lightPosRange: FloatArray,
-        lightColorInt: FloatArray,
-        waterClipZ: Float = NO_WATER_CLIP_Z,
-    ) {
-        if (frameUbo == 0) return
-        packFrameArray(
-            out = frameArray,
-            viewProj = viewProj,
-            fogColor = fogColor,
-            waterHeight = waterHeight,
-            fogDensity = fogDensity,
-            fogHeightFalloff = fogHeightFalloff,
-            bloomStrength = bloomStrength,
-            toneMapEnabled = toneMapEnabled,
-            fogInscatter = fogInscatter,
-            waterFogColor = waterFogColor,
-            waterFogDensity = waterFogDensity,
-            waterFogKS = waterFogKS,
-            camPos = camPos,
-            lightCount = lightCount,
-            lightDir = lightDir,
-            lightColor = lightColor,
-            ambientColor = ambientColor,
-            lightPosRange = lightPosRange,
-            lightColorInt = lightColorInt,
-            waterClipZ = waterClipZ,
-        )
-
-        frameBuf.clear()
-        frameBuf.asFloatBuffer().put(frameArray)
-        frameBuf.limit(GlesShaderCatalog.FRAME_UBO_FLOATS * 4)
-        GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, frameUbo)
-        GLES20.glBufferSubData(GLES30.GL_UNIFORM_BUFFER, 0, GlesShaderCatalog.FRAME_UBO_FLOATS * 4, frameBuf)
-        GLES30.glBindBufferBase(GLES30.GL_UNIFORM_BUFFER, GlesShaderCatalog.UBO_FRAME_BINDING, frameUbo)
-        GLES30.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, 0)
-    }
-
-    companion object {
-        /** Sentinel `uWaterClipZ` value disabling horizontal water-plane fragment clipping. */
-        const val NO_WATER_CLIP_Z: Float = -1_000_000f
-
-        internal fun packFrameArray(
-            out: FloatArray,
-            viewProj: FloatArray,
-            fogColor: FloatArray,
-            waterHeight: Float,
-            fogDensity: Float,
-            fogHeightFalloff: Float,
-            bloomStrength: Float,
-            toneMapEnabled: Float,
-            fogInscatter: FloatArray,
-            waterFogColor: FloatArray,
-            waterFogDensity: Float,
-            waterFogKS: Float,
-            camPos: FloatArray,
-            lightCount: Int,
-            lightDir: FloatArray,
-            lightColor: FloatArray,
-            ambientColor: FloatArray,
-            lightPosRange: FloatArray,
-            lightColorInt: FloatArray,
-            waterClipZ: Float = NO_WATER_CLIP_Z,
-        ) {
-            viewProj.copyInto(out, destinationOffset = 0, startIndex = 0, endIndex = 16)
-            out[16] = fogColor[0]
-            out[17] = fogColor[1]
-            out[18] = fogColor[2]
-            out[19] = waterHeight
-            out[20] = fogDensity
-            out[21] = fogHeightFalloff
-            out[22] = bloomStrength
-            out[23] = toneMapEnabled
-            out[24] = fogInscatter[0]
-            out[25] = fogInscatter[1]
-            out[26] = fogInscatter[2]
-            out[27] = waterFogKS
-            out[28] = waterFogColor[0]
-            out[29] = waterFogColor[1]
-            out[30] = waterFogColor[2]
-            out[31] = waterFogDensity
-            out[32] = camPos[0]
-            out[33] = camPos[1]
-            out[34] = camPos[2]
-            out[35] = lightCount.toFloat()
-            out[36] = lightDir[0]
-            out[37] = lightDir[1]
-            out[38] = lightDir[2]
-            out[39] = waterClipZ
-            out[40] = lightColor[0]
-            out[41] = lightColor[1]
-            out[42] = lightColor[2]
-            out[43] = 0f
-            out[44] = ambientColor[0]
-            out[45] = ambientColor[1]
-            out[46] = ambientColor[2]
-            out[47] = 0f
-            val posCount = minOf(lightPosRange.size, GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
-            lightPosRange.copyInto(out, destinationOffset = 48, startIndex = 0, endIndex = posCount)
-            val colCount = minOf(lightColorInt.size, GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
-            lightColorInt.copyInto(out, destinationOffset = 80, startIndex = 0, endIndex = colCount)
-        }
-    }
-
-    fun uploadBones(
-        boneMatrices: FloatArray,
-        boneCount: Int,
-    ) {
-        if (boneUbo == 0 || boneCount <= 0) return
-        val clampedBones = boneCount.coerceAtMost(GlesShaderCatalog.MAX_GPU_BONES_ES3)
-        val floatCount = minOf(clampedBones * 16, boneMatrices.size)
-        val byteCount = floatCount * 4
-        boneBuf.clear()
-        boneBuf.asFloatBuffer().put(boneMatrices, 0, floatCount)
-        boneBuf.limit(byteCount)
-        GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, boneUbo)
-        GLES20.glBufferSubData(GLES30.GL_UNIFORM_BUFFER, 0, byteCount, boneBuf)
-        GLES30.glBindBufferBase(GLES30.GL_UNIFORM_BUFFER, GlesShaderCatalog.UBO_BONE_BINDING, boneUbo)
-        GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, 0)
-    }
-
-    fun resetAfterContextLoss() {
-        frameUbo = 0
-        boneUbo = 0
-    }
-
-    fun destroy() {
-        if (frameUbo != 0) GLES20.glDeleteBuffers(1, intArrayOf(frameUbo), 0)
-        if (boneUbo != 0) GLES20.glDeleteBuffers(1, intArrayOf(boneUbo), 0)
-        frameUbo = 0
-        boneUbo = 0
     }
 }
 
