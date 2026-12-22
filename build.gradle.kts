@@ -2,6 +2,7 @@ import org.gradle.api.artifacts.VersionCatalogsExtension
 
 plugins {
     alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.android.library) apply false
     alias(libs.plugins.android.test) apply false
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.compose) apply false
@@ -12,6 +13,7 @@ plugins {
 
 val hasLocalTestSuites =
     layout.projectDirectory.dir("app/src/test").asFile.isDirectory ||
+        layout.projectDirectory.dir("world/src/test").asFile.isDirectory ||
         layout.projectDirectory.dir("core/src/test").asFile.isDirectory ||
         layout.projectDirectory.dir("mockgrid").asFile.isDirectory
 val isImportBuild =
@@ -288,6 +290,7 @@ if (!isImportBuild && layout.projectDirectory.dir(".githooks").asFile.isDirector
 
     listOf(
         ":app" to "preBuild",
+        ":world" to "preBuild",
         ":core" to "compileKotlin",
         ":mockgrid" to "compileKotlin",
         ":wear" to "preBuild",
@@ -320,7 +323,7 @@ abstract class ResolveVerificationDependenciesTask : org.gradle.api.DefaultTask(
     }
 }
 
-val verificationResolutionProjects = listOf(":app", ":wear", ":macrobenchmark")
+val verificationResolutionProjects = listOf(":world", ":app", ":wear", ":macrobenchmark")
 verificationResolutionProjects.forEach { projectPath ->
     findProject(projectPath)?.let { targetProject ->
         targetProject.afterEvaluate {

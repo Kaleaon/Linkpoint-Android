@@ -2700,7 +2700,7 @@ internal fun ColumnScope.InventoryContentListSection(
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 136.dp),
                 state = gridState,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
@@ -2779,10 +2779,8 @@ internal fun ColumnScope.InventoryContentListSection(
         } else {
             LazyColumn(
                 state = listState,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .testTag("inventory_content_list"),
+                contentPadding = PaddingValues().withShellOverlayBottom(),
+                modifier = Modifier.weight(1f).fillMaxWidth().testTag("inventory_content_list"),
             ) {
                 items(folders, key = { "folder_${it.id}" }) { f ->
                     FolderRow(

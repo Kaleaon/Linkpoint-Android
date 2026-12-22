@@ -124,6 +124,7 @@ open class LinkpointApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        app.linkpoint.viewer.world.AppWorldHostBridge.installIfNeeded()
         CoreTrace.bridge = object : TraceBridge {
             override fun isEnabled(): Boolean = Trace.isEnabled()
 

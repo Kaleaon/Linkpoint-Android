@@ -37,6 +37,7 @@ import app.linkpoint.viewer.theme.DeviceHardwareTier
 import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.PersistedHudEntry
+import app.linkpoint.viewer.world.RenderBackendPrefs
 import app.linkpoint.viewer.world.SsaoQuality
 import java.util.Locale
 import java.util.UUID
@@ -54,7 +55,7 @@ class Prefs(
     internal val secrets: SecretStore = SecretStore(sp),
     internal val localeSp: SharedPreferences = sp,
     private val defaultContext: Context? = null,
-) {
+) : RenderBackendPrefs {
     @Volatile
     var deviceTierDefaults: DeviceTierDefaults = deviceTierDefaults
         private set
@@ -2436,12 +2437,12 @@ class Prefs(
         }
 
     /** Cached EGL `GL_RENDERER` string probed on this device, invalidated when `Build.FINGERPRINT` changes. */
-    var cachedGpuRenderer: String
+    override var cachedGpuRenderer: String
         get() = sp.getString(KEY_CACHED_GPU_RENDERER, "") ?: ""
         set(v) = sp.edit { putString(KEY_CACHED_GPU_RENDERER, v) }
 
     /** `Build.FINGERPRINT` associated with [cachedGpuRenderer]. */
-    var cachedGpuRendererFingerprint: String
+    override var cachedGpuRendererFingerprint: String
         get() = sp.getString(KEY_CACHED_GPU_RENDERER_FINGERPRINT, "") ?: ""
         set(v) = sp.edit { putString(KEY_CACHED_GPU_RENDERER_FINGERPRINT, v) }
 
@@ -2452,7 +2453,7 @@ class Prefs(
      * falls back to Filament OpenGL ES instead of crash-looping; an Android OS/driver update
      * automatically clears the latch.
      */
-    var vulkanAutoFallbackFingerprint: String
+    override var vulkanAutoFallbackFingerprint: String
         get() = sp.getString(KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT, "") ?: ""
 
         // Synchronous commit so the fallback latch survives immediate restarts.
@@ -2464,6 +2465,27 @@ class Prefs(
                 putString(KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT, v)
             }
         }
+
+    override var vulkanAutoFallbackAppVersion: String
+        get() = readVulkanAutoFallbackAppVersion()
+        set(v) = writeVulkanAutoFallbackAppVersion(v)
+
+    override var vulkanAutoFallbackReason: String
+        get() = readVulkanAutoFallbackReason()
+        set(v) = writeVulkanAutoFallbackReason(v)
+
+    override var vulkanAutoFallbackDetail: String
+        get() = readVulkanAutoFallbackDetail()
+        set(v) = writeVulkanAutoFallbackDetail(v)
+
+    override fun setVulkanAutoFallbackLatch(
+        fingerprint: String,
+        appVersion: String,
+        reason: String,
+        detail: String,
+    ) = persistVulkanAutoFallbackLatch(fingerprint, appVersion, reason, detail)
+
+    override fun clearVulkanAutoFallbackLatch() = eraseVulkanAutoFallbackLatch()
 
     /** Sun/moon radial god rays shader pass toggle. */
     var auroraGodRaysEnabled: Boolean

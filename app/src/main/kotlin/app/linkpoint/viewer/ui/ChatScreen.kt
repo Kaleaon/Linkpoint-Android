@@ -1972,7 +1972,7 @@ private fun Messages(
                         .weight(1f)
                         .fillMaxWidth()
                         .testTag("im_inbox_list"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
                     verticalArrangement = Arrangement.spacedBy(look.listSpacing),
                 ) {
                     items(filteredConferenceInvites, key = { "conf_invite_${it.id}" }) { invite ->
@@ -3354,7 +3354,7 @@ private fun GroupsChat(
                         .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                         .fillMaxSize()
                         .testTag("group_conversations_list"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
                     verticalArrangement = Arrangement.spacedBy(look.listSpacing),
                 ) {
                     items(displayedGroups, key = { it.id }) { g ->
@@ -5244,11 +5244,13 @@ private fun Composer(
     val composerBarModifier = if (isPipBoy) {
         Modifier
             .fillMaxWidth()
+            .shellOverlayBottomPadding()
             .pipBoyCornerBrackets(color = cs.primary)
             .testTag("chat_composer_bar")
     } else {
         Modifier
             .fillMaxWidth()
+            .shellOverlayBottomPadding()
             .testTag("chat_composer_bar")
     }
     ThemedSurface(
