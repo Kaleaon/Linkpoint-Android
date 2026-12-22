@@ -3167,7 +3167,7 @@ private fun RadarPlotCanvas(
     val primary = cs.primary
     val secondary = cs.secondary
     val tertiary = cs.tertiary
-    val primaryContainer = cs.primaryContainer
+    val subtlePrimaryTint = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.10f)
     val outline = cs.outlineVariant
     val reticleStroke = lp.trackOutline
     val okColor = lp.ok
@@ -3468,7 +3468,7 @@ private fun RadarPlotCanvas(
 
                 NavChrome.M3_EXPRESSIVE -> {
                     drawCircle(
-                        color = primaryContainer.copy(alpha = 0.10f),
+                        color = subtlePrimaryTint,
                         radius = shoutRadius,
                         center = scopeCenter,
                     )
@@ -5816,7 +5816,7 @@ private fun RadarModerationBar(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val barBg = cs.errorContainer.copy(alpha = 0.22f)
+    val barBg = cs.subtleContainerTint(ContainerTone.ERROR)
     val headerColor = ColorContrast.ensureMinContrast(
         fg = cs.error,
         bg = cs.surfaceContainerLow,

@@ -3647,4 +3647,176 @@ class AvatarSystemTest {
             }
         }
     }
+
+    @Test
+    fun compactMeshJointsRemapsMultiFaceMeshIncludingFittedCollisionVolumesAndMatchesUncompactedSkinning() {
+        val skinNames = AvatarRig.JOINTS.map { it.name }
+        val totalJoints = skinNames.size
+        val identity = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f,
+        )
+        // Bake realistic inverse rest scale into collision volume inverseBind matrices so
+        // non-uniform fitted-mesh collision volume scaling is exercised.
+        val invBinds = AvatarRig.JOINTS.mapIndexed { idx, jointDef ->
+            val p = AvatarRig.REST_POSITIONS[idx]
+            val isx = if (jointDef.scale.x != 1f) 1f / jointDef.scale.x else 1f
+            val isy = if (jointDef.scale.y != 1f) 1f / jointDef.scale.y else 1f
+            val isz = if (jointDef.scale.z != 1f) 1f / jointDef.scale.z else 1f
+            floatArrayOf(
+                isx, 0f, 0f, 0f,
+                0f, isy, 0f, 0f,
+                0f, 0f, isz, 0f,
+                -p.x * isx, -p.y * isy, -p.z * isz, 1f,
+            )
+        }
+        val skin = LlMesh.MeshSkin(skinNames, identity.copyOf(), invBinds, null, null)
+
+        val pelvisIdx = AvatarRig.JOINT_INDEX.getValue("mPelvis")
+        val chestIdx = AvatarRig.JOINT_INDEX.getValue("mChest")
+        val headIdx = AvatarRig.JOINT_INDEX.getValue("mHead")
+        val colPelvisIdx = AvatarRig.JOINT_INDEX.getValue("PELVIS")
+        val colChestIdx = AvatarRig.JOINT_INDEX.getValue("CHEST")
+        val colLeftPecIdx = AvatarRig.JOINT_INDEX.getValue("LEFT_PEC")
+
+        fun buildFace(faceIdx: Int, jointPairs: List<Pair<Int, Int>>): MeshFace {
+            val n = jointPairs.size
+            val pos = FloatArray(n * 3)
+            val nrm = FloatArray(n * 3)
+            val uvs = FloatArray(n * 2)
+            val indices = IntArray(n) { it }
+            val joints = IntArray(n * 4)
+            val weights = FloatArray(n * 4)
+            for (v in 0 until n) {
+                pos[v * 3] = (v - 1) * 0.08f + faceIdx * 0.03f
+                pos[v * 3 + 1] = (v % 3 - 1) * 0.07f
+                pos[v * 3 + 2] = 0.85f + v * 0.11f
+                val nx = 0.3f + v * 0.1f
+                val ny = -0.4f + faceIdx * 0.2f
+                val nz = 0.85f
+                val len = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz)
+                nrm[v * 3] = nx / len
+                nrm[v * 3 + 1] = ny / len
+                nrm[v * 3 + 2] = nz / len
+                joints[v * 4] = jointPairs[v].first
+                joints[v * 4 + 1] = jointPairs[v].second
+                weights[v * 4] = 0.6f
+                weights[v * 4 + 1] = 0.4f
+            }
+            return MeshFace(faceIdx, pos, nrm, uvs, indices, joints, weights)
+        }
+
+        val face0 = buildFace(
+            0,
+            listOf(
+                pelvisIdx to colPelvisIdx,
+                chestIdx to colChestIdx,
+                chestIdx to colLeftPecIdx,
+            ),
+        )
+        val face1 = buildFace(
+            1,
+            listOf(
+                chestIdx to headIdx,
+                colChestIdx to colLeftPecIdx,
+                pelvisIdx to headIdx,
+            ),
+        )
+        val faces = listOf(face0, face1)
+
+        val compacted = MeshSkinner.compactMeshJoints(faces, totalJoints, maxBones = 255)
+        assertNotNull("Multi-face mesh must compact", compacted)
+        val comp = compacted!!
+        assertEquals("Exactly 6 distinct active joints across both faces", 6, comp.boneCount)
+        assertTrue("Compacted bone count must be strictly less than full skeleton", comp.boneCount < totalJoints)
+        assertEquals(faces.size, comp.faces.size)
+        for (f in comp.faces) {
+            val rj = f.skinJoints!!
+            for (j in rj) {
+                assertTrue("Remapped joint $j out of contiguous 0..5 range", j in 0 until comp.boneCount)
+            }
+        }
+
+        val morph = AvatarShapeMorph(
+            jointScales = mapOf(
+                "PELVIS" to Vec3(1.25f, 1.10f, 0.95f),
+                "CHEST" to Vec3(1.30f, 1.15f, 1.05f),
+                "LEFT_PEC" to Vec3(1.40f, 1.20f, 1.10f),
+            ),
+            hasVisualParams = true,
+        )
+        val pose = AvatarRig.computePose(1.85f, 0f, AvatarMotionPose.WALK, 0.4f, shapeMorph = morph)
+        val fullPalette = MeshSkinner.palette(skin, pose)
+        val scratchPal = FloatArray(comp.boneCount * 16)
+        val compactedFlat = MeshSkinner.paletteCompactedInto(skin, pose, comp.activeJointIndices, scratchPal)
+        assertSame("paletteCompactedInto must reuse caller-owned FloatArray", scratchPal, compactedFlat)
+
+        val scratch = MeshSkinner.CpuSkinScratch()
+        for (fIdx in faces.indices) {
+            val expected = MeshSkinner.skinFace(faces[fIdx], skin, pose, fullPalette)
+            val written = MeshSkinner.skinFaceInto(
+                face = comp.faces[fIdx],
+                skin = skin,
+                pose = pose,
+                flatPalette = compactedFlat,
+                scratch = scratch,
+                paletteJointCount = comp.boneCount,
+            )
+            assertEquals(faces[fIdx].vertexCount, written)
+            for (i in 0 until written * 3) {
+                assertEquals("face $fIdx pos[$i] parity", expected.positions[i], scratch.positions[i], 1e-4f)
+                assertEquals("face $fIdx nrm[$i] parity", expected.normals[i], scratch.normals[i], 1e-4f)
+            }
+        }
+
+        // Edge case 1: zero weighted joints -> returns null for safe fallback.
+        val unweightedFace = MeshFace(
+            faceIndex = 0,
+            positions = FloatArray(9),
+            normals = FloatArray(9) { if (it % 3 == 2) 1f else 0f },
+            uvs = FloatArray(6),
+            indices = intArrayOf(0, 1, 2),
+            skinJoints = IntArray(12),
+            skinWeights = FloatArray(12),
+        )
+        assertNull("Zero weighted joints must return null", MeshSkinner.compactMeshJoints(listOf(unweightedFace), totalJoints, maxBones = 255))
+
+        // Edge case 2: > maxBones distinct active joints -> returns null for safe fallback.
+        val wideJoints = IntArray(260 * 4) { idx -> if (idx % 4 == 0) idx / 4 else 0 }
+        val wideWeights = FloatArray(260 * 4) { idx -> if (idx % 4 == 0) 1f else 0f }
+        val wideFace = MeshFace(
+            faceIndex = 0,
+            positions = FloatArray(260 * 3),
+            normals = FloatArray(260 * 3) { if (it % 3 == 2) 1f else 0f },
+            uvs = FloatArray(260 * 2),
+            indices = IntArray(260) { it },
+            skinJoints = wideJoints,
+            skinWeights = wideWeights,
+        )
+        assertNull("260 active joints must return null when maxBones = 255", MeshSkinner.compactMeshJoints(listOf(wideFace), 260, maxBones = 255))
+    }
+
+    @Test
+    fun remapJointBoundsAndEvaluatePosedBoundsWithCompactedPaletteMatchesFullPalette() {
+        val skin = AvatarBodyMesh.SKIN
+        val compacted = AvatarBodyMesh.COMPACTED_MESH
+        assertTrue(
+            "AvatarBodyMesh compacted bone count (${compacted.boneCount}) must be smaller than full skeleton (${skin.jointNames.size})",
+            compacted.boneCount < skin.jointNames.size,
+        )
+
+        val pose = AvatarRig.computePose(1.9f, 0f, AvatarMotionPose.WALK, 0.55f)
+        val fullFlat = MeshSkinner.paletteInto(skin, pose)
+        val compactedFlat = MeshSkinner.paletteCompactedInto(skin, pose, compacted.activeJointIndices)
+
+        val fullOut = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
+        val compactedOut = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
+        assertTrue(MeshSkinner.evaluatePosedBounds(AvatarBodyMesh.JOINT_BOUNDS, fullFlat, fullOut))
+        assertTrue(MeshSkinner.evaluatePosedBounds(AvatarBodyMesh.COMPACTED_JOINT_BOUNDS, compactedFlat, compactedOut))
+        for (i in 0 until MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE) {
+            assertEquals("AvatarBodyMesh posed bounds[$i] parity", fullOut[i], compactedOut[i], 1e-4f)
+        }
+    }
 }

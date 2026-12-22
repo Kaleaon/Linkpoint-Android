@@ -750,7 +750,7 @@ private fun PhototoolsCaptureTabContent(
             shape = LocalLinkpointLook.current.badgeShape,
             containerColor =
             if (offscreenPostEnabled) {
-                cs.primaryContainer.copy(alpha = 0.18f)
+                cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
             } else {
                 cs.surfaceVariant.copy(alpha = 0.7f)
             },
@@ -3297,7 +3297,7 @@ internal fun CustomSnapshotDimensionsRow(
             role = ThemedSurfaceRole.TILE,
             shape = look.chipShape,
             containerColor = if (clamped.lockAspectRatio) {
-                cs.primaryContainer.copy(alpha = 0.20f)
+                cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.20f)
             } else {
                 cs.surfaceContainerLow
             },

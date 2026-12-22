@@ -1699,8 +1699,11 @@
     <string name="world_gesture_editor_error_capability_unavailable">当前区域不支持上传手势。</string>
     <string name="world_gesture_editor_error_create_timeout">等待模拟器创建手势“%1$s”超时，请重试。</string>
     <string name="world_gesture_editor_error_gestures_disabled">手势已停用。请启用手势后再进行实时广播预览。</string>
+    <string name="world_gesture_editor_error_in_trash">编辑前请先从回收站还原此手势。</string>
+    <string name="world_gesture_editor_error_invalid_asset_id">区域返回了无效的手势资产 ID。</string>
     <string name="world_gesture_editor_error_library_folder">无法在资料库中创建手势。</string>
     <string name="world_gesture_editor_error_library_readonly">资料库中的手势为只读。编辑前请先将其复制到你的库存中。</string>
+    <string name="world_gesture_editor_error_link_not_loaded">此链接手势的原始项目尚未加载。</string>
     <string name="world_gesture_editor_error_load_animations">无法加载动画文件夹。</string>
     <string name="world_gesture_editor_error_load_metadata">无法加载“%1$s”的库存元数据。</string>
     <string name="world_gesture_editor_error_load_sounds">无法加载声音文件夹。</string>
@@ -1709,6 +1712,7 @@
     <string name="world_gesture_editor_error_preview_failed">无法预览手势。</string>
     <string name="world_gesture_editor_error_save_failed">保存手势失败。</string>
     <string name="world_gesture_editor_error_save_state">保存手势失败（%1$s）。</string>
+    <string name="world_gesture_editor_error_trash_folder">无法在回收站中创建手势。</string>
     <string name="world_gesture_editor_error_update_request_http">手势更新请求失败（HTTP %1$d）。</string>
     <string name="world_gesture_editor_error_upload_denied">区域拒绝了手势上传。</string>
     <string name="world_gesture_editor_error_upload_denied_detail">区域拒绝了手势上传：%1$s</string>
@@ -2689,6 +2693,8 @@
     <string name="world_poser_section_quick_presets">快捷姿势预设</string>
     <string name="world_posture_controls_cd">姿态控制</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · 缩放 %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s 未出售</string>
+    <string name="world_quick_buy_sale_details_failed">无法加载 %1$s 的出售详情</string>
     <string name="world_quick_prefs_always_run">始终奔跑</string>
     <string name="world_quick_prefs_audio_camera">相机</string>
     <string name="world_quick_prefs_audio_chat">聊天</string>
