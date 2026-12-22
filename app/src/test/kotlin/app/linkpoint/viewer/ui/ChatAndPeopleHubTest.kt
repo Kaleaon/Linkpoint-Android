@@ -375,7 +375,7 @@ class ChatAndPeopleHubTest {
 
     @Test
     fun peopleScreensAdoptDisclosureSheetAndSingleRadarSelectionBar() {
-        val peopleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
+        val peopleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText() + "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/FriendDetailSheet.kt").readText()
 
         // Friends disclosure sheet (bottom sheet on compact, side pane on >= 600.dp)
         assertTrue("FriendsScreen must expose friend_row_ rows", peopleSrc.contains("friend_row_"))
