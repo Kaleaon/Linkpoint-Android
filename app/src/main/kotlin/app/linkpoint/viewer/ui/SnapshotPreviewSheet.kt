@@ -5,7 +5,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +69,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.EmailValidator
 import app.linkpoint.core.net.ProfileFeedUploadResult
 import app.linkpoint.core.net.WebProfileSnapshotClient
+import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -298,6 +298,8 @@ fun SnapshotPreviewSheet(
     motionReplayClip: ReplayMicroVideoClip? = null,
     severeThermalActive: Boolean = false,
     animatedWebpExporter: (suspend (ReplayMicroVideoClip, Bitmap?) -> ByteArray?)? = null,
+    beforeBitmap: Bitmap? = null,
+    beforeLabel: String? = null,
 ) {
     LocalRecompositionObserver.current?.invoke("SnapshotPreviewSheet")
     val previewRenderObserver = LocalSnapshotPreviewRenderObserver.current
@@ -475,6 +477,10 @@ fun SnapshotPreviewSheet(
         }
     }
 
+    val framedBeforeBitmap = rememberFramedSnapshotBeforeBitmap(
+        beforeBitmap, effectiveResolution, effectiveCustomSize, framingMode, showPostcardBadge, previewBadgeKey, is360Panorama, deviceTier, activeChromaKeyConfig, activeStickerWebp,
+    ) { src -> buildSnapshotPreviewBitmap(src, effectiveResolution, effectiveCustomSize, framingMode, showPostcardBadge, snapshotMetadata, is360Panorama, deviceTier, activeChromaKeyConfig, activeStickerWebp, null) }
+
     // Cancel any in-flight quote/upload job when the sheet leaves composition.
     DisposableEffect(Unit) {
         onDispose {
@@ -603,6 +609,9 @@ fun SnapshotPreviewSheet(
                 }
                 SnapshotPreviewImageCard(
                     displayBmp = framedPreviewBitmap ?: rawBitmap,
+                    beforeBmp = framedBeforeBitmap ?: beforeBitmap,
+                    beforeBmpKey = beforeBitmap,
+                    beforeLabel = beforeLabel,
                     retaking = retaking,
                     framingMode = framingMode,
                     isUploadingOrQuoting = isBusySubmitting,
@@ -1264,10 +1273,9 @@ private fun SnapshotPreviewDestinationRow(
     enabled: Boolean,
     onSelectDestination: (SnapshotDestination) -> Unit,
 ) {
-    Row(
+    FocusableHorizontalStrip(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .selectableGroup()
             .testTag("snapshot_preview_destination_row"),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1283,7 +1291,9 @@ private fun SnapshotPreviewDestinationRow(
             ThemedChip(
                 onClick = { onSelectDestination(dest) },
                 label = { Text(stringResource(labelRes)) },
-                modifier = Modifier.testTag("snapshot_preview_dest_${dest.name.lowercase()}"),
+                modifier = Modifier
+                    .stripFocusableItem()
+                    .testTag("snapshot_preview_dest_${dest.name.lowercase()}"),
                 selected = selectedDestination == dest,
                 enabled = enabled,
             )
@@ -2109,6 +2119,9 @@ private fun SnapshotPreviewFeeAndStatusSection(
 @Composable
 private fun SnapshotPreviewImageCard(
     displayBmp: Bitmap?,
+    beforeBmp: Bitmap? = null,
+    beforeBmpKey: Any? = beforeBmp,
+    beforeLabel: String? = null,
     retaking: Boolean,
     framingMode: SnapshotFramingMode,
     isUploadingOrQuoting: Boolean,
@@ -2123,6 +2136,13 @@ private fun SnapshotPreviewImageCard(
     onFramingModeChange: (SnapshotFramingMode) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val validBeforeBmp = beforeBmp?.takeUnless { it.isRecycled }
+    var splitCurtainEnabled by remember(beforeBmpKey) { mutableStateOf(beforeBmpKey != null) }
+    var splitRatio by remember(beforeBmpKey) {
+        mutableFloatStateOf(CinematicLook.DEFAULT_SPLIT_WIPE_RATIO)
+    }
+    val splitCurtainActive =
+        !retaking && displayBmp != null && !displayBmp.isRecycled && validBeforeBmp != null && splitCurtainEnabled
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
             modifier = Modifier
@@ -2167,17 +2187,16 @@ private fun SnapshotPreviewImageCard(
                     label = stringResource(R.string.snapshot_preview_capturing),
                 )
             } else {
-                Image(
-                    bitmap = displayBmp.asImageBitmap(),
-                    contentDescription = stringResource(R.string.snapshot_preview_image_cd),
-                    contentScale = if (framingMode == SnapshotFramingMode.CROP) {
-                        ContentScale.Crop
-                    } else {
-                        ContentScale.Fit
-                    },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("snapshot_preview_image"),
+                SnapshotPreviewBeforeAfterImage(
+                    displayBmp = displayBmp,
+                    beforeBmp = beforeBmp,
+                    beforeLabel = beforeLabel,
+                    retaking = retaking,
+                    framingMode = framingMode,
+                    splitCurtainEnabled = splitCurtainEnabled,
+                    splitRatio = splitRatio,
+                    onSplitCurtainEnabledChange = { splitCurtainEnabled = it },
+                    onSplitRatioChange = { splitRatio = it },
                 )
             }
 
@@ -2186,7 +2205,12 @@ private fun SnapshotPreviewImageCard(
                     isAnimatedLoop = isAnimatedLoop,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(8.dp),
+                        .padding(
+                            start = 8.dp,
+                            top = if (splitCurtainActive) 40.dp else 8.dp,
+                            end = 8.dp,
+                            bottom = 8.dp,
+                        ),
                 )
             }
 

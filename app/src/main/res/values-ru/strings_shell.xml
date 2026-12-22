@@ -1116,6 +1116,12 @@
         <item quantity="other">Сохранено отчётов: %1$d · %2$s</item>
     </plurals>
     <string name="shell_dev_file_log_export_title">Экспорт журналов в файл</string>
+    <string name="shell_dev_keypad_mode_active_subtitle">Принудительная компактная нижняя навигация и SoftKeyBar</string>
+    <string name="shell_dev_keypad_mode_disabled_summary">Отключено — автоматически следует конфигурации сенсорного экрана, крестовины и 12-кнопочной клавиатуры.</string>
+    <string name="shell_dev_keypad_mode_enabled_summary">Включено — имитирует кнопочный телефон-раскладушку без сенсорного экрана с компактными нижними вкладками и подсказками софт-клавиш.</string>
+    <string name="shell_dev_keypad_mode_inactive_subtitle">Автоматическое определение оборудования</string>
+    <string name="shell_dev_keypad_mode_switch_title">Принудительный режим клавиатуры / раскладушки</string>
+    <string name="shell_dev_keypad_mode_title">Предпросмотр режима клавиатуры / раскладушки</string>
     <string name="shell_dev_manual_export">Ручной экспорт</string>
     <string name="shell_dev_overlays_logging_subtitle">Включите диагностику 3D-сцены, экспорт журналов и телеметрию производительности</string>
     <string name="shell_dev_overlays_logging_title">Оверлеи разработчика и журналы</string>
@@ -1566,6 +1572,10 @@
     <string name="shell_slurl_webview_preview_load_failed">Не удалось загрузить веб-предпросмотр</string>
     <string name="shell_slurl_webview_preview_unavailable">Веб-предпросмотр недоступен</string>
     <string name="shell_slurl_webview_renderer_closed">Рендерер веб-предпросмотра закрылся — нажмите «Перезагрузить» или «Открыть в браузере».</string>
+    <string name="shell_soft_key_back">Назад</string>
+    <string name="shell_soft_key_close">Закрыть</string>
+    <string name="shell_soft_key_options">Опции</string>
+    <string name="shell_soft_key_select">Выбрать</string>
     <string name="shell_split_cockpit_pane_search">Поиск</string>
     <string name="shell_split_cockpit_pane_sound">Звук</string>
     <string name="shell_split_cockpit_pane_voice">Голос</string>

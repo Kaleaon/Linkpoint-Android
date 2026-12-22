@@ -1590,8 +1590,12 @@ internal data class ThemedSurfaceStyle(
     val containerColor: Color,
     val contentColor: Color,
     val border: BorderStroke?,
-    val elevation: Dp,
-)
+    val tonalElevation: Dp,
+    val shadowElevation: Dp,
+) {
+    val elevation: Dp
+        get() = shadowElevation
+}
 
 internal fun resolveThemedSurfaceStyle(
     look: ResolvedLook,
@@ -1604,6 +1608,8 @@ internal fun resolveThemedSurfaceStyle(
     borderColor: Color? = null,
     useDefaultBorder: Boolean = true,
     elevation: Dp? = null,
+    tonalElevation: Dp? = null,
+    shadowElevation: Dp? = null,
 ): ThemedSurfaceStyle {
     val resolvedShape = shape ?: when (role) {
         ThemedSurfaceRole.CARD -> look.cardShape
@@ -1654,17 +1660,35 @@ internal fun resolveThemedSurfaceStyle(
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> look.cardBorder
     }
     val resolvedBorder = border ?: borderColor?.let { look.borderStroke(it) } ?: if (useDefaultBorder) defaultBorder else null
-    val resolvedElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
+    val resolvedTonalElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
         0.dp
     } else {
-        elevation ?: when (role) {
-            ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL -> look.cardElevation
+        tonalElevation ?: elevation ?: when (role) {
+            ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL -> look.cardTonalElevation
 
             ThemedSurfaceRole.TILE -> if (
                 look.surfaceTreatment == SurfaceTreatment.FROSTED ||
                 look.surfaceTreatment == SurfaceTreatment.GLOSS
             ) {
-                look.cardElevation
+                look.cardTonalElevation
+            } else {
+                0.dp
+            }
+
+            ThemedSurfaceRole.BADGE -> 0.dp
+        }
+    }
+    val resolvedShadowElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
+        0.dp
+    } else {
+        shadowElevation ?: elevation ?: when (role) {
+            ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL -> look.cardShadowElevation
+
+            ThemedSurfaceRole.TILE -> if (
+                look.surfaceTreatment == SurfaceTreatment.FROSTED ||
+                look.surfaceTreatment == SurfaceTreatment.GLOSS
+            ) {
+                look.cardShadowElevation
             } else {
                 0.dp
             }
@@ -1677,7 +1701,8 @@ internal fun resolveThemedSurfaceStyle(
         containerColor = resolvedContainer,
         contentColor = resolvedContent,
         border = resolvedBorder,
-        elevation = resolvedElevation,
+        tonalElevation = resolvedTonalElevation,
+        shadowElevation = resolvedShadowElevation,
     )
 }
 
@@ -1689,9 +1714,9 @@ private fun bevelThicknessFor(look: ResolvedLook, layout: LayoutPack): Dp = when
 
 internal fun resolveThemedSurfaceTonalElevation(
     look: ResolvedLook,
-    styleElevation: Dp,
-    tonalElevation: Dp?,
-    useShaderBackdrop: Boolean,
+    styleElevation: Dp = look.cardTonalElevation,
+    tonalElevation: Dp? = null,
+    useShaderBackdrop: Boolean = false,
 ): Dp = when {
     useShaderBackdrop -> 0.dp
     look.shadowPolicy == ShadowPolicy.NONE -> 0.dp
@@ -1700,9 +1725,9 @@ internal fun resolveThemedSurfaceTonalElevation(
 
 internal fun resolveThemedSurfaceShadowElevation(
     look: ResolvedLook,
-    styleElevation: Dp,
-    shadowElevation: Dp?,
-    useShaderBackdrop: Boolean,
+    styleElevation: Dp = look.cardShadowElevation,
+    shadowElevation: Dp? = null,
+    useShaderBackdrop: Boolean = false,
 ): Dp = when {
     useShaderBackdrop -> 0.dp
     look.shadowPolicy == ShadowPolicy.NONE -> 0.dp

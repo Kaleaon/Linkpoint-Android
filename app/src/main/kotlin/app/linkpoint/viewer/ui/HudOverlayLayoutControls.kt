@@ -48,7 +48,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -85,7 +84,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlin.math.roundToInt
 
@@ -1091,36 +1090,37 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                             },
                         )
                     }
-                    .linkpointFocusable()
-                    .onKeyEvent { event ->
-                        if (event.type != KeyEventType.KeyDown) {
-                            false
-                        } else {
-                            when (event.key) {
-                                Key.DirectionLeft -> {
-                                    onCommitPosition(clusterId, effectivePos.nudged(dxCells = -1, dyCells = 0))
-                                    true
-                                }
+                    .linkpointDpadCapture(
+                        onCapturedKeyEvent = { event ->
+                            if (event.type != KeyEventType.KeyDown) {
+                                false
+                            } else {
+                                when (event.key) {
+                                    Key.DirectionLeft -> {
+                                        onCommitPosition(clusterId, effectivePos.nudged(dxCells = -1, dyCells = 0))
+                                        true
+                                    }
 
-                                Key.DirectionRight -> {
-                                    onCommitPosition(clusterId, effectivePos.nudged(dxCells = 1, dyCells = 0))
-                                    true
-                                }
+                                    Key.DirectionRight -> {
+                                        onCommitPosition(clusterId, effectivePos.nudged(dxCells = 1, dyCells = 0))
+                                        true
+                                    }
 
-                                Key.DirectionUp -> {
-                                    onCommitPosition(clusterId, effectivePos.nudged(dxCells = 0, dyCells = -1))
-                                    true
-                                }
+                                    Key.DirectionUp -> {
+                                        onCommitPosition(clusterId, effectivePos.nudged(dxCells = 0, dyCells = -1))
+                                        true
+                                    }
 
-                                Key.DirectionDown -> {
-                                    onCommitPosition(clusterId, effectivePos.nudged(dxCells = 0, dyCells = 1))
-                                    true
-                                }
+                                    Key.DirectionDown -> {
+                                        onCommitPosition(clusterId, effectivePos.nudged(dxCells = 0, dyCells = 1))
+                                        true
+                                    }
 
-                                else -> false
+                                    else -> false
+                                }
                             }
-                        }
-                    }
+                        },
+                    )
                     .pointerInput(clusterId, density) {
                         detectDragGestures(
                             onDragStart = {

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.WorldRenderOptimization
@@ -84,19 +85,12 @@ object SharedSceneCuller {
         scene: SceneStore,
         isMouselook: Boolean,
         isHeadRiggedMesh: (UUID) -> Boolean,
-    ): Set<Long> {
-        if (!isMouselook || bodyAttachments.isEmpty()) return emptySet()
-        var rootIds: HashSet<Long>? = null
-        for (attObj in bodyAttachments) {
-            val sculpt = attObj.sculpt ?: continue
-            if (sculpt.kind != SculptKind.MESH) continue
-            if (!isHeadRiggedMesh(sculpt.assetId)) continue
-            val attachRoot = scene.attachmentRoot(attObj) ?: continue
-            val set = rootIds ?: HashSet<Long>(4).also { rootIds = it }
-            set += attachRoot.localId
-        }
-        return rootIds ?: emptySet()
-    }
+    ): Set<Long> = MouselookSelfVisibilitySnapshot.headRiggedAttachmentRootIds(
+        bodyAttachments = bodyAttachments,
+        scene = scene,
+        isMouselook = isMouselook,
+        isHeadRiggedMesh = isHeadRiggedMesh,
+    )
 
     private class SizeCullParams(
         val enabled: Boolean,
@@ -179,6 +173,7 @@ object SharedSceneCuller {
         isHeadRiggedMesh: (UUID) -> Boolean = { false },
         cullWorldAnimeshByScreenSize: Boolean = false,
         reflectionCuller: FrustumCuller? = null,
+        mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val sizeCull = SizeCullParams.create(minScreenSizePx, viewportHeightPx, fovYDegrees)
@@ -259,7 +254,16 @@ object SharedSceneCuller {
         }
 
         // Pass 2: body attachments and world prims/meshes/sculpts
-        val selfHeadRiggedRootIds = if (isMouselook && selfLocalId != null) {
+        val selfHeadRiggedRootIds = if (mouselookSelfVisibility != null &&
+            mouselookSelfVisibility.isMouselook == isMouselook &&
+            mouselookSelfVisibility.visibility == filter.mouselookSelfVisibility &&
+            mouselookSelfVisibility.selfLocalId == selfLocalId
+        ) {
+            mouselookSelfVisibility.headRiggedAttachmentRootIds
+        } else if (isMouselook &&
+            filter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY &&
+            selfLocalId != null
+        ) {
             headRiggedAttachmentRootIds(
                 bodyAttachments = scene.bodyAttachmentsOf(selfLocalId),
                 scene = scene,
@@ -457,6 +461,7 @@ object SharedSceneCuller {
         isHeadRiggedMesh: (UUID) -> Boolean = { false },
         cullWorldAnimeshByScreenSize: Boolean = false,
         reflectionCuller: FrustumCuller? = null,
+        mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val isolatedId = filter.isolatedLocalId
@@ -560,7 +565,17 @@ object SharedSceneCuller {
 
             val bodyAtts = scene.bodyAttachmentsOf(av.localId)
             val jelly = isJellyDolled(av.localId)
-            val selfHeadRiggedRootIds = if (isSelfAv && isMouselook) {
+            val selfHeadRiggedRootIds = if (isSelfAv &&
+                mouselookSelfVisibility != null &&
+                mouselookSelfVisibility.isMouselook == isMouselook &&
+                mouselookSelfVisibility.visibility == filter.mouselookSelfVisibility &&
+                mouselookSelfVisibility.selfLocalId == selfLocalId
+            ) {
+                mouselookSelfVisibility.headRiggedAttachmentRootIds
+            } else if (isSelfAv &&
+                isMouselook &&
+                filter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY
+            ) {
                 headRiggedAttachmentRootIds(
                     bodyAttachments = bodyAtts,
                     scene = scene,

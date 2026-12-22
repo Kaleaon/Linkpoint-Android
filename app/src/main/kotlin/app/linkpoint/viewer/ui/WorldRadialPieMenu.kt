@@ -98,6 +98,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -686,13 +687,12 @@ internal fun WorldRadialPieMenuContent(
             .focusRequester(containerFocusRequester)
             .linkpointFocusable()
             .onKeyEvent { event ->
+                if (shouldDismissOverlayOnKeyEvent(event.key, event.type, canDismiss = true)) {
+                    handleDismiss()
+                    return@onKeyEvent true
+                }
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (event.key) {
-                    Key.Escape -> {
-                        handleDismiss()
-                        true
-                    }
-
                     Key.DirectionRight, Key.DirectionDown -> {
                         focusedIndex = nextRadialSliceIndex(focusedIndex, +1, slices)
                         true
@@ -703,7 +703,7 @@ internal fun WorldRadialPieMenuContent(
                         true
                     }
 
-                    Key.Enter, Key.NumPadEnter, Key.Spacebar -> {
+                    Key.Enter, Key.NumPadEnter, Key.Spacebar, Key.DirectionCenter -> {
                         val activeSlice = slices.getOrNull(focusedIndex)
                         if (activeSlice != null && activeSlice.enabled) {
                             onSelectAction(activeSlice.action)
