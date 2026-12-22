@@ -1,11 +1,11 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.model.LureReplyEvent
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.ImDialog
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.tools.LureReplyEvent
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first

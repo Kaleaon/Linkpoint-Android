@@ -7,8 +7,8 @@ import androidx.core.app.NotificationCompat
 import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
-import app.linkpoint.core.model.TeleportRallyState
 import app.linkpoint.core.model.TeleportSessionState
+import app.linkpoint.core.tools.TeleportRallyState
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.UploadQuoteState

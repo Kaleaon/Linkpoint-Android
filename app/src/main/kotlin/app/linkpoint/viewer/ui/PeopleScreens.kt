@@ -972,12 +972,6 @@ fun PeopleHubScreen(host: ViewerHost) {
     }
 }
 
-private data class PendingBatchTeleport(
-    val title: String,
-    val onlineRecipients: List<Friend>,
-    val offlineRecipients: List<Friend>,
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FriendsScreen(host: ViewerHost) {
@@ -1047,71 +1041,22 @@ fun FriendsScreen(host: ViewerHost) {
             onDismiss = { showSetsManager = false },
         )
     }
-    val localCtx = LocalContext.current
-    confirmBatchTeleport?.let { pending ->
-        val hostSlurl = remember(pending, sessionState) { host.currentHostSlurl() }
-        val resolveName: (Friend) -> String = { friend ->
-            ContactSets.resolve(contactSetState, friend.id, isBlocked = friend.id in mutedIds)
-                .displayName(friend.name)
-        }
-        BatchTeleportConfirmDialog(
-            setName = pending.title,
-            recipients = pending.onlineRecipients,
-            offlineRecipients = pending.offlineRecipients,
-            hostSlurl = hostSlurl,
-            resolveDisplayName = resolveName,
-            onConfirm = { message, sendOfflineSlurl ->
-                confirmBatchTeleport = null
-                conferenceSelectMode = false
-                selectedConferenceIds = emptySet()
-                host.startTeleportRally(
-                    title = pending.title,
-                    onlineTargets = pending.onlineRecipients.map { it.id to resolveName(it) },
-                    offlineTargets = pending.offlineRecipients.map { it.id to resolveName(it) },
-                    message = message,
-                    sendOfflineSlurl = sendOfflineSlurl,
-                ) { sentCount ->
-                    batchTeleportFeedback = AsyncActionFeedback.Success(
-                        localCtx.resources.getQuantityString(
-                            R.plurals.social_contact_sets_teleport_sent_feedback,
-                            sentCount,
-                            sentCount,
-                        ),
-                    )
-                }
-            },
-            onDismiss = { confirmBatchTeleport = null },
-        )
-    }
-    if (showRallySheet) {
-        activeRally?.let { rally ->
-            TeleportRallyDetailSheet(
-                rally = rally,
-                isConnected = isConnected,
-                onResendPending = { host.resendTeleportRallyToPending() },
-                onStartConference = {
-                    val participantIds = rally.conferenceEligibleIds
-                    if (participantIds.size >= 2) {
-                        val sid = runCatching {
-                            host.session.startConferenceSession(
-                                participantIds = participantIds,
-                                title = rally.title.ifBlank { null },
-                            )
-                        }.getOrNull()
-                        if (sid != null) {
-                            val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
-                            showRallySheet = false
-                            host.conferenceTarget.value = sid to title
-                        }
-                    }
-                },
-                onDismissRally = { host.dismissTeleportRally() },
-                onCloseSheet = { showRallySheet = false },
-            )
-        } ?: run {
-            showRallySheet = false
-        }
-    }
+    FriendsTeleportRallyOverlays(
+        host = host,
+        sessionState = sessionState,
+        contactSetState = contactSetState,
+        mutedIds = mutedIds,
+        pendingBatchTeleport = confirmBatchTeleport,
+        activeRally = activeRally,
+        showRallySheet = showRallySheet,
+        onClearPendingBatchTeleport = { confirmBatchTeleport = null },
+        onClearSelectionMode = {
+            conferenceSelectMode = false
+            selectedConferenceIds = emptySet()
+        },
+        onBatchTeleportFeedback = { batchTeleportFeedback = it },
+        onCloseRallySheet = { showRallySheet = false },
+    )
     profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
     confirmRemoveFriend?.let { friend ->
         RemoveFriendConfirmationDialog(
@@ -1211,21 +1156,7 @@ fun FriendsScreen(host: ViewerHost) {
                         isConnected = isConnected,
                         onExpandDetails = { showRallySheet = true },
                         onResendPending = { host.resendTeleportRallyToPending() },
-                        onStartConference = {
-                            val participantIds = rally.conferenceEligibleIds
-                            if (participantIds.size >= 2) {
-                                val sid = runCatching {
-                                    host.session.startConferenceSession(
-                                        participantIds = participantIds,
-                                        title = rally.title.ifBlank { null },
-                                    )
-                                }.getOrNull()
-                                if (sid != null) {
-                                    val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
-                                    host.conferenceTarget.value = sid to title
-                                }
-                            }
-                        },
+                        onStartConference = { launchRallyConference(host, rally) },
                         onDismiss = { host.dismissTeleportRally() },
                     )
                 }
@@ -5965,89 +5896,6 @@ private fun RadarModerationBar(
                 verticalSpacing = 6.dp,
             ) {
                 content()
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ConferenceSelectionActionBar(
-    selectedCount: Int,
-    onStart: () -> Unit,
-    onCancel: () -> Unit,
-    barTestTag: String,
-    buttonTestTag: String,
-    modifier: Modifier = Modifier,
-    onTeleport: (() -> Unit)? = null,
-    teleportEnabled: Boolean = false,
-    teleportButtonTestTag: String? = null,
-) {
-    val canStart = selectedCount >= 2
-    val startLabel = if (selectedCount > 0) {
-        stringResource(R.string.social_conference_start_count, selectedCount)
-    } else {
-        stringResource(R.string.social_conference_start)
-    }
-    val teleportLabel = if (selectedCount > 0) {
-        stringResource(R.string.social_conference_teleport_count, selectedCount)
-    } else {
-        stringResource(R.string.social_conference_teleport)
-    }
-    ThemedToolPanel(
-        title = stringResource(R.string.social_conference_select),
-        subtitle = stringResource(R.string.social_conference_selected_hint),
-        onClose = onCancel,
-        closeContentDescription = stringResource(R.string.social_conference_cancel),
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .testTag(barTestTag),
-    ) {
-        ThemedFlowActionRow(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalSpacing = 8.dp,
-            verticalSpacing = 8.dp,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-        ) {
-            ThemedButton(
-                onClick = onCancel,
-                variant = ThemedButtonVariant.TEXT,
-            ) {
-                Text(stringResource(R.string.social_conference_cancel))
-            }
-            if (onTeleport != null) {
-                ThemedButton(
-                    onClick = onTeleport,
-                    enabled = teleportEnabled,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = if (teleportButtonTestTag != null) {
-                        Modifier.testTag(teleportButtonTestTag)
-                    } else {
-                        Modifier
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Place,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(teleportLabel)
-                }
-            }
-            ThemedButton(
-                onClick = onStart,
-                enabled = canStart,
-                variant = ThemedButtonVariant.PRIMARY,
-                modifier = Modifier.testTag(buttonTestTag),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Groups,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(startLabel)
             }
         }
     }

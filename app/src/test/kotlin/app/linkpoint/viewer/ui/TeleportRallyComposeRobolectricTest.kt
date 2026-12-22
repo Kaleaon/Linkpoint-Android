@@ -13,9 +13,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import app.linkpoint.core.model.Friend
-import app.linkpoint.core.model.TeleportRallyMember
-import app.linkpoint.core.model.TeleportRallyMemberStatus
-import app.linkpoint.core.model.TeleportRallyState
+import app.linkpoint.core.tools.TeleportRallyMember
+import app.linkpoint.core.tools.TeleportRallyMemberStatus
+import app.linkpoint.core.tools.TeleportRallyState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -13,10 +13,10 @@ import app.linkpoint.core.model.RegionRestartAlertResult
 import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
-import app.linkpoint.core.model.TeleportRallyMember
-import app.linkpoint.core.model.TeleportRallyMemberStatus
-import app.linkpoint.core.model.TeleportRallyState
 import app.linkpoint.core.model.TeleportSessionState
+import app.linkpoint.core.tools.TeleportRallyMember
+import app.linkpoint.core.tools.TeleportRallyMemberStatus
+import app.linkpoint.core.tools.TeleportRallyState
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.ReminderLeadTime
 import app.linkpoint.viewer.calendar.ScheduledEventReminder

@@ -123,8 +123,6 @@ import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.model.TeleportPhase
-import app.linkpoint.core.model.TeleportRallyMemberStatus
-import app.linkpoint.core.model.TeleportRallyState
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
@@ -138,7 +136,6 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.NetworkTransport
 import app.linkpoint.core.net.ReconnectAttemptResult
-import app.linkpoint.core.net.truncateUtf8Bytes
 import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AssetBlacklistEntry
@@ -212,7 +209,7 @@ import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
-import app.linkpoint.core.tools.TeleportRallyTracker
+import app.linkpoint.core.tools.TeleportRallyState
 import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.core.tools.ZhaoAoNotecardParser
 import app.linkpoint.core.voice.VoiceProcessingSettings
@@ -240,7 +237,6 @@ import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
-import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.chat.ChatAiModelGovernance
 import app.linkpoint.viewer.chat.ChatIntelligenceController
@@ -2471,10 +2467,8 @@ class ViewerHost(
     private var recentPeopleBoundAccountScope: String? = null
     private var lastPersistedRecentAccountScope: String? = null
     private var lastPersistedRecentPeople: List<app.linkpoint.core.RecentPerson>? = null
-    private var batchTeleportJob: Job? = null
-    private var teleportRallyExpiryJob: Job? = null
-    private val teleportRallyTracker = TeleportRallyTracker()
-    val activeTeleportRally: StateFlow<TeleportRallyState?> = teleportRallyTracker.state
+    private val teleportRallyController = ViewerHostTeleportRallyController(this)
+    val activeTeleportRally: StateFlow<TeleportRallyState?> = teleportRallyController.activeTeleportRally
     val outfitThumbnailRevision = MutableStateFlow(0L)
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
     private val groupChatHydratedForSession = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -5955,56 +5949,7 @@ class ViewerHost(
                 }
             }
         }
-        // Correlate incoming lure replies, live radar presence, region changes, and disconnect with active Teleport Rally.
-        scope.launch {
-            session.lureReplyEvents.collect { event ->
-                teleportRallyTracker.onLureReply(event)
-            }
-        }
-        scope.launch {
-            session.nearby.collect { nearbyList ->
-                if (teleportRallyTracker.state.value != null && nearbyList.isNotEmpty()) {
-                    teleportRallyTracker.onNearbyAvatars(nearbyList.mapTo(HashSet(nearbyList.size)) { it.id })
-                }
-            }
-        }
-        scope.launch {
-            session.radarPresenceEvents.collect { event ->
-                teleportRallyTracker.onRadarPresenceEvent(event)
-            }
-        }
-        scope.launch {
-            session.region.collect { regionInfo ->
-                teleportRallyTracker.onRegionChanged(regionInfo?.name)
-            }
-        }
-        scope.launch {
-            session.state.collect { st ->
-                teleportRallyTracker.onConnectionStateChanged(st)
-            }
-        }
-        // Keep ViewerService Live Updates Teleport Rally chip synchronized and enforce the 15-minute inactivity timeout.
-        scope.launch {
-            activeTeleportRally.collect { rally ->
-                teleportRallyExpiryJob?.cancel()
-                teleportRallyExpiryJob = if (rally != null) {
-                    scope.launch {
-                        val remainingMs = (rally.lastActivityMs + TeleportRallyTracker.INACTIVITY_TIMEOUT_MS - System.currentTimeMillis())
-                            .coerceAtLeast(1L)
-                        delay(remainingMs)
-                        val _ = teleportRallyTracker.expireIfStale()
-                    }
-                } else {
-                    null
-                }
-                if (ViewerService.isRunning) {
-                    val liveUpdateState = TeleportRallyLiveUpdateState.fromRallyState(rally)
-                    withContext(Dispatchers.Main) {
-                        val _ = ViewerService.syncTeleportRallyState(app, liveUpdateState)
-                    }
-                }
-            }
-        }
+        teleportRallyController.startObservers()
         // Synchronize incoming/outgoing calls, spatial voice sessions, and region teleports with
         // Jetpack Core-Telecom while keeping incoming call notifications aligned with Telecom state.
         scope.launch {
@@ -7297,11 +7242,7 @@ class ViewerHost(
             lastPersistedRecentPeople = null
         }
         session.clearRecentPeople()
-        batchTeleportJob?.cancel()
-        batchTeleportJob = null
-        teleportRallyExpiryJob?.cancel()
-        teleportRallyExpiryJob = null
-        teleportRallyTracker.dismiss()
+        teleportRallyController.dismissTeleportRally()
         aoProfile.value = AoProfile()
         _aoMouselookActive.value = false
         synchronized(aoLock) {
@@ -13775,61 +13716,14 @@ class ViewerHost(
         }
     }
 
-    /**
-     * Builds the canonical SLURL for the host's current region and avatar position, or `""`
-     * when no region is currently loaded.
-     */
-    fun currentHostSlurl(): String {
-        val regionName = session.region.value?.name?.trim().orEmpty()
-        if (regionName.isEmpty()) return ""
-        val pos = session.agentPosition.value
-        val activeGrid = Grid.byKey(prefs.gridKey, customGrids.value)
-        val gridHost = activeGrid.loginUrl
-            .substringAfter("://", "")
-            .substringBefore("/")
-            .takeIf { it.isNotBlank() }
-        return EventCalendarIntents.formatAppSlurl(
-            regionName = regionName,
-            localX = pos?.x?.toInt() ?: 128,
-            localY = pos?.y?.toInt() ?: 128,
-            localZ = pos?.z?.toInt() ?: 25,
-            gridHost = gridHost,
-        )
-    }
+    fun currentHostSlurl(): String = teleportRallyController.currentHostSlurl()
 
-    /**
-     * Rate-limited batch teleport offer sender for Contact Sets and ad-hoc friend selections.
-     * Enforces connection checks, self/null filtering, a 20-recipient cap, a safe inter-offer
-     * delay (350 ms), and creates a session-scoped live [activeTeleportRally] tracker.
-     */
     fun offerBatchTeleport(
         recipientIds: Collection<UUID>,
         message: String = "Join me",
         onComplete: ((sentCount: Int) -> Unit)? = null,
-    ) {
-        val friendsById = session.friends.value.associateBy { it.id }
-        val onlineTargets = recipientIds.map { id ->
-            val name = friendsById[id]?.name
-                ?: session.knownName(id)
-                ?: id.toString().take(8)
-            id to name
-        }
-        startTeleportRally(
-            title = "",
-            onlineTargets = onlineTargets,
-            offlineTargets = emptyList(),
-            message = message,
-            sendOfflineSlurl = false,
-            onComplete = onComplete,
-        )
-    }
+    ) = teleportRallyController.offerBatchTeleport(recipientIds, message, onComplete)
 
-    /**
-     * Starts a live teleport rally for [onlineTargets] and optional opt-in [offlineTargets]
-     * (when [sendOfflineSlurl] is `true`), respecting [ContactSets.MAX_BATCH_TELEPORT_RECIPIENTS]
-     * (20) and [ContactSets.BATCH_TELEPORT_INTERVAL_MS] (350 ms) across both teleport lures
-     * and offline SLURL IMs.
-     */
     fun startTeleportRally(
         title: String,
         onlineTargets: List<Pair<UUID, String>>,
@@ -13837,152 +13731,18 @@ class ViewerHost(
         message: String = "Join me",
         sendOfflineSlurl: Boolean = false,
         onComplete: ((sentCount: Int) -> Unit)? = null,
-    ) {
-        if (session.state.value != ConnectionState.CONNECTED) {
-            onComplete?.invoke(0)
-            return
-        }
-        val effectiveOffline = if (sendOfflineSlurl) offlineTargets else emptyList()
-        val hostRegionName = session.region.value?.name?.trim().orEmpty()
-        val hostSlurl = currentHostSlurl()
-        val cleanMessage = truncateUtf8Bytes(
-            message.trim().ifEmpty { "Join me" },
-            254,
-        )
-        val nearbyIds = session.nearby.value.mapTo(HashSet()) { it.id }
-        val rally = teleportRallyTracker.startRally(
-            title = title,
-            hostRegionName = hostRegionName,
-            hostSlurl = hostSlurl,
-            inviteMessage = cleanMessage,
-            onlineTargets = onlineTargets,
-            offlineTargets = effectiveOffline,
-            nearbyAvatarIds = nearbyIds,
-            selfId = session.selfId,
-        )
-        if (rally == null) {
-            onComplete?.invoke(0)
-            return
-        }
-        val onlineToSend = rally.onlineMembers
-            .filter { it.status == TeleportRallyMemberStatus.QUEUED }
-        val offlineToSend = if (sendOfflineSlurl && hostSlurl.isNotBlank()) {
-            rally.offlineMembers
-        } else {
-            emptyList()
-        }
-        val totalDispatches = onlineToSend.size + offlineToSend.size
-        if (totalDispatches == 0) {
-            onComplete?.invoke(0)
-            return
-        }
-        batchTeleportJob?.cancel()
-        batchTeleportJob = scope.launch {
-            var sent = 0
-            var dispatchIndex = 0
-            for (member in onlineToSend) {
-                if (session.state.value != ConnectionState.CONNECTED) break
-                val ok = try {
-                    session.offerTeleport(member.agentId, cleanMessage)
-                    true
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Throwable) {
-                    false
-                }
-                if (ok) {
-                    sent++
-                    teleportRallyTracker.markInvited(member.agentId)
-                }
-                dispatchIndex++
-                if (dispatchIndex < totalDispatches) {
-                    delay(ContactSets.BATCH_TELEPORT_INTERVAL_MS)
-                }
-            }
-            if (offlineToSend.isNotEmpty() && hostSlurl.isNotBlank()) {
-                val slurlImText = "$cleanMessage — $hostSlurl"
-                for (member in offlineToSend) {
-                    if (session.state.value != ConnectionState.CONNECTED) break
-                    val ok = try {
-                        session.sendInstantMessage(
-                            toId = member.agentId,
-                            text = slurlImText,
-                            peerName = member.displayName,
-                        )
-                        true
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Throwable) {
-                        false
-                    }
-                    if (ok) {
-                        sent++
-                        teleportRallyTracker.markOfflineSlurlSent(member.agentId)
-                    }
-                    dispatchIndex++
-                    if (dispatchIndex < totalDispatches) {
-                        delay(ContactSets.BATCH_TELEPORT_INTERVAL_MS)
-                    }
-                }
-            }
-            onComplete?.invoke(sent)
-        }
-    }
+    ) = teleportRallyController.startTeleportRally(
+        title = title,
+        onlineTargets = onlineTargets,
+        offlineTargets = offlineTargets,
+        message = message,
+        sendOfflineSlurl = sendOfflineSlurl,
+        onComplete = onComplete,
+    )
 
-    /**
-     * Resends staggered teleport offers to all pending (`INVITED`) or `DECLINED` online members
-     * of the currently active teleport rally.
-     */
-    fun resendTeleportRallyToPending(onComplete: ((sentCount: Int) -> Unit)? = null) {
-        val rally = teleportRallyTracker.state.value
-        if (rally == null || session.state.value != ConnectionState.CONNECTED) {
-            onComplete?.invoke(0)
-            return
-        }
-        val targetIds = rally.pendingOrDeclinedOnlineIds
-            .take(ContactSets.MAX_BATCH_TELEPORT_RECIPIENTS)
-        if (targetIds.isEmpty()) {
-            onComplete?.invoke(0)
-            return
-        }
-        val cleanMessage = truncateUtf8Bytes(
-            rally.inviteMessage.trim().ifEmpty { "Join me" },
-            254,
-        )
-        teleportRallyTracker.markRequeued(targetIds)
-        batchTeleportJob?.cancel()
-        batchTeleportJob = scope.launch {
-            var sent = 0
-            for ((index, targetId) in targetIds.withIndex()) {
-                if (session.state.value != ConnectionState.CONNECTED) break
-                val ok = try {
-                    session.offerTeleport(targetId, cleanMessage)
-                    true
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Throwable) {
-                    false
-                }
-                if (ok) {
-                    sent++
-                    teleportRallyTracker.markInvited(targetId)
-                }
-                if (index + 1 < targetIds.size) {
-                    delay(ContactSets.BATCH_TELEPORT_INTERVAL_MS)
-                }
-            }
-            onComplete?.invoke(sent)
-        }
-    }
+    fun resendTeleportRallyToPending(onComplete: ((sentCount: Int) -> Unit)? = null) = teleportRallyController.resendTeleportRallyToPending(onComplete)
 
-    /** Dismisses the currently active teleport rally and cancels any in-flight batch sends. */
-    fun dismissTeleportRally() {
-        batchTeleportJob?.cancel()
-        batchTeleportJob = null
-        teleportRallyExpiryJob?.cancel()
-        teleportRallyExpiryJob = null
-        teleportRallyTracker.dismiss()
-    }
+    fun dismissTeleportRally() = teleportRallyController.dismissTeleportRally()
 
     /**
      * Captures a downscaled (`<= 256x320`) candidate outfit thumbnail bitmap from the live 3D

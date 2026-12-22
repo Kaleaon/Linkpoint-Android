@@ -13,7 +13,6 @@ import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupModerationResult
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.GroupSessionParticipant
-import app.linkpoint.core.model.LureReplyEvent
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.NotificationStatus
@@ -22,6 +21,7 @@ import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.ImDialog
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.tools.LureReplyEvent
 import app.linkpoint.core.tools.PresenceStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update

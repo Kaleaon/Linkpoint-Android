@@ -2,11 +2,9 @@ package app.linkpoint.core.tools
 
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
-import app.linkpoint.core.model.LureReplyEvent
 import app.linkpoint.core.model.RadarPresenceEvent
 import app.linkpoint.core.model.RadarPresenceTransition
 import app.linkpoint.core.model.RadarPresenceZone
-import app.linkpoint.core.model.TeleportRallyMemberStatus
 import app.linkpoint.core.net.Messages
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
