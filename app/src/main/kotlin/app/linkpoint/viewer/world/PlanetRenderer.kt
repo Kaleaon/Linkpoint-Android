@@ -11,6 +11,7 @@ import android.view.SurfaceView
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentCameraExposurePlan
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FilamentTaaQualityPlan
@@ -200,6 +201,15 @@ internal object PlanetRendererConfig {
 
     /** Normalized sun intensity consistent with `WorldRenderer.SUN_INTENSITY` (design §6). */
     const val SUN_INTENSITY: Float = 3.0f
+
+    /**
+     * Resolve the normalized Filament camera exposure (`exposure = 1.0f`, `f/1.0`, `1.2s`, `100 ISO`)
+     * consistent with [WorldRenderer] so [SUN_INTENSITY] and [AMBIENT_SH] render at intended brightness.
+     */
+    fun resolveCameraExposure(): FilamentCameraExposurePlan = FilamentRenderPolicy.resolveCameraExposure(
+        adaptiveExposureEnabled = false,
+        adaptiveExposureEv = 0f,
+    )
 
     const val LOW_TERRAIN_RESOLUTION: Int = 24
     const val LOW_SEA_RESOLUTION: Int = 16
@@ -570,6 +580,8 @@ class PlanetRenderer(
             val v = engine.createView().also { view = it }
             val camEnt = EntityManager.get().create().also { cameraEntity = it }
             val cam = engine.createCamera(camEnt).also { camera = it }
+            val exposurePlan = PlanetRendererConfig.resolveCameraExposure()
+            cam.setExposure(exposurePlan.aperture, exposurePlan.shutterSpeed, exposurePlan.sensitivity)
             val sunEnt = EntityManager.get().create().also { sunEntity = it }
             materials = PlanetMaterials(
                 engine = engine,
@@ -1551,6 +1563,7 @@ internal class PlanetMaterials(
             setFloat("uKhrSpecularRotation", identityKhr.rotation)
             setTexture2d("uSpecularMap", fallbackTexture2d)
             setFloat("uUseProjector", 0f)
+            setFloat("uUseProjector1", 0f)
             ProjectorShadowBindingLogic.applyShadowParams(
                 shadowTexture = null,
                 fallbackTexture = fallbackTexture2d,
@@ -1558,6 +1571,7 @@ internal class PlanetMaterials(
                 caps = shadowParamCaps,
                 delta = ProjectorShadowBindingLogic.ShadowUpdateDelta.INITIALIZE,
                 setFloat = setFloat,
+                setFloat4 = setFloat4,
                 setMat4 = setMat4,
                 setTexture = setShadowTexture2d,
             )

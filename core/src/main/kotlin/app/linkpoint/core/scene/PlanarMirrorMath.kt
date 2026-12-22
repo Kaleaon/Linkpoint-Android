@@ -531,6 +531,45 @@ class LocalProbeCaptureScheduler<T : Any>(
     fun readyTextureFor(localId: Long): T? = cache[localId]?.texture
 
     /**
+     * Read-only predicate reporting whether calling [step] with the same arguments will return
+     * [StepAction.CaptureFace] (rendering the 3D scene into a cubemap face) without mutating
+     * scheduler state or LRU cache access order.
+     */
+    fun willCaptureFace(
+        probeLocalId: Long?,
+        isDynamic: Boolean,
+        structuralVersion: Long,
+        moderateLoad: Boolean,
+        allowCapture: Boolean,
+        allowDynamicRecapture: Boolean,
+    ): Boolean {
+        if (probeLocalId == null || !allowCapture) return false
+        var cached: CachedEntry<T>? = null
+        for (entry in cache.entries) {
+            if (entry.key == probeLocalId) {
+                cached = entry.value
+                break
+            }
+        }
+        val isInitialOrStale = cached == null || cached.structuralVersion != structuralVersion
+        val inProgress = stagingProbeLocalId == probeLocalId && stagingPhase != StagingPhase.IDLE
+        val needWork = when {
+            inProgress -> true
+            isInitialOrStale -> true
+            isDynamic && allowDynamicRecapture -> true
+            else -> false
+        }
+        if (!needWork) return false
+        val isRefreshOfReadyDynamic = !isInitialOrStale && isDynamic
+        if (isRefreshOfReadyDynamic) {
+            val cadence = FilamentRenderPolicy.localProbeDynamicFaceCadenceFrames(moderateLoad)
+            if (framesSinceLastFace < cadence) return false
+        }
+        val effectivePhase = if (!inProgress) StagingPhase.CAPTURING else stagingPhase
+        return effectivePhase == StagingPhase.CAPTURING
+    }
+
+    /**
      * Advance the amortized capture/prefilter scheduler by one frame for the active non-mirror
      * probe [probeLocalId] (or `null` when the camera is outdoors).
      */

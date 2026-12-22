@@ -149,7 +149,11 @@ class EffectBufferTierScalingAndTrimTest {
 
         val buffer = ByteBuffer.allocateDirect(packer.vertexBufferCapacityBytes).order(ByteOrder.nativeOrder())
         val excessBatches = ParticleBatchSet(1)
-        val excessBuf = excessBatches.getOrCreate(UUID(0L, 1L), emissive = false, expectedAdditionalSprites = 400)
+        val excessBuf = excessBatches.getOrCreate(
+            UUID(0L, 1L),
+            blendMode = app.linkpoint.core.scene.ParticleParams.DEFAULT_BLEND_MODE,
+            expectedAdditionalSprites = 400,
+        )
         for (i in 0 until 400) {
             excessBuf.add(
                 x = i.toFloat(),

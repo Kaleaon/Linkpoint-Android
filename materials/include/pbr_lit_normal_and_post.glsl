@@ -34,25 +34,32 @@
                     float projDistAtten = projAtten * projAtten * 2.0;
                     vec3 projL = normalize(materialParams.uProjOrigin - projPos);
                     float projNl = max(dot(worldNormal, projL), 0.0);
-                    // Dedicated 512x512 reversed-Z depth shadow map with 2x2 PCF
-                    // comparison; falls back to uProjShadow (1.0) when shadows
-                    // are disabled or Battery Saver is active.
+                    // Dynamic 2-slot reversed-Z depth shadow atlas with manual
+                    // bilinear PCF clamped strictly inside slot 0 [0.0, 0.5];
+                    // falls back to uProjShadow (1.0) when shadows are disabled
+                    // or Battery Saver is active.
                     float projShadow = materialParams.uProjShadow;
                     if (materialParams.uUseProjShadowMap > 0.5) {
                         vec4 projClip = materialParams.uProjLightSpaceMatrix * vec4(projPos, 1.0);
                         if (projClip.w > 0.0) {
                             vec3 projNdc = projClip.xyz / projClip.w;
-                            vec2 projShadowUv = uvToRenderTargetUV(projNdc.xy * 0.5 + vec2(0.5));
-                            if (all(greaterThanEqual(projShadowUv, vec2(0.0))) && all(lessThanEqual(projShadowUv, vec2(1.0)))) {
+                            vec2 projTileUv = uvToRenderTargetUV(projNdc.xy * 0.5 + vec2(0.5));
+                            if (all(greaterThanEqual(projTileUv, vec2(0.0))) && all(lessThanEqual(projTileUv, vec2(1.0)))) {
                                 float projBias = max(0.005 * (1.0 - projNl), 0.001) * projNdc.z;
                                 float projRefDepth = projNdc.z + projBias;
-                                vec2 projTexel = vec2(1.0 / 512.0);
-                                float projPcf = 0.0;
-                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2(-0.5, -0.5) * projTexel).r, projRefDepth);
-                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2( 0.5, -0.5) * projTexel).r, projRefDepth);
-                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2(-0.5,  0.5) * projTexel).r, projRefDepth);
-                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2( 0.5,  0.5) * projTexel).r, projRefDepth);
-                                projShadow = projPcf * 0.25;
+                                vec2 projTexel = materialParams.uProjShadowTexelSize.xy;
+                                vec2 projAtlasDims = materialParams.uProjShadowTexelSize.zw;
+                                vec2 projAtlasUv = vec2(projTileUv.x * 0.5, projTileUv.y);
+                                vec2 projTexelPos = projAtlasUv * projAtlasDims - vec2(0.5);
+                                vec2 projFrac = fract(projTexelPos);
+                                vec2 projBaseUv = (floor(projTexelPos) + vec2(0.5)) * projTexel;
+                                vec2 projTileMin = vec2(0.5 * projTexel.x, 0.5 * projTexel.y);
+                                vec2 projTileMax = vec2(0.5 - 0.5 * projTexel.x, 1.0 - 0.5 * projTexel.y);
+                                float projS00 = step(texture(materialParams_uProjShadowMap, clamp(projBaseUv, projTileMin, projTileMax)).r, projRefDepth);
+                                float projS10 = step(texture(materialParams_uProjShadowMap, clamp(projBaseUv + vec2(projTexel.x, 0.0), projTileMin, projTileMax)).r, projRefDepth);
+                                float projS01 = step(texture(materialParams_uProjShadowMap, clamp(projBaseUv + vec2(0.0, projTexel.y), projTileMin, projTileMax)).r, projRefDepth);
+                                float projS11 = step(texture(materialParams_uProjShadowMap, clamp(projBaseUv + projTexel, projTileMin, projTileMax)).r, projRefDepth);
+                                projShadow = mix(mix(projS00, projS10, projFrac.x), mix(projS01, projS11, projFrac.x), projFrac.y);
                             }
                         }
                     }
@@ -107,6 +114,123 @@
                         * (material.baseColor.rgb / 3.14159265)
                         * (1.0 - material.metallic) * material.ambientOcclusion;
                     postAdd += projDiffuse + projSpec + projAmb;
+                }
+            }
+        }
+        // Second bound spot-light projector (slot 1 in uProjShadowMap; shares
+        // uProjMap when uUseProjector1 < 2.5, or uses untextured cone when > 2.5).
+        if (materialParams.uUseProjector1 > 0.5) {
+            vec3 projPos1 = getWorldPosition();
+            vec3 projToCenter1 = projPos1 - materialParams.uProjCenter1;
+            float projCenterDist1 = length(projToCenter1);
+            vec3 projRel1 = projPos1 - materialParams.uProjOrigin1;
+            float projZ1 = dot(projRel1, materialParams.uProjAxis1);
+            if (projCenterDist1 < materialParams.uProjSize1 && projZ1 >= materialParams.uProjNear1) {
+                float projX1 = dot(projRel1, materialParams.uProjRight1);
+                float projY1 = dot(projRel1, materialParams.uProjUp1);
+                vec2 projTc1 = vec2(0.5) + 0.5 * vec2(
+                    projX1 / (projZ1 * materialParams.uProjTanHalfFov1 * materialParams.uProjAspect1),
+                    projY1 / (projZ1 * materialParams.uProjTanHalfFov1));
+                if (all(greaterThan(projTc1, vec2(0.0))) && all(lessThan(projTc1, vec2(1.0)))) {
+                    float projLdist1 = dot(projPos1 - materialParams.uProjCenter1, materialParams.uProjAxis1);
+                    float projDiff1 = clamp((projLdist1 - materialParams.uProjFocus1) / materialParams.uProjRange1, 0.0, 1.0);
+                    float projLod1 = projDiff1 * materialParams.uProjLod1;
+                    vec4 projPlcol1 = vec4(1.0);
+                    if (materialParams.uUseProjector1 < 2.5) {
+                        projPlcol1 = textureLod(materialParams_uProjMap, projTc1, projLod1);
+                        if (materialParams.uUseProjector1 > 1.5) {
+                            projPlcol1.rgb = srgbToLinear(projPlcol1.rgb);
+                        }
+                    }
+                    float projDet1 = materialParams.uProjLod1 > 0.0 ? min(projLod1 / (materialParams.uProjLod1 * 0.5), 1.0) : 1.0;
+                    float projEdge1 = 0.25 * projDet1;
+                    float projDmin1 = min(0.5 - abs(projTc1.x - 0.5), 0.5 - abs(projTc1.y - 0.5));
+                    float projEdgeFade1 = projEdge1 > 0.0 ? clamp(projDmin1 / projEdge1, 0.0, 1.0) : 1.0;
+                    vec3 projDlit1 = materialParams.uProjColor1 * projPlcol1.rgb * projPlcol1.a * projEdgeFade1;
+                    float projDistN1 = projCenterDist1 / materialParams.uProjSize1;
+                    float projAtten1 = 1.0 - clamp((projDistN1 + materialParams.uProjFalloff1) / (1.0 + materialParams.uProjFalloff1), 0.0, 1.0);
+                    float projDistAtten1 = projAtten1 * projAtten1 * 2.0;
+                    vec3 projL1 = normalize(materialParams.uProjOrigin1 - projPos1);
+                    float projNl1 = max(dot(worldNormal, projL1), 0.0);
+                    float projShadow1 = materialParams.uProjShadow;
+                    if (materialParams.uUseProjShadowMap > 1.5) {
+                        vec4 projClip1 = materialParams.uProjLightSpaceMatrix1 * vec4(projPos1, 1.0);
+                        if (projClip1.w > 0.0) {
+                            vec3 projNdc1 = projClip1.xyz / projClip1.w;
+                            vec2 projTileUv1 = uvToRenderTargetUV(projNdc1.xy * 0.5 + vec2(0.5));
+                            if (all(greaterThanEqual(projTileUv1, vec2(0.0))) && all(lessThanEqual(projTileUv1, vec2(1.0)))) {
+                                float projBias1 = max(0.005 * (1.0 - projNl1), 0.001) * projNdc1.z;
+                                float projRefDepth1 = projNdc1.z + projBias1;
+                                vec2 projTexel1 = materialParams.uProjShadowTexelSize.xy;
+                                vec2 projAtlasDims1 = materialParams.uProjShadowTexelSize.zw;
+                                vec2 projAtlasUv1 = vec2(0.5 + projTileUv1.x * 0.5, projTileUv1.y);
+                                vec2 projTexelPos1 = projAtlasUv1 * projAtlasDims1 - vec2(0.5);
+                                vec2 projFrac1 = fract(projTexelPos1);
+                                vec2 projBaseUv1 = (floor(projTexelPos1) + vec2(0.5)) * projTexel1;
+                                vec2 projTileMin1 = vec2(0.5 + 0.5 * projTexel1.x, 0.5 * projTexel1.y);
+                                vec2 projTileMax1 = vec2(1.0 - 0.5 * projTexel1.x, 1.0 - 0.5 * projTexel1.y);
+                                float projS00_1 = step(texture(materialParams_uProjShadowMap, clamp(projBaseUv1, projTileMin1, projTileMax1)).r, projRefDepth1);
+                                float projS10_1 = step(texture(materialParams_uProjShadowMap, clamp(projBaseUv1 + vec2(projTexel1.x, 0.0), projTileMin1, projTileMax1)).r, projRefDepth1);
+                                float projS01_1 = step(texture(materialParams_uProjShadowMap, clamp(projBaseUv1 + vec2(0.0, projTexel1.y), projTileMin1, projTileMax1)).r, projRefDepth1);
+                                float projS11_1 = step(texture(materialParams_uProjShadowMap, clamp(projBaseUv1 + projTexel1, projTileMin1, projTileMax1)).r, projRefDepth1);
+                                projShadow1 = mix(mix(projS00_1, projS10_1, projFrac1.x), mix(projS01_1, projS11_1, projFrac1.x), projFrac1.y);
+                            }
+                        }
+                    }
+                    vec3 projToCam1 = getWorldCameraPosition() - projPos1;
+                    vec3 projV1 = projToCam1 / max(length(projToCam1), 0.001);
+                    vec3 projHalfSum1 = projV1 + projL1;
+                    float projHalfLen1 = length(projHalfSum1);
+                    vec3 projH1 = projHalfLen1 > 1e-4 ? (projHalfSum1 / projHalfLen1) : worldNormal;
+                    float projNdotV1 = max(dot(worldNormal, projV1), 0.001);
+                    float projNdotH1 = max(dot(worldNormal, projH1), 0.0);
+                    float projHdotV1 = clamp(dot(projH1, projV1), 0.0, 1.0);
+                    float projRoughness1 = clamp(material.roughness, 0.04, 1.0);
+                    float projDielectricBaseF0_1 = 0.16 * material.reflectance * material.reflectance;
+#ifndef TERRAIN_SKIP_LOCAL_BOX_PROBE
+                    vec3 projDielectricF0_1 = min(vec3(projDielectricBaseF0_1) * material.specularColorFactor, vec3(1.0)) * material.specularFactor;
+#else
+                    vec3 projDielectricF0_1 = vec3(projDielectricBaseF0_1);
+#endif
+#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
+                    vec3 projF0_1 = mix(projDielectricF0_1, c.rgb, material.metallic);
+#else
+                    vec3 projF0_1 = mix(projDielectricF0_1, material.baseColor.rgb, material.metallic);
+#endif
+                    vec3 projF1 = projF0_1 + (vec3(1.0) - projF0_1) * pow(1.0 - projHdotV1, 5.0);
+                    float projA_1 = projRoughness1 * projRoughness1;
+                    float projA2_1 = max(projA_1 * projA_1, 0.0001);
+                    float projDenomD1 = projNdotH1 * projNdotH1 * (projA2_1 - 1.0) + 1.0;
+                    float projD1 = projA2_1 / max(3.14159265 * projDenomD1 * projDenomD1, 0.0001);
+                    float projK1 = (projRoughness1 + 1.0) * (projRoughness1 + 1.0) * 0.125;
+                    float projGv1 = projNdotV1 / (projNdotV1 * (1.0 - projK1) + projK1);
+                    float projGl1 = projNl1 / (projNl1 * (1.0 - projK1) + projK1);
+                    float projG1 = projGv1 * projGl1;
+                    vec3 projSpecBrdf1 = (projD1 * projG1 * projF1) / max(4.0 * projNdotV1 * projNl1, 0.001);
+                    vec3 projKd1 = (vec3(1.0) - projF1) * (1.0 - material.metallic);
+                    vec3 projRadiance1 = projDlit1 * 3.25 * projDistAtten1 * projShadow1 * projNl1;
+                    vec3 projDiffuse1 = projRadiance1 * projKd1 * (material.baseColor.rgb / 3.14159265);
+                    vec3 projSpec1 = projRadiance1 * projSpecBrdf1;
+#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
+                    projSpec1 *= material.baseColor.a;
+#endif
+                    vec4 projAmbTex1 = vec4(1.0);
+                    if (materialParams.uUseProjector1 < 2.5) {
+                        projAmbTex1 = textureLod(materialParams_uProjMap, projTc1, materialParams.uProjLod1);
+                        if (materialParams.uUseProjector1 > 1.5) {
+                            projAmbTex1.rgb = srgbToLinear(projAmbTex1.rgb);
+                        }
+                    }
+                    vec2 projAmbOff1 = projTc1 - vec2(0.5);
+                    float projRadial1 = clamp((0.25 - dot(projAmbOff1, projAmbOff1)) / 0.25, 0.0, 1.0);
+                    vec3 projAmbRgb1 = projAmbTex1.rgb * projAmbTex1.a * projRadial1;
+                    float projAmbDa1 = materialParams.uProjAmbiance1 * (1.0 + (projNl1 * projNl1 * 0.5 + 0.5));
+                    projAmbDa1 *= projDistAtten1;
+                    projAmbDa1 = min(projAmbDa1, 1.0 - projNl1);
+                    vec3 projAmb1 = projAmbDa1 * materialParams.uProjColor1 * projAmbRgb1 * 3.25
+                        * (material.baseColor.rgb / 3.14159265)
+                        * (1.0 - material.metallic) * material.ambientOcclusion;
+                    postAdd += projDiffuse1 + projSpec1 + projAmb1;
                 }
             }
         }
