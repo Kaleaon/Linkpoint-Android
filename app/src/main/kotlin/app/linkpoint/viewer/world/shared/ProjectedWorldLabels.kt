@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -196,6 +197,7 @@ object WorldLabelProjector {
         showObjectChatBubbles: Boolean = false,
         chatBubbleFadeDurationMs: Long = DEFAULT_CHAT_BUBBLE_FADE_DURATION_MS,
         nowMs: Long = System.currentTimeMillis(),
+        mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
     ): List<ProjectedWorldLabel> = projectLabels(
         scene = session.scene,
         selfAvatarId = session.selfId,
@@ -233,6 +235,7 @@ object WorldLabelProjector {
         } else {
             emptyMap()
         },
+        mouselookSelfVisibility = mouselookSelfVisibility,
     )
 
     /**
@@ -268,6 +271,7 @@ object WorldLabelProjector {
         chatBubbleFadeDurationMs: Long = DEFAULT_CHAT_BUBBLE_FADE_DURATION_MS,
         nowMs: Long = 0L,
         overheadChatUtterances: Map<UUID, List<OverheadChatUtterance>> = emptyMap(),
+        mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
     ): List<ProjectedWorldLabel> {
         val includeNameplates = showAvatarNameplates && allowAvatarNames
         val includeChatBubbles = showChatBubbles &&
@@ -409,8 +413,10 @@ object WorldLabelProjector {
                         if (shouldHideSelfAttachmentLabel(
                                 isSelfOwner = isSelfOwner,
                                 attachmentPoint = attachRoot.attachmentPoint,
+                                attachRootLocalId = attachRoot.localId,
                                 hideSelfAttachments = hideSelfAttachments,
                                 hideSelfHeadOnly = hideSelfHeadOnly,
+                                mouselookSelfVisibility = mouselookSelfVisibility,
                             )
                         ) {
                             continue
@@ -492,8 +498,10 @@ object WorldLabelProjector {
                         if (shouldHideSelfAttachmentLabel(
                                 isSelfOwner = isSelfOwner,
                                 attachmentPoint = attachRoot.attachmentPoint,
+                                attachRootLocalId = attachRoot.localId,
                                 hideSelfAttachments = hideSelfAttachments,
                                 hideSelfHeadOnly = hideSelfHeadOnly,
+                                mouselookSelfVisibility = mouselookSelfVisibility,
                             )
                         ) {
                             continue
@@ -618,6 +626,7 @@ object WorldLabelProjector {
         avatarPoseProvider: (Long) -> AvatarPose? = { null },
         hideSelfAttachments: Boolean = false,
         hideSelfHeadOnly: Boolean = false,
+        mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
     ): List<ProjectedScriptErrorBadge> {
         if (groups.isEmpty()) return emptyList()
         val vpWidth = viewportWidth.coerceAtMost(width - viewportOffsetX).coerceAtLeast(0)
@@ -649,8 +658,10 @@ object WorldLabelProjector {
                     if (shouldHideSelfAttachmentLabel(
                             isSelfOwner = isSelfOwner,
                             attachmentPoint = attachRoot.attachmentPoint,
+                            attachRootLocalId = attachRoot.localId,
                             hideSelfAttachments = hideSelfAttachments,
                             hideSelfHeadOnly = hideSelfHeadOnly,
+                            mouselookSelfVisibility = mouselookSelfVisibility,
                         )
                     ) {
                         continue
@@ -720,10 +731,18 @@ object WorldLabelProjector {
     private fun shouldHideSelfAttachmentLabel(
         isSelfOwner: Boolean,
         attachmentPoint: Int,
+        attachRootLocalId: Long,
         hideSelfAttachments: Boolean,
         hideSelfHeadOnly: Boolean,
+        mouselookSelfVisibility: MouselookSelfVisibilitySnapshot?,
     ): Boolean {
         if (!isSelfOwner) return false
+        if (mouselookSelfVisibility != null) {
+            return mouselookSelfVisibility.shouldHideSelfAttachment(
+                attachmentPoint = attachmentPoint,
+                attachRootLocalId = attachRootLocalId,
+            )
+        }
         return if (hideSelfHeadOnly) {
             AttachmentPoint.isHeadRegion(attachmentPoint)
         } else {

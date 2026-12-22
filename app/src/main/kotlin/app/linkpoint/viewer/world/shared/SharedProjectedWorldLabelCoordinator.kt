@@ -6,6 +6,7 @@ import app.linkpoint.core.model.OverheadChatUtterance
 import app.linkpoint.core.model.ScriptDebugObjectGroup
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.SceneStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -196,6 +197,7 @@ class SharedProjectedWorldLabelCoordinator {
         maxDistanceMeters: Float = WorldLabelProjector.MAX_DISTANCE_METERS,
         positionChangeThresholdPx: Float = WorldLabelProjector.POSITION_CHANGE_THRESHOLD_PX,
         nowMs: Long = System.currentTimeMillis(),
+        mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
     ) {
         val includeBubbles = showChatBubbleLabels && allowChatBubbleLabels
         val activeUtterances = if (includeBubbles) {
@@ -238,6 +240,7 @@ class SharedProjectedWorldLabelCoordinator {
             positionChangeThresholdPx = positionChangeThresholdPx,
             overheadChatUtterances = activeUtterances,
             nowMs = nowMs,
+            mouselookSelfVisibility = mouselookSelfVisibility,
         )
     }
 
@@ -276,6 +279,7 @@ class SharedProjectedWorldLabelCoordinator {
         positionChangeThresholdPx: Float = WorldLabelProjector.POSITION_CHANGE_THRESHOLD_PX,
         overheadChatUtterances: Map<UUID, List<OverheadChatUtterance>> = emptyMap(),
         nowMs: Long = 0L,
+        mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
     ) {
         val allowHover = showHoverTextLabels
         val showAvatars = showAvatarNameplateLabels
@@ -352,6 +356,7 @@ class SharedProjectedWorldLabelCoordinator {
                 chatBubbleFadeDurationMs = chatBubbleFadeDurationMs,
                 nowMs = nowMs,
                 overheadChatUtterances = overheadChatUtterances,
+                mouselookSelfVisibility = mouselookSelfVisibility,
             )
             val hudLabels = if (allowHover && !stereoPreviewEnabled && hudHoverLabelsProvider != null) {
                 hudHoverLabelsProvider()
@@ -398,6 +403,7 @@ class SharedProjectedWorldLabelCoordinator {
                 avatarPoseProvider = avatarPoseProvider,
                 hideSelfAttachments = hideSelfAttachments,
                 hideSelfHeadOnly = hideSelfHeadOnly,
+                mouselookSelfVisibility = mouselookSelfVisibility,
             )
         } else {
             emptyList()

@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
@@ -202,7 +203,9 @@ data class RenderDebugFilter(
         if (isAvatar) {
             if (isSelfAvatar) {
                 if (!showSelfAvatar) return false
-                if (isMouselook && mouselookSelfVisibility == MouselookSelfVisibility.HIDE_ALL) return false
+                if (MouselookSelfVisibilitySnapshot.shouldHideSelfAvatarForRender(isMouselook, mouselookSelfVisibility)) {
+                    return false
+                }
             } else if (!showOtherAvatars) {
                 return false
             }
@@ -211,15 +214,14 @@ data class RenderDebugFilter(
         if (isAttachment) {
             if (isSelfAttachment) {
                 if (!showSelfAttachments) return false
-                if (isMouselook) {
-                    when (mouselookSelfVisibility) {
-                        MouselookSelfVisibility.HIDE_ALL -> return false
-
-                        MouselookSelfVisibility.HIDE_HEAD_ONLY ->
-                            if (AttachmentPoint.isHeadRegion(attachmentPoint) || isRiggedHeadAttachment) return false
-
-                        MouselookSelfVisibility.SHOW_ALL -> Unit
-                    }
+                if (MouselookSelfVisibilitySnapshot.shouldHideSelfAttachment(
+                        isMouselook = isMouselook,
+                        visibility = mouselookSelfVisibility,
+                        attachmentPoint = attachmentPoint,
+                        isRiggedHeadAttachment = isRiggedHeadAttachment,
+                    )
+                ) {
+                    return false
                 }
             } else if (!showOtherAttachments) {
                 return false

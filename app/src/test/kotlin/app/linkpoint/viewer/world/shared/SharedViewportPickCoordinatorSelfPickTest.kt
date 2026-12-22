@@ -5,10 +5,12 @@ import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.terrain.Heightmap
@@ -103,6 +105,8 @@ class SharedViewportPickCoordinatorSelfPickTest {
         ),
         heightmap: Heightmap? = null,
         mouselookSelfVisibility: () -> MouselookSelfVisibility = { MouselookSelfVisibility.HIDE_ALL },
+        mouselookSelfVisibilitySnapshotProvider: (() -> MouselookSelfVisibilitySnapshot)? = null,
+        isHeadRiggedMesh: (UUID) -> Boolean = { false },
         onWorldPick: ((PickHit) -> Unit)? = null,
         onSecondaryPick: ((PickHit) -> Unit)? = null,
         onDoubleTap: ((Vec3) -> Unit)? = null,
@@ -134,6 +138,8 @@ class SharedViewportPickCoordinatorSelfPickTest {
             heightmapProvider = { heightmap },
             onWorldDoubleTapProvider = { onDoubleTap },
             mouselookSelfVisibilityProvider = mouselookSelfVisibility,
+            mouselookSelfVisibilitySnapshotProvider = mouselookSelfVisibilitySnapshotProvider,
+            isHeadRiggedMesh = isHeadRiggedMesh,
         )
         return coordinator to pool
     }
@@ -163,12 +169,18 @@ class SharedViewportPickCoordinatorSelfPickTest {
             cameraRig.selectMode(CameraMode.MOUSELOOK)
             visibility = MouselookSelfVisibility.HIDE_ALL
             assertEquals(SELF_AVATAR_LOCAL_ID, coordinator.effectiveIgnoreLocalId())
+            assertTrue(coordinator.resolveMouselookSelfVisibilitySnapshot().shouldSkipSelfAvatarInPick())
 
             visibility = MouselookSelfVisibility.HIDE_HEAD_ONLY
-            assertEquals(SELF_AVATAR_LOCAL_ID, coordinator.effectiveIgnoreLocalId())
+            assertNull(coordinator.effectiveIgnoreLocalId())
+            val hideHeadSnap = coordinator.resolveMouselookSelfVisibilitySnapshot()
+            assertTrue(hideHeadSnap.isMouselook)
+            assertEquals(MouselookSelfVisibility.HIDE_HEAD_ONLY, hideHeadSnap.visibility)
+            assertTrue(hideHeadSnap.shouldSkipSelfAvatarInPick())
 
             visibility = MouselookSelfVisibility.SHOW_ALL
             assertNull(coordinator.effectiveIgnoreLocalId())
+            assertEquals(MouselookSelfVisibilitySnapshot.SHOW_ALL, coordinator.resolveMouselookSelfVisibilitySnapshot())
         } finally {
             pool.shutdown()
         }
@@ -279,62 +291,192 @@ class SharedViewportPickCoordinatorSelfPickTest {
         }
     }
 
+    private fun assertAllSixPickEntrypointsHit(
+        coordinator: SharedViewportPickCoordinator,
+        tapHits: MutableList<PickHit>,
+        secondaryHits: MutableList<PickHit>,
+        expectedLocalId: Long,
+        label: String,
+    ) {
+        tapHits.clear()
+        secondaryHits.clear()
+        val stylusHits = ArrayList<PickHit>()
+        val hoverTargets = ArrayList<ViewportHoverTarget?>()
+
+        assertTrue(coordinator.dispatchViewportTap(null, 500f, 500f, 1000, 1000) { it() })
+        assertEquals("$label: tap hit count", 1, tapHits.size)
+        assertEquals("$label: tap target", expectedLocalId, tapHits[0].obj.localId)
+
+        assertTrue(coordinator.dispatchSecondaryPick(500f, 500f, 1000, 1000) { it() })
+        assertEquals("$label: secondary pick hit count", 1, secondaryHits.size)
+        assertEquals("$label: secondary pick target", expectedLocalId, secondaryHits[0].obj.localId)
+
+        coordinator.dispatchViewportHover(
+            hoverX = 500f,
+            hoverY = 500f,
+            viewWidth = 1000,
+            viewHeight = 1000,
+            resolveHudLabel = { _, _ -> "HUD" },
+            resolveWorldLabel = { "Hit:${it.obj.localId}" },
+            postToMainThread = { it() },
+            onHoverTarget = { hoverTargets += it },
+        )
+        assertEquals("$label: hover hit count", 1, hoverTargets.size)
+        assertEquals("$label: hover target", expectedLocalId, hoverTargets[0]?.localId)
+
+        val screenHit = coordinator.pickAtScreen(500f, 500f, 1000, 1000)
+        assertEquals("$label: screen pick target", expectedLocalId, screenHit?.obj?.localId)
+
+        assertTrue(
+            coordinator.dispatchStylusContextPick(500f, 500f, 1000, 1000, { it() }) { stylusHits += it },
+        )
+        assertEquals("$label: stylus pick hit count", 1, stylusHits.size)
+        assertEquals("$label: stylus pick target", expectedLocalId, stylusHits[0].obj.localId)
+
+        val centerHit = coordinator.pickCenter(1000, 1000, 1f)
+        assertEquals("$label: center pick target", expectedLocalId, centerHit?.obj?.localId)
+    }
+
     @Test
-    fun mouselookSuppressesSelfAvatarAndAttachmentWhenHideAllOrHideHeadOnly() {
-        for (visibility in listOf(MouselookSelfVisibility.HIDE_ALL, MouselookSelfVisibility.HIDE_HEAD_ONLY)) {
-            val scene = buildScene(includeWornAttachment = true)
-            val cameraRig = CameraRig().apply { selectMode(CameraMode.MOUSELOOK) }
-            val tapHits = ArrayList<PickHit>()
-            val secondaryHits = ArrayList<PickHit>()
-            val stylusHits = ArrayList<PickHit>()
-            val hoverTargets = ArrayList<ViewportHoverTarget?>()
-            val (coordinator, pool) = buildCoordinator(
-                scene = scene,
-                cameraRig = cameraRig,
-                mouselookSelfVisibility = { visibility },
-                onWorldPick = { tapHits += it },
-                onSecondaryPick = { secondaryHits += it },
+    fun mouselookSuppressesSelfAvatarAndAttachmentWhenHideAll() {
+        val scene = buildScene(includeWornAttachment = true)
+        val cameraRig = CameraRig().apply { selectMode(CameraMode.MOUSELOOK) }
+        val tapHits = ArrayList<PickHit>()
+        val secondaryHits = ArrayList<PickHit>()
+        val (coordinator, pool) = buildCoordinator(
+            scene = scene,
+            cameraRig = cameraRig,
+            mouselookSelfVisibility = { MouselookSelfVisibility.HIDE_ALL },
+            onWorldPick = { tapHits += it },
+            onSecondaryPick = { secondaryHits += it },
+        )
+        try {
+            assertAllSixPickEntrypointsHit(
+                coordinator = coordinator,
+                tapHits = tapHits,
+                secondaryHits = secondaryHits,
+                expectedLocalId = BACKGROUND_PRIM_LOCAL_ID,
+                label = "Mouselook HIDE_ALL",
             )
-            try {
-                assertTrue(coordinator.dispatchViewportTap(null, 500f, 500f, 1000, 1000) { it() })
-                assertEquals(1, tapHits.size)
-                assertEquals(
-                    "Mouselook ($visibility) tap must skip self and hit background prim",
-                    BACKGROUND_PRIM_LOCAL_ID,
-                    tapHits[0].obj.localId,
-                )
+        } finally {
+            pool.shutdown()
+        }
+    }
 
-                assertTrue(coordinator.dispatchSecondaryPick(500f, 500f, 1000, 1000) { it() })
-                assertEquals(1, secondaryHits.size)
-                assertEquals(BACKGROUND_PRIM_LOCAL_ID, secondaryHits[0].obj.localId)
+    @Test
+    fun mouselookHideHeadOnlyPicksVisibleChestAndSkipsHeadSlotRiggedHeadAndSelfAvatarBox() {
+        val headMeshId = UUID(0xD001L, 1L)
+        fun addHiddenHeadAttachments(targetScene: SceneStore) {
+            val skullLocalId = 102L
+            val riggedHeadRootLocalId = 103L
+            val riggedHeadChildLocalId = 104L
+            targetScene.putForTest(
+                SimObject(
+                    localId = skullLocalId,
+                    fullId = UUID(0xA002L, skullLocalId),
+                    pcode = PCode.PRIM,
+                    parentId = SELF_AVATAR_LOCAL_ID,
+                    attachmentPoint = 2, // Skull (head region)
+                    position = Vec3(0f, -2.0f, 0f),
+                    scale = Vec3(1.2f, 1.2f, 1.2f),
+                    params = PrimParams(),
+                ),
+            )
+            targetScene.putForTest(
+                SimObject(
+                    localId = riggedHeadRootLocalId,
+                    fullId = UUID(0xA002L, riggedHeadRootLocalId),
+                    pcode = PCode.PRIM,
+                    parentId = SELF_AVATAR_LOCAL_ID,
+                    attachmentPoint = 40, // Avatar Center (non-head slot, head-rigged mesh)
+                    position = Vec3(0f, -1.8f, 0f),
+                    scale = Vec3(1.2f, 1.2f, 1.2f),
+                    params = PrimParams(),
+                    sculpt = SculptInfo(assetId = headMeshId, type = 5),
+                ),
+            )
+            targetScene.putForTest(
+                SimObject(
+                    localId = riggedHeadChildLocalId,
+                    fullId = UUID(0xA002L, riggedHeadChildLocalId),
+                    pcode = PCode.PRIM,
+                    parentId = riggedHeadRootLocalId,
+                    attachmentPoint = 0,
+                    position = Vec3(0f, -0.3f, 0f),
+                    scale = Vec3(1.2f, 1.2f, 1.2f),
+                    params = PrimParams(),
+                ),
+            )
+        }
 
-                coordinator.dispatchViewportHover(
-                    hoverX = 500f,
-                    hoverY = 500f,
-                    viewWidth = 1000,
-                    viewHeight = 1000,
-                    resolveHudLabel = { _, _ -> "HUD" },
-                    resolveWorldLabel = { "Hit:${it.obj.localId}" },
-                    postToMainThread = { it() },
-                    onHoverTarget = { hoverTargets += it },
-                )
-                assertEquals(1, hoverTargets.size)
-                assertEquals(BACKGROUND_PRIM_LOCAL_ID, hoverTargets[0]?.localId)
+        // 1. Visible Chest attachment is picked across all 6 entrypoints while closer head-slot
+        //    and non-head rigged-head linkset prims are skipped.
+        val sceneWithChest = buildScene(includeWornAttachment = true).also(::addHiddenHeadAttachments)
+        val cameraRig1 = CameraRig().apply { selectMode(CameraMode.MOUSELOOK) }
+        val tapHits1 = ArrayList<PickHit>()
+        val secondaryHits1 = ArrayList<PickHit>()
+        val snapshot1 = MouselookSelfVisibilitySnapshot.resolve(
+            scene = sceneWithChest,
+            isMouselook = true,
+            visibility = MouselookSelfVisibility.HIDE_HEAD_ONLY,
+            selfLocalId = SELF_AVATAR_LOCAL_ID,
+            selfAvatarId = SELF_AVATAR_UUID,
+            isHeadRiggedMesh = { it == headMeshId },
+        )
+        val (coordinator1, pool1) = buildCoordinator(
+            scene = sceneWithChest,
+            cameraRig = cameraRig1,
+            mouselookSelfVisibility = { MouselookSelfVisibility.HIDE_HEAD_ONLY },
+            mouselookSelfVisibilitySnapshotProvider = { snapshot1 },
+            isHeadRiggedMesh = { it == headMeshId },
+            onWorldPick = { tapHits1 += it },
+            onSecondaryPick = { secondaryHits1 += it },
+        )
+        try {
+            assertAllSixPickEntrypointsHit(
+                coordinator = coordinator1,
+                tapHits = tapHits1,
+                secondaryHits = secondaryHits1,
+                expectedLocalId = WORN_ATTACHMENT_LOCAL_ID,
+                label = "Mouselook HIDE_HEAD_ONLY visible Chest",
+            )
+        } finally {
+            pool1.shutdown()
+        }
 
-                val screenHit = coordinator.pickAtScreen(500f, 500f, 1000, 1000)
-                assertEquals(BACKGROUND_PRIM_LOCAL_ID, screenHit?.obj?.localId)
-
-                assertTrue(
-                    coordinator.dispatchStylusContextPick(500f, 500f, 1000, 1000, { it() }) { stylusHits += it },
-                )
-                assertEquals(1, stylusHits.size)
-                assertEquals(BACKGROUND_PRIM_LOCAL_ID, stylusHits[0].obj.localId)
-
-                val centerHit = coordinator.pickCenter(1000, 1000, 1f)
-                assertEquals(BACKGROUND_PRIM_LOCAL_ID, centerHit?.obj?.localId)
-            } finally {
-                pool.shutdown()
-            }
+        // 2. Without the Chest attachment, only hidden head attachments + self avatar box sit in
+        //    front of the background prim: all 6 entrypoints must skip them and hit background prim.
+        val sceneWithoutChest = buildScene(includeWornAttachment = false).also(::addHiddenHeadAttachments)
+        val cameraRig2 = CameraRig().apply { selectMode(CameraMode.MOUSELOOK) }
+        val tapHits2 = ArrayList<PickHit>()
+        val secondaryHits2 = ArrayList<PickHit>()
+        val snapshot2 = MouselookSelfVisibilitySnapshot.resolve(
+            scene = sceneWithoutChest,
+            isMouselook = true,
+            visibility = MouselookSelfVisibility.HIDE_HEAD_ONLY,
+            selfLocalId = SELF_AVATAR_LOCAL_ID,
+            selfAvatarId = SELF_AVATAR_UUID,
+            isHeadRiggedMesh = { it == headMeshId },
+        )
+        val (coordinator2, pool2) = buildCoordinator(
+            scene = sceneWithoutChest,
+            cameraRig = cameraRig2,
+            mouselookSelfVisibility = { MouselookSelfVisibility.HIDE_HEAD_ONLY },
+            mouselookSelfVisibilitySnapshotProvider = { snapshot2 },
+            isHeadRiggedMesh = { it == headMeshId },
+            onWorldPick = { tapHits2 += it },
+            onSecondaryPick = { secondaryHits2 += it },
+        )
+        try {
+            assertAllSixPickEntrypointsHit(
+                coordinator = coordinator2,
+                tapHits = tapHits2,
+                secondaryHits = secondaryHits2,
+                expectedLocalId = BACKGROUND_PRIM_LOCAL_ID,
+                label = "Mouselook HIDE_HEAD_ONLY background past self avatar and hidden heads",
+            )
+        } finally {
+            pool2.shutdown()
         }
     }
 

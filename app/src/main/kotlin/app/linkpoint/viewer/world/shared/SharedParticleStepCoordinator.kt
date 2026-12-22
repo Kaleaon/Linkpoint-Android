@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.GriefGuardCoordinator
+import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.ParticleEmitter
 import app.linkpoint.core.scene.ParticleParams
@@ -84,6 +85,8 @@ class SharedParticleStepCoordinator(
         outBatches: ParticleBatchSet = ParticleBatchSet(),
         onSpritesEmitted: ((textureId: UUID, distSq: Float) -> Unit)? = null,
         griefGuard: GriefGuardCoordinator? = null,
+        mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
+        isHeadRiggedMesh: (UUID) -> Boolean = { false },
     ): ParticleStepResult {
         outBatches.clear()
         seen.clear()
@@ -94,6 +97,23 @@ class SharedParticleStepCoordinator(
         var totalBudgeted = 0
         val derenderedIds = assetBlacklist.objectAndAvatarIds
         val blacklistedTexIds = assetBlacklist.textureIds
+        val resolvedSelfLocalId = ownLocalId ?: selfUuid?.let { scene.findByFullId(it)?.takeIf { av -> av.isAvatar }?.localId }
+        val selfVisibility = if (mouselookSelfVisibility != null &&
+            mouselookSelfVisibility.isMouselook == isMouselook &&
+            mouselookSelfVisibility.visibility == filter.mouselookSelfVisibility &&
+            mouselookSelfVisibility.selfLocalId == resolvedSelfLocalId
+        ) {
+            mouselookSelfVisibility
+        } else {
+            MouselookSelfVisibilitySnapshot.resolve(
+                scene = scene,
+                isMouselook = isMouselook,
+                visibility = filter.mouselookSelfVisibility,
+                selfLocalId = resolvedSelfLocalId,
+                selfAvatarId = selfUuid,
+                isHeadRiggedMesh = isHeadRiggedMesh,
+            )
+        }
 
         if ((filter.showParticles || isolatedId != null) && maxParticles > 0) {
             for (o in scene.particleObjects()) {
@@ -130,6 +150,10 @@ class SharedParticleStepCoordinator(
                 val isSculptObj = o.sculpt?.kind == SculptKind.SCULPT
                 val isPrimObj = !o.isAvatar && o.sculpt == null
 
+                val isRiggedHeadAtt = isSelfAtt &&
+                    attachRoot != null &&
+                    selfVisibility.isHeadRiggedAttachmentRoot(attachRoot.localId)
+
                 if (!WorldRenderOptimization.shouldEmitParticles(
                         localId = o.localId,
                         filter = filter,
@@ -143,6 +167,7 @@ class SharedParticleStepCoordinator(
                         distSq = d2,
                         maxDistanceMeters = maxParticleDist,
                         attachmentPoint = attachRoot?.attachmentPoint ?: 0,
+                        isRiggedHeadAttachment = isRiggedHeadAtt,
                     )
                 ) {
                     continue

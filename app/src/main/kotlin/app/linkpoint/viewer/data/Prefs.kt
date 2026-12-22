@@ -769,6 +769,30 @@ class Prefs(
         }
     }
 
+    fun loadCinematicLook(): app.linkpoint.core.scene.CinematicLookSettings = app.linkpoint.core.scene.CinematicLookCodec.decodeSettings(cinematicLookJson)
+
+    fun saveCinematicLook(settings: app.linkpoint.core.scene.CinematicLookSettings) {
+        cinematicLookJson = app.linkpoint.core.scene.CinematicLookCodec.encodeSettings(settings)
+    }
+
+    fun loadSavedLookPresets(): List<app.linkpoint.core.scene.SavedLookPreset> = app.linkpoint.core.scene.CinematicLookCodec.decodePresets(savedLookPresetsJson)
+
+    fun saveSavedLookPresets(presets: List<app.linkpoint.core.scene.SavedLookPreset>) {
+        savedLookPresetsJson = app.linkpoint.core.scene.CinematicLookCodec.encodePresets(presets)
+    }
+
+    fun registerOnSharedPreferenceChangeListener(
+        listener: SharedPreferences.OnSharedPreferenceChangeListener,
+    ) {
+        sp.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun unregisterOnSharedPreferenceChangeListener(
+        listener: SharedPreferences.OnSharedPreferenceChangeListener,
+    ) {
+        sp.unregisterOnSharedPreferenceChangeListener(listener)
+    }
+
     companion object {
         private const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
         internal const val MCP_BEARER_TOKEN = "mcp_bearer_token"
@@ -3949,5 +3973,4 @@ class Prefs(
             is TypedPrefValue.FloatVal -> putFloat(key, typed.value)
         }
     }
-
 }
