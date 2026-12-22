@@ -208,6 +208,7 @@ import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.core.tools.TeleportRallyState
 import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.core.tools.ZhaoAoNotecardParser
 import app.linkpoint.core.voice.VoiceProcessingSettings
@@ -654,14 +655,6 @@ internal fun hasRetainedLiveChat(
     groupChat.values.any { entries -> entries.any { !it.isHistorical } } ||
     conferenceChat.values.any { it.isNotEmpty() }
 
-/** One sub-view entry inside a screen's CSUB sub-view list. */
-data class SubViewEntry(
-    val id: String,
-    val label: String,
-    val shortLabel: String = label,
-    val code: String = "",
-)
-
 /**
  * Shared sub-view registry (`CSUB`) driving both indented LCARS spine sub-segments
  * and [app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar] across all
@@ -806,7 +799,8 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "recent", label = "Recent", shortLabel = "RECENT", code = "02"),
                 SubViewEntry(id = "worn", label = "Worn", shortLabel = "WORN", code = "03"),
                 SubViewEntry(id = "inbox", label = "Inbox", shortLabel = "INBOX", code = "04"),
-                SubViewEntry(id = "library", label = "Library", shortLabel = "LIB", code = "05"),
+                SubViewEntry(id = "marketplace", label = "Marketplace", shortLabel = "MKT", code = "05"),
+                SubViewEntry(id = "library", label = "Library", shortLabel = "LIB", code = "06"),
             ),
             SCREEN_PROFILE to listOf(
                 SubViewEntry(id = "2nd_life", label = "2nd Life", shortLabel = "2ND LIFE", code = "01"),
@@ -1922,7 +1916,7 @@ class ViewerHost(
         scope = scope,
         settings = audioSettings,
         cacheDir = File(app.cacheDir, "ui_sounds"),
-        isAppInForeground = { appInForeground.value },
+        isAppInForeground = { uiAudioSurfaceActive.value },
         isVoiceActive = ::isVoiceOrRingingActive,
         policyGate = systemAudioPolicyGate,
         audioFocusCoordinator = audioFocusCoordinator,
@@ -2066,6 +2060,8 @@ class ViewerHost(
                 regionEnabled = radarAlertRegion.value,
             )
         },
+        isAppInForeground = { appInForeground.value },
+        isConversationOpenInBubble = { backgroundNotifications.isConversationOpenInBubble(it) },
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -2465,7 +2461,8 @@ class ViewerHost(
     private var recentPeopleBoundAccountScope: String? = null
     private var lastPersistedRecentAccountScope: String? = null
     private var lastPersistedRecentPeople: List<app.linkpoint.core.RecentPerson>? = null
-    private var batchTeleportJob: Job? = null
+    private val teleportRallyController = ViewerHostTeleportRallyController(this)
+    val activeTeleportRally: StateFlow<TeleportRallyState?> = teleportRallyController.activeTeleportRally
     val outfitThumbnailRevision = MutableStateFlow(0L)
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
     private val groupChatHydratedForSession = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -3226,11 +3223,15 @@ class ViewerHost(
     /** Counted UI Activity tracker decoupling session persistence from Activity lifecycles. */
     val lifecycleTracker: SessionLifecycleTracker = SessionLifecycleTracker(
         onTransition = { visible -> onAppForegroundChanged(visible) },
+        onUiAudioSurfaceTransition = { active -> onUiAudioSurfaceChanged(active) },
     )
     val visibleActivityCount: StateFlow<Int> = lifecycleTracker.visibleActivityCount
 
     /** True while at least one UI Activity is started; message notifications post only when false. */
     val appInForeground: StateFlow<Boolean> = lifecycleTracker.appInForeground
+
+    /** True while either full-viewer foreground or at least one floating bubble window is active. */
+    val uiAudioSurfaceActive: StateFlow<Boolean> = lifecycleTracker.uiAudioSurfaceActive
 
     private val autoReconnectController = AutoReconnectController(
         scope = scope,
@@ -3413,6 +3414,12 @@ class ViewerHost(
         lifecycleTracker.onActivityStopped()
     }
 
+    /** Called from BubbleChatActivity.onStart() to enable UI audio without waking 3D foreground state. */
+    fun onBubbleWindowStarted(token: Any) = lifecycleTracker.onBubbleWindowStarted(token)
+
+    /** Called from BubbleChatActivity.onStop() to release UI audio once no bubble or full viewer is active. */
+    fun onBubbleWindowStopped(token: Any) = lifecycleTracker.onBubbleWindowStopped(token)
+
     /** Called from MainActivity.onPictureInPictureModeChanged() to sync PiP UI and AgentPause state. */
     fun setPictureInPictureMode(inPip: Boolean) {
         if (_isInPictureInPictureMode.value != inPip) {
@@ -3512,10 +3519,6 @@ class ViewerHost(
             val _ = scope.launch(Dispatchers.IO) {
                 val _ = offlineOutboxStore.flushPendingPeers()
             }
-            if (!audioSettings.value.spokenReadoutEnabled) {
-                systemAudioPolicyGate.stopObserving()
-            }
-            uiSounds.onAppBackgrounded()
             displayPowerMonitor.stop()
             soundController.cancelStereoPanTest()
             notificationTonePreview.stop()
@@ -3525,8 +3528,6 @@ class ViewerHost(
         if (inForeground) {
             clearForegroundServiceTimeoutState()
             cancelBackgroundWorldTeardown()
-            systemAudioPolicyGate.startObserving()
-            systemAudioPolicyGate.warmUpAsync()
             displayPowerMonitor.start()
             backgroundNotifications.onAppForegrounded()
             if (updatesDelegate.isInitialized()) {
@@ -4470,12 +4471,21 @@ class ViewerHost(
     private var spokenReadoutNoisyReceiver: BroadcastReceiver? = null
     private var spokenReadoutAudioDeviceCallback: AudioDeviceCallback? = null
 
+    private fun onUiAudioSurfaceChanged(active: Boolean) {
+        if (active) {
+            syncSystemAudioPolicyObservation(uiAudioSurfaceActive = true)
+        } else {
+            syncSystemAudioPolicyObservation(uiAudioSurfaceActive = false)
+            uiSounds.onAppBackgrounded()
+        }
+    }
+
     private fun syncSystemAudioPolicyObservation(
-        inForeground: Boolean = appInForeground.value,
+        uiAudioSurfaceActive: Boolean = this.uiAudioSurfaceActive.value,
         spokenReadoutEnabled: Boolean = audioSettings.value.spokenReadoutEnabled,
     ) {
         if (resourcesReleased.get()) return
-        if (inForeground || spokenReadoutEnabled) {
+        if (uiAudioSurfaceActive || spokenReadoutEnabled) {
             systemAudioPolicyGate.startObserving()
             systemAudioPolicyGate.warmUpAsync()
         } else {
@@ -4611,7 +4621,7 @@ class ViewerHost(
         }
         val _ = scope.launch {
             systemAudioPolicyGate.policyState.collect {
-                spokenReadout.onSystemAudioPolicyChanged()
+                notifySystemAudioPolicyChanged()
             }
         }
         val _ = scope.launch {
@@ -5985,6 +5995,7 @@ class ViewerHost(
                 }
             }
         }
+        teleportRallyController.startObservers()
         // Synchronize incoming/outgoing calls, spatial voice sessions, and region teleports with
         // Jetpack Core-Telecom while keeping incoming call notifications aligned with Telecom state.
         scope.launch {
@@ -7272,8 +7283,7 @@ class ViewerHost(
             lastPersistedRecentPeople = null
         }
         session.clearRecentPeople()
-        batchTeleportJob?.cancel()
-        batchTeleportJob = null
+        teleportRallyController.dismissTeleportRally()
         aoProfile.value = AoProfile()
         _aoMouselookActive.value = false
         synchronized(aoLock) {
@@ -13802,44 +13812,33 @@ class ViewerHost(
         }
     }
 
-    /**
-     * Rate-limited batch teleport offer sender for Contact Sets.
-     * Enforces connection checks, self/null filtering, a recipient cap, and a safe inter-offer delay
-     * to prevent accidental grid spam.
-     */
+    fun currentHostSlurl(): String = teleportRallyController.currentHostSlurl()
+
     fun offerBatchTeleport(
         recipientIds: Collection<UUID>,
         message: String = "Join me",
         onComplete: ((sentCount: Int) -> Unit)? = null,
-    ) {
-        val selfId = session.selfId
-        val targets = recipientIds
-            .asSequence()
-            .filter { it != Messages.NULL_UUID && it != selfId }
-            .distinct()
-            .take(ContactSets.MAX_BATCH_TELEPORT_RECIPIENTS)
-            .toList()
-        if (targets.isEmpty() || session.state.value != ConnectionState.CONNECTED) {
-            onComplete?.invoke(0)
-            return
-        }
-        val cleanMessage = message.trim().ifEmpty { "Join me" }
-        batchTeleportJob?.cancel()
-        batchTeleportJob = scope.launch {
-            var sent = 0
-            for ((index, targetId) in targets.withIndex()) {
-                if (session.state.value != ConnectionState.CONNECTED) break
-                val ok = runCatching {
-                    session.offerTeleport(targetId, cleanMessage)
-                }.isSuccess
-                if (ok) sent++
-                if (index + 1 < targets.size) {
-                    delay(ContactSets.BATCH_TELEPORT_INTERVAL_MS)
-                }
-            }
-            onComplete?.invoke(sent)
-        }
-    }
+    ) = teleportRallyController.offerBatchTeleport(recipientIds, message, onComplete)
+
+    fun startTeleportRally(
+        title: String,
+        onlineTargets: List<Pair<UUID, String>>,
+        offlineTargets: List<Pair<UUID, String>> = emptyList(),
+        message: String = "Join me",
+        sendOfflineSlurl: Boolean = false,
+        onComplete: ((sentCount: Int) -> Unit)? = null,
+    ) = teleportRallyController.startTeleportRally(
+        title = title,
+        onlineTargets = onlineTargets,
+        offlineTargets = offlineTargets,
+        message = message,
+        sendOfflineSlurl = sendOfflineSlurl,
+        onComplete = onComplete,
+    )
+
+    fun resendTeleportRallyToPending(onComplete: ((sentCount: Int) -> Unit)? = null) = teleportRallyController.resendTeleportRallyToPending(onComplete)
+
+    fun dismissTeleportRally() = teleportRallyController.dismissTeleportRally()
 
     /**
      * Captures a downscaled (`<= 256x320`) candidate outfit thumbnail bitmap from the live 3D

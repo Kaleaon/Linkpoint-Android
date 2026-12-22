@@ -1059,6 +1059,10 @@
     <string name="core_notice_library_item_move_trash">Cannot move Library items to Trash.</string>
     <string name="core_notice_library_item_rename">Cannot rename items in Library.</string>
     <string name="core_notice_library_item_share">Cannot share items directly from Library.</string>
+    <plurals name="core_notice_library_outfit_items_skipped">
+        <item quantity="one">Skipped %1$d Library item that cannot be linked in an outfit.</item>
+        <item quantity="other">Skipped %1$d Library items that cannot be linked in an outfit.</item>
+    </plurals>
     <string name="core_notice_linked_item_load_failed">Could not load linked item %1$s.</string>
     <string name="core_notice_max_worn_wearables">Maximum worn wearables limit (%1$d) reached.</string>
     <string name="core_notice_no_copy_permission">Cannot copy %1$s because it is no-copy.</string>
@@ -1190,6 +1194,9 @@
         <item quantity="one">RESUME (+%1$d new)</item>
         <item quantity="other">RESUME (+%1$d new)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">ERROR</string>
+    <string name="dest_grid_console_severity_info">INFO</string>
+    <string name="dest_grid_console_severity_warn">WARN</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Live telemetry log (%1$d entry)</item>
         <item quantity="other">Live telemetry log (%1$d entries)</item>
@@ -2447,6 +2454,7 @@
     <string name="inventory_empty_filtered">No items match the current search or filters.</string>
     <string name="inventory_empty_inbox">No received items yet.</string>
     <string name="inventory_empty_library">This grid did not provide a Library.</string>
+    <string name="inventory_empty_marketplace">No Marketplace listings found.</string>
     <string name="inventory_empty_recent">No recent items indexed yet.</string>
     <string name="inventory_empty_worn">No worn wearables or attachments found.</string>
     <string name="inventory_filter_animations">Animations</string>
@@ -2489,6 +2497,46 @@
     <string name="inventory_layout_switch_to_grid">Switch to grid view</string>
     <string name="inventory_layout_switch_to_list">Switch to list view</string>
     <string name="inventory_load_failed">Could not load this folder</string>
+    <string name="inventory_marketplace_action_activate">Activate</string>
+    <string name="inventory_marketplace_action_associate">Associate Listing ID</string>
+    <string name="inventory_marketplace_action_sync_stock">Sync Stock</string>
+    <string name="inventory_marketplace_action_unlist">Unlist</string>
+    <string name="inventory_marketplace_action_web">Web</string>
+    <string name="inventory_marketplace_activate_confirm_body">Activate \"%1$s\" (ID #%2$d) on the Second Life Marketplace? Customers will be able to purchase this listing immediately.</string>
+    <string name="inventory_marketplace_activate_confirm_title">Activate listing?</string>
+    <string name="inventory_marketplace_activated_notice">Activated \"%1$s\" on Marketplace.</string>
+    <string name="inventory_marketplace_associate_confirm">Associate</string>
+    <string name="inventory_marketplace_associate_dialog_body">Enter the numeric Second Life Marketplace listing ID to link with \"%1$s\".</string>
+    <string name="inventory_marketplace_associate_dialog_title">Associate Listing ID</string>
+    <string name="inventory_marketplace_associate_id_label">Marketplace Listing ID</string>
+    <string name="inventory_marketplace_associate_invalid_id">Enter a valid numeric listing ID greater than 0.</string>
+    <string name="inventory_marketplace_associated_notice">Associated \"%1$s\" with listing #%2$d.</string>
+    <string name="inventory_marketplace_filter_active">Active</string>
+    <string name="inventory_marketplace_filter_all">All</string>
+    <string name="inventory_marketplace_filter_inactive">Inactive</string>
+    <string name="inventory_marketplace_filter_unassociated">Unassociated</string>
+    <string name="inventory_marketplace_id_stock_subtitle">ID #%1$d · %2$d in stock</string>
+    <string name="inventory_marketplace_id_unlimited_subtitle">ID #%1$d · Unlimited</string>
+    <string name="inventory_marketplace_loading">Loading Marketplace listings…</string>
+    <string name="inventory_marketplace_no_matches">No Marketplace listings match this filter or search.</string>
+    <string name="inventory_marketplace_not_merchant_action">Register on Marketplace</string>
+    <string name="inventory_marketplace_not_merchant_body">This account is not enrolled as a Second Life Marketplace merchant yet. Register your store on the Marketplace website to manage Direct Delivery listings here.</string>
+    <string name="inventory_marketplace_not_merchant_title">Not a Marketplace merchant</string>
+    <string name="inventory_marketplace_search_placeholder">Search Marketplace listings</string>
+    <string name="inventory_marketplace_sort_stock">Stock</string>
+    <string name="inventory_marketplace_sort_stock_asc">Stock ↑</string>
+    <string name="inventory_marketplace_sort_stock_desc">Stock ↓</string>
+    <string name="inventory_marketplace_status_active">Active</string>
+    <string name="inventory_marketplace_status_inactive">Inactive</string>
+    <string name="inventory_marketplace_status_unassociated">Unassociated</string>
+    <string name="inventory_marketplace_stock_synced_notice">Synced stock for \"%1$s\" (%2$d in stock).</string>
+    <plurals name="inventory_marketplace_unassociated_subtitle">
+        <item quantity="one">No listing ID · %1$d version folder</item>
+        <item quantity="other">No listing ID · %1$d version folders</item>
+    </plurals>
+    <string name="inventory_marketplace_unlist_confirm_body">Unlist \"%1$s\" (ID #%2$d) from the Second Life Marketplace? It will no longer appear for sale until reactivated.</string>
+    <string name="inventory_marketplace_unlist_confirm_title">Unlist from Marketplace?</string>
+    <string name="inventory_marketplace_unlisted_notice">Unlisted \"%1$s\" from Marketplace.</string>
     <string name="inventory_multi_select_clear">Clear</string>
     <plurals name="inventory_multi_select_count">
         <item quantity="one">%1$d selected</item>
@@ -2560,6 +2608,7 @@
     <string name="inventory_quick_recents_expand_cd">Expand recent items</string>
     <string name="inventory_search_placeholder">Search all inventory…</string>
     <string name="inventory_section_library">Library</string>
+    <string name="inventory_section_marketplace">Marketplace Listings</string>
     <string name="inventory_section_received_items">Received Items</string>
     <string name="inventory_section_recent">Recent Acquisitions</string>
     <string name="inventory_section_worn">Currently Worn</string>
@@ -2633,6 +2682,7 @@
     <string name="inventory_tab_all">All</string>
     <string name="inventory_tab_inbox">Inbox</string>
     <string name="inventory_tab_library">Library</string>
+    <string name="inventory_tab_marketplace">Marketplace</string>
     <string name="inventory_tab_recent">Recent</string>
     <string name="inventory_tab_worn">Worn</string>
     <string name="inventory_takeoff_failed">Could not take off %1$s. Please try again.</string>
@@ -3979,6 +4029,8 @@
     <string name="service_live_update_chip_voice_connecting">Voice…</string>
     <string name="service_live_update_chip_voice_listen_only">Listen</string>
     <string name="service_live_update_chip_voice_muted">Muted</string>
+    <string name="service_live_update_rally_content">Rally · %1$s · %2$d/%3$d arrived</string>
+    <string name="service_live_update_rally_content_short">Rally · %1$d/%2$d arrived</string>
     <string name="service_region_restart_content">Region restarting</string>
     <string name="service_status_audio_muted">World audio muted</string>
     <string name="service_status_connected">Connected</string>
@@ -4660,6 +4712,58 @@
     <string name="settings_estate_admin_tab_estate">Estate</string>
     <string name="settings_estate_admin_tab_experiences">Experiences</string>
     <string name="settings_estate_admin_tab_region">Region</string>
+    <string name="settings_estate_admin_tab_terrain">Terrain</string>
+    <string name="settings_estate_admin_terrain_apply">Apply Terrain Changes</string>
+    <string name="settings_estate_admin_terrain_bake">Bake Terrain</string>
+    <string name="settings_estate_admin_terrain_bake_confirm_action">Bake</string>
+    <string name="settings_estate_admin_terrain_bake_confirm_message">Set the current region terrain sculpt as the permanent revert baseline?</string>
+    <string name="settings_estate_admin_terrain_bake_confirm_title">Bake Terrain?</string>
+    <string name="settings_estate_admin_terrain_corner_ne">NE</string>
+    <string name="settings_estate_admin_terrain_corner_nw">NW</string>
+    <string name="settings_estate_admin_terrain_corner_se">SE</string>
+    <string name="settings_estate_admin_terrain_corner_sw">SW</string>
+    <string name="settings_estate_admin_terrain_download_raw">Download RAW</string>
+    <string name="settings_estate_admin_terrain_edit_slot_cd">Edit %1$s</string>
+    <string name="settings_estate_admin_terrain_elevation_ranges">Elevation Ranges</string>
+    <string name="settings_estate_admin_terrain_ground_surfaces">Ground Surfaces</string>
+    <string name="settings_estate_admin_terrain_lower_limit">Lower Limit (m)</string>
+    <string name="settings_estate_admin_terrain_material_picker_empty">No PBR materials found in inventory.</string>
+    <string name="settings_estate_admin_terrain_material_picker_title">Select PBR Material (%1$s)</string>
+    <string name="settings_estate_admin_terrain_mode_diffuse">Diffuse Textures</string>
+    <string name="settings_estate_admin_terrain_mode_pbr">PBR Materials</string>
+    <string name="settings_estate_admin_terrain_operations">Terrain Operations</string>
+    <string name="settings_estate_admin_terrain_pbr_unavailable">PBR terrain materials require the ModifyRegion capability, which is unavailable on this grid.</string>
+    <string name="settings_estate_admin_terrain_raise_limit">Raise Limit (m)</string>
+    <string name="settings_estate_admin_terrain_range_m">Range (m)</string>
+    <string name="settings_estate_admin_terrain_slot_1">1 Low</string>
+    <string name="settings_estate_admin_terrain_slot_2">2 Mid-Low</string>
+    <string name="settings_estate_admin_terrain_slot_3">3 Mid-High</string>
+    <string name="settings_estate_admin_terrain_slot_4">4 High</string>
+    <string name="settings_estate_admin_terrain_slot_count">4 Slots</string>
+    <string name="settings_estate_admin_terrain_start_m">Start (m)</string>
+    <string name="settings_estate_admin_terrain_status_applied">Applied terrain changes</string>
+    <string name="settings_estate_admin_terrain_status_baked">Baked region terrain</string>
+    <string name="settings_estate_admin_terrain_status_download_failed">RAW terrain download failed: %1$s</string>
+    <string name="settings_estate_admin_terrain_status_downloaded">Saved RAW terrain (%1$s)</string>
+    <string name="settings_estate_admin_terrain_status_downloading">Downloading RAW terrain (%1$d%%)…</string>
+    <string name="settings_estate_admin_terrain_status_invalid_raw_size">Invalid RAW file size (%1$d bytes). Expected %2$d bytes for a 256×256 region.</string>
+    <string name="settings_estate_admin_terrain_status_pbr_failed">Failed to update PBR terrain materials via ModifyRegion.</string>
+    <string name="settings_estate_admin_terrain_status_upload_failed">RAW terrain upload failed: %1$s</string>
+    <string name="settings_estate_admin_terrain_status_uploaded">Uploaded RAW terrain (%1$s)</string>
+    <string name="settings_estate_admin_terrain_status_uploading">Uploading RAW terrain (%1$d%%)…</string>
+    <string name="settings_estate_admin_terrain_texture_picker_title">Select Ground Texture (%1$s)</string>
+    <string name="settings_estate_admin_terrain_upload_confirm_action">Upload</string>
+    <string name="settings_estate_admin_terrain_upload_confirm_message">Overwrite the live region terrain with \"%1$s\"?</string>
+    <string name="settings_estate_admin_terrain_upload_confirm_title">Upload RAW Terrain?</string>
+    <string name="settings_estate_admin_terrain_upload_raw">Upload RAW</string>
+    <string name="settings_estate_admin_terrain_uv_offset_u">Offset U</string>
+    <string name="settings_estate_admin_terrain_uv_offset_v">Offset V</string>
+    <string name="settings_estate_admin_terrain_uv_rot">Rot (°)</string>
+    <string name="settings_estate_admin_terrain_uv_scale_u">Scale U</string>
+    <string name="settings_estate_admin_terrain_uv_scale_v">Scale V</string>
+    <string name="settings_estate_admin_terrain_uv_transform">UV Transform</string>
+    <string name="settings_estate_admin_terrain_water_and_limits">Water &amp; Terraform Limits</string>
+    <string name="settings_estate_admin_terrain_water_height">Water Height (m)</string>
     <string name="settings_estate_admin_tp_home_all">Teleport Home All</string>
     <string name="settings_estate_admin_tp_home_resident">Teleport Home Resident</string>
     <string name="settings_estate_tools_abandon_land">Abandon Land</string>
@@ -5564,6 +5668,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">Group · Prims: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">Prims: %1$d</string>
     <string name="settings_parcel_admin_owner_uuid">Owner: %1$s</string>
+    <string name="settings_parcel_admin_parcel_fallback_with_id">Parcel #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">Parcel Media URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel Music Stream URL</string>
     <string name="settings_parcel_admin_parcel_name">Parcel Name</string>
@@ -5761,6 +5866,13 @@
     <string name="settings_tactile_haptic_feedback">Tactile Haptic Feedback</string>
     <string name="settings_tactile_haptics_disabled_summary">Disabled — no vibration feedback for 3D viewport or settings controls</string>
     <string name="settings_tactile_haptics_enabled_summary">Enabled — crisp touch feedback for 3D object picks, HUD taps, movement controls, and settings toggles (follows system haptic settings)</string>
+    <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_subtitle">Glossy wet-glass sheen, aurora glow &amp; Vista/7 luminous dock</string>
+    <string name="settings_theme_palette_aero_aurora_name">Aero Aurora Glass</string>
+    <string name="settings_theme_palette_aero_aurora_note">aero-aurora, luminous Vista/7 aurora cyan and spring-leaf highlights over midnight glass</string>
+    <string name="settings_theme_palette_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_palette_aero_note">frutiger-aero, sky and nature, light-first</string>
     <string name="settings_world_haptics_intensity_label">World Haptics Intensity</string>
     <string name="settings_world_haptics_intensity_summary">Scales the strength of phone waveforms and Bluetooth gamepad rumble for world events</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Off — world event vibrations follow your intensity slider and Do Not Disturb status</string>
@@ -6430,7 +6542,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Web Link</string>
     <string name="shell_pipboy_telemetry_crt" translatable="false">CRT</string>
-    <string name="shell_pipboy_telemetry_mod" translatable="false">MOD</string>
+    <string name="shell_pipboy_telemetry_pos" translatable="false">POS</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_redo_action">Redo</string>
@@ -6695,6 +6807,16 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_alt_switch_biometric_failed">Biometric unlock failed: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Verify your identity to sign in as %1$s</string>
     <string name="social_alt_switch_biometric_title">Unlock Saved Account</string>
+    <string name="social_batch_teleport_adhoc_title">Selected Friends</string>
+    <plurals name="social_batch_teleport_offline_only_body">
+        <item quantity="one">%1$d selected friend is offline. Enable the toggle below to send a SLURL IM instead.</item>
+        <item quantity="other">%1$d selected friends are offline. Enable the toggle below to send SLURL IMs instead.</item>
+    </plurals>
+    <plurals name="social_batch_teleport_offline_skipped_toggle">
+        <item quantity="one">%1$d offline friend skipped — send SLURL IM instead</item>
+        <item quantity="other">%1$d offline friends skipped — send SLURL IM instead</item>
+    </plurals>
+    <string name="social_batch_teleport_offline_slurl_hint">Includes your current region SLURL (rate-limited within the 20-recipient cap).</string>
     <string name="social_blocked_list_empty">Nobody and nothing is blocked.</string>
     <string name="social_blocked_list_filter_empty">No blocked entries match the current filter.</string>
     <string name="social_calendar_error_minutes_required">Enter a length in minutes.</string>
@@ -6852,6 +6974,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_conference_selected_hint">Select 2 or more residents</string>
     <string name="social_conference_start">Start Conference</string>
     <string name="social_conference_start_count">Start Conference (%1$d)</string>
+    <string name="social_conference_teleport">Teleport</string>
+    <string name="social_conference_teleport_count">Teleport (%1$d)</string>
     <string name="social_confirm_remove_account_action">Remove Account</string>
     <string name="social_confirm_remove_account_message">Removes \"%1$s\" (%2$s) and any Keystore-encrypted password stored on this device.</string>
     <string name="social_confirm_remove_account_title">Remove Saved Account?</string>
@@ -7526,6 +7650,24 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_radar_summary_nearest_here_roles">Region radar: %1$s, nearest %2$s at current position, %3$s</string>
     <string name="social_radar_summary_nearest_roles">Region radar: %1$s, nearest %2$s, %3$s</string>
     <string name="social_radar_summary_with_roles">Region radar: %1$s, %2$s</string>
+    <string name="social_rally_action_conference">Conference</string>
+    <string name="social_rally_action_details">Details</string>
+    <string name="social_rally_action_dismiss">Dismiss</string>
+    <string name="social_rally_action_resend">Resend</string>
+    <string name="social_rally_card_title">Teleport Rally</string>
+    <plurals name="social_rally_offline_sent_badge">
+        <item quantity="one">%1$d offline SLURL sent</item>
+        <item quantity="other">%1$d offline SLURLs sent</item>
+    </plurals>
+    <string name="social_rally_progress_summary">%1$d / %2$d arrived</string>
+    <string name="social_rally_sheet_message_label">Invite: %1$s</string>
+    <string name="social_rally_sheet_region_label">Host region: %1$s</string>
+    <string name="social_rally_status_accepted">Accepted</string>
+    <string name="social_rally_status_arrived">Arrived</string>
+    <string name="social_rally_status_declined">Declined</string>
+    <string name="social_rally_status_invited">Invited</string>
+    <string name="social_rally_status_offline_slurl_sent">Offline SLURL Sent</string>
+    <string name="social_rally_status_queued">Queued</string>
     <string name="social_recent_clear">Clear</string>
     <string name="social_recent_clear_confirm_action">Clear Recent</string>
     <string name="social_recent_clear_confirm_message">This removes all recently encountered residents from this account on this device.</string>
@@ -9453,6 +9595,37 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_script_status_unknown_cd">Script status unknown</string>
     <string name="world_build_studio_script_stop">Stop script</string>
     <string name="world_build_studio_script_stopped_status">Stopped %1$s</string>
+    <string name="world_build_studio_scripts_recompile_all">Recompile</string>
+    <string name="world_build_studio_scripts_recompile_cancel">Cancel</string>
+    <plurals name="world_build_studio_scripts_recompile_cancelled_summary">
+        <item quantity="one">Cancelled · %1$d of %2$d script compiled</item>
+        <item quantity="other">Cancelled · %1$d of %2$d scripts compiled</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_close_cd">Close recompile sheet</string>
+    <string name="world_build_studio_scripts_recompile_done">Done</string>
+    <string name="world_build_studio_scripts_recompile_percent">%1$d%%</string>
+    <plurals name="world_build_studio_scripts_recompile_progress">
+        <item quantity="one">Compiling %1$d of %2$d script…</item>
+        <item quantity="other">Compiling %1$d of %2$d scripts…</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_progress_cd">Script recompilation progress</string>
+    <string name="world_build_studio_scripts_recompile_start">Start Recompile</string>
+    <string name="world_build_studio_scripts_recompile_status_compiled">Compiled (%1$s)</string>
+    <string name="world_build_studio_scripts_recompile_status_compiling">Compiling…</string>
+    <string name="world_build_studio_scripts_recompile_status_failed">Failed</string>
+    <string name="world_build_studio_scripts_recompile_status_failed_fallback">Compilation failed</string>
+    <string name="world_build_studio_scripts_recompile_status_queued">Queued</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_language">Skipped · Target language mismatch</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">Skipped · No modify permission</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_permissions">Skipped · Insufficient permissions</string>
+    <plurals name="world_build_studio_scripts_recompile_subtitle">
+        <item quantity="one">%1$s · %2$d script</item>
+        <item quantity="other">%1$s · %2$d scripts</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_summary">Compiled %1$d · Skipped %2$d · Failed %3$d</string>
+    <string name="world_build_studio_scripts_recompile_target_label">Target Runtime</string>
+    <string name="world_build_studio_scripts_recompile_target_lsl2">Legacy LSL (LSO)</string>
+    <string name="world_build_studio_scripts_recompile_title">Recompile Scripts</string>
     <string name="world_build_studio_scripts_reset_all">Reset All</string>
     <plurals name="world_build_studio_scripts_reset_all_confirm_message">
         <item quantity="one">Reset %1$d script in %2$s?</item>
