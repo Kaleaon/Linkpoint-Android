@@ -2,9 +2,11 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -17,6 +19,7 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -200,10 +203,12 @@ class ThemedToolPanelStyleTest {
         assertEquals(ShadowPolicy.ELEVATED, pspStyle.shadowPolicy)
         assertTrue("PSP XMB must have elevatedChrome = true", pspStyle.elevatedChrome)
 
-        // Win95 uses BEVEL shadowPolicy
-        val win95Style = stylesByKey.getValue(LayoutPacks.WIN95.key)
-        assertEquals(ShadowPolicy.BEVEL, win95Style.shadowPolicy)
-        assertFalse("Win95 BEVEL must have elevatedChrome = false", win95Style.elevatedChrome)
+        // Win95 and Winamp use BEVEL shadowPolicy
+        for (key in listOf(LayoutPacks.WIN95.key, LayoutPacks.WINAMP.key)) {
+            val bevelStyle = stylesByKey.getValue(key)
+            assertEquals("$key must have ShadowPolicy.BEVEL", ShadowPolicy.BEVEL, bevelStyle.shadowPolicy)
+            assertFalse("$key BEVEL must have elevatedChrome = false", bevelStyle.elevatedChrome)
+        }
 
         // Brutalist, LCARS, and Metro use NONE shadowPolicy
         for (key in listOf(LayoutPacks.BRUTALIST.key, LayoutPacks.LCARS.key, LayoutPacks.METRO.key)) {
@@ -319,14 +324,34 @@ class ThemedToolPanelStyleTest {
                     )
                 }
 
-                SurfaceTreatment.BEVEL, SurfaceTreatment.STANDARD -> {
+                SurfaceTreatment.AQUA_PORCELAIN, SurfaceTreatment.BEVEL, SurfaceTreatment.STANDARD -> {
                     assertFalse("${pack.key} must not use shader backdrop", chromeSurfaceUsesShaderBackdrop(pack))
-                    assertEquals("${pack.key} must keep resolved.panelSurface", resolved.panelSurface, style.containerColor)
+                    assertEquals(
+                        "${pack.key} must keep resolved.viewportOverlaySurface",
+                        resolved.viewportOverlaySurface,
+                        style.containerColor,
+                    )
+                    if (pack.look.card != CardStyle.FLAT) {
+                        assertEquals(
+                            "${pack.key} non-FLAT must keep resolved.panelSurface",
+                            resolved.panelSurface,
+                            style.containerColor,
+                        )
+                    }
                     assertEquals(
                         "${pack.key} with override must keep override color",
                         overrideColor,
                         resolveChromeSurfaceContainerColor(pack, overrideColor, hasContainerColorOverride = true),
                     )
+                    if (treatment == SurfaceTreatment.AQUA_PORCELAIN) {
+                        val elevated = chromeElevationFor(
+                            shadowPolicy = style.shadowPolicy,
+                            elevatedShadow = 8.dp,
+                            bevelShadow = 2.dp,
+                            isTransparentSurface = style.containerColor == Color.Transparent,
+                        )
+                        assertEquals("${pack.key} AQUA_PORCELAIN must preserve elevated shadow", 8.dp, elevated.shadow)
+                    }
                 }
             }
         }
@@ -491,5 +516,57 @@ class ThemedToolPanelStyleTest {
             extra = compactExtra,
         )
         assertEquals(typo.titleSmall.copy(fontWeight = FontWeight.SemiBold), compactStyle.titleStyle)
+    }
+
+    @Test
+    fun viewportOverlayTokensVerifyWcagChromeContrastForMetroAndPreserveNonFlatPacks() {
+        val typo = Typography()
+        for (palette in Palettes.ALL) {
+            for (pack in LayoutPacks.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val resolved = LookResolver.resolve(pack, cs, extra)
+
+                if (pack.look.card == CardStyle.FLAT) {
+                    val expectedSurface = cs.surfaceContainerHigh.copy(alpha = 0.96f)
+                    assertEquals("${palette.key}×${pack.key} viewportOverlaySurface", expectedSurface, resolved.viewportOverlaySurface)
+                    val border = resolved.viewportOverlayBorder
+                    assertNotNull("${palette.key}×${pack.key} viewportOverlayBorder must be non-null", border)
+                    assertEquals("${palette.key}×${pack.key} viewportOverlayBorder width", 1.dp, border!!.width)
+                    val borderColor = (border.brush as SolidColor).value
+                    val vsVoid = ColorContrast.contrastRatio(borderColor, Color.Black)
+                    val opaqueFill = resolved.viewportOverlaySurface.copy(alpha = 1f)
+                    val vsFill = ColorContrast.contrastRatio(borderColor, opaqueFill)
+                    assertTrue(
+                        "${palette.key}×${pack.key} viewportOverlayBorder vs #000000 contrast ${"%.2f".format(vsVoid)}:1 < 3.0:1",
+                        vsVoid >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertTrue(
+                        "${palette.key}×${pack.key} viewportOverlayBorder vs fill contrast ${"%.2f".format(vsFill)}:1 < 3.0:1",
+                        vsFill >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                    // Non-world Metro tiles/cards remain borderless with zero elevation
+                    assertNull("${palette.key}×${pack.key} cardBorder must remain null", resolved.cardBorder)
+                    assertNull("${palette.key}×${pack.key} panelBorder must remain null", resolved.panelBorder)
+                    assertEquals("${palette.key}×${pack.key} cardElevation must remain 0.dp", 0.dp, resolved.cardElevation)
+                    assertEquals("${palette.key}×${pack.key} shadowPolicy must remain NONE", ShadowPolicy.NONE, resolved.shadowPolicy)
+
+                    // panelChromeStyle consumes viewportOverlaySurface and viewportOverlayBorder
+                    val style = panelChromeStyle(
+                        pack = pack,
+                        accentColor = cs.primary,
+                        colorScheme = cs,
+                        typography = typo,
+                        extra = extra,
+                        resolvedLook = resolved,
+                    )
+                    assertEquals("${palette.key}×${pack.key} panelChromeStyle containerColor", resolved.viewportOverlaySurface, style.containerColor)
+                    assertEquals("${palette.key}×${pack.key} panelChromeStyle border", resolved.viewportOverlayBorder, style.border)
+                } else {
+                    assertEquals("${palette.key}×${pack.key} non-FLAT viewportOverlaySurface", resolved.panelSurface, resolved.viewportOverlaySurface)
+                    assertEquals("${palette.key}×${pack.key} non-FLAT viewportOverlayBorder", resolved.panelBorder, resolved.viewportOverlayBorder)
+                }
+            }
+        }
     }
 }
