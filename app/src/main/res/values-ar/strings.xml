@@ -1031,6 +1031,8 @@
     <string name="inventory_multi_select_done">طريقة اختيار المخرج</string>
     <string name="inventory_multi_select_select_all">اختيار جميع</string>
     <string name="inventory_multi_select_toggle">البنود المختارة</string>
+    <string name="inventory_open_folder_action">فتح المجلد</string>
+    <string name="inventory_open_item_action">فتح العنصر</string>
     <string name="inventory_picker_root_my_inventory">مخزوني</string>
     <string name="inventory_properties_acquired">مقتضب</string>
     <string name="inventory_properties_asset_uuid">UUID للأصل</string>
@@ -1575,6 +1577,7 @@
     <string name="outfits_tag_facet_style">الأسلوب</string>
     <string name="outfits_tag_filter_all">كل الوسوم</string>
     <string name="outfits_update_in_place_fallback_success">تم تحديث الزي النشط</string>
+    <string name="outfits_updating_folder_status">جارٍ تحديث %1$s…</string>
     <string name="pay_price_load_failed">ولم تبلغ المنطقة عن خيارات الأجور لهذا الغرض.</string>
     <string name="payment_notices_empty">ولم تصدر أي إشعارات بمدفوعات L$ في هذه الدورة بعد.</string>
     <string name="phototools_action_2d_photo">2D فوتو</string>
@@ -1593,6 +1596,7 @@
     <string name="phototools_backend_filament_full">Filament · التكافؤ الكامل</string>
     <string name="phototools_backend_gles2_direct">%1$s · الوضع المباشر</string>
     <string name="phototools_backend_gles_full">%1$s · التكافؤ الكامل</string>
+    <string name="phototools_backend_thermal_limit">%1$s · حدّ الحرارة</string>
     <string name="phototools_camera_rail_clear">مسح</string>
     <string name="phototools_camera_rail_delete">حذف مسار الكاميرا</string>
     <string name="phototools_camera_rail_duration">مدة المسار</string>
@@ -1622,6 +1626,7 @@
     <string name="phototools_mode_video">وضع الفيديو</string>
     <string name="phototools_offscreen_disabled_battery_saver">وتُعَبَّل درجة الملوِّثات والبوكه في حين تُمكَّن مُنعِدَة بُتَرِيَة، وتُعَوَّلُ الأُسْتُوَلَة، والعزلةَ الفاطرية، والطقس الديناميكية ما زالت نشطة.</string>
     <string name="phototools_offscreen_disabled_es2">يتطلب تدرج الألوان وتأثير البوكيه OpenGL ES 3.0+. تظل خلفيات الاستوديو وعزل الصورة الرمزية والطقس الديناميكي نشطة.</string>
+    <string name="phototools_offscreen_disabled_thermal">تُوقَف تدرّجات الألوان وتأثير البوكيه مؤقتاً أثناء تفعيل الحماية الحرارية. وتبقى خلفيات الاستوديو وعزل الأفاتار والطقس الديناميكي نشطة.</string>
     <string name="phototools_status_capturing_2d">ألتقطت رصاصة 2D…</string>
     <string name="phototools_status_saved_2d">قُدِّمت %1$s إلى الصور/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">فشل طلق ناري</string>
