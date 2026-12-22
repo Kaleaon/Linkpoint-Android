@@ -364,7 +364,7 @@ object LayoutPacks {
             id = "frutiger_aero_glass",
             label = "Frutiger Aero",
             layoutKey = FRUTIGER_AERO.key,
-            paletteKey = "aero_aurora",
+            paletteKey = "aero",
             labelRes = R.string.settings_theme_combo_frutiger_aero_glass_label,
         ),
         FeaturedDesignCombo("psp_xmb_wave", "PSP XMB", PSP_XMB.key, "xmb_wave"),

@@ -345,6 +345,166 @@ class GlesWaterPlanarReflectionAndRefractionTest {
     }
 
     @Test
+    fun planarReflectionAllocationFailureRestoresCallerFboAndFreesPartialResources() {
+        val sceneFbo = 42
+        val glFramebufferComplete = 0x8CD5
+        val glFramebufferIncompleteAttachment = 0x8CD6
+
+        fun runFailureCase(
+            genFboId: Int,
+            genTexId: Int,
+            colorFboComplete: Boolean,
+            genRbId: Int,
+            depthFboComplete: Boolean,
+            restoreFbo: Int = sceneFbo,
+        ): Triple<GlesWaterPlanarReflectionPass, List<Int>, List<String>> {
+            val boundFbos = mutableListOf<Int>()
+            val deleted = mutableListOf<String>()
+            var nextTexId = genTexId
+            var colorAttached = false
+            var depthAttached = false
+
+            val pass = GlesWaterPlanarReflectionPass(
+                isEs3 = true,
+                glBindFramebuffer = { _, fbo -> boundFbos += fbo },
+                glViewport = { _, _, _, _ -> },
+                glInvalidateFramebuffer = { _, _ -> },
+                glGenFramebuffers = { _, out, off -> out[off] = genFboId },
+                glDeleteFramebuffers = { _, ids, off -> deleted += "fbo:${ids[off]}" },
+                glGenTextures = { _, out, off ->
+                    out[off] = if (genTexId == 0) 0 else nextTexId++
+                },
+                glDeleteTextures = { _, ids, off -> deleted += "tex:${ids[off]}" },
+                glGenRenderbuffers = { _, out, off -> out[off] = genRbId },
+                glDeleteRenderbuffers = { _, ids, off -> deleted += "rb:${ids[off]}" },
+                glFramebufferTexture2D = { _, _, _, texture, _ -> colorAttached = texture != 0 },
+                glCheckFramebufferStatus = {
+                    when {
+                        depthAttached -> if (depthFboComplete) glFramebufferComplete else glFramebufferIncompleteAttachment
+                        colorAttached -> if (colorFboComplete) glFramebufferComplete else glFramebufferIncompleteAttachment
+                        else -> glFramebufferIncompleteAttachment
+                    }
+                },
+                glGetError = { 0 },
+                glBindRenderbuffer = { _, _ -> },
+                glRenderbufferStorage = { _, _, _, _ -> },
+                glFramebufferRenderbuffer = { _, _, _, rb -> depthAttached = rb != 0 },
+                glActiveTexture = { },
+                glBindTexture = { _, _ -> },
+                glTexParameteri = { _, _, _ -> },
+                glTexImage2D = { _, _, _, _, _, _, _, _, _ -> },
+            )
+
+            assertFalse(
+                pass.beginPass(
+                    viewportWidth = 1080,
+                    viewportHeight = 1920,
+                    wantHdrColorTarget = false,
+                    restoreFbo = restoreFbo,
+                ),
+            )
+            return Triple(pass, boundFbos, deleted)
+        }
+
+        // 1. glGenFramebuffers returns 0: marks broken, allocates nothing, restores sceneFbo (never 0).
+        run {
+            val (pass, boundFbos, deleted) = runFailureCase(
+                genFboId = 0,
+                genTexId = 10,
+                colorFboComplete = true,
+                genRbId = 20,
+                depthFboComplete = true,
+            )
+            assertTrue(pass.isBroken)
+            assertFalse(pass.hasAllocatedTargets)
+            assertEquals(emptyList<String>(), deleted)
+            assertEquals(sceneFbo, boundFbos.last())
+            assertFalse("Must never bind framebuffer 0 when restoreFbo is non-zero", 0 in boundFbos)
+        }
+
+        // 2. Color texture allocation fails (glGenTextures returns 0): frees FBO and restores sceneFbo.
+        run {
+            val (pass, boundFbos, deleted) = runFailureCase(
+                genFboId = 7,
+                genTexId = 0,
+                colorFboComplete = false,
+                genRbId = 20,
+                depthFboComplete = true,
+            )
+            assertTrue(pass.isBroken)
+            assertFalse(pass.hasAllocatedTargets)
+            assertTrue("Partial FBO must be deleted", "fbo:7" in deleted)
+            assertEquals(sceneFbo, boundFbos.last())
+            assertFalse("Must never bind framebuffer 0 when restoreFbo is non-zero", 0 in boundFbos)
+        }
+
+        // 3. Color attachment completeness fails: deletes candidate textures and FBO, restores sceneFbo.
+        run {
+            val (pass, boundFbos, deleted) = runFailureCase(
+                genFboId = 8,
+                genTexId = 10,
+                colorFboComplete = false,
+                genRbId = 20,
+                depthFboComplete = true,
+            )
+            assertTrue(pass.isBroken)
+            assertFalse(pass.hasAllocatedTargets)
+            assertTrue("Partial FBO must be deleted", "fbo:8" in deleted)
+            assertTrue("Candidate color texture must be deleted", "tex:10" in deleted)
+            assertEquals(sceneFbo, boundFbos.last())
+            assertFalse("Must never bind framebuffer 0 when restoreFbo is non-zero", 0 in boundFbos)
+        }
+
+        // 4. Depth renderbuffer generation returns 0: deletes FBO and color texture, restores sceneFbo.
+        run {
+            val (pass, boundFbos, deleted) = runFailureCase(
+                genFboId = 9,
+                genTexId = 11,
+                colorFboComplete = true,
+                genRbId = 0,
+                depthFboComplete = true,
+            )
+            assertTrue(pass.isBroken)
+            assertFalse(pass.hasAllocatedTargets)
+            assertEquals(listOf("fbo:9", "tex:11"), deleted)
+            assertEquals(sceneFbo, boundFbos.last())
+            assertFalse("Must never bind framebuffer 0 when restoreFbo is non-zero", 0 in boundFbos)
+        }
+
+        // 5. Depth renderbuffer completeness fails: deletes FBO, color texture, and depth RB, restores sceneFbo.
+        run {
+            val (pass, boundFbos, deleted) = runFailureCase(
+                genFboId = 12,
+                genTexId = 13,
+                colorFboComplete = true,
+                genRbId = 14,
+                depthFboComplete = false,
+            )
+            assertTrue(pass.isBroken)
+            assertFalse(pass.hasAllocatedTargets)
+            assertEquals(listOf("fbo:12", "tex:13", "rb:14"), deleted)
+            assertEquals(sceneFbo, boundFbos.last())
+            assertFalse("Must never bind framebuffer 0 when restoreFbo is non-zero", 0 in boundFbos)
+        }
+
+        // 6. When offscreen post-processing is inactive (restoreFbo = 0), failure restores framebuffer 0.
+        run {
+            val (pass, boundFbos, deleted) = runFailureCase(
+                genFboId = 15,
+                genTexId = 16,
+                colorFboComplete = true,
+                genRbId = 17,
+                depthFboComplete = false,
+                restoreFbo = 0,
+            )
+            assertTrue(pass.isBroken)
+            assertFalse(pass.hasAllocatedTargets)
+            assertEquals(listOf("fbo:15", "tex:16", "rb:17"), deleted)
+            assertEquals(0, boundFbos.last())
+        }
+    }
+
+    @Test
     fun postBloomAllocationPlanSupportsWaterRefractionDepthRulesWithoutEs2Allocation() {
         // ES 3.0 with water refraction only (no bloom, no DoF, SDR target):
         // allocates sceneFbo + sceneDepthTex + waterRefractionFbo, skips bloom & DoF FBOs.
@@ -532,11 +692,12 @@ class GlesWaterPlanarReflectionAndRefractionTest {
         assertFalse(waterEs2.fragmentSource.contains("uRefractionColorMap"))
         assertFalse(waterEs2.fragmentSource.contains("texture("))
 
-        // Opaque ES 3.0 shaders discard below uWaterClipZ; ES 2.0 terrain fallback also enforces
-        // uWaterClipZ discard so driver fallbacks on ES 3.0 never bleed underwater terrain.
+        // Opaque ES 3.0 shaders discard below uWaterClipZ after derivatives/texture lookups; ES 2.0 terrain fallback
+        // also enforces uWaterClipZ discard so driver fallbacks on ES 3.0 never bleed underwater terrain.
+        val waterClipStmt = "if (vWorldPos.z < uWaterClipZ) discard;"
         val terrainEs2Fs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3 = false).fragmentSource
         assertTrue("TERRAIN ES2 must declare uWaterClipZ", terrainEs2Fs.contains("uniform HIGHP float uWaterClipZ;"))
-        assertTrue("TERRAIN ES2 must discard below uWaterClipZ", terrainEs2Fs.contains("if (vWorldPos.z < uWaterClipZ) discard;"))
+        assertTrue("TERRAIN ES2 must discard below uWaterClipZ", terrainEs2Fs.contains(waterClipStmt))
         for (id in listOf(
             GlesShaderProgramId.TERRAIN,
             GlesShaderProgramId.PRIM_LIT,
@@ -544,10 +705,46 @@ class GlesWaterPlanarReflectionAndRefractionTest {
             GlesShaderProgramId.RIGGED_MESH,
         )) {
             val es3Fs = GlesShaderCatalog.shaderPair(id, useEs3 = true).fragmentSource
-            assertTrue("${id.name} ES3 must discard below uWaterClipZ", es3Fs.contains("if (vWorldPos.z < uWaterClipZ) discard;"))
+            val waterClipIdx = es3Fs.indexOf(waterClipStmt)
+            assertTrue("${id.name} ES3 must discard below uWaterClipZ", waterClipIdx >= 0)
             if (id != GlesShaderProgramId.TERRAIN) {
                 val es2Fs = GlesShaderCatalog.shaderPair(id, useEs3 = false).fragmentSource
                 assertFalse("${id.name} ES2 must not reference uWaterClipZ", es2Fs.contains("uWaterClipZ"))
+            }
+
+            when (id) {
+                GlesShaderProgramId.PRIM_LIT,
+                GlesShaderProgramId.RIGGED_MESH,
+                -> {
+                    val mainIdx = es3Fs.indexOf("void main()")
+                    assertTrue("${id.name} ES3 must define main()", mainIdx >= 0)
+                    val baseTexIdx = es3Fs.indexOf("texture(uTex,", startIndex = mainIdx)
+                    val normalTexIdx = es3Fs.indexOf("texture(uNormalMap,", startIndex = mainIdx)
+                    val cotangentIdx = es3Fs.indexOf("cotangentFrame(", startIndex = mainIdx)
+                    val emissiveTexIdx = es3Fs.indexOf("texture(uEmissiveMap,", startIndex = mainIdx)
+                    val lastMrTexIdx = es3Fs.lastIndexOf("texture(uMetallicRoughnessMap,")
+                    val occlusionTexIdx = es3Fs.lastIndexOf("texture(uOcclusionMap,")
+                    val alphaDiscardIdx = es3Fs.indexOf("if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;", startIndex = mainIdx)
+                    val shadowPcfIdx = es3Fs.indexOf("sampleShadowPcf(", startIndex = mainIdx)
+
+                    assertTrue("${id.name} ES3 water clip must occur after base texture() sample", baseTexIdx in 0 until waterClipIdx)
+                    assertTrue("${id.name} ES3 water clip must occur after normal texture() sample", normalTexIdx in 0 until waterClipIdx)
+                    assertTrue("${id.name} ES3 water clip must occur after cotangentFrame()", cotangentIdx in 0 until waterClipIdx)
+                    assertTrue("${id.name} ES3 water clip must occur after emissive texture() sample", emissiveTexIdx in 0 until waterClipIdx)
+                    assertTrue("${id.name} ES3 water clip must occur after metallic-roughness texture() samples", lastMrTexIdx in (mainIdx + 1) until waterClipIdx)
+                    assertTrue("${id.name} ES3 water clip must occur after occlusion texture() sample", occlusionTexIdx in (mainIdx + 1) until waterClipIdx)
+                    assertTrue("${id.name} ES3 alpha cutoff discard must occur after cotangentFrame()", alphaDiscardIdx > cotangentIdx)
+                    assertTrue("${id.name} ES3 water clip must occur before sampleShadowPcf()", shadowPcfIdx > waterClipIdx)
+                }
+
+                GlesShaderProgramId.PRIM_UNLIT -> {
+                    val mainIdx = es3Fs.indexOf("void main()")
+                    assertTrue("${id.name} ES3 must define main()", mainIdx >= 0)
+                    val texIdx = es3Fs.indexOf("texture(uTex,", startIndex = mainIdx)
+                    assertTrue("${id.name} ES3 water clip must occur after texture() sample", texIdx in 0 until waterClipIdx)
+                }
+
+                else -> Unit
             }
         }
 

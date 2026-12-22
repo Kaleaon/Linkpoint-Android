@@ -589,6 +589,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">App-Private 外部ストレージのキャッシュを保管</string>
     <string name="settings_cache_shared_appsearch_index_label">レガシー検索インデックス</string>
     <string name="settings_cache_shared_bug_reports_label">診断バグレポート</string>
+    <string name="settings_cache_shared_build_studio_projects_label">ビルドスタジオプロジェクト</string>
     <string name="settings_cache_shared_chat_logs_label">レガシーチャット履歴</string>
     <string name="settings_cache_shared_filamat_cache_label">コンパイル済みシェーダーマテリアル</string>
     <string name="settings_cache_shared_linden_ledger_label">L$取引台帳</string>
@@ -1564,6 +1565,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">マウスルック中に頭部・目・頭部装着物を非表示にし、体や手に持った装着物は表示したままにします。</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">マウスルック中にアバター本体とすべての装着物を表示します。</string>
     <string name="settings_mouselook_self_visibility_title">マウスルック時の自分の表示</string>
+    <string name="settings_music_beat_haptics_intensity_label">ビートハプティクス強度</string>
+    <string name="settings_music_beat_haptics_intensity_summary">スマートフォンや Bluetooth ゲームパッドの低音リズム振動の強さを調整します</string>
+    <string name="settings_music_beat_haptics_summary_off">オフ — パーセル音楽ストリームでビート振動を発生させません</string>
+    <string name="settings_music_beat_haptics_summary_on">オン — フォアグラウンド再生中にパーセル音楽の低音ビートに合わせて振動します</string>
+    <string name="settings_music_beat_haptics_title">ビート連動ミュージックハプティクス</string>
     <string name="settings_notification_channel_shortcut">Android チャンネル設定 (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">通知設定</string>
     <string name="settings_notifications_allow_button">通知を許可</string>
