@@ -4597,6 +4597,7 @@ internal fun TranscriptList(
     )
 
     if (!readOnly) {
+        val linkClipboardLabel = stringResource(R.string.chat_link_clipboard_link_label)
         actionTarget?.let { target ->
             ChatMessageActionSheet(
                 target = target,
@@ -4611,6 +4612,10 @@ internal fun TranscriptList(
                     { action -> translate(action.messageId, action.bodyText) }
                 },
                 onToggleOriginal = onToggleOriginal,
+                onOpenLink = onLinkClick?.let { handler ->
+                    { uri -> handler(uri, target.senderName) }
+                },
+                onCopyLink = { uri -> copyTextToClipboard(context, linkClipboardLabel, uri) },
             )
         }
     }

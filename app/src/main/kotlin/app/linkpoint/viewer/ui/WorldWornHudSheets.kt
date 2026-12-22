@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package app.linkpoint.viewer.ui
 
 import android.content.Context
@@ -217,6 +219,25 @@ internal fun WorldWornHudSheet(
                     if (errorMessage == null) {
                         onDetachedSessionHudsChanged(recordDetachedHud(detachedSessionHuds, option))
                         hudPanelStatusMessage = null
+                        hudPanelStatusIsError = false
+                    } else {
+                        hudPanelStatusMessage = errorMessage
+                        hudPanelStatusIsError = true
+                    }
+                },
+                canDropHud = { option ->
+                    host.session.scene.get(option.localId)?.isTemporaryOnRez != true
+                },
+                onDropHud = { option ->
+                    if (!canMutateAttachments) return@WornHudPanel
+                    val result = host.session.dropWornObjectResult(
+                        localId = option.localId,
+                        attachmentPointName = option.pointName,
+                    )
+                    performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                    val errorMessage = formatHudOutfitActionError(ctx, result)
+                    if (errorMessage == null) {
+                        hudPanelStatusMessage = ctx.getString(R.string.world_hud_status_drop_requested, option.label)
                         hudPanelStatusIsError = false
                     } else {
                         hudPanelStatusMessage = errorMessage

@@ -325,6 +325,7 @@ private class InventoryUiState(
     var attachPickerItem by mutableStateOf<InventoryItem?>(null)
     var outfitNotice by mutableStateOf<String?>(null)
     var showAssetUpload by mutableStateOf(false)
+    var launchBulkPickerOnOpen by mutableStateOf(false)
 
     fun showOutfitNotice(message: String) {
         outfitNotice = message
@@ -577,6 +578,7 @@ fun InventoryScreen(
             host.consumeInventoryReveal(req.requestId)
             if (showAssetUpload) {
                 showAssetUpload = false
+                launchBulkPickerOnOpen = false
                 uploadTargetFolderId = null
             }
             val isCrawlComplete = !crawlProgress.isCrawling &&
@@ -603,8 +605,10 @@ fun InventoryScreen(
             AssetUploadScreen(
                 host = host,
                 initialFolderId = uploadFolderId,
+                launchBulkPickerOnOpen = launchBulkPickerOnOpen,
                 onClose = {
                     showAssetUpload = false
+                    launchBulkPickerOnOpen = false
                     uploadTargetFolderId = null
                 },
             )
@@ -1436,6 +1440,13 @@ private fun InventoryScreenModalsHost(
             onUploadLocalAsset = { folderId ->
                 createMenuStateHolder.value = null
                 uploadTargetFolderId = folderId
+                launchBulkPickerOnOpen = false
+                showAssetUpload = true
+            },
+            onBulkUploadAssets = { folderId ->
+                createMenuStateHolder.value = null
+                uploadTargetFolderId = folderId
+                launchBulkPickerOnOpen = true
                 showAssetUpload = true
             },
         )
@@ -4911,6 +4922,7 @@ private fun InventoryCreateMenuHost(
     onNewScript: (UUID) -> Unit,
     onCreateWearable: (UUID, WearableType) -> Unit,
     onUploadLocalAsset: (UUID) -> Unit,
+    onBulkUploadAssets: (UUID) -> Unit = {},
 ) {
     if (menuState == null) return
     val defaultInventoryName = stringResource(R.string.social_info_inventory_fallback)
@@ -4925,170 +4937,8 @@ private fun InventoryCreateMenuHost(
         onNewScript = onNewScript,
         onCreateWearable = onCreateWearable,
         onUploadLocalAsset = onUploadLocalAsset,
+        onBulkUploadAssets = onBulkUploadAssets,
     )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun InventoryCreateMenuBottomSheet(
-    folderId: UUID,
-    folderName: String,
-    initialPage: InventoryCreateMenuPage,
-    onDismiss: () -> Unit,
-    onNewFolder: (UUID) -> Unit,
-    onNewNotecard: (UUID) -> Unit,
-    onNewScript: (UUID) -> Unit,
-    onCreateWearable: (UUID, WearableType) -> Unit,
-    onUploadLocalAsset: (UUID) -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var currentPage by remember(folderId, initialPage) { mutableStateOf(initialPage) }
-    val clothingTypes = remember { WearableType.entries.filterNot { it.isBodyPart }.sortedBy { it.code } }
-    val bodyPartTypes = remember { WearableType.entries.filter { it.isBodyPart }.sortedBy { it.code } }
-
-    val sheetTitle = when (currentPage) {
-        InventoryCreateMenuPage.ROOT -> stringResource(R.string.inventory_create_menu_title, LocaleFormatters.isolateBidi(folderName))
-        InventoryCreateMenuPage.CLOTHES -> stringResource(R.string.inventory_create_new_clothes)
-        InventoryCreateMenuPage.BODY_PARTS -> stringResource(R.string.inventory_create_new_body_parts)
-    }
-
-    ThemedBottomSheet(
-        onDismissRequest = onDismiss,
-        paneTitleText = sheetTitle,
-        sheetState = sheetState,
-        modifier = Modifier.testTag("inventory_create_menu_sheet"),
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 24.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                if (currentPage != InventoryCreateMenuPage.ROOT && initialPage == InventoryCreateMenuPage.ROOT) {
-                    ThemedIconButton(
-                        onClick = { currentPage = InventoryCreateMenuPage.ROOT },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("inventory_create_menu_back"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.chat_action_back_cd),
-                        )
-                    }
-                }
-                Text(
-                    text = sheetTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            ThemedHorizontalDivider(
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                when (currentPage) {
-                    InventoryCreateMenuPage.ROOT -> {
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_new_folder)) },
-                            leadingContent = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { onNewFolder(folderId) }
-                                .testTag("inventory_new_folder"),
-                        )
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.inventory_create_new_notecard)) },
-                            leadingContent = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { onNewNotecard(folderId) }
-                                .testTag("inventory_new_notecard"),
-                        )
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.inventory_create_new_script)) },
-                            leadingContent = { Icon(Icons.Filled.Code, contentDescription = null) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { onNewScript(folderId) }
-                                .testTag("inventory_new_script"),
-                        )
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.inventory_create_new_clothes)) },
-                            leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { currentPage = InventoryCreateMenuPage.CLOTHES }
-                                .testTag("inventory_new_clothes"),
-                        )
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.inventory_create_new_body_parts)) },
-                            leadingContent = { Icon(Icons.Filled.Face, contentDescription = null) },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { currentPage = InventoryCreateMenuPage.BODY_PARTS }
-                                .testTag("inventory_new_body_parts"),
-                        )
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.inventory_create_upload_local_asset)) },
-                            leadingContent = { Icon(Icons.Filled.CloudUpload, contentDescription = null) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { onUploadLocalAsset(folderId) }
-                                .testTag("inventory_upload_asset"),
-                        )
-                    }
-
-                    InventoryCreateMenuPage.CLOTHES -> {
-                        clothingTypes.forEach { wearableType ->
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(wearableType.labelRes())) },
-                                leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .audioClickable(role = Role.Button) { onCreateWearable(folderId, wearableType) }
-                                    .testTag("inventory_create_wearable_${wearableType.name.lowercase()}"),
-                            )
-                        }
-                    }
-
-                    InventoryCreateMenuPage.BODY_PARTS -> {
-                        bodyPartTypes.forEach { wearableType ->
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(wearableType.labelRes())) },
-                                leadingContent = { Icon(Icons.Filled.Face, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .audioClickable(role = Role.Button) { onCreateWearable(folderId, wearableType) }
-                                    .testTag("inventory_create_wearable_${wearableType.name.lowercase()}"),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -6193,6 +6043,7 @@ internal fun InventoryActionBottomSheet(
     }
 
     val sheetCtx = LocalContext.current
+    var pendingDropHudConfirm by remember(target) { mutableStateOf(false) }
     fun routeOutfitOutcome(
         result: OutfitActionResult,
         fallbackErrorMessage: String? = null,
@@ -6598,6 +6449,90 @@ internal fun InventoryActionBottomSheet(
                                         }
                                         .testTag("inventory_sheet_detach_item"),
                                 )
+                            }
+                            if (isAttachedItem) {
+                                val liveAttachedObj = remember(targetId, item.id, sceneStructuralRevision) {
+                                    host.session.scene.findByAttachItemId(targetId)
+                                        ?: if (item.id != targetId) {
+                                            host.session.scene.findByAttachItemId(item.id)
+                                        } else {
+                                            null
+                                        }
+                                }
+                                val isTempAttached = liveAttachedObj?.isTemporaryOnRez == true
+                                if (!isTempAttached) {
+                                    val canDropAttached = isConnected && !isOutfitSwapBusy && liveAttachedObj != null && rlvaAllowsRez
+                                    val isHudAttached = liveAttachedObj?.let {
+                                        app.linkpoint.core.scene.BeaconClassifier.isHudAttachment(host.session.scene, it)
+                                    } ?: (host.session.resolveAttachmentPointId(targetId)?.let(app.linkpoint.core.scene.AttachmentPoint::isHud) == true)
+                                    val dropLabel = stringResource(R.string.world_hud_action_drop)
+                                    val sceneUnavailableText = stringResource(R.string.outfits_worn_attachment_scene_unavailable)
+                                    val executeDrop = {
+                                        onDismiss()
+                                        val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
+                                        val res = if (liveAttachedObj != null) {
+                                            host.session.dropWornObjectResult(liveAttachedObj.localId, pointName)
+                                        } else {
+                                            host.session.dropInventoryItemResult(targetId, pointName)
+                                        }
+                                        routeOutfitOutcome(res) {
+                                            sheetCtx.getString(
+                                                R.string.world_hud_status_drop_requested,
+                                                LocaleFormatters.isolateBidi(item.name),
+                                            )
+                                        }
+                                    }
+                                    SafeListItem(
+                                        headlineContent = { Text(dropLabel) },
+                                        supportingContent = {
+                                            Text(
+                                                when {
+                                                    !rlvaAllowsRez -> stringResource(R.string.core_notice_rlva_rez_restricted)
+                                                    liveAttachedObj == null -> sceneUnavailableText
+                                                    else -> stringResource(R.string.world_action_drop_desc)
+                                                },
+                                            )
+                                        },
+                                        leadingContent = {
+                                            Icon(
+                                                Icons.Filled.ArrowDownward,
+                                                contentDescription = null,
+                                                tint = if (canDropAttached) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                            )
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .alpha(if (canDropAttached) 1f else 0.5f)
+                                            .semantics(mergeDescendants = true) {
+                                                contentDescription =
+                                                    AccessibleControlsDefaults.formatEntityActionLabel(dropLabel, item.name)
+                                            }
+                                            .audioClickable(enabled = canDropAttached, role = Role.Button) {
+                                                if (isHudAttached) {
+                                                    pendingDropHudConfirm = true
+                                                } else {
+                                                    executeDrop()
+                                                }
+                                            }
+                                            .testTag("inventory_sheet_drop_item"),
+                                    )
+                                    if (pendingDropHudConfirm) {
+                                        DropHudConfirmDialog(
+                                            hudName = item.name,
+                                            confirmTestTag = "inventory_sheet_drop_hud_confirm",
+                                            cancelTestTag = "inventory_sheet_drop_hud_cancel",
+                                            onConfirm = {
+                                                pendingDropHudConfirm = false
+                                                executeDrop()
+                                            },
+                                            onDismiss = { pendingDropHudConfirm = false },
+                                        )
+                                    }
+                                }
                             }
                             if (caps.canUseItemActions && inv.effectiveAssetType(item) == InventoryActionLogic.ASSET_OBJECT) {
                                 val workingUnpack = unpackProgress as? UnpackProgressState.Working
