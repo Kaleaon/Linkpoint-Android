@@ -49,6 +49,7 @@ import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.CameraFocusTarget
@@ -68,6 +69,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
@@ -88,6 +90,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.UUID
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
@@ -1436,6 +1439,129 @@ class WorldHudOverlaysComposeRobolectricTest {
     }
 
     @Test
+    fun orbitalHudChipsAndMinimapCalloutRenderWithFrostedBackdropAndGlassFallback() {
+        var glassEnabled by mutableStateOf(true)
+        var inactiveClicks = 0
+        var activeClicks = 0
+        var disabledClicks = 0
+        var walkClicks = 0
+        val residentId = UUID.randomUUID()
+        val resident = NearbyAvatar(
+            id = residentId,
+            name = "Aria Linden",
+            x = 138,
+            y = 128,
+            z = 45,
+            distance = 10.0,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.ORBITAL,
+                glassEffectsEnabled = glassEnabled,
+            ) {
+                Column {
+                    ThemedHudChip(
+                        label = "Camera",
+                        active = false,
+                        enabled = true,
+                        onClick = { inactiveClicks++ },
+                        modifier = Modifier.testTag("orbital_inactive_chip"),
+                    )
+                    ThemedHudChip(
+                        label = "Voice",
+                        active = true,
+                        enabled = true,
+                        onClick = { activeClicks++ },
+                        modifier = Modifier.testTag("orbital_active_chip"),
+                    )
+                    ThemedHudChip(
+                        label = "Disabled",
+                        active = false,
+                        enabled = false,
+                        onClick = { disabledClicks++ },
+                        modifier = Modifier.testTag("orbital_disabled_chip"),
+                    )
+                    WorldMinimapOverlay(
+                        state = MiniMapState(visible = true),
+                        selfPos = Vec3(128f, 128f, 25f),
+                        selfId = null,
+                        cameraYawRad = 0f,
+                        nearbyAvatars = listOf(resident),
+                        rlvaCanShowMinimap = true,
+                        rlvaCanShowLocation = true,
+                        rlvaCanShowNames = true,
+                        onTapWalk = { _, _ -> walkClicks++ },
+                        onLongPressTeleport = { _, _ -> },
+                        onCycleZoom = {},
+                        onToggleRotate = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+
+        fun assertOrbitalChipsAndCallout(expectedClicks: Int) {
+            val inactiveChip = composeRule.onNodeWithTag("orbital_inactive_chip")
+            val activeChip = composeRule.onNodeWithTag("orbital_active_chip")
+            val disabledChip = composeRule.onNodeWithTag("orbital_disabled_chip")
+
+            val _ = inactiveChip
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            val _ = activeChip
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            val _ = disabledChip
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            assertEquals(expectedClicks, inactiveClicks)
+            assertEquals(expectedClicks, activeClicks)
+            assertEquals(0, disabledClicks)
+
+            val actions = composeRule.onNodeWithTag("minimap_canvas")
+                .fetchSemanticsNode()
+                .config[SemanticsActions.CustomActions]
+            val inspect = actions.first { it.label == "Inspect Aria Linden" }
+            composeRule.runOnUiThread {
+                val _ = inspect.action()
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("minimap_resident_callout").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("minimap_callout_walk_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("minimap_callout_dismiss_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("minimap_resident_callout").assertDoesNotExist()
+        }
+
+        // Verify under Orbital HUD with glass effects enabled.
+        assertOrbitalChipsAndCallout(expectedClicks = 1)
+
+        // Verify clean fallback when LocalGlassEffectsEnabled = false.
+        composeRule.runOnUiThread { glassEnabled = false }
+        composeRule.waitForIdle()
+        assertOrbitalChipsAndCallout(expectedClicks = 2)
+        assertEquals(0, walkClicks)
+    }
+
+    @Test
     fun glesWorldRenderer1HzStatsPopulatesAllThermalGovernorFieldsAndRendersLiveOverlay() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val rawPrefs = app.getSharedPreferences("gles_thermal_stats_test_prefs", android.content.Context.MODE_PRIVATE)
@@ -1694,5 +1820,88 @@ class WorldHudOverlaysComposeRobolectricTest {
             assertEquals("stopClicks mismatch for ${palette.key}", expectedCount, stopClicks)
             assertEquals("alwaysRunToggles mismatch for ${palette.key}", expectedCount, alwaysRunToggles)
         }
+    }
+
+    @Test
+    fun performanceMonitorOverlayUnifiesWindowedLossCacheHitRateAndDisplaysRateMetrics() {
+        val stats = WorldStats(
+            fps = 60,
+            targetFps = 60,
+            frameTimeMs = 16.6f,
+            packetLossRatio = 0.01f, // Stale/different fallback; networkTelemetry windowed loss should win
+            textureCacheHitRate = 0.25f, // Stale fallback; assetTelemetry.textures.overallCacheHitRate should win
+            j2kDecodeMegapixelsPerSec = 12.4f,
+            j2kDecodeMegabytesPerSec = 36.8f,
+        )
+        val assetTelemetry = AssetPipelineTelemetry(
+            textures = AssetFetcherTelemetry(
+                ramHits = 15L,
+                diskHits = 5L,
+                misses = 5L,
+                coalescedJoins = 4L,
+                windowHttpErrorRate = 0.08f,
+                windowHttpRequests = 25L,
+                windowHttpErrors = 2L,
+            ),
+        )
+        val networkTelemetry = NetworkTelemetry(
+            packetsSent = 200L,
+            packetsReceived = 190L,
+            packetsResent = 20L,
+            packetLossRatio = 0.10f, // Lifetime loss 10.0%
+            windowPacketLossRatio = 0.035f, // Windowed loss 3.5%
+            windowResendRate = 0.045f, // Windowed resend 4.5%
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldPerformanceMonitorOverlay(
+                    stats = stats,
+                    vramBudgetMb = 512,
+                    preloadTelemetry = PredictivePreloadTelemetry(),
+                    diagnosticHudEnabled = false,
+                    onDisableOverlay = {},
+                    assetTelemetry = assetTelemetry,
+                    networkTelemetry = networkTelemetry,
+                    simTelemetry = SimTelemetry(
+                        timeDilation = 1.0f,
+                        simFps = 45.0f,
+                        physicsFps = 45.0f,
+                        activeAgents = 4,
+                        activeScripts = 10,
+                        pingRttMs = 42L,
+                        updatedAtMs = 1_735_000_000_000L,
+                    ),
+                )
+            }
+        }
+
+        // Summary strip should show windowed loss (3.5%, NOT lifetime 10.0%) and overall texture hit rate (80%).
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
+            .assertIsDisplayed()
+            .assertTextContains("3.5%", substring = true)
+            .assertTextContains("80%", substring = true)
+
+        // Expand Asset Pipeline section -> verify J2K MP/s, MB/s, and HTTP error rate row.
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_toggle")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_rates_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("12.4", substring = true)
+            .assertTextContains("36.8", substring = true)
+            .assertTextContains("8.0%", substring = true)
+
+        // Expand Network & Sim section -> verify UDP windowed resend rate row.
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_toggle")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_resend_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("4.5%", substring = true)
     }
 }

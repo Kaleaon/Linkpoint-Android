@@ -21,9 +21,9 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -85,19 +85,6 @@ class MockGridDensePbrWorkloadTest {
             "data" to material.toGltfJson(),
         ),
     )
-
-    private suspend fun <T> eventually(
-        timeoutMs: Long = 15_000,
-        what: String,
-        f: () -> T?,
-    ): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("timed out waiting for $what")
-    }
 
     @Test
     fun mockGridDensePbrWorkloadDecodesRenderMaterialsAndRealisticSlotTextures() = runBlocking {
@@ -173,24 +160,30 @@ class MockGridDensePbrWorkloadTest {
             assertEquals(ConnectionState.CONNECTED, session.state.value)
 
             val _ =
-                eventually(what = "ViewerAsset and GetTexture capabilities") {
-                    session.capabilities.value.takeIf { "ViewerAsset" in it && "GetTexture" in it }
-                }
+                session.capabilities.awaitState(
+                    timeoutMs = 15_000,
+                    what = "ViewerAsset and GetTexture capabilities",
+                ) { "ViewerAsset" in it && "GetTexture" in it }
 
             val pbrObjects =
-                eventually(what = "all 12 PBR objects with PARAMS_RENDER_MATERIAL (0x80)") {
-                    val found = session.scene.snapshot().filter { it.materialIds.isNotEmpty() }
+                session.scene.awaitSceneValue(
+                    timeoutMs = 15_000,
+                    what = "all 12 PBR objects with PARAMS_RENDER_MATERIAL (0x80)",
+                ) { scene ->
+                    val found = scene.snapshot().filter { it.materialIds.isNotEmpty() }
                     found.takeIf { it.size >= 12 }
                 }
             val discoveredMaterialIds = pbrObjects.flatMap { it.materialIds }.distinct()
             assertEquals("Expected all 6 distinct PBR material UUIDs parsed from 0x80 extra params", materialIds.toSet(), discoveredMaterialIds.toSet())
 
-            val materials = MaterialFetcher(http, scope, { session.capabilities.value["ViewerAsset"] })
+            val fetchScope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
+            val materials = MaterialFetcher(http, fetchScope, { session.capabilities.value["ViewerAsset"] })
             val matStartNs = System.nanoTime()
             discoveredMaterialIds.forEach { val _ = materials.request(it) }
-            eventually(what = "all 6 glTF PBR materials decoded via MaterialFetcher") {
-                Unit.takeIf { discoveredMaterialIds.all { materials.peek(it) != null || materials.failure(it) != null } }
-            }
+            fetchScope.awaitIdle(
+                timeoutMs = 15_000,
+                what = "all 6 glTF PBR materials decoded via MaterialFetcher",
+            )
             val matDecodeMs = (System.nanoTime() - matStartNs) / 1_000_000L
 
             val decodedMaterials = discoveredMaterialIds.mapNotNull { materials.peek(it) }
@@ -202,12 +195,13 @@ class MockGridDensePbrWorkloadTest {
             val slotTexIds = decodedMaterials.flatMap { it.textures.values }.distinct()
             assertEquals("Expected all 18 PBR slot texture UUIDs referenced", 18, slotTexIds.size)
 
-            val textures = TextureFetcher(http, scope, { session.capabilities.value["GetTexture"] })
+            val textures = TextureFetcher(http, fetchScope, { session.capabilities.value["GetTexture"] })
             val texStartNs = System.nanoTime()
             slotTexIds.forEach { val _ = textures.request(it) }
-            eventually(timeoutMs = 30_000, what = "all 18 PBR slot textures decoded via TextureFetcher") {
-                Unit.takeIf { slotTexIds.all { textures.peek(it) != null || textures.failure(it) != null } }
-            }
+            fetchScope.awaitIdle(
+                timeoutMs = 30_000,
+                what = "all 18 PBR slot textures decoded via TextureFetcher",
+            )
             val texDecodeMs = (System.nanoTime() - texStartNs) / 1_000_000L
 
             var count512 = 0

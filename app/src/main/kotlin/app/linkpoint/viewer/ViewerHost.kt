@@ -85,7 +85,6 @@ import app.linkpoint.core.login.LoginFailureReason
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginTransportException
 import app.linkpoint.core.login.LoginValidationException
-import app.linkpoint.core.mcp.AutomationContextSnapshot
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationRuleEngine
 import app.linkpoint.core.mcp.BuiltInRoutines
@@ -159,6 +158,7 @@ import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraSnapAngle
+import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.FaceCaptureFrame
@@ -203,6 +203,10 @@ import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.LovenseApiResult
 import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.LovenseStatusSnapshot
+import app.linkpoint.core.tools.PoseStandController
+import app.linkpoint.core.tools.PoseStandStance
+import app.linkpoint.core.tools.PoseStandState
+import app.linkpoint.core.tools.PoseStandTransition
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.ResolvedContactSetInfo
@@ -309,8 +313,11 @@ import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.land.LandWatchdogController
 import app.linkpoint.viewer.layout.LayoutPackStateController
+import app.linkpoint.viewer.layout.LpDockSlot
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
 import app.linkpoint.viewer.media.MediaPlayerFactory
@@ -351,6 +358,7 @@ import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.PlacesUiLogic
+import app.linkpoint.viewer.ui.SoftKeyHost
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.VoiceActionCoordinator
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -1786,6 +1794,34 @@ class ViewerHost(
     /** Serializes per-grid cache switches, clears, reconfigurations, custom-grid deletions, and world-entry cache transitions. */
     private val gridCacheMutex = Mutex()
 
+    /**
+     * Monotonic cache topology epoch incremented at the start of grid switches, cache relocations,
+     * and cache clears so concurrent background sweeps abort cleanly between phases and never
+     * overwrite [cacheOverview] with stale grid statistics.
+     */
+    internal val cacheTopologyEpoch = java.util.concurrent.atomic.AtomicLong(0L)
+    internal val cacheOverviewLock = Any()
+
+    internal fun currentCacheTopologyEpoch(): Long = cacheTopologyEpoch.get()
+
+    private fun advanceCacheTopologyEpoch(): Long = synchronized(cacheOverviewLock) {
+        cacheTopologyEpoch.incrementAndGet()
+    }
+
+    internal fun publishCacheOverview(overview: CacheOverview) {
+        synchronized(cacheOverviewLock) {
+            cacheOverview.value = overview
+        }
+    }
+
+    internal fun publishSweepCacheOverview(overview: CacheOverview, sweepEpoch: Long) {
+        synchronized(cacheOverviewLock) {
+            if (cacheTopologyEpoch.get() == sweepEpoch && overview.activeGridKey == caches.activeGridKey()) {
+                cacheOverview.value = overview
+            }
+        }
+    }
+
     /** Per-grid AndroidX WebKit profile manager isolating WebView cookies, DOM storage, and HTTP cache. */
     val webViewStorage: GridWebViewStorageManager = GridWebViewStorageManager(
         initialGridKey = initialGridCacheKey,
@@ -1820,10 +1856,10 @@ class ViewerHost(
     val cacheOperationState: StateFlow<CacheOperationState> = cacheOperationCoordinator.state
 
     /** Localized cache-operation status message shown in cache settings. */
-    private fun cacheOperationMessage(resId: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).getString(resId, *args)
+    internal fun cacheOperationMessage(resId: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).getString(resId, *args)
 
     /** Quantity-aware variant of [cacheOperationMessage] for `<plurals>` cache messages. */
-    private fun cacheOperationQuantityMessage(resId: Int, quantity: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).resources.getQuantityString(resId, quantity, *args)
+    internal fun cacheOperationQuantityMessage(resId: Int, quantity: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).resources.getQuantityString(resId, quantity, *args)
 
     /** Localized login-failure message shown on the login screen. */
     private fun loginFailureMessage(resId: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).getString(resId, *args)
@@ -1858,8 +1894,10 @@ class ViewerHost(
         cacheManager = caches,
         scope = scope,
         maxPendingWriteBytes = memoryBudgetProfile.backgroundPendingWriteBytes,
-        onOverviewChanged = { overview -> cacheOverview.value = overview },
-        sweepMutex = gridCacheMutex,
+        topologyEpochProvider = { cacheTopologyEpoch.get() },
+        onOverviewChangedWithEpoch = { overview, sweepEpoch ->
+            publishSweepCacheOverview(overview, sweepEpoch)
+        },
     ).also { backgroundCacheRef = it }
     val backgroundCacheTelemetry = backgroundCache.telemetry
     val savedPasswordCount = MutableStateFlow(0)
@@ -2890,12 +2928,39 @@ class ViewerHost(
     val activeTeleportRally: StateFlow<TeleportRallyState?> = teleportRallyController.activeTeleportRally
     val outfitThumbnailRevision = MutableStateFlow(0L)
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
+    internal val shortcutOutfitEquipCoordinator = ShortcutOutfitEquipCoordinator(
+        scope = scope,
+        isConnected = { session.state.value == ConnectionState.CONNECTED },
+        awaitWearablesSynced = { timeoutMs -> session.awaitWearablesSynced(timeoutMs) },
+        wearOutfitFolder = { folderId, replace -> session.wearOutfitFolderResult(folderId, replace) },
+        formatOutcome = { result ->
+            val localizedContext = LocalizedContextProvider.wrap(app)
+            InventoryActionLogic.formatOutfitActionOutcome(
+                context = localizedContext,
+                result = result,
+                fallbackErrorMessage = localizedContext.getString(R.string.outfits_action_failed),
+            ) { ok -> ok.toUserMessage() }
+        },
+        postErrorNotice = { message ->
+            session.postErrorNotice(
+                message = message,
+                expectedUserError = true,
+            )
+        },
+    )
     private val groupChatHydratedForSession = java.util.concurrent.atomic.AtomicBoolean(false)
     private val aoLock = Any()
     private val aoController = ClientAoController()
     private val _aoMouselookActive = MutableStateFlow(false)
     val aoProfile = MutableStateFlow(AoProfile())
     val aoRuntime = MutableStateFlow(AoRuntimeState())
+    private val poseStandLock = Any()
+    private val poseStandController = PoseStandController(
+        initialStance = PoseStandStance.fromId(prefs.poseStandSelectedStance),
+        initialAutoStand = prefs.poseStandAutoStand,
+    )
+    private val _poseStandState = MutableStateFlow(poseStandController.state)
+    val poseStandState: StateFlow<PoseStandState> = _poseStandState.asStateFlow()
     private val boxUnpackCoordinator = BoxUnpackCoordinator(
         scope = scope,
         gateway = object : BoxUnpackGateway {
@@ -2965,6 +3030,9 @@ class ViewerHost(
 
     /** Active per-pack [LpLayoutState] managed by [LpLayoutPackSwitcher] and persisted via `mergeSave`. */
     val layoutState: StateFlow<LpLayoutState> = layoutPackController.layoutState
+
+    /** Set of panel IDs currently rolled up (shaded) to their titlebar strip in desktop floaters mode. */
+    val shadedLayoutPanels: StateFlow<Set<String>> = layoutPackController.shadedPanels
 
     /** Dynamic-sky IBL flag (design §6): on by default; Settings → Graphics toggles it. */
     val dynamicSkyIbl = MutableStateFlow(prefs.dynamicSkyIbl)
@@ -4433,9 +4501,7 @@ class ViewerHost(
                     glesMinor = minor,
                     filamentApiPreference = filamentGraphicsApi.value,
                     vulkanCapability = capability,
-                    vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                        prefs.vulkanAutoFallbackFingerprint,
-                    ),
+                    vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
                 )
             }
         },
@@ -4450,6 +4516,16 @@ class ViewerHost(
 
     /** Developer Mode switch gating the floating 3D Render Diagnostics Inspector on WorldScreen. */
     val developerModeEnabled = MutableStateFlow(prefs.developerModeEnabled)
+
+    /** Developer toggle forcing keypad / flip-phone navigation and soft-key bar on touch devices. */
+    val keypadModeOverrideEnabled = MutableStateFlow(prefs.keypadModeOverrideEnabled)
+
+    /** App-wide LIFO soft-key host coordinating screen and modal soft-key hints & hardware dispatch. */
+    val softKeyHost = SoftKeyHost(
+        isInterceptBlocked = {
+            worldInput.textInputFocused || worldInput.captureListener != null
+        },
+    )
 
     /** Performance Monitor overlay toggle on WorldScreen. */
     val performanceMonitorEnabled = MutableStateFlow(prefs.performanceMonitorEnabled)
@@ -4608,6 +4684,7 @@ class ViewerHost(
 
     /** Semantic Large Type typography scale across all layout packs. */
     val largeTypeEnabled = MutableStateFlow(prefs.largeTypeEnabled)
+    val desktopFloatersEnabled = MutableStateFlow(prefs.desktopFloatersEnabled)
 
     /** Debug builds only: a tab to switch to (set by an intent extra). */
     val debugTab = MutableStateFlow<String?>(null)
@@ -4733,6 +4810,9 @@ class ViewerHost(
 
     /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops. */
     val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
+
+    /** Ephemeral live A/B comparison state (press-and-hold bypass, split-wipe, pinned reference A). Never persisted. */
+    val cinematicLookComparison = MutableStateFlow(CinematicLookComparisonState.DEFAULT)
     val savedLookPresets = MutableStateFlow(prefs.loadSavedLookPresets())
 
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
@@ -5607,6 +5687,7 @@ class ViewerHost(
                     }
                     if (st == ConnectionState.DISCONNECTED) {
                         clearConnectedOutboxUiState()
+                        shortcutOutfitEquipCoordinator.cancelPending()
                         chatHydrationJob?.cancel()
                         chatHydrationJob = null
                         groupChatHydratedForSession.set(false)
@@ -5830,6 +5911,7 @@ class ViewerHost(
         scope.launch {
             var lastRegionHandle: Long? = null
             var lastAnimationEpoch: Long? = null
+            var wasConnected = false
             val connectionAndSimulatorFlow = combine(
                 session.state,
                 session.region,
@@ -5861,13 +5943,19 @@ class ViewerHost(
                         }
                         if (regionChanged) {
                             clearSessionLocalTextureBindings()
+                            handlePoseStandRegionChanged()
                         }
                         if (regionHandle != null && regionHandle != 0L) {
                             lastRegionHandle = regionHandle
                         }
                         lastAnimationEpoch = animationEpoch
+                        wasConnected = true
                         evaluateAoNow()
                     } else {
+                        if (wasConnected) {
+                            handlePoseStandDisconnected()
+                        }
+                        wasConnected = false
                         lastRegionHandle = null
                         lastAnimationEpoch = null
                         synchronized(aoLock) {
@@ -7559,27 +7647,32 @@ class ViewerHost(
         if (!resetStreamingCache) {
             return block()
         }
-        withContext(Dispatchers.Main) {
-            when (audioMode) {
-                StreamingCacheResetAudioMode.RELEASE_AND_RECONNECT -> parcelAudio.releaseActivePlayersForCacheReset()
-
-                StreamingCacheResetAudioMode.FULL_RELEASE -> {
-                    parcelAudio.resetMeteredAudioOverride()
-                    parcelAudio.release()
-                }
-            }
-            activeExoPlayerRegistry.releaseVideoOverlaysForCacheReset()
-            afterMainTeardown()
-        }
+        streamingCache.beginStreamingReset()
         return try {
-            block()
-        } finally {
-            _streamingCacheGeneration.update { it + 1L }
-            if (audioMode == StreamingCacheResetAudioMode.RELEASE_AND_RECONNECT) {
-                withContext(Dispatchers.Main + NonCancellable) {
-                    parcelAudio.reconnectActiveStreams()
+            withContext(Dispatchers.Main) {
+                when (audioMode) {
+                    StreamingCacheResetAudioMode.RELEASE_AND_RECONNECT -> parcelAudio.releaseActivePlayersForCacheReset()
+
+                    StreamingCacheResetAudioMode.FULL_RELEASE -> {
+                        parcelAudio.resetMeteredAudioOverride()
+                        parcelAudio.release()
+                    }
+                }
+                activeExoPlayerRegistry.releaseVideoOverlaysForCacheReset()
+                afterMainTeardown()
+            }
+            try {
+                block()
+            } finally {
+                _streamingCacheGeneration.update { it + 1L }
+                if (audioMode == StreamingCacheResetAudioMode.RELEASE_AND_RECONNECT) {
+                    withContext(Dispatchers.Main + NonCancellable) {
+                        parcelAudio.reconnectActiveStreams()
+                    }
                 }
             }
+        } finally {
+            streamingCache.endStreamingReset()
         }
     }
 
@@ -7729,6 +7822,7 @@ class ViewerHost(
         updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
         clearUntilRelogGroupSnoozes: Boolean = true,
     ) {
+        val _ = advanceCacheTopologyEpoch()
         val targetKey = GridCacheKey.fromGrid(grid)
         val effectiveClearUntilRelog = clearUntilRelogGroupSnoozes || targetKey != caches.activeGridKey()
         prefs.activeGridCacheKey = targetKey
@@ -7789,7 +7883,7 @@ class ViewerHost(
                     newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
                 )
                 activeGridCacheKey.value = targetKey
-                cacheOverview.value = caches.overview()
+                synchronized(cacheOverviewLock) { cacheOverview.value = caches.overview() }
                 backgroundCache.requestSweep(force = false)
             }
         }
@@ -7860,6 +7954,7 @@ class ViewerHost(
         requestedExternal: Boolean,
         updateOverview: Boolean = true,
     ): CacheLocationChangeResult {
+        val _ = advanceCacheTopologyEpoch()
         val effectiveExternal = requestedExternal && hasExternalCacheDir
         val newRoot = resolveCacheRootPath(effectiveExternal)
         if (newRoot.absolutePath == caches.baseRootDirectory().absolutePath) {
@@ -7870,7 +7965,7 @@ class ViewerHost(
             )
             prefs.cacheLocationExternal = effectiveExternal
             if (updateOverview) {
-                val _ = runCatching { cacheOverview.value = caches.overview() }
+                val _ = runCatching { publishCacheOverview(caches.overview()) }
             }
             return result
         }
@@ -7901,7 +7996,7 @@ class ViewerHost(
                 result
             } finally {
                 if (updateOverview) {
-                    val _ = runCatching { cacheOverview.value = caches.overview() }
+                    val _ = runCatching { publishCacheOverview(caches.overview()) }
                 }
             }
         }
@@ -7930,7 +8025,7 @@ class ViewerHost(
                             newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
                         )
                         caches.enforceGlobalBudget()
-                        cacheOverview.value = caches.overview()
+                        publishCacheOverview(caches.overview())
                     }
                 }
             },
@@ -8031,6 +8126,7 @@ class ViewerHost(
     }
 
     private suspend fun clearActiveGridCachesLocked() {
+        val _ = advanceCacheTopologyEpoch()
         val activeKey = caches.activeGridKey()
         cancelPendingAppSearchSyncsForGrid(activeKey)
         withStreamingCacheResetLocked(resetStreamingCache = true) {
@@ -8056,7 +8152,7 @@ class ViewerHost(
                 refreshOutfitLookbookState(syncAppSearch = false)
             } finally {
                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
-                val _ = runCatching { cacheOverview.value = caches.overview() }
+                val _ = runCatching { publishCacheOverview(caches.overview()) }
             }
         }
     }
@@ -8068,6 +8164,7 @@ class ViewerHost(
             failureFallback = cacheOperationMessage(R.string.settings_cache_operation_clear_all_failed),
         ) {
             gridCacheMutex.withLock {
+                val _ = advanceCacheTopologyEpoch()
                 cancelAllPendingAppSearchSyncsAndJoin()
                 withStreamingCacheResetLocked(resetStreamingCache = true) {
                     try {
@@ -8094,7 +8191,7 @@ class ViewerHost(
                         cacheOperationMessage(R.string.settings_cache_operation_clear_all_success)
                     } finally {
                         val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
-                        val _ = runCatching { cacheOverview.value = caches.overview() }
+                        val _ = runCatching { publishCacheOverview(caches.overview()) }
                     }
                 }
             }
@@ -8128,6 +8225,7 @@ class ViewerHost(
     }
 
     private suspend fun clearGridCacheLocked(targetKey: String) {
+        val _ = advanceCacheTopologyEpoch()
         if (targetKey == caches.activeGridKey()) {
             clearActiveGridCachesLocked()
             return
@@ -8147,7 +8245,7 @@ class ViewerHost(
             refreshOutfitLookbookState(syncAppSearch = false)
         } finally {
             val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
-            val _ = runCatching { cacheOverview.value = caches.overview() }
+            val _ = runCatching { publishCacheOverview(caches.overview()) }
         }
     }
 
@@ -8157,63 +8255,11 @@ class ViewerHost(
      */
     fun resolveGridDisplayLabel(gridKey: String): String = resolveGridCacheDisplayLabel(gridKey, customGrids.value)
 
-    fun setCacheAutoPurgeEnabled(enabled: Boolean) {
-        prefs.cacheAutoPurgeEnabled = enabled
-        cacheAutoPurgeEnabled.value = enabled
-        scope.launch(Dispatchers.IO) {
-            gridCacheMutex.withLock {
-                caches.setDiskSpacePolicy(
-                    caches.diskSpacePolicy().copy(autoPurgeEnabled = enabled),
-                )
-                if (enabled) {
-                    val _ = backgroundCache.runMaintenanceNowLocked(forceSweep = false)
-                } else {
-                    cacheOverview.value = caches.overview()
-                }
-            }
-        }
-    }
+    fun setCacheAutoPurgeEnabled(enabled: Boolean) = setCacheAutoPurgeEnabledImpl(enabled)
 
-    fun setCacheMinFreeDiskMb(minFreeMb: Int) {
-        prefs.cacheMinFreeDiskMb = minFreeMb
-        val applied = prefs.cacheMinFreeDiskMb
-        cacheMinFreeDiskMb.value = applied
-        scope.launch(Dispatchers.IO) {
-            gridCacheMutex.withLock {
-                caches.setDiskSpacePolicy(
-                    caches.diskSpacePolicy().copy(
-                        minFreeDiskBytes = applied.toLong() * AssetCacheManager.BYTES_PER_MIB,
-                    ),
-                )
-                val _ = backgroundCache.runMaintenanceNowLocked(forceSweep = false)
-            }
-        }
-    }
+    fun setCacheMinFreeDiskMb(minFreeMb: Int) = setCacheMinFreeDiskMbImpl(minFreeMb)
 
-    fun runBackgroundCacheMaintenanceNow() {
-        val _ = cacheOperationCoordinator.launchGuarded(
-            runningLabel = cacheOperationMessage(R.string.settings_cache_operation_purge_running),
-            failureFallback = cacheOperationMessage(R.string.settings_cache_operation_purge_failed),
-        ) {
-            gridCacheMutex.withLock {
-                try {
-                    val summary = backgroundCache.runMaintenanceNowLocked(forceSweep = true)
-                    if (summary.filesRemoved > 0) {
-                        cacheOperationQuantityMessage(
-                            R.plurals.settings_cache_operation_purged,
-                            summary.filesRemoved,
-                            summary.filesRemoved,
-                            AssetCacheManager.formatBytes(summary.bytesFreed),
-                        )
-                    } else {
-                        cacheOperationMessage(R.string.settings_cache_operation_maintenance_complete)
-                    }
-                } finally {
-                    val _ = runCatching { cacheOverview.value = caches.overview() }
-                }
-            }
-        }
-    }
+    fun runBackgroundCacheMaintenanceNow() = runBackgroundCacheMaintenanceNowImpl()
 
     internal fun configureAutoReconnectContextForTesting(grid: Grid, name: String, secret: String) {
         retainedGrid = grid
@@ -9404,11 +9450,13 @@ class ViewerHost(
             is LauncherShortcutAction.EquipOutfit -> {
                 bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Equip Outfit (${action.outfitName})")
                 if (session.state.value == ConnectionState.CONNECTED) {
-                    scope.launch {
-                        val _ = session.wearOutfitFolderResult(action.folderId, replace = true)
-                    }
+                    val _ = shortcutOutfitEquipCoordinator.launchEquip(
+                        folderId = action.folderId,
+                        awaitWearablesSync = false,
+                    )
                     requestAppNavigation(tab = "WORLD")
                 } else {
+                    shortcutOutfitEquipCoordinator.cancelPending()
                     pendingShortcutAction.value =
                         PendingShortcutAction.EquipOutfit(
                             folderId = action.folderId,
@@ -9465,6 +9513,7 @@ class ViewerHost(
         pendingInboundUpload.value = null
         pendingInboundTextShare.value = null
         pendingShortcutAction.value = null
+        shortcutOutfitEquipCoordinator.cancelPending()
     }
 
     private fun flushPendingInboundActionsOnConnect() {
@@ -9503,10 +9552,11 @@ class ViewerHost(
             }
 
             is PendingShortcutAction.EquipOutfit -> {
-                scope.launch {
-                    val _ = session.wearOutfitFolderResult(shortcut.folderId, replace = true)
-                }
                 requestAppNavigation(tab = "WORLD")
+                val _ = shortcutOutfitEquipCoordinator.launchEquip(
+                    folderId = shortcut.folderId,
+                    awaitWearablesSync = true,
+                )
             }
 
             is PendingShortcutAction.OpenFriendIm -> {
@@ -9957,6 +10007,43 @@ class ViewerHost(
 
     fun setLayoutPanelVisible(panelId: String, visible: Boolean) {
         layoutPackController.setPanelVisible(panelId, visible)
+    }
+
+    fun updateLayoutViewport(widthDp: Int, heightDp: Int) {
+        layoutPackController.updateViewport(LpViewport(widthDp = widthDp, heightDp = heightDp))
+    }
+
+    fun floatLayoutPanel(panelId: String, rect: LpRect? = null) {
+        layoutPackController.floatPanel(panelId, rect)
+    }
+
+    fun focusLayoutPanel(panelId: String) {
+        layoutPackController.focusPanel(panelId)
+    }
+
+    fun minimiseLayoutPanel(panelId: String) {
+        layoutPackController.minimisePanel(panelId)
+    }
+
+    fun unminimiseLayoutPanel(panelId: String) {
+        layoutPackController.unminimisePanel(panelId)
+    }
+
+    fun closeLayoutPanel(panelId: String) {
+        layoutPackController.closePanel(panelId)
+    }
+
+    fun dockLayoutPanel(panelId: String, slot: LpDockSlot) {
+        layoutPackController.dockPanel(panelId, slot)
+    }
+
+    fun toggleLayoutPanelShaded(panelId: String) {
+        layoutPackController.togglePanelShaded(panelId)
+    }
+
+    fun setDesktopFloatersEnabled(enabled: Boolean) {
+        prefs.desktopFloatersEnabled = enabled
+        desktopFloatersEnabled.value = enabled
     }
 
     fun setCrtEffectsEnabled(enabled: Boolean) {
@@ -12095,9 +12182,7 @@ class ViewerHost(
             glesMinor = cur.detectedGlesMinor,
             filamentApiPreference = filamentGraphicsApi.value,
             vulkanCapability = cur.vulkanCapability,
-            vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                prefs.vulkanAutoFallbackFingerprint,
-            ),
+            vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
         )
     }
 
@@ -12114,9 +12199,7 @@ class ViewerHost(
             glesMinor = cur.detectedGlesMinor,
             filamentApiPreference = api,
             vulkanCapability = cur.vulkanCapability,
-            vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                prefs.vulkanAutoFallbackFingerprint,
-            ),
+            vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
         )
     }
 
@@ -12157,9 +12240,7 @@ class ViewerHost(
                 glesMajor = major,
                 glesMinor = minor,
                 vulkanCapability = vulkanCapability,
-                vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                    prefs.vulkanAutoFallbackFingerprint,
-                ),
+                vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
             )
         }
         val probedRenderer = vulkanCapability.gpuRenderer.trim()
@@ -12399,9 +12480,7 @@ class ViewerHost(
                 glesMinor = cur.detectedGlesMinor,
                 filamentApiPreference = filamentGraphicsApi.value,
                 vulkanCapability = cur.vulkanCapability,
-                vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                    prefs.vulkanAutoFallbackFingerprint,
-                ),
+                vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
             ).copy(noticeDismissed = true)
         } else if (!cur.noticeDismissed) {
             renderBackendStatus.value = cur.copy(noticeDismissed = true)
@@ -12797,6 +12876,12 @@ class ViewerHost(
         prefs.developerModeEnabled = enabled
         developerModeEnabled.value = enabled
         bugReporter.recordBreadcrumb("settings", "3D diagnostic HUD ${if (enabled) "enabled" else "disabled"}")
+    }
+
+    fun setKeypadModeOverrideEnabled(enabled: Boolean) {
+        prefs.keypadModeOverrideEnabled = enabled
+        keypadModeOverrideEnabled.value = enabled
+        bugReporter.recordBreadcrumb("settings", "Keypad mode override ${if (enabled) "enabled" else "disabled"}")
     }
 
     fun setPerformanceMonitorEnabled(enabled: Boolean) {
@@ -13283,6 +13368,9 @@ class ViewerHost(
 
     /** Returns the active 3D renderer's current camera eye position in region coordinates, or `null` if unavailable. */
     fun currentCameraEyePosition(): Vec3? = activeRenderEngineRegistry.currentCameraEyePosition()
+
+    /** Returns the active mounted [WorldRenderEngine] if any, for live diagnostics capture. */
+    internal fun currentActiveWorldRenderEngine(): WorldRenderEngine? = _activeWorldRenderEngine.value ?: (activeRenderEngineRegistry.current() as? WorldRenderEngine)
 
     /**
      * Release evictable decoded asset buffers from JVM heap under Android memory pressure.
@@ -14511,7 +14599,122 @@ class ViewerHost(
         }
     }
 
-    fun setAoEnabled(enabled: Boolean) = updateAoProfile { it.copy(enabled = enabled) }
+    fun setAoEnabled(enabled: Boolean) {
+        synchronized(poseStandLock) {
+            val transition = poseStandController.onManualAoChanged(enabled)
+            _poseStandState.value = transition.state
+        }
+        updateAoProfile { it.copy(enabled = enabled) }
+    }
+
+    // ---- Built-in Client-Side Pose Stand -------------------------------------------------------
+
+    private fun activeSelfAvatarAnimations(): List<UUID> {
+        val selfId = session.selfId ?: return emptyList()
+        return session.scene.avatarAppearance(selfId)?.animations.orEmpty()
+    }
+
+    private fun applyPoseStandTransition(transition: PoseStandTransition) {
+        _poseStandState.value = transition.state
+        transition.aoEnabledChange?.let { targetAoEnabled ->
+            updateAoProfile { it.copy(enabled = targetAoEnabled) }
+        }
+        if (transition.animationUpdates.isNotEmpty() && session.state.value == ConnectionState.CONNECTED) {
+            session.sendAnimations(transition.animationUpdates)
+        }
+        val selfId = session.selfId
+        if (selfId != null) {
+            val previewId = transition.localPreviewAnimationId
+            when {
+                previewId != null -> {
+                    session.scene.setLocalPreviewAnimation(selfId, previewId)
+                }
+
+                transition.clearLocalPreview -> {
+                    session.scene.clearLocalPreviewAnimation(selfId)
+                }
+            }
+        }
+    }
+
+    /** Enable or disable the built-in client-side Pose Stand (requires zero parcel rez permissions). */
+    fun setPoseStandEnabled(enabled: Boolean) {
+        val connected = session.state.value == ConnectionState.CONNECTED
+        val transition = synchronized(poseStandLock) {
+            if (enabled) {
+                poseStandController.activate(
+                    stance = poseStandController.state.selectedStance,
+                    currentAoEnabled = aoProfile.value.enabled,
+                    activeAvatarAnimations = activeSelfAvatarAnimations(),
+                    connected = connected,
+                )
+            } else {
+                poseStandController.deactivate(connected = connected)
+            }
+        }
+        applyPoseStandTransition(transition)
+    }
+
+    /** Toggle the built-in client-side Pose Stand on or off. */
+    fun togglePoseStand() {
+        setPoseStandEnabled(!poseStandState.value.active)
+    }
+
+    /** Select a neutral Pose Stand stance, switching live if the Pose Stand is active. */
+    fun selectPoseStandStance(stance: PoseStandStance) {
+        prefs.poseStandSelectedStance = stance.id
+        val connected = session.state.value == ConnectionState.CONNECTED
+        val transition = synchronized(poseStandLock) {
+            poseStandController.selectStance(stance = stance, connected = connected)
+        }
+        applyPoseStandTransition(transition)
+    }
+
+    /** Persist and update the Auto-Stand on Body Shape Studio open preference. */
+    fun setPoseStandAutoStand(enabled: Boolean) {
+        prefs.poseStandAutoStand = enabled
+        val transition = synchronized(poseStandLock) {
+            poseStandController.setAutoStand(enabled)
+        }
+        _poseStandState.value = transition.state
+    }
+
+    /** Activate Pose Stand automatically when Body Shape Studio opens if Auto-Stand is enabled. */
+    fun onBodyShapeStudioOpened() {
+        val connected = session.state.value == ConnectionState.CONNECTED
+        val transition = synchronized(poseStandLock) {
+            poseStandController.onBodyShapeStudioOpened(
+                currentAoEnabled = aoProfile.value.enabled,
+                activeAvatarAnimations = activeSelfAvatarAnimations(),
+                connected = connected,
+            )
+        }
+        applyPoseStandTransition(transition)
+    }
+
+    /** Release an Auto-Stand Pose Stand when Body Shape Studio closes. */
+    fun onBodyShapeStudioClosed() {
+        val connected = session.state.value == ConnectionState.CONNECTED
+        val transition = synchronized(poseStandLock) {
+            poseStandController.onBodyShapeStudioClosed(connected = connected)
+        }
+        applyPoseStandTransition(transition)
+    }
+
+    private fun handlePoseStandRegionChanged() {
+        val connected = session.state.value == ConnectionState.CONNECTED
+        val transition = synchronized(poseStandLock) {
+            poseStandController.onRegionChanged(connected = connected)
+        }
+        applyPoseStandTransition(transition)
+    }
+
+    private fun handlePoseStandDisconnected() {
+        val transition = synchronized(poseStandLock) {
+            poseStandController.onDisconnected()
+        }
+        applyPoseStandTransition(transition)
+    }
 
     // ---- Avatar Health Recovery ----------------------------------------------------------------
 
