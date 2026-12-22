@@ -188,7 +188,7 @@ class ReconnectingSimulatorGateTest {
         )
         assertTrue(
             "BalanceAndPaymentsDialog must collect session.state",
-            paymentModal.contains("val sessionState by session.state.collectAsState()"),
+            paymentModal.contains("val sessionState by session.state.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "BalanceAndPaymentsDialog must gate its refresh button on isConnected",
@@ -202,7 +202,7 @@ class ReconnectingSimulatorGateTest {
 
         assertTrue(
             "BuildStudioSheet must collect session.state",
-            buildStudio.contains("val sessionState by session.state.collectAsState()"),
+            buildStudio.contains("val sessionState by session.state.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "BuildStudioSheet must derive isConnected",
@@ -354,7 +354,7 @@ class ReconnectingSimulatorGateTest {
 
         assertTrue(
             "WorldActionSheet must collect session.state",
-            worldAction.contains("val sessionState by session.state.collectAsState()"),
+            worldAction.contains("val sessionState by session.state.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "WorldActionSheet must show SimulatorReconnectingBanner when disconnected",
@@ -500,7 +500,7 @@ class ReconnectingSimulatorGateTest {
 
         assertTrue(
             "TransactionsScreen must collect session.state",
-            destinations.contains("val sessionState by session.state.collectAsState()"),
+            destinations.contains("val sessionState by session.state.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "DestinationScreens must render transactions_reconnecting_banner",
@@ -560,7 +560,7 @@ class ReconnectingSimulatorGateTest {
 
         assertTrue(
             "PeopleScreens must collect host.session.state",
-            people.contains("val sessionState by host.session.state.collectAsState()"),
+            people.contains("val sessionState by host.session.state.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "PeopleScreens must derive isConnected",
@@ -621,7 +621,7 @@ class ReconnectingSimulatorGateTest {
 
         assertTrue(
             "PlacesDrawer must collect host.session.state",
-            places.contains("val sessionState by host.session.state.collectAsState()"),
+            places.contains("val sessionState by host.session.state.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "PlacesDrawer must derive isConnected",

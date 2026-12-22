@@ -41,9 +41,13 @@ sealed class UnpackProgressState {
     data class Error(val itemName: String, val reason: UiText) : UnpackProgressState()
 }
 
-/** Typed outcome for copying a single item from an in-world object's task inventory into Inventory. */
+/** Typed outcome for copying or moving a single item from an in-world object's task inventory into Inventory. */
 sealed class TaskItemCopyResult {
-    data class Verified(val itemName: String, val destFolderId: UUID) : TaskItemCopyResult()
+    data class Verified(
+        val itemName: String,
+        val destFolderId: UUID,
+        val wasMoved: Boolean = false,
+    ) : TaskItemCopyResult()
     data class Unconfirmed(val itemName: String, val reason: UiText) : TaskItemCopyResult()
     data class PermissionDenied(val itemName: String, val reason: UiText) : TaskItemCopyResult()
     data class Error(val itemName: String, val reason: UiText) : TaskItemCopyResult()
@@ -202,15 +206,14 @@ internal class BoxUnpackCoordinator(
         val objId = obj.fullId
             ?: gateway.sceneSnapshot().firstOrNull { it.localId == obj.localId }?.fullId
         val objectProperties = objId?.let { gateway.objectProperties()[it] }
-        when (
-            ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
-                objectProperties = objectProperties,
-                objectOwnerId = obj.ownerId,
-                item = item,
-                agentId = gateway.selfId(),
-                activeGroupId = gateway.activeGroupId(),
-            )
-        ) {
+        val eligibility = ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+            objectProperties = objectProperties,
+            objectOwnerId = obj.ownerId,
+            item = item,
+            agentId = gateway.selfId(),
+            activeGroupId = gateway.activeGroupId(),
+        )
+        when (eligibility) {
             ObjectPermissionsLogic.TaskItemCopyEligibility.NOT_OWNER -> {
                 return TaskItemCopyResult.PermissionDenied(
                     itemName = itemName,
@@ -225,7 +228,9 @@ internal class BoxUnpackCoordinator(
                 )
             }
 
-            ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE -> Unit
+            ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE,
+            ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE_MOVE,
+            -> Unit
         }
 
         val verification = copyAndVerifyDelivery(
@@ -236,7 +241,15 @@ internal class BoxUnpackCoordinator(
         )
         return when {
             verification.verifiedCount >= 1 -> {
-                TaskItemCopyResult.Verified(itemName = itemName, destFolderId = destFolderId)
+                val wasMoved = eligibility == ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE_MOVE
+                if (wasMoved) {
+                    gateway.requestTaskInventory(obj.localId)
+                }
+                TaskItemCopyResult.Verified(
+                    itemName = itemName,
+                    destFolderId = destFolderId,
+                    wasMoved = wasMoved,
+                )
             }
 
             verification.fetchFailed -> {

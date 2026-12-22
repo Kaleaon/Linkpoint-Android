@@ -109,13 +109,27 @@ internal class ViewerSessionGestureHandler(
         )
     }
 
-    suspend fun saveGestureAsset(
-        item: InventoryItem,
-        asset: GestureAsset,
-    ): UUID? {
-        session.requireConnected()
-        val resolved = session._inventory.value.resolveItem(item)
-        if (session._inventory.value.isLibraryItem(resolved)) {
+    private fun requireEditableGestureItem(item: InventoryItem): InventoryItem {
+        val inv = session._inventory.value
+        val resolved = inv.resolveItem(item)
+        if (resolved.isLink) {
+            val msg = "This linked gesture's original item is not loaded yet."
+            val _ = session._notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.EditableInventoryItemError(
+                        itemKind = EditableInventoryItemKind.GESTURE,
+                        issue = EditableInventoryItemIssue.LINK_TARGET_NOT_LOADED,
+                    ),
+                ),
+            )
+            throw GestureAuthoringValidationException(
+                error = GestureAuthoringError.LINK_TARGET_NOT_LOADED,
+                message = msg,
+                itemName = item.name,
+            )
+        }
+        if (inv.isLibraryItem(item) || inv.isLibraryItem(resolved)) {
             val msg = "Library gestures are read-only. Copy the gesture to your inventory before editing."
             val _ = session._notices.tryEmit(
                 ViewerNotice.Error(
@@ -132,13 +146,80 @@ internal class ViewerSessionGestureHandler(
                 itemName = resolved.name,
             )
         }
-        if (!resolved.canModify) {
+        if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
+            val msg = "Restore this gesture from Trash before editing."
+            val _ = session._notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.EditableInventoryItemError(
+                        itemKind = EditableInventoryItemKind.GESTURE,
+                        issue = EditableInventoryItemIssue.IN_TRASH,
+                    ),
+                ),
+            )
             throw GestureAuthoringValidationException(
-                error = GestureAuthoringError.NO_MODIFY_PERMISSION,
-                message = "You do not have modify permission for \"${resolved.name}\".",
+                error = GestureAuthoringError.GESTURE_IN_TRASH,
+                message = msg,
                 itemName = resolved.name,
             )
         }
+        if (!resolved.canModify) {
+            val msg = "You do not have modify permission for \"${resolved.name}\"."
+            val _ = session._notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.EditableInventoryItemError(
+                        itemKind = EditableInventoryItemKind.GESTURE,
+                        issue = EditableInventoryItemIssue.NO_MODIFY,
+                    ),
+                ),
+            )
+            throw GestureAuthoringValidationException(
+                error = GestureAuthoringError.NO_MODIFY_PERMISSION,
+                message = msg,
+                itemName = resolved.name,
+            )
+        }
+        return resolved
+    }
+
+    private fun requireWritableGestureFolder(folderId: UUID) {
+        val inv = session._inventory.value
+        if (inv.isLibraryFolder(folderId)) {
+            val msg = "Cannot create gestures inside the Library."
+            val _ = session._notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.GESTURE),
+                ),
+            )
+            throw GestureAuthoringValidationException(
+                error = GestureAuthoringError.LIBRARY_FOLDER_READ_ONLY,
+                message = msg,
+            )
+        }
+        val trashId = inv.trashFolderId()
+        if ((trashId != null && folderId == trashId) || inv.isFolderInTrash(folderId)) {
+            val msg = "Cannot create gestures inside Trash."
+            val _ = session._notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.GESTURE),
+                ),
+            )
+            throw GestureAuthoringValidationException(
+                error = GestureAuthoringError.TRASH_FOLDER_READ_ONLY,
+                message = msg,
+            )
+        }
+    }
+
+    suspend fun saveGestureAsset(
+        item: InventoryItem,
+        asset: GestureAsset,
+    ): UUID? {
+        session.requireConnected()
+        val resolved = requireEditableGestureItem(item)
         val cap = session._capabilities.value["UpdateGestureAgentInventory"]?.takeIf { it.isNotBlank() }
             ?: throw GestureAuthoringIoException(
                 error = GestureAuthoringError.CAPABILITY_UNAVAILABLE,
@@ -202,6 +283,12 @@ internal class ViewerSessionGestureHandler(
             )
         }
         val newAssetId = m2["new_asset"] as? UUID
+        if (newAssetId == Messages.NULL_UUID) {
+            throw GestureAuthoringIoException(
+                error = GestureAuthoringError.INVALID_ASSET_ID,
+                message = "The region returned an invalid gesture asset ID.",
+            )
+        }
         val normalizedAsset = GestureEngine.parseAsset(payload) ?: asset
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
@@ -251,19 +338,7 @@ internal class ViewerSessionGestureHandler(
         activate: Boolean = false,
     ): InventoryItem {
         session.requireConnected()
-        if (session._inventory.value.isLibraryFolder(folderId)) {
-            val msg = "Cannot create gestures inside the Library."
-            val _ = session._notices.tryEmit(
-                ViewerNotice.Error(
-                    text = msg,
-                    typedReason = SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.GESTURE),
-                ),
-            )
-            throw GestureAuthoringValidationException(
-                error = GestureAuthoringError.LIBRARY_FOLDER_READ_ONLY,
-                message = msg,
-            )
-        }
+        requireWritableGestureFolder(folderId)
         val cleanName = name.trim().ifBlank { "New Gesture" }.take(63)
         val cleanDesc = description.trim().take(127)
         val finalItem = session.createInventoryItemViaUdp(
@@ -382,7 +457,8 @@ internal class ViewerSessionGestureHandler(
             )
             throw IllegalArgumentException(msg)
         }
-        val assetId = resolved.assetId ?: return
+        if (resolved.isLink) return
+        val assetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID } ?: return
         session.circuit!!.send(Messages.activateGestures(session.agentId, session.sessionId, listOf(resolved.id to assetId)))
         val claimedFetch = session.gestureFetchInFlight.add(resolved.id)
         session._activeGestures.update { list ->
@@ -419,7 +495,7 @@ internal class ViewerSessionGestureHandler(
         for (item in items) {
             val resolved = inv.resolveItem(item)
             if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) continue
-            if (resolved.assetType == ViewerSession.AT_LINK) continue
+            if (resolved.isLink) continue
             val assetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID } ?: continue
             if (!seenIds.add(resolved.id)) continue
             val _ = validEntries.add(
@@ -626,7 +702,8 @@ internal class ViewerSessionGestureHandler(
             )
             throw IllegalArgumentException(msg)
         }
-        val assetId = resolved.assetId ?: return
+        if (resolved.isLink) return
+        val assetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID } ?: return
         val existing = session._activeGestures.value.firstOrNull { it.itemId == resolved.id && it.loaded }
         if (existing != null) {
             val _ = session.scope.launch { executeGestureSteps(existing) }
