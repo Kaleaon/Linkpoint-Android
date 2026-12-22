@@ -116,6 +116,7 @@ import app.linkpoint.core.tools.LovenseEffect
 import app.linkpoint.core.tools.LovenseEngine
 import app.linkpoint.core.tools.LovenseStandardApiClient
 import app.linkpoint.core.tools.LovenseStatusSnapshot
+import app.linkpoint.core.tools.LureReplyEvent
 import app.linkpoint.core.tools.MapBlockChunkScheduler
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.ParsedLandmarkAsset
@@ -844,23 +845,21 @@ class ViewerSession(
 
     @Volatile private var lastEventQueueError: String = ""
     private val eventQueuePollCount = AtomicLong(0)
-    private val eventQueueTelemetry = app.linkpoint.core.net.EventQueueTelemetryAccumulator()
-
-    private fun recordEventQueuePollElapsed(elapsedMs: Long) = eventQueueTelemetry.recordPollElapsed(elapsedMs)
-
-    private fun recordEventQueueIdleTimeout() = eventQueueTelemetry.recordIdleTimeout()
+    internal val eventQueueTelemetry = EventQueueTelemetryTracker()
 
     /**
      * Compute an immutable [NetworkTelemetry] snapshot combining the active UDP [Circuit]
      * counters (bandwidth, lifetime + sliding-window loss, resends, ping RTT) with EventQueue
      * poll latency counters. Returns `null` only when neither a circuit nor any poll sample exists.
      */
-    fun networkTelemetrySnapshot(): NetworkTelemetry? = eventQueueTelemetry.snapshotInto { circuit?.telemetrySnapshot() }
+    fun networkTelemetrySnapshot(): NetworkTelemetry? = eventQueueTelemetry.overlayOnto(circuit?.telemetrySnapshot())
 
     /** Latest measured EventQueueGet poll latency in milliseconds, or `null` when unmeasured. */
-    val eventQueueLatencyMs: Long? get() = eventQueueTelemetry.latestLatencyMs
+    val eventQueueLatencyMs: Long? get() = eventQueueTelemetry.lastLatencyMs
 
-    internal fun recordEventQueueLatencyForTest(latencyMs: Long) = eventQueueTelemetry.recordLatencyForTest(latencyMs)
+    internal fun recordEventQueueLatencyForTest(latencyMs: Long) {
+        eventQueueTelemetry.setLatencyForTest(latencyMs)
+    }
 
     @Volatile private var currentCircuitCode: Int = 0
 
@@ -938,6 +937,10 @@ class ViewerSession(
 
     /** Live enter/leave transitions for nearby avatars across chat range, draw distance, and region. */
     val radarPresenceEvents: SharedFlow<RadarPresenceEvent> = _radarPresenceEvents.asSharedFlow()
+    internal val _lureReplyEvents = MutableSharedFlow<LureReplyEvent>(extraBufferCapacity = 64)
+
+    /** Incoming `ACCEPT_LURE` and `DENY_LURE` responses to outgoing teleport offers. */
+    val lureReplyEvents: SharedFlow<LureReplyEvent> = _lureReplyEvents.asSharedFlow()
     private val recentPeopleTracker = RecentPeopleTracker()
     private val _recentPeople = MutableStateFlow<List<RecentPerson>>(emptyList())
 
@@ -6908,11 +6911,16 @@ class ViewerSession(
                                     "message=$messageName error=${err.message ?: err::class.simpleName}",
                                 )
                             },
-                            onPollElapsed = { elapsedMs, _ ->
-                                recordEventQueuePollElapsed(elapsedMs)
+                            onPollElapsed = { elapsedMs, status ->
+                                if (status in 200..299) {
+                                    eventQueueTelemetry.recordPollElapsed(elapsedMs)
+                                }
                             },
                             onIdleTimeout = { _, _ ->
-                                recordEventQueueIdleTimeout()
+                                eventQueueTelemetry.recordIdleTimeout()
+                            },
+                            onErrorPoll = { _, _ ->
+                                eventQueueTelemetry.recordErrorPoll()
                             },
                         )
                     } finally {
@@ -8660,18 +8668,7 @@ class ViewerSession(
                         m.hoverHeight
                     }
                     val effectiveVisualParams = if (isSelf) {
-                        val dirtyState = currentAppearanceDirtyState()
-                        when {
-                            dirtyState.allSlotsLegacy -> ByteArray(0)
-
-                            dirtyState.slots.isNotEmpty() -> mergeIncomingVisualParamsForDirtySlots(
-                                incoming = m.visualParams,
-                                local = scene.avatarAppearance(m.avatarId)?.visualParams,
-                                dirtySlots = dirtyState.slots,
-                            )
-
-                            else -> m.visualParams
-                        }
+                        resolveSelfPreviewVisualParams(avatarId = m.avatarId, incoming = m.visualParams)
                     } else {
                         m.visualParams
                     }
@@ -16987,11 +16984,13 @@ class ViewerSession(
                 if (appliedAnyWearable) {
                     val myId = selfId
                     if (myId != null) {
-                        val preserveDirtyPreview = dirtyAppearanceSlots.value.isNotEmpty() || isAppearanceEditingDirty.value
                         scene.commitPersistedVisualParams(
                             avatarId = myId,
                             persistedVisualParams = params,
-                            previewVisualParams = if (preserveDirtyPreview) ByteArray(0) else params,
+                            previewVisualParams = resolveSelfPreviewVisualParams(
+                                avatarId = myId,
+                                incoming = params,
+                            ),
                         )
                     }
                 }
@@ -21307,6 +21306,24 @@ class ViewerSession(
     ) { current, _ ->
         val next = transform(current)
         WornWearablesStore.MutationDecision(nextWearables = next, result = next, commit = true, transmit = true)
+    }
+
+    private fun resolveSelfPreviewVisualParams(
+        avatarId: UUID,
+        incoming: ByteArray,
+    ): ByteArray {
+        val dirtyState = currentAppearanceDirtyState()
+        return when {
+            dirtyState.allSlotsLegacy -> ByteArray(0)
+
+            dirtyState.slots.isNotEmpty() -> mergeIncomingVisualParamsForDirtySlots(
+                incoming = incoming,
+                local = scene.avatarAppearance(avatarId)?.visualParams,
+                dirtySlots = dirtyState.slots,
+            )
+
+            else -> incoming
+        }
     }
 
     private fun mergeIncomingVisualParamsForDirtySlots(
@@ -29786,6 +29803,9 @@ class ViewerSession(
                 else ->
                     "$capitalizedNoun transfer failed (status $status)"
             }
+            if (status == Messages.TRANSFER_STATUS_INSUFFICIENT_PERMISSIONS) {
+                throw InsufficientTransferPermissionsException(message)
+            }
             throw java.io.IOException(message)
         } finally {
             val _ = activeUdpTransfers.remove(transferId, pending)
@@ -30019,6 +30039,28 @@ class ViewerSession(
             running = finalControlledRunning,
             errors = errors,
             newAssetId = newAssetId,
+        )
+    }
+
+    /**
+     * Sequentially fetch and recompile all [scripts] inside task object [taskId] to [target].
+     *
+     * Delegates to [BulkScriptRecompiler.recompileTaskScripts].
+     */
+    suspend fun recompileTaskScripts(
+        taskId: UUID,
+        scripts: List<TaskInventoryItem>,
+        target: ScriptTarget,
+        onProgress: (BulkScriptRecompileProgress) -> Unit = {},
+    ): BulkScriptRecompileProgress {
+        requireConnected()
+        return BulkScriptRecompiler.recompileTaskScripts(
+            session = this,
+            taskId = taskId,
+            scripts = scripts,
+            target = target,
+            propertiesLookup = { objectPropertiesBacking[taskId] ?: _objectProperties.value[taskId] },
+            onProgress = onProgress,
         )
     }
 
@@ -35563,7 +35605,7 @@ class ViewerSession(
         lastEventQueueStatus = 0
         lastEventQueueError = ""
         eventQueuePollCount.set(0L)
-        eventQueueTelemetry.resetPolls()
+        eventQueueTelemetry.reset()
         teleportAskedAt = 0L
         teleportRetriesLeft = 0
         awaitingRetryStart = false

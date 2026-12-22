@@ -224,4 +224,63 @@ class ThemedControlStateTokensTest {
             }
         }
     }
+
+    @Test
+    fun activeInactiveControlTokensAreOpaqueAndMeetWcagAaChromeAcrossAll1344Modes() {
+        assertEquals("Expected all 64 canonical palettes", 64, Palettes.ALL.size)
+        assertEquals("Expected all 21 canonical layout packs", 21, LayoutPacks.ALL.size)
+
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val lp = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, cs, lp)
+                val tokens = ThemedControlStateTokens.resolve(look, cs, lp.trackFill)
+                val ctx = "${palette.key}/${layout.key}"
+
+                val surfaceOpaque = cs.surface.copy(alpha = 1f)
+                val cardContrastOpaque = if (look.cardContrastSurface.alpha < 1f) {
+                    ColorContrast.blend(surfaceOpaque, look.cardContrastSurface, look.cardContrastSurface.alpha)
+                } else {
+                    look.cardContrastSurface.copy(alpha = 1f)
+                }
+                val backgrounds = listOf(
+                    "surface" to surfaceOpaque,
+                    "surfaceContainer" to cs.surfaceContainer.copy(alpha = 1f),
+                    "surfaceContainerHigh" to cs.surfaceContainerHigh.copy(alpha = 1f),
+                    "cardContrastSurface" to cardContrastOpaque,
+                    "background" to cs.background.copy(alpha = 1f),
+                    "trackFill" to lp.trackFill.copy(alpha = 1f),
+                )
+                val activeInactiveTokens = listOf(
+                    "switchUncheckedAccentBorderColor" to tokens.switchUncheckedAccentBorderColor,
+                    "switchUncheckedLedIndicatorColor" to tokens.switchUncheckedLedIndicatorColor,
+                    "switchUncheckedOutlineColor" to tokens.switchUncheckedOutlineColor,
+                    "switchUncheckedTrackColor" to tokens.switchUncheckedTrackColor,
+                    "radioUnselectedAccentBorderColor" to tokens.radioUnselectedAccentBorderColor,
+                    "sliderUnfilledSegmentBorderColor" to tokens.sliderUnfilledSegmentBorderColor,
+                )
+
+                for ((tokenName, color) in activeInactiveTokens) {
+                    if (color.alpha != 1f) {
+                        failures += "$ctx $tokenName must be opaque (alpha=${color.alpha})"
+                    }
+                    for ((bgName, bg) in backgrounds) {
+                        val ratio = ColorContrast.contrastRatio(color, bg)
+                        if (ratio < ColorContrast.WCAG_AA_CHROME) {
+                            failures += "$ctx $tokenName vs $bgName contrast ${"%.2f".format(ratio)}:1 < 3.0:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Active-inactive control tokens failed WCAG 2.1 SC 1.4.11 (3.0:1) across 1,344 modes:\n" +
+                failures.take(25).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
 }
