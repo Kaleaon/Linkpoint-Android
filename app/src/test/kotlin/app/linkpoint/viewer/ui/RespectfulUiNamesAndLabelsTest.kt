@@ -23,7 +23,12 @@ class RespectfulUiNamesAndLabelsTest {
         val candidates = listOf(File(relPath), File("app", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = if (file.name == "WorldScreen.kt") {
+            listOf(file, File(file.parentFile, "WorldStatsOverlay.kt"))
+        } else {
+            listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test

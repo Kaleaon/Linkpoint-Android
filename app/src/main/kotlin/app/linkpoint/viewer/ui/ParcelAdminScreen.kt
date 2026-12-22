@@ -1388,6 +1388,8 @@ private fun ParcelAdminScreenState.GeneralTabContent(
             ),
         )
     }
+
+    ParcelGeneralLandWatchdogAction(host = host)
     if (landResourcesController.showScriptInfo) {
         ParcelScriptInfoSection(
             state = landResourcesController.state,
