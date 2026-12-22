@@ -221,8 +221,8 @@
       "uppercaseHeaders": false,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
-      "displayFontToken": "SANS_SERIF",
-      "bodyFontToken": "SANS_SERIF",
+      "displayFontToken": "INTER",
+      "bodyFontToken": "INTER",
       "spacingUnitDp": 16,
       "headerLetterSpacing": 0.2,
       "look": {

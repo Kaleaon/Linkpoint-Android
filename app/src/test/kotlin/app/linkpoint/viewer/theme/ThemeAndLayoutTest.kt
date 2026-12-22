@@ -310,10 +310,10 @@ class ThemeAndLayoutTest {
             "stargate" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
             "psp_xmb" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
             "m3_expressive" to (PackFontRegistry.ROBOTO to PackFontRegistry.ROBOTO),
+            "swiss" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
         )
         val expectedSystemBindings = mapOf(
             "liquid_glass" to (FontFamily.SansSerif to FontFamily.SansSerif),
-            "swiss" to (FontFamily.SansSerif to FontFamily.SansSerif),
             "brutalist" to (FontFamily.Monospace to FontFamily.SansSerif),
             "skeuomorph" to (FontFamily.SansSerif to FontFamily.SansSerif),
             "win95" to (FontFamily.SansSerif to FontFamily.SansSerif),
