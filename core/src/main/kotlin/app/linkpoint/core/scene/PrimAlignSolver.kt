@@ -1,6 +1,8 @@
 package app.linkpoint.core.scene
 
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.acos
 
 /** World coordinate axis for multi-object prim alignment. */
 enum class AlignAxis {
@@ -90,6 +92,29 @@ data class AlignResult(
     val totalLinksetCount: Int,
 )
 
+/** How a source face normal should be oriented relative to a destination face normal when snapping. */
+enum class FaceNormalAlignMode {
+    /** Translate only; keep the linkset's current rotation. */
+    NONE,
+
+    /** Rotate so the source normal opposes the destination normal (flush mating faces). */
+    OPPOSE,
+
+    /** Rotate so the source normal matches the destination normal (coplanar / same-facing). */
+    MATCH,
+}
+
+/** Computed world-space translation and rotation move for a single linkset root from geometry snapping. */
+data class GeometrySnapAlignMove(
+    val localId: Long,
+    val previousPosition: Vec3,
+    val targetPosition: Vec3,
+    val previousRotation: Quat,
+    val targetRotation: Quat,
+    val sourceTarget: GeometrySnapTarget,
+    val destinationTarget: GeometrySnapTarget,
+)
+
 /**
  * Pure-Kotlin multi-object prim alignment, stacking, and distribution solver modeled on
  * Firestorm's `QToolAlign` (`qtoolalign.cpp`).
@@ -105,6 +130,9 @@ object PrimAlignSolver {
     const val DEFAULT_REGION_SIZE_Y = 256f
     const val DEFAULT_MAX_REGION_Z = 4096f
     private const val MOVE_EPSILON = 1e-4f
+    private const val NORMAL_ALIGN_DOT_EPSILON = 1e-5f
+    private const val NORMAL_LENGTH_EPSILON = 1e-6f
+    private const val SNAP_PAIR_TIE_EPSILON = 1e-5f
 
     /**
      * Computes the world-space AABB of a single prim by transforming all 8 local unit-box corners
@@ -270,6 +298,263 @@ object PrimAlignSolver {
             totalLinksetCount = totalCount,
         )
     }
+
+    /**
+     * Transforms all members of [root]'s linkset into deterministic world-space
+     * [GeometrySnapTarget]s, including optional root-local and world-space custom pivots.
+     *
+     * Uses [meshProvider] (defaulting to [PrimVolume.build] for standard non-sculpt prims) and
+     * automatically falls back to [WorldAabb] corners, edge midpoints, and face centers/normals
+     * whenever a member mesh is unavailable.
+     */
+    fun extractLinksetSnapTargets(
+        scene: SceneStore,
+        root: SimObject,
+        enabledKinds: Set<GeometrySnapKind> = BuildTransformGridSolver.ALL_GEOMETRY_SNAP_KINDS,
+        meshProvider: (SimObject) -> PrimMesh? = ::defaultPrimMeshForSnap,
+        customRootLocalPivots: List<Vec3> = emptyList(),
+        customWorldPivots: List<Vec3> = emptyList(),
+    ): List<GeometrySnapTarget> {
+        if (enabledKinds.isEmpty()) return emptyList()
+        val members = scene.linksetMembers(root)
+        if (members.isEmpty()) return emptyList()
+        val geometryKinds = enabledKinds - GeometrySnapKind.PIVOT
+        val out = ArrayList<GeometrySnapTarget>()
+
+        if (geometryKinds.isNotEmpty()) {
+            for (member in members) {
+                val transform = scene.worldTransform(member) ?: continue
+                val mesh = meshProvider(member)
+                val _ = out.addAll(
+                    BuildTransformGridSolver.extractPrimSnapTargets(
+                        mesh = mesh,
+                        position = transform.first,
+                        rotation = transform.second,
+                        scale = member.scale,
+                        enabledKinds = geometryKinds,
+                        sourceLocalId = member.localId,
+                    ),
+                )
+            }
+        }
+
+        if (GeometrySnapKind.PIVOT in enabledKinds) {
+            val rootTransform = scene.worldTransform(root) ?: (root.position to root.rotation.normalized())
+            val _ = out.addAll(
+                BuildTransformGridSolver.extractPrimSnapTargets(
+                    mesh = null,
+                    position = rootTransform.first,
+                    rotation = rootTransform.second,
+                    scale = root.scale,
+                    enabledKinds = setOf(GeometrySnapKind.PIVOT),
+                    sourceLocalId = root.localId,
+                    customLocalPivots = customRootLocalPivots,
+                    customWorldPivots = customWorldPivots,
+                ),
+            )
+        }
+
+        return BuildTransformGridSolver.sortSnapTargets(out)
+    }
+
+    /**
+     * Computes the shortest-arc unit quaternion rotating [sourceNormal] onto [desiredNormal],
+     * handling collinear, anti-parallel (180-degree), and degenerate vectors deterministically.
+     */
+    fun computeRotationBetweenNormals(
+        sourceNormal: Vec3,
+        desiredNormal: Vec3,
+    ): Quat {
+        val srcLen = sourceNormal.length()
+        val dstLen = desiredNormal.length()
+        if (!srcLen.isFinite() || !dstLen.isFinite() || srcLen <= NORMAL_LENGTH_EPSILON || dstLen <= NORMAL_LENGTH_EPSILON) {
+            return Quat.IDENTITY
+        }
+        val src = sourceNormal * (1f / srcLen)
+        val dst = desiredNormal * (1f / dstLen)
+        val dot = src.dot(dst).coerceIn(-1f, 1f)
+        if (dot >= 1f - NORMAL_ALIGN_DOT_EPSILON) return Quat.IDENTITY
+        if (dot <= -1f + NORMAL_ALIGN_DOT_EPSILON) {
+            val ref = if (abs(src.x) < 0.9f) Vec3(1f, 0f, 0f) else Vec3(0f, 1f, 0f)
+            val axis = src.cross(ref).normalized()
+            return Quat.fromAxisAngle(axis, PI.toFloat())
+        }
+        val axis = src.cross(dst)
+        val angle = acos(dot)
+        return Quat.fromAxisAngle(axis, angle)
+    }
+
+    /**
+     * Computes a world-space translation and optional face-normal rotation move for [root] that
+     * snaps [sourceTarget] onto [destinationTarget] within Second Life region bounds.
+     *
+     * Returns `null` when [root] is not movable according to [isMovable] or when target positions
+     * are non-finite.
+     */
+    fun solveGeometrySnapAlign(
+        root: SimObject,
+        sourceTarget: GeometrySnapTarget,
+        destinationTarget: GeometrySnapTarget,
+        faceNormalMode: FaceNormalAlignMode = FaceNormalAlignMode.NONE,
+        isMovable: (SimObject) -> Boolean = { true },
+        regionSizeX: Float = DEFAULT_REGION_SIZE_X,
+        regionSizeY: Float = DEFAULT_REGION_SIZE_Y,
+        maxRegionZ: Float = DEFAULT_MAX_REGION_Z,
+    ): GeometrySnapAlignMove? {
+        if (!isMovable(root)) return null
+        if (!isFiniteVec3(root.position) || !isFiniteVec3(sourceTarget.position) || !isFiniteVec3(destinationTarget.position)) {
+            return null
+        }
+        val previousRot = root.rotation.normalized()
+        val deltaRot = when (faceNormalMode) {
+            FaceNormalAlignMode.NONE -> Quat.IDENTITY
+
+            FaceNormalAlignMode.OPPOSE -> {
+                val srcNormal = sourceTarget.normal
+                val dstNormal = destinationTarget.normal
+                if (srcNormal != null && dstNormal != null) {
+                    computeRotationBetweenNormals(srcNormal, dstNormal * -1f)
+                } else {
+                    Quat.IDENTITY
+                }
+            }
+
+            FaceNormalAlignMode.MATCH -> {
+                val srcNormal = sourceTarget.normal
+                val dstNormal = destinationTarget.normal
+                if (srcNormal != null && dstNormal != null) {
+                    computeRotationBetweenNormals(srcNormal, dstNormal)
+                } else {
+                    Quat.IDENTITY
+                }
+            }
+        }
+
+        val targetRot = (deltaRot * previousRot).normalized()
+        val rotatedSourcePos = root.position + deltaRot.rotate(sourceTarget.position - root.position)
+        val rawTargetPos = root.position + (destinationTarget.position - rotatedSourcePos)
+        val clampedTargetPos = clampRegionPosition(rawTargetPos, regionSizeX, regionSizeY, maxRegionZ)
+        return GeometrySnapAlignMove(
+            localId = root.localId,
+            previousPosition = root.position,
+            targetPosition = clampedTargetPos,
+            previousRotation = previousRot,
+            targetRotation = targetRot,
+            sourceTarget = sourceTarget,
+            destinationTarget = destinationTarget,
+        )
+    }
+
+    /**
+     * Finds the nearest pair of geometry snap targets between [sourceLocalId]'s linkset and the
+     * linksets referenced by [destinationLocalIds] within [snapRadius], and returns the resulting
+     * [GeometrySnapAlignMove].
+     */
+    fun solveNearestSnapAlign(
+        scene: SceneStore,
+        sourceLocalId: Long,
+        destinationLocalIds: List<Long>,
+        snapRadius: Float = BuildTransformGridSolver.DEFAULT_GEOMETRY_SNAP_RADIUS_METERS,
+        sourceKinds: Set<GeometrySnapKind> = BuildTransformGridSolver.ALL_GEOMETRY_SNAP_KINDS,
+        destinationKinds: Set<GeometrySnapKind> = BuildTransformGridSolver.ALL_GEOMETRY_SNAP_KINDS,
+        faceNormalMode: FaceNormalAlignMode = FaceNormalAlignMode.NONE,
+        meshProvider: (SimObject) -> PrimMesh? = ::defaultPrimMeshForSnap,
+        customSourceRootLocalPivots: List<Vec3> = emptyList(),
+        customDestinationWorldPivots: List<Vec3> = emptyList(),
+        isMovable: (SimObject) -> Boolean = { true },
+        regionSizeX: Float = DEFAULT_REGION_SIZE_X,
+        regionSizeY: Float = DEFAULT_REGION_SIZE_Y,
+        maxRegionZ: Float = DEFAULT_MAX_REGION_Z,
+    ): GeometrySnapAlignMove? {
+        if (!snapRadius.isFinite() || snapRadius < 0f) return null
+        val sourceObj = scene.get(sourceLocalId) ?: return null
+        val sourceRoot = scene.linksetRoot(sourceObj) ?: return null
+        if (!isMovable(sourceRoot)) return null
+
+        val sourceTargets = extractLinksetSnapTargets(
+            scene = scene,
+            root = sourceRoot,
+            enabledKinds = sourceKinds,
+            meshProvider = meshProvider,
+            customRootLocalPivots = customSourceRootLocalPivots,
+        )
+        if (sourceTargets.isEmpty()) return null
+
+        val destinationRoots = promoteLinksetRoots(scene, destinationLocalIds)
+            .filter { it.localId != sourceRoot.localId }
+        val destinationTargets = ArrayList<GeometrySnapTarget>()
+        for (destRoot in destinationRoots) {
+            val _ = destinationTargets.addAll(
+                extractLinksetSnapTargets(
+                    scene = scene,
+                    root = destRoot,
+                    enabledKinds = destinationKinds,
+                    meshProvider = meshProvider,
+                ),
+            )
+        }
+        if (GeometrySnapKind.PIVOT in destinationKinds && customDestinationWorldPivots.isNotEmpty()) {
+            for (pivot in customDestinationWorldPivots) {
+                if (isFiniteVec3(pivot)) {
+                    destinationTargets += GeometrySnapTarget(
+                        kind = GeometrySnapKind.PIVOT,
+                        position = pivot,
+                        normal = null,
+                        sourceLocalId = 0L,
+                        faceIndex = -1,
+                    )
+                }
+            }
+        }
+        if (destinationTargets.isEmpty()) return null
+        val sortedDestinations = BuildTransformGridSolver.sortSnapTargets(destinationTargets)
+
+        var bestSource: GeometrySnapTarget? = null
+        var bestDest: GeometrySnapTarget? = null
+        var bestDistance = Float.POSITIVE_INFINITY
+        for (src in sourceTargets) {
+            val match = BuildTransformGridSolver.findNearestSnapTarget(
+                queryPoint = src.position,
+                candidates = sortedDestinations,
+                snapRadius = snapRadius,
+                allowedKinds = destinationKinds,
+            ) ?: continue
+            val currentSrc = bestSource
+            val currentDest = bestDest
+            if (currentSrc == null || currentDest == null || match.distance < bestDistance - SNAP_PAIR_TIE_EPSILON) {
+                bestSource = src
+                bestDest = match.target
+                bestDistance = match.distance
+            } else if (abs(match.distance - bestDistance) <= SNAP_PAIR_TIE_EPSILON) {
+                val destCmp = BuildTransformGridSolver.compareSnapTargets(match.target, currentDest)
+                val srcCmp = BuildTransformGridSolver.compareSnapTargets(src, currentSrc)
+                if (destCmp < 0 || (destCmp == 0 && srcCmp < 0)) {
+                    bestSource = src
+                    bestDest = match.target
+                    bestDistance = match.distance
+                }
+            }
+        }
+        val chosenSrc = bestSource ?: return null
+        val chosenDest = bestDest ?: return null
+        return solveGeometrySnapAlign(
+            root = sourceRoot,
+            sourceTarget = chosenSrc,
+            destinationTarget = chosenDest,
+            faceNormalMode = faceNormalMode,
+            isMovable = isMovable,
+            regionSizeX = regionSizeX,
+            regionSizeY = regionSizeY,
+            maxRegionZ = maxRegionZ,
+        )
+    }
+
+    private fun defaultPrimMeshForSnap(obj: SimObject): PrimMesh? {
+        if (obj.pcode != PCode.PRIM || obj.sculpt != null) return null
+        return PrimVolume.build(obj.params)
+    }
+
+    private fun isFiniteVec3(v: Vec3): Boolean = v.x.isFinite() && v.y.isFinite() && v.z.isFinite()
 
     private data class LinksetEntry(
         val root: SimObject,
