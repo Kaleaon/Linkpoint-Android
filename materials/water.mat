@@ -231,15 +231,14 @@ fragment {
             vec2 bigWave = vWorld.xy * vec2(0.04, 0.04) + materialParams.uWaveDir1 * t * 0.055;
             vec2 littleA = vWorld.xy * vec2(0.45, 0.9) + materialParams.uWaveDir2 * t * 0.13;
             vec2 littleB = vWorld.xy * vec2(0.1, 0.2) + materialParams.uWaveDir1 * t * 0.1;
-            vec3 wave1 = mix(texture(materialParams_uNormalMap, bigWave).rgb * 2.0 - 1.0,
-                              texture(materialParams_uNormalMap2, bigWave).rgb * 2.0 - 1.0,
-                              materialParams.uWaterBlend);
-            vec3 wave2 = mix(texture(materialParams_uNormalMap, littleA).rgb * 2.0 - 1.0,
-                              texture(materialParams_uNormalMap2, littleA).rgb * 2.0 - 1.0,
-                              materialParams.uWaterBlend);
-            vec3 wave3 = mix(texture(materialParams_uNormalMap, littleB).rgb * 2.0 - 1.0,
-                              texture(materialParams_uNormalMap2, littleB).rgb * 2.0 - 1.0,
-                              materialParams.uWaterBlend);
+            vec3 wave1 = texture(materialParams_uNormalMap, bigWave).rgb * 2.0 - 1.0;
+            vec3 wave2 = texture(materialParams_uNormalMap, littleA).rgb * 2.0 - 1.0;
+            vec3 wave3 = texture(materialParams_uNormalMap, littleB).rgb * 2.0 - 1.0;
+            if (materialParams.uWaterBlend > 0.001) {
+                wave1 = mix(wave1, texture(materialParams_uNormalMap2, bigWave).rgb * 2.0 - 1.0, materialParams.uWaterBlend);
+                wave2 = mix(wave2, texture(materialParams_uNormalMap2, littleA).rgb * 2.0 - 1.0, materialParams.uWaterBlend);
+                wave3 = mix(wave3, texture(materialParams_uNormalMap2, littleB).rgb * 2.0 - 1.0, materialParams.uWaterBlend);
+            }
             // Turbulence (Killer Frost water prims, spec §3 `T`, 0-1; Phase 5
             // track, step (c)+(d)): a trunk choice — the spec gives the key
             // and range but no formula. A uniform scale of wavef would be
@@ -419,34 +418,53 @@ fragment {
             float refractDisp = materialParams.uRefractionDispersion;
             vec2 baseRtUv = uvToRenderTargetUV(clamp(refractUv, vec2(0.002), vec2(0.998)));
             float columnDepth = max(materialParams.uRefractionDepth, 0.01);
+            highp float baseDepth = 0.0;
+            highp float waterViewZ = linearizeRefractionDepth(waterDepth);
             if (materialParams.uUseRefractionDepth > 0.5) {
                 // Pre-sample un-offset depth to dampen refraction UV offset near the shore so
                 // ultra-shallow water does not pull distant dry terrain pixels into the water edge.
-                highp float baseDepth = texture(materialParams_uRefractionDepthMap, baseRtUv).r;
-                highp float baseWaterViewZ = linearizeRefractionDepth(waterDepth);
+                baseDepth = texture(materialParams_uRefractionDepthMap, baseRtUv).r;
                 highp float baseSceneViewZ = linearizeRefractionDepth(baseDepth);
-                float baseColumnDepth = clamp(baseWaterViewZ - baseSceneViewZ, 0.0, 100.0);
+                float baseColumnDepth = clamp(waterViewZ - baseSceneViewZ, 0.0, 100.0);
                 refractOff *= smoothstep(0.0, max(materialParams.uShoreFadeDepth, 0.05), baseColumnDepth);
             }
-            vec2 uvR = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff * (1.0 + refractDisp), vec2(0.002), vec2(0.998)));
             vec2 uvG = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff, vec2(0.002), vec2(0.998)));
-            vec2 uvB = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff * (1.0 - refractDisp), vec2(0.002), vec2(0.998)));
-            if (materialParams.uUseRefractionDepth > 0.5) {
-                // Reversed-Z: near = 1.0, far = 0.0, so a foreground object in front of
-                // the water surface has sampled depth > waterDepth. Reject foreground
-                // samples per channel by falling back to the un-offset screen UV.
-                highp float depthR = texture(materialParams_uRefractionDepthMap, uvR).r;
-                highp float depthG = texture(materialParams_uRefractionDepthMap, uvG).r;
-                highp float depthB = texture(materialParams_uRefractionDepthMap, uvB).r;
-                if (depthR > waterDepth) uvR = baseRtUv;
-                if (depthG > waterDepth) {
-                    uvG = baseRtUv;
-                    depthG = texture(materialParams_uRefractionDepthMap, baseRtUv).r;
+            vec3 sampled;
+            if (refractDisp <= 0.0001) {
+                if (materialParams.uUseRefractionDepth > 0.5) {
+                    highp float depthG = texture(materialParams_uRefractionDepthMap, uvG).r;
+                    if (depthG > waterDepth) {
+                        uvG = baseRtUv;
+                        depthG = baseDepth;
+                    }
+                    highp float sceneViewZ = linearizeRefractionDepth(depthG);
+                    columnDepth = clamp(waterViewZ - sceneViewZ, 0.0, 100.0);
                 }
-                if (depthB > waterDepth) uvB = baseRtUv;
-                highp float waterViewZ = linearizeRefractionDepth(waterDepth);
-                highp float sceneViewZ = linearizeRefractionDepth(depthG);
-                columnDepth = clamp(waterViewZ - sceneViewZ, 0.0, 100.0);
+                sampled = texture(materialParams_uRefractionMap, uvG).rgb;
+            } else {
+                vec2 uvR = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff * (1.0 + refractDisp), vec2(0.002), vec2(0.998)));
+                vec2 uvB = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff * (1.0 - refractDisp), vec2(0.002), vec2(0.998)));
+                if (materialParams.uUseRefractionDepth > 0.5) {
+                    // Reversed-Z: near = 1.0, far = 0.0, so a foreground object in front of
+                    // the water surface has sampled depth > waterDepth. Reject foreground
+                    // samples per channel by falling back to the un-offset screen UV.
+                    highp float depthR = texture(materialParams_uRefractionDepthMap, uvR).r;
+                    highp float depthG = texture(materialParams_uRefractionDepthMap, uvG).r;
+                    highp float depthB = texture(materialParams_uRefractionDepthMap, uvB).r;
+                    if (depthR > waterDepth) uvR = baseRtUv;
+                    if (depthG > waterDepth) {
+                        uvG = baseRtUv;
+                        depthG = baseDepth;
+                    }
+                    if (depthB > waterDepth) uvB = baseRtUv;
+                    highp float sceneViewZ = linearizeRefractionDepth(depthG);
+                    columnDepth = clamp(waterViewZ - sceneViewZ, 0.0, 100.0);
+                }
+                sampled.r = texture(materialParams_uRefractionMap, uvR).r;
+                sampled.g = texture(materialParams_uRefractionMap, uvG).g;
+                sampled.b = texture(materialParams_uRefractionMap, uvB).b;
+            }
+            if (materialParams.uUseRefractionDepth > 0.5) {
                 shoreFade = smoothstep(0.0, max(materialParams.uShoreFadeDepth, 0.05), columnDepth);
                 float foamDepthBand = 1.0 - smoothstep(0.02, max(materialParams.uShoreFoamDepth, 0.05), columnDepth);
                 if (foamDepthBand > 0.001 && materialParams.uShoreFoamStrength > 0.001) {
@@ -461,10 +479,6 @@ fragment {
                     shoreFoam = foamDepthBand * lapBand * clamp(crestMask * 0.75 + slopeBoost * 0.45, 0.0, 1.0) * materialParams.uShoreFoamStrength;
                 }
             }
-            vec3 sampled;
-            sampled.r = texture(materialParams_uRefractionMap, uvR).r;
-            sampled.g = texture(materialParams_uRefractionMap, uvG).g;
-            sampled.b = texture(materialParams_uRefractionMap, uvB).b;
             sampled /= max(cameraExposure, 1e-4);
             shoreSceneColor = sampled;
             float refractFog = 1.0 - exp(-materialParams.uFogDensity * 0.6 * columnDepth);

@@ -12,7 +12,6 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
@@ -187,7 +186,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -285,7 +283,6 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
-import app.linkpoint.viewer.media.HudSharedMediaWebViewProducer
 import app.linkpoint.viewer.resolveActiveDisplayRotation
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -558,6 +555,7 @@ fun WorldScreen(
     onToggleZen: () -> Unit = {},
     onFocusChat: () -> Unit = {},
     onOpenGraphicsSettings: () -> Unit = {},
+    onOpenHudLayoutSettings: () -> Unit = {},
     onOpenMoreDestination: (String) -> Unit = {},
     onOpenWorldMap: () -> Unit = {},
     isSplitCockpitDocked: Boolean = false,
@@ -783,6 +781,7 @@ fun WorldScreen(
         onToggleZen = onToggleZen,
         onFocusChat = onFocusChat,
         onOpenGraphicsSettings = onOpenGraphicsSettings,
+        onOpenHudLayoutSettings = onOpenHudLayoutSettings,
         onOpenMoreDestination = onOpenMoreDestination,
         onOpenWorldMap = onOpenWorldMap,
         isSplitCockpitDocked = isSplitCockpitDocked,
@@ -806,6 +805,7 @@ internal fun WorldScreenHudTestHost(
     onToggleZen: () -> Unit = {},
     onFocusChat: () -> Unit = {},
     onOpenGraphicsSettings: () -> Unit = {},
+    onOpenHudLayoutSettings: () -> Unit = {},
     onOpenMoreDestination: (String) -> Unit = {},
     onOpenWorldMap: () -> Unit = {},
     isSplitCockpitDocked: Boolean = false,
@@ -850,6 +850,7 @@ internal fun WorldScreenHudTestHost(
             onToggleZen = onToggleZen,
             onFocusChat = onFocusChat,
             onOpenGraphicsSettings = onOpenGraphicsSettings,
+            onOpenHudLayoutSettings = onOpenHudLayoutSettings,
             onOpenMoreDestination = onOpenMoreDestination,
             onOpenWorldMap = onOpenWorldMap,
             isSplitCockpitDocked = isSplitCockpitDocked,
@@ -879,6 +880,7 @@ private fun WorldScreenActiveContent(
     onToggleZen: () -> Unit,
     onFocusChat: () -> Unit,
     onOpenGraphicsSettings: () -> Unit,
+    onOpenHudLayoutSettings: () -> Unit,
     onOpenMoreDestination: (String) -> Unit,
     onOpenWorldMap: () -> Unit,
     isSplitCockpitDocked: Boolean,
@@ -973,6 +975,7 @@ private fun WorldScreenActiveContent(
     state.onToggleZen = onToggleZen
     state.onFocusChat = onFocusChat
     state.onOpenGraphicsSettings = onOpenGraphicsSettings
+    state.onOpenHudLayoutSettings = onOpenHudLayoutSettings
     state.onOpenMoreDestination = onOpenMoreDestination
     state.onOpenWorldMap = onOpenWorldMap
     state.isSplitCockpitDocked = isSplitCockpitDocked
@@ -1943,44 +1946,6 @@ private fun WorldScreenState.WorldRendererPickEffects() {
 }
 
 @Composable
-private fun WorldScreenState.HudSharedMediaProducerEffect(
-    hostContainer: ViewGroup?,
-) {
-    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
-    val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
-    val latestLanguageTag by rememberUpdatedState(appLanguageTag)
-    val producer = remember(ctx, host, activeGridCacheKey, hostContainer) {
-        hostContainer?.let { container ->
-            HudSharedMediaWebViewProducer.createAndroid(
-                context = ctx,
-                session = host.session,
-                deviceTierProvider = { host.deviceTier },
-                hostContainer = container,
-                webViewStorage = host.webViewStorage,
-                gridCacheKeyProvider = { activeGridCacheKey },
-                appLanguageTagProvider = { latestLanguageTag },
-            )
-        }
-    }
-    DisposableEffect(producer) {
-        onDispose {
-            producer?.dispose()
-        }
-    }
-    LaunchedEffect(producer, isActive, isLifecycleResumed, audioSettings.mediaOn) {
-        val activeProducer = producer ?: return@LaunchedEffect
-        if (!isActive || !isLifecycleResumed || !audioSettings.mediaOn) {
-            activeProducer.clear()
-            return@LaunchedEffect
-        }
-        while (true) {
-            val _ = activeProducer.pollAndProduce()
-            delay(activeProducer.effectiveCaptureIntervalMs)
-        }
-    }
-}
-
-@Composable
 private fun WorldScreenState.WorldEngineLifecycleEffects() {
     DisposableEffect(host.worldInput) {
         val listener: (Boolean) -> Unit = { hasCapture ->
@@ -2695,29 +2660,6 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
     }
 }
 
-private class NonInteractiveOffscreenWebViewHost(
-    context: Context,
-) : FrameLayout(context) {
-    init {
-        visibility = View.VISIBLE
-        alpha = 0f
-        clipChildren = false
-        clipToPadding = false
-        descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        isFocusable = false
-        isFocusableInTouchMode = false
-        isClickable = false
-        isLongClickable = false
-    }
-
-    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean = false
-
-    override fun dispatchHoverEvent(event: MotionEvent?): Boolean = false
-
-    override fun dispatchGenericMotionEvent(event: MotionEvent?): Boolean = false
-}
-
 @Composable
 private fun WorldScreenState.WorldViewportAndOverlayHost(
     onHudSharedMediaHostChanged: (ViewGroup) -> Unit,
@@ -2758,16 +2700,9 @@ private fun WorldScreenState.WorldViewportAndOverlayHost(
                 target = worldDropTarget,
             ),
     ) {
-        AndroidView(
-            factory = { c ->
-                NonInteractiveOffscreenWebViewHost(c).also { hostView ->
-                    onHudSharedMediaHostChanged(hostView)
-                }
-            },
-            onRelease = { hostView ->
-                onHudSharedMediaHostReleased(hostView)
-            },
-            modifier = Modifier.size(1.dp),
+        HudSharedMediaOffscreenHost(
+            onHostChanged = onHudSharedMediaHostChanged,
+            onHostReleased = onHudSharedMediaHostReleased,
         )
         WorldViewportSurface(boxScope = this)
         val showStandardWorldHud = isActive && !isInPip && !theaterCockpitActive
@@ -6147,16 +6082,17 @@ internal fun WorldStatsAndPerformanceOverlay(
     } else if (showRenderStats) {
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
+        val look = LocalLinkpointLook.current
         // Compact telemetry strip (toggled via World Tools -> Stats)
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
             shape = MaterialTheme.shapes.small,
-            containerColor = cs.surface.copy(alpha = 0.78f),
+            containerColor = look.viewportOverlaySurface.copy(alpha = 0.78f),
             contentColor = cs.onSurface,
             border = if (layout.borderWidth > 0.dp) {
-                LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.75f), width = layout.borderWidth)
+                look.borderStroke(cs.outlineVariant.copy(alpha = 0.75f), width = layout.borderWidth)
             } else {
-                null
+                look.viewportOverlayBorder
             },
             useDefaultBorder = false,
             modifier = modifier
@@ -9731,25 +9667,5 @@ internal fun syncCameraRigForCreatedEngine(
         cameraRig.copyFrom(previousCameraRig)
     } else if (previousCameraRig == null) {
         cameraRig.applyForcedAvatarYaw(CameraRig.wrapAngle(sessionBodyYawRadians))
-    }
-}
-
-/**
- * Consumes leftover [PointerEventType.Scroll] events on [PointerEventPass.Main] after child
- * scrollables have had a chance to scroll, preventing mouse-wheel gestures over docked panel
- * headers, drag handles, padding, or overscrolled list edges from leaking to `WorldSurfaceView`.
- */
-internal fun Modifier.consumeUnconsumedScrollEvents(): Modifier = pointerInput(Unit) {
-    awaitPointerEventScope {
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Main)
-            if (event.type == PointerEventType.Scroll) {
-                event.changes.forEach { change ->
-                    if (!change.isConsumed) {
-                        change.consume()
-                    }
-                }
-            }
-        }
     }
 }
