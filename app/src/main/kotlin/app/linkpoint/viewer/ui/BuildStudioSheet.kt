@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.annotation.StringRes
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -950,7 +949,7 @@ private fun SyncExternalBuildTransformEffect(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BuildStudioSheet(
     host: ViewerHost,
