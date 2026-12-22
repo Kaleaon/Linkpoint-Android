@@ -375,7 +375,7 @@ class ChatAndPeopleHubTest {
 
     @Test
     fun peopleScreensAdoptDisclosureSheetAndSingleRadarSelectionBar() {
-        val peopleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
+        val peopleSrc = listOf("PeopleScreens.kt", "FriendDetailSheet.kt").joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
 
         // Friends disclosure sheet (bottom sheet on compact, side pane on >= 600.dp)
         assertTrue("FriendsScreen must expose friend_row_ rows", peopleSrc.contains("friend_row_"))
@@ -413,7 +413,7 @@ class ChatAndPeopleHubTest {
 
     @Test
     fun chatHubAdoptsActionSheetThreadSwitchersRichCardsAndGroupRoster() {
-        val chatSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText()
+        val chatSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText() + "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt").readText()
         val richSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt").readText()
 
         // Permanent per-message buttons removed

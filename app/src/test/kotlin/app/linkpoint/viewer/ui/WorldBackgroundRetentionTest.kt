@@ -169,6 +169,7 @@ class WorldBackgroundRetentionTest {
         val worldSrc =
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WorldEngineLifecycleEffects.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportSurface.kt",
             ).joinToString("\n") { resolveAppFile(it).readText() }
         val graphicsSrc =
