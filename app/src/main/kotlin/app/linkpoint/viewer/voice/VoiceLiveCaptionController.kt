@@ -11,12 +11,22 @@ import android.os.ParcelFileDescriptor
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.core.voice.VoiceController
 import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.LocalizedContextProvider
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.chat.ChatTranslationController
+import app.linkpoint.viewer.data.voiceLiveCaptionsDisplayMode
+import app.linkpoint.viewer.data.voiceLiveCaptionsSpokenLanguageTag
+import app.linkpoint.viewer.data.voiceLiveCaptionsTranslationEnabled
 import app.linkpoint.viewer.locale.AppLocaleController
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +48,37 @@ enum class VoiceCaptionError {
     UNAVAILABLE,
 }
 
+/** Per-segment on-device translation lifecycle state for a finalized voice caption. */
+enum class VoiceCaptionTranslationStatus {
+    NONE,
+    TRANSLATING,
+    TRANSLATED,
+    MODEL_DOWNLOAD_REQUIRED,
+    SKIPPED,
+    FAILED,
+}
+
+/** Display mode for translated voice live captions in the overlay. */
+enum class VoiceCaptionDisplayMode {
+    TRANSLATED_ONLY,
+    BILINGUAL,
+}
+
+/**
+ * Governance metadata surfaced when translating a voice caption requires downloading an offline
+ * ML Kit language pack under metered-network or low-storage constraints.
+ */
+data class VoiceCaptionModelDownloadPrompt(
+    val segmentId: Long,
+    val sourceText: String,
+    val sourceLanguage: String,
+    val targetLanguage: String,
+    val estimatedSizeMb: Int,
+    val isMeteredConnection: Boolean,
+    val wifiOnlyEnabled: Boolean,
+    val isLowStorage: Boolean,
+)
+
 /** A single speaker-attributed live caption line (partial or finalized). */
 data class VoiceCaptionSegment(
     val id: Long,
@@ -46,6 +87,10 @@ data class VoiceCaptionSegment(
     val text: String,
     val timestampMs: Long,
     val isFinal: Boolean,
+    val translatedText: String? = null,
+    val sourceLanguage: String? = null,
+    val targetLanguage: String? = null,
+    val translationStatus: VoiceCaptionTranslationStatus = VoiceCaptionTranslationStatus.NONE,
 )
 
 /** UI-observable state for incoming WebRTC voice live captions and session transcripts. */
@@ -57,6 +102,10 @@ data class VoiceCaptionState(
     val segments: List<VoiceCaptionSegment> = emptyList(),
     val partialSegment: VoiceCaptionSegment? = null,
     val error: VoiceCaptionError? = null,
+    val translationEnabled: Boolean = false,
+    val spokenLanguageTag: String? = null,
+    val displayMode: VoiceCaptionDisplayMode = VoiceCaptionDisplayMode.BILINGUAL,
+    val pendingModelDownload: VoiceCaptionModelDownloadPrompt? = null,
 ) {
     /**
      * Returns up to [maxLines] latest lines for the compact overlay, combining recent finalized
@@ -76,7 +125,11 @@ data class VoiceCaptionState(
     val hasTranscript: Boolean
         get() = segments.isNotEmpty() || !partialSegment?.text.isNullOrBlank()
 
-    /** Formats the session transcript as timestamped `Speaker: text` lines for copy/save. */
+    /**
+     * Formats the session transcript as timestamped lines for copy/save.
+     * Outputs bilingual lines with language pair, translated text, and original text when a
+     * translation is present, and preserves single-language `Speaker: text` formatting otherwise.
+     */
     fun formatTranscript(formatTimestamp: (Long) -> String = ::formatCaptionTimestamp): String {
         val all = buildList {
             addAll(segments)
@@ -87,7 +140,19 @@ data class VoiceCaptionState(
         }
         return all.joinToString(separator = "\n") { seg ->
             val time = formatTimestamp(seg.timestampMs)
-            "[$time] ${seg.speakerName}: ${seg.text}"
+            val translated = seg.translatedText?.takeIf { it.isNotBlank() }
+            if (translated != null) {
+                val src = seg.sourceLanguage?.takeIf { it.isNotBlank() }
+                val dst = seg.targetLanguage?.takeIf { it.isNotBlank() }
+                val langPair = if (src != null && dst != null) {
+                    " [${src.uppercase(Locale.US)}->${dst.uppercase(Locale.US)}]"
+                } else {
+                    ""
+                }
+                "[$time] ${seg.speakerName}$langPair: $translated (${seg.text})"
+            } else {
+                "[$time] ${seg.speakerName}: ${seg.text}"
+            }
         }
     }
 
@@ -466,6 +531,14 @@ class VoiceLiveCaptionController(
     private val speakerHoldWindowMs: Long = DEFAULT_SPEAKER_HOLD_MS,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
     internal val ringBuffer: VoiceCaptionPcmRingBuffer = VoiceCaptionPcmRingBuffer(),
+    initialTranslationEnabled: Boolean = false,
+    initialSpokenLanguageTag: String? = null,
+    initialDisplayMode: VoiceCaptionDisplayMode = VoiceCaptionDisplayMode.BILINGUAL,
+    translationScope: CoroutineScope? = null,
+    private val translationDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val translateAdHoc: (
+        suspend (text: String, allowMeteredDownload: Boolean) -> ChatTranslationController.AdHocTranslationOutcome
+    )? = null,
 ) {
     constructor(
         context: Context,
@@ -473,6 +546,13 @@ class VoiceLiveCaptionController(
         resolveSpeakerName: (UUID) -> String?,
         localAgentIdProvider: () -> UUID?,
         initialEnabled: Boolean = false,
+        initialTranslationEnabled: Boolean = false,
+        initialSpokenLanguageTag: String? = null,
+        initialDisplayMode: VoiceCaptionDisplayMode = VoiceCaptionDisplayMode.BILINGUAL,
+        translationScope: CoroutineScope? = null,
+        translateAdHoc: (
+            suspend (text: String, allowMeteredDownload: Boolean) -> ChatTranslationController.AdHocTranslationOutcome
+        )? = null,
     ) : this(
         isSupportedProvider = { VoiceLiveCaptionCapabilities.isSupported(context) },
         recognizerClient = AndroidPipeVoiceCaptionRecognizer(context),
@@ -480,11 +560,22 @@ class VoiceLiveCaptionController(
         resolveSpeakerName = resolveSpeakerName,
         localAgentIdProvider = localAgentIdProvider,
         initialEnabled = initialEnabled,
+        initialTranslationEnabled = initialTranslationEnabled,
+        initialSpokenLanguageTag = initialSpokenLanguageTag,
+        initialDisplayMode = initialDisplayMode,
+        translationScope = translationScope,
+        translateAdHoc = translateAdHoc,
     )
 
     private val lock = Any()
     private val supported: Boolean = isSupportedProvider()
     private var enabled: Boolean = supported && initialEnabled
+    private var translationEnabled: Boolean = initialTranslationEnabled
+    private var spokenLanguageTag: String? = initialSpokenLanguageTag?.trim()?.takeIf { it.isNotEmpty() }
+    private var displayMode: VoiceCaptionDisplayMode = initialDisplayMode
+    private var activeTranslationScope: CoroutineScope? = translationScope
+    private var translationGeneration: Long = 0L
+    private val translationJobs = mutableMapOf<Long, Job>()
     private var voiceSessionState: VoiceSessionState = VoiceSessionState.IDLE
     private var pipelineActive: Boolean = false
     private var nextSegmentId: Long = 1L
@@ -499,6 +590,9 @@ class VoiceLiveCaptionController(
             supported = supported,
             enabled = enabled,
             active = false,
+            translationEnabled = translationEnabled,
+            spokenLanguageTag = spokenLanguageTag,
+            displayMode = displayMode,
         ),
     )
     val state: StateFlow<VoiceCaptionState> = _state.asStateFlow()
@@ -540,9 +634,12 @@ class VoiceLiveCaptionController(
         override fun onFinalCaption(text: String) {
             val trimmed = text.trim()
             if (trimmed.isEmpty()) return
+            var translateSegmentId: Long? = null
+            var capturedGeneration = 0L
             synchronized(lock) {
                 if (!pipelineActive) return
                 val (speakerId, speakerName) = resolveCurrentSpeakerLocked()
+                val shouldTranslate = translationEnabled && translateAdHoc != null && activeTranslationScope != null
                 val finalized = VoiceCaptionSegment(
                     id = nextSegmentId++,
                     speakerId = speakerId,
@@ -550,6 +647,11 @@ class VoiceLiveCaptionController(
                     text = trimmed,
                     timestampMs = clockMs(),
                     isFinal = true,
+                    translationStatus = if (shouldTranslate) {
+                        VoiceCaptionTranslationStatus.TRANSLATING
+                    } else {
+                        VoiceCaptionTranslationStatus.NONE
+                    },
                 )
                 val updated = (_state.value.segments + finalized).takeLast(maxStoredSegments)
                 _state.value = _state.value.copy(
@@ -557,6 +659,19 @@ class VoiceLiveCaptionController(
                     segments = updated,
                     partialSegment = null,
                     error = null,
+                )
+                if (shouldTranslate) {
+                    translateSegmentId = finalized.id
+                    capturedGeneration = translationGeneration
+                }
+            }
+            val segId = translateSegmentId
+            if (segId != null) {
+                launchSegmentTranslation(
+                    segmentId = segId,
+                    sourceText = trimmed,
+                    generation = capturedGeneration,
+                    allowMeteredDownload = false,
                 )
             }
         }
@@ -579,6 +694,9 @@ class VoiceLiveCaptionController(
     /** Subscribes to [voiceController]'s session state and participant speaking updates. */
     fun startObserving(scope: CoroutineScope, voiceController: VoiceController) {
         synchronized(lock) {
+            if (activeTranslationScope == null) {
+                activeTranslationScope = scope
+            }
             observerJobs.forEach { it.cancel() }
             observerJobs = listOf(
                 scope.launch {
@@ -588,6 +706,108 @@ class VoiceLiveCaptionController(
                     voiceController.participants.collect { onParticipantsUpdated(it) }
                 },
             )
+        }
+    }
+
+    /** Enables or disables on-device translation of finalized voice captions. */
+    fun setTranslationEnabled(enable: Boolean) {
+        synchronized(lock) {
+            if (translationEnabled == enable) return
+            translationEnabled = enable
+            if (!enable) {
+                cancelTranslationJobsLocked()
+                val cleanedSegments = _state.value.segments.map { seg ->
+                    if (seg.translationStatus == VoiceCaptionTranslationStatus.TRANSLATING) {
+                        seg.copy(translationStatus = VoiceCaptionTranslationStatus.NONE)
+                    } else {
+                        seg
+                    }
+                }
+                _state.value = _state.value.copy(
+                    translationEnabled = false,
+                    segments = cleanedSegments,
+                    pendingModelDownload = null,
+                )
+            } else {
+                _state.value = _state.value.copy(translationEnabled = true)
+            }
+        }
+    }
+
+    /**
+     * Sets an optional BCP-47 spoken language override for the on-device speech recognizer.
+     * Pass `null` or blank to follow the active app locale. Restarts an active recognition
+     * session cleanly while preserving finalized transcript segments.
+     */
+    fun setSpokenLanguageTag(languageTag: String?) {
+        val normalized = languageTag?.trim()?.takeIf { it.isNotEmpty() }
+        synchronized(lock) {
+            if (spokenLanguageTag == normalized) return
+            spokenLanguageTag = normalized
+            _state.value = _state.value.copy(
+                spokenLanguageTag = normalized,
+                error = null,
+            )
+            if (pipelineActive) {
+                stopPipelineLocked()
+                reconcilePipelineLocked()
+            }
+        }
+    }
+
+    /** Sets whether translated captions render as bilingual or translated-only lines. */
+    fun setDisplayMode(mode: VoiceCaptionDisplayMode) {
+        synchronized(lock) {
+            if (displayMode == mode) return
+            displayMode = mode
+            _state.value = _state.value.copy(displayMode = mode)
+        }
+    }
+
+    /**
+     * Confirms a pending governed offline language-pack download and retries translating the
+     * triggering caption segment. Low-storage blocks cannot be bypassed.
+     */
+    fun confirmPendingModelDownload() {
+        var promptToRetry: VoiceCaptionModelDownloadPrompt? = null
+        var capturedGeneration = 0L
+        synchronized(lock) {
+            val prompt = _state.value.pendingModelDownload ?: return
+            if (prompt.isLowStorage) {
+                _state.value = _state.value.copy(pendingModelDownload = null)
+                return
+            }
+            val updatedSegments = _state.value.segments.map { seg ->
+                if (seg.id == prompt.segmentId) {
+                    seg.copy(translationStatus = VoiceCaptionTranslationStatus.TRANSLATING)
+                } else {
+                    seg
+                }
+            }
+            _state.value = _state.value.copy(
+                segments = updatedSegments,
+                pendingModelDownload = null,
+            )
+            if (translationEnabled && translateAdHoc != null && activeTranslationScope != null) {
+                promptToRetry = prompt
+                capturedGeneration = translationGeneration
+            }
+        }
+        val prompt = promptToRetry ?: return
+        launchSegmentTranslation(
+            segmentId = prompt.segmentId,
+            sourceText = prompt.sourceText,
+            generation = capturedGeneration,
+            allowMeteredDownload = true,
+        )
+    }
+
+    /** Dismisses the pending offline model download banner while keeping original captions visible. */
+    fun dismissPendingModelDownload() {
+        synchronized(lock) {
+            if (_state.value.pendingModelDownload != null) {
+                _state.value = _state.value.copy(pendingModelDownload = null)
+            }
         }
     }
 
@@ -663,10 +883,12 @@ class VoiceLiveCaptionController(
     /** Clears stored session transcript lines and any live partial caption. */
     fun clearTranscript() {
         synchronized(lock) {
+            cancelTranslationJobsLocked()
             _state.value = _state.value.copy(
                 segments = emptyList(),
                 partialSegment = null,
                 error = null,
+                pendingModelDownload = null,
             )
         }
     }
@@ -674,6 +896,7 @@ class VoiceLiveCaptionController(
     /** Stops captioning and clears session-scoped transcript data (e.g. on logout/account switch). */
     fun resetForDisconnect() {
         synchronized(lock) {
+            cancelTranslationJobsLocked()
             voiceSessionState = VoiceSessionState.IDLE
             currentParticipants = emptyMap()
             lastActiveSpeakerId = null
@@ -686,6 +909,7 @@ class VoiceLiveCaptionController(
                 segments = emptyList(),
                 partialSegment = null,
                 error = null,
+                pendingModelDownload = null,
             )
         }
     }
@@ -693,11 +917,117 @@ class VoiceLiveCaptionController(
     /** Releases observers, audio tap, ring buffer, and recognizer resources. */
     fun release() {
         synchronized(lock) {
+            cancelTranslationJobsLocked()
             observerJobs.forEach { it.cancel() }
             observerJobs = emptyList()
             stopPipelineLocked()
             recognizerClient.release()
+            _state.value = _state.value.copy(pendingModelDownload = null)
         }
+    }
+
+    private fun launchSegmentTranslation(
+        segmentId: Long,
+        sourceText: String,
+        generation: Long,
+        allowMeteredDownload: Boolean,
+    ) {
+        val translator = translateAdHoc ?: return
+        val scope = synchronized(lock) { activeTranslationScope } ?: return
+        val job = scope.launch(translationDispatcher) {
+            val outcome = try {
+                translator(sourceText, allowMeteredDownload)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                synchronized(lock) {
+                    translationJobs.remove(segmentId)
+                    if (generation != translationGeneration || !translationEnabled) return@synchronized
+                    patchSegmentLocked(segmentId) { seg ->
+                        seg.copy(translationStatus = VoiceCaptionTranslationStatus.FAILED)
+                    }
+                }
+                return@launch
+            }
+            synchronized(lock) {
+                translationJobs.remove(segmentId)
+                if (generation != translationGeneration || !translationEnabled) return@synchronized
+                when (val res = outcome.result) {
+                    is TranslationResult.Translated -> {
+                        patchSegmentLocked(segmentId) { seg ->
+                            seg.copy(
+                                translatedText = res.translatedText,
+                                sourceLanguage = res.sourceLanguage,
+                                targetLanguage = res.targetLanguage,
+                                translationStatus = VoiceCaptionTranslationStatus.TRANSLATED,
+                            )
+                        }
+                        if (_state.value.pendingModelDownload?.segmentId == segmentId) {
+                            _state.value = _state.value.copy(pendingModelDownload = null)
+                        }
+                    }
+
+                    is TranslationResult.ModelDownloadRequired -> {
+                        patchSegmentLocked(segmentId) { seg ->
+                            seg.copy(
+                                sourceLanguage = res.sourceLanguage,
+                                targetLanguage = res.targetLanguage,
+                                translationStatus = VoiceCaptionTranslationStatus.MODEL_DOWNLOAD_REQUIRED,
+                            )
+                        }
+                        _state.value = _state.value.copy(
+                            pendingModelDownload = VoiceCaptionModelDownloadPrompt(
+                                segmentId = segmentId,
+                                sourceText = sourceText,
+                                sourceLanguage = res.sourceLanguage,
+                                targetLanguage = res.targetLanguage,
+                                estimatedSizeMb = res.estimatedSizeMb,
+                                isMeteredConnection = outcome.isMeteredConnection,
+                                wifiOnlyEnabled = outcome.wifiOnlyEnabled,
+                                isLowStorage = outcome.isLowStorage,
+                            ),
+                        )
+                    }
+
+                    is TranslationResult.Skipped -> {
+                        patchSegmentLocked(segmentId) { seg ->
+                            seg.copy(translationStatus = VoiceCaptionTranslationStatus.SKIPPED)
+                        }
+                    }
+
+                    is TranslationResult.Error -> {
+                        patchSegmentLocked(segmentId) { seg ->
+                            seg.copy(translationStatus = VoiceCaptionTranslationStatus.FAILED)
+                        }
+                    }
+                }
+            }
+        }
+        synchronized(lock) {
+            if (generation != translationGeneration || !translationEnabled) {
+                job.cancel()
+            } else {
+                translationJobs.put(segmentId, job)?.cancel()
+            }
+        }
+    }
+
+    private fun patchSegmentLocked(
+        segmentId: Long,
+        transform: (VoiceCaptionSegment) -> VoiceCaptionSegment,
+    ) {
+        val current = _state.value.segments
+        val idx = current.indexOfFirst { it.id == segmentId }
+        if (idx < 0) return
+        val updated = current.toMutableList()
+        updated[idx] = transform(current[idx])
+        _state.value = _state.value.copy(segments = updated)
+    }
+
+    private fun cancelTranslationJobsLocked() {
+        translationGeneration++
+        translationJobs.values.forEach { it.cancel() }
+        translationJobs.clear()
     }
 
     private fun reconcilePipelineLocked(languageTagOverride: String? = null) {
@@ -706,8 +1036,9 @@ class VoiceLiveCaptionController(
             pipelineActive = true
             ringBuffer.reset()
             setAudioTap(true, pcmSink)
-            if (languageTagOverride != null) {
-                recognizerClient.start(ringBuffer, recognizerCallback, languageTagOverride)
+            val effectiveLanguageTag = spokenLanguageTag ?: languageTagOverride?.takeIf { it.isNotBlank() }
+            if (effectiveLanguageTag != null) {
+                recognizerClient.start(ringBuffer, recognizerCallback, effectiveLanguageTag)
             } else {
                 recognizerClient.start(ringBuffer, recognizerCallback)
             }
@@ -778,4 +1109,55 @@ class VoiceLiveCaptionController(
                 VoiceCaptionError.UNAVAILABLE
         }
     }
+}
+
+internal fun ViewerHost.createVoiceLiveCaptionController(): VoiceLiveCaptionController = VoiceLiveCaptionController(
+    context = app,
+    voiceEngine = voiceEngine,
+    resolveSpeakerName = { session.knownName(it) },
+    localAgentIdProvider = { session.selfId },
+    initialEnabled = prefs.voiceLiveCaptionsEnabled,
+    initialTranslationEnabled = prefs.voiceLiveCaptionsTranslationEnabled,
+    initialSpokenLanguageTag = prefs.voiceLiveCaptionsSpokenLanguageTag,
+    initialDisplayMode = prefs.voiceLiveCaptionsDisplayMode,
+    translationScope = scope,
+    translateAdHoc = { text, allowMeteredDownload ->
+        val controller = chatTranslationControllerRef
+        if (controller == null) {
+            ChatTranslationController.AdHocTranslationOutcome(
+                result = TranslationResult.Error(
+                    localizedHostString(R.string.social_chat_translation_error_translation_failed),
+                ),
+                isMeteredConnection = networkMonitor.isMetered.value,
+                wifiOnlyEnabled = chatTranslationWifiOnly.value,
+                isLowStorage = false,
+            )
+        } else {
+            controller.translateAdHoc(
+                text = text,
+                allowMeteredDownload = allowMeteredDownload,
+                sourceLanguageHint = prefs.voiceLiveCaptionsSpokenLanguageTag,
+            )
+        }
+    },
+)
+
+fun ViewerHost.setVoiceLiveCaptionsEnabled(enabled: Boolean) {
+    prefs.voiceLiveCaptionsEnabled = enabled
+    voiceLiveCaptions.setEnabled(enabled)
+}
+
+fun ViewerHost.setVoiceLiveCaptionsTranslationEnabled(enabled: Boolean) {
+    prefs.voiceLiveCaptionsTranslationEnabled = enabled
+    voiceLiveCaptions.setTranslationEnabled(enabled)
+}
+
+fun ViewerHost.setVoiceLiveCaptionsSpokenLanguageTag(languageTag: String?) {
+    prefs.voiceLiveCaptionsSpokenLanguageTag = languageTag
+    voiceLiveCaptions.setSpokenLanguageTag(languageTag)
+}
+
+fun ViewerHost.setVoiceLiveCaptionsDisplayMode(mode: VoiceCaptionDisplayMode) {
+    prefs.voiceLiveCaptionsDisplayMode = mode
+    voiceLiveCaptions.setDisplayMode(mode)
 }
