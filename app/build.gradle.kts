@@ -1714,7 +1714,7 @@ internal object SkinContractsVerifier {
             "accessibilityGuardrails",
         )
     private val requiredShaders = listOf("REFRACTIVE_GLASS_AGSL", "FRUTIGER_AERO_GLOSS_AGSL")
-    private val requiredSurfaceTreatments = setOf("STANDARD", "BEVEL", "GLOSS", "FROSTED")
+    private val requiredSurfaceTreatments = setOf("STANDARD", "BEVEL", "GLOSS", "FROSTED", "AQUA_PORCELAIN")
     private val expectedNavChrome =
         setOf(
             "BOTTOM_DOCK",
