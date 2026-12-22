@@ -70,6 +70,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.EmailValidator
 import app.linkpoint.core.net.ProfileFeedUploadResult
 import app.linkpoint.core.net.WebProfileSnapshotClient
+import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -610,6 +611,7 @@ fun SnapshotPreviewSheet(
                 SnapshotPreviewImageCard(
                     displayBmp = framedPreviewBitmap ?: rawBitmap,
                     beforeBmp = framedBeforeBitmap ?: beforeBitmap,
+                    beforeBmpKey = beforeBitmap,
                     beforeLabel = beforeLabel,
                     retaking = retaking,
                     framingMode = framingMode,
@@ -2118,6 +2120,7 @@ private fun SnapshotPreviewFeeAndStatusSection(
 private fun SnapshotPreviewImageCard(
     displayBmp: Bitmap?,
     beforeBmp: Bitmap? = null,
+    beforeBmpKey: Any? = beforeBmp,
     beforeLabel: String? = null,
     retaking: Boolean,
     framingMode: SnapshotFramingMode,
@@ -2133,6 +2136,13 @@ private fun SnapshotPreviewImageCard(
     onFramingModeChange: (SnapshotFramingMode) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val validBeforeBmp = beforeBmp?.takeUnless { it.isRecycled }
+    var splitCurtainEnabled by remember(beforeBmpKey) { mutableStateOf(beforeBmpKey != null) }
+    var splitRatio by remember(beforeBmpKey) {
+        mutableFloatStateOf(CinematicLook.DEFAULT_SPLIT_WIPE_RATIO)
+    }
+    val splitCurtainActive =
+        !retaking && displayBmp != null && !displayBmp.isRecycled && validBeforeBmp != null && splitCurtainEnabled
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
             modifier = Modifier
@@ -2177,7 +2187,17 @@ private fun SnapshotPreviewImageCard(
                     label = stringResource(R.string.snapshot_preview_capturing),
                 )
             } else {
-                SnapshotPreviewBeforeAfterImage(displayBmp, beforeBmp, beforeLabel, retaking, framingMode)
+                SnapshotPreviewBeforeAfterImage(
+                    displayBmp = displayBmp,
+                    beforeBmp = beforeBmp,
+                    beforeLabel = beforeLabel,
+                    retaking = retaking,
+                    framingMode = framingMode,
+                    splitCurtainEnabled = splitCurtainEnabled,
+                    splitRatio = splitRatio,
+                    onSplitCurtainEnabledChange = { splitCurtainEnabled = it },
+                    onSplitRatioChange = { splitRatio = it },
+                )
             }
 
             if (showMotionBadge) {
@@ -2185,7 +2205,12 @@ private fun SnapshotPreviewImageCard(
                     isAnimatedLoop = isAnimatedLoop,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(8.dp),
+                        .padding(
+                            start = 8.dp,
+                            top = if (splitCurtainActive) 40.dp else 8.dp,
+                            end = 8.dp,
+                            bottom = 8.dp,
+                        ),
                 )
             }
 

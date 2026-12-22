@@ -3,29 +3,44 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.PhotoLookFilter
+import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.ReplayMicroVideoClip
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.gles.resolveEffectiveGlesCinematicGrade
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -282,6 +297,150 @@ class LookCompareComposeTest {
             assertFalse(host.cinematicLookComparison.value.bypassActive)
         } finally {
             if (!afterBmp.isRecycled) afterBmp.recycle()
+        }
+    }
+
+    @Test
+    fun glesCinematicGradeHonorsBypassWithNeutralAndPinnedReference() {
+        val activeLook = CinematicLookSettings(
+            lookFilter = PhotoLookFilter.GOLDEN_FILM,
+            exposureEv = 0.7f,
+            contrast = 1.3f,
+            isolateSelfOnly = true,
+            studioBackdrop = StudioBackdropMode.STUDIO_BLACK,
+        )
+        val pinnedRef = CinematicLookSettings(
+            lookFilter = PhotoLookFilter.NOIR,
+            exposureEv = -0.25f,
+            contrast = 1.15f,
+        )
+
+        val activeGrade = resolveEffectiveGlesCinematicGrade(
+            look = activeLook,
+            comparison = CinematicLookComparisonState.DEFAULT,
+        )
+        assertEquals(CinematicLook.resolve(activeLook), activeGrade)
+
+        val neutralBypassGrade = resolveEffectiveGlesCinematicGrade(
+            look = activeLook,
+            comparison = CinematicLookComparisonState(bypassActive = true),
+        )
+        assertEquals(CinematicLook.resolve(CinematicLookSettings.DEFAULT), neutralBypassGrade)
+
+        val refBypassGrade = resolveEffectiveGlesCinematicGrade(
+            look = activeLook,
+            comparison = CinematicLookComparisonState(
+                bypassActive = true,
+                referenceLook = pinnedRef,
+            ),
+        )
+        assertEquals(CinematicLook.resolve(pinnedRef), refBypassGrade)
+    }
+
+    @Test
+    fun splitWipeOverlayUsesPhysicalLeftToRightCoordinatesInRtlLocale() {
+        var ratio by mutableFloatStateOf(0.25f)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = 320.dp, height = 180.dp)) {
+                        ViewportLookCompareOverlay(
+                            visible = true,
+                            splitRatio = ratio,
+                            beforeLabel = "Before",
+                            onSplitRatioChange = { ratio = it },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val overlayBounds = composeRule.onNodeWithTag("viewport_look_compare_overlay").getUnclippedBoundsInRoot()
+        val beforeBounds = composeRule.onNodeWithTag("viewport_look_compare_before_badge").getUnclippedBoundsInRoot()
+        val afterBounds = composeRule.onNodeWithTag("viewport_look_compare_after_badge").getUnclippedBoundsInRoot()
+        val handleBounds = composeRule.onNodeWithTag("viewport_look_compare_handle").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected Before badge on physical left of After badge in RTL (before=$beforeBounds, after=$afterBounds)",
+            beforeBounds.left < afterBounds.left,
+        )
+        val overlayCenterX = (overlayBounds.left + overlayBounds.right) / 2f
+        val handleCenterX = (handleBounds.left + handleBounds.right) / 2f
+        assertTrue(
+            "Expected handle at splitRatio=0.25 to be left of overlay center in RTL (handle=$handleCenterX, center=$overlayCenterX)",
+            handleCenterX < overlayCenterX,
+        )
+
+        val _ = composeRule.onNodeWithTag("viewport_look_compare_handle").performTouchInput {
+            swipeRight(startX = centerX, endX = centerX + 80f)
+        }
+        composeRule.waitForIdle()
+        assertTrue("Expected dragging right in RTL to increase splitRatio (got $ratio)", ratio > 0.25f)
+    }
+
+    @Test
+    fun snapshotPreviewOffsetsMotionBadgeBelowBeforeBadgeAndPreservesSplitStateAcrossFraming() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prevBattery = host.batterySaverEnabled.value
+        host.batterySaverEnabled.value = false
+        val afterBmp = createBitmap(128, 72, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(210, 140, 80))
+        }
+        val beforeBmp = createBitmap(128, 72, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(120, 120, 120))
+        }
+        val motionClip = ReplayMicroVideoClip(
+            mp4Bytes = byteArrayOf(0x00, 0x00, 0x00, 0x18),
+            durationMs = 1500L,
+            presentationTimestampUs = 0L,
+            width = 128,
+            height = 72,
+        )
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    SnapshotPreviewSheet(
+                        host = host,
+                        rawBitmap = afterBmp,
+                        beforeBitmap = beforeBmp,
+                        motionReplayClip = motionClip,
+                        selectedFormat = SnapshotFormat.JPEG,
+                        selectedResolution = SnapshotResolution.NATIVE,
+                        hideHudBeforeCapture = false,
+                        retaking = false,
+                        onSelectFormat = {},
+                        onSelectResolution = {},
+                        onHideHudBeforeCaptureChange = {},
+                        onRetake = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val beforeBadgeBounds = composeRule.onNodeWithTag("snapshot_preview_before_badge").getUnclippedBoundsInRoot()
+            val motionBadgeBounds = composeRule.onNodeWithTag("snapshot_preview_motion_badge").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected motion badge below Before badge when split curtain active (motion=$motionBadgeBounds, before=$beforeBadgeBounds)",
+                motionBadgeBounds.top >= beforeBadgeBounds.bottom,
+            )
+
+            // Disable the split curtain, then switch framing mode; async framing update must not re-enable split curtain.
+            val _ = composeRule.onNodeWithTag("snapshot_preview_split_compare_toggle").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("snapshot_preview_split_overlay").assertDoesNotExist()
+
+            val _ = composeRule.onNodeWithTag("snapshot_preview_frame_fit").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("snapshot_preview_split_overlay").assertDoesNotExist()
+        } finally {
+            host.batterySaverEnabled.value = prevBattery
+            if (!afterBmp.isRecycled) afterBmp.recycle()
+            if (!beforeBmp.isRecycled) beforeBmp.recycle()
         }
     }
 }

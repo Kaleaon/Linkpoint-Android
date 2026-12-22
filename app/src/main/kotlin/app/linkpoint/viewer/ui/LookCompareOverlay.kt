@@ -11,11 +11,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,11 +31,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -417,23 +417,27 @@ private fun SplitWipeDividerChrome(
 
     BoxWithConstraints(
         modifier = modifier.testTag(overlayTestTag),
+        contentAlignment = AbsoluteAlignment.TopLeft,
     ) {
         val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val splitXPx = (widthPx * clampedRatio).roundToInt()
-        val handleStripWidthPx = with(density) { 48.dp.toPx() }.roundToInt()
+        val handleStripWidthPx = with(density) { 48.dp.roundToPx() }
+        val scrimHalfWidthPx = with(density) { 2.dp.roundToPx() }
+        val lineHalfWidthPx = with(density) { 1.dp.roundToPx() }
 
-        // Non-touch-intercepting Before / After badges pinned near the top corners.
+        // Non-touch-intercepting Before / After badges pinned near the physical top-left / top-right corners
+        // to match the physical left-to-right clipRect and Filament sub-viewport geometry in RTL locales.
         SplitBadgePill(
             text = beforeLabel,
             modifier = Modifier
-                .align(Alignment.TopStart)
+                .align(AbsoluteAlignment.TopLeft)
                 .padding(8.dp)
                 .testTag(beforeBadgeTestTag),
         )
         SplitBadgePill(
             text = afterLabel,
             modifier = Modifier
-                .align(Alignment.TopEnd)
+                .align(AbsoluteAlignment.TopRight)
                 .padding(8.dp)
                 .testTag(afterBadgeTestTag),
         )
@@ -441,16 +445,18 @@ private fun SplitWipeDividerChrome(
         // Vertical divider line with subtle scrim halo for legibility over bright skies.
         Box(
             modifier = Modifier
+                .align(AbsoluteAlignment.TopLeft)
                 .fillMaxHeight()
                 .width(4.dp)
-                .offset { IntOffset(splitXPx - 2, 0) }
+                .absoluteOffset { IntOffset(splitXPx - scrimHalfWidthPx, 0) }
                 .background(cs.scrim.copy(alpha = 0.45f)),
         )
         Box(
             modifier = Modifier
+                .align(AbsoluteAlignment.TopLeft)
                 .fillMaxHeight()
                 .width(2.dp)
-                .offset { IntOffset(splitXPx - 1, 0) }
+                .absoluteOffset { IntOffset(splitXPx - lineHalfWidthPx, 0) }
                 .background(cs.inverseOnSurface.copy(alpha = 0.92f)),
         )
 
@@ -458,9 +464,10 @@ private fun SplitWipeDividerChrome(
         // without blocking camera orbit or pinch-to-zoom outside the strip.
         Box(
             modifier = Modifier
+                .align(AbsoluteAlignment.TopLeft)
                 .fillMaxHeight()
                 .width(48.dp)
-                .offset { IntOffset(splitXPx - handleStripWidthPx / 2, 0) }
+                .absoluteOffset { IntOffset(splitXPx - handleStripWidthPx / 2, 0) }
                 .focusable()
                 .onKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
@@ -665,12 +672,12 @@ internal fun androidx.compose.foundation.layout.BoxScope.SnapshotPreviewBeforeAf
     beforeLabel: String?,
     retaking: Boolean,
     framingMode: SnapshotFramingMode,
+    splitCurtainEnabled: Boolean,
+    splitRatio: Float,
+    onSplitCurtainEnabledChange: (Boolean) -> Unit,
+    onSplitRatioChange: (Float) -> Unit,
 ) {
     val validBeforeBmp = beforeBmp?.takeUnless { it.isRecycled }
-    var splitCurtainEnabled by remember(beforeBmp) { mutableStateOf(validBeforeBmp != null) }
-    var splitRatio by remember(beforeBmp) {
-        mutableFloatStateOf(CinematicLook.DEFAULT_SPLIT_WIPE_RATIO)
-    }
     val imageScale = if (framingMode == SnapshotFramingMode.CROP) {
         ContentScale.Crop
     } else {
@@ -683,7 +690,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.SnapshotPreviewBeforeAf
             contentScale = imageScale,
             splitRatio = splitRatio,
             beforeLabel = beforeLabel,
-            onSplitRatioChange = { splitRatio = it },
+            onSplitRatioChange = onSplitRatioChange,
         )
     } else {
         Image(
@@ -700,7 +707,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.SnapshotPreviewBeforeAf
             label = stringResource(R.string.snapshot_preview_split_compare_toggle),
             checked = splitCurtainEnabled,
             contentDescription = stringResource(R.string.snapshot_preview_split_compare_cd),
-            onClick = { splitCurtainEnabled = !splitCurtainEnabled },
+            onClick = { onSplitCurtainEnabledChange(!splitCurtainEnabled) },
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(8.dp)

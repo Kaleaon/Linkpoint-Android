@@ -604,6 +604,16 @@ internal class WorldScreenState(
     var snapshotPreviewMotionClip by mutableStateOf<app.linkpoint.viewer.world.ReplayMicroVideoClip?>(null)
     var snapshotPreviewIs360 by mutableStateOf(false)
     var snapshotPreviewStudioBackdrop by mutableStateOf(StudioBackdropMode.WORLD)
+
+    fun clearSnapshotPreview() {
+        showSnapshotPreview = false
+        snapshotPreviewBitmap = null
+        snapshotPreviewBeforeBitmap = null
+        snapshotPreviewBeforeLabel = null
+        snapshotPreviewMotionClip = null
+        snapshotPreviewIs360 = false
+        snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
+    }
     var hideHudBeforeSnapshotCapture by mutableStateOf(false)
     var retakingSnapshotPreview by mutableStateOf(false)
     var freezeFrameEnabled by mutableStateOf(false)
@@ -1446,6 +1456,8 @@ internal class WorldScreenState(
                         snapshotPreviewIs360 = true
                         snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
                         snapshotPreviewMotionClip = null
+                        snapshotPreviewBeforeBitmap = null
+                        snapshotPreviewBeforeLabel = null
                         snapshotPreviewBitmap = stitched
                         showSnapshotPreview = true
                         activeTool = ActiveWorldTool.NONE

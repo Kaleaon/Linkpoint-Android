@@ -1341,10 +1341,7 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
             diagnosticPickMode = false
             chatMiniFeedExpanded = false
             quickTouchBanner = null
-            showSnapshotPreview = false
-            snapshotPreviewBitmap = null
-            snapshotPreviewIs360 = false
-            snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
+            clearSnapshotPreview()
             movementPadRevealed = false
             touchFirePressed = false
         }
@@ -1390,10 +1387,7 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
             quickBuyTarget = null
             quickTouchBanner = null
             hudPanExpanded = false
-            showSnapshotPreview = false
-            snapshotPreviewBitmap = null
-            snapshotPreviewIs360 = false
-            snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
+            clearSnapshotPreview()
             captureStatus = null
             if (freezeFrameEnabled) {
                 setFreezeFrameEnabled(false)
@@ -2078,12 +2072,7 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
 
                 hudEditLayoutMode -> hudEditLayoutMode = false
 
-                showSnapshotPreview -> {
-                    showSnapshotPreview = false
-                    snapshotPreviewBitmap = null
-                    snapshotPreviewIs360 = false
-                    snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
-                }
+                showSnapshotPreview -> clearSnapshotPreview()
 
                 hudMenuOpen -> hudMenuOpen = false
 
@@ -4361,15 +4350,7 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                 setFreezeFrameEnabled(enabled)
             },
             onRetake = { retakeSnapshotPreview() },
-            onDismiss = {
-                showSnapshotPreview = false
-                snapshotPreviewBitmap = null
-                snapshotPreviewBeforeBitmap = null
-                snapshotPreviewBeforeLabel = null
-                snapshotPreviewMotionClip = null
-                snapshotPreviewIs360 = false
-                snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
-            },
+            onDismiss = { clearSnapshotPreview() },
             is360Panorama = snapshotPreviewIs360,
             studioBackdropMode = snapshotPreviewStudioBackdrop,
             motionReplayClip = snapshotPreviewMotionClip,

@@ -88,6 +88,7 @@ import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeEvaluator
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.ResolvedCinematicGrade
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Sculpt
@@ -4137,7 +4138,7 @@ class GlesWorldRenderer(
         frameSyncPhaseNs += (System.nanoTime() - drawListStartNs).coerceAtLeast(0L)
 
         val lookSnap = cinematicLook
-        val grade = CinematicLook.resolve(lookSnap)
+        val grade = resolveEffectiveGlesCinematicGrade(lookSnap, cinematicLookComparison)
         val effectiveFilter = resolveEffectiveGlesRenderFilter(renderDebugFilter, lookSnap.isolateSelfOnly, ownLocalId)
         val studioOverride = lookSnap.studioBackdrop.overridesWorldSky
         val clearRgb = resolveGlesClearColor(lookSnap.studioBackdrop, lighting.sky)
@@ -7380,6 +7381,24 @@ internal fun resolveEffectiveGlesRenderFilter(
     )
 } else {
     baseFilter
+}
+
+/**
+ * Pure-Kotlin helper resolving the active GLES post-process [ResolvedCinematicGrade] while
+ * honoring press-and-hold [CinematicLookComparisonState.bypassActive] against the pinned
+ * reference look (or neutral [CinematicLookSettings.DEFAULT]).
+ */
+internal fun resolveEffectiveGlesCinematicGrade(
+    look: CinematicLookSettings,
+    comparison: CinematicLookComparisonState,
+): ResolvedCinematicGrade {
+    val safeComparison = comparison.sanitized()
+    val effectiveLook = if (safeComparison.bypassActive) {
+        safeComparison.referenceLook ?: CinematicLookSettings.DEFAULT
+    } else {
+        look
+    }
+    return CinematicLook.resolve(effectiveLook)
 }
 
 /**
