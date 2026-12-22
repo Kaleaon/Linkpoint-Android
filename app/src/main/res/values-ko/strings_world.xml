@@ -370,7 +370,6 @@
     <string name="hud_visibility_show_all_button">모든 HUD 표시</string>
     <string name="hud_visibility_top_bar_summary">오디오, 음성, 빠른 설정 및 도구 버튼</string>
     <string name="hud_visibility_top_bar_title">상단 필수 표시줄</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · 활성</string>
     <string name="offline_grid_cached_grids_title">캐시된 그리드</string>
     <string name="outfits_avatar_health_card_subtitle">멈춘 애니메이션 중지, 스크립트 권한 철회 또는 변형된 스켈레톤 초기화</string>
     <string name="outfits_avatar_health_open_button">열기</string>
@@ -639,6 +638,7 @@
     <string name="world_action_creator_fallback">제작자</string>
     <string name="world_action_derender_perm">렌더링 (Perm)</string>
     <string name="world_action_derender_temp">디어렌더 (Temp)</string>
+    <string name="world_action_drop_desc">월드 지면에 내려놓기</string>
     <string name="world_action_error_request_failed">요청 실패</string>
     <string name="world_action_object_blocked">오브젝트를 차단했습니다</string>
     <string name="world_action_object_unblocked">오브젝트 차단을 해제했습니다</string>
@@ -758,7 +758,9 @@
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD 충돌(%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">마우스룩에서 일시 중지됨</string>
     <string name="world_ao_subtitle_no_override">활성 · %1$s (오버라이드 미지정)</string>
-    <string name="world_ao_subtitle_off">꺼짐 · %1$s(%2$d개 애니메이션)</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="other">꺼짐 · %1$s(%2$d개 애니메이션)</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">가구 착석 시 일시 중지됨</string>
     <string name="world_ao_subtitle_yielded">%1$s에 양보됨</string>
     <string name="world_ao_subtitle_yielded_furniture">스크립트 가구에 양보함</string>
@@ -868,8 +870,12 @@
     <string name="world_area_search_inspector_subtitle_empty">주변 목록에서 검사할 오브젝트를 선택하세요</string>
     <string name="world_area_search_land_impact_short">부하 %1$d</string>
     <string name="world_area_search_lights">의 특징</string>
-    <string name="world_area_search_matches_in_region">지역 내 %1$d개 일치</string>
-    <string name="world_area_search_matches_within">%2$d m 이내 %1$d개 일치</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="other">지역 내 %1$d개 일치</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="other">%2$d m 이내 %1$d개 일치</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">근처에 일치하는 개체 또는 거주지가 없습니다.</string>
     <string name="world_area_search_object_inspector_title">오브젝트 검사기</string>
     <string name="world_area_search_objects">오브젝트</string>
@@ -1238,6 +1244,7 @@
     <string name="world_build_studio_fullbright">최대 밝기</string>
     <string name="world_build_studio_glow">발광</string>
     <string name="world_build_studio_grid_decimal_precision_label">소수 자릿수</string>
+    <string name="world_build_studio_grid_frame_cd">좌표계</string>
     <string name="world_build_studio_grid_frame_local">로컬</string>
     <string name="world_build_studio_grid_frame_reference">참조</string>
     <string name="world_build_studio_grid_frame_title">그리드 및 좌표계</string>
@@ -1797,6 +1804,8 @@
     <string name="world_fire_button_state_firing">풋프링</string>
     <string name="world_fire_button_state_ready">지원하다</string>
     <string name="world_fly_parcel_restricted_cd">비행 (구획에서 비행이 제한됨)</string>
+    <string name="world_focus_mode_hint_hud">HUD 모드 · 메뉴로 이동 전환</string>
+    <string name="world_focus_mode_hint_move">이동 모드 · 메뉴/뒤로 HUD 전환</string>
     <string name="world_gesture_editor_action_create">만들기</string>
     <string name="world_gesture_editor_action_preview">미리 보기</string>
     <string name="world_gesture_editor_action_reload">다시 불러오기</string>
@@ -1997,12 +2006,16 @@
     <string name="world_highlight_transparent_title">투명 강조 표시</string>
     <string name="world_hud_action_adjust">지원하다</string>
     <string name="world_hud_action_detach">팟캐스트</string>
+    <string name="world_hud_action_drop">내려놓기</string>
     <string name="world_hud_action_front">맨 앞으로</string>
     <string name="world_hud_action_front_cd">%1$s 맨 앞으로 가져오기</string>
     <string name="world_hud_action_reattach">다시 부착</string>
     <string name="world_hud_attached_section">부착됨</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">분리됨</string>
+    <string name="world_hud_drop_confirm_action">HUD 내려놓기</string>
+    <string name="world_hud_drop_confirm_body">\"%1$s\" 항목을 바닥에 내려놓을까요? 토지에서 빌드가 허용되는 경우 월드에서 다시 줍거나 부착할 수 있습니다.</string>
+    <string name="world_hud_drop_confirm_title">HUD를 지면에 내려놓을까요?</string>
     <string name="world_hud_empty_attached">현재 부착된 HUD가 없습니다</string>
     <string name="world_hud_exit_stereo_chip">스테레오 종료</string>
     <string name="world_hud_front_badge">맨 앞</string>
@@ -2036,8 +2049,11 @@
     <string name="world_hud_shown_badge">이름 *</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d 부착</string>
     <string name="world_hud_stats_jelly_dolls_suffix">(%1$d 간소화)</string>
-    <string name="world_hud_stats_particles">%1$d 파티클</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="other">%1$d 파티클</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · 그림자</string>
+    <string name="world_hud_status_drop_requested">%1$s 내려놓기를 요청했습니다.</string>
     <string name="world_hud_toggle_cd">%1$s 표시 전환</string>
     <string name="world_inspector_action_derender">숨기기</string>
     <string name="world_inspector_action_reset_scripts">스크립트 재설정</string>
@@ -2282,6 +2298,7 @@
         <item quantity="other">Minimap · 북쪽 위 · %1$d 인근 주민</item>
     </plurals>
     <string name="world_map_mini_title">소형 지도 · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · 탐색 활성</string>
     <string name="world_map_no_regions_found">\"%1$s\"와 일치하는 온라인 지구가 없습니다.</string>
     <string name="world_map_offline_water">따로 잇기/물</string>
     <string name="world_map_offline_water_unavailable">오프라인 / 수역 (%1$d, %2$d) — 텔레포트 불가</string>
@@ -2317,6 +2334,7 @@
     <plurals name="world_map_resident_count">
         <item quantity="other">주민 %1$d명</item>
     </plurals>
+    <string name="world_map_reticle_cd">지도 선택 조준선</string>
     <string name="world_map_same_region_altitude_hint">현재 고도 (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">SLurl QR 코드를 스캔하여 지도 목적지를 입력하세요.</string>
     <string name="world_map_scanned_slurl">스캔된 SLurl: %1$s</string>
@@ -2527,7 +2545,7 @@
     <string name="world_parcel_section_terraform_brush">지형 편집 브러시 (아바타 주변)</string>
     <string name="world_perf_overlay_asset_cache">캐시: RAM %1$s · Disk %2$s · Miss %3$s · Err %4$s (%5$s 활성)</string>
     <string name="world_perf_overlay_asset_decode">디코드: tex %1$s · mesh %2$s · mat %3$s</string>
-    <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: 텍스처 %1$s · 메시 %2$s · 머티리얼 %3$s</string>
     <string name="world_perf_overlay_asset_streamer">스트림: %1$s 대기 · %2$s 활성 · %3$s GPU (%4$sMB) · %5$s 실패</string>
     <string name="world_perf_overlay_hide_cd">성능 모니터 오버레이 숨기기</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (평균 %3$s, 최대 %4$s)</string>
