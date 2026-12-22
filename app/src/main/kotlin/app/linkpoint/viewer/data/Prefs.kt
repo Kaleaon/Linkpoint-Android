@@ -3949,4 +3949,5 @@ class Prefs(
             is TypedPrefValue.FloatVal -> putFloat(key, typed.value)
         }
     }
+
 }
