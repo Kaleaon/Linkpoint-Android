@@ -64,6 +64,7 @@ class Prefs(
         private set
 
     private val baseKeepWorldSceneInBackground: Boolean = defaultKeepWorldSceneInBackground
+    private val startedWithEmptyPrefs: Boolean = sp.all.orEmpty().isEmpty()
 
     constructor(
         sp: SharedPreferences,
@@ -118,8 +119,8 @@ class Prefs(
         get() = sp.getString("palette", "ink") ?: "ink"
         set(v) = sp.edit { putString("palette", v) }
     var layoutKey: String
-        get() = sp.getString("layout", "polished") ?: "polished"
-        set(v) = sp.edit { putString("layout", v) }
+        get() = LayoutPackPrefsMigration.readLayoutKey(sp, startedWithEmptyPrefs)
+        set(v) = LayoutPackPrefsMigration.writeLayoutKey(sp, v)
 
     var inventoryRecentsStripCollapsed: Boolean
         get() = sp.getBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, false)
@@ -827,6 +828,7 @@ class Prefs(
         const val KEY_GROUP_CHAT_MUTE_RULES_PREFIX = "group_chat_mute_rules_v1_"
         const val PREFS_NAME = "linkpoint"
         const val LOCALE_PREFS_NAME = "locale_prefs"
+        const val DEFAULT_LAYOUT_KEY = LayoutPackPrefsMigration.DEFAULT_LAYOUT_KEY
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_CUSTOM_THEME_JSON = "custom_theme_v1"
         const val KEY_INVENTORY_LAYOUT_MODE = "inventory_layout_mode"
