@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Intent
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -33,7 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,16 +61,20 @@ import app.linkpoint.core.inventory.MarketplaceMerchantStatus
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -411,8 +412,9 @@ internal fun MarketplaceListingsSection(
 
         // Error Banner
         errorMessage?.let { err ->
-            Surface(
-                color = cs.errorContainer,
+            ThemedSurface(
+                containerColor = cs.errorContainer,
+                contentColor = cs.onErrorContainer,
                 shape = look.cardShape,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -459,7 +461,7 @@ internal fun MarketplaceListingsSection(
         } else {
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(look.listSpacing),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -794,7 +796,7 @@ private fun MarketplaceListingCard(
         }
 
         MarketplaceListingStatus.INACTIVE -> {
-            statusBadgeBg = cs.tertiaryContainer.copy(alpha = 0.2f)
+            statusBadgeBg = cs.subtleContainerTint(ContainerTone.TERTIARY)
             statusBadgeFg = cs.tertiary
             statusLabel = stringResource(R.string.marketplace_status_inactive)
         }
@@ -820,18 +822,15 @@ private fun MarketplaceListingCard(
         stringResource(R.string.marketplace_subtitle_unassociated, versionsLabel)
     }
 
-    Surface(
-        color = cs.surfaceContainerLow,
+    ThemedCard(
+        containerColor = cs.surfaceContainerLow,
         shape = look.cardShape,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("marketplace_card_${entry.key}"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -871,7 +870,7 @@ private fun MarketplaceListingCard(
                     Box(
                         modifier = Modifier
                             .size(6.dp)
-                            .clip(CircleShape)
+                            .clip(look.badgeShape)
                             .background(statusBadgeFg),
                     )
                     Text(
