@@ -478,6 +478,12 @@ class BackgroundAssetCacheEngine(
     private fun attachCacheHooks() {
         for ((bucket, cache) in cacheManager.allDiskCaches()) {
             cache.pendingReader = { key -> pendingWrites[PendingKey(cacheGeneration.get(), bucket, key)] }
+            cache.pendingRemover = { key ->
+                val removed = pendingWrites.remove(PendingKey(cacheGeneration.get(), bucket, key))
+                if (removed != null) {
+                    val _ = pendingWriteBytes.addAndGet(-removed.size.toLong())
+                }
+            }
             cache.backgroundWriter = { key, data, ts, expectedDirGen ->
                 enqueueWrite(bucket, cache, key, data, ts, expectedDirGen)
             }
@@ -488,6 +494,7 @@ class BackgroundAssetCacheEngine(
     private fun detachCacheHooks() {
         for ((_, cache) in cacheManager.allDiskCaches()) {
             cache.pendingReader = null
+            cache.pendingRemover = null
             cache.backgroundWriter = null
             cache.onBytesWritten = null
         }

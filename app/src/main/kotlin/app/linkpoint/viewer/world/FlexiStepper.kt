@@ -1,14 +1,11 @@
 package app.linkpoint.viewer.world
 
-import app.linkpoint.core.scene.FlexibleParams
-import app.linkpoint.core.scene.FrustumCuller
-import app.linkpoint.core.scene.MeshFace
-import app.linkpoint.core.scene.Quat
-import app.linkpoint.core.scene.SceneStore
-import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
 import com.google.android.filament.Box
+import java.util.UUID
+import kotlin.math.abs
 
 internal object FilamentFlexiStepper {
     inline fun <D, F> step(
@@ -143,4 +140,64 @@ internal fun mergeFlexiFaceBounds(boxes: List<Box?>): Box? {
         any = true
     }
     return if (any) buildClampedFlexiAabb(minX, minY, minZ, maxX, maxY, maxZ) else null
+}
+
+/**
+ * Pure per-face upload-matching check used by [WorldRenderer.drawnNeedsTextureRefresh].
+ * Returns true when any face has an applied or pending desired texture UUID in [uploaded],
+ * has an unbound visible base slot, or is awaiting full-res promotion from a preview mip.
+ */
+internal fun drawnFacesNeedTextureRefresh(
+    faceCount: Int,
+    applied: Array<UUID?>,
+    appliedNormal: Array<UUID?>,
+    appliedMr: Array<UUID?>,
+    appliedEmissive: Array<UUID?>,
+    desiredBase: Array<UUID?>,
+    desiredNormal: Array<UUID?>,
+    desiredMr: Array<UUID?>,
+    desiredEmissive: Array<UUID?>,
+    appliedHidden: BooleanArray,
+    appliedPreview: BooleanArray,
+    appliedPbrPreview: BooleanArray,
+    uploaded: Set<UUID>,
+    appliedOcclusion: Array<UUID?> = emptyArray(),
+    desiredOcclusion: Array<UUID?> = emptyArray(),
+    appliedSpecular: Array<UUID?> = emptyArray(),
+    desiredSpecular: Array<UUID?> = emptyArray(),
+): Boolean {
+    for (i in 0 until faceCount) {
+        if (applied[i] in uploaded ||
+            appliedNormal[i] in uploaded ||
+            appliedMr[i] in uploaded ||
+            appliedOcclusion.getOrNull(i) in uploaded ||
+            appliedEmissive[i] in uploaded ||
+            appliedSpecular.getOrNull(i) in uploaded ||
+            desiredBase[i] in uploaded ||
+            desiredNormal[i] in uploaded ||
+            desiredMr[i] in uploaded ||
+            desiredOcclusion.getOrNull(i) in uploaded ||
+            desiredEmissive[i] in uploaded ||
+            desiredSpecular.getOrNull(i) in uploaded
+        ) {
+            return true
+        }
+        if ((applied[i] == null && !appliedHidden[i]) || appliedPreview[i] || appliedPbrPreview[i]) {
+            return true
+        }
+    }
+    return false
+}
+
+internal fun cullingLocalHalfExtentsFromBox(
+    rawLocalHalfExtents: Vec3,
+    localBoundingBox: Box,
+): Vec3 {
+    val ctr = localBoundingBox.center
+    val he = localBoundingBox.halfExtent
+    return Vec3(
+        maxOf(abs(rawLocalHalfExtents.x), abs(ctr[0]) + abs(he[0])),
+        maxOf(abs(rawLocalHalfExtents.y), abs(ctr[1]) + abs(he[1])),
+        maxOf(abs(rawLocalHalfExtents.z), abs(ctr[2]) + abs(he[2])),
+    )
 }

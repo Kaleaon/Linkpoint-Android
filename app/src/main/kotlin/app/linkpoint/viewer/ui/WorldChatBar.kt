@@ -137,6 +137,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
+import app.linkpoint.viewer.ui.components.retroInputWell
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
@@ -1387,20 +1388,6 @@ internal fun worldChatUnreadBadgeLabel(
     showFeed: Boolean,
 ): String? = if (showFeed) null else formatShellBadgeCount(localUnreadCount)
 
-/**
- * Pure visibility gate for the auto-fading nearby chat overlay strip.
- * Hides immediately when the mini-feed is open, a command error banner is visible, or no toasts remain.
- */
-internal fun shouldShowNearbyChatOverlay(
-    showFeed: Boolean,
-    commandError: String?,
-    activeToasts: List<NearbyChatToastItem>,
-): Boolean = !showFeed && commandError == null && activeToasts.isNotEmpty()
-
-internal fun resolveNearbyChatOverlayEnterTransition(reducedMotion: Boolean): EnterTransition = if (reducedMotion) EnterTransition.None else fadeIn() + expandVertically(expandFrom = Alignment.Bottom)
-
-internal fun resolveNearbyChatOverlayExitTransition(reducedMotion: Boolean): ExitTransition = if (reducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom)
-
 @Composable
 private fun rememberWorldChatDictationController(host: ViewerHost): ChatVoiceDictationController {
     val context = LocalContext.current
@@ -1428,45 +1415,6 @@ private fun rememberWorldChatDictationController(host: ViewerHost): ChatVoiceDic
         }
     }
     return controller
-}
-
-internal data class WorldChatBarSurfaceConfig(
-    val shape: Shape,
-    val containerColor: Color,
-    val border: BorderStroke?,
-)
-
-internal fun resolveWorldChatBarSurfaceConfig(
-    navChrome: NavChrome,
-    look: ResolvedLook,
-    inputFocused: Boolean,
-    glassEnabled: Boolean,
-): WorldChatBarSurfaceConfig {
-    val defaultBorder = if (
-        navChrome == NavChrome.WINAMP_CLASSIC || navChrome == NavChrome.WIN95_CLASSIC
-    ) {
-        look.borderStroke(Color.Transparent, width = 0.5.dp)
-    } else {
-        look.borderStroke(
-            color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
-        )
-    }
-    val shape = if (navChrome == NavChrome.FRUTIGER_AERO) look.panelShape else look.inputShape
-    val containerColor = if (navChrome == NavChrome.LIQUID_GLASS) {
-        Color.Transparent
-    } else {
-        look.panelSurface.copy(alpha = 0.90f)
-    }
-    val border = when {
-        navChrome == NavChrome.LIQUID_GLASS -> null
-        navChrome == NavChrome.FRUTIGER_AERO && glassEnabled && !inputFocused -> null
-        else -> defaultBorder
-    }
-    return WorldChatBarSurfaceConfig(
-        shape = shape,
-        containerColor = containerColor,
-        border = border,
-    )
 }
 
 /**
@@ -1970,7 +1918,7 @@ fun WorldChatBar(
                     .fillMaxWidth()
                     .themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
 
-            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
+            NavChrome.WINAMP_CLASSIC ->
                 Modifier
                     .fillMaxWidth()
                     .bevel3DFrame(raised = true, thickness = 1.5.dp)
@@ -2191,7 +2139,9 @@ fun WorldChatBar(
                         }
                     }
                     Box(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well"),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         if (text.isEmpty()) {
