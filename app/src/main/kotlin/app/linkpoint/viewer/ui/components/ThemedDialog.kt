@@ -56,6 +56,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.CancellationException
@@ -109,22 +110,39 @@ internal fun modalChromeTokens(
     )
     val (headerFg, headerBgRef) = LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra)
 
-    val opaqueSurfaceRef = when (pack.navChrome) {
-        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> colorScheme.background
-        NavChrome.LIQUID_GLASS, NavChrome.ORBITAL_HUD -> colorScheme.surfaceContainerHigh
+    val isGloss = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS
+    val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+    val baseSurfaceRef = when {
+        pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> colorScheme.background
+        pack.navChrome == NavChrome.LIQUID_GLASS || pack.navChrome == NavChrome.ORBITAL_HUD || isGloss -> colorScheme.surfaceContainerHigh
         else -> resolved.panelSurface.copy(alpha = 1f)
+    }
+    val opaqueSurfaceRef = if (isGloss) {
+        ColorContrast.aeroGlossCompositedSurface(base = baseSurfaceRef, highlight = glossHighlight)
+    } else {
+        baseSurfaceRef
     }
     val surfaceColor = resolveChromeSurfaceContainerColor(
         pack = pack,
         fallbackContainerColor = opaqueSurfaceRef,
         glassEnabled = glassEnabled,
     )
-    val contentColor = ColorContrast.bestOnColor(
-        container = opaqueSurfaceRef,
-        preferred = colorScheme.onSurface,
-        alternate = colorScheme.onBackground,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
+    val contentColor = if (isGloss) {
+        ColorContrast.bestOnGlossedColor(
+            base = baseSurfaceRef,
+            highlight = glossHighlight,
+            preferred = colorScheme.onSurface,
+            alternate = colorScheme.onBackground,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    } else {
+        ColorContrast.bestOnColor(
+            container = opaqueSurfaceRef,
+            preferred = colorScheme.onSurface,
+            alternate = colorScheme.onBackground,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    }
 
     val subtitleBgRef = when {
         style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER -> opaqueSurfaceRef

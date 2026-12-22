@@ -1,11 +1,20 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceTreatment
 
 /**
  * Contrast-verified error, disabled, and selected state tokens derived from [ResolvedLook]
@@ -345,3 +354,152 @@ fun Modifier.themedEnabledState(
     enabled: Boolean,
     disabledAlpha: Float = ThemedControlStateTokens.DISABLED_ALPHA,
 ): Modifier = if (enabled) this else this.alpha(disabledAlpha)
+
+/**
+ * Semantic container role for [ThemedSurface], mapping to [ResolvedLook] shape, surface color,
+ * border, and elevation tokens without imposing `ColumnScope` or card accent bars.
+ */
+enum class ThemedSurfaceRole {
+    CARD,
+    TILE,
+    BADGE,
+    PANEL,
+}
+
+@Immutable
+internal data class ThemedSurfaceStyle(
+    val shape: Shape,
+    val containerColor: Color,
+    val contentColor: Color,
+    val border: BorderStroke?,
+    val elevation: Dp,
+)
+
+internal fun resolveThemedSurfaceStyle(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
+    shape: Shape? = null,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
+    border: BorderStroke? = null,
+    borderColor: Color? = null,
+    useDefaultBorder: Boolean = true,
+    elevation: Dp? = null,
+): ThemedSurfaceStyle {
+    val resolvedShape = shape ?: when (role) {
+        ThemedSurfaceRole.CARD -> look.cardShape
+        ThemedSurfaceRole.TILE -> look.tileShape
+        ThemedSurfaceRole.BADGE -> look.badgeShape
+        ThemedSurfaceRole.PANEL -> look.panelShape
+    }
+    val resolvedContainer = containerColor ?: when (role) {
+        ThemedSurfaceRole.CARD -> look.cardSurface
+        ThemedSurfaceRole.TILE -> look.tileSurface
+        ThemedSurfaceRole.BADGE -> look.sectionSurface
+        ThemedSurfaceRole.PANEL -> look.panelSurface
+    }
+    val contrastBg = when {
+        resolvedContainer == Color.Transparent -> colorScheme.surface
+        resolvedContainer.alpha < 1f -> resolvedContainer.compositeOver(colorScheme.surface)
+        else -> resolvedContainer
+    }
+    val isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS && resolvedContainer != Color.Transparent
+    val resolvedContent = contentColor ?: if (isGloss) {
+        val glossHighlight = if (ColorContrast.relativeLuminance(colorScheme.surface) > 0.35) {
+            colorScheme.surfaceContainerLowest
+        } else {
+            colorScheme.onSurface
+        }
+        ColorContrast.bestOnGlossedColor(
+            base = contrastBg,
+            highlight = glossHighlight,
+            preferred = if (containerColor == null && role == ThemedSurfaceRole.CARD) {
+                look.cardContentColor
+            } else {
+                colorScheme.onSurface
+            },
+            alternate = colorScheme.onBackground,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    } else if (containerColor == null && role == ThemedSurfaceRole.CARD) {
+        look.cardContentColor
+    } else {
+        ColorContrast.ensureMinContrast(
+            colorScheme.onSurface,
+            contrastBg,
+            ColorContrast.WCAG_AA_TEXT,
+        )
+    }
+    val defaultBorder = when (role) {
+        ThemedSurfaceRole.PANEL -> look.panelBorder
+        ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> look.cardBorder
+    }
+    val resolvedBorder = border ?: borderColor?.let { look.borderStroke(it) } ?: if (useDefaultBorder) defaultBorder else null
+    val resolvedElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
+        0.dp
+    } else {
+        elevation ?: when (role) {
+            ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL -> look.cardElevation
+
+            ThemedSurfaceRole.TILE -> if (
+                look.surfaceTreatment == SurfaceTreatment.FROSTED ||
+                look.surfaceTreatment == SurfaceTreatment.GLOSS
+            ) {
+                look.cardElevation
+            } else {
+                0.dp
+            }
+
+            ThemedSurfaceRole.BADGE -> 0.dp
+        }
+    }
+    return ThemedSurfaceStyle(
+        shape = resolvedShape,
+        containerColor = resolvedContainer,
+        contentColor = resolvedContent,
+        border = resolvedBorder,
+        elevation = resolvedElevation,
+    )
+}
+
+internal data class ThemedClickableSurfaceColors(
+    val containerColor: Color,
+    val contentColor: Color,
+    val border: BorderStroke?,
+)
+
+internal fun resolveThemedClickableSurfaceColors(
+    enabled: Boolean,
+    color: Color,
+    contentColor: Color,
+    border: BorderStroke?,
+): ThemedClickableSurfaceColors {
+    if (enabled) {
+        return ThemedClickableSurfaceColors(
+            containerColor = color,
+            contentColor = contentColor,
+            border = border,
+        )
+    }
+    val disabledAlpha = ThemedControlStateTokens.DISABLED_ALPHA
+    val dimmedContainer = if (color == Color.Transparent) {
+        Color.Transparent
+    } else {
+        color.copy(alpha = color.alpha * disabledAlpha)
+    }
+    val dimmedContent = contentColor.copy(alpha = contentColor.alpha * disabledAlpha)
+    val dimmedBorder = border?.let { stroke ->
+        val solidColor = (stroke.brush as? SolidColor)?.value
+        if (solidColor != null) {
+            BorderStroke(stroke.width, solidColor.copy(alpha = solidColor.alpha * disabledAlpha))
+        } else {
+            stroke
+        }
+    }
+    return ThemedClickableSurfaceColors(
+        containerColor = dimmedContainer,
+        contentColor = dimmedContent,
+        border = dimmedBorder,
+    )
+}
