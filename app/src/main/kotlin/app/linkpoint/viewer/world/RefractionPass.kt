@@ -168,6 +168,9 @@ internal object WaterRefractionPassScope {
 
     inline fun renderMonoPasses(
         runRefraction: Boolean,
+        redrawRefraction: Boolean = true,
+        redrawLocalProbe: Boolean = false,
+        redrawPlanarMirror: Boolean = false,
         unbindRefraction: () -> Unit,
         renderRefractionPass: () -> Unit,
         renderLocalProbePass: () -> Unit,
@@ -175,7 +178,10 @@ internal object WaterRefractionPassScope {
         bindMonoRefraction: () -> Unit,
         renderMainView: () -> Unit,
     ) {
-        unbindRefraction()
+        val anyOffscreenRedraw = (runRefraction && redrawRefraction) || redrawLocalProbe || redrawPlanarMirror
+        if (!runRefraction || anyOffscreenRedraw) {
+            unbindRefraction()
+        }
         renderRefractionPass()
         renderLocalProbePass()
         renderPlanarMirrorPass()

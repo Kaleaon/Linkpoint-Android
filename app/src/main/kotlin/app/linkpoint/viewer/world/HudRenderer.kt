@@ -86,6 +86,8 @@ class HudRenderer(
         onHudMediaPickProvider = { host.onHudMediaPick },
         onHudClickActionProvider = { host.onHudClickAction },
         mediaEnabledProvider = mediaEnabledProvider,
+        cameraModeProvider = { host.cameraRig.mode },
+        showHudsInMouselookProvider = { host.showHudsInMouselook },
     )
     private val syncGate = HudSyncGate()
     private val hudScene: Scene = engine.createScene()
@@ -361,7 +363,7 @@ class HudRenderer(
         rm: RenderableManager,
         nowNanos: Long = 0L,
     ) {
-        if (destroyed || slots.isEmpty() || !session.rlva.canShowHud()) return
+        if (destroyed || slots.isEmpty() || !host.canShowHuds()) return
         for (slot in slots.values) {
             val animIds = slot.texAnimMemberIds
             if (animIds.isEmpty()) continue
@@ -398,7 +400,7 @@ class HudRenderer(
 
     /** Draw all visible HUDs over the world, inside the host's beginFrame/endFrame. */
     fun render(renderer: Renderer) {
-        if (destroyed || slots.isEmpty() || !session.rlva.canShowHud()) return
+        if (destroyed || slots.isEmpty() || !host.canShowHuds()) return
         if (slots.values.none { it.members.isNotEmpty() }) return
         renderer.render(hudView)
     }

@@ -327,3 +327,81 @@ object BenchmarkReporter {
         append('"')
     }
 }
+
+/**
+ * Lightweight, zero-dependency blackhole sink for JVM microbenchmarks.
+ *
+ * Prevents HotSpot C2 dead-code elimination and scalar replacement inside timed loops by folding
+ * every consumed value into a running accumulator and exposing volatile-guarded sinks. Call
+ * [flush] after the timed section (and assert on [consumedCount] or the flushed value) so the
+ * JIT cannot elide iterations whose results are otherwise overwritten.
+ */
+class BenchmarkBlackhole {
+    private var accumulator: Long = INITIAL_SEED
+    private var count: Long = 0L
+
+    @Volatile
+    private var volatileGuard: Long = Long.MIN_VALUE
+
+    @Volatile
+    private var volatileLongSink: Long = 0L
+
+    @Volatile
+    private var volatileObjectSink: Any? = null
+
+    val consumedCount: Long
+        get() = count
+
+    fun consume(value: Any?) {
+        val hash = if (value == null) NULL_MIX else System.identityHashCode(value).toLong()
+        val next = mix(accumulator, hash)
+        accumulator = next
+        count++
+        if (next == volatileGuard) {
+            volatileObjectSink = value
+            volatileLongSink = next
+        }
+    }
+
+    fun consume(value: Long) {
+        val next = mix(accumulator, value)
+        accumulator = next
+        count++
+        if (next == volatileGuard) {
+            volatileLongSink = next
+        }
+    }
+
+    fun consume(value: Int) {
+        consume(value.toLong())
+    }
+
+    fun consume(value: Float) {
+        consume(value.toRawBits().toLong())
+    }
+
+    fun consume(value: Double) {
+        consume(value.toRawBits())
+    }
+
+    fun consume(value: Boolean) {
+        consume(if (value) 1L else 0L)
+    }
+
+    /**
+     * Publishes the accumulated state to a volatile sink and returns it so callers can assert
+     * liveness outside timed sections.
+     */
+    fun flush(): Long {
+        val snapshot = accumulator
+        volatileLongSink = snapshot
+        return snapshot
+    }
+
+    private companion object {
+        const val INITIAL_SEED: Long = 0x517CC1B727220A95L
+        const val NULL_MIX: Long = -0x61C8864680B583EBL
+
+        fun mix(acc: Long, value: Long): Long = (acc * 31L) xor (value + NULL_MIX)
+    }
+}
