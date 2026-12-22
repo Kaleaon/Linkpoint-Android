@@ -949,7 +949,6 @@ internal fun SettingsScreen(
     val worldHapticsQuietMode by host.worldHapticsQuietMode.collectAsStateWithLifecycle()
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsStateWithLifecycle()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
-    val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsStateWithLifecycle()
     val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsStateWithLifecycle()
     val developerMode by host.developerModeEnabled.collectAsStateWithLifecycle()
@@ -1574,20 +1573,6 @@ internal fun SettingsScreen(
                                         checked = reduceMotionEnabled,
                                         onCheckedChange = { enabled -> host.setReduceMotionEnabled(enabled) },
                                         modifier = Modifier.testTag("settings_reduce_motion_toggle"),
-                                    )
-                                    ThemedSwitchRow(
-                                        title = stringResource(R.string.settings_auto_send_dictated_chat_title),
-                                        summary =
-                                        stringResource(
-                                            if (autoSendDictatedChat) {
-                                                R.string.settings_auto_send_dictated_chat_summary_on
-                                            } else {
-                                                R.string.settings_auto_send_dictated_chat_summary_off
-                                            },
-                                        ),
-                                        checked = autoSendDictatedChat,
-                                        onCheckedChange = { enabled -> host.setAutoSendDictatedChat(enabled) },
-                                        modifier = Modifier.testTag("settings_auto_send_dictated_chat_toggle"),
                                     )
                                     SettingsChatTypingSection(host = host)
                                     SettingsChatCommandAndAutoReplaceSection(
@@ -2272,10 +2257,25 @@ private fun SettingsDiagnosticsPanel(
 
 @Composable
 private fun SettingsChatTypingSection(host: ViewerHost) {
+    val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
     val playTypingAnimation by host.playTypingAnimation.collectAsStateWithLifecycle()
     val sendLocalTypingIndicators by host.sendLocalTypingIndicators.collectAsStateWithLifecycle()
     val sendImTypingIndicators by host.sendImTypingIndicators.collectAsStateWithLifecycle()
 
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_auto_send_dictated_chat_title),
+        summary =
+        stringResource(
+            if (autoSendDictatedChat) {
+                R.string.settings_auto_send_dictated_chat_summary_on
+            } else {
+                R.string.settings_auto_send_dictated_chat_summary_off
+            },
+        ),
+        checked = autoSendDictatedChat,
+        onCheckedChange = { enabled -> host.setAutoSendDictatedChat(enabled) },
+        modifier = Modifier.testTag("settings_auto_send_dictated_chat_toggle"),
+    )
     ThemedSwitchRow(
         title = stringResource(R.string.settings_chat_play_typing_animation_title),
         summary =
