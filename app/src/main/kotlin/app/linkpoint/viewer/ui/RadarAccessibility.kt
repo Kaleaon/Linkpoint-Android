@@ -8,6 +8,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.viewer.R
