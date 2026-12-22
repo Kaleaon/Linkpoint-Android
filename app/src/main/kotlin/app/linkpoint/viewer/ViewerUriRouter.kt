@@ -4,7 +4,6 @@ import android.content.Intent
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.ParcelDirectoryInfo
-import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.SlurlDestination
@@ -12,43 +11,12 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.tools.ViewerAgentVerb
 import app.linkpoint.core.tools.ViewerGroupVerb
 import app.linkpoint.core.tools.ViewerUriAction
-import app.linkpoint.viewer.ui.BuildStudioTab
 import java.util.UUID
 
 /** Pending `secondlife:///app/chat/<channel>/<message>` command awaiting explicit user confirmation. */
 data class PendingChatCommand(
     val channel: Int,
     val message: String,
-)
-
-/**
- * One-shot cross-screen request to switch to Inventory, resolve [itemId] to its original item
- * (following links), open its parent folder, scroll to it, and briefly highlight it.
- */
-data class PendingInventoryRevealRequest(
-    val requestId: Long,
-    val itemId: UUID,
-    val fallbackName: String? = null,
-)
-
-/**
- * One-shot cross-screen request to switch to the Outfits -> Appearance editor, focus
- * [wearableType], and select layer [itemId] when present.
- */
-data class PendingWearableEditRequest(
-    val requestId: Long,
-    val wearableType: WearableType,
-    val itemId: UUID? = null,
-)
-
-/**
- * One-shot cross-screen request to switch to the World tab, select the live scene object with
- * [localId] in `BuildStudioSheet`, and open it on [initialTab].
- */
-data class PendingBuildStudioEditRequest(
-    val requestId: Long,
-    val localId: Long,
-    val initialTab: BuildStudioTab = BuildStudioTab.OBJECT,
 )
 
 /** Typed origin of a Quick Routine trigger (`linkpoint://routine/<id>`). */
