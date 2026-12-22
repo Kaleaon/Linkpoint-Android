@@ -2048,7 +2048,12 @@ class WorldRenderer(
         prefilterMaterialProvider = { materials.probeGgxPrefilter },
         sharedPrefilterPass = cubemapGgxPrefilterPass,
     )
-    private val planarMirrorPass = PlanarMirrorPass(engine, scene, textureDestroyer = textureDestroyer)
+    private val planarMirrorPass = PlanarMirrorPass(
+        engine = engine,
+        scene = scene,
+        textureDestroyer = textureDestroyer,
+        gpuMipmapsSupported = gpuMipmapGenerationSupported,
+    )
     private var enclosingLocalProbeObj: SimObject? = null
     private var activeLocalProbeTexture: Texture? = null
     private var activeLocalProbeSh: FloatArray? = null
@@ -4591,6 +4596,7 @@ class WorldRenderer(
                                 texture = planarMirrorPass.texture,
                                 mirrorMatrix = copied,
                                 activeMirrorLocalId = visibleMirror.localId,
+                                maxLod = planarMirrorPass.maxLod,
                             )
                             planarMirrorLastMatrix = copied
                             planarMirrorTargetValid = true
@@ -4610,6 +4616,7 @@ class WorldRenderer(
                                 texture = planarMirrorPass.texture,
                                 mirrorMatrix = cachedMatrix,
                                 activeMirrorLocalId = visibleMirror.localId,
+                                maxLod = planarMirrorPass.maxLod,
                             )
                         }
                     }
@@ -9337,13 +9344,6 @@ class WorldRenderer(
             }
         }
         val app = faceApp(o, f) ?: WHITE_APPEARANCE
-        if (!hud && o.reflectionProbe?.isMirror == true) {
-            return if (Materials.shouldUsePlanarMirror(deviceTier, materials.primMirror != null)) {
-                materials.faceMirror(app, o.localId) to RenderTierPolicy.MATERIAL_PRIM_MIRROR
-            } else {
-                materials.faceLit(app, null) to "prim_lit"
-            }
-        }
         val resolved = pbr ?: resolvePbr(o, f)
         val legacyMat = legacyMaterial ?: resolveLegacyMaterial(app)
         val effectiveRawTexId = effectiveBaseColorTexture(
@@ -9472,20 +9472,40 @@ class WorldRenderer(
                 ) to "prim_lit_mask"
 
             WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
-                materials.faceLit(
-                    app, tex?.texture, effectivePbr, khr,
-                    effectiveNormalTexture, normalKhr,
-                    mrTex?.texture, mrKhr,
-                    emissiveTex?.texture, emissiveKhr,
-                    emissiveMask = emissiveMask,
-                    legacyNormalUv = legacyNormalUv,
-                    normalMapIsRg8 = normalMapIsRg8,
-                    baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
-                    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
-                    isolationKey = isolationKey,
-                    occlusionTexture = occlusionTex?.texture,
-                    occlusionKhr = occlusionKhr,
-                ) to "prim_lit"
+                if (!hud && o.reflectionProbe?.isMirror == true &&
+                    Materials.shouldUsePlanarMirror(deviceTier, materials.primMirror != null)
+                ) {
+                    materials.faceMirror(
+                        app = app,
+                        mirrorLocalId = o.localId,
+                        texture = tex?.texture,
+                        pbr = effectivePbr,
+                        khr = khr,
+                        normalTexture = effectiveNormalTexture,
+                        normalKhr = normalKhr,
+                        mrTexture = mrTex?.texture,
+                        mrKhr = mrKhr,
+                        legacyNormalUv = legacyNormalUv,
+                        normalMapIsRg8 = normalMapIsRg8,
+                        baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                        isolationKey = isolationKey,
+                    ) to RenderTierPolicy.MATERIAL_PRIM_MIRROR
+                } else {
+                    materials.faceLit(
+                        app, tex?.texture, effectivePbr, khr,
+                        effectiveNormalTexture, normalKhr,
+                        mrTex?.texture, mrKhr,
+                        emissiveTex?.texture, emissiveKhr,
+                        emissiveMask = emissiveMask,
+                        legacyNormalUv = legacyNormalUv,
+                        normalMapIsRg8 = normalMapIsRg8,
+                        baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                        emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                        isolationKey = isolationKey,
+                        occlusionTexture = occlusionTex?.texture,
+                        occlusionKhr = occlusionKhr,
+                    ) to "prim_lit"
+                }
 
             WorldRenderOptimization.FilamentFaceShader.BLEND_LIT -> {
                 val allowTwoPassBlend = !hud && isTwoPassBlendAllowed(allowLitBlend)
@@ -11110,10 +11130,11 @@ class WorldRenderer(
                 allowTwoPassBlend = allowTwoPassBlend,
             )
             val gateStateChanged = isRiggedDisplayGated != (d.appliedShaderPath[i] == "hidden_avatar_reveal_gate")
-            val mirrorTierChanged = !hud && o.reflectionProbe?.isMirror == true && (
-                (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_PRIM_MIRROR) !=
-                    Materials.shouldUsePlanarMirror(deviceTier, materials.primMirror != null)
-                )
+            val mirrorTierChanged = !hud && o.reflectionProbe?.isMirror == true &&
+                (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_PRIM_MIRROR || d.appliedShaderPath[i] == "prim_lit") && (
+                    (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_PRIM_MIRROR) !=
+                        Materials.shouldUsePlanarMirror(deviceTier, materials.primMirror != null)
+                    )
             if (!gateStateChanged &&
                 !mirrorTierChanged &&
                 d.applied[i] == effectiveId && d.appliedHidden[i] == ((staticHidden || hudInvisible || isRiggedDisplayGated) && !wantStaticHighlight) &&
