@@ -942,7 +942,7 @@ object LookResolver {
 
         NavChrome.LCARS_SPLIT_FRAME -> RoundedCornerShape(999.dp)
 
-        NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(3.dp)
+        NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(2.dp)
 
         NavChrome.SKEUOMORPH,
         NavChrome.PIP_BOY,
@@ -1212,7 +1212,7 @@ object LookResolver {
 
         NavChrome.FRUTIGER_AERO -> PreviewCardChrome.FRUTIGER_AERO_GLOSS
 
-        NavChrome.SWISS_GRID, NavChrome.LEFT_RAIL -> PreviewCardChrome.SWISS_HAIRLINE
+        NavChrome.SWISS_GRID, NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> PreviewCardChrome.SWISS_HAIRLINE
 
         NavChrome.BRUTALIST -> PreviewCardChrome.BRUTALIST_FRAME
 
@@ -1231,7 +1231,6 @@ object LookResolver {
         NavChrome.PSP_XMB -> PreviewCardChrome.PSP_XMB_FROSTED
 
         NavChrome.BOTTOM_DOCK,
-        NavChrome.BOTTOM_EDITORIAL,
         NavChrome.ORBITAL_HUD,
         NavChrome.COMPACT_DOCK,
         NavChrome.M3_EXPRESSIVE,
