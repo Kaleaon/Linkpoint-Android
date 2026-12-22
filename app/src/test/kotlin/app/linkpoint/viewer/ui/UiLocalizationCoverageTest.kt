@@ -569,7 +569,7 @@ class UiLocalizationCoverageTest {
         WrapperSpec("FlagToggle", setOf("label"), setOf(0)),
         WrapperSpec("PipBoyTelemetryCell", setOf("label", "value"), setOf(0, 1)),
         WrapperSpec("EepSliderRow", setOf("label"), setOf(0)),
-        WrapperSpec("SubViewEntry", setOf("label"), setOf(1)),
+        WrapperSpec("SubViewEntry", setOf("label", "shortLabel"), setOf(1, 2)),
         WrapperSpec("ShapeSlider", setOf("label"), setOf(0)),
         WrapperSpec("AnalogStickCard", setOf("title", "subtitle"), setOf(0, 1)),
         WrapperSpec("PipelineStepPill", setOf("label"), setOf(0)),
@@ -773,9 +773,7 @@ class UiLocalizationCoverageTest {
         for (file in ktFiles) {
             val src = file.readText()
             val fileHits = findWrapperAndAccessibilityHardcodedLiterals(src)
-            val isUiFile = file.path.replace('\\', '/').contains("/viewer/ui/")
             for ((category, literals) in fileHits) {
-                if (category == "SubViewEntry" && !isUiFile) continue
                 for (literal in literals) {
                     totalHardcoded++
                     breakdown[category] = breakdown.getValue(category) + 1
@@ -835,6 +833,14 @@ class UiLocalizationCoverageTest {
                 hits[expectedCategory].orEmpty().isNotEmpty(),
             )
         }
+
+        val subViewShortLabelHits = findWrapperAndAccessibilityHardcodedLiterals(
+            """SubViewEntry(id = "marketplace", labelRes = R.string.inventory_tab_marketplace, shortLabel = "Marketplace")""",
+        )
+        assertTrue(
+            "Expected hardcoded SubViewEntry shortLabel to be flagged, got $subViewShortLabelHits",
+            subViewShortLabelHits["SubViewEntry"].orEmpty().isNotEmpty(),
+        )
     }
 
     internal fun discoverBaseStringCatalogs(valuesDir: File): List<String> {
