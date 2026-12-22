@@ -856,6 +856,8 @@
     <string name="inventory_multi_select_done">출구 선택 형태</string>
     <string name="inventory_multi_select_select_all">모든 제품</string>
     <string name="inventory_multi_select_toggle">제품 선택</string>
+    <string name="inventory_open_folder_action">폴더 열기</string>
+    <string name="inventory_open_item_action">항목 열기</string>
     <string name="inventory_picker_root_my_inventory">내 인벤토리</string>
     <string name="inventory_properties_acquired">인증 및 인증</string>
     <string name="inventory_properties_asset_uuid">에셋 UUID</string>
@@ -1320,6 +1322,7 @@
     <string name="outfits_tag_facet_style">스타일</string>
     <string name="outfits_tag_filter_all">모든 태그</string>
     <string name="outfits_update_in_place_fallback_success">활성 의상이 업데이트되었습니다</string>
+    <string name="outfits_updating_folder_status">%1$s 업데이트 중…</string>
     <string name="pay_price_load_failed">지역은이 개체에 대한 지불 옵션을보고하지 않았다.</string>
     <string name="payment_notices_empty">이 세션에서 L$ 지불 통지가 없습니다.</string>
     <string name="phototools_action_2d_photo">2D 사진</string>
@@ -1338,6 +1341,7 @@
     <string name="phototools_backend_filament_full">Filament · 전체 Parity</string>
     <string name="phototools_backend_gles2_direct">%1$s · 직접 모드</string>
     <string name="phototools_backend_gles_full">%1$s · 전체 Parity</string>
+    <string name="phototools_backend_thermal_limit">%1$s · 발열 제한</string>
     <string name="phototools_camera_rail_clear">지우기</string>
     <string name="phototools_camera_rail_delete">카메라 레일 삭제</string>
     <string name="phototools_camera_rail_duration">레일 재생 시간</string>
@@ -1367,6 +1371,7 @@
     <string name="phototools_mode_video">동영상 모드</string>
     <string name="phototools_offscreen_disabled_battery_saver">배터리 절약 모드가 켜져 있는 동안 색 보정과 보케가 일시 중지됩니다. 스튜디오 배경, 아바타 분리, 동적 날씨는 계속 활성 상태로 유지됩니다.</string>
     <string name="phototools_offscreen_disabled_es2">색상 등급 및 bokeh는 OpenGL ES 3.0 +를 요구합니다. 스튜디오 백드롭, 아바타 고립 및 동적 날씨가 활성화됩니다.</string>
+    <string name="phototools_offscreen_disabled_thermal">발열 보호가 활성화된 동안 색 보정과 보케가 일시 중지됩니다. 스튜디오 배경, 아바타 분리, 동적 날씨는 계속 활성 상태로 유지됩니다.</string>
     <string name="phototools_status_capturing_2d">2D 스냅 샷을 캡처 …</string>
     <string name="phototools_status_saved_2d">저장 %1$s 사진 / Linkpoint</string>
     <string name="phototools_status_snapshot_failed">스냅 샷 실패</string>
