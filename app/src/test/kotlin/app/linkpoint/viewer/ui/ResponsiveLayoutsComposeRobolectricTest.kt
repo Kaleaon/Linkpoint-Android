@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -42,6 +43,7 @@ import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -616,8 +618,13 @@ class ResponsiveLayoutsComposeRobolectricTest {
         val primaryBounds = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
         val spacerBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
         val secondaryBounds = composeRule.onNodeWithTag("non_world_split_secondary_pane").getUnclippedBoundsInRoot()
+        val toggleBounds = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
 
         val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithTag("non_world_side_pane_toggle", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
         assertEquals(440f, primaryBounds.height.value, 2f)
         assertEquals(20f, spacerBounds.height.value, 2f)
         assertTrue(
@@ -632,6 +639,162 @@ class ResponsiveLayoutsComposeRobolectricTest {
             "Expected secondary height (${secondaryBounds.height.value}) > 0",
             secondaryBounds.height.value > 0f,
         )
+        assertTrue(
+            "Expected secondary bottom (${secondaryBounds.bottom.value}) <= toggle top (${toggleBounds.top.value})",
+            secondaryBounds.bottom.value <= toggleBounds.top.value + 1.5f,
+        )
+        assertTrue(
+            "Expected toggle bottom (${toggleBounds.bottom.value}) <= 900dp viewport",
+            toggleBounds.bottom.value <= 901.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun nonWorldSplitHostTabletopCollapsedRespectsHingeAndRendersHorizontalToggle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 290, right = 600, bottom = 310),
+            isSeparating = true,
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.CHAT,
+                        splitMode = SplitCockpitMode.TABLETOP,
+                        posture = tabletopPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 600f,
+                        containerHeightPx = 600f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(600.dp),
+                    ) {
+                        Text("Chat Primary Collapsed Tabletop")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val primaryBounds = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val spacerBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val toggleBounds = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected secondary pane to be omitted when collapsed",
+            composeRule.onAllNodesWithTag("non_world_split_secondary_pane").fetchSemanticsNodes().isEmpty(),
+        )
+        val _ = composeRule
+            .onNodeWithTag("non_world_side_pane_toggle")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertContentDescriptionEquals(app.getString(R.string.shell_side_pane_show))
+        assertEquals(290f, primaryBounds.height.value, 2f)
+        assertEquals(20f, spacerBounds.height.value, 2f)
+        assertTrue(
+            "Expected primary bottom (${primaryBounds.bottom.value}) <= spacer top (${spacerBounds.top.value})",
+            primaryBounds.bottom.value <= spacerBounds.top.value + 1f,
+        )
+        assertTrue(
+            "Expected toggle top (${toggleBounds.top.value}) >= spacer bottom (${spacerBounds.bottom.value})",
+            toggleBounds.top.value >= spacerBounds.bottom.value - 1f,
+        )
+        assertTrue(
+            "Expected horizontal toggle bar width (${toggleBounds.width.value}) >= 598dp",
+            toggleBounds.width.value >= 598f,
+        )
+        assertTrue(
+            "Expected toggle bottom (${toggleBounds.bottom.value}) <= 600dp viewport",
+            toggleBounds.bottom.value <= 601.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun nonWorldSplitHostTabletopToggleExpandsAndCollapsesRepeatedly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 290, right = 600, bottom = 310),
+            isSeparating = true,
+        )
+        val showLabel = app.getString(R.string.shell_side_pane_show)
+        val hideLabel = app.getString(R.string.shell_side_pane_hide)
+        composeRule.setContent {
+            var sidePaneVisible by remember { mutableStateOf(false) }
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.INVENTORY,
+                        splitMode = SplitCockpitMode.TABLETOP,
+                        posture = tabletopPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 600f,
+                        containerHeightPx = 600f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = sidePaneVisible,
+                        onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(600.dp),
+                    ) {
+                        Text("Inventory Tabletop Toggle")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Initially collapsed
+        assertTrue(
+            composeRule.onAllNodesWithTag("non_world_split_secondary_pane").fetchSemanticsNodes().isEmpty(),
+        )
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").assertContentDescriptionEquals(showLabel)
+
+        // Tap to expand
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("non_world_split_secondary_pane").assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithTag("non_world_side_pane_toggle")
+            .assertHeightIsAtLeast(48.dp)
+            .assertContentDescriptionEquals(hideLabel)
+        val expandedPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val expandedSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val expandedSecondary = composeRule.onNodeWithTag("non_world_split_secondary_pane").getUnclippedBoundsInRoot()
+        val expandedToggle = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
+        assertTrue(expandedPrimary.bottom.value <= expandedSpacer.top.value + 1f)
+        assertTrue(expandedSecondary.top.value >= expandedSpacer.bottom.value - 1f)
+        assertTrue(expandedSecondary.height.value > 0f)
+        assertTrue(expandedSecondary.bottom.value <= expandedToggle.top.value + 1.5f)
+        assertTrue(expandedToggle.bottom.value <= 601.5f)
+
+        // Tap to collapse again
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(
+            composeRule.onAllNodesWithTag("non_world_split_secondary_pane").fetchSemanticsNodes().isEmpty(),
+        )
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").assertContentDescriptionEquals(showLabel)
+        val collapsedPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val collapsedSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val collapsedToggle = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
+        assertTrue(collapsedPrimary.bottom.value <= collapsedSpacer.top.value + 1f)
+        assertTrue(collapsedToggle.top.value >= collapsedSpacer.bottom.value - 1f)
+        assertTrue(collapsedToggle.bottom.value <= 601.5f)
     }
 
     @Test
