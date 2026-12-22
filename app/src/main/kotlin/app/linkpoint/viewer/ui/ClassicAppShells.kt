@@ -1089,8 +1089,8 @@ internal fun PspXmbShell(
             .background(cs.background)
             .testTag("shell_psp_xmb_root"),
     ) {
-        // Serene PSP XMB undulating silk wave ribbon atmosphere
-        XmbSilkWaveBackdrop(animate = glassEnabled)
+        // Serene PSP XMB undulating silk wave ribbon atmosphere (paused behind the 3D world viewport)
+        XmbSilkWaveBackdrop(animate = glassEnabled && state.selectedDestination != NavDestination.WORLD)
 
         Row(modifier = Modifier.fillMaxSize()) {
             if (state.isWide) {

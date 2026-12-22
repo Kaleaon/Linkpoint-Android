@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -416,6 +417,14 @@ internal fun MicSoundRecorderDialog(
             stopPlayback()
             stopRecording()
             recordJobRef.getAndSet(null)?.cancel()
+        }
+    }
+
+    LaunchedEffect(systemAudioPolicyGate) {
+        systemAudioPolicyGate?.policyState?.collect {
+            if ((playingFlag.get() || isPlaying) && !systemAudioPolicyGate.allowsTonePreview()) {
+                stopPlayback()
+            }
         }
     }
 
