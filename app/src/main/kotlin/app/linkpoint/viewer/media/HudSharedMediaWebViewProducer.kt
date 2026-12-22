@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
+import androidx.core.graphics.createBitmap
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
@@ -181,7 +182,7 @@ internal class AndroidOffscreenWebViewSurface(
         }
         recycleBitmap()
         val created = runCatching {
-            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            createBitmap(width, height)
         }.getOrNull() ?: return null
         reusableBitmap = created
         canvas = Canvas(created)
