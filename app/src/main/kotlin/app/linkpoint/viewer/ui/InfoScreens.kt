@@ -413,6 +413,7 @@ private fun resolveInventorySubViewTab(activeSubView: String): InventoryTab = wh
     "recent" -> InventoryTab.RECENT
     "worn" -> InventoryTab.WORN
     "inbox" -> InventoryTab.INBOX
+    "marketplace" -> InventoryTab.MARKETPLACE
     "library" -> InventoryTab.LIBRARY
     else -> InventoryTab.ALL
 }
@@ -453,9 +454,16 @@ fun InventoryScreen(
     var libraryPath by rememberSaveable(stateSaver = UuidListSaver) { mutableStateOf<List<UUID>>(emptyList()) }
     var filterQuery by rememberSaveable { mutableStateOf("") }
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
-    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_INVENTORY] ?: "all"
+    val capabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
+    val rawActiveSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_INVENTORY] ?: "all"
+    val activeSubView = if (rawActiveSubView == "marketplace" && !InventoryActionLogic.canShowMarketplaceTab(capabilityProfile.platform)) {
+        "all"
+    } else {
+        rawActiveSubView
+    }
     val activeTab = resolveInventorySubViewTab(activeSubView)
     val isLibraryTab = activeTab == InventoryTab.LIBRARY
+    val isMarketplaceTab = activeTab == InventoryTab.MARKETPLACE
     with(uiState) {
         val pendingLinkManager by host.pendingOpenLinkManager.collectAsStateWithLifecycle()
         LaunchedEffect(pendingLinkManager) {
@@ -852,100 +860,109 @@ fun InventoryScreen(
                     contentModifier = Modifier.testTag("inventory_screen_content"),
                 ) {
                     Column(Modifier.fillMaxSize()) {
-                        InventoryHeaderAndBreadcrumbs(
-                            uiState = uiState,
-                            inv = inv,
-                            crawlProgress = crawlProgress,
-                            path = path,
-                            libraryPath = libraryPath,
-                            onPathChange = { path = it },
-                            onLibraryPathChange = { libraryPath = it },
-                            filterQuery = filterQuery,
-                            isLibraryTab = isLibraryTab,
-                            filterState = filterState,
-                            hasActiveSearch = hasActiveSearch,
-                            clearActiveSelection = ::clearActiveSelection,
-                            clearSearchAndFilters = ::clearSearchAndFilters,
-                            activePath = activePath,
-                            libraryMissing = libraryMissing,
-                            current = current,
-                            currentFolder = currentFolder,
-                            visible = visible,
-                            tabContext = tabContext,
-                            folders = folders,
-                            items = items,
-                            totalCount = totalCount,
-                            indexedCount = indexedCount,
-                            isLoaded = isLoaded,
-                            triggerManualRefresh = ::triggerManualRefresh,
-                        )
-                        InventorySearchAndStatusSection(
-                            host = host,
-                            ctx = ctx,
-                            uiState = uiState,
-                            inv = inv,
-                            activeOutfitOperationFolderId = activeOutfitOperationFolderId,
-                            isOutfitSwapBusy = isOutfitSwapBusy,
-                            isConnected = isConnected,
-                            crawlProgress = crawlProgress,
-                            uiScope = uiScope,
-                            filterQuery = filterQuery,
-                            onFilterQueryChange = { filterQuery = it },
-                            filterState = filterState,
-                            clearActiveSelection = ::clearActiveSelection,
-                            clearSearchAndFilters = ::clearSearchAndFilters,
-                            current = current,
-                            visible = visible,
-                            tabContext = tabContext,
-                            items = items,
-                            inventoryClipboard = inventoryClipboard,
-                            onPasteClipboard = ::pasteClipboardIntoFolder,
-                            onPasteClipboardAsLink = ::pasteClipboardLinkIntoFolder,
-                            onClearClipboard = { host.inventoryClipboard.value = emptyList() },
-                            triggerManualRefresh = ::triggerManualRefresh,
-                        )
-                        InventoryQuickRecentsHost(
-                            host = host,
-                            inv = inv,
-                            knownNames = knownNames,
-                            tab = filterState.tab,
-                            isGlobalSearch = visible.isGlobalSearch,
-                            minCreationDateSec = uiState.recentWindow.cutoffEpochSec(nowEpochSec, host.session.loginTimestampSec),
-                            collapsed = uiState.recentsStripCollapsed,
-                            busy = uiState.mutationBusy,
-                            onToggleCollapsed = { uiState.recentsStripCollapsed = !uiState.recentsStripCollapsed },
-                            onItemTap = ::handlePrimaryItemTap,
-                        )
-                        InventoryContentListSection(
-                            host = host,
-                            uiState = uiState,
-                            enableCrossPaneDrag = enableCrossPaneDrag,
-                            inv = inv,
-                            wornWearables = wornWearables,
-                            wornAttachmentIds = wornAttachmentIds,
-                            isOutfitMutationBusy = isOutfitMutationBusy,
-                            listState = listState,
-                            gridState = gridState,
-                            path = path,
-                            libraryPath = libraryPath,
-                            onPathChange = { path = it },
-                            onLibraryPathChange = { libraryPath = it },
-                            filterQuery = filterQuery,
-                            onFilterQueryChange = { filterQuery = it },
-                            nowEpochSec = nowEpochSec,
-                            isLibraryTab = isLibraryTab,
-                            filterState = filterState,
-                            libraryRoot = libraryRoot,
-                            clearActiveSelection = ::clearActiveSelection,
-                            clearSearchAndFilters = ::clearSearchAndFilters,
-                            selectedTargets = selectedTargets,
-                            bulkCaps = bulkCaps,
-                            runBulkOperation = ::runBulkOperation,
-                            visible = visible,
-                            folders = folders,
-                            items = items,
-                            handlePrimaryItemTap = ::handlePrimaryItemTap,
-                        )
+                        if (isMarketplaceTab) {
+                            MarketplaceListingsSection(
+                                host = host,
+                                inv = inv,
+                                snack = snack,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            InventoryHeaderAndBreadcrumbs(
+                                uiState = uiState,
+                                inv = inv,
+                                crawlProgress = crawlProgress,
+                                path = path,
+                                libraryPath = libraryPath,
+                                onPathChange = { path = it },
+                                onLibraryPathChange = { libraryPath = it },
+                                filterQuery = filterQuery,
+                                isLibraryTab = isLibraryTab,
+                                filterState = filterState,
+                                hasActiveSearch = hasActiveSearch,
+                                clearActiveSelection = ::clearActiveSelection,
+                                clearSearchAndFilters = ::clearSearchAndFilters,
+                                activePath = activePath,
+                                libraryMissing = libraryMissing,
+                                current = current,
+                                currentFolder = currentFolder,
+                                visible = visible,
+                                tabContext = tabContext,
+                                folders = folders,
+                                items = items,
+                                totalCount = totalCount,
+                                indexedCount = indexedCount,
+                                isLoaded = isLoaded,
+                                triggerManualRefresh = ::triggerManualRefresh,
+                            )
+                            InventorySearchAndStatusSection(
+                                host = host,
+                                ctx = ctx,
+                                uiState = uiState,
+                                inv = inv,
+                                activeOutfitOperationFolderId = activeOutfitOperationFolderId,
+                                isOutfitSwapBusy = isOutfitSwapBusy,
+                                isConnected = isConnected,
+                                crawlProgress = crawlProgress,
+                                uiScope = uiScope,
+                                filterQuery = filterQuery,
+                                onFilterQueryChange = { filterQuery = it },
+                                filterState = filterState,
+                                clearActiveSelection = ::clearActiveSelection,
+                                clearSearchAndFilters = ::clearSearchAndFilters,
+                                current = current,
+                                visible = visible,
+                                tabContext = tabContext,
+                                items = items,
+                                inventoryClipboard = inventoryClipboard,
+                                onPasteClipboard = ::pasteClipboardIntoFolder,
+                                onPasteClipboardAsLink = ::pasteClipboardLinkIntoFolder,
+                                onClearClipboard = { host.inventoryClipboard.value = emptyList() },
+                                triggerManualRefresh = ::triggerManualRefresh,
+                            )
+                            InventoryQuickRecentsHost(
+                                host = host,
+                                inv = inv,
+                                knownNames = knownNames,
+                                tab = filterState.tab,
+                                isGlobalSearch = visible.isGlobalSearch,
+                                minCreationDateSec = uiState.recentWindow.cutoffEpochSec(nowEpochSec, host.session.loginTimestampSec),
+                                collapsed = uiState.recentsStripCollapsed,
+                                busy = uiState.mutationBusy,
+                                onToggleCollapsed = { uiState.recentsStripCollapsed = !uiState.recentsStripCollapsed },
+                                onItemTap = ::handlePrimaryItemTap,
+                            )
+                            InventoryContentListSection(
+                                host = host,
+                                uiState = uiState,
+                                enableCrossPaneDrag = enableCrossPaneDrag,
+                                inv = inv,
+                                wornWearables = wornWearables,
+                                wornAttachmentIds = wornAttachmentIds,
+                                isOutfitMutationBusy = isOutfitMutationBusy,
+                                listState = listState,
+                                gridState = gridState,
+                                path = path,
+                                libraryPath = libraryPath,
+                                onPathChange = { path = it },
+                                onLibraryPathChange = { libraryPath = it },
+                                filterQuery = filterQuery,
+                                onFilterQueryChange = { filterQuery = it },
+                                nowEpochSec = nowEpochSec,
+                                isLibraryTab = isLibraryTab,
+                                filterState = filterState,
+                                libraryRoot = libraryRoot,
+                                clearActiveSelection = ::clearActiveSelection,
+                                clearSearchAndFilters = ::clearSearchAndFilters,
+                                selectedTargets = selectedTargets,
+                                bulkCaps = bulkCaps,
+                                runBulkOperation = ::runBulkOperation,
+                                visible = visible,
+                                folders = folders,
+                                items = items,
+                                handlePrimaryItemTap = ::handlePrimaryItemTap,
+                            )
+                        }
                     }
                 }
                 if (hostSnack == null) {
@@ -2350,6 +2367,7 @@ private fun InventorySearchAndStatusSection(
         }
         val sectionLabelRes = when (filterState.tab) {
             InventoryTab.INBOX -> R.string.inventory_section_received_items
+            InventoryTab.MARKETPLACE -> R.string.inventory_section_marketplace
             InventoryTab.RECENT -> R.string.inventory_section_recent
             InventoryTab.WORN -> R.string.inventory_section_worn
             InventoryTab.LIBRARY -> R.string.inventory_section_library

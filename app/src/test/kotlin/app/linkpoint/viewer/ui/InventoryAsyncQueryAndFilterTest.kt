@@ -386,7 +386,14 @@ class InventoryAsyncQueryAndFilterTest {
             InventoryActionLogic.ASSET_SOUND to "Chime",
         )
 
-        for (tab in InventoryTab.entries) {
+        val itemFilterTabs = listOf(
+            InventoryTab.ALL,
+            InventoryTab.RECENT,
+            InventoryTab.WORN,
+            InventoryTab.INBOX,
+            InventoryTab.LIBRARY,
+        )
+        for (tab in itemFilterTabs) {
             val basePerms = setOf(InventoryPermissionFilter.COPYABLE)
             var selection = InventoryChipFilterSelection(
                 filterState = InventoryFilterState(

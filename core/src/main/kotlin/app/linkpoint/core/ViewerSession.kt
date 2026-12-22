@@ -28,13 +28,18 @@ import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.AisLinkRequest
 import app.linkpoint.core.inventory.AisOperations
+import app.linkpoint.core.inventory.DirectDeliveryClient
+import app.linkpoint.core.inventory.DirectDeliveryOperations
 import app.linkpoint.core.inventory.HttpAisTransport
+import app.linkpoint.core.inventory.HttpDirectDeliveryTransport
 import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.InventoryLinkManagerCoordinator
 import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.LinkBulkOperationResult
 import app.linkpoint.core.inventory.LinkBulkProgress
+import app.linkpoint.core.inventory.MarketplaceListing
+import app.linkpoint.core.inventory.MarketplaceMerchantStatus
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.ParsedNotecard
@@ -1648,6 +1653,7 @@ class ViewerSession(
         val type = folder?.typeDefault ?: return false
         return type == FT_CURRENT_OUTFIT ||
             type == FT_INBOX ||
+            type == FT_MARKETPLACE_LISTINGS ||
             type == FT_FAVORITES ||
             type == FT_LANDMARK
     }
@@ -16469,6 +16475,81 @@ class ViewerSession(
 
     /** Standard SL Current Outfit Folder (`FT_CURRENT_OUTFIT = 46`). */
     fun currentOutfitFolderId(): UUID? = _inventory.value.personalSystemFolderId(FT_CURRENT_OUTFIT)
+
+    /** Standard SL Marketplace Listings root folder (`FT_MARKETPLACE_LISTINGS = 53`). */
+    fun marketplaceListingsFolderId(): UUID? = _inventory.value.personalSystemFolderId(FT_MARKETPLACE_LISTINGS)
+
+    /** Test hook allowing deterministic Direct Delivery SLM mocks without live HTTP traffic. */
+    @Volatile
+    var directDeliveryOperationsOverride: DirectDeliveryOperations? = null
+
+    /**
+     * Returns true when the current grid supports Second Life Marketplace Direct Delivery
+     * (never true on OpenSim or LocalGrid).
+     */
+    fun directDeliveryAvailable(): Boolean {
+        val platform = _gridCapabilityProfile.value.platform
+        if (platform == GridPlatform.LOCAL || platform == GridPlatform.OPENSIM) return false
+        if (directDeliveryOperationsOverride != null) return true
+        return !_capabilities.value[Caps.CAP_DIRECT_DELIVERY].isNullOrBlank()
+    }
+
+    private fun directDeliveryClientOrThrow(): DirectDeliveryOperations {
+        val platform = _gridCapabilityProfile.value.platform
+        check(platform != GridPlatform.LOCAL && platform != GridPlatform.OPENSIM) {
+            "DirectDelivery is not available on $platform grids."
+        }
+        directDeliveryOperationsOverride?.let { return it }
+        val capUrl = _capabilities.value[Caps.CAP_DIRECT_DELIVERY]?.takeIf { it.isNotBlank() }
+            ?: error("DirectDelivery capability is not available on this region.")
+        return DirectDeliveryClient(
+            transport = HttpDirectDeliveryTransport(
+                http = http,
+                endpointPolicy = endpointPolicy,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            ),
+            capabilityUrl = capUrl,
+        )
+    }
+
+    /** Checks merchant enrollment via `GET {DirectDelivery}/merchant`. */
+    suspend fun checkMarketplaceMerchantStatus(): MarketplaceMerchantStatus = directDeliveryClientOrThrow().getMerchantStatus()
+
+    /** Fetches all merchant Marketplace listings via `GET {DirectDelivery}/listings`. */
+    suspend fun fetchMarketplaceListings(): List<MarketplaceListing> = directDeliveryClientOrThrow().getListings()
+
+    /** Fetches a single Marketplace listing via `GET {DirectDelivery}/listing/{id}`. */
+    suspend fun fetchMarketplaceListing(listingId: Long): MarketplaceListing = directDeliveryClientOrThrow().getListing(listingId)
+
+    /**
+     * Updates a Marketplace listing's active status and/or stock count via
+     * `PUT {DirectDelivery}/listing/{id}`.
+     */
+    suspend fun updateMarketplaceListing(
+        listingId: Long,
+        isListed: Boolean,
+        versionFolderId: UUID? = null,
+        countOnHand: Int? = null,
+    ): MarketplaceListing = directDeliveryClientOrThrow().updateListing(
+        listingId = listingId,
+        isListed = isListed,
+        versionFolderId = versionFolderId,
+        countOnHand = countOnHand,
+    )
+
+    /**
+     * Associates a local Marketplace inventory folder with an existing numeric listing ID via
+     * `PUT {DirectDelivery}/associate_inventory/{id}`.
+     */
+    suspend fun associateMarketplaceListing(
+        listingId: Long,
+        listingFolderId: UUID,
+        versionFolderId: UUID? = null,
+    ): MarketplaceListing = directDeliveryClientOrThrow().associateInventory(
+        listingId = listingId,
+        listingFolderId = listingFolderId,
+        versionFolderId = versionFolderId,
+    )
 
     /** Standard SL My Outfits folder (`typeDefault == 48`). */
     fun myOutfitsFolderId(): UUID? = _inventory.value.personalSystemFolderId(48)
@@ -36691,6 +36772,10 @@ class ViewerSession(
         const val FT_FAVORITES = 23
         const val FT_CURRENT_OUTFIT = 46
         const val FT_INBOX = 50
+        const val FT_OUTBOX = 51
+        const val FT_MARKETPLACE_LISTINGS = 53
+        const val FT_MARKETPLACE_STOCK = 54
+        const val FT_MARKETPLACE_VERSION = 55
         const val AT_GESTURE = 21
         const val AT_LINK = 24
         const val AT_LINK_FOLDER = 25

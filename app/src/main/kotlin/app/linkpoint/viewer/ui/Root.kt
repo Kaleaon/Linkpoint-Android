@@ -4069,8 +4069,13 @@ private fun LcarsSplitFrameShell(
                                     activeWorldToolName = activeWorldToolName,
                                     activePeopleHubTab = activePeopleHubTab,
                                 )
+                                val gridPlatform = host.session.gridCapabilityProfile.collectAsStateWithLifecycle().value.platform
                                 val subEntries = if (subViewKey != null && ScreenSubViewRegistry.hasLiveShellConsumer(subViewKey)) {
-                                    host.subViews.entriesFor(subViewKey)
+                                    host.subViews.entriesFor(subViewKey).filterNot { entry ->
+                                        subViewKey == ScreenSubViewRegistry.SCREEN_INVENTORY &&
+                                            entry.id == "marketplace" &&
+                                            !InventoryActionLogic.canShowMarketplaceTab(gridPlatform)
+                                    }
                                 } else {
                                     emptyList()
                                 }
@@ -5153,13 +5158,26 @@ internal fun SubViewBarHost(
     hideOnLcars: Boolean = true,
 ) {
     if (screenKey == null || !ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)) return
-    val subEntries = remember(screenKey) { host.subViews.entriesFor(screenKey) }
+    val rawSubEntries = remember(screenKey) { host.subViews.entriesFor(screenKey) }
+    val isChat = screenKey == ScreenSubViewRegistry.SCREEN_CHAT
+    val isInventory = screenKey == ScreenSubViewRegistry.SCREEN_INVENTORY
+    val gridPlatform = if (isInventory) {
+        host.session.gridCapabilityProfile.collectAsStateWithLifecycle().value.platform
+    } else {
+        null
+    }
+    val subEntries = remember(rawSubEntries, isInventory, gridPlatform) {
+        if (isInventory && gridPlatform != null && !InventoryActionLogic.canShowMarketplaceTab(gridPlatform)) {
+            rawSubEntries.filterNot { it.id == "marketplace" }
+        } else {
+            rawSubEntries
+        }
+    }
     if (subEntries.isEmpty()) return
 
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
-    val activeSubId = subViewSelections[screenKey] ?: subEntries.first().id
-    val isChat = screenKey == ScreenSubViewRegistry.SCREEN_CHAT
-    val isInventory = screenKey == ScreenSubViewRegistry.SCREEN_INVENTORY
+    val rawActiveSubId = subViewSelections[screenKey] ?: subEntries.first().id
+    val activeSubId = if (subEntries.any { it.id == rawActiveSubId }) rawActiveSubId else subEntries.first().id
     val unreadLocal: Int
     val unreadImTotal: Int
     val unreadGroupTotal: Int
@@ -5205,6 +5223,7 @@ internal fun SubViewBarHost(
                     "recent" -> stringResource(R.string.inventory_tab_recent)
                     "worn" -> stringResource(R.string.inventory_tab_worn)
                     "inbox" -> stringResource(R.string.inventory_tab_inbox)
+                    "marketplace" -> stringResource(R.string.inventory_tab_marketplace)
                     "library" -> stringResource(R.string.inventory_tab_library)
                     else -> entry.label
                 }

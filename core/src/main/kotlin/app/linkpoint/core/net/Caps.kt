@@ -30,6 +30,7 @@ class CapabilityGoneException(val status: Int, what: String) : PermanentFailureE
 object Caps {
     const val CAP_PERSISTENT_CHAT_CONVERSATIONS: String = "PersistentChatConversationsRequest"
     const val CAP_PERSISTENT_CHAT_HISTORY: String = "PersistentChatHistoryRequest"
+    const val CAP_DIRECT_DELIVERY: String = "DirectDelivery"
 
     val WANTED = listOf(
         "EventQueueGet",
@@ -42,6 +43,7 @@ object Caps {
         "FetchLib2",
         "FetchLibDescendents2",
         "InventoryAPIv3",
+        CAP_DIRECT_DELIVERY,
         "ExtEnvironment",
         "ParcelVoiceInfoRequest",
         "ProvisionVoiceAccountRequest",
@@ -104,6 +106,7 @@ object Caps {
 
     private val OPENSIM_EXCLUDED = setOf(
         "InventoryAPIv3",
+        CAP_DIRECT_DELIVERY,
         "VoiceSignalingRequest",
         "SpatialVoiceModerationRequest",
         "UpdateAgentExperiences",
