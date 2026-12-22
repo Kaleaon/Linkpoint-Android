@@ -712,6 +712,15 @@
     <string name="settings_chat_bar_command_line_summary_off">Exiger une barre oblique pour les commandes ; les mots simples sont envoyés dans le chat local</string>
     <string name="settings_chat_bar_command_line_summary_on">Exécuter les commandes Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) sans barre oblique</string>
     <string name="settings_chat_bar_command_line_title">Ligne de commande de la barre de chat</string>
+    <string name="settings_chat_play_typing_animation_summary_off">Désactivé — l\'avatar conserve sa pose actuelle pendant la saisie dans le chat local</string>
+    <string name="settings_chat_play_typing_animation_summary_on">Activé — jouer l\'animation de saisie de l\'avatar dans le chat local</string>
+    <string name="settings_chat_play_typing_animation_title">Jouer l\'animation de saisie</string>
+    <string name="settings_chat_send_im_typing_indicators_summary_off">Désactivé — masquer votre indicateur de saisie lors des messages instantanés 1 à 1</string>
+    <string name="settings_chat_send_im_typing_indicators_summary_on">Activé — avertir l\'autre résident lorsque vous tapez un message instantané 1 à 1</string>
+    <string name="settings_chat_send_im_typing_indicators_title">Envoyer les notifications de saisie IM</string>
+    <string name="settings_chat_send_local_typing_indicators_summary_off">Désactivé — ne pas diffuser l\'état de saisie aux résidents proches dans le chat local</string>
+    <string name="settings_chat_send_local_typing_indicators_summary_on">Activé — diffuser l\'état de saisie aux résidents proches dans le chat local</string>
+    <string name="settings_chat_send_local_typing_indicators_title">Envoyer l\'état de saisie du chat local</string>
     <string name="settings_chat_translation_downloaded_packs_header">Packs hors ligne téléchargés</string>
     <string name="settings_chat_translation_local_auto_summary">Traduit automatiquement en ligne sur l\'appareil les messages locaux reçus dans une autre langue</string>
     <string name="settings_chat_translation_local_auto_title">Traduire automatiquement le chat local</string>
@@ -2030,7 +2039,7 @@
     <string name="settings_search_keywords_chat_ai">chat ia résumé réponses rapides aicore local</string>
     <string name="settings_search_keywords_chat_translation">discussion traduction traduire hors ligne pack langue</string>
     <string name="settings_search_keywords_connection">connexion reconnexion wifi batterie arrière-plan réseau connectivité</string>
-    <string name="settings_search_keywords_controls">commandes saisie manette contrôleur clavier haptique vibration réduire animations grand texte dictée</string>
+    <string name="settings_search_keywords_controls">commandes saisie manette contrôleur clavier haptique vibration réduire animations grand texte dictée saisie frappe animation indicateur typing indicator</string>
     <string name="settings_search_keywords_diagnostics">développeur diagnostic bogue rapport journaux plantage performances moniteur</string>
     <string name="settings_search_keywords_display_name">nom affiché nom utilisateur ancien avatar format</string>
     <string name="settings_search_keywords_graphics">graphismes qualité images distance affichage ombres niveau détail économie batterie mémoire</string>
