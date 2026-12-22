@@ -23,8 +23,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -54,11 +58,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpPackGeometry
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -89,6 +96,7 @@ class LinkpointColors(
     val reticleHalo: Color = Color.Black,
     val mutedTabOnBackground: Color = Color(0xFF9EA8B3),
     val mutedOnSurface: Color = Color(0xFFB5BFC9),
+    val metallic: MetallicEffect? = null,
 )
 
 val LocalLinkpoint = staticCompositionLocalOf {
@@ -106,6 +114,11 @@ val LocalLinkpoint = staticCompositionLocalOf {
 }
 
 val LocalLinkpointLayout = staticCompositionLocalOf { LayoutPacks.DEFAULT }
+
+/** Resolved [LpPackGeometry] for the active layout pack, memoized per layout key. */
+val LocalLinkpointPackGeometry = staticCompositionLocalOf<LpPackGeometry> {
+    LpLayoutModel.geometryFor(LayoutPacks.DEFAULT.key)
+}
 
 /** Active Material 3 [ColorScheme] mirrored for `CompositionLocalConsumerModifierNode` readers. */
 internal val LocalLinkpointColorScheme = staticCompositionLocalOf<ColorScheme> { darkColorScheme() }
@@ -125,11 +138,70 @@ val LocalCrtEffectsEnabled = staticCompositionLocalOf { true }
 /** Whether Liquid Glass AGSL refractive shaders, frosted blur, and animated silk-wave effects are enabled. */
 val LocalGlassEffectsEnabled = staticCompositionLocalOf { true }
 
+/**
+ * Whether live API 31+ `RenderEffect` 2D Compose backdrop blur is allowed by [UiEffectsPolicy]
+ * (`LocalGlassEffectsEnabled == true`, [DeviceHardwareTier.STANDARD], and
+ * `UiEffectsState.powerOrThermalSuspended == false`).
+ */
+val LocalBackdropBlurEnabled = staticCompositionLocalOf { true }
+
+/**
+ * Reference-counted coordinator tracking active modal dialogs, bottom sheets, and Compose
+ * overlays so underlying 2D Compose container layers can apply gated API 31+ backdrop blur
+ * without touching or reading back `WorldSurfaceView`.
+ */
+@Stable
+class BackdropBlurController {
+    private var activeOverlayCount by mutableIntStateOf(0)
+
+    val hasActiveOverlay: Boolean
+        get() = activeOverlayCount > 0
+
+    fun increment() {
+        activeOverlayCount += 1
+    }
+
+    fun decrement() {
+        activeOverlayCount = (activeOverlayCount - 1).coerceAtLeast(0)
+    }
+}
+
+/** Shared [BackdropBlurController] provided by [LinkpointTheme] for 2D modal/overlay backdrops. */
+val LocalBackdropBlurController = staticCompositionLocalOf<BackdropBlurController?> { null }
+
+/**
+ * Registers an active modal dialog, sheet, or Compose overlay with [LocalBackdropBlurController]
+ * while composed, automatically decrementing on disposal.
+ */
+@Composable
+internal fun RegisterBackdropBlurOverlay(enabled: Boolean = true) {
+    val controller = LocalBackdropBlurController.current ?: return
+    if (!enabled) return
+    DisposableEffect(controller) {
+        controller.increment()
+        onDispose { controller.decrement() }
+    }
+}
+
 /** Whether continuous decorative animations (silk wave, EQ visualizer, skeleton shimmer) are allowed by power/tier policy. */
 val LocalDecorativeMotionAllowed = staticCompositionLocalOf { true }
 
 /** Whether the in-app semantic Large Type typography scale is active. */
 val LocalLargeTypeEnabled = staticCompositionLocalOf { false }
+
+/**
+ * Clamps a custom metadata font [size] against the active pack's
+ * [LpPackGeometry.minMetadataDp] floor when nonzero.
+ */
+@Composable
+fun metadataFontSize(size: TextUnit): TextUnit = clampMetadataFontSize(size, LocalLinkpointPackGeometry.current.minMetadataDp)
+
+/**
+ * Scales a custom metadata [lineHeight] proportionally when [fontSize] is raised to the
+ * active pack's [LpPackGeometry.minMetadataDp] floor.
+ */
+@Composable
+fun metadataLineHeight(fontSize: TextUnit, lineHeight: TextUnit): TextUnit = clampMetadataLineHeight(fontSize, lineHeight, LocalLinkpointPackGeometry.current.minMetadataDp)
 
 /** Minimum effective font scale floor applied to responsive layout guards when Large Type is active. */
 const val LARGE_TYPE_FONT_SCALE_FLOOR: Float = 1.35f
@@ -759,6 +831,7 @@ fun buildLinkpointExtraColors(
         reticleHalo = reticleHalo,
         mutedTabOnBackground = mutedTabOnBackground,
         mutedOnSurface = mutedOnSurface,
+        metallic = palette.effects?.metallic?.takeIf { it.enabled },
     )
 }
 
@@ -855,12 +928,23 @@ fun LinkpointTheme(
     val scheme = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key) {
         buildLinkpointColorScheme(effectivePalette, layout)
     }
-    val extra = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key) {
+    val extra = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key, scheme) {
         buildLinkpointExtraColors(effectivePalette, layout, scheme)
     }
-    val resolvedLook = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key) {
-        LookResolver.resolve(layout, scheme, extra)
+    val resolvedLook = remember(effectivePalette.key, effectivePalette.c, effectivePalette.effects, customTheme, layout.key) {
+        LookResolver.resolve(layout, scheme, extra, effectivePalette.effects)
     }
+    val effectiveGlassEffectsEnabled = if (uiEffectsState != null) {
+        glassEffectsEnabled && uiEffectsState.glassEffectsEnabled
+    } else {
+        glassEffectsEnabled
+    }
+    val effectiveBackdropBlurEnabled = if (uiEffectsState != null) {
+        effectiveGlassEffectsEnabled && uiEffectsState.backdropBlurAllowed
+    } else {
+        glassEffectsEnabled
+    }
+    val backdropBlurController = remember { BackdropBlurController() }
     val reducedMotion = rememberReducedMotionEnabled()
     val effectivePowerSuspended = uiEffectsState?.powerOrThermalSuspended ?: false
     val expressiveAllowed = if (uiEffectsState != null) {
@@ -881,6 +965,7 @@ fun LinkpointTheme(
             expressiveAllowed = expressiveAllowed,
         )
     }
+    val packGeometry = remember(layout.key) { LpLayoutModel.geometryFor(layout.key) }
     val shapes = remember(layout.key) { LayoutPacks.shapesFor(layout) }
     val typography = remember(layout.key, largeTypeEnabled) { LayoutPacks.typographyFor(layout, largeTypeEnabled) }
 
@@ -917,11 +1002,14 @@ fun LinkpointTheme(
         LocalLinkpointColorScheme provides scheme,
         LocalLinkpointShapes provides shapes,
         LocalLinkpointLayout provides layout,
+        LocalLinkpointPackGeometry provides packGeometry,
         LocalLinkpointLook provides resolvedLook,
         LocalLinkpointMotion provides resolvedMotion,
         LocalFocusRingShape provides resolvedLook.tileShape,
         LocalCrtEffectsEnabled provides crtEffectsEnabled,
-        LocalGlassEffectsEnabled provides glassEffectsEnabled,
+        LocalGlassEffectsEnabled provides effectiveGlassEffectsEnabled,
+        LocalBackdropBlurEnabled provides effectiveBackdropBlurEnabled,
+        LocalBackdropBlurController provides backdropBlurController,
         LocalDecorativeMotionAllowed provides decorativeMotionAllowed,
         LocalLargeTypeEnabled provides largeTypeEnabled,
     ) {

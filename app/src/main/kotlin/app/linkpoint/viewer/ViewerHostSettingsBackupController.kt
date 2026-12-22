@@ -14,6 +14,10 @@ import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
+import app.linkpoint.viewer.data.loadCinematicLook
+import app.linkpoint.viewer.data.loadSavedLookPresets
+import app.linkpoint.viewer.data.musicBeatHapticsEnabled
+import app.linkpoint.viewer.data.musicBeatHapticsIntensity
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.CustomThemeCodec
@@ -136,7 +140,6 @@ internal class ViewerHostSettingsBackupController(
         host.vsyncMode.value = VSyncMode.byKey(prefs.vsyncModeKey)
         host._frameRateCap.value = FrameRateCap.byKey(prefs.frameRateCapKey)
         host.predictiveTexturePreloading.value = prefs.predictiveTexturePreloading
-        host.predictivePreloader.enabled = prefs.predictiveTexturePreloading
         host.keepWorldSceneInBackground.value = prefs.keepWorldSceneInBackground
         host.pictureInPictureEnabled.value = prefs.pictureInPictureEnabled
         host.showRenderStats.value = prefs.showRenderStats
@@ -184,6 +187,8 @@ internal class ViewerHostSettingsBackupController(
         host.gamepadRumbleEnabled.value = prefs.gamepadRumbleEnabled
         host.worldHapticsIntensity.value = prefs.worldHapticsIntensity
         host.worldHapticsQuietMode.value = prefs.worldHapticsQuietMode
+        host.musicBeatHapticsEnabled.value = prefs.musicBeatHapticsEnabled
+        host.musicBeatHapticsIntensity.value = prefs.musicBeatHapticsIntensity
         if (!prefs.hapticFeedbackEnabled || !prefs.worldHapticsEnabled || prefs.worldHapticsQuietMode || prefs.worldHapticsIntensity <= 0f) {
             host.worldHaptics.cancelAll()
         }
