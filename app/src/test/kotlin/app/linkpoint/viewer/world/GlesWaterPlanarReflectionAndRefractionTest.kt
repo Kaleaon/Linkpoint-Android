@@ -32,6 +32,8 @@ import app.linkpoint.viewer.world.gles.MAX_GL_ERROR_DRAIN_ITERATIONS
 import app.linkpoint.viewer.world.gles.filterDrawItemsForMainPass
 import app.linkpoint.viewer.world.gles.filterOpaqueDrawItemsForReflectionPass
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
+import app.linkpoint.viewer.world.gles.shouldUseGlesWaterRefraction
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -212,6 +214,114 @@ class GlesWaterPlanarReflectionAndRefractionTest {
     }
 
     @Test
+    fun waterRefractionGatingRespectsTierGovernorBatterySaverGpuOverloadPipEs2AndFbo() {
+        fun eligible(
+            isEs3: Boolean = true,
+            fboBroken: Boolean = false,
+            allowOffscreenPostProcessing: Boolean = true,
+            batterySaver: Boolean = false,
+            deviceTier: DeviceTier = DeviceTier.STANDARD,
+            allowOptionalPostFx: Boolean = true,
+            allowWaterRefractionBudget: Boolean = true,
+            gpuOverloaded: Boolean = false,
+            pip: Boolean = false,
+            showWater: Boolean = true,
+            isolatedLocalId: Long? = null,
+        ): Boolean {
+            val allowOptionalPost = allowOffscreenPostProcessing &&
+                isGlesOptionalPostAllowed(
+                    batterySaverEnabled = batterySaver,
+                    deviceTier = deviceTier,
+                    allowOptionalPostFx = allowOptionalPostFx,
+                    gpuOverloaded = gpuOverloaded,
+                ) && !pip
+            return shouldUseGlesWaterRefraction(
+                isEs3 = isEs3,
+                fboBroken = fboBroken,
+                allowOptionalPost = allowOptionalPost,
+                deviceTier = deviceTier,
+                allowWaterRefractionBudget = allowWaterRefractionBudget,
+                showWater = showWater,
+                isolatedLocalId = isolatedLocalId,
+            )
+        }
+
+        assertTrue("Standard ES 3.0 in FULL budget must enable water refraction", eligible(deviceTier = DeviceTier.STANDARD))
+        assertTrue("High-end ES 3.0 in FULL budget must enable water refraction", eligible(deviceTier = DeviceTier.HIGH_END))
+
+        assertFalse("Constrained tier must disable water refraction", eligible(deviceTier = DeviceTier.CONSTRAINED))
+        assertFalse(
+            "Constrained tier must disable water refraction even if allowOptionalPost is forced true",
+            shouldUseGlesWaterRefraction(
+                isEs3 = true,
+                fboBroken = false,
+                allowOptionalPost = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                allowWaterRefractionBudget = true,
+                showWater = true,
+                isolatedLocalId = null,
+            ),
+        )
+        assertFalse("Battery Saver must disable water refraction", eligible(batterySaver = true))
+        assertFalse("GPU overload must disable water refraction", eligible(gpuOverloaded = true))
+        assertFalse("PiP mode must disable water refraction", eligible(pip = true))
+        assertFalse("Software renderer cap must disable water refraction", eligible(allowOffscreenPostProcessing = false))
+        assertFalse("ES 2.0 must disable water refraction", eligible(isEs3 = false))
+        assertFalse("Broken FBO must disable water refraction", eligible(fboBroken = true))
+        assertFalse("Hidden water must disable water refraction", eligible(showWater = false))
+        assertFalse("Isolated object view must disable water refraction", eligible(isolatedLocalId = 42L))
+
+        // Verify integration with AdaptiveFrameGovernor FULL, BALANCED, and CONSERVE snapshots.
+        val governor = AdaptiveFrameGovernor(
+            stepDownThresholdFrames = 2,
+            stepUpThresholdFrames = 3,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val fullBudget = governor.currentSnapshot
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.FULL, fullBudget.tier)
+        assertTrue(
+            "Governor FULL budget must allow water refraction on STANDARD",
+            eligible(
+                deviceTier = DeviceTier.STANDARD,
+                allowOptionalPostFx = fullBudget.allowOptionalPostFx,
+                allowWaterRefractionBudget = fullBudget.allowWaterRefraction,
+            ),
+        )
+
+        val balancedBudget = governor.recordFrameTimeNanos(
+            frameDurationNanos = 10_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.ELEVATED,
+        )
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.BALANCED, balancedBudget.tier)
+        assertFalse(
+            "Governor BALANCED budget must disable water refraction",
+            eligible(
+                deviceTier = DeviceTier.STANDARD,
+                allowOptionalPostFx = balancedBudget.allowOptionalPostFx,
+                allowWaterRefractionBudget = balancedBudget.allowWaterRefraction,
+            ),
+        )
+
+        val conserveBudget = governor.recordFrameTimeNanos(
+            frameDurationNanos = 10_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.THROTTLING,
+        )
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.CONSERVE, conserveBudget.tier)
+        assertFalse(
+            "Governor CONSERVE budget must disable water refraction",
+            eligible(
+                deviceTier = DeviceTier.STANDARD,
+                allowOptionalPostFx = conserveBudget.allowOptionalPostFx,
+                allowWaterRefractionBudget = conserveBudget.allowWaterRefraction,
+            ),
+        )
+    }
+
+    @Test
     fun planarReflectionPassNoOpsOnEs2AndRestoresBindingsOnEndPass() {
         val calls = mutableListOf<String>()
         val es2Pass = GlesWaterPlanarReflectionPass(
@@ -232,6 +342,166 @@ class GlesWaterPlanarReflectionAndRefractionTest {
             intArrayOf(GlesFramebufferInvalidationPolicy.GL_DEPTH_ATTACHMENT),
             GlesFramebufferInvalidationPolicy.scenePreBlitAttachments(isEs3 = true),
         )
+    }
+
+    @Test
+    fun planarReflectionAllocationFailureRestoresCallerFboAndFreesPartialResources() {
+        val sceneFbo = 42
+        val glFramebufferComplete = 0x8CD5
+        val glFramebufferIncompleteAttachment = 0x8CD6
+
+        fun runFailureCase(
+            genFboId: Int,
+            genTexId: Int,
+            colorFboComplete: Boolean,
+            genRbId: Int,
+            depthFboComplete: Boolean,
+            restoreFbo: Int = sceneFbo,
+        ): Triple<GlesWaterPlanarReflectionPass, List<Int>, List<String>> {
+            val boundFbos = mutableListOf<Int>()
+            val deleted = mutableListOf<String>()
+            var nextTexId = genTexId
+            var colorAttached = false
+            var depthAttached = false
+
+            val pass = GlesWaterPlanarReflectionPass(
+                isEs3 = true,
+                glBindFramebuffer = { _, fbo -> boundFbos += fbo },
+                glViewport = { _, _, _, _ -> },
+                glInvalidateFramebuffer = { _, _ -> },
+                glGenFramebuffers = { _, out, off -> out[off] = genFboId },
+                glDeleteFramebuffers = { _, ids, off -> deleted += "fbo:${ids[off]}" },
+                glGenTextures = { _, out, off ->
+                    out[off] = if (genTexId == 0) 0 else nextTexId++
+                },
+                glDeleteTextures = { _, ids, off -> deleted += "tex:${ids[off]}" },
+                glGenRenderbuffers = { _, out, off -> out[off] = genRbId },
+                glDeleteRenderbuffers = { _, ids, off -> deleted += "rb:${ids[off]}" },
+                glFramebufferTexture2D = { _, _, _, texture, _ -> colorAttached = texture != 0 },
+                glCheckFramebufferStatus = {
+                    when {
+                        depthAttached -> if (depthFboComplete) glFramebufferComplete else glFramebufferIncompleteAttachment
+                        colorAttached -> if (colorFboComplete) glFramebufferComplete else glFramebufferIncompleteAttachment
+                        else -> glFramebufferIncompleteAttachment
+                    }
+                },
+                glGetError = { 0 },
+                glBindRenderbuffer = { _, _ -> },
+                glRenderbufferStorage = { _, _, _, _ -> },
+                glFramebufferRenderbuffer = { _, _, _, rb -> depthAttached = rb != 0 },
+                glActiveTexture = { },
+                glBindTexture = { _, _ -> },
+                glTexParameteri = { _, _, _ -> },
+                glTexImage2D = { _, _, _, _, _, _, _, _, _ -> },
+            )
+
+            assertFalse(
+                pass.beginPass(
+                    viewportWidth = 1080,
+                    viewportHeight = 1920,
+                    wantHdrColorTarget = false,
+                    restoreFbo = restoreFbo,
+                ),
+            )
+            return Triple(pass, boundFbos, deleted)
+        }
+
+        // 1. glGenFramebuffers returns 0: marks broken, allocates nothing, restores sceneFbo (never 0).
+        run {
+            val (pass, boundFbos, deleted) = runFailureCase(
+                genFboId = 0,
+                genTexId = 10,
+                colorFboComplete = true,
+                genRbId = 20,
+                depthFboComplete = true,
+            )
+            assertTrue(pass.isBroken)
+            assertFalse(pass.hasAllocatedTargets)
+            assertEquals(emptyList<String>(), deleted)
+            assertEquals(sceneFbo, boundFbos.last())
+            assertFalse("Must never bind framebuffer 0 when restoreFbo is non-zero", 0 in boundFbos)
+        }
+
+        // 2. Color texture allocation fails (glGenTextures returns 0): frees FBO and restores sceneFbo.
+        run {
+            val (pass, boundFbos, deleted) = runFailureCase(
+                genFboId = 7,
+                genTexId = 0,
+                colorFboComplete = false,
+                genRbId = 20,
+                depthFboComplete = true,
+            )
+            assertTrue(pass.isBroken)
+            assertFalse(pass.hasAllocatedTargets)
+            assertTrue("Partial FBO must be deleted", "fbo:7" in deleted)
+            assertEquals(sceneFbo, boundFbos.last())
+            assertFalse("Must never bind framebuffer 0 when restoreFbo is non-zero", 0 in boundFbos)
+        }
+
+        // 3. Color attachment completeness fails: deletes candidate textures and FBO, restores sceneFbo.
+        run {
+            val (pass, boundFbos, deleted) = runFailureCase(
+                genFboId = 8,
+                genTexId = 10,
+                colorFboComplete = false,
+                genRbId = 20,
+                depthFboComplete = true,
+            )
+            assertTrue(pass.isBroken)
+            assertFalse(pass.hasAllocatedTargets)
+            assertTrue("Partial FBO must be deleted", "fbo:8" in deleted)
+            assertTrue("Candidate color texture must be deleted", "tex:10" in deleted)
+            assertEquals(sceneFbo, boundFbos.last())
+            assertFalse("Must never bind framebuffer 0 when restoreFbo is non-zero", 0 in boundFbos)
+        }
+
+        // 4. Depth renderbuffer generation returns 0: deletes FBO and color texture, restores sceneFbo.
+        run {
+            val (pass, boundFbos, deleted) = runFailureCase(
+                genFboId = 9,
+                genTexId = 11,
+                colorFboComplete = true,
+                genRbId = 0,
+                depthFboComplete = true,
+            )
+            assertTrue(pass.isBroken)
+            assertFalse(pass.hasAllocatedTargets)
+            assertEquals(listOf("fbo:9", "tex:11"), deleted)
+            assertEquals(sceneFbo, boundFbos.last())
+            assertFalse("Must never bind framebuffer 0 when restoreFbo is non-zero", 0 in boundFbos)
+        }
+
+        // 5. Depth renderbuffer completeness fails: deletes FBO, color texture, and depth RB, restores sceneFbo.
+        run {
+            val (pass, boundFbos, deleted) = runFailureCase(
+                genFboId = 12,
+                genTexId = 13,
+                colorFboComplete = true,
+                genRbId = 14,
+                depthFboComplete = false,
+            )
+            assertTrue(pass.isBroken)
+            assertFalse(pass.hasAllocatedTargets)
+            assertEquals(listOf("fbo:12", "tex:13", "rb:14"), deleted)
+            assertEquals(sceneFbo, boundFbos.last())
+            assertFalse("Must never bind framebuffer 0 when restoreFbo is non-zero", 0 in boundFbos)
+        }
+
+        // 6. When offscreen post-processing is inactive (restoreFbo = 0), failure restores framebuffer 0.
+        run {
+            val (pass, boundFbos, deleted) = runFailureCase(
+                genFboId = 15,
+                genTexId = 16,
+                colorFboComplete = true,
+                genRbId = 17,
+                depthFboComplete = false,
+                restoreFbo = 0,
+            )
+            assertTrue(pass.isBroken)
+            assertFalse(pass.hasAllocatedTargets)
+            assertEquals(listOf("fbo:15", "tex:16", "rb:17"), deleted)
+            assertEquals(0, boundFbos.last())
+        }
     }
 
     @Test

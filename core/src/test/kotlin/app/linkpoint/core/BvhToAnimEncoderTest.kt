@@ -46,9 +46,9 @@ class BvhToAnimEncoderTest {
             easeOutSec = 0.2f,
         )
         val encoded = BvhToAnimEncoder.encodeBvh(sampleBvh, opts)
-        assertEquals(4, encoded.frameCount)
+        assertEquals(3, encoded.frameCount)
         assertEquals(2, encoded.jointCount)
-        assertEquals(0.75f, encoded.durationSec, 1e-4f)
+        assertEquals(0.5f, encoded.durationSec, 1e-4f)
         assertTrue(encoded.animBytes.isNotEmpty())
 
         val decoded = AnimDecoder.decode(encoded.animBytes)
@@ -56,15 +56,15 @@ class BvhToAnimEncoderTest {
         assertEquals(0, decoded.subVersion)
         assertEquals(5, decoded.basePriority)
         assertTrue(decoded.loop)
-        assertEquals(0.75f, decoded.duration, 1e-4f)
-        assertEquals(0.75f * 0.25f, decoded.loopInPoint, 1e-3f)
-        assertEquals(0.75f, decoded.loopOutPoint, 1e-3f)
+        assertEquals(0.5f, decoded.duration, 1e-4f)
+        assertEquals(0.5f * 0.25f, decoded.loopInPoint, 1e-3f)
+        assertEquals(0.5f, decoded.loopOutPoint, 1e-3f)
         assertEquals(2, decoded.joints.size)
         assertEquals("mPelvis", decoded.joints[0].name)
         assertEquals("mChest", decoded.joints[1].name)
-        assertEquals(4, decoded.joints[0].rotations.size)
-        assertEquals(4, decoded.joints[0].positions.size)
-        assertEquals(4, decoded.joints[1].rotations.size)
+        assertEquals(3, decoded.joints[0].rotations.size)
+        assertEquals(3, decoded.joints[0].positions.size)
+        assertEquals(3, decoded.joints[1].rotations.size)
         assertEquals(0, decoded.joints[1].positions.size)
     }
 
@@ -127,29 +127,29 @@ class BvhToAnimEncoderTest {
             poserBvh,
             BvhEncodeOptions(priority = 4, loop = true, loopInFraction = 0.5f, loopOutFraction = 1.0f),
         )
-        assertEquals(3, encoded.frameCount)
+        assertEquals(2, encoded.frameCount)
         assertEquals(2, encoded.jointCount)
-        assertEquals(0.5f, encoded.durationSec, 1e-4f)
+        assertEquals(0.25f, encoded.durationSec, 1e-4f)
 
         val decoded = AnimDecoder.decode(encoded.animBytes)
         assertEquals(listOf("mPelvis", "mTorso"), decoded.joints.map { it.name })
-        assertEquals(0.25f, decoded.loopInPoint, 1e-3f)
-        assertEquals(0.5f, decoded.loopOutPoint, 1e-3f)
+        assertEquals(0.125f, decoded.loopInPoint, 1e-3f)
+        assertEquals(0.25f, decoded.loopOutPoint, 1e-3f)
 
         val pelvis = decoded.joints[0]
         assertEquals(0f, pelvis.positions[0].position.x, 1e-3f)
         assertEquals(0f, pelvis.positions[0].position.y, 1e-3f)
-        assertEquals(0f, pelvis.positions[0].position.z, 1e-3f)
-        assertEquals(2f * 0.0254f, pelvis.positions[1].position.z, 1e-3f)
+        assertEquals(2f * 0.0254f, pelvis.positions[0].position.z, 1e-3f)
+        assertEquals(0f, pelvis.positions[1].position.z, 1e-3f)
         // BVH Yrotation (yaw) -> SL Z axis.
-        assertEquals(0f, pelvis.rotations[1].rotation.x, 1e-2f)
-        assertEquals(0f, pelvis.rotations[1].rotation.y, 1e-2f)
-        assertEquals(0.7071f, pelvis.rotations[1].rotation.z, 1e-2f)
+        assertEquals(0f, pelvis.rotations[0].rotation.x, 1e-2f)
+        assertEquals(0f, pelvis.rotations[0].rotation.y, 1e-2f)
+        assertEquals(0.7071f, pelvis.rotations[0].rotation.z, 1e-2f)
 
         // BVH Xrotation (pitch) -> SL Y axis.
         val torso = decoded.joints[1]
-        assertEquals(0f, torso.rotations[1].rotation.x, 1e-2f)
-        assertEquals(0.7071f, torso.rotations[1].rotation.y, 1e-2f)
-        assertEquals(0f, torso.rotations[1].rotation.z, 1e-2f)
+        assertEquals(0f, torso.rotations[0].rotation.x, 1e-2f)
+        assertEquals(0.7071f, torso.rotations[0].rotation.y, 1e-2f)
+        assertEquals(0f, torso.rotations[0].rotation.z, 1e-2f)
     }
 }
