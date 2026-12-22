@@ -48,7 +48,10 @@
     <string name="chat_link_copy_link">Copy link</string>
     <string name="chat_link_copy_message">Copy message</string>
     <string name="chat_link_copy_specific_link">Copy link: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">Link actions</string>
     <string name="chat_link_open_copy_menu_a11y">Open copy options</string>
+    <string name="chat_link_open_link">Open link</string>
+    <string name="chat_link_open_specific_link">Open link: %1$s</string>
     <string name="chat_logs_channels_more_cd">More log channels (%1$d)</string>
     <string name="contacts_open_link_failed">No app is available to open this link.</string>
     <string name="core_appearance_bake_in_progress">Baking appearance…</string>
@@ -906,6 +909,13 @@
     <string name="inventory_marketplace_associate_id_label">Marketplace Listing ID</string>
     <string name="inventory_marketplace_associate_invalid_id">Enter a valid numeric listing ID greater than 0.</string>
     <string name="inventory_marketplace_associated_notice">Associated \"%1$s\" with listing #%2$d.</string>
+    <string name="inventory_marketplace_error_http">Marketplace request failed (HTTP %1$d).</string>
+    <string name="inventory_marketplace_error_http_detail">Marketplace request failed (HTTP %1$d): %2$s</string>
+    <string name="inventory_marketplace_error_invalid_response">Received an invalid response from Marketplace.</string>
+    <string name="inventory_marketplace_error_load_failed">Failed to load Marketplace listings.</string>
+    <string name="inventory_marketplace_error_missing_capability">Direct Delivery is not available on this region.</string>
+    <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery Marketplace is not supported on this grid.</string>
+    <string name="inventory_marketplace_fallback_listing_title">Listing #%1$d</string>
     <string name="inventory_marketplace_filter_active">Active</string>
     <string name="inventory_marketplace_filter_all">All</string>
     <string name="inventory_marketplace_filter_inactive">Inactive</string>
@@ -1302,7 +1312,6 @@
     <string name="offline_grid_assets_refresh">Refresh Scene</string>
     <string name="offline_grid_assets_search">Filter scene objects</string>
     <string name="offline_grid_cache_budget_announced">Offline cache budget updated to %1$s.</string>
-    <string name="offline_grid_cache_clear_all">Clear All Grid Caches</string>
     <string name="offline_grid_cache_clear_bucket">Clear</string>
     <string name="offline_grid_cache_gauge_cd">Offline cache capacity usage</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -1332,7 +1341,10 @@
     <string name="offline_grid_recovery_cancel_btn">CANCEL</string>
     <string name="offline_grid_recovery_cancelled_notice">Automated recovery cancelled.</string>
     <string name="offline_grid_recovery_exhausted_badge">Exhausted</string>
-    <string name="offline_grid_recovery_exhausted_body">Automatic reconnection stopped after %1$d attempts. Retry manually or restart the local server.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="one">Automatic reconnection stopped after %1$d attempt. Retry manually or restart the local server.</item>
+        <item quantity="other">Automatic reconnection stopped after %1$d attempts. Retry manually or restart the local server.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">Automated recovery backoff progress</string>
     <string name="offline_grid_recovery_progress_state">%1$d%% recovery progress</string>
     <string name="offline_grid_recovery_retry_btn">RETRY RECONNECTION NOW</string>
@@ -2034,7 +2046,10 @@
     <string name="world_eep_slider_cloud_coverage">Cloud Coverage</string>
     <string name="world_eep_slider_cloud_scale">Cloud Scale</string>
     <string name="world_eep_slider_day_length">Day Length</string>
-    <string name="world_eep_slider_day_length_hours">%1$d hrs</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="one">%1$d hr</item>
+        <item quantity="other">%1$d hrs</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">Fog Density</string>
     <string name="world_eep_slider_fresnel_offset">Fresnel Offset</string>
     <string name="world_eep_slider_fresnel_scale">Fresnel Scale</string>

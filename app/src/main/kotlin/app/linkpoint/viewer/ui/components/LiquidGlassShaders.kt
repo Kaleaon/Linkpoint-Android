@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -117,9 +119,11 @@ object LiquidGlassShaderSources {
             float edgeDist = clamp(-d / max(14.0, r * 0.65), 0.0, 1.0);
             float fresnel = pow(1.0 - edgeDist, 2.2) * uRefraction;
 
-            // Curved upper glass specular meniscus
+            // Curved upper glass specular meniscus (damped in dark mode and concentrated toward the top edge
+            // so additive brightening stays within the WCAG 2.2 AA translucent contrast envelope)
             float meniscusCurve = 0.24 + 0.07 * sin(uv.x * 3.14159);
-            float topSpecular = smoothstep(meniscusCurve, 0.0, uv.y) * (0.20 + 0.14 * uIsLight) * uRefraction;
+            float meniscusBand = smoothstep(meniscusCurve, 0.0, uv.y);
+            float topSpecular = (meniscusBand * meniscusBand) * (0.06 + 0.14 * uIsLight) * uRefraction;
 
             // Bottom internal caustic glow
             float bottomCaustic = smoothstep(0.68, 1.0, uv.y) * (1.0 - abs(uv.x - 0.5) * 1.4) * 0.14 * uRefraction;
@@ -341,6 +345,7 @@ fun Modifier.liquidGlassSurface(
     glassEnabled: Boolean = true,
     borderColor: Color = highlight,
     bottomCornerRadius: Dp = cornerRadius,
+    rimWidth: Dp = 1.dp,
     drawRim: Boolean = true,
     overlayColor: Color = Color.Unspecified,
     overlayOpacity: Float = 0f,
@@ -374,6 +379,7 @@ fun Modifier.liquidGlassSurface(
                 topCorner = topCorner,
                 asymmetricPath = asymmetricPath,
                 borderColor = borderColor,
+                rimWidth = rimWidth,
                 drawRim = drawRim,
             )
         }
@@ -400,6 +406,7 @@ fun Modifier.liquidGlassSurface(
             isLight = isLight,
             refractionStrength = refractionStrength,
             borderColor = borderColor,
+            rimWidth = rimWidth,
             fallbackFillBrush = fallbackFillBrush,
             specularCapBrush = specularCapBrush,
             drawRim = drawRim,
@@ -444,8 +451,8 @@ private fun liquidGlassSpecularCapBrush(
     isLight: Boolean,
 ): Brush = Brush.verticalGradient(
     colorStops = arrayOf(
-        0.0f to highlight.copy(alpha = if (isLight) 0.34f else 0.18f),
-        0.35f to highlight.copy(alpha = if (isLight) 0.08f else 0.03f),
+        0.0f to highlight.copy(alpha = if (isLight) 0.22f else 0.07f),
+        0.26f to highlight.copy(alpha = if (isLight) 0.05f else 0.015f),
         1.0f to Color.Transparent,
     ),
 )
@@ -455,10 +462,11 @@ private fun DrawScope.drawOpaqueGlassFallback(
     topCorner: CornerRadius,
     asymmetricPath: Path?,
     borderColor: Color,
+    rimWidth: Dp = 1.dp,
     drawRim: Boolean = true,
 ) {
     val opaqueFill = fillColor.copy(alpha = 1f)
-    val rimStroke = if (drawRim) Stroke(width = 1.dp.toPx()) else null
+    val rimStroke = if (drawRim) Stroke(width = rimWidth.toPx()) else null
     if (asymmetricPath != null) {
         drawPath(path = asymmetricPath, color = opaqueFill)
         if (rimStroke != null) {
@@ -490,11 +498,12 @@ private fun DrawScope.drawLiquidGlassSurface(
     isLight: Boolean,
     refractionStrength: Float,
     borderColor: Color,
+    rimWidth: Dp = 1.dp,
     fallbackFillBrush: Brush,
     specularCapBrush: Brush,
     drawRim: Boolean = true,
 ) {
-    val rimStroke = if (drawRim) Stroke(width = 1.dp.toPx()) else null
+    val rimStroke = if (drawRim) Stroke(width = rimWidth.toPx()) else null
     // RuntimeShader throws on software canvases (Robolectric draw, bitmap
     // capture, HW acceleration off); fall back to the frosted brushes there.
     if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -2071,6 +2080,7 @@ fun Modifier.themedLiquidGlass(
     refractionStrength: Float = 1.0f,
     bottomCornerRadius: Dp = cornerRadius,
     borderColor: Color? = null,
+    rimWidth: Dp = 1.dp,
     drawRim: Boolean = true,
 ): Modifier = this then ThemedLiquidGlassElement(
     cornerRadius = cornerRadius,
@@ -2078,6 +2088,7 @@ fun Modifier.themedLiquidGlass(
     refractionStrength = refractionStrength,
     bottomCornerRadius = bottomCornerRadius,
     borderColor = borderColor,
+    rimWidth = rimWidth,
     drawRim = drawRim,
 )
 
@@ -2087,6 +2098,7 @@ private data class ThemedLiquidGlassElement(
     val refractionStrength: Float,
     val bottomCornerRadius: Dp,
     val borderColor: Color?,
+    val rimWidth: Dp,
     val drawRim: Boolean,
 ) : ModifierNodeElement<ThemedLiquidGlassNode>() {
 
@@ -2096,6 +2108,7 @@ private data class ThemedLiquidGlassElement(
         refractionStrength = refractionStrength,
         bottomCornerRadius = bottomCornerRadius,
         borderColor = borderColor,
+        rimWidth = rimWidth,
         drawRim = drawRim,
     )
 
@@ -2106,6 +2119,7 @@ private data class ThemedLiquidGlassElement(
             refractionStrength = refractionStrength,
             bottomCornerRadius = bottomCornerRadius,
             borderColor = borderColor,
+            rimWidth = rimWidth,
             drawRim = drawRim,
         )
     }
@@ -2117,6 +2131,7 @@ private data class ThemedLiquidGlassElement(
         properties["refractionStrength"] = refractionStrength
         properties["bottomCornerRadius"] = bottomCornerRadius
         properties["borderColor"] = borderColor
+        properties["rimWidth"] = rimWidth
         properties["drawRim"] = drawRim
     }
 }
@@ -2127,6 +2142,7 @@ private class ThemedLiquidGlassNode(
     private var refractionStrength: Float,
     private var bottomCornerRadius: Dp,
     private var borderColor: Color?,
+    private var rimWidth: Dp,
     private var drawRim: Boolean,
 ) : Modifier.Node(),
     DrawModifierNode,
@@ -2150,6 +2166,7 @@ private class ThemedLiquidGlassNode(
         refractionStrength: Float,
         bottomCornerRadius: Dp,
         borderColor: Color?,
+        rimWidth: Dp,
         drawRim: Boolean,
     ) {
         val changed = this.cornerRadius != cornerRadius ||
@@ -2157,12 +2174,14 @@ private class ThemedLiquidGlassNode(
             this.refractionStrength != refractionStrength ||
             this.bottomCornerRadius != bottomCornerRadius ||
             this.borderColor != borderColor ||
+            this.rimWidth != rimWidth ||
             this.drawRim != drawRim
         this.cornerRadius = cornerRadius
         this.alpha = alpha
         this.refractionStrength = refractionStrength
         this.bottomCornerRadius = bottomCornerRadius
         this.borderColor = borderColor
+        this.rimWidth = rimWidth
         this.drawRim = drawRim
         if (changed && isAttached) {
             invalidateDraw()
@@ -2172,6 +2191,7 @@ private class ThemedLiquidGlassNode(
     override fun ContentDrawScope.draw() {
         val cs = currentValueOf(LocalLinkpointColorScheme)
         val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
+        val opaqueSurfaceColor = cs.surfaceContainerHigh.copy(alpha = 1f)
         val topRadiusPx = cornerRadius.toPx()
         val bottomRadiusPx = bottomCornerRadius.toPx()
         val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
@@ -2196,7 +2216,6 @@ private class ThemedLiquidGlassNode(
         }
 
         if (!glassEnabled) {
-            val opaqueSurfaceColor = cs.surfaceContainerHigh.copy(alpha = 1f)
             val opaqueBorderColor = borderColor ?: ColorContrast.ensureMinContrast(
                 fg = cs.outlineVariant,
                 bg = opaqueSurfaceColor,
@@ -2207,6 +2226,7 @@ private class ThemedLiquidGlassNode(
                 topCorner = topCorner,
                 asymmetricPath = asymmetricPath,
                 borderColor = opaqueBorderColor,
+                rimWidth = rimWidth,
                 drawRim = drawRim,
             )
             drawContent()
@@ -2215,22 +2235,34 @@ private class ThemedLiquidGlassNode(
 
         val lp = currentValueOf(LocalLinkpoint)
         val look = currentValueOf(LocalLinkpointLook)
-        val baseTint = cs.surfaceContainerHigh.copy(alpha = alpha)
-        val tint = if (look.paletteOverlayEnabled) {
+        val highlight = lp.specularHighlight
+        val isLight = lp.isLight
+        val rawBaseTint = if (look.paletteOverlayEnabled) {
             applyLiquidGlassOverlayTint(
-                tint = baseTint,
+                tint = cs.surfaceContainerHigh,
                 overlayColor = look.paletteOverlayColor,
                 overlayOpacity = look.paletteOverlayOpacity,
                 overlayBlendMode = look.paletteOverlayBlendMode,
             )
         } else {
-            baseTint
+            cs.surfaceContainerHigh
         }
-        val highlight = lp.specularHighlight
-        val isLight = lp.isLight
-        val resolvedBorderColor = borderColor ?: ColorContrast.ensureMinContrast(
+        val tint = ColorContrast.resolveLiquidGlassTint(
+            baseTint = rawBaseTint,
+            alpha = alpha,
+            highlight = highlight,
+            isLight = isLight,
+            refractionStrength = refractionStrength,
+        )
+        val resolvedBorderColor = borderColor ?: ColorContrast.ensureMinContrastAgainstAll(
             fg = cs.outlineVariant,
-            bg = tint.copy(alpha = 1f),
+            backgrounds = listOf(opaqueSurfaceColor, tint.copy(alpha = 1f)) +
+                ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = tint,
+                    highlight = highlight,
+                    isLight = isLight,
+                    refractionStrength = refractionStrength,
+                ),
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
 
@@ -2277,12 +2309,53 @@ private class ThemedLiquidGlassNode(
             isLight = isLight,
             refractionStrength = refractionStrength,
             borderColor = resolvedBorderColor,
+            rimWidth = rimWidth,
             fallbackFillBrush = fallbackFillBrush,
             specularCapBrush = specularCapBrush,
             drawRim = drawRim,
         )
         drawContent()
     }
+}
+
+internal data class ThemedOutlinedButtonBorderPolicy(
+    val useFrostedRimBorder: Boolean,
+    val buttonBorder: BorderStroke?,
+    val frostedRimBorderColor: Color,
+    val frostedRimBorderWidth: Dp,
+)
+
+internal fun resolveThemedOutlinedButtonBorderPolicy(
+    enabled: Boolean,
+    isRetroBevel: Boolean,
+    look: ResolvedLook,
+    stateTokens: ThemedControlStateTokens,
+    glassEnabled: Boolean,
+    callerBorder: BorderStroke? = null,
+): ThemedOutlinedButtonBorderPolicy {
+    val resolvedBorder = callerBorder ?: resolveThemedOutlinedButtonBorder(
+        enabled = enabled,
+        isRetroBevel = isRetroBevel,
+        look = look,
+        stateTokens = stateTokens,
+    )
+    val defaultRimColor = if (enabled) {
+        look.outlinedButtonBorder
+    } else {
+        stateTokens.buttonOutlinedDisabledBorderColor
+    }
+    val isFrostedShader = !isRetroBevel &&
+        look.surfaceTreatment == SurfaceTreatment.FROSTED &&
+        glassEnabled &&
+        enabled
+    val solidBorderColor = (resolvedBorder?.brush as? SolidColor)?.value
+    val routeToFrostedRim = isFrostedShader && (resolvedBorder == null || solidBorderColor != null)
+    return ThemedOutlinedButtonBorderPolicy(
+        useFrostedRimBorder = routeToFrostedRim,
+        buttonBorder = if (routeToFrostedRim) null else resolvedBorder,
+        frostedRimBorderColor = solidBorderColor ?: defaultRimColor,
+        frostedRimBorderWidth = resolvedBorder?.width ?: look.controlBorderWidth,
+    )
 }
 
 internal fun Modifier.themedSurfaceTreatment(
@@ -2295,6 +2368,7 @@ internal fun Modifier.themedSurfaceTreatment(
     glassEnabled: Boolean,
     useShaderBackdrop: Boolean,
     frostedRimBorderColor: Color = colorScheme.outlineVariant,
+    frostedRimBorderWidth: Dp = 1.dp,
     overlayColor: Color = Color.Unspecified,
     overlayOpacity: Float = 0f,
     overlayBlendMode: String? = null,
@@ -2360,19 +2434,30 @@ internal fun Modifier.themedSurfaceTreatment(
             cornerRadius = cornerRadius,
         )
 
-        surfaceTreatment == SurfaceTreatment.FROSTED && useShaderBackdrop && glassEnabled -> liquidGlassSurface(
-            tint = resolvedContainer.copy(alpha = 0.82f),
-            accent = colorScheme.primary,
-            highlight = highlightColor,
-            cornerRadius = cornerRadius,
-            isLight = isLight,
-            refractionStrength = 0.85f,
-            glassEnabled = true,
-            borderColor = frostedRimBorderColor,
-            overlayColor = overlayColor,
-            overlayOpacity = overlayOpacity,
-            overlayBlendMode = overlayBlendMode,
-        )
+        surfaceTreatment == SurfaceTreatment.FROSTED && useShaderBackdrop && glassEnabled -> {
+            val frostedHighlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
+            val frostedTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = resolvedContainer,
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                highlight = frostedHighlight,
+                isLight = isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+            liquidGlassSurface(
+                tint = frostedTint,
+                accent = colorScheme.primary,
+                highlight = frostedHighlight,
+                cornerRadius = cornerRadius,
+                isLight = isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                glassEnabled = true,
+                borderColor = frostedRimBorderColor,
+                rimWidth = frostedRimBorderWidth,
+                overlayColor = overlayColor,
+                overlayOpacity = overlayOpacity,
+                overlayBlendMode = overlayBlendMode,
+            )
+        }
 
         surfaceTreatment == SurfaceTreatment.FROSTED -> drawBehind {
             val edgePx = 1.dp.toPx()

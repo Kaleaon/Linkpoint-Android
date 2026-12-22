@@ -541,7 +541,6 @@
     <string name="social_chat_announce_you_sender">Você</string>
     <string name="social_chat_auto_replace_banner_summary">Expandido “%1$s” → “%2$s”</string>
     <string name="social_chat_auto_replace_undo">Desfazer</string>
-    <string name="social_chat_auto_translate_cd">Traduzir mensagens recebidas automaticamente</string>
     <string name="social_chat_auto_translate_chip">Tradução automática</string>
     <string name="social_chat_auto_translate_pair">Tradução automática: %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">Tradução automática -&gt; %1$s</string>
@@ -612,7 +611,11 @@
     <string name="social_chat_logs_loading">Carregando registros de bate-papo…</string>
     <string name="social_chat_lure_from">De %1$s</string>
     <string name="social_chat_mention_chip_cd">Mencionar %1$s</string>
-    <string name="social_chat_mention_chip_distance_cd">Mencionar %1$s, a %2$d metros</string>
+    <plurals name="social_chat_mention_chip_distance_cd">
+        <item quantity="one">Mencionar %1$s, a %2$d metro</item>
+        <item quantity="many">Mencionar %1$s, a %2$d metros</item>
+        <item quantity="other">Mencionar %1$s, a %2$d metros</item>
+    </plurals>
     <string name="social_chat_mention_distance_short">· %1$d m</string>
     <string name="social_chat_message_actions">Ações de mensagem</string>
     <string name="social_chat_messages">Mensagens</string>
@@ -1140,6 +1143,13 @@
     <string name="social_profile_copy_name">Copiar nome</string>
     <string name="social_profile_create_classified_ad">Criar anúncio classificado</string>
     <string name="social_profile_current_region">Região atual: %1$s</string>
+    <string name="social_profile_delete_classified_confirm">Excluir classificado</string>
+    <string name="social_profile_delete_classified_message">Excluir permanentemente o classificado \"%1$s\"? Isso removerá o anúncio do seu perfil e da busca. As taxas semanais em L$ não são reembolsadas.</string>
+    <string name="social_profile_delete_classified_message_with_fee">Excluir permanentemente o classificado \"%1$s\" (L$%2$d/semana)? Isso removerá o anúncio do seu perfil e da busca. As taxas semanais em L$ não são reembolsadas.</string>
+    <string name="social_profile_delete_classified_title">Excluir classificado?</string>
+    <string name="social_profile_delete_pick_confirm">Excluir destaque</string>
+    <string name="social_profile_delete_pick_message">Excluir permanentemente o destaque \"%1$s\"? Ele será removido do seu perfil e esta ação não pode ser desfeita.</string>
+    <string name="social_profile_delete_pick_title">Excluir destaque?</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life permite mudar seu nome de exibição a cada 7 dias.</string>
     <string name="social_profile_display_name_cooldown_until">Próxima mudança disponível após %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Editar o Nome do Exibidor</string>
