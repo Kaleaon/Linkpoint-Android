@@ -59,6 +59,7 @@ import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
@@ -263,7 +264,9 @@ internal fun PipBoyConsoleShell(
                             color = cs.primary.copy(alpha = 0.7f),
                         )
                         PipBoyRailTelemetryBlock(
+                            status = presence.status,
                             statusLabel = linkStatusLabel,
+                            simTelemetry = simTelemetry,
                             balanceValue = formattedBalance,
                             crtStateLabel = crtStateLabel,
                             borderWidth = chromeRuleWidth,
@@ -350,6 +353,7 @@ internal fun PipBoyConsoleShell(
                         val currentDestination by rememberUpdatedState(state.selectedDestination)
                         val currentOnSelect by rememberUpdatedState(state.onSelectDestination)
                         val swipeThresholdPx = with(density) { 48.dp.toPx() }
+                        val isCompactDockScrollable = rememberShouldScrollCompactNavBar()
                         ShellBottomBarContainer(
                             minHeight = dockBarHeight,
                             color = cs.surface,
@@ -358,41 +362,47 @@ internal fun PipBoyConsoleShell(
                             shadowElevation = chromeElevation,
                             modifier = Modifier
                                 .testTag("shell_pipboy_bottom_dock")
-                                .pointerInput(swipeThresholdPx, isRtl) {
-                                    var accumulatedDragX = 0f
-                                    var handledSwipe = false
-                                    detectHorizontalDragGestures(
-                                        onDragStart = {
-                                            accumulatedDragX = 0f
-                                            handledSwipe = false
-                                        },
-                                        onDragCancel = {
-                                            accumulatedDragX = 0f
-                                            handledSwipe = false
-                                        },
-                                        onDragEnd = {
-                                            accumulatedDragX = 0f
-                                            handledSwipe = false
-                                        },
-                                        onHorizontalDrag = { _, dragAmount ->
-                                            if (handledSwipe) return@detectHorizontalDragGestures
-                                            accumulatedDragX += dragAmount
-                                            val step = when {
-                                                accumulatedDragX <= -swipeThresholdPx -> if (isRtl) -1 else 1
-                                                accumulatedDragX >= swipeThresholdPx -> if (isRtl) 1 else -1
-                                                else -> 0
-                                            }
-                                            if (step != 0) {
-                                                handledSwipe = true
-                                                val currentCompact = currentDestination.compactSelection()
-                                                val target = stepCompactDestination(currentCompact, step)
-                                                if (target != currentCompact) {
-                                                    currentOnSelect(target)
-                                                }
-                                            }
-                                        },
-                                    )
-                                },
+                                .then(
+                                    if (isCompactDockScrollable) {
+                                        Modifier
+                                    } else {
+                                        Modifier.pointerInput(swipeThresholdPx, isRtl) {
+                                            var accumulatedDragX = 0f
+                                            var handledSwipe = false
+                                            detectHorizontalDragGestures(
+                                                onDragStart = {
+                                                    accumulatedDragX = 0f
+                                                    handledSwipe = false
+                                                },
+                                                onDragCancel = {
+                                                    accumulatedDragX = 0f
+                                                    handledSwipe = false
+                                                },
+                                                onDragEnd = {
+                                                    accumulatedDragX = 0f
+                                                    handledSwipe = false
+                                                },
+                                                onHorizontalDrag = { _, dragAmount ->
+                                                    if (handledSwipe) return@detectHorizontalDragGestures
+                                                    accumulatedDragX += dragAmount
+                                                    val step = when {
+                                                        accumulatedDragX <= -swipeThresholdPx -> if (isRtl) -1 else 1
+                                                        accumulatedDragX >= swipeThresholdPx -> if (isRtl) 1 else -1
+                                                        else -> 0
+                                                    }
+                                                    if (step != 0) {
+                                                        handledSwipe = true
+                                                        val currentCompact = currentDestination.compactSelection()
+                                                        val target = stepCompactDestination(currentCompact, step)
+                                                        if (target != currentCompact) {
+                                                            currentOnSelect(target)
+                                                        }
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    },
+                                ),
                         ) {
                             AdaptiveCompactNavBar(
                                 items = NavDestination.COMPACT_ITEMS,
@@ -572,7 +582,9 @@ internal fun resolvePipBoyLinkGaugeBars(
 
 @Composable
 private fun PipBoyRailTelemetryBlock(
+    status: PresenceStatus,
     statusLabel: String,
+    simTelemetry: SimTelemetry,
     balanceValue: String,
     crtStateLabel: String,
     borderWidth: Dp,
@@ -583,7 +595,9 @@ private fun PipBoyRailTelemetryBlock(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         PipBoyLinkGaugeCell(
+            status = status,
             statusLabel = statusLabel,
+            simTelemetry = simTelemetry,
             borderWidth = borderWidth,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -1565,6 +1579,7 @@ internal fun M3ExpressiveShell(
                                 interactionSource = interactionSource,
                                 modifier = Modifier
                                     .shellTabFocusRing(interactionSource, navShape)
+                                    .compactTabFullLabelSemantics(destination = dest, isScrollable = false)
                                     .semantics { selected = active }
                                     .testTag("nav_tab_${dest.testTagKey}"),
                             )
