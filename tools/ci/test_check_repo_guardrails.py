@@ -48,6 +48,8 @@ FIXTURE_FILES = (
     "gradle/signing.gradle.kts",
     "gradle/verification-metadata.xml",
     "gradlew",
+    "macrobenchmark/build.gradle.kts",
+    "macrobenchmark/src/main/AndroidManifest.xml",
     "tools/compile_materials.sh",
     "tools/opensim/install_libgdiplus.sh",
     "wear/build.gradle.kts",
@@ -128,6 +130,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             composable_allowlist_path = root / "tools/ci/composable_size_allowlist.txt"
             composable_allowlist_path.write_text(
                 "# Stub composable size allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
+            kotlin_file_allowlist_path = root / "tools/ci/kotlin_file_size_allowlist.txt"
+            kotlin_file_allowlist_path.write_text(
+                "# Stub Kotlin file size allowlist for fixture tests.\n",
                 encoding="utf-8",
             )
 
@@ -2083,6 +2091,38 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("unlisted .kt source-scraping test", result.stderr)
         self.assertIn("NewBrittleCoreSourceTest.kt", result.stderr)
 
+    def test_fails_when_new_macrobenchmark_test_reads_kt_source_via_read_text(self) -> None:
+        # The source-scraping ratchet also covers macrobenchmark/src/main/kotlin.
+        fixture = self._create_repo_fixture()
+        new_test = (
+            fixture
+            / "macrobenchmark/src/main/kotlin/app/linkpoint/macrobenchmark/NewBrittleMacrobenchmarkSourceTest.kt"
+        )
+        new_test.parent.mkdir(parents=True, exist_ok=True)
+        new_test.write_text(
+            "package app.linkpoint.macrobenchmark\n"
+            "import java.io.File\n"
+            "class NewBrittleMacrobenchmarkSourceTest {\n"
+            '    fun check() { File("app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText() }\n'
+            "}\n",
+            encoding="utf-8",
+        )
+
+        result = subprocess.run(
+            [
+                str(fixture / "tools/ci/check_source_scraping_tests.py"),
+                "--repo-root",
+                str(fixture),
+            ],
+            cwd=fixture,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unlisted .kt source-scraping test", result.stderr)
+        self.assertIn("NewBrittleMacrobenchmarkSourceTest.kt", result.stderr)
+
     def test_fails_when_new_test_reads_kt_source_via_read_lines(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin",))
         new_test = fixture / "app/src/test/kotlin/app/linkpoint/viewer/ui/NewReadLinesSourceTest.kt"
@@ -2335,6 +2375,72 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
+    def test_fails_when_agents_md_full_ci_suite_omits_wear_or_macrobenchmark_task(self) -> None:
+        tasks = (
+            ":wear:testDebugUnitTest",
+            ":wear:checkDebugAarMetadata",
+            ":wear:checkReleaseAarMetadata",
+            ":wear:lintDebug",
+            ":wear:lintRelease",
+            ":wear:assembleRelease",
+            ":macrobenchmark:assembleBenchmark",
+        )
+        for task in tasks:
+            with self.subTest(task=task):
+                fixture = self._create_repo_fixture()
+                agents_path = fixture / "AGENTS.md"
+                content = agents_path.read_text(encoding="utf-8")
+                suite_idx = content.index("- Full CI check suite")
+                cmd_start = content.index("`./gradlew ", suite_idx)
+                cmd_end = content.index("\n", cmd_start)
+                suite_line = content[cmd_start:cmd_end]
+                target = f" {task} "
+                self.assertIn(target, suite_line)
+                updated_line = suite_line.replace(target, " ", 1)
+                updated_content = content[:cmd_start] + updated_line + content[cmd_end:]
+                # Other incidental mentions of the task in AGENTS.md remain intact.
+                self.assertIn(task, updated_content)
+                agents_path.write_text(updated_content, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"AGENTS.md: Full CI check suite command must include {task}",
+                    result.stderr,
+                )
+
+    def test_fails_when_agents_md_omits_full_ci_suite_command_block(self) -> None:
+        fixture = self._create_repo_fixture()
+        agents_path = fixture / "AGENTS.md"
+        content = agents_path.read_text(encoding="utf-8")
+        suite_idx = content.index("- Full CI check suite")
+        next_bullet_idx = content.index("\n- Pure-JVM check suite", suite_idx)
+        updated_content = content[:suite_idx] + content[next_bullet_idx + 1 :]
+        agents_path.write_text(updated_content, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "AGENTS.md: missing Full CI check suite ./gradlew command",
+            result.stderr,
+        )
+
+    def test_accepts_multiline_backslash_continuation_in_agents_md_full_ci_suite(self) -> None:
+        fixture = self._create_repo_fixture()
+        agents_path = fixture / "AGENTS.md"
+        content = agents_path.read_text(encoding="utf-8")
+        target = " :wear:testDebugUnitTest "
+        self.assertIn(target, content)
+        updated_content = content.replace(target, " \\\n    :wear:testDebugUnitTest ", 1)
+        agents_path.write_text(updated_content, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0 with backslash continuation.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+
     def test_fails_when_auto_publish_omits_required_status_check(self) -> None:
         fixture = self._create_repo_fixture()
         doc_path = fixture / "docs/AUTO-PUBLISH.md"
@@ -2459,6 +2565,49 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("gradle/verification-metadata.xml is not well-formed XML", result.stderr)
         self.assertIn("line 1, column", result.stderr)
 
+    def test_fails_when_verification_metadata_violates_strict_configuration(self) -> None:
+        cases = (
+            (
+                "missing_key_servers",
+                '<key-servers enabled="false"/>',
+                "",
+                '<key-servers enabled="false"/> must be preserved',
+            ),
+            (
+                "enabled_key_servers",
+                '<key-servers enabled="false"/>',
+                '<key-servers enabled="true"/>',
+                '<key-servers enabled="false"/> must be preserved',
+            ),
+            (
+                "disabled_verify_metadata",
+                "<verify-metadata>true</verify-metadata>",
+                "<verify-metadata>false</verify-metadata>",
+                "<verify-metadata> must be true",
+            ),
+            (
+                "disabled_verify_signatures",
+                "<verify-signatures>true</verify-signatures>",
+                "<verify-signatures>false</verify-signatures>",
+                "<verify-signatures> must be true",
+            ),
+        )
+        for case_name, target, replacement, expected_error in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture()
+                metadata_path = fixture / "gradle/verification-metadata.xml"
+                content = metadata_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                metadata_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    "gradle/verification-metadata.xml strict configuration violation:",
+                    result.stderr,
+                )
+                self.assertIn(expected_error, result.stderr)
+
     def test_fails_when_required_xml_paths_are_missing(self) -> None:
         with self.subTest(missing="gradle/verification-metadata.xml"):
             fixture = self._create_repo_fixture()
@@ -2524,6 +2673,46 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result.returncode,
                 0,
                 msg=f"Expected exit code 0 when wear/build.gradle.kts is absent.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+            )
+
+    def test_validates_macrobenchmark_manifest_when_module_exists_and_skips_when_absent(self) -> None:
+        with self.subTest(case="malformed_macrobenchmark_manifest"):
+            fixture = self._create_repo_fixture()
+            mb_manifest = fixture / "macrobenchmark/src/main/AndroidManifest.xml"
+            mb_manifest.write_text("<manifest><unclosed></manifest>\n", encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "macrobenchmark/src/main/AndroidManifest.xml is not well-formed XML",
+                result.stderr,
+            )
+            self.assertIn("line 1, column", result.stderr)
+
+        with self.subTest(case="missing_macrobenchmark_manifest"):
+            fixture = self._create_repo_fixture()
+            (fixture / "macrobenchmark/src/main/AndroidManifest.xml").unlink()
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "required file 'macrobenchmark/src/main/AndroidManifest.xml' is missing",
+                result.stderr,
+            )
+
+        with self.subTest(case="skips_macrobenchmark_manifest_when_build_file_absent"):
+            fixture = self._create_repo_fixture()
+            (fixture / "macrobenchmark/build.gradle.kts").unlink()
+            (fixture / "macrobenchmark/src/main/AndroidManifest.xml").unlink()
+
+            result = self._run_guardrails(fixture)
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=(
+                    "Expected exit code 0 when macrobenchmark/build.gradle.kts is absent.\n"
+                    f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+                ),
             )
 
     def test_reports_all_malformed_xml_files_in_sorted_order(self) -> None:
@@ -3735,6 +3924,134 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
         self.assertIn("6 BOM-managed skipped", result.stdout)
+
+    def test_fails_when_plugin_version_drifts_from_verification_metadata(self) -> None:
+        fixture = self._create_repo_fixture()
+        catalog_path = fixture / "gradle/libs.versions.toml"
+        content = catalog_path.read_text(encoding="utf-8")
+        target = 'spotless = "8.12.0"'
+        self.assertIn(target, content)
+        catalog_path.write_text(
+            content.replace(target, 'spotless = "8.99.0"', 1),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("verification-metadata drift", result.stderr)
+        self.assertIn(
+            "com.diffplug.spotless:com.diffplug.spotless.gradle.plugin:8.99.0",
+            result.stderr,
+        )
+        self.assertIn("missing exact <component> entry", result.stderr)
+
+    def test_fails_when_new_plugin_lacks_verification_coverage(self) -> None:
+        fixture = self._create_repo_fixture()
+        catalog_path = fixture / "gradle/libs.versions.toml"
+        content = catalog_path.read_text(encoding="utf-8")
+        addition = (
+            '\nunverified-table-plugin = { id = "com.example.unverified.table", version = "1.2.3" }\n'
+            'unverified-short-plugin = "com.example.unverified.short:4.5.6"\n'
+        )
+        catalog_path.write_text(content + addition, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("verification-metadata drift", result.stderr)
+        self.assertIn(
+            "com.example.unverified.table:com.example.unverified.table.gradle.plugin:1.2.3",
+            result.stderr,
+        )
+        self.assertIn(
+            "com.example.unverified.short:com.example.unverified.short.gradle.plugin:4.5.6",
+            result.stderr,
+        )
+
+    def test_fails_when_ktlint_drifts_or_loses_component_with_ignored_trusted_key(self) -> None:
+        with self.subTest(case="version_drift"):
+            fixture = self._create_repo_fixture()
+            catalog_path = fixture / "gradle/libs.versions.toml"
+            content = catalog_path.read_text(encoding="utf-8")
+            target = 'ktlint = "1.8.0"'
+            self.assertIn(target, content)
+            catalog_path.write_text(
+                content.replace(target, 'ktlint = "1.99.0"', 1),
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("verification-metadata drift", result.stderr)
+            self.assertIn("com.pinterest.ktlint:ktlint-cli:1.99.0", result.stderr)
+
+        with self.subTest(case="removed_component_not_masked_by_ignored_key_case_insensitive"):
+            fixture = self._create_repo_fixture()
+            metadata_path = fixture / "gradle/verification-metadata.xml"
+            content = metadata_path.read_text(encoding="utf-8")
+            updated, count = re.subn(
+                r'\s*<component group="com\.pinterest\.ktlint" name="ktlint-cli" version="1\.8\.0">.*?</component>',
+                "",
+                content,
+                count=1,
+                flags=re.DOTALL,
+            )
+            self.assertEqual(count, 1)
+            self.assertIn('id="995EFBF4A3D20BEB"', updated)
+            updated = updated.replace('id="995EFBF4A3D20BEB"', 'id="995efbf4a3d20beb"', 1)
+            metadata_path.write_text(updated, encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("verification-metadata drift", result.stderr)
+            self.assertIn("com.pinterest.ktlint:ktlint-cli:1.8.0", result.stderr)
+            self.assertIn("not covered by an active unpinned <trusted-key>", result.stderr)
+
+    def test_allows_android_test_plugin_via_active_trusted_key_and_skips_missing_ktlint(self) -> None:
+        with self.subTest(case="passes_with_bumped_android_test_and_without_ktlint"):
+            fixture = self._create_repo_fixture()
+            catalog_path = fixture / "gradle/libs.versions.toml"
+            content = catalog_path.read_text(encoding="utf-8")
+            target_plugin = 'android-test = { id = "com.android.test", version.ref = "agp" }'
+            self.assertIn(target_plugin, content)
+            updated = content.replace(
+                target_plugin,
+                'android-test = { id = "com.android.test", version = "9.99.0" }',
+                1,
+            )
+            target_ktlint = 'ktlint = "1.8.0"\n'
+            self.assertIn(target_ktlint, updated)
+            updated = updated.replace(target_ktlint, "", 1)
+            catalog_path.write_text(updated, encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+            )
+            self.assertIn("7 [plugins], and 0 ktlint entries", result.stdout)
+
+        with self.subTest(case="fails_when_android_test_trusted_key_is_ignored_by_full_fingerprint"):
+            fixture = self._create_repo_fixture()
+            metadata_path = fixture / "gradle/verification-metadata.xml"
+            content = metadata_path.read_text(encoding="utf-8")
+            ignored_close = "      </ignored-keys>\n"
+            self.assertIn(ignored_close, content)
+            updated = content.replace(
+                ignored_close,
+                '         <ignored-key id="0e225917414670f4442c250dfd533c07c264648f" reason="test"/>\n'
+                + ignored_close,
+                1,
+            )
+            metadata_path.write_text(updated, encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("verification-metadata drift", result.stderr)
+            self.assertIn(
+                "com.android.test:com.android.test.gradle.plugin:",
+                result.stderr,
+            )
 
     def test_fails_when_refresh_steps_omit_settings_test_or_macrobenchmark_tasks(self) -> None:
         for task in (":core:settingsTest", ":macrobenchmark:compileBenchmarkKotlin"):

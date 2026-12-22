@@ -1163,7 +1163,8 @@ exit 2
         self.assertNotIn("contents: write", push_guard_text)
         self.assertNotIn("pull-requests: write", push_guard_text)
         self.assertIn("concurrency:", push_guard_text)
-        self.assertIn("main-push-guardrail-${{ github.ref }}-${{ github.sha }}", push_guard_text)
+        self.assertIn("main-push-guardrail-${{ github.ref }}", push_guard_text)
+        self.assertNotIn("main-push-guardrail-${{ github.ref }}-${{ github.sha }}", push_guard_text)
         self.assertIn("cancel-in-progress: true", push_guard_text)
         self.assertIn("fetch-depth: 50", push_guard_text)
         self.assertNotIn("fetch-depth: 0", push_guard_text)
@@ -1226,8 +1227,8 @@ exit 2
         )
         self.assertEqual(
             parsed_workflows["guard_group"],
-            "main-push-guardrail-${{ github.ref }}-${{ github.sha }}",
-            "main-push-guardrail.yml must scope concurrency group to github.ref and github.sha",
+            "main-push-guardrail-${{ github.ref }}",
+            "main-push-guardrail.yml must scope concurrency group to github.ref so intermediate pushes coalesce",
         )
         self.assertIs(
             parsed_workflows["guard_cancel"],
@@ -1237,10 +1238,10 @@ exit 2
         verify_run = parsed_workflows["guard_verify_run"] or ""
         self.assertIn("\nelse\n", verify_run)
         push_branch_script = verify_run.split("\nelse\n", 1)[1]
-        self.assertNotIn(
-            "--checkpoint-workflow",
+        self.assertIn(
+            "--checkpoint-workflow main-push-guardrail.yml",
             push_branch_script,
-            "main-push-guardrail.yml push branch must not pass --checkpoint-workflow",
+            "main-push-guardrail.yml push branch must pass --checkpoint-workflow main-push-guardrail.yml so coalesced runs audit intermediate commits",
         )
         self.assertIn('--before "${GITHUB_EVENT_BEFORE:-}"', push_branch_script)
         self.assertIn('"${TARGET_COMMIT:-HEAD}"', push_branch_script)
@@ -2353,8 +2354,18 @@ exit 2
             msg=f"Valid merge push should pass.\nstdout:\n{res_valid.stdout}\nstderr:\n{res_valid.stderr}",
         )
         self.assertIn(f"{valid_merge_sha} is a merge commit with 2 parents", res_valid.stdout)
-        self.assertNotIn("Loaded audited baseline SHA", res_valid.stdout)
-        self.assertEqual(requests, [])
+        self.assertIn(
+            f"Checkpoint/base SHA {historical_direct_push_sha} is newer than audited baseline {old_baseline_sha}; keeping {historical_direct_push_sha}.",
+            res_valid.stdout,
+        )
+        self.assertFalse(
+            any(historical_direct_push_sha in (r["path"] or "") for r in requests),
+            msg=f"Stale historical direct push should not be audited on push; requests={requests}",
+        )
+        self.assertTrue(
+            all("/actions/workflows/" in (r["path"] or "") for r in requests),
+            msg=f"Only checkpoint workflow lookup requests are expected on valid merge push; requests={requests}",
+        )
 
         # 2. Manual workflow_dispatch without baseline_sha STILL loads baseline file and audits full range
         api_url_audit, audit_requests = self._start_stub_github_api_by_sha(

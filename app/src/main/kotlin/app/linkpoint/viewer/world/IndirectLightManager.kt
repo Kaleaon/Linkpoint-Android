@@ -53,6 +53,7 @@ internal class IndirectLightState<T : Any> {
     private var hasInstalledLight: Boolean = false
 
     val localProbeAmbiance: Float get() = lastLocalProbeAmbiance
+    val skyProbeScale: Double get() = lastSkyProbeScale
     val boundReflections: T? get() = lastReflections
     val isUsingLocalProbeSh: Boolean get() = localProbeSh != null
 
@@ -359,6 +360,9 @@ class IndirectLightManager {
 
     /** Last local reflection probe ambiance multiplier applied (`1.0` outdoors). */
     val localProbeAmbiance: Float get() = state.localProbeAmbiance
+
+    /** Latest sky `reflectionProbeAmbiance` scale (`1.0` at default auto-adjust). */
+    val skyProbeScale: Double get() = state.skyProbeScale
 
     /** Currently bound reflections cubemap texture (local probe or outdoor sky), or null. */
     val boundReflections: Texture? get() = state.boundReflections
