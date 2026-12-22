@@ -5,6 +5,7 @@ import app.linkpoint.core.model.WornWearable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -36,6 +37,47 @@ internal class WornWearablesStore {
         val commit: Boolean = true,
         val transmit: Boolean = true,
     )
+
+    /** Atomic pre-commit and post-commit snapshot outcome returned by [mutateWithOutcome]. */
+    data class MutationOutcome<T>(
+        val previousWearables: Map<WearableType, List<WornWearable>>,
+        val nextWearables: Map<WearableType, List<WornWearable>>,
+        val result: T,
+        val committed: Boolean,
+    )
+
+    /** Policy controlling how a committed local wearable mutation invalidates Appearance Editor dirty state. */
+    sealed interface DirtyAppearanceInvalidationPolicy {
+        /**
+         * Automatically compute slot invalidations from pre-commit and post-commit wearable
+         * snapshots. Added, replaced, or fully removed slots clear the entire slot; stackable slots
+         * where only a subset of `itemIds` was removed while other layers remain clear only those
+         * `itemIds`.
+         */
+        data class DiffBased(
+            val forcedFullSlots: Set<WearableType> = emptySet(),
+            val extraPartialItemIds: Set<UUID> = emptySet(),
+        ) : DirtyAppearanceInvalidationPolicy
+
+        /** Reset all dirty Appearance Editor state and trigger a full draft reset. */
+        data object ResetAll : DirtyAppearanceInvalidationPolicy
+
+        /**
+         * Explicitly opt out of automatic dirty-slot invalidation (used by Appearance Editor save
+         * paths that defer clearing until bake/sync completion and by pure stackable layer reorders).
+         */
+        data object Preserve : DirtyAppearanceInvalidationPolicy
+    }
+
+    /** Classification of pre-commit vs post-commit wearable snapshots for dirty-slot invalidation. */
+    data class DirtySlotDiff(
+        val fullSlots: Set<WearableType> = emptySet(),
+        val partialStackableSlots: Set<WearableType> = emptySet(),
+        val partialRemovedItemIds: Set<UUID> = emptySet(),
+    ) {
+        val isEmpty: Boolean
+            get() = fullSlots.isEmpty() && partialStackableSlots.isEmpty()
+    }
 
     private val _wornWearables = MutableStateFlow<Map<WearableType, List<WornWearable>>>(emptyMap())
 
@@ -149,6 +191,68 @@ internal class WornWearablesStore {
 
     /**
      * Atomically validate and apply a local wearable mutation against the latest committed
+     * snapshot under [wearablesSyncLock], returning both pre-commit and post-commit snapshots so
+     * callers can perform post-lock dirty-slot invalidation without nesting locks.
+     */
+    fun <T> mutateWithOutcome(
+        transmit: (snapshot: Map<WearableType, List<WornWearable>>) -> Boolean,
+        transform: (
+            current: Map<WearableType, List<WornWearable>>,
+            syncedFromServer: Boolean,
+        ) -> MutationDecision<T>,
+    ): MutationOutcome<T> = synchronized(wearablesSyncLock) {
+        val current = _wornWearables.value
+        val decision = transform(current, wearablesSyncedFromServer)
+        val nextSnapshot = if (decision.commit) {
+            val next = decision.nextWearables
+            _wornWearables.value = next
+            if (decision.transmit && wearablesSyncedFromServer) {
+                if (transmit(next)) {
+                    val _ = wearableSerial.getAndIncrement()
+                }
+            }
+            next
+        } else {
+            current
+        }
+        MutationOutcome(
+            previousWearables = current,
+            nextWearables = nextSnapshot,
+            result = decision.result,
+            committed = decision.commit,
+        )
+    }
+
+    /**
+     * Atomically validate and apply a local wearable mutation under [wearablesSyncLock], then
+     * dispatch [invalidationPolicy] immediately after releasing [wearablesSyncLock] whenever the
+     * mutation committed.
+     */
+    fun <T> commitMutation(
+        invalidationPolicy: DirtyAppearanceInvalidationPolicy,
+        transmit: (snapshot: Map<WearableType, List<WornWearable>>) -> Boolean,
+        onResetAllDirty: () -> Unit,
+        onClearDirtySlots: (slots: Set<WearableType>, itemIds: Set<UUID>) -> Unit,
+        transform: (
+            current: Map<WearableType, List<WornWearable>>,
+            syncedFromServer: Boolean,
+        ) -> MutationDecision<T>,
+    ): T {
+        val outcome = mutateWithOutcome(transmit = transmit, transform = transform)
+        if (outcome.committed) {
+            dispatchDirtyInvalidation(
+                before = outcome.previousWearables,
+                after = outcome.nextWearables,
+                policy = invalidationPolicy,
+                onResetAllDirty = onResetAllDirty,
+                onClearDirtySlots = onClearDirtySlots,
+            )
+        }
+        return outcome.result
+    }
+
+    /**
+     * Atomically validate and apply a local wearable mutation against the latest committed
      * snapshot under [wearablesSyncLock].
      *
      * When [MutationDecision.commit] is `true`, updates [_wornWearables] and—if
@@ -162,20 +266,7 @@ internal class WornWearablesStore {
             current: Map<WearableType, List<WornWearable>>,
             syncedFromServer: Boolean,
         ) -> MutationDecision<T>,
-    ): T = synchronized(wearablesSyncLock) {
-        val current = _wornWearables.value
-        val decision = transform(current, wearablesSyncedFromServer)
-        if (decision.commit) {
-            val nextSnapshot = decision.nextWearables
-            _wornWearables.value = nextSnapshot
-            if (decision.transmit && wearablesSyncedFromServer) {
-                if (transmit(nextSnapshot)) {
-                    val _ = wearableSerial.getAndIncrement()
-                }
-            }
-        }
-        decision.result
-    }
+    ): T = mutateWithOutcome(transmit = transmit, transform = transform).result
 
     /**
      * Unconditionally transform the latest committed wearable snapshot under [wearablesSyncLock],
@@ -217,6 +308,100 @@ internal class WornWearablesStore {
     internal fun setSerialForTest(serial: Long) {
         synchronized(wearablesSyncLock) {
             wearableSerial.set(serial)
+        }
+    }
+
+    companion object {
+        internal fun dispatchDirtyInvalidation(
+            before: Map<WearableType, List<WornWearable>>,
+            after: Map<WearableType, List<WornWearable>>,
+            policy: DirtyAppearanceInvalidationPolicy,
+            onResetAllDirty: () -> Unit,
+            onClearDirtySlots: (slots: Set<WearableType>, itemIds: Set<UUID>) -> Unit,
+        ) {
+            when (policy) {
+                DirtyAppearanceInvalidationPolicy.Preserve -> Unit
+
+                DirtyAppearanceInvalidationPolicy.ResetAll -> onResetAllDirty()
+
+                is DirtyAppearanceInvalidationPolicy.DiffBased -> {
+                    val diff = computeDirtySlotDiff(
+                        before = before,
+                        after = after,
+                        forcedFullSlots = policy.forcedFullSlots,
+                        extraPartialItemIds = policy.extraPartialItemIds,
+                    )
+                    if (diff.fullSlots.isNotEmpty()) {
+                        onClearDirtySlots(diff.fullSlots, emptySet())
+                    }
+                    if (diff.partialStackableSlots.isNotEmpty()) {
+                        onClearDirtySlots(diff.partialStackableSlots, diff.partialRemovedItemIds)
+                    }
+                }
+            }
+        }
+
+        /**
+         * Classify wearable snapshot changes between [before] and [after] into full-slot
+         * invalidations and stackable partial-removal invalidations.
+         */
+        fun computeDirtySlotDiff(
+            before: Map<WearableType, List<WornWearable>>,
+            after: Map<WearableType, List<WornWearable>>,
+            forcedFullSlots: Set<WearableType> = emptySet(),
+            extraPartialItemIds: Set<UUID> = emptySet(),
+        ): DirtySlotDiff {
+            val allSlots = LinkedHashSet<WearableType>(before.size + after.size + forcedFullSlots.size).apply {
+                addAll(before.keys)
+                addAll(after.keys)
+                addAll(forcedFullSlots)
+            }
+            val fullSlots = LinkedHashSet<WearableType>()
+            val partialStackableSlots = LinkedHashSet<WearableType>()
+            val partialRemovedItemIds = LinkedHashSet<UUID>()
+
+            for (slot in allSlots) {
+                if (slot in forcedFullSlots) {
+                    val _ = fullSlots.add(slot)
+                    continue
+                }
+                val beforeLayers = before[slot].orEmpty()
+                val afterLayers = after[slot].orEmpty()
+                if (beforeLayers == afterLayers) continue
+
+                if (slot.allowsMultipleLayers &&
+                    beforeLayers.isNotEmpty() &&
+                    afterLayers.isNotEmpty() &&
+                    afterLayers.size < beforeLayers.size
+                ) {
+                    val beforeByItemId = beforeLayers.associateBy { it.itemId }
+                    val allSurvivingUnchanged = afterLayers.all { layer ->
+                        beforeByItemId[layer.itemId] == layer
+                    }
+                    if (allSurvivingUnchanged) {
+                        val afterIds = afterLayers.mapTo(HashSet(afterLayers.size)) { it.itemId }
+                        val removedIds = beforeLayers.mapNotNull { layer ->
+                            layer.itemId.takeUnless { it in afterIds }
+                        }
+                        if (removedIds.isNotEmpty()) {
+                            val _ = partialStackableSlots.add(slot)
+                            val _ = partialRemovedItemIds.addAll(removedIds)
+                            continue
+                        }
+                    }
+                }
+                val _ = fullSlots.add(slot)
+            }
+
+            if (partialStackableSlots.isNotEmpty() && extraPartialItemIds.isNotEmpty()) {
+                val _ = partialRemovedItemIds.addAll(extraPartialItemIds)
+            }
+
+            return DirtySlotDiff(
+                fullSlots = fullSlots,
+                partialStackableSlots = partialStackableSlots,
+                partialRemovedItemIds = partialRemovedItemIds,
+            )
         }
     }
 }

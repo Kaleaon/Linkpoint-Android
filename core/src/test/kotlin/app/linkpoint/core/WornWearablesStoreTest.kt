@@ -141,6 +141,114 @@ class WornWearablesStoreTest {
     }
 
     @Test
+    fun mutateWithOutcomeCapturesBeforeAfterSnapshotsAndCommittedFlag() {
+        val store = WornWearablesStore()
+        val shape = wearable(WearableType.SHAPE, "Base Shape")
+        val shirtA = wearable(WearableType.SHIRT, "Shirt A")
+        val shirtB = wearable(WearableType.SHIRT, "Shirt B")
+        store.seedForTest(mapOf(WearableType.SHAPE to listOf(shape)), syncedFromServer = true)
+
+        val aborted = store.mutateWithOutcome(transmit = { true }) { current, _ ->
+            WornWearablesStore.MutationDecision(
+                nextWearables = current + (WearableType.SHIRT to listOf(shirtA)),
+                result = "aborted",
+                commit = false,
+                transmit = false,
+            )
+        }
+        assertFalse(aborted.committed)
+        assertEquals("aborted", aborted.result)
+        assertEquals(mapOf(WearableType.SHAPE to listOf(shape)), aborted.previousWearables)
+        assertEquals(aborted.previousWearables, aborted.nextWearables)
+        assertEquals(mapOf(WearableType.SHAPE to listOf(shape)), store.snapshot())
+
+        val committed = store.mutateWithOutcome(transmit = { true }) { current, _ ->
+            val next = current + (WearableType.SHIRT to listOf(shirtA, shirtB))
+            WornWearablesStore.MutationDecision(
+                nextWearables = next,
+                result = "committed",
+                commit = true,
+                transmit = true,
+            )
+        }
+        assertTrue(committed.committed)
+        assertEquals("committed", committed.result)
+        assertEquals(mapOf(WearableType.SHAPE to listOf(shape)), committed.previousWearables)
+        assertEquals(
+            mapOf(WearableType.SHAPE to listOf(shape), WearableType.SHIRT to listOf(shirtA, shirtB)),
+            committed.nextWearables,
+        )
+    }
+
+    @Test
+    fun computeDirtySlotDiffClassifiesFullAndPartialStackableChanges() {
+        val shape1 = wearable(WearableType.SHAPE, "Shape 1")
+        val shape2 = wearable(WearableType.SHAPE, "Shape 2")
+        val skin1 = wearable(WearableType.SKIN, "Skin 1")
+        val shirtA = wearable(WearableType.SHIRT, "Shirt A")
+        val shirtB = wearable(WearableType.SHIRT, "Shirt B")
+        val shirtC = wearable(WearableType.SHIRT, "Shirt C")
+        val pants1 = wearable(WearableType.PANTS, "Pants 1")
+        val jacket1 = wearable(WearableType.JACKET, "Jacket 1")
+        val glovesA = wearable(WearableType.GLOVES, "Gloves A")
+        val glovesB = wearable(WearableType.GLOVES, "Gloves B")
+        val extraLinkId = UUID.randomUUID()
+
+        val before = mapOf(
+            WearableType.SHAPE to listOf(shape1),
+            WearableType.SKIN to listOf(skin1),
+            WearableType.SHIRT to listOf(shirtA, shirtB),
+            WearableType.PANTS to listOf(pants1),
+            WearableType.GLOVES to listOf(glovesA, glovesB),
+        )
+        val after = mapOf(
+            // Replaced non-stackable slot -> full
+            WearableType.SHAPE to listOf(shape2),
+            // Unchanged slot -> ignored
+            WearableType.SKIN to listOf(skin1),
+            // Stackable partial removal (shirtB removed, shirtA kept) -> partial
+            WearableType.SHIRT to listOf(shirtA),
+            // Completely removed slot -> full
+            // Added slot -> full
+            WearableType.JACKET to listOf(jacket1),
+            // Stackable replacement (glovesB replaced with shirtC-like new glove) -> full
+            WearableType.GLOVES to listOf(glovesA, wearable(WearableType.GLOVES, "Gloves C")),
+        )
+
+        val diff = WornWearablesStore.computeDirtySlotDiff(
+            before = before,
+            after = after,
+            extraPartialItemIds = setOf(extraLinkId),
+        )
+        assertEquals(
+            setOf(WearableType.SHAPE, WearableType.PANTS, WearableType.JACKET, WearableType.GLOVES),
+            diff.fullSlots,
+        )
+        assertEquals(setOf(WearableType.SHIRT), diff.partialStackableSlots)
+        assertEquals(setOf(shirtB.itemId, extraLinkId), diff.partialRemovedItemIds)
+
+        // Adding a layer to an existing stackable slot classifies as full-slot invalidation.
+        val addedLayerDiff = WornWearablesStore.computeDirtySlotDiff(
+            before = mapOf(WearableType.SHIRT to listOf(shirtA)),
+            after = mapOf(WearableType.SHIRT to listOf(shirtA, shirtC)),
+        )
+        assertEquals(setOf(WearableType.SHIRT), addedLayerDiff.fullSlots)
+        assertTrue(addedLayerDiff.partialStackableSlots.isEmpty())
+        assertTrue(addedLayerDiff.partialRemovedItemIds.isEmpty())
+
+        // forcedFullSlots clears an explicitly re-equipped slot even when before == after.
+        val forcedDiff = WornWearablesStore.computeDirtySlotDiff(
+            before = mapOf(WearableType.SHAPE to listOf(shape1)),
+            after = mapOf(WearableType.SHAPE to listOf(shape1)),
+            forcedFullSlots = setOf(WearableType.SHAPE),
+            extraPartialItemIds = setOf(extraLinkId),
+        )
+        assertEquals(setOf(WearableType.SHAPE), forcedDiff.fullSlots)
+        assertTrue(forcedDiff.partialStackableSlots.isEmpty())
+        assertTrue("extraPartialItemIds must not be emitted when no partial slots exist", forcedDiff.partialRemovedItemIds.isEmpty())
+    }
+
+    @Test
     fun resetAtomicallyClearsStateFlagsAndSerial() {
         val store = WornWearablesStore()
         val shape = wearable(WearableType.SHAPE, "Shape")
