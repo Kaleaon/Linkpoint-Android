@@ -3212,9 +3212,12 @@ class LookTokenAndControlContractTest {
                     )
                     assertEquals("${pack.key} active=$isActive shaded=$isShaded parity", direct, chrome)
 
-                    val isSweepDesk = pack.look.head == HeadStyle.SWEEP
+                    val isSweepDesk = pack.look.head == HeadStyle.SWEEP && pack.look.card != CardStyle.CHAMFER
                     val isTitlebarChrome = pack.look.head == HeadStyle.TITLEBAR
                     assertEquals(isSweepDesk, chrome.isSweepDesk)
+                    if (pack.look.card == CardStyle.CHAMFER) {
+                        assertFalse("${pack.key} CHAMFER must not be classified as LCARS sweep desk", chrome.isSweepDesk)
+                    }
                     assertEquals(isTitlebarChrome, chrome.isTitlebarChrome)
                     assertEquals(pack.shadowPolicy, chrome.shadowPolicy)
                     assertEquals(resolvedLook.desktopAdaptation.windowChrome.titleBarHeight, chrome.titleBarHeight)
@@ -3255,28 +3258,14 @@ class LookTokenAndControlContractTest {
 
                         ShadowPolicy.ELEVATED -> {
                             assertFalse("${pack.key} ELEVATED must not use bevel frame", chrome.isBevelFrame)
+                            assertFalse("${pack.key} ELEVATED must not be classified as LCARS sweep desk", isSweepDesk)
                             assertEquals(if (isActive) 12.dp else 4.dp, chrome.elevation)
                             assertTrue("${pack.key} ELEVATED must emit shadow", chrome.shadow.enabled)
                             assertNotNull("${pack.key} ELEVATED must emit border", chrome.border)
-                            if (isSweepDesk) {
-                                assertEquals(2.dp, chrome.borderWidth)
-                                val expectedShape = if (isShaded) {
-                                    RoundedCornerShape(22.dp)
-                                } else {
-                                    RoundedCornerShape(
-                                        topStart = 22.dp,
-                                        topEnd = 22.dp,
-                                        bottomEnd = 14.dp,
-                                        bottomStart = 14.dp,
-                                    )
-                                }
-                                assertEquals("${pack.key} sweep shape active=$isActive shaded=$isShaded", expectedShape, chrome.shape)
-                            } else {
-                                assertEquals(1.dp, chrome.borderWidth)
-                                val expectedRadius = if (isShaded) pack.cornerSmall else pack.cornerMedium
-                                val expectedShape = if (expectedRadius == 0.dp) RectangleShape else RoundedCornerShape(expectedRadius)
-                                assertEquals("${pack.key} shape shaded=$isShaded", expectedShape, chrome.shape)
-                            }
+                            assertEquals(1.dp, chrome.borderWidth)
+                            val expectedRadius = if (isShaded) pack.cornerSmall else pack.cornerMedium
+                            val expectedShape = if (expectedRadius == 0.dp) RectangleShape else RoundedCornerShape(expectedRadius)
+                            assertEquals("${pack.key} shape shaded=$isShaded", expectedShape, chrome.shape)
                         }
                     }
 
@@ -3334,9 +3323,17 @@ class LookTokenAndControlContractTest {
                     } else {
                         chrome.titleBarBackground
                     }
+                    assertTrue(
+                        "$tag actionButtonAlpha must be in [0.85f, 1f] (got ${chrome.actionButtonAlpha})",
+                        chrome.actionButtonAlpha in 0.85f..1f,
+                    )
+                    val compositedActionFg = ColorContrast.compositeOver(
+                        foreground = chrome.actionButtonForeground.copy(alpha = chrome.actionButtonAlpha),
+                        background = actionBg,
+                    )
                     assertMinContrast(
-                        "$tag actionButtonForeground on actionBg",
-                        chrome.actionButtonForeground,
+                        "$tag composited actionButtonForeground (alpha=${chrome.actionButtonAlpha}) on actionBg",
+                        compositedActionFg,
                         actionBg,
                         ColorContrast.WCAG_AA_TEXT,
                     )

@@ -1501,7 +1501,7 @@ object LookResolver {
         isShaded: Boolean,
         desktopAdaptation: DesktopAdaptation = layout.desktopAdaptation,
     ): ResolvedFloaterChrome {
-        val isSweepDesk = layout.look.head == HeadStyle.SWEEP
+        val isSweepDesk = layout.look.head == HeadStyle.SWEEP && layout.look.card != CardStyle.CHAMFER
         val isTitlebarChrome = layout.look.head == HeadStyle.TITLEBAR
         val shadowPolicy = layout.shadowPolicy
         val windowSurface = colorScheme.surface
@@ -1678,7 +1678,16 @@ object LookResolver {
         }
         val actionButtonBorderWidth = if (isTitlebarChrome) 0.dp else 1.dp
         val actionButtonUseBevel = isTitlebarChrome
-        val actionButtonAlpha = if (isTitlebarChrome) 1f else 0.85f
+        val actionButtonAlpha = if (isTitlebarChrome) {
+            1f
+        } else {
+            resolveActionButtonAlpha(
+                foreground = actionButtonForeground,
+                background = titleBarBackground,
+                preferredAlpha = 0.85f,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        }
 
         return ResolvedFloaterChrome(
             isActive = isActive,
@@ -2409,6 +2418,40 @@ object LookResolver {
             9.0,
         )
         return ring to halo
+    }
+
+    /**
+     * Resolves the minimum alpha in `[preferredAlpha, 1f]` for translucent floater titlebar action
+     * buttons such that [foreground] composited over [background] meets WCAG 2.2 AA [minRatio]
+     * (`>= 4.5:1`), keeping [preferredAlpha] (`0.85f`) untouched whenever it already clears the floor.
+     */
+    private fun resolveActionButtonAlpha(
+        foreground: Color,
+        background: Color,
+        preferredAlpha: Float = 0.85f,
+        minRatio: Double = ColorContrast.WCAG_AA_TEXT,
+    ): Float {
+        val opaqueBg = background.copy(alpha = 1f)
+        val opaqueFg = foreground.copy(alpha = 1f)
+        val baseAlpha = preferredAlpha.coerceIn(0f, 1f)
+        fun compositedContrast(alpha: Float): Double = ColorContrast.contrastRatio(
+            ColorContrast.compositeOver(opaqueFg.copy(alpha = alpha), opaqueBg),
+            opaqueBg,
+        )
+        if (compositedContrast(baseAlpha) >= minRatio) {
+            return baseAlpha
+        }
+        var lo = baseAlpha
+        var hi = 1f
+        repeat(16) {
+            val mid = (lo + hi) * 0.5f
+            if (compositedContrast(mid) >= minRatio) {
+                hi = mid
+            } else {
+                lo = mid
+            }
+        }
+        return hi
     }
 
     /** Default fallback [ResolvedLook] for [LocalLinkpointLook] outside [LinkpointTheme]. */
