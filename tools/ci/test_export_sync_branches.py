@@ -22,7 +22,6 @@ SYNC_WORKFLOW = REPO_ROOT / ".github/workflows/sync-branches.yml"
 LEGACY_SYNC_WORKFLOW = REPO_ROOT / ".github/workflows/sync-import-build.yml"
 
 sys.path.insert(0, str(REPO_ROOT / "tools/ci"))
-import check_import_build_budget  # noqa: E402
 import export_sync_branches  # noqa: E402
 import import_build_manifest  # noqa: E402
 
@@ -120,8 +119,6 @@ class ExportSyncBranchesTest(unittest.TestCase):
                 str(work),
                 "--output-dir",
                 str(out_dir),
-                "--max-import-files",
-                "999",
             ],
             capture_output=True,
             text=True,
@@ -204,31 +201,6 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("tools/opensim/", manifest["included_prefixes"])
         self.assertIn("tools/j2k/", manifest["included_prefixes"])
 
-    def test_budget_gate_fails_and_prints_per_directory_counts(self) -> None:
-        _, work, _ = self._create_synthetic_repo()
-        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "staging"
-
-        proc = subprocess.run(
-            [
-                sys.executable,
-                str(EXPORT_SCRIPT),
-                "--source-dir",
-                str(work),
-                "--output-dir",
-                str(out_dir),
-                "--max-import-files",
-                "10",
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertNotEqual(proc.returncode, 0)
-        self.assertIn("file budget exceeded", proc.stderr)
-        self.assertIn("Per-directory file counts:", proc.stderr)
-        self.assertIn("app/src/main/:", proc.stderr)
-        self.assertFalse((out_dir / "import-build").exists())
-        self.assertFalse((out_dir / "tests-only").exists())
 
     def test_publish_creates_fast_forwards_and_skips_unchanged_branches_atomically(self) -> None:
         remote, work, sha1 = self._create_synthetic_repo()
@@ -302,14 +274,12 @@ class ExportSyncBranchesTest(unittest.TestCase):
             first["tests-only"],
         )
 
-    def test_actual_repository_export_meets_file_budget_and_exclusions(self) -> None:
+    def test_actual_repository_export_exclusions(self) -> None:
         out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "repo-staging"
         result = export_sync_branches.export_sync_trees(
             source_dir=REPO_ROOT,
             output_dir=out_dir,
-            max_import_files=999,
         )
-        self.assertLessEqual(result.import_build_count, 999)
         self.assertGreater(result.import_build_count, 0)
         self.assertGreater(result.tests_only_count, 0)
 
@@ -641,7 +611,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(git_env.get("GIT_TERMINAL_PROMPT"), "0")
         self.assertTrue(git_env.get("GIT_ASKPASS"))
 
-    def test_import_build_parity_with_check_import_build_budget(self) -> None:
+    def test_import_build_parity_with_manifest(self) -> None:
         _, work, _ = self._create_synthetic_repo()
         # Add previously drifting files to confirm both scripts agree on excluding them.
         (work / ".editorconfig").write_text("root = true\n", encoding="utf-8")
@@ -653,27 +623,23 @@ class ExportSyncBranchesTest(unittest.TestCase):
         synthetic_export = export_sync_branches.export_sync_trees(
             source_dir=work,
             output_dir=out_dir,
-            max_import_files=999,
         )
-        synthetic_budget = check_import_build_budget.enumerate_import_build_files(work)
-        self.assertEqual(list(synthetic_export.import_build_files), synthetic_budget)
-        self.assertEqual(synthetic_export.import_build_count, len(synthetic_budget))
-        self.assertIn(".gitattributes", synthetic_budget)
-        self.assertIn("LICENSE", synthetic_budget)
-        self.assertNotIn(".editorconfig", synthetic_budget)
-        self.assertNotIn("mockgrid/build.gradle.kts", synthetic_budget)
+        synthetic_manifest = import_build_manifest.enumerate_import_build_files(work)
+        self.assertEqual(list(synthetic_export.import_build_files), synthetic_manifest)
+        self.assertEqual(synthetic_export.import_build_count, len(synthetic_manifest))
+        self.assertIn(".gitattributes", synthetic_manifest)
+        self.assertIn("LICENSE", synthetic_manifest)
+        self.assertNotIn(".editorconfig", synthetic_manifest)
+        self.assertNotIn("mockgrid/build.gradle.kts", synthetic_manifest)
 
         repo_out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "repo-parity"
         repo_export = export_sync_branches.export_sync_trees(
             source_dir=REPO_ROOT,
             output_dir=repo_out_dir,
-            max_import_files=999,
         )
-        repo_budget = check_import_build_budget.enumerate_import_build_files(REPO_ROOT)
-        repo_manifest = import_build_manifest.enumerate_import_build_files(REPO_ROOT)
-        self.assertEqual(list(repo_export.import_build_files), repo_budget)
-        self.assertEqual(repo_export.import_build_count, len(repo_budget))
-        self.assertEqual(repo_budget, repo_manifest)
+        repo_manifest_files = import_build_manifest.enumerate_import_build_files(REPO_ROOT)
+        self.assertEqual(list(repo_export.import_build_files), repo_manifest_files)
+        self.assertEqual(repo_export.import_build_count, len(repo_manifest_files))
 
     def test_missing_required_build_file_fails_export(self) -> None:
         for req_file in (
@@ -1139,7 +1105,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("contents: write", text)
         self.assertIn("LINKPOINT_TESTS_REPO", text)
         self.assertIn("TESTS_REPO_TOKEN", text)
-        self.assertIn("--max-import-files 999", text)
+        self.assertNotIn("--max-import-files", text)
         self.assertIn("--publish-from-staging", text)
         self.assertIn("LINKPOINT_TESTS_REPO: ${{ vars.LINKPOINT_TESTS_REPO }}", text)
         self.assertIn("TESTS_REPO_TOKEN: ${{ secrets.TESTS_REPO_TOKEN }}", text)
@@ -1723,7 +1689,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertNotIn("app/src/main/res/values-fr/strings_shell.xml", res1.import_build_files)
         self.assertEqual(
             list(res1.import_build_files),
-            check_import_build_budget.enumerate_import_build_files(work),
+            import_build_manifest.enumerate_import_build_files(work),
         )
 
         # Byte-identical across repeated runs.
@@ -1792,7 +1758,6 @@ class ExportSyncBranchesTest(unittest.TestCase):
         result = export_sync_branches.export_sync_trees(
             source_dir=REPO_ROOT,
             output_dir=out_dir,
-            max_import_files=999,
         )
         exported_strings = sorted(
             p.relative_to(result.import_build_dir).as_posix()
