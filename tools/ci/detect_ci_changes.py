@@ -75,6 +75,7 @@ CI_HELPERS_RE = re.compile(
     r"|tools/opensim/"
     r"|\.github/"
     r"|\.githooks/"
+    r"|gradle/verification-metadata\.xml$"
     r")"
 )
 
@@ -175,6 +176,7 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|tools/ci/report_pss_soak\.py$"
     r"|tools/ci/thermal_stability_baseline\.json$"
     r"|tools/ci/verify_thermal_stability_report\.py$"
+    r"|\.github/workflows/thermal-stability-baseline-refresh\.yml$"
     r"|tools/ci/report_benchmarks\.py$"
     r"|core/src/main/kotlin/app/linkpoint/core/[^/]+\.kt$"
     r"|core/src/main/kotlin/app/linkpoint/core/(appearance|audio|cache|env|image|inventory|net|scene|sim|terrain)/"
@@ -204,6 +206,7 @@ OPENSIM_RE = re.compile(
     r"|mockgrid/"
     r"|tools/opensim/"
     r"|tools/ci/opensim_workload_baseline\.json$"
+    r"|tools/ci/opensim_live_latency_baseline\.json$"
     r"|tools/ci/report_benchmarks\.py$"
     r"|tools/ci/report_junit\.py$"
     r"|tools/ci/detect_ci_changes\.py$"
@@ -236,7 +239,6 @@ IMPORT_BUILD_RE = re.compile(
     r"|tools/ci/setup_filament_matc\.sh$"
     r"|tools/ci/filament_matc\.sha256$"
     r"|tools/ci/import_build_manifest\.py$"
-    r"|tools/ci/check_import_build_budget\.py$"
     r"|tools/ci/export_sync_branches\.py$"
     r"|\.github/workflows/sync-branches\.yml$"
     r"|\.github/actions/setup-android-sdk/"
@@ -251,6 +253,9 @@ BENCHMARKS_RE = re.compile(
     r"tools/ci/benchmark_baseline\.json$"
     r"|tools/ci/report_benchmarks\.py$"
     r"|\.github/workflows/benchmark-baseline-refresh\.yml$"
+    r"|\.github/workflows/macrobenchmark-baseline-refresh\.yml$"
+    r"|\.github/workflows/baseline-profile-refresh\.yml$"
+    r"|\.github/workflows/pss-soak-baseline-refresh\.yml$"
     r")"
 )
 

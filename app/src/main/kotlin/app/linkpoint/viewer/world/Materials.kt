@@ -3,17 +3,16 @@ package app.linkpoint.viewer.world
 import android.content.Context
 import android.os.Handler
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.env.Amblit
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PlanarMirrorBindingState
-import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
-import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrimRender
 import com.google.android.filament.Engine
 import com.google.android.filament.Material
@@ -27,209 +26,6 @@ import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-
-/**
- * Pure-Kotlin safety guard and state coordinator for oriented box reflection probe parallax
- * uniforms (`uLocalProbeWeight`, `uLocalProbeCenter`, `uLocalProbeAxisX/Y/Z`,
- * `uLocalProbeHalfExtents`, `uLocalProbeParams`, `uLocalProbeMap`) on lit prim materials.
- *
- * Ensures every newly created lit prim `MaterialInstance` defaults `uLocalProbeMap` to
- * `Materials.whiteCubemap` and `uLocalProbeWeight` to `0f`, and rebinds all active and retired
- * `MaterialInstance`s back to `whiteCubemap` before any local probe cubemap is retired so
- * Filament 1.81 never aborts in `FMaterialInstance::commit()` on a dangling sampler handle.
- */
-internal object LocalBoxProbeBindingLogic {
-    const val PARAM_WEIGHT = "uLocalProbeWeight"
-    const val PARAM_CENTER = "uLocalProbeCenter"
-    const val PARAM_AXIS_X = "uLocalProbeAxisX"
-    const val PARAM_AXIS_Y = "uLocalProbeAxisY"
-    const val PARAM_AXIS_Z = "uLocalProbeAxisZ"
-    const val PARAM_HALF_EXTENTS = "uLocalProbeHalfExtents"
-    const val PARAM_PARAMS = "uLocalProbeParams"
-    const val PARAM_MAP = "uLocalProbeMap"
-
-    data class BoxProbeParamCaps(
-        val hasWeight: Boolean,
-        val hasCenter: Boolean,
-        val hasAxisX: Boolean,
-        val hasAxisY: Boolean,
-        val hasAxisZ: Boolean,
-        val hasHalfExtents: Boolean,
-        val hasParams: Boolean,
-        val hasMap: Boolean,
-    ) {
-        val hasBoxProbeParams: Boolean
-            get() = hasWeight && hasCenter && hasAxisX && hasAxisY && hasAxisZ && hasHalfExtents && hasParams && hasMap
-
-        companion object {
-            inline fun resolve(hasParameter: (String) -> Boolean): BoxProbeParamCaps = BoxProbeParamCaps(
-                hasWeight = hasParameter(PARAM_WEIGHT),
-                hasCenter = hasParameter(PARAM_CENTER),
-                hasAxisX = hasParameter(PARAM_AXIS_X),
-                hasAxisY = hasParameter(PARAM_AXIS_Y),
-                hasAxisZ = hasParameter(PARAM_AXIS_Z),
-                hasHalfExtents = hasParameter(PARAM_HALF_EXTENTS),
-                hasParams = hasParameter(PARAM_PARAMS),
-                hasMap = hasParameter(PARAM_MAP),
-            )
-        }
-    }
-
-    data class BoxProbeUniforms(
-        val center: Vec3,
-        val axisX: Vec3,
-        val axisY: Vec3,
-        val axisZ: Vec3,
-        val halfExtents: Vec3,
-        val maxMipLevel: Float,
-        val iblIntensity: Float,
-        val weight: Float,
-    ) {
-        companion object {
-            fun fromTransform(
-                center: Vec3,
-                rotation: Quat,
-                halfExtents: Vec3,
-                maxMipLevel: Float,
-                iblIntensity: Float,
-                weight: Float,
-            ): BoxProbeUniforms = BoxProbeUniforms(
-                center = center,
-                axisX = rotation.rotate(Vec3(1f, 0f, 0f)).normalized(),
-                axisY = rotation.rotate(Vec3(0f, 1f, 0f)).normalized(),
-                axisZ = rotation.rotate(Vec3(0f, 0f, 1f)).normalized(),
-                halfExtents = Vec3(
-                    kotlin.math.abs(halfExtents.x).coerceAtLeast(0.01f),
-                    kotlin.math.abs(halfExtents.y).coerceAtLeast(0.01f),
-                    kotlin.math.abs(halfExtents.z).coerceAtLeast(0.01f),
-                ),
-                maxMipLevel = if (maxMipLevel.isFinite()) maxMipLevel.coerceAtLeast(0f) else 0f,
-                iblIntensity = if (iblIntensity.isFinite()) iblIntensity.coerceAtLeast(0f) else 0f,
-                weight = if (weight.isFinite()) weight.coerceIn(0f, 1f) else 0f,
-            )
-        }
-    }
-
-    inline fun <T : Any> applyBoxProbeParams(
-        probeTexture: T?,
-        fallbackCubemap: T,
-        uniforms: BoxProbeUniforms?,
-        caps: BoxProbeParamCaps,
-        setFloat: (String, Float) -> Unit,
-        setFloat3: (String, Float, Float, Float) -> Unit,
-        setFloat4: (String, Float, Float, Float, Float) -> Unit,
-        setCubemap: (String, T) -> Unit,
-    ) {
-        if (!caps.hasBoxProbeParams) return
-        val active = probeTexture != null && uniforms != null && uniforms.weight > 1e-4f
-        if (active) {
-            setCubemap(PARAM_MAP, probeTexture)
-            setFloat(PARAM_WEIGHT, uniforms.weight)
-            setFloat3(PARAM_CENTER, uniforms.center.x, uniforms.center.y, uniforms.center.z)
-            setFloat3(PARAM_AXIS_X, uniforms.axisX.x, uniforms.axisX.y, uniforms.axisX.z)
-            setFloat3(PARAM_AXIS_Y, uniforms.axisY.x, uniforms.axisY.y, uniforms.axisY.z)
-            setFloat3(PARAM_AXIS_Z, uniforms.axisZ.x, uniforms.axisZ.y, uniforms.axisZ.z)
-            setFloat3(PARAM_HALF_EXTENTS, uniforms.halfExtents.x, uniforms.halfExtents.y, uniforms.halfExtents.z)
-            setFloat4(PARAM_PARAMS, uniforms.maxMipLevel, uniforms.iblIntensity, 0f, 0f)
-        } else {
-            setCubemap(PARAM_MAP, fallbackCubemap)
-            setFloat(PARAM_WEIGHT, 0f)
-            setFloat3(PARAM_CENTER, 0f, 0f, 0f)
-            setFloat3(PARAM_AXIS_X, 1f, 0f, 0f)
-            setFloat3(PARAM_AXIS_Y, 0f, 1f, 0f)
-            setFloat3(PARAM_AXIS_Z, 0f, 0f, 1f)
-            setFloat3(PARAM_HALF_EXTENTS, 1f, 1f, 1f)
-            setFloat4(PARAM_PARAMS, 0f, 0f, 0f, 0f)
-        }
-    }
-
-    /**
-     * Unbind every live and retired lit prim [MaterialInstance] back to [fallbackCubemap] and
-     * `uLocalProbeWeight = 0f` before retiring/destroying any local probe cubemap.
-     */
-    inline fun <MI, T : Any> unbindAllInstancesToFallback(
-        activeInstances: Iterable<MI>,
-        retiredInstances: Iterable<MI>,
-        fallbackCubemap: T,
-        isInstanceAlive: (MI) -> Boolean,
-        capsFor: (MI) -> BoxProbeParamCaps,
-        setFloat: (MI, String, Float) -> Unit,
-        setCubemap: (MI, String, T) -> Unit,
-    ): Int {
-        var unbound = 0
-        for (mi in activeInstances) {
-            if (!isInstanceAlive(mi)) continue
-            if (!capsFor(mi).hasBoxProbeParams) continue
-            setCubemap(mi, PARAM_MAP, fallbackCubemap)
-            setFloat(mi, PARAM_WEIGHT, 0f)
-            unbound++
-        }
-        for (mi in retiredInstances) {
-            if (!isInstanceAlive(mi)) continue
-            if (!capsFor(mi).hasBoxProbeParams) continue
-            setCubemap(mi, PARAM_MAP, fallbackCubemap)
-            setFloat(mi, PARAM_WEIGHT, 0f)
-            unbound++
-        }
-        return unbound
-    }
-}
-
-/** Pure-Kotlin deduplicating binding state for [Materials.bindLocalBoxProbe]. */
-internal class LocalBoxProbeBindingState<T : Any> {
-    var currentTexture: T? = null
-        private set
-    var currentUniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms? = null
-        private set
-
-    val hasBoundProbe: Boolean get() = currentTexture != null && (currentUniforms?.weight ?: 0f) > 1e-4f
-
-    fun update(
-        texture: T?,
-        uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
-    ): Boolean {
-        val effectiveTex = if (texture != null && uniforms != null && uniforms.weight > 1e-4f) texture else null
-        val effectiveUniforms = if (effectiveTex != null) uniforms else null
-        if (effectiveTex === currentTexture && uniformsClose(effectiveUniforms, currentUniforms)) {
-            return false
-        }
-        currentTexture = effectiveTex
-        currentUniforms = effectiveUniforms
-        return true
-    }
-
-    fun clear(): Boolean {
-        if (currentTexture == null && currentUniforms == null) return false
-        currentTexture = null
-        currentUniforms = null
-        return true
-    }
-
-    fun referencesAny(textures: Collection<T>): Boolean {
-        val current = currentTexture ?: return false
-        return textures.any { it === current }
-    }
-
-    private fun uniformsClose(
-        a: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
-        b: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
-    ): Boolean {
-        if (a === b) return true
-        if (a == null || b == null) return false
-        return kotlin.math.abs(a.weight - b.weight) <= 1e-3f &&
-            kotlin.math.abs(a.maxMipLevel - b.maxMipLevel) <= 1e-3f &&
-            kotlin.math.abs(a.iblIntensity - b.iblIntensity) <= 1e-3f &&
-            vecClose(a.center, b.center) &&
-            vecClose(a.axisX, b.axisX) &&
-            vecClose(a.axisY, b.axisY) &&
-            vecClose(a.axisZ, b.axisZ) &&
-            vecClose(a.halfExtents, b.halfExtents)
-    }
-
-    private fun vecClose(a: Vec3, b: Vec3): Boolean = kotlin.math.abs(a.x - b.x) <= 1e-3f &&
-        kotlin.math.abs(a.y - b.y) <= 1e-3f &&
-        kotlin.math.abs(a.z - b.z) <= 1e-3f
-}
 
 /**
  * Pure-Kotlin safety guard for binding spot-projector shadow-map uniforms (`uUseProjShadowMap`,
@@ -1737,10 +1533,10 @@ class Materials(
     val water = load("water")
 
     /** Directional shadow-receiving lit water surface (precompiled from materials/water_lit.mat, Standard/High tiers only). */
-    var waterLit: Material? = if (shouldLoadWaterLitAtStartup(activeDeviceTier)) {
-        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_WATER_LIT, targetApi = targetApi)
-    } else {
+    var waterLit: Material? = if (!shouldLoadWaterLitAtStartup(activeDeviceTier, deferOptionalMaterials)) {
         null
+    } else {
+        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_WATER_LIT, targetApi = targetApi)
     }
         private set
 
@@ -1786,10 +1582,10 @@ class Materials(
         private set
 
     /** Dedicated planar mirror material (precompiled from materials/prim_mirror.mat, gated on [RenderTierPolicy.allowPlanarMirrors]). */
-    var primMirror: Material? = if (shouldLoadPrimMirrorAtStartup(activeDeviceTier)) {
-        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_MIRROR, targetApi = targetApi)
-    } else {
+    var primMirror: Material? = if (!shouldLoadPrimMirrorAtStartup(activeDeviceTier, deferOptionalMaterials)) {
         null
+    } else {
+        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_MIRROR, targetApi = targetApi)
     }
         private set
 
@@ -3562,6 +3358,7 @@ class Materials(
         mi: MaterialInstance,
         probeTexture: Texture?,
         uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+        delta: LocalBoxProbeBindingLogic.BoxProbeUpdateDelta = LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL,
     ) {
         val caps = localBoxProbeCapsFor(mi.material)
         LocalBoxProbeBindingLogic.applyBoxProbeParams(
@@ -3569,6 +3366,7 @@ class Materials(
             fallbackCubemap = whiteCubemap,
             uniforms = uniforms,
             caps = caps,
+            delta = delta,
             setFloat = { name, value -> mi.setParameter(name, value) },
             setFloat3 = { name, x, y, z -> mi.setParameter(name, x, y, z) },
             setFloat4 = { name, x, y, z, w -> mi.setParameter(name, x, y, z, w) },
@@ -3587,12 +3385,13 @@ class Materials(
         uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
     ) {
         val validTex = validBindableTexture(probeTexture)
-        if (!localBoxProbeState.update(validTex, uniforms)) return
+        val delta = localBoxProbeState.update(validTex, uniforms)
+        if (!delta.hasChanges) return
         val boundTex = localBoxProbeState.currentTexture
         val boundUniforms = localBoxProbeState.currentUniforms
         forEachLitPrimInstance { mi ->
             if (safeMaterialNativeObject(mi) != 0L) {
-                applyLocalBoxProbeToInstance(mi, boundTex, boundUniforms)
+                applyLocalBoxProbeToInstance(mi, boundTex, boundUniforms, delta)
             }
         }
     }
@@ -4132,13 +3931,13 @@ class Materials(
             "weather_precip",
             "probe_ggx_prefilter",
             "avatar_silhouette",
+            RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+            RenderTierPolicy.MATERIAL_WATER_LIT,
         )
 
         /** Optional and tier-gated materials eligible for async staging on runtime tier upgrades. */
         val TIER_STAGEABLE_MATERIAL_NAMES: List<String> =
             OPTIONAL_MATERIAL_NAMES + listOf(
-                RenderTierPolicy.MATERIAL_PRIM_MIRROR,
-                RenderTierPolicy.MATERIAL_WATER_LIT,
                 RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
@@ -4154,10 +3953,10 @@ class Materials(
         }
 
         /** Returns whether `prim_mirror` should be loaded eagerly during [Materials] construction. */
-        fun shouldLoadPrimMirrorAtStartup(deviceTier: DeviceTier): Boolean = RenderTierPolicy.forTier(deviceTier).allowPlanarMirrors
+        fun shouldLoadPrimMirrorAtStartup(deviceTier: DeviceTier, deferOptionalMaterials: Boolean = false): Boolean = !deferOptionalMaterials && RenderTierPolicy.forTier(deviceTier).allowPlanarMirrors
 
         /** Returns whether `water_lit` should be loaded eagerly during [Materials] construction. */
-        fun shouldLoadWaterLitAtStartup(deviceTier: DeviceTier): Boolean = RenderTierPolicy.forTier(deviceTier).isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT)
+        fun shouldLoadWaterLitAtStartup(deviceTier: DeviceTier, deferOptionalMaterials: Boolean = false): Boolean = !deferOptionalMaterials && RenderTierPolicy.forTier(deviceTier).isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT)
 
         /**
          * Resolve the ordered list of core shader warmup targets for [deviceTier],

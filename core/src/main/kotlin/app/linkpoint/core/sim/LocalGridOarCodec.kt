@@ -1,5 +1,19 @@
 package app.linkpoint.core.sim
 
+import app.linkpoint.core.scene.ClickAction
+import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.LightImageParams
+import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.ParticleParams
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureAnimParams
+import app.linkpoint.core.scene.TextureEntry
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
@@ -8,7 +22,7 @@ import java.util.UUID
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
-/** Snapshot of a scene prim hosted by [LocalGridServer] or imported from an OAR archive. */
+/** Snapshot of a scene prim hosted by [LocalGridServer] or imported from an OAR/PFS archive. */
 data class LocalScenePrim(
     val localId: Long,
     val name: String,
@@ -18,6 +32,27 @@ data class LocalScenePrim(
     val sx: Float,
     val sy: Float,
     val sz: Float,
+    val fullId: UUID = UUID(0x1234, localId),
+    val parentId: Long = 0L,
+    val linkOrder: Int = 0,
+    val rotation: Quat = Quat.IDENTITY,
+    val params: PrimParams = PrimParams(),
+    val textures: TextureEntry? = null,
+    val materialIds: List<UUID> = emptyList(),
+    val light: LightParams? = null,
+    val lightImage: LightImageParams? = null,
+    val flexible: FlexibleParams? = null,
+    val physicsData: ObjectPhysicsData? = null,
+    val sculpt: SculptInfo? = null,
+    val reflectionProbe: ReflectionProbeParams? = null,
+    val textureAnim: TextureAnimParams? = null,
+    val particles: ParticleParams? = null,
+    val isAnimesh: Boolean = false,
+    val pcode: Int = PCode.PRIM,
+    val clickAction: Int = ClickAction.TOUCH,
+    val updateFlags: Long = 0L,
+    val text: String? = null,
+    val textColor: Int = SimObject.DEFAULT_TEXT_COLOR,
 )
 
 /** Summary returned by [LocalGridOarCodec.importOar]. */

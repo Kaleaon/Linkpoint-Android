@@ -898,7 +898,10 @@ class ReflectionProbeRenderingTest {
         // Active bind sets cubemap + box uniforms.
         val boundFloats = mutableMapOf<String, Float>()
         val boundCubemaps = mutableMapOf<String, String>()
-        assertTrue(state.update("probeCube_128", uniforms))
+        assertEquals(
+            LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL,
+            state.update("probeCube_128", uniforms),
+        )
         assertTrue(state.hasBoundProbe)
         assertTrue(state.referencesAny(listOf("probeCube_128")))
         LocalBoxProbeBindingLogic.applyBoxProbeParams(
@@ -953,5 +956,165 @@ class ReflectionProbeRenderingTest {
         assertEquals(0f, reboundWeights["retiredLit1"]!!, 1e-5f)
         assertFalse("litDead" in reboundMaps)
         assertFalse("retiredNoParams" in reboundMaps)
+    }
+
+    @Test
+    fun boxProbeRadianceScaleIsDecoupledFromSkyShMultiplierAndClampedToUnitRange() {
+        // Default auto-adjust sky (probeScale = 1.0) yields calibrated 1.0 scene-referred scale,
+        // NOT DynamicSH.IBL_INTENSITY_FACTOR (4.0f).
+        assertEquals(1f, LocalBoxProbeBindingLogic.resolveRadianceScale(1.0), 1e-5f)
+        assertEquals(0.25f, LocalBoxProbeBindingLogic.resolveRadianceScale(0.5), 1e-5f)
+        assertEquals(0f, LocalBoxProbeBindingLogic.resolveRadianceScale(0.0), 1e-5f)
+        assertEquals(0f, LocalBoxProbeBindingLogic.resolveRadianceScale(-0.5), 1e-5f)
+        assertEquals(1f, LocalBoxProbeBindingLogic.resolveRadianceScale(2.5), 1e-5f)
+        assertEquals(1f, LocalBoxProbeBindingLogic.resolveRadianceScale(Double.NaN), 1e-5f)
+        assertEquals(1f, LocalBoxProbeBindingLogic.resolveRadianceScale(Double.POSITIVE_INFINITY), 1e-5f)
+
+        // IndirectLightState exposes the latest sky probeScale without changing outdoor IBL behavior.
+        val state = IndirectLightState<String>()
+        assertEquals(1.0, state.skyProbeScale, 1e-6)
+        val skySh = FloatArray(DynamicSH.SH_COEFFS) { if (it < 3) 0.2f else 0f }
+        val _ = state.planEnvironmentUpdate(
+            sh = skySh,
+            ambient = floatArrayOf(1f, 1f, 1f),
+            reflections = "skyCube",
+            probeScale = 0.6,
+            localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+        )
+        assertEquals(0.6, state.skyProbeScale, 1e-6)
+        assertEquals(0.36f, LocalBoxProbeBindingLogic.resolveRadianceScale(state.skyProbeScale), 1e-5f)
+    }
+
+    @Test
+    fun localBoxProbeBindingStateComputesMinimalDeltaForWeightParamsGeometryTextureSwapAndUnbind() {
+        val allCaps = LocalBoxProbeBindingLogic.BoxProbeParamCaps.resolve { true }
+        val state = LocalBoxProbeBindingState<String>()
+        val baseUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+            center = Vec3(100f, 100f, 30f),
+            rotation = Quat.IDENTITY,
+            halfExtents = Vec3(6f, 5f, 3f),
+            maxMipLevel = 7f,
+            iblIntensity = 1f,
+            weight = 1f,
+        )
+
+        val writtenParams = mutableListOf<String>()
+        val writtenFloats = mutableMapOf<String, Float>()
+        val writtenCubemaps = mutableMapOf<String, String>()
+
+        fun applyDelta(
+            texture: String?,
+            uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+            delta: LocalBoxProbeBindingLogic.BoxProbeUpdateDelta,
+        ) {
+            writtenParams.clear()
+            writtenFloats.clear()
+            writtenCubemaps.clear()
+            LocalBoxProbeBindingLogic.applyBoxProbeParams(
+                probeTexture = texture,
+                fallbackCubemap = "whiteCubemap",
+                uniforms = uniforms,
+                caps = allCaps,
+                delta = delta,
+                setFloat = { k, v ->
+                    writtenParams += k
+                    writtenFloats[k] = v
+                },
+                setFloat3 = { k, _, _, _ -> writtenParams += k },
+                setFloat4 = { k, _, _, _, _ -> writtenParams += k },
+                setCubemap = { k, v ->
+                    writtenParams += k
+                    writtenCubemaps[k] = v
+                },
+            )
+        }
+
+        // 1. Initial bind (inactive -> active) writes all 8 parameters.
+        val initDelta = state.update("probeA", baseUniforms)
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL, initDelta)
+        applyDelta(state.currentTexture, state.currentUniforms, initDelta)
+        assertEquals(8, writtenParams.size)
+
+        // 2. Stationary frame -> NONE (0 JNI writes).
+        val stationaryDelta = state.update("probeA", baseUniforms)
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE, stationaryDelta)
+        assertFalse(stationaryDelta.hasChanges)
+        applyDelta(state.currentTexture, state.currentUniforms, stationaryDelta)
+        assertTrue(writtenParams.isEmpty())
+
+        // 3. Weight-only change during 0.35s cross-fade -> 1 float JNI write (87.5% reduction).
+        val fadedUniforms = baseUniforms.copy(weight = 0.65f)
+        val weightOnlyDelta = state.update("probeA", fadedUniforms)
+        assertEquals(
+            LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(writeWeight = true),
+            weightOnlyDelta,
+        )
+        applyDelta(state.currentTexture, state.currentUniforms, weightOnlyDelta)
+        assertEquals(listOf(LocalBoxProbeBindingLogic.PARAM_WEIGHT), writtenParams)
+        assertEquals(0.65f, writtenFloats[LocalBoxProbeBindingLogic.PARAM_WEIGHT]!!, 1e-5f)
+
+        // 4. Params-only change (iblIntensity / maxMipLevel) -> 1 float4 JNI write.
+        val paramsChangedUniforms = fadedUniforms.copy(iblIntensity = 0.5f)
+        val paramsOnlyDelta = state.update("probeA", paramsChangedUniforms)
+        assertEquals(
+            LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(writeParams = true),
+            paramsOnlyDelta,
+        )
+        applyDelta(state.currentTexture, state.currentUniforms, paramsOnlyDelta)
+        assertEquals(listOf(LocalBoxProbeBindingLogic.PARAM_PARAMS), writtenParams)
+
+        // 5. Geometry-only change (center / axes / halfExtents) -> 5 float3 JNI writes only.
+        val movedUniforms = paramsChangedUniforms.copy(center = Vec3(101f, 100f, 30f))
+        val geomOnlyDelta = state.update("probeA", movedUniforms)
+        assertEquals(
+            LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(writeGeometry = true),
+            geomOnlyDelta,
+        )
+        applyDelta(state.currentTexture, state.currentUniforms, geomOnlyDelta)
+        assertEquals(
+            listOf(
+                LocalBoxProbeBindingLogic.PARAM_CENTER,
+                LocalBoxProbeBindingLogic.PARAM_AXIS_X,
+                LocalBoxProbeBindingLogic.PARAM_AXIS_Y,
+                LocalBoxProbeBindingLogic.PARAM_AXIS_Z,
+                LocalBoxProbeBindingLogic.PARAM_HALF_EXTENTS,
+            ),
+            writtenParams,
+        )
+
+        // 6. Texture-swap only -> 1 cubemap JNI write only.
+        val swapDelta = state.update("probeB", movedUniforms)
+        assertEquals(
+            LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(writeMap = true),
+            swapDelta,
+        )
+        applyDelta(state.currentTexture, state.currentUniforms, swapDelta)
+        assertEquals(listOf(LocalBoxProbeBindingLogic.PARAM_MAP), writtenParams)
+        assertEquals("probeB", writtenCubemaps[LocalBoxProbeBindingLogic.PARAM_MAP])
+
+        // 7. Sub-epsilon geometry drift across weight-only frames still triggers once cumulative drift > 1e-3f.
+        val drift1 = movedUniforms.copy(weight = 0.8f, center = Vec3(101.0006f, 100f, 30f))
+        assertEquals(
+            LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(writeWeight = true),
+            state.update("probeB", drift1),
+        )
+        val drift2 = drift1.copy(center = Vec3(101.0012f, 100f, 30f))
+        assertEquals(
+            LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(writeGeometry = true),
+            state.update("probeB", drift2),
+        )
+
+        // 8. Full-unbind transition -> UNBIND (whiteCubemap + weight 0f); repeated unbind is NONE.
+        val unbindDelta = state.update(null, null)
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.UNBIND, unbindDelta)
+        assertFalse(state.hasBoundProbe)
+        applyDelta(state.currentTexture, state.currentUniforms, unbindDelta)
+        assertEquals(
+            listOf(LocalBoxProbeBindingLogic.PARAM_MAP, LocalBoxProbeBindingLogic.PARAM_WEIGHT),
+            writtenParams,
+        )
+        assertEquals("whiteCubemap", writtenCubemaps[LocalBoxProbeBindingLogic.PARAM_MAP])
+        assertEquals(0f, writtenFloats[LocalBoxProbeBindingLogic.PARAM_WEIGHT]!!, 1e-5f)
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE, state.update(null, null))
     }
 }
