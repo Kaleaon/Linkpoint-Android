@@ -34,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -85,6 +86,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -966,6 +968,7 @@ internal fun previewCardUsesShaderBackdrop(previewCardChrome: PreviewCardChrome)
 
     PreviewCardChrome.BEVEL_3D,
     PreviewCardChrome.SWISS_HAIRLINE,
+    PreviewCardChrome.ART_DECO_STEPPED,
     PreviewCardChrome.BRUTALIST_FRAME,
     PreviewCardChrome.SKEUOMORPH_TACTILE,
     PreviewCardChrome.CYBERPUNK_CHAMFER,
@@ -994,6 +997,11 @@ internal fun previewCardAppliesBackdropInsideSurfaceClip(
     previewCardChrome: PreviewCardChrome,
 ): Boolean = previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE
 
+internal fun previewCardUsesEditorialInkRules(
+    previewCardChrome: PreviewCardChrome,
+    navChrome: NavChrome,
+): Boolean = previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE && navChrome == NavChrome.BOTTOM_EDITORIAL
+
 /** Live visual card showing the currently selected Layout Pack × Palette and optional CRT overlay. */
 @Composable
 private fun LiveDesignPreviewCard(
@@ -1019,6 +1027,8 @@ private fun LiveDesignPreviewCard(
     val isPipBoy = chrome == NavChrome.PIP_BOY
     val supportsGlass = chrome.supportsGlassEffects()
 
+    val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
+
     val cardModifier = when (previewLook.previewCardChrome) {
         PreviewCardChrome.LIQUID_GLASS ->
             Modifier
@@ -1035,8 +1045,36 @@ private fun LiveDesignPreviewCard(
                 .fillMaxWidth()
                 .frutigerAeroGloss(cornerRadius = activeLayout.cornerMedium, tint = cs.surfaceContainerHigh)
 
+        PreviewCardChrome.ART_DECO_STEPPED ->
+            Modifier
+                .fillMaxWidth()
+                .artDecoSteppedFrame(
+                    metallic = activePalette.effects?.metallic,
+                    fallbackAccent = cs.primary,
+                )
+
+        PreviewCardChrome.SWISS_HAIRLINE -> if (useEditorialInkRules) {
+            Modifier
+                .fillMaxWidth()
+                .drawWithContent {
+                    drawContent()
+                    val rulePx = 1.dp.toPx()
+                    drawRect(
+                        color = previewLook.headerDividerColor,
+                        topLeft = Offset.Zero,
+                        size = Size(size.width, rulePx),
+                    )
+                    drawRect(
+                        color = previewLook.headerDividerColor,
+                        topLeft = Offset(0f, size.height - rulePx),
+                        size = Size(size.width, rulePx),
+                    )
+                }
+        } else {
+            Modifier.fillMaxWidth()
+        }
+
         PreviewCardChrome.MAC_AQUA_PINSTRIPE,
-        PreviewCardChrome.SWISS_HAIRLINE,
         PreviewCardChrome.BRUTALIST_FRAME,
         PreviewCardChrome.SKEUOMORPH_TACTILE,
         PreviewCardChrome.CYBERPUNK_CHAMFER,
@@ -1052,9 +1090,16 @@ private fun LiveDesignPreviewCard(
         cardSurface = previewLook.cardSurface,
     )
     val cardBorder = when (previewLook.previewCardChrome) {
-        PreviewCardChrome.LIQUID_GLASS, PreviewCardChrome.BEVEL_3D -> null
+        PreviewCardChrome.LIQUID_GLASS,
+        PreviewCardChrome.BEVEL_3D,
+        PreviewCardChrome.ART_DECO_STEPPED,
+        -> null
 
-        PreviewCardChrome.SWISS_HAIRLINE -> previewLook.borderStroke(previewLook.headerDividerColor, width = 1.dp)
+        PreviewCardChrome.SWISS_HAIRLINE -> if (useEditorialInkRules) {
+            null
+        } else {
+            previewLook.borderStroke(previewLook.headerDividerColor, width = 1.dp)
+        }
 
         PreviewCardChrome.BRUTALIST_FRAME -> previewLook.borderStroke()
 
@@ -1351,20 +1396,43 @@ private fun FeaturedDesignCombosStrip(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for (combo in LayoutPacks.FEATURED_COMBOS) {
+                val comboLayout = LayoutPacks.byKey(combo.layoutKey)
                 val comboPalette = Palettes.byKey(combo.paletteKey)
                 val isSelected = currentLayoutKey == combo.layoutKey && currentPaletteKey == combo.paletteKey
+                val isArtDecoStepped = LookResolver.previewCardChromeFor(comboLayout) == PreviewCardChrome.ART_DECO_STEPPED
                 val shape = SettingsThemeStyle.buttonShape(layout)
+                val comboAccent = Color(comboPalette.c.getValue("pri"))
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     shape = shape,
                     containerColor = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-                    border = LocalLinkpointLook.current.borderStroke(
-                        color = if (isSelected) cs.primary else cs.outlineVariant,
-                        width = if (isSelected) 1.5.dp else 1.dp,
-                    ),
+                    border = if (isArtDecoStepped) {
+                        null
+                    } else {
+                        LocalLinkpointLook.current.borderStroke(
+                            color = if (isSelected) cs.primary else cs.outlineVariant,
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                        )
+                    },
+                    useDefaultBorder = !isArtDecoStepped,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(shape)
+                        .then(
+                            if (isArtDecoStepped) {
+                                Modifier.artDecoSteppedFrame(
+                                    metallic = comboPalette.effects?.metallic,
+                                    fallbackAccent = if (isSelected) cs.primary else comboAccent,
+                                    outerStrokeWidth = if (isSelected) 1.5.dp else 1.dp,
+                                    bracketStrokeWidth = 1.5.dp,
+                                    stepOuterLength = 7.dp,
+                                    stepInnerLength = 3.5.dp,
+                                    stepInset = 2.dp,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
                         .audioClickable(role = Role.Button) {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onSelectCombo(combo)
