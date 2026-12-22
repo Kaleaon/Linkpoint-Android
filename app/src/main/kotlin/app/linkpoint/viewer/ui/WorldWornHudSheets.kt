@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class)
 
 package app.linkpoint.viewer.ui
 
@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -50,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.WorldRenderEngine
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WorldWornHudSheet(
     host: ViewerHost,
@@ -82,9 +85,13 @@ internal fun WorldWornHudSheet(
     }
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val showHudsInMouselook by host.showHudsInMouselook.collectAsStateWithLifecycle()
+    val camMode by renderer.cameraRig.modeFlow.collectAsStateWithLifecycle()
     val rlvaCanShowHuds = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canShowHud()
     }
+    val hiddenByMouselook = rlvaCanShowHuds && camMode == CameraMode.MOUSELOOK && !showHudsInMouselook
+    val canShowHuds = rlvaCanShowHuds && !hiddenByMouselook
     val rlvaTouchHudRestricted = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canTouchHud(null)
     }
@@ -92,6 +99,11 @@ internal fun WorldWornHudSheet(
         !rlvaCanShowHuds -> stringResource(R.string.world_hud_rlva_hidden_notice)
         rlvaTouchHudRestricted -> stringResource(R.string.world_hud_rlva_touch_locked_notice)
         else -> null
+    }
+    val mouselookHiddenNotice = if (hiddenByMouselook) {
+        stringResource(R.string.world_hud_mouselook_hidden_notice)
+    } else {
+        null
     }
     val hudSceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
     val hudMediaByLocalId = remember(host.session.scene, wornHuds, hudSceneStructuralRevision) {
@@ -140,21 +152,22 @@ internal fun WorldWornHudSheet(
                 },
                 statusMessage = hudPanelStatusMessage,
                 statusIsError = hudPanelStatusIsError,
-                canShowHuds = rlvaCanShowHuds,
+                canShowHuds = canShowHuds,
                 canTouchHud = { option -> !rlvaEnabled || host.session.rlva.canTouchHud(option.fullId) },
                 rlvaRestrictionNotice = rlvaRestrictionNotice,
+                mouselookHiddenNotice = mouselookHiddenNotice,
                 canMutateAttachments = canMutateAttachments,
                 mutationBlockedNotice = mutationBlockedNotice,
                 showAllTestTag = "world_hud_show_all",
                 hideAllTestTag = "world_hud_hide_all",
                 onShowAll = {
-                    if (!rlvaCanShowHuds) return@WornHudPanel
+                    if (!canShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.showAllHuds()
                     onSyncHudState()
                 },
                 onHideAll = {
-                    if (!rlvaCanShowHuds) return@WornHudPanel
+                    if (!canShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.hideAllHuds()
                     onHideAllHuds()
@@ -164,20 +177,20 @@ internal fun WorldWornHudSheet(
                     onOpenScaleAndPadding()
                 },
                 onToggleHudVisibility = { option ->
-                    if (!rlvaCanShowHuds) return@WornHudPanel
+                    if (!canShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.toggleHudVisibility(option.localId)
                     onSyncHudState()
                 },
                 onBringHudToFront = { option ->
-                    if (!rlvaCanShowHuds) return@WornHudPanel
+                    if (!canShowHuds) return@WornHudPanel
                     if (renderer.bringHudToFront(option.localId)) {
                         performHaptic(HapticEffect.CHIP_TAP)
                     }
                     onSyncHudState()
                 },
                 onOpenHudMedia = { option ->
-                    if (!rlvaCanShowHuds || (rlvaEnabled && !host.session.rlva.canTouchHud(option.fullId))) {
+                    if (!canShowHuds || (rlvaEnabled && !host.session.rlva.canTouchHud(option.fullId))) {
                         return@WornHudPanel
                     }
                     val hudMediaMatch = hudMediaByLocalId[option.localId]
@@ -199,7 +212,7 @@ internal fun WorldWornHudSheet(
                     }
                 },
                 onAdjustHud = { option ->
-                    if (!rlvaCanShowHuds) return@WornHudPanel
+                    if (!canShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.startEditingHud(option.localId)
                     onStartEditingHud()
@@ -215,6 +228,25 @@ internal fun WorldWornHudSheet(
                     if (errorMessage == null) {
                         onDetachedSessionHudsChanged(recordDetachedHud(detachedSessionHuds, option))
                         hudPanelStatusMessage = null
+                        hudPanelStatusIsError = false
+                    } else {
+                        hudPanelStatusMessage = errorMessage
+                        hudPanelStatusIsError = true
+                    }
+                },
+                canDropHud = { option ->
+                    host.session.scene.get(option.localId)?.isTemporaryOnRez != true
+                },
+                onDropHud = { option ->
+                    if (!canMutateAttachments) return@WornHudPanel
+                    val result = host.session.dropWornObjectResult(
+                        localId = option.localId,
+                        attachmentPointName = option.pointName,
+                    )
+                    performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                    val errorMessage = formatHudOutfitActionError(ctx, result)
+                    if (errorMessage == null) {
+                        hudPanelStatusMessage = ctx.getString(R.string.world_hud_status_drop_requested, option.label)
                         hudPanelStatusIsError = false
                     } else {
                         hudPanelStatusMessage = errorMessage

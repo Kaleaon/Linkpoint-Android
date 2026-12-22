@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.viewer.net.CoilImageHttpGuard
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
@@ -266,16 +268,56 @@ class StreamingCacheControllerTest {
         )
         try {
             val diskCap = manager.downloads.maxBytes()
+            val mapTilesCap = manager.mapTiles.maxBytes()
             val httpCap = controller.httpCacheLimitBytes()
             val coilCap = controller.coilCacheLimitBytes()
             assertTrue("Disk downloads cap must be positive", diskCap > 0L)
+            assertTrue("Map tiles cap must be positive", mapTilesCap > 0L)
             assertTrue("HTTP downloads cap must be positive", httpCap > 0L)
             assertTrue("Coil downloads cap must be positive", coilCap > 0L)
+            assertEquals(downloadsBudget / 4L, mapTilesCap)
+            assertEquals(downloadsBudget / 4L, httpCap)
+            assertEquals(downloadsBudget / 4L, coilCap)
+            val combined = diskCap + mapTilesCap + httpCap + coilCap
             assertTrue(
-                "Combined DOWNLOADS caps ($diskCap + $httpCap + $coilCap) must not exceed $downloadsBudget",
-                diskCap + httpCap + coilCap <= downloadsBudget,
+                "Combined DOWNLOADS caps ($diskCap + $mapTilesCap + $httpCap + $coilCap) must not exceed $downloadsBudget",
+                combined <= downloadsBudget,
             )
-            assertEquals(downloadsBudget, diskCap + httpCap + coilCap)
+            assertEquals(downloadsBudget, combined)
+
+            // Non-divisible-by-4 budget assigns remainder (0..3 bytes) to downloads so total equals exactly 100%.
+            manager.setTotalLimitBytes(100L * AssetCacheManager.BYTES_PER_MIB + 13L)
+            val oddBudget = manager.bucketLimitBytes(CacheBucket.DOWNLOADS)
+            controller.reconfigure(
+                newRootDir = manager.rootDirectory(),
+                newStreamingLimitBytes = manager.bucketLimitBytes(CacheBucket.STREAMING),
+                newDownloadsLimitBytes = oddBudget,
+                newStreamingEnabled = true,
+                newDownloadsEnabled = true,
+            )
+            val oddCombined = manager.downloads.maxBytes() +
+                manager.mapTiles.maxBytes() +
+                controller.httpCacheLimitBytes() +
+                controller.coilCacheLimitBytes()
+            assertEquals(oddBudget, oddCombined)
+
+            // Below MIN_DOWNLOAD_CACHE_BYTES quarter threshold, http/coil drop to 0 and combined never exceeds 100%.
+            manager.setTotalLimitBytes(32L * AssetCacheManager.BYTES_PER_MIB)
+            val smallBudget = manager.bucketLimitBytes(CacheBucket.DOWNLOADS)
+            controller.reconfigure(
+                newRootDir = manager.rootDirectory(),
+                newStreamingLimitBytes = manager.bucketLimitBytes(CacheBucket.STREAMING),
+                newDownloadsLimitBytes = smallBudget,
+                newStreamingEnabled = true,
+                newDownloadsEnabled = true,
+            )
+            assertEquals(0L, controller.httpCacheLimitBytes())
+            assertEquals(0L, controller.coilCacheLimitBytes())
+            val smallCombined = manager.downloads.maxBytes() +
+                manager.mapTiles.maxBytes() +
+                controller.httpCacheLimitBytes() +
+                controller.coilCacheLimitBytes()
+            assertTrue("Below-threshold combined caps ($smallCombined) must not exceed $smallBudget", smallCombined <= smallBudget)
         } finally {
             controller.release()
         }
@@ -706,6 +748,174 @@ class StreamingCacheControllerTest {
                 newLoader.diskCache!!.directory.toFile().canonicalFile,
             )
             assertTrue("oldRoot should delete cleanly after reconfigure", oldRoot.deleteRecursively())
+        } finally {
+            controller.release()
+        }
+    }
+
+    @Test
+    fun directorySizeScannerRunsOffLockAndStreamingResetSkipsReclaimers() {
+        val oldRoot = File(tempRoot, "scan-off-lock-old").apply { mkdirs() }
+        val newRoot = File(tempRoot, "scan-off-lock-new").apply { mkdirs() }
+        val streamingDir = File(oldRoot, "streaming").apply { mkdirs() }
+        val streamFile = File(streamingDir, "seg.bin").apply {
+            writeBytes(ByteArray(4096) { 7 })
+            val _ = setLastModified(1_000L)
+        }
+        val httpDir = File(oldRoot, "downloads_http").apply { mkdirs() }
+        val httpFile = File(httpDir, "http.bin").apply {
+            writeBytes(ByteArray(4096) { 8 })
+            val _ = setLastModified(1_000L)
+        }
+
+        val controller = StreamingCacheController(
+            context = ContextWrapper(null),
+            initialRootDir = oldRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = false,
+        )
+        try {
+            val scanEntered = java.util.concurrent.CountDownLatch(1)
+            val scanRelease = java.util.concurrent.CountDownLatch(1)
+            val originalScanner = controller.directorySizeScanner
+            controller.directorySizeScanner = { dir ->
+                if (scanEntered.count > 0L) {
+                    scanEntered.countDown()
+                    val _ = scanRelease.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                }
+                originalScanner(dir)
+            }
+
+            val scanThread = Thread {
+                val _ = controller.streamingBytesUsed()
+            }
+            scanThread.start()
+            assertTrue(
+                "streamingBytesUsed must enter directorySizeScanner",
+                scanEntered.await(5, java.util.concurrent.TimeUnit.SECONDS),
+            )
+
+            // reconfigure must complete immediately without waiting for the paused directorySizeScanner.
+            controller.reconfigure(
+                newRootDir = newRoot,
+                newStreamingLimitBytes = 16L * 1024L * 1024L,
+                newDownloadsLimitBytes = 12L * 1024L * 1024L,
+                newStreamingEnabled = true,
+                newDownloadsEnabled = false,
+            )
+            assertEquals(newRoot.canonicalFile, controller.currentRootDir().canonicalFile)
+
+            scanRelease.countDown()
+            scanThread.join(5_000L)
+            controller.directorySizeScanner = originalScanner
+
+            // Point back to oldRoot and verify beginStreamingReset skips reclaimers cleanly.
+            controller.reconfigure(
+                newRootDir = oldRoot,
+                newStreamingLimitBytes = 16L * 1024L * 1024L,
+                newDownloadsLimitBytes = 12L * 1024L * 1024L,
+                newStreamingEnabled = true,
+                newDownloadsEnabled = false,
+            )
+            controller.beginStreamingReset()
+            try {
+                val skippedStream = controller.reclaimStreamingBytes(4096L)
+                val skippedDownloads = controller.reclaimDownloadsExtraBytes(4096L)
+                assertEquals(0, skippedStream.filesRemoved)
+                assertEquals(0L, skippedStream.bytesFreed)
+                assertEquals(0, skippedDownloads.filesRemoved)
+                assertEquals(0L, skippedDownloads.bytesFreed)
+                assertTrue("Streaming file must survive during active streaming reset", streamFile.exists())
+                assertTrue("HTTP cache file must survive during active streaming reset", httpFile.exists())
+            } finally {
+                controller.endStreamingReset()
+            }
+
+            // Once reset ends, reclamation works normally again.
+            val reclaimedStream = controller.reclaimStreamingBytes(4096L)
+            val reclaimedDownloads = controller.reclaimDownloadsExtraBytes(4096L)
+            assertEquals(1, reclaimedStream.filesRemoved)
+            assertEquals(1, reclaimedDownloads.filesRemoved)
+            assertFalse(streamFile.exists())
+            assertFalse(httpFile.exists())
+        } finally {
+            controller.release()
+        }
+    }
+
+    @OptIn(DelicateCoilApi::class)
+    @Test
+    fun updateImageHostPolicySwapsSingletonLoaderAndShutsDownPreviousOnlyOnChangeWhenInstalled() {
+        SingletonImageLoader.reset()
+        val appCacheDir = File(tempRoot, "app-cache-policy-swap").apply { mkdirs() }
+        val cacheRoot = File(tempRoot, "grid-policy-swap").apply { mkdirs() }
+        val ctx = testCacheContext(appCacheDir)
+
+        val controller = StreamingCacheController(
+            context = ctx,
+            initialRootDir = cacheRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = true,
+        )
+        val shutdownEvents = CopyOnWriteArrayList<Pair<ImageLoader, ImageLoader>>()
+        val defaultShutdown = controller.coilImageLoaderShutdownAction
+        controller.coilImageLoaderShutdownAction = { loader ->
+            val _ = shutdownEvents.add(loader to SingletonImageLoader.get(ctx))
+            defaultShutdown(loader)
+        }
+
+        try {
+            val localPolicy = CoilImageHttpGuard.ImageHostPolicy.forMapServerUrl(
+                mapServerUrl = "http://127.0.0.1:9000",
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+
+            // Before installCoilImageLoader(), policy updates rebuild imageOkHttpClient without shutting down any loader.
+            val initialClient = controller.imageOkHttpClient
+            controller.updateImageHostPolicy(localPolicy)
+            assertNotSame(initialClient, controller.imageOkHttpClient)
+            assertTrue("Policy update before Coil install must not shut down loaders", shutdownEvents.isEmpty())
+
+            controller.updateImageHostPolicy(CoilImageHttpGuard.ImageHostPolicy.STRICT_HTTPS_PUBLIC_ONLY)
+            assertTrue(shutdownEvents.isEmpty())
+
+            // Install Coil and verify no-op policy update leaves client and SingletonImageLoader untouched.
+            controller.installCoilImageLoader()
+            val strictLoader = SingletonImageLoader.get(ctx)
+            val strictClient = controller.imageOkHttpClient
+            controller.updateImageHostPolicy(CoilImageHttpGuard.ImageHostPolicy.STRICT_HTTPS_PUBLIC_ONLY)
+            assertSame(strictClient, controller.imageOkHttpClient)
+            assertSame(strictLoader, SingletonImageLoader.get(ctx))
+            assertTrue("No-op policy update must not shut down active loader", shutdownEvents.isEmpty())
+
+            // Switching to local policy swaps SingletonImageLoader first, then shuts down previous loader.
+            controller.updateImageHostPolicy(localPolicy)
+            val localLoader = SingletonImageLoader.get(ctx)
+            assertNotSame(strictLoader, localLoader)
+            assertEquals(1, shutdownEvents.size)
+            assertSame(strictLoader, shutdownEvents[0].first)
+            assertSame(
+                "SingletonImageLoader must already point to localLoader before strictLoader shuts down",
+                localLoader,
+                shutdownEvents[0].second,
+            )
+
+            // Repeating the same local policy is a no-op.
+            controller.updateImageHostPolicy(localPolicy)
+            assertSame(localLoader, SingletonImageLoader.get(ctx))
+            assertEquals(1, shutdownEvents.size)
+
+            // Switching back to strict policy swaps SingletonImageLoader again and shuts down localLoader.
+            controller.updateImageHostPolicy(CoilImageHttpGuard.ImageHostPolicy.STRICT_HTTPS_PUBLIC_ONLY)
+            val restoredStrictLoader = SingletonImageLoader.get(ctx)
+            assertNotSame(localLoader, restoredStrictLoader)
+            assertEquals(2, shutdownEvents.size)
+            assertSame(localLoader, shutdownEvents[1].first)
+            assertSame(restoredStrictLoader, shutdownEvents[1].second)
         } finally {
             controller.release()
         }

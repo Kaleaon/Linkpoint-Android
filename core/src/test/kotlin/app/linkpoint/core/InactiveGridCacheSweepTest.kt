@@ -12,11 +12,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -554,6 +557,268 @@ class InactiveGridCacheSweepTest {
         } finally {
             engine.stop()
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun backgroundSweepAbortsBetweenPhasesAndSkipsOverviewWhenTopologyEpochAdvances() = runBlocking {
+        val baseDir = File(tempRoot, "bg-epoch-abort")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val aditiKey = GridCacheKey.fromGrid(Grid.ADITI)
+        val now = System.currentTimeMillis()
+        val staleTime = now - 30L * 24L * 60L * 60L * 1000L
+
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 1024L,
+                highWaterRatio = 0.90f,
+                lowWaterRatio = 0.75f,
+                maxAssetAgeMs = 60_000L,
+                autoPurgeEnabled = true,
+            ),
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+        )
+
+        val aditiDir = manager.gridDirectory(aditiKey)
+        val aditiStaleFile = writeFile(File(aditiDir, "${CacheBucket.DOWNLOADS.dirName}/stale.dat"), 4096, staleTime)
+
+        val epoch = java.util.concurrent.atomic.AtomicLong(1L)
+        val overviewCallbacks = java.util.concurrent.atomic.AtomicInteger(0)
+        val hookEntered = CountDownLatch(1)
+        val hookRelease = CountDownLatch(1)
+        manager.beforeCollectInactiveUnitsHook = {
+            if (hookEntered.count > 0L) {
+                hookEntered.countDown()
+                val _ = hookRelease.await(5, TimeUnit.SECONDS)
+            }
+        }
+
+        val executorDispatcher = java.util.concurrent.Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + executorDispatcher)
+        val engine = BackgroundAssetCacheEngine(
+            cacheManager = manager,
+            scope = scope,
+            topologyEpochProvider = { epoch.get() },
+            onOverviewChangedWithEpoch = { _, _ -> val _ = overviewCallbacks.incrementAndGet() },
+        )
+        try {
+            val sweepDeferred = CompletableDeferred<app.linkpoint.core.cache.AutoPurgeSummary>()
+            val _ = scope.launch {
+                val summary = engine.runMaintenanceNow(forceSweep = true)
+                val _ = sweepDeferred.complete(summary)
+            }
+            assertTrue("Sweep should pause in beforeCollectInactiveUnitsHook", hookEntered.await(5, TimeUnit.SECONDS))
+
+            // Advance topology epoch while the sweep is mid-flight, then switch grid to Aditi.
+            val _ = epoch.incrementAndGet()
+            assertTrue(manager.switchGrid(aditiKey))
+
+            hookRelease.countDown()
+            val summary = withTimeout(5_000L) { sweepDeferred.await() }
+            assertEquals("Aborted sweep must not delete newly active grid files", 0, summary.filesRemoved)
+            assertTrue("Stale file in newly active grid must survive aborted sweep", aditiStaleFile.exists())
+            assertEquals("Stale sweep must not invoke onOverviewChangedWithEpoch", 0, overviewCallbacks.get())
+        } finally {
+            manager.beforeCollectInactiveUnitsHook = null
+            engine.stop()
+            scope.cancel()
+            executorDispatcher.close()
+        }
+    }
+
+    @Test
+    fun inactiveMapTilesPurgeAtDownloadsPriorityBeforeTexturesAndGltfAndLegacyCleanupDeletesMapTiles() {
+        val baseDir = File(tempRoot, "map-tiles-inactive-priority")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val aditiKey = GridCacheKey.fromGrid(Grid.ADITI)
+        val now = 25_000_000L
+
+        // Total limit = 100 KB, highWater = 80 KB, lowWater = 50 KB.
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 100_000L,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 1024L,
+                highWaterRatio = 0.80f,
+                lowWaterRatio = 0.50f,
+                maxAssetAgeMs = 0L,
+                autoPurgeEnabled = true,
+            ),
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+        )
+        manager.setBucketEnabled(CacheBucket.STREAMING, false)
+
+        // Active grid uses 30 KB (well under high-water on its own).
+        assertTrue(manager.textures.putImmediate("active-tex", ByteArray(20_000) { 1 }, timestampMs = now - 5_000L))
+        assertTrue(manager.gltfAssets.putImmediate("active-gltf", ByteArray(10_000) { 2 }, timestampMs = now - 4_000L))
+
+        // Inactive grid (Aditi) has newer map_tiles (priority 0) alongside older textures (4) and glTF (5).
+        // Combined = 30 KB active + 60 KB inactive = 90 KB (> 80 KB high-water), overflow = 40 KB.
+        val aditiDir = manager.gridDirectory(aditiKey)
+        val inactiveMapTile1 = writeFile(
+            File(aditiDir, "${AssetCacheManager.MAP_TILES_DIR_NAME}/tile_1.dat"),
+            20_000,
+            now - 1_000L,
+        )
+        val inactiveMapTile2 = writeFile(
+            File(aditiDir, "${AssetCacheManager.MAP_TILES_DIR_NAME}/tile_2.dat"),
+            20_000,
+            now - 500L,
+        )
+        val inactiveTex = writeFile(
+            File(aditiDir, "${CacheBucket.TEXTURES.dirName}/older_tex.dat"),
+            10_000,
+            now - 60_000L,
+        )
+        val inactiveGltf = writeFile(
+            File(aditiDir, "${CacheBucket.GLTF_ASSETS.dirName}/older_gltf.dat"),
+            10_000,
+            now - 90_000L,
+        )
+
+        val summary = manager.autoPurgeIfNeeded(nowMs = now)
+        assertEquals(PurgeReason.CACHE_HIGH_WATER, summary.reason)
+        assertEquals(2, summary.filesRemoved)
+        assertEquals(40_000L, summary.bytesFreed)
+
+        assertFalse("Inactive map_tiles must be evicted at DOWNLOADS priority (0)", inactiveMapTile1.exists())
+        assertFalse("Inactive map_tiles must be evicted at DOWNLOADS priority (0)", inactiveMapTile2.exists())
+        assertTrue("Inactive TEXTURES (priority 4) must survive when map_tiles satisfy overflow", inactiveTex.exists())
+        assertTrue("Inactive GLTF_ASSETS (priority 5) must survive when map_tiles satisfy overflow", inactiveGltf.exists())
+
+        // Legacy un-namespaced <baseRoot>/map_tiles directory must be deleted by cleanupLegacyUnnamespacedCaches().
+        val legacyMapTilesDir = File(baseDir, AssetCacheManager.MAP_TILES_DIR_NAME)
+        val legacyTileFile = writeFile(File(legacyMapTilesDir, "legacy_tile.dat"), 4096, now - 10_000L)
+        assertTrue(legacyTileFile.exists())
+        manager.cleanupLegacyUnnamespacedCaches()
+        assertFalse("cleanupLegacyUnnamespacedCaches() must remove <baseRoot>/map_tiles", legacyMapTilesDir.exists())
+    }
+
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun mapTilesColdRestartIndexingGridSwitchStaleAgePurgeAndBackgroundHooks() = runTest {
+        val baseDir = File(tempRoot, "map-tiles-lifecycle")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val aditiKey = GridCacheKey.fromGrid(Grid.ADITI)
+        val now = 50_000_000L
+        val staleTime = now - 120_000L
+        val freshTime = now - 5_000L
+
+        // Seed pre-existing map tiles in both Agni and Aditi from a prior session.
+        val firstSession = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            initialGridKey = agniKey,
+        )
+        val agniTile1 = ByteArray(4096) { 0x1A }
+        val agniTile2 = ByteArray(4096) { 0x2B }
+        assertTrue(firstSession.mapTiles.putImmediate("map_tile:agni-1", agniTile1, timestampMs = staleTime))
+        assertTrue(firstSession.mapTiles.putImmediate("map_tile:agni-2", agniTile2, timestampMs = freshTime))
+        assertTrue(firstSession.switchGrid(aditiKey))
+        val aditiTile = ByteArray(6144) { 0x3C }
+        assertTrue(firstSession.mapTiles.putImmediate("map_tile:aditi-1", aditiTile, timestampMs = freshTime))
+
+        // Cold restart on Agni with eagerScan = false (non-blocking startup).
+        // Keep maxAssetAgeMs = 0 during initial startup sweep so we can assert pre-purge indexed counts
+        // and then trigger a deterministic stale-age sweep at `now`.
+        val reopened = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 1024L,
+                maxAssetAgeMs = 0L,
+                autoPurgeEnabled = true,
+            ),
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+            eagerScan = false,
+        )
+        assertFalse("Cold restart must not synchronously index mapTiles", reopened.mapTiles.isIndexed())
+        assertEquals(0L, reopened.mapTiles.bytesUsed())
+
+        val sweepObserved = CompletableDeferred<Unit>()
+        val testDispatcher = UnconfinedTestDispatcher(testScheduler)
+        val engine = BackgroundAssetCacheEngine(
+            cacheManager = reopened,
+            scope = backgroundScope,
+            ioDispatcher = testDispatcher,
+            writePurgeThresholdBytes = 2048L,
+            onOverviewChanged = {
+                if (reopened.mapTiles.isIndexed()) {
+                    val _ = sweepObserved.complete(Unit)
+                }
+            },
+        )
+        try {
+            engine.start()
+            withTimeout(5_000L) {
+                engine.awaitIndexed()
+            }
+
+            // Ensure BackgroundAssetCacheEngine indexed pre-existing Agni map_tiles.
+            assertTrue("ensureIndexed() must index mapTiles", reopened.mapTiles.isIndexed())
+            assertEquals(8192L, reopened.mapTiles.bytesUsed())
+            val downloadsStats = reopened.overview().buckets.first { it.bucket == CacheBucket.DOWNLOADS }
+            assertEquals(8192L, downloadsStats.bytesUsed)
+            assertEquals(2, downloadsStats.entryCount)
+            val initialDownloadsStats = reopened.initialOverview().buckets.first { it.bucket == CacheBucket.DOWNLOADS }
+            assertEquals(8192L, initialDownloadsStats.bytesUsed)
+
+            // Active stale-age sweep purges expired map_tiles entries while keeping fresh ones.
+            reopened.setDiskSpacePolicy(
+                DiskSpacePolicy(
+                    minFreeDiskBytes = 1024L,
+                    maxAssetAgeMs = 60_000L,
+                    autoPurgeEnabled = true,
+                ),
+            )
+            val staleSummary = reopened.autoPurgeIfNeeded(nowMs = now)
+            assertEquals(PurgeReason.STALE_AGE, staleSummary.reason)
+            assertEquals(1, staleSummary.filesRemoved)
+            assertEquals(4096L, staleSummary.bytesFreed)
+            assertNull("Expired map tile should be purged", reopened.mapTiles.get("map_tile:agni-1"))
+            assertArrayEquals("Fresh map tile should remain", agniTile2, reopened.mapTiles.get("map_tile:agni-2"))
+
+            // Disable stale-age cutoff before triggering wall-clock background sweeps on synthetic timestamps.
+            reopened.setDiskSpacePolicy(
+                DiskSpacePolicy(
+                    minFreeDiskBytes = 1024L,
+                    maxAssetAgeMs = 0L,
+                    autoPurgeEnabled = true,
+                ),
+            )
+
+            // BackgroundAssetCacheEngine write-behind hooks work for mapTiles without colliding with downloads.
+            val sharedKey = "shared-key"
+            val downloadsPayload = ByteArray(1024) { 0x44 }
+            val mapTilePayload = ByteArray(3072) { 0x55 }
+            reopened.downloads.put(sharedKey, downloadsPayload)
+            reopened.mapTiles.put(sharedKey, mapTilePayload)
+            assertArrayEquals(downloadsPayload, reopened.downloads.get(sharedKey))
+            assertArrayEquals(mapTilePayload, reopened.mapTiles.get(sharedKey))
+            withTimeout(5_000L) {
+                engine.flushPendingWrites()
+                sweepObserved.await()
+            }
+            assertEquals(1024L + 4096L + 3072L, reopened.overview().buckets.first { it.bucket == CacheBucket.DOWNLOADS }.bytesUsed)
+
+            // Active-grid evictOldest() trims pre-existing indexed map tiles.
+            val evicted = reopened.mapTiles.evictOldest(4096L)
+            assertEquals(1, evicted.filesRemoved)
+            assertEquals(4096L, evicted.bytesFreed)
+
+            // Switching grids re-indexes pre-existing Aditi map_tiles and reports them in CacheOverview.
+            assertTrue(reopened.switchGrid(aditiKey))
+            assertTrue(reopened.mapTiles.isIndexed())
+            assertEquals(6144L, reopened.mapTiles.bytesUsed())
+            assertEquals(6144L, reopened.overview().buckets.first { it.bucket == CacheBucket.DOWNLOADS }.bytesUsed)
+            assertArrayEquals(aditiTile, reopened.mapTiles.get("map_tile:aditi-1"))
+        } finally {
+            engine.stop()
         }
     }
 

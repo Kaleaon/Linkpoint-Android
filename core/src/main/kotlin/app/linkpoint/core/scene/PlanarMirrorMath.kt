@@ -351,6 +351,8 @@ class PlanarMirrorBindingState<T : Any> {
         private set
     var currentStrength: Float = 1f
         private set
+    var currentMaxLod: Float = 0f
+        private set
 
     /** True when a valid planar mirror texture, matrix, and active mirror ID are bound. */
     val hasBoundMirror: Boolean
@@ -373,23 +375,27 @@ class PlanarMirrorBindingState<T : Any> {
         mirrorMatrix: FloatArray?,
         activeMirrorLocalId: Long?,
         strength: Float = 1f,
+        maxLod: Float = 0f,
     ): Boolean {
         val valid = texture != null && mirrorMatrix != null && mirrorMatrix.size >= 16 && activeMirrorLocalId != null
         val effectiveActiveId = if (valid) activeMirrorLocalId else null
         val effectiveTexture = if (valid) texture else null
         val effectiveMatrix = if (valid) mirrorMatrix else null
         val safeStrength = strength.coerceIn(0f, 2f)
+        val safeMaxLod = if (valid) maxLod.coerceAtLeast(0f) else 0f
 
         val unchanged = effectiveTexture === currentTexture &&
             effectiveActiveId == this.activeMirrorLocalId &&
             (effectiveMatrix != null) == hasCurrentMatrix &&
             abs(safeStrength - currentStrength) < 1e-4f &&
+            abs(safeMaxLod - currentMaxLod) < 1e-4f &&
             (effectiveMatrix == null || matricesClose(currentMatrix, effectiveMatrix))
         if (unchanged) return false
 
         this.activeMirrorLocalId = effectiveActiveId
         this.currentTexture = effectiveTexture
         this.currentStrength = safeStrength
+        this.currentMaxLod = safeMaxLod
         if (effectiveMatrix != null) {
             effectiveMatrix.copyInto(currentMatrix, destinationOffset = 0, startIndex = 0, endIndex = 16)
             hasCurrentMatrix = true
@@ -408,6 +414,7 @@ class PlanarMirrorBindingState<T : Any> {
             activeMirrorLocalId = null
             currentTexture = null
             hasCurrentMatrix = false
+            currentMaxLod = 0f
         }
     }
 
@@ -417,6 +424,7 @@ class PlanarMirrorBindingState<T : Any> {
         currentTexture = null
         hasCurrentMatrix = false
         currentStrength = 1f
+        currentMaxLod = 0f
     }
 
     private fun matricesClose(a: FloatArray, b: FloatArray): Boolean {
@@ -521,6 +529,45 @@ class LocalProbeCaptureScheduler<T : Any>(
 
     /** Ready cubemap for [localId] if cached, updating LRU recency. */
     fun readyTextureFor(localId: Long): T? = cache[localId]?.texture
+
+    /**
+     * Read-only predicate reporting whether calling [step] with the same arguments will return
+     * [StepAction.CaptureFace] (rendering the 3D scene into a cubemap face) without mutating
+     * scheduler state or LRU cache access order.
+     */
+    fun willCaptureFace(
+        probeLocalId: Long?,
+        isDynamic: Boolean,
+        structuralVersion: Long,
+        moderateLoad: Boolean,
+        allowCapture: Boolean,
+        allowDynamicRecapture: Boolean,
+    ): Boolean {
+        if (probeLocalId == null || !allowCapture) return false
+        var cached: CachedEntry<T>? = null
+        for (entry in cache.entries) {
+            if (entry.key == probeLocalId) {
+                cached = entry.value
+                break
+            }
+        }
+        val isInitialOrStale = cached == null || cached.structuralVersion != structuralVersion
+        val inProgress = stagingProbeLocalId == probeLocalId && stagingPhase != StagingPhase.IDLE
+        val needWork = when {
+            inProgress -> true
+            isInitialOrStale -> true
+            isDynamic && allowDynamicRecapture -> true
+            else -> false
+        }
+        if (!needWork) return false
+        val isRefreshOfReadyDynamic = !isInitialOrStale && isDynamic
+        if (isRefreshOfReadyDynamic) {
+            val cadence = FilamentRenderPolicy.localProbeDynamicFaceCadenceFrames(moderateLoad)
+            if (framesSinceLastFace < cadence) return false
+        }
+        val effectivePhase = if (!inProgress) StagingPhase.CAPTURING else stagingPhase
+        return effectivePhase == StagingPhase.CAPTURING
+    }
 
     /**
      * Advance the amortized capture/prefilter scheduler by one frame for the active non-mirror

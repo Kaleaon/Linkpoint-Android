@@ -175,34 +175,89 @@ class HeadingSemanticsContractTest {
                 accountHubSection.contains(".linkpointHeading()"),
         )
 
-        val loginSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
-        assertTrue(
-            "LoginScreen.kt must attach linkpointHeading() to overlayTitle, brandHeader, and auto-reconnect title",
-            Regex("""\.linkpointHeading\(\)""").findAll(loginSource).count() >= 3,
+        assertScreenExposesProgrammaticHeadings(
+            screenFile = "LoginScreen.kt",
+            minHeadings = 3,
+            description = "attach linkpointHeading() to overlayTitle, brandHeader, and auto-reconnect title",
+        )
+        assertScreenExposesProgrammaticHeadings(
+            screenFile = "ChatScreen.kt",
+            minHeadings = 2,
+            description = "attach linkpointHeading() to IM and group thread headers",
+        )
+        assertScreenExposesProgrammaticHeadings(
+            screenFile = "NotificationCenterUi.kt",
+            minHeadings = 2,
+            description = "attach linkpointHeading() to security card title and drawer header",
+        )
+        assertScreenExposesProgrammaticHeadings(
+            screenFile = "ObjectBuySheet.kt",
+            description = "attach linkpointHeading() to its header title",
+        )
+        assertScreenExposesProgrammaticHeadings(
+            screenFile = "InventoryAssetPickerSheet.kt",
+            description = "attach linkpointHeading() to its header title",
         )
 
-        val chatSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt")
-        assertTrue(
-            "ChatScreen.kt must attach linkpointHeading() to IM and group thread headers",
-            Regex("""\.linkpointHeading\(\)""").findAll(chatSource).count() >= 2,
+        // Multi-section workflows using ThemedSectionTitle or Modifier.linkpointHeading()
+        assertScreenExposesProgrammaticHeadings(
+            screenFile = "MapScreen.kt",
+            minHeadings = 2,
+            allowThemedSectionTitle = true,
+            description = "expose programmatic headings on compact and expanded map inspector headers",
         )
-
-        val notificationSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt")
-        assertTrue(
-            "NotificationCenterUi.kt must attach linkpointHeading() to security card title and drawer header",
-            Regex("""\.linkpointHeading\(\)""").findAll(notificationSource).count() >= 2,
+        assertScreenExposesProgrammaticHeadings(
+            screenFile = "PlacesDrawer.kt",
+            minHeadings = 2,
+            allowThemedSectionTitle = true,
+            description = "expose programmatic headings on history date buckets and destination guide empty state",
         )
-
-        val objectBuySource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt")
-        assertTrue(
-            "ObjectBuySheet.kt must attach linkpointHeading() to its header title",
-            objectBuySource.contains(".linkpointHeading()"),
+        assertScreenExposesProgrammaticHeadings(
+            screenFile = "LslScriptEditorDialog.kt",
+            minHeadings = 2,
+            allowThemedSectionTitle = true,
+            description = "expose programmatic headings on read-only and load-error state headers",
         )
+        assertScreenExposesProgrammaticHeadings(
+            screenFile = "GestureEditorDialog.kt",
+            minHeadings = 2,
+            allowThemedSectionTitle = true,
+            description = "expose programmatic headings on gesture steps and local preview headers",
+        )
+        assertScreenExposesProgrammaticHeadings(
+            screenFile = "DestinationScreens.kt",
+            minHeadings = 2,
+            allowThemedSectionTitle = true,
+            description = "expose programmatic headings on cached grids and password-reset card headers",
+        )
+        assertScreenExposesProgrammaticHeadings(
+            screenFile = "BuyLandModal.kt",
+            allowThemedSectionTitle = true,
+            description = "expose programmatic heading on Estate Covenant section header",
+        )
+        assertScreenExposesProgrammaticHeadings(
+            screenFile = "SellLandModal.kt",
+            allowThemedSectionTitle = true,
+            description = "expose programmatic heading on Authorized Buyer section header",
+        )
+    }
 
-        val pickerSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InventoryAssetPickerSheet.kt")
+    private fun assertScreenExposesProgrammaticHeadings(
+        screenFile: String,
+        minHeadings: Int = 1,
+        allowThemedSectionTitle: Boolean = false,
+        description: String,
+    ) {
+        val source = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/$screenFile")
+        val pattern = if (allowThemedSectionTitle) {
+            Regex("""(?:ThemedSectionTitle|\.linkpointHeading)\s*\(""")
+        } else {
+            Regex("""\.linkpointHeading\(\)""")
+        }
+        val count = pattern.findAll(source).count()
         assertTrue(
-            "InventoryAssetPickerSheet.kt must attach linkpointHeading() to its header title",
-            pickerSource.contains(".linkpointHeading()"),
+            "$screenFile must $description (found $count, expected >= $minHeadings)",
+            count >= minHeadings,
         )
     }
 }

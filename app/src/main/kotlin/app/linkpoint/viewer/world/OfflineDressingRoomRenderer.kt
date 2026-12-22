@@ -209,8 +209,9 @@ internal enum class DressingRoomPosePreset(val poserPresetId: String?) {
 }
 
 /**
- * Three-point studio lighting presets (key, fill, rim directional lights + ambient SH + backdrop)
- * for inspecting outfits offline without live region EEP data.
+ * Three-point studio lighting presets (directional key light + point fill/rim lights + ambient SH +
+ * prefiltered studio reflections cubemap + backdrop) for inspecting outfits offline without live
+ * region EEP data.
  */
 internal enum class DressingRoomLightingPreset(
     val keyDirection: FloatArray,
@@ -279,10 +280,7 @@ internal enum class DressingRoomLightingPreset(
     ),
 }
 
-private fun normalizeStudioVec(x: Float, y: Float, z: Float): FloatArray {
-    val len = sqrt(x * x + y * y + z * z).coerceAtLeast(1e-6f)
-    return floatArrayOf(x / len, y / len, z / len)
-}
+private fun normalizeStudioVec(x: Float, y: Float, z: Float): FloatArray = normalizeStudioLightVec(x, y, z)
 
 /**
  * Audit summary of cached vs. missing/evicted disk assets for an [OutfitAppearanceSnapshot].
@@ -633,6 +631,7 @@ internal data class DressingRoomTextureKey(
 internal fun dressingRoomTextureColorSpace(slot: TextureSlot): TextureColorSpace = when (slot) {
     TextureSlot.BASE_COLOR,
     TextureSlot.EMISSIVE,
+    TextureSlot.SPECULAR,
     -> TextureColorSpace.SRGB
 
     TextureSlot.NORMAL,
@@ -694,6 +693,8 @@ internal class DressingRoomTextureCache<T : Any>(
     val colorRequiresShaderSrgbDecode: Boolean
         get() = dressingRoomRequiresShaderSrgbDecode(TextureColorSpace.SRGB, supportsSrgbTextureUpload)
 
+    fun contains(key: DressingRoomTextureKey): Boolean = key in entries
+
     fun colorTexture(id: UUID): T? = entries[DressingRoomTextureKey(id, TextureColorSpace.SRGB)]
 
     fun linearTexture(id: UUID): T? = entries[DressingRoomTextureKey(id, TextureColorSpace.LINEAR)]
@@ -731,44 +732,6 @@ internal class DressingRoomTextureCache<T : Any>(
     fun clear() {
         entries.clear()
     }
-}
-
-/**
- * Composite GPU texture residency key so the same texture UUID can be uploaded in both sRGB
- * (`BASE_COLOR`, `EMISSIVE`, classic baked slots) and linear (`NORMAL`, `METALLIC_ROUGHNESS`,
- * `OCCLUSION`) formats without format conflicts.
- */
-internal data class OfflineTextureKey(
-    val id: UUID,
-    val colorSpace: TextureColorSpace,
-)
-
-/**
- * Pure-Kotlin upload format decision for an offline texture in [TextureColorSpace].
- */
-internal data class OfflineTextureUploadSpec(
-    val useSrgbInternalFormat: Boolean,
-    val requiresShaderSrgbDecode: Boolean,
-)
-
-internal fun resolveOfflineTextureColorSpace(slot: TextureSlot): TextureColorSpace = when (slot) {
-    TextureSlot.BASE_COLOR, TextureSlot.EMISSIVE -> TextureColorSpace.SRGB
-    TextureSlot.NORMAL, TextureSlot.METALLIC_ROUGHNESS, TextureSlot.OCCLUSION -> TextureColorSpace.LINEAR
-}
-
-internal fun resolveOfflineTextureUploadSpec(
-    colorSpace: TextureColorSpace,
-    srgbFormatSupported: Boolean,
-): OfflineTextureUploadSpec = when (colorSpace) {
-    TextureColorSpace.SRGB -> OfflineTextureUploadSpec(
-        useSrgbInternalFormat = srgbFormatSupported,
-        requiresShaderSrgbDecode = !srgbFormatSupported,
-    )
-
-    TextureColorSpace.LINEAR -> OfflineTextureUploadSpec(
-        useSrgbInternalFormat = false,
-        requiresShaderSrgbDecode = false,
-    )
 }
 
 /**
@@ -1038,9 +1001,11 @@ internal class OfflineDressingRoomRenderer(
         onVulkanInitFailed = { t ->
             Log.w(TAG, "Filament Vulkan init failed in OfflineDressingRoomRenderer; falling back to OpenGL ES", t)
         },
+        isAsynchronousModeEnabled = { engine -> engine.isAsynchronousModeEnabled() },
     )
     private val engine: Engine = engineInitResult.engine
     val activeFilamentApi: FilamentBackendApi = engineInitResult.activeApi
+    val isAsynchronousModeEnabled: Boolean = engineInitResult.asynchronousModeEnabled
 
     private val postProcessingSupported: Boolean =
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
@@ -1073,6 +1038,7 @@ internal class OfflineDressingRoomRenderer(
         Texture.isTextureFormatSupported(engine, Texture.InternalFormat.SRGB8_A8)
     }.getOrDefault(false)
     private val uploadedTextures = DressingRoomTextureCache<Texture>(supportsSrgbTextureUpload)
+    private val trimCoordinator = DressingRoomTrimCoordinator(uploadedTextures)
     private val drawnEntities = ArrayList<Int>()
     private val drawnFaces = ArrayList<GpuFace>()
 
@@ -1167,6 +1133,7 @@ internal class OfflineDressingRoomRenderer(
             withContext(Dispatchers.Main) {
                 if (destroyed) return@withContext
                 uploadCachedTextures(loaded)
+                trimCoordinator.onTexturesUploaded()
                 decodedTextureMetadata = loaded.textures.mapValues { (_, texData) ->
                     TextureData(
                         width = texData.width,
@@ -1241,36 +1208,31 @@ internal class OfflineDressingRoomRenderer(
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
-        if (tier.isAggressive) {
-            clearDrawnScene()
-            val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
-            materials?.trimCaches(true)
-            val _ = materials?.reclaimUnusedRetired(emptySet())
-            uploadedTextures.destroyAll { tex ->
+        trimCoordinator.executeTrim(
+            tier = tier,
+            nonEssentialPbrTextureIds = decodedAssets?.nonEssentialPbrTextureIds.orEmpty(),
+            fromStoppedHandler = fromStoppedHandler,
+            isFrameCallbackScheduled = frameScheduler.isFrameCallbackScheduled,
+            clearDrawnScene = ::clearDrawnScene,
+            flushAndWait = {
+                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
+            },
+            onBeforeDestroyTexture = { tex ->
+                materials?.onBeforeDestroyTexture(tex, null)
+            },
+            destroyTexture = { tex ->
                 engine.destroyTexture(tex)
-            }
-            frameScheduler.markSceneDirty()
-        } else {
-            val pbrIds = decodedAssets?.nonEssentialPbrTextureIds.orEmpty()
-            var evictedPbr = false
-            if (pbrIds.isNotEmpty() && pbrIds.any { uploadedTextures.colorTexture(it) != null || uploadedTextures.linearTexture(it) != null }) {
-                clearDrawnScene()
-                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
-                for (id in pbrIds) {
-                    for (tex in uploadedTextures.remove(id)) {
-                        engine.destroyTexture(tex)
-                        evictedPbr = true
-                    }
-                }
-            }
-            materials?.trimCaches(false)
-            val _ = materials?.reclaimUnusedRetired(emptySet())
-            if (evictedPbr) {
+            },
+            trimMaterials = { aggressive ->
+                materials?.trimCaches(aggressive)
+            },
+            reclaimRetiredMaterials = {
+                val _ = materials?.reclaimUnusedRetired(emptySet())
+            },
+            markSceneDirty = {
                 frameScheduler.markSceneDirty()
-            } else if (fromStoppedHandler || !frameScheduler.isFrameCallbackScheduled) {
-                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
-            }
-        }
+            },
+        )
     }
 
     private fun syncViewQuality(
@@ -1491,6 +1453,11 @@ internal class OfflineDressingRoomRenderer(
             frameScheduler.onSurfaceDestroyed()
             return
         }
+        val _ = trimCoordinator.reloadEvictedTexturesIfNeeded(
+            hasValidSwapChain = true,
+            isLoadRunning = loadJob?.isActive == true,
+            startAssetLoad = ::startOfflineAssetLoad,
+        )
         val _ = frameScheduler.onDoFrame(
             frameTimeNanos = frameTimeNanos,
             vsyncDecision = pacingCoordinator.currentVSyncDecision,
@@ -1620,7 +1587,12 @@ internal class OfflineDressingRoomRenderer(
         val maxGpuTextures = maxOfflineGpuTexturesForTier(deviceTier)
         val remainingGpuTextures = (maxGpuTextures - uploadedTextures.size).coerceAtLeast(0)
         if (remainingGpuTextures == 0) return
-        val keys = collectDressingRoomTextureKeys(snapshot, loaded.materials).take(remainingGpuTextures)
+        val keys = collectDressingRoomTextureKeys(snapshot, loaded.materials)
+            .asSequence()
+            .filterNot { uploadedTextures.contains(it) }
+            .take(remainingGpuTextures)
+            .toList()
+        if (keys.isEmpty()) return
         var stagingBuffer: ByteBuffer? = null
         var stagingInFlight = false
         uploadedTextures.uploadMissing(

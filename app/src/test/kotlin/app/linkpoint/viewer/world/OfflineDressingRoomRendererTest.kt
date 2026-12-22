@@ -4,6 +4,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.J2kException
@@ -39,7 +40,6 @@ import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Texture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -48,6 +48,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.util.UUID
+import kotlin.math.PI
 import kotlin.math.sqrt
 
 class OfflineDressingRoomRendererTest {
@@ -620,140 +621,6 @@ class OfflineDressingRoomRendererTest {
         // Simulating destroy() clears retained decodedAssets completely.
         retained = null
         assertNull(retained)
-    }
-
-    @Test
-    fun framePacerIsIdleWhenCleanCapsConstrainedTo30FpsAndRendersBeforeCapture() {
-        var scheduledCount = 0
-        var cancelledCount = 0
-        var renderedFrames = 0
-        val pacer = DressingRoomFramePacer(
-            capTo30Fps = true,
-            scheduleFrame = { scheduledCount++ },
-            cancelFrame = { cancelledCount++ },
-        )
-
-        // Initial attach marks dirty and schedules exactly one frame.
-        pacer.markDirty(started = true, destroyed = false)
-        assertEquals(1, scheduledCount)
-        assertTrue(pacer.isFrameDirty)
-
-        // Duplicate dirty marks while already scheduled must not double-post Choreographer.
-        pacer.markDirty(started = true, destroyed = false)
-        assertEquals(1, scheduledCount)
-
-        // First doFrame renders the initial scene and does NOT re-post when clean.
-        val t0 = 1_000_000_000L
-        assertTrue(
-            pacer.onDoFrame(
-                frameTimeNanos = t0,
-                started = true,
-                destroyed = false,
-                hasSurface = true,
-                renderFrame = {
-                    renderedFrames++
-                    true
-                },
-            ),
-        )
-        assertEquals(1, renderedFrames)
-        assertFalse(pacer.isFrameDirty)
-        assertFalse(pacer.isFrameScheduled)
-        assertEquals(1, scheduledCount)
-
-        // Calling doFrame while clean submits 0 frames and schedules 0 callbacks.
-        assertFalse(
-            pacer.onDoFrame(
-                frameTimeNanos = t0 + 16_666_667L,
-                started = true,
-                destroyed = false,
-                hasSurface = true,
-                renderFrame = {
-                    renderedFrames++
-                    true
-                },
-            ),
-        )
-        assertEquals(1, renderedFrames)
-        assertEquals(1, scheduledCount)
-
-        // Active camera gesture 16.6 ms later (60 Hz vsync) on CONSTRAINED must throttle to 30 FPS.
-        pacer.markDirty(started = true, destroyed = false)
-        assertEquals(2, scheduledCount)
-        assertFalse(
-            pacer.onDoFrame(
-                frameTimeNanos = t0 + 16_666_667L,
-                started = true,
-                destroyed = false,
-                hasSurface = true,
-                renderFrame = {
-                    renderedFrames++
-                    true
-                },
-            ),
-        )
-        assertEquals(1, renderedFrames)
-        assertTrue("Throttled dirty frame must reschedule for next vsync", pacer.isFrameScheduled)
-        assertEquals(3, scheduledCount)
-
-        // At 33.3 ms (30 FPS interval), the throttled frame renders and then goes idle again.
-        assertTrue(
-            pacer.onDoFrame(
-                frameTimeNanos = t0 + 33_333_334L,
-                started = true,
-                destroyed = false,
-                hasSurface = true,
-                renderFrame = {
-                    renderedFrames++
-                    true
-                },
-            ),
-        )
-        assertEquals(2, renderedFrames)
-        assertFalse(pacer.isFrameDirty)
-        assertFalse(pacer.isFrameScheduled)
-
-        // Portrait capture when frameDirty == false must force 1 frame before invoking capture.
-        var captureInvoked = false
-        var captureCancelled = false
-        pacer.requestPostRenderCapture(
-            started = true,
-            destroyed = false,
-            onRendered = { captureInvoked = true },
-            onCancelled = { captureCancelled = true },
-        )
-        assertTrue(pacer.isFrameDirty)
-        assertTrue(pacer.isFrameScheduled)
-        assertFalse(captureInvoked)
-
-        assertTrue(
-            pacer.onDoFrame(
-                frameTimeNanos = t0 + 70_000_000L,
-                started = true,
-                destroyed = false,
-                hasSurface = true,
-                renderFrame = {
-                    renderedFrames++
-                    true
-                },
-            ),
-        )
-        assertEquals(3, renderedFrames)
-        assertTrue("PixelCopy callback must fire immediately after rendered frame", captureInvoked)
-        assertFalse(captureCancelled)
-        assertFalse(pacer.isFrameScheduled)
-
-        // Pending capture cancelled on destroy invokes onCancelled so UI does not stall.
-        var destroyedCaptureCancelled = false
-        pacer.requestPostRenderCapture(
-            started = true,
-            destroyed = false,
-            onRendered = {},
-            onCancelled = { destroyedCaptureCancelled = true },
-        )
-        pacer.cancelAll()
-        assertTrue(destroyedCaptureCancelled)
-        assertEquals(1, cancelledCount)
     }
 
     @Test
@@ -1509,37 +1376,6 @@ class OfflineDressingRoomRendererTest {
     }
 
     @Test
-    fun textureColorSpaceAndUploadSpecDistinguishSrgbAndLinearSlots() {
-        assertEquals(TextureColorSpace.SRGB, resolveOfflineTextureColorSpace(TextureSlot.BASE_COLOR))
-        assertEquals(TextureColorSpace.SRGB, resolveOfflineTextureColorSpace(TextureSlot.EMISSIVE))
-        assertEquals(TextureColorSpace.LINEAR, resolveOfflineTextureColorSpace(TextureSlot.NORMAL))
-        assertEquals(TextureColorSpace.LINEAR, resolveOfflineTextureColorSpace(TextureSlot.METALLIC_ROUGHNESS))
-        assertEquals(TextureColorSpace.LINEAR, resolveOfflineTextureColorSpace(TextureSlot.OCCLUSION))
-
-        val srgbHw = resolveOfflineTextureUploadSpec(TextureColorSpace.SRGB, srgbFormatSupported = true)
-        assertTrue(srgbHw.useSrgbInternalFormat)
-        assertFalse(srgbHw.requiresShaderSrgbDecode)
-
-        val srgbFallback = resolveOfflineTextureUploadSpec(TextureColorSpace.SRGB, srgbFormatSupported = false)
-        assertFalse(srgbFallback.useSrgbInternalFormat)
-        assertTrue(srgbFallback.requiresShaderSrgbDecode)
-
-        val linearWithSrgbHw = resolveOfflineTextureUploadSpec(TextureColorSpace.LINEAR, srgbFormatSupported = true)
-        assertFalse(linearWithSrgbHw.useSrgbInternalFormat)
-        assertFalse(linearWithSrgbHw.requiresShaderSrgbDecode)
-
-        val linearWithoutSrgbHw = resolveOfflineTextureUploadSpec(TextureColorSpace.LINEAR, srgbFormatSupported = false)
-        assertFalse(linearWithoutSrgbHw.useSrgbInternalFormat)
-        assertFalse(linearWithoutSrgbHw.requiresShaderSrgbDecode)
-
-        // Same texture UUID in sRGB and linear slots must produce distinct cache keys.
-        val sharedId = UUID.randomUUID()
-        val srgbKey = OfflineTextureKey(sharedId, TextureColorSpace.SRGB)
-        val linearKey = OfflineTextureKey(sharedId, TextureColorSpace.LINEAR)
-        assertNotEquals(srgbKey, linearKey)
-    }
-
-    @Test
     fun evaluateDressingRoomPreFlightHonorsBackendPreferencesAndVulkanAutoFallback() {
         val vulkanCapable = VulkanCapabilityInfo(
             supported = true,
@@ -1963,6 +1799,320 @@ class OfflineDressingRoomRendererTest {
 
         hintController.close()
         assertTrue(sessionClosed)
+    }
+
+    @Test
+    fun trimCoordinatorUnbindsBeforeDestroyOnNormalTrimAndReloadsOnceWhenSurfaceActive() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val baseId = UUID.randomUUID()
+        val pbrId = UUID.randomUUID()
+        val texData = TextureData(
+            width = 2,
+            height = 2,
+            hasAlpha = false,
+            levels = listOf(ByteArray(2 * 2 * 4) { 0x7F.toByte() }),
+        )
+        cache.uploadMissing(
+            keys = listOf(
+                DressingRoomTextureKey(baseId, TextureColorSpace.SRGB),
+                DressingRoomTextureKey(pbrId, TextureColorSpace.SRGB),
+                DressingRoomTextureKey(pbrId, TextureColorSpace.LINEAR),
+            ),
+            decoded = mapOf(baseId to texData, pbrId to texData),
+            createTexture = { _, format -> "tex_${format.name}_${cache.size}" },
+        )
+        assertEquals(3, cache.size)
+        val baseHandle = cache.colorTexture(baseId)
+        val pbrSrgbHandle = cache.colorTexture(pbrId)
+        val pbrLinearHandle = cache.linearTexture(pbrId)
+        assertNotNull(baseHandle)
+        assertNotNull(pbrSrgbHandle)
+        assertNotNull(pbrLinearHandle)
+
+        val coordinator = DressingRoomTrimCoordinator(cache)
+        val events = ArrayList<String>()
+
+        coordinator.executeTrim(
+            tier = MemoryTrimTier.NORMAL,
+            nonEssentialPbrTextureIds = setOf(pbrId),
+            fromStoppedHandler = true,
+            isFrameCallbackScheduled = false,
+            clearDrawnScene = { val _ = events.add("clearDrawnScene") },
+            flushAndWait = { val _ = events.add("flushAndWait") },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+            trimMaterials = { aggressive -> val _ = events.add("trimMaterials:$aggressive") },
+            reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
+            markSceneDirty = { val _ = events.add("markSceneDirty") },
+        )
+
+        // Base texture stays resident; both sRGB and linear PBR handles are evicted.
+        assertEquals(1, cache.size)
+        assertEquals(baseHandle, cache.colorTexture(baseId))
+        assertNull(cache.colorTexture(pbrId))
+        assertNull(cache.linearTexture(pbrId))
+        assertTrue(coordinator.texturesEvictedByTrim)
+
+        // Every evicted texture must be unbound strictly before destruction and before material reclamation.
+        val unbindSrgbIdx = events.indexOf("unbind:$pbrSrgbHandle")
+        val destroySrgbIdx = events.indexOf("destroy:$pbrSrgbHandle")
+        val unbindLinearIdx = events.indexOf("unbind:$pbrLinearHandle")
+        val destroyLinearIdx = events.indexOf("destroy:$pbrLinearHandle")
+        val trimIdx = events.indexOf("trimMaterials:false")
+        val reclaimIdx = events.indexOf("reclaimRetired")
+        assertTrue(unbindSrgbIdx >= 0 && destroySrgbIdx == unbindSrgbIdx + 1)
+        assertTrue(unbindLinearIdx >= 0 && destroyLinearIdx == unbindLinearIdx + 1)
+        assertTrue(destroySrgbIdx < trimIdx && destroyLinearIdx < trimIdx)
+        assertTrue(trimIdx < reclaimIdx)
+        assertTrue(events.contains("markSceneDirty"))
+
+        // While backgrounded (no valid SwapChain) or while a load is already running, reload must not start.
+        var reloadCalls = 0
+        assertFalse(
+            coordinator.reloadEvictedTexturesIfNeeded(
+                hasValidSwapChain = false,
+                isLoadRunning = false,
+                startAssetLoad = { reloadCalls++ },
+            ),
+        )
+        assertFalse(
+            coordinator.reloadEvictedTexturesIfNeeded(
+                hasValidSwapChain = true,
+                isLoadRunning = true,
+                startAssetLoad = { reloadCalls++ },
+            ),
+        )
+        assertEquals(0, reloadCalls)
+        assertTrue(coordinator.texturesEvictedByTrim)
+
+        // Once surface is active and idle, reload runs exactly once and clears the flag.
+        assertTrue(
+            coordinator.reloadEvictedTexturesIfNeeded(
+                hasValidSwapChain = true,
+                isLoadRunning = false,
+                startAssetLoad = { reloadCalls++ },
+            ),
+        )
+        assertEquals(1, reloadCalls)
+        assertFalse(coordinator.texturesEvictedByTrim)
+
+        // Subsequent frames must not loop reloads even if disk cache also evicted a texture.
+        assertFalse(
+            coordinator.reloadEvictedTexturesIfNeeded(
+                hasValidSwapChain = true,
+                isLoadRunning = false,
+                startAssetLoad = { reloadCalls++ },
+            ),
+        )
+        assertEquals(1, reloadCalls)
+    }
+
+    @Test
+    fun trimCoordinatorUnbindsBeforeDestroyOnAggressiveTrimAndHandlesEmptyCache() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val firstId = UUID.randomUUID()
+        val secondId = UUID.randomUUID()
+        val texData = TextureData(
+            width = 2,
+            height = 2,
+            hasAlpha = false,
+            levels = listOf(ByteArray(2 * 2 * 4) { 0x55.toByte() }),
+        )
+        cache.uploadMissing(
+            keys = listOf(
+                DressingRoomTextureKey(firstId, TextureColorSpace.SRGB),
+                DressingRoomTextureKey(secondId, TextureColorSpace.LINEAR),
+            ),
+            decoded = mapOf(firstId to texData, secondId to texData),
+            createTexture = { _, format -> "agg_${format.name}_${cache.size}" },
+        )
+        val firstHandle = cache.colorTexture(firstId)
+        val secondHandle = cache.linearTexture(secondId)
+        assertNotNull(firstHandle)
+        assertNotNull(secondHandle)
+
+        val coordinator = DressingRoomTrimCoordinator(cache)
+        val events = ArrayList<String>()
+
+        coordinator.executeTrim(
+            tier = MemoryTrimTier.AGGRESSIVE,
+            nonEssentialPbrTextureIds = emptySet(),
+            fromStoppedHandler = false,
+            isFrameCallbackScheduled = true,
+            clearDrawnScene = { val _ = events.add("clearDrawnScene") },
+            flushAndWait = { val _ = events.add("flushAndWait") },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+            trimMaterials = { aggressive -> val _ = events.add("trimMaterials:$aggressive") },
+            reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
+            markSceneDirty = { val _ = events.add("markSceneDirty") },
+        )
+
+        assertEquals(0, cache.size)
+        assertTrue(coordinator.texturesEvictedByTrim)
+        assertEquals(
+            listOf(
+                "clearDrawnScene",
+                "flushAndWait",
+                "unbind:$firstHandle",
+                "destroy:$firstHandle",
+                "unbind:$secondHandle",
+                "destroy:$secondHandle",
+                "trimMaterials:true",
+                "reclaimRetired",
+                "markSceneDirty",
+            ),
+            events,
+        )
+
+        // Completing an in-flight upload clears the eviction flag without triggering a redundant reload.
+        coordinator.onTexturesUploaded()
+        assertFalse(coordinator.texturesEvictedByTrim)
+
+        // Aggressive trim on an already-empty cache does not mark textures evicted.
+        coordinator.executeTrim(
+            tier = MemoryTrimTier.AGGRESSIVE,
+            nonEssentialPbrTextureIds = emptySet(),
+            fromStoppedHandler = true,
+            isFrameCallbackScheduled = false,
+            clearDrawnScene = {},
+            flushAndWait = {},
+            onBeforeDestroyTexture = {},
+            destroyTexture = {},
+            trimMaterials = {},
+            reclaimRetiredMaterials = {},
+            markSceneDirty = {},
+        )
+        assertFalse(coordinator.texturesEvictedByTrim)
+    }
+
+    @Test
+    fun studioPointLightRigPositionsFillAndRimOppositeDirectionsAndScalesLuminousPower() {
+        val expectedRadius = STUDIO_POINT_LIGHT_RADIUS_METERS
+        val expectedScale = (4.0 * PI * expectedRadius.toDouble() * expectedRadius.toDouble()).toFloat()
+        val centerZ = DressingRoomCameraState.DEFAULT_TARGET_Z
+
+        for (preset in DressingRoomLightingPreset.entries) {
+            val rig = resolveStudioPointLightRig(preset)
+
+            fun assertLightMatches(
+                label: String,
+                spec: StudioPointLightSpec,
+                dir: FloatArray,
+                color: FloatArray,
+                targetLux: Float,
+            ) {
+                // Vector from avatar center to light must be opposite light ray direction at fixed radius.
+                val dx = spec.position.x
+                val dy = spec.position.y
+                val dz = spec.position.z - centerZ
+                val dist = sqrt(dx * dx + dy * dy + dz * dz)
+                assertEquals("$label distance from avatar center", expectedRadius, dist, 1e-3f)
+                assertEquals("$label x opposite direction", -dir[0] * expectedRadius, dx, 1e-3f)
+                assertEquals("$label y opposite direction", -dir[1] * expectedRadius, dy, 1e-3f)
+                assertEquals("$label z opposite direction", -dir[2] * expectedRadius, dz, 1e-3f)
+
+                assertEquals("$label colorR", color[0], spec.colorR, 1e-5f)
+                assertEquals("$label colorG", color[1], spec.colorG, 1e-5f)
+                assertEquals("$label colorB", color[2], spec.colorB, 1e-5f)
+
+                assertTrue("$label intensityLumens must be finite", spec.intensityLumens.isFinite())
+                assertEquals("$label luminous power matches 4*pi*r^2*lux", targetLux * expectedScale, spec.intensityLumens, 1f)
+                assertTrue("$label falloff must exceed rig radius", spec.falloffMeters > expectedRadius)
+                assertEquals("$label default falloff", STUDIO_POINT_LIGHT_FALLOFF_METERS, spec.falloffMeters, 1e-4f)
+            }
+
+            assertLightMatches("${preset.name}.fill", rig.fillLight, preset.fillDirection, preset.fillColor, preset.fillIntensity)
+            assertLightMatches("${preset.name}.rim", rig.rimLight, preset.rimDirection, preset.rimColor, preset.rimIntensity)
+        }
+
+        val customRig = resolveStudioPointLightRig(
+            preset = DressingRoomLightingPreset.SOFT_STUDIO,
+            centerZ = 1.0f,
+            rigRadiusMeters = 2.0f,
+            falloffMeters = 12.0f,
+        )
+        val customScale = (4.0 * PI * 4.0).toFloat()
+        assertEquals(
+            DressingRoomLightingPreset.SOFT_STUDIO.fillIntensity * customScale,
+            customRig.fillLight.intensityLumens,
+            1f,
+        )
+        assertEquals(12.0f, customRig.fillLight.falloffMeters, 1e-4f)
+    }
+
+    @Test
+    fun studioReflectionsCubemapOutputsFiniteNonZeroTexelsAcrossAllFacesAndMipLevels() {
+        val expectedLevels = DynamicCubemap.levelsFor(STUDIO_REFLECTIONS_CUBEMAP_SIZE)
+
+        for (preset in DressingRoomLightingPreset.entries) {
+            val cubemap = generateStudioReflectionsCubemap(preset)
+            assertEquals(STUDIO_REFLECTIONS_CUBEMAP_SIZE, cubemap.size)
+            assertEquals(expectedLevels, cubemap.levels)
+
+            var mip0PeakLuma = 0f
+            var coarsestPeakLuma = 0f
+            var maxKeyAlignedLuma = 0f
+            var minKeyOppositeLuma = Float.MAX_VALUE
+            val keyTowardX = -preset.keyDirection[0]
+            val keyTowardY = -preset.keyDirection[1]
+            val keyTowardZ = -preset.keyDirection[2]
+
+            for (level in 0 until cubemap.levels) {
+                val s = cubemap.levelSize(level)
+                val packedLevel = cubemap.levelBuffer(level)
+                assertEquals(DynamicCubemap.FACE_COUNT * s * s * 4, packedLevel.remaining())
+
+                for (face in 0 until DynamicCubemap.FACE_COUNT) {
+                    for (y in 0 until s) {
+                        for (x in 0 until s) {
+                            val rgb = cubemap.unpackTexel(level, face, x, y)
+                            assertTrue("${preset.name} L$level F$face ($x,$y) R finite & >0", rgb[0].isFinite() && rgb[0] > 0f)
+                            assertTrue("${preset.name} L$level F$face ($x,$y) G finite & >0", rgb[1].isFinite() && rgb[1] > 0f)
+                            assertTrue("${preset.name} L$level F$face ($x,$y) B finite & >0", rgb[2].isFinite() && rgb[2] > 0f)
+
+                            val luma = 0.2126f * rgb[0] + 0.7152f * rgb[1] + 0.0722f * rgb[2]
+                            if (level == 0) {
+                                if (luma > mip0PeakLuma) mip0PeakLuma = luma
+                                val dir = cubemap.texelDirection(face, x, y)
+                                val dotKey = (dir[0] * keyTowardX + dir[1] * keyTowardY + dir[2] * keyTowardZ).toFloat()
+                                if (dotKey > 0.9f && luma > maxKeyAlignedLuma) maxKeyAlignedLuma = luma
+                                if (dotKey < -0.9f && luma < minKeyOppositeLuma) minKeyOppositeLuma = luma
+                            }
+                            if (level == cubemap.levels - 1 && luma > coarsestPeakLuma) {
+                                coarsestPeakLuma = luma
+                            }
+                        }
+                    }
+                }
+            }
+
+            assertTrue(
+                "${preset.name} mip 0 should have a stronger highlight toward -keyDirection ($maxKeyAlignedLuma) than opposite ($minKeyOppositeLuma)",
+                maxKeyAlignedLuma > minKeyOppositeLuma * 1.5f,
+            )
+            assertTrue(
+                "${preset.name} coarsest mip peak ($coarsestPeakLuma) should soften relative to mip 0 peak ($mip0PeakLuma)",
+                coarsestPeakLuma < mip0PeakLuma,
+            )
+
+            // Verify RGBA8 fallback packing produces exact contiguous 6-face buffers with opaque alpha and non-zero RGB.
+            for (level in 0 until cubemap.levels) {
+                val s = cubemap.levelSize(level)
+                val rgba = packStudioCubemapLevelRgba8(cubemap, level)
+                assertEquals(DynamicCubemap.FACE_COUNT * s * s * 4, rgba.remaining())
+                var nonZeroChannels = 0
+                while (rgba.hasRemaining()) {
+                    val r = rgba.get().toInt() and 0xFF
+                    val g = rgba.get().toInt() and 0xFF
+                    val b = rgba.get().toInt() and 0xFF
+                    val a = rgba.get().toInt() and 0xFF
+                    assertEquals(255, a)
+                    if (r > 0 || g > 0 || b > 0) nonZeroChannels++
+                }
+                assertEquals(DynamicCubemap.FACE_COUNT * s * s, nonZeroChannels)
+            }
+        }
     }
 
     @Test

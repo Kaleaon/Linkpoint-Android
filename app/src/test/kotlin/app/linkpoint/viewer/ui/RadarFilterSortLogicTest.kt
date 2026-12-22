@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.AreaSearchItem
+import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -298,5 +299,78 @@ class RadarFilterSortLogicTest {
 
         val byAltHidden = RadarFilterSortLogic.sortObjectsForRadar(listOf(objA, objB, objC), RadarObjectSort.ALTITUDE, 25f, true)
         assertEquals(listOf(3L, 1L, 2L), byAltHidden.map { it.localId })
+    }
+
+    @Test
+    fun avatarFilterHeavyMatchesAboveCeilingOrCrasherSpikeAndSortComplexityOrdersDescendingWithUnknownLast() {
+        val reports = mapOf(
+            idA to AvatarComplexityReport(idA, 1L, score = 35_000, attachmentCount = 2, triangleEstimate = 10_000, isJellyDoll = false),
+            idB to AvatarComplexityReport(idB, 2L, score = 140_000, attachmentCount = 8, triangleEstimate = 50_000, isJellyDoll = true),
+            idC to AvatarComplexityReport(
+                idC,
+                3L,
+                score = 60_000,
+                attachmentCount = 4,
+                triangleEstimate = 20_000,
+                isJellyDoll = false,
+                isCrasherSpike = true,
+            ),
+            // idD intentionally has no complexity report (unknown).
+        )
+
+        val heavyOnly = RadarFilterSortLogic.filterAndSortAvatars(
+            avatars = sampleAvatars,
+            query = "",
+            filter = RadarAvatarFilter.HEAVY,
+            sort = RadarAvatarSort.COMPLEXITY,
+            friendIds = emptySet(),
+            selfX = 128f,
+            selfY = 128f,
+            selfZ = 25f,
+            hideNames = false,
+            hideLocation = false,
+            complexityReports = reports,
+            maxAvatarComplexity = 100_000,
+        )
+        assertEquals("HEAVY should include idB (>100k) and idC (crasherSpike) sorted descending", listOf(idB, idC), heavyOnly.map { it.id })
+
+        val sortedAll = RadarFilterSortLogic.filterAndSortAvatars(
+            avatars = sampleAvatars,
+            query = "",
+            filter = RadarAvatarFilter.ALL,
+            sort = RadarAvatarSort.COMPLEXITY,
+            friendIds = emptySet(),
+            selfX = 128f,
+            selfY = 128f,
+            selfZ = 25f,
+            hideNames = true,
+            hideLocation = false,
+            complexityReports = reports,
+            maxAvatarComplexity = 100_000,
+        )
+        // Descending score: idB (140k), idC (60k), idA (35k), idD (unknown last).
+        assertEquals(listOf(idB, idC, idA, idD), sortedAll.map { it.id })
+
+        // Tie-break when scores match: closer avatar first, then UUID.
+        val tiedReports = mapOf(
+            idA to AvatarComplexityReport(idA, 1L, score = 90_000, attachmentCount = 3, triangleEstimate = 30_000, isJellyDoll = false),
+            idB to AvatarComplexityReport(idB, 2L, score = 90_000, attachmentCount = 3, triangleEstimate = 30_000, isJellyDoll = false),
+        )
+        val tied = RadarFilterSortLogic.filterAndSortAvatars(
+            avatars = listOf(sampleAvatars[1], sampleAvatars[0]),
+            query = "",
+            filter = RadarAvatarFilter.ALL,
+            sort = RadarAvatarSort.COMPLEXITY,
+            friendIds = emptySet(),
+            selfX = 128f,
+            selfY = 128f,
+            selfZ = 25f,
+            hideNames = true,
+            hideLocation = false,
+            complexityReports = tiedReports,
+            maxAvatarComplexity = 100_000,
+        )
+        // idA is 7m away, idB is 27m away -> idA first.
+        assertEquals(listOf(idA, idB), tied.map { it.id })
     }
 }

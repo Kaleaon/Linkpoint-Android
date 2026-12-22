@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.captionBar
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
@@ -41,17 +43,23 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -72,9 +80,6 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -100,6 +105,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatUnreadState
@@ -115,6 +121,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -125,6 +132,9 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.ui.components.LinkpointBadge
+import app.linkpoint.viewer.ui.components.OverflowMenuAction
+import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
@@ -142,9 +152,17 @@ internal val SHELL_ADAPTIVE_RAIL_MAX_WIDTH: Dp = 148.dp
 internal const val SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION: Float = 0.35f
 internal val SHELL_PACK_RAIL_MIN_WIDTH: Dp = 68.dp
 internal val SHELL_PACK_RAIL_MAX_BASE_WIDTH: Dp = 120.dp
+internal val ORBITAL_WIDE_CANOPY_MAX_WIDTH: Dp = 360.dp
 internal val SHELL_TEXT_RAIL_MIN_WIDTH: Dp = 148.dp
 internal val SHELL_TEXT_RAIL_MAX_BASE_WIDTH: Dp = 180.dp
 internal val SHELL_TEXT_RAIL_MAX_WIDTH: Dp = 220.dp
+
+/**
+ * Extra inset padding reserved by floating shell chrome (for example the floating Orbital HUD
+ * canopy, slim rail, and bottom capsule dock when overlaid on the full-bleed 3D world viewport).
+ * Defaults to zero padding so non-floating shells and non-world destinations are unaffected.
+ */
+internal val LocalShellOverlayInsets = compositionLocalOf<PaddingValues> { PaddingValues(0.dp) }
 
 /**
  * Shared responsive scaling policy matching [shouldCollapseHeaderActions] in `Root.kt`.
@@ -723,6 +741,12 @@ internal fun Modifier.shellTabSelectable(
 }
 
 /**
+ * Height threshold below which wide viewports (such as landscape phones) are treated as
+ * compact-height shells so chrome can dock secondary bars into the side rail.
+ */
+internal val SHELL_COMPACT_HEIGHT_BREAKPOINT = 500.dp
+
+/**
  * Lightweight HUD telemetry snapshot passed through [ShellChromeState] for shells that display
  * compact live status readouts (such as the Cyberpunk wide navigation rail).
  */
@@ -1107,6 +1131,39 @@ internal fun Modifier.safeStartRailPadding(): Modifier = safeAreaChromePadding(W
 @Composable
 internal fun Modifier.safeBottomBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
 
+internal data class DecoratedChromeSurfaceStyle(
+    val containerColor: Color,
+    val tonalElevation: Dp,
+    val shadowElevation: Dp,
+    val usesShaderBackdrop: Boolean,
+)
+
+internal fun resolveDecoratedChromeSurfaceStyle(
+    pack: LayoutPack,
+    color: Color,
+    tonalElevation: Dp,
+    shadowElevation: Dp,
+    applySurfaceTreatment: Boolean,
+    glassEnabled: Boolean = true,
+): DecoratedChromeSurfaceStyle {
+    val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = glassEnabled)
+    val effectiveColor = if (applySurfaceTreatment) {
+        resolveChromeSurfaceContainerColor(
+            pack = pack,
+            fallbackContainerColor = color,
+            glassEnabled = glassEnabled,
+        )
+    } else {
+        color
+    }
+    return DecoratedChromeSurfaceStyle(
+        containerColor = effectiveColor,
+        tonalElevation = if (usesShaderBackdrop) 0.dp else tonalElevation,
+        shadowElevation = if (usesShaderBackdrop) 0.dp else shadowElevation,
+        usesShaderBackdrop = usesShaderBackdrop,
+    )
+}
+
 @Composable
 private fun DecoratedChromeSurface(
     color: Color,
@@ -1124,22 +1181,18 @@ private fun DecoratedChromeSurface(
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = glassEnabled)
-    val effectiveColor = if (applySurfaceTreatment) {
-        resolveChromeSurfaceContainerColor(
-            pack = pack,
-            fallbackContainerColor = color,
-            glassEnabled = glassEnabled,
-        )
-    } else {
-        color
-    }
-    val effectiveTonalElevation = if (usesShaderBackdrop) 0.dp else tonalElevation
-    val effectiveShadowElevation = if (usesShaderBackdrop) 0.dp else shadowElevation
+    val surfaceStyle = resolveDecoratedChromeSurfaceStyle(
+        pack = pack,
+        color = color,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
+        applySurfaceTreatment = applySurfaceTreatment,
+        glassEnabled = glassEnabled,
+    )
     val decoratedModifier = modifier.then(
         if (applySurfaceTreatment) {
             Modifier
-                .then(if (usesShaderBackdrop) Modifier.clip(shape) else Modifier)
+                .then(if (surfaceStyle.usesShaderBackdrop) Modifier.clip(shape) else Modifier)
                 .themedChromeSurfaceDecoration(
                     pack = pack,
                     accentColor = cs.primary,
@@ -1154,12 +1207,12 @@ private fun DecoratedChromeSurface(
         },
     )
     Surface(
-        color = effectiveColor,
+        color = surfaceStyle.containerColor,
         contentColor = contentColor,
         shape = shape,
         border = border,
-        tonalElevation = effectiveTonalElevation,
-        shadowElevation = effectiveShadowElevation,
+        tonalElevation = surfaceStyle.tonalElevation,
+        shadowElevation = surfaceStyle.shadowElevation,
         modifier = decoratedModifier,
         content = content,
     )
@@ -1490,22 +1543,184 @@ internal fun shouldMountWorldViewport(
     return isWorldDestination || (keepWorldInBackground && worldVisited)
 }
 
+internal val METRO_COMPACT_APPBAR_MIN_HEIGHT: Dp = 48.dp
+
 /**
- * Consumes leftover [PointerEventType.Scroll] events on [PointerEventPass.Main] after child
- * scrollables have had a chance to scroll, preventing mouse-wheel gestures over docked panel
- * headers, drag handles, padding, or overscrolled list edges from leaking to `WorldSurfaceView`.
+ * True on compact phones (`< 680.dp`) when viewing the live 3D [NavDestination.WORLD], where
+ * Metro collapses the top eyebrow [ShellHeaderRow] and slims its pivot/app bars to `48.dp`.
  */
-internal fun Modifier.consumeUnconsumedScrollEvents(): Modifier = pointerInput(Unit) {
-    awaitPointerEventScope {
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Main)
-            if (event.type == PointerEventType.Scroll) {
-                event.changes.forEach { change ->
-                    if (!change.isConsumed) {
-                        change.consume()
-                    }
-                }
-            }
+internal fun isMetroCompactWorldMode(state: ShellChromeState): Boolean = !state.isWide && state.selectedDestination == NavDestination.WORLD
+
+/**
+ * Resolves the minimum height of `shell_metro_appbar`: `48.dp` on compact phones to keep total
+ * non-Zen World chrome at or under `96.dp`, while preserving the pack's `dockBarHeightDp` contract
+ * on wide viewports.
+ */
+internal fun resolveMetroCompactAppBarMinHeight(
+    isWide: Boolean,
+    dockBarHeight: Dp,
+): Dp = if (isWide) dockBarHeight else METRO_COMPACT_APPBAR_MIN_HEIGHT
+
+internal fun resolveMetroCompactPivotContentPadding(
+    spacingUnit: Dp,
+    compactWorldMode: Boolean,
+): PaddingValues = PaddingValues(
+    start = spacingUnit.coerceIn(12.dp, 16.dp),
+    end = (spacingUnit * 1.5f).coerceIn(16.dp, 24.dp),
+    top = 0.dp,
+    bottom = if (compactWorldMode) 0.dp else (spacingUnit * 0.3f).coerceIn(2.dp, 6.dp),
+)
+
+@Composable
+internal fun MetroCompactPivotTab(
+    dest: NavDestination,
+    active: Boolean,
+    badgeCount: Int,
+    compactWorldMode: Boolean,
+    navShape: Shape,
+    itemModifier: Modifier,
+    onSelect: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val verticalPadding = if (compactWorldMode) {
+        PaddingValues(vertical = 2.dp)
+    } else {
+        PaddingValues(top = 2.dp, bottom = 4.dp)
+    }
+    Column(
+        modifier = itemModifier
+            .minimumInteractiveComponentSize()
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(navShape)
+            .shellTabSelectable(
+                selected = active,
+                shape = navShape,
+                onClick = onSelect,
+            )
+            .padding(verticalPadding)
+            .testTag("nav_tab_${dest.testTagKey}"),
+        verticalArrangement = if (compactWorldMode) Arrangement.Center else Arrangement.Bottom,
+    ) {
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
+                style = if (compactWorldMode) {
+                    MaterialTheme.typography.titleLarge
+                } else {
+                    MaterialTheme.typography.headlineLarge
+                },
+                fontWeight = FontWeight.Light,
+                letterSpacing = if (compactWorldMode) (-0.25).sp else (-0.5).sp,
+                color = if (active) cs.onBackground else lp.mutedTabOnBackground,
+                maxLines = 1,
+            )
+            LinkpointBadge(
+                count = badgeCount,
+                tag = "nav_badge_${dest.testTagKey}",
+                modifier = Modifier.padding(top = if (compactWorldMode) 2.dp else 4.dp),
+            )
         }
+        Spacer(Modifier.height(if (compactWorldMode) 2.dp else 3.dp))
+        Box(
+            modifier = Modifier
+                .width(if (active) (if (compactWorldMode) 36.dp else 44.dp) else 0.dp)
+                .height(3.dp)
+                .background(if (active) cs.primary else Color.Transparent),
+        )
+    }
+}
+
+@Composable
+internal fun metroOverflowMenuActions(
+    state: ShellChromeState,
+    includeHeaderActions: Boolean,
+): List<OverflowMenuAction> {
+    val secondaryDestinations = NavDestination.ALL_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS }
+    val balanceLabel = "${state.balance} · ${stringResource(R.string.shell_root_refresh_balance)}"
+    val profileLabel = stringResource(R.string.shell_root_my_profile)
+    val appearanceLabel = stringResource(R.string.shell_root_theme_and_layout)
+    val logoutLabel = stringResource(R.string.shell_root_log_out)
+
+    return buildList {
+        for (dest in secondaryDestinations) {
+            add(
+                OverflowMenuAction(
+                    label = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
+                    icon = dest.icon,
+                    onClick = { state.onSelectDestination(dest) },
+                    testTag = "metro_appbar_dest_${dest.testTagKey}",
+                ),
+            )
+        }
+        if (includeHeaderActions) {
+            add(
+                OverflowMenuAction(
+                    label = balanceLabel,
+                    icon = Icons.Filled.AccountBalanceWallet,
+                    onClick = state.onOpenBalance,
+                    testTag = "metro_appbar_action_balance",
+                ),
+            )
+            add(
+                OverflowMenuAction(
+                    label = profileLabel,
+                    icon = Icons.Filled.AccountCircle,
+                    onClick = state.onOpenMyProfile,
+                    testTag = "metro_appbar_action_profile",
+                ),
+            )
+            add(
+                OverflowMenuAction(
+                    label = appearanceLabel,
+                    icon = Icons.Filled.Palette,
+                    onClick = state.onOpenAppearance,
+                    testTag = "metro_appbar_action_appearance",
+                ),
+            )
+            add(
+                OverflowMenuAction(
+                    label = logoutLabel,
+                    icon = Icons.AutoMirrored.Filled.Logout,
+                    onClick = state.onLogout,
+                    destructive = true,
+                    testTag = "metro_appbar_action_logout",
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun MetroCompactAppBarRow(
+    statusText: String,
+    actions: List<OverflowMenuAction>,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = statusText,
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("metro_appbar_status_text"),
+        )
+        ThemedOverflowActionMenu(
+            actions = actions,
+            contentDescription = stringResource(R.string.tab_more),
+            triggerTestTag = "metro_appbar_more_button",
+        )
     }
 }

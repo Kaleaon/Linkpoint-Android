@@ -1,8 +1,16 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -21,11 +29,15 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -36,6 +48,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -399,6 +412,247 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
             assertTrue("${pack.key} snackbar action width >= 48dp", actionBounds.width >= 48.dp)
             assertTrue("${pack.key} snackbar dismiss height >= 48dp", dismissBounds.height >= 48.dp)
             assertTrue("${pack.key} snackbar dismiss width >= 48dp", dismissBounds.width >= 48.dp)
+        }
+    }
+
+    @Test
+    fun retroBevelChromeHelperGatesWinampAndWin95OnlyAndResolvesPolarity() {
+        val palette = Palettes.ALL.first()
+        val bevelPacks = listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95)
+        val nonBevelPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.LCARS,
+            LayoutPacks.M3_EXPRESSIVE,
+            LayoutPacks.SKEUOMORPH,
+        )
+
+        for (pack in bevelPacks) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            assertTrue("${pack.key} must enable retro bevel chrome", look.usesRetroBevelChrome())
+        }
+        for (pack in nonBevelPacks) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            assertFalse("${pack.key} must not enable retro bevel chrome", look.usesRetroBevelChrome())
+        }
+
+        assertEquals(RetroBevelPolarity.RAISED, resolveRetroBevelPolarity(selectedOrChecked = false, pressed = false))
+        assertEquals(RetroBevelPolarity.SUNKEN, resolveRetroBevelPolarity(selectedOrChecked = true, pressed = false))
+        assertEquals(RetroBevelPolarity.PRESSED, resolveRetroBevelPolarity(selectedOrChecked = false, pressed = true))
+        assertEquals(RetroBevelPolarity.PRESSED, resolveRetroBevelPolarity(selectedOrChecked = true, pressed = true))
+    }
+
+    @Test
+    fun winampBevelControlFamiliesPreserveTouchTargetsSemanticsAndFocusRings() {
+        val packs = listOf(
+            LayoutPacks.WINAMP,
+            LayoutPacks.WIN95,
+            LayoutPacks.POLISHED,
+            LayoutPacks.LCARS,
+            LayoutPacks.M3_EXPRESSIVE,
+        )
+        var activePack by mutableStateOf(packs.first())
+        var queryText by mutableStateOf("")
+        var noteValue by mutableStateOf(TextFieldValue("Deck note"))
+        var filterSelected by mutableStateOf(false)
+        var assistClickCount by mutableIntStateOf(0)
+        var selectedSegment by mutableStateOf("eq")
+        var selectedTab by mutableIntStateOf(0)
+        var iconClickCount by mutableIntStateOf(0)
+        var iconChecked by mutableStateOf(false)
+        var tonalIconClickCount by mutableIntStateOf(0)
+
+        var expectedChipShape: Shape? = null
+        var observedChipFocusShape: Shape? = null
+        var expectedTabShape: Shape? = null
+        var observedTabFocusShape: Shape? = null
+        var expectedButtonShape: Shape? = null
+        var observedIconFocusShape: Shape? = null
+        var observedTonalIconFocusShape: Shape? = null
+
+        val segmentEntries = listOf(
+            SubViewEntry("eq", "EQ"),
+            SubViewEntry("pl", "Playlist"),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                val look = LocalLinkpointLook.current
+                expectedChipShape = look.chipShape
+                expectedTabShape = look.navIndicatorShape
+                expectedButtonShape = look.buttonShape
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    ThemedTextField(
+                        value = queryText,
+                        onValueChange = { queryText = it },
+                        label = { Text("Search Inventory") },
+                        errorMessage = "Query required",
+                        accessibilityLabel = "Search Inventory",
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("winamp_text_string"),
+                    )
+                    ThemedTextField(
+                        value = noteValue,
+                        onValueChange = { noteValue = it },
+                        label = { Text("Landmark Note") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("winamp_text_tfv"),
+                    )
+                    Row {
+                        ThemedChip(
+                            onClick = { filterSelected = !filterSelected },
+                            selected = filterSelected,
+                            label = {
+                                observedChipFocusShape = LocalFocusRingShape.current
+                                Text("Favorites")
+                            },
+                            modifier = Modifier.testTag("winamp_filter_chip"),
+                        )
+                        ThemedChip(
+                            onClick = { assistClickCount++ },
+                            label = { Text("Reset") },
+                            modifier = Modifier.testTag("winamp_assist_chip"),
+                        )
+                    }
+                    ThemedSegmentedSubViewBar(
+                        entries = segmentEntries,
+                        selectedId = selectedSegment,
+                        onSelect = { selectedSegment = it },
+                        hideOnLcars = false,
+                    )
+                    ThemedTabRow(
+                        selectedTabIndex = selectedTab,
+                        modifier = Modifier.testTag("winamp_tab_row"),
+                    ) {
+                        listOf("Main", "Playlist").forEachIndexed { idx, title ->
+                            ThemedTab(
+                                selected = selectedTab == idx,
+                                onClick = { selectedTab = idx },
+                                modifier = Modifier.testTag("winamp_tab_$idx"),
+                                text = {
+                                    if (idx == 0) {
+                                        observedTabFocusShape = LocalFocusRingShape.current
+                                    }
+                                    Text(title)
+                                },
+                            )
+                        }
+                    }
+                    Row {
+                        ThemedIconButton(
+                            onClick = { iconClickCount++ },
+                            modifier = Modifier.testTag("winamp_icon_btn"),
+                        ) {
+                            observedIconFocusShape = LocalFocusRingShape.current
+                            Icon(Icons.Filled.PlayArrow, contentDescription = "Play")
+                        }
+                        ThemedIconButton(
+                            onClick = { iconChecked = !iconChecked },
+                            checked = iconChecked,
+                            modifier = Modifier.testTag("winamp_icon_toggle_btn"),
+                        ) {
+                            Icon(Icons.Filled.Star, contentDescription = "Favorite")
+                        }
+                        ThemedFilledTonalIconButton(
+                            onClick = { tonalIconClickCount++ },
+                            modifier = Modifier.testTag("winamp_tonal_icon_btn"),
+                        ) {
+                            observedTonalIconFocusShape = LocalFocusRingShape.current
+                            Icon(Icons.Filled.Tune, contentDescription = "Equalizer")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (pack in packs) {
+            activePack = pack
+            queryText = ""
+            filterSelected = false
+            assistClickCount = 0
+            selectedSegment = "eq"
+            selectedTab = 0
+            iconClickCount = 0
+            iconChecked = false
+            tonalIconClickCount = 0
+            composeRule.waitForIdle()
+
+            // Text fields (String and TextFieldValue overloads)
+            val _ = composeRule.onNodeWithTag("winamp_text_string").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("Search Inventory").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("Query required").assertIsDisplayed()
+            composeRule.onNodeWithTag("winamp_text_string").performTextInput("Ahern")
+            composeRule.waitForIdle()
+            assertEquals("${pack.key} string text field must accept input", "Ahern", queryText)
+            val _ = composeRule.onNodeWithTag("winamp_text_tfv").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("Landmark Note").assertIsDisplayed()
+
+            // Chips (FilterChip and AssistChip)
+            assertEquals("${pack.key} chip focus shape", expectedChipShape, observedChipFocusShape)
+            val minTouchPx = with(composeRule.density) { 48.dp.toPx() }
+            val filterChipTouchBounds = composeRule.onNodeWithTag("winamp_filter_chip").fetchSemanticsNode().touchBoundsInRoot
+            val assistChipTouchBounds = composeRule.onNodeWithTag("winamp_assist_chip").fetchSemanticsNode().touchBoundsInRoot
+            assertTrue(
+                "${pack.key} filter chip touch height (${filterChipTouchBounds.height}px) >= 48dp (${minTouchPx}px)",
+                filterChipTouchBounds.height >= minTouchPx - 0.5f,
+            )
+            assertTrue(
+                "${pack.key} assist chip touch height (${assistChipTouchBounds.height}px) >= 48dp (${minTouchPx}px)",
+                assistChipTouchBounds.height >= minTouchPx - 0.5f,
+            )
+            val _ = composeRule.onNodeWithTag("winamp_filter_chip").performClick()
+            val _ = composeRule.onNodeWithTag("winamp_assist_chip").performClick()
+            composeRule.waitForIdle()
+            assertTrue("${pack.key} filter chip must toggle", filterSelected)
+            assertEquals("${pack.key} assist chip must invoke onClick", 1, assistClickCount)
+
+            // Segmented sub-view bar
+            val _ = composeRule.onNodeWithTag("themed_segmented_subview_bar").assertIsDisplayed()
+            val segEqBounds = composeRule.onNodeWithTag("subview_tab_eq").getUnclippedBoundsInRoot()
+            assertTrue("${pack.key} segment height >= 48dp", segEqBounds.height >= 48.dp)
+            val _ = composeRule.onNodeWithTag("subview_tab_pl").performClick()
+            composeRule.waitForIdle()
+            assertEquals("${pack.key} segmented bar must switch selection", "pl", selectedSegment)
+
+            // Tabs
+            val _ = composeRule.onNodeWithTag("winamp_tab_row").assertIsDisplayed()
+            assertEquals("${pack.key} tab focus shape", expectedTabShape, observedTabFocusShape)
+            val tab0Bounds = composeRule.onNodeWithTag("winamp_tab_0").getUnclippedBoundsInRoot()
+            assertTrue("${pack.key} tab height >= 48dp", tab0Bounds.height >= 48.dp)
+            val _ = composeRule.onNodeWithTag("winamp_tab_1").performClick()
+            composeRule.waitForIdle()
+            assertEquals("${pack.key} tab click must update selection", 1, selectedTab)
+
+            // Icon buttons (standard, toggleable, and filled tonal)
+            assertEquals("${pack.key} icon button focus shape", expectedButtonShape, observedIconFocusShape)
+            assertEquals("${pack.key} tonal icon button focus shape", expectedButtonShape, observedTonalIconFocusShape)
+            for (tag in listOf("winamp_icon_btn", "winamp_icon_toggle_btn", "winamp_tonal_icon_btn")) {
+                val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+                assertTrue("${pack.key} $tag height >= 48dp", bounds.height >= 48.dp)
+                assertTrue("${pack.key} $tag width >= 48dp", bounds.width >= 48.dp)
+            }
+            val _ = composeRule.onNodeWithTag("winamp_icon_btn").performClick()
+            val _ = composeRule.onNodeWithTag("winamp_icon_toggle_btn").performClick()
+            val _ = composeRule.onNodeWithTag("winamp_tonal_icon_btn").performClick()
+            composeRule.waitForIdle()
+            assertEquals("${pack.key} icon button click count", 1, iconClickCount)
+            assertTrue("${pack.key} icon toggle button checked", iconChecked)
+            assertEquals("${pack.key} tonal icon button click count", 1, tonalIconClickCount)
         }
     }
 }
