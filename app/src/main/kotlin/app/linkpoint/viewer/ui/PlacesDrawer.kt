@@ -127,6 +127,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -3031,12 +3032,18 @@ private fun PlacesDrawerEmbeddedPanel(
     val localSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: localSnack
     Box(modifier = modifier.fillMaxWidth()) {
-        CompositionLocalProvider(LocalSnackbarHostState provides snack) {
-            content(
-                Modifier
-                    .fillMaxWidth()
-                    .testTag("places_drawer"),
-            )
+        ResponsiveScreenContainer(
+            modifier = Modifier.fillMaxWidth(),
+            fillMaxHeight = false,
+            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedToolPanel applies inner panel padding
+        ) {
+            CompositionLocalProvider(LocalSnackbarHostState provides snack) {
+                content(
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("places_drawer"),
+                )
+            }
         }
         if (hostSnack == null) {
             LinkpointSnackbarHost(

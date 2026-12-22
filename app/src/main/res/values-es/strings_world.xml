@@ -1183,12 +1183,30 @@
         <item quantity="other">Se crearon %1$d prims.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">Selecciona un archivo PrimForge Studio (.pfs) guardado para revisar los permisos de la parcela y las tarifas de subida.</string>
+    <string name="world_build_rez_studio_plan_error_open_file">No se pudo abrir el archivo seleccionado.</string>
+    <string name="world_build_rez_studio_plan_failed_blocked_by_session">La sesión del visor bloqueó la creación del prim \"%1$s\".</string>
+    <string name="world_build_rez_studio_plan_failed_object_update_timeout">Se agotó el tiempo de espera del ObjectUpdate del simulador para \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Error al crear (%2$s). Ya se creó %1$d prim en el mundo.</item>
         <item quantity="many">Error al crear (%2$s). Ya se crearon %1$d prims en el mundo.</item>
         <item quantity="other">Error al crear (%2$s). Ya se crearon %1$d prims en el mundo.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_failed_unexpected">No se pudo crear el plan de estudio.</string>
     <string name="world_build_rez_studio_plan_here">Crear plan de estudio aquí</string>
+    <string name="world_build_rez_studio_plan_interrupted_after_prim">Desconectado después de crear el prim \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_after_prims">
+        <item quantity="one">Desconectado tras crear %1$d de %2$d prim.</item>
+        <item quantity="many">Desconectado tras crear %1$d de %2$d prims.</item>
+        <item quantity="other">Desconectado tras crear %1$d de %2$d prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_awaiting_object_update">Desconectado mientras se esperaba ObjectUpdate del simulador para \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
+        <item quantity="one">Desconectado antes de enlazar %1$d prim creado.</item>
+        <item quantity="many">Desconectado antes de enlazar %1$d prims creados.</item>
+        <item quantity="other">Desconectado antes de enlazar %1$d prims creados.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Desconectado antes de subir la textura %1$d de %2$d.</string>
+    <string name="world_build_rez_studio_plan_interrupted_connection_lost">Se perdió la conexión durante la creación.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Conexión perdida (%2$s). Ya se creó %1$d prim en el mundo. Elimina los prims parciales antes de reintentar.</item>
         <item quantity="many">Conexión perdida (%2$s). Ya se crearon %1$d prims en el mundo. Elimina los prims parciales antes de reintentar.</item>
@@ -1201,6 +1219,15 @@
         <item quantity="other">%1$d texturas locales referenciadas</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Parcela: %1$s</string>
+    <string name="world_build_rez_studio_plan_parse_empty_file">El archivo del plan de estudio está vacío.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_json">JSON no válido en el plan de estudio .pfs.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">A una entrada de textura local le falta un UUID localTextureId válido.</string>
+    <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
+        <item quantity="one">El índice de prim raíz %1$d está fuera de rango para %2$d prim.</item>
+        <item quantity="many">El índice de prim raíz %1$d está fuera de rango para %2$d prims.</item>
+        <item quantity="other">El índice de prim raíz %1$d está fuera de rango para %2$d prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parse_unsupported_version">Versión de esquema .pfs no compatible %1$d (se esperaba %2$d).</string>
     <string name="world_build_rez_studio_plan_permission_allowed">Creación de objetos: Permitida</string>
     <string name="world_build_rez_studio_plan_permission_denied">Creación de objetos: Denegada</string>
     <string name="world_build_rez_studio_plan_phase_linking">Enlazando conjunto: %1$s</string>

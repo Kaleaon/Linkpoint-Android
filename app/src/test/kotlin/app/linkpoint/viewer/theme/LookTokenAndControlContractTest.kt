@@ -54,12 +54,14 @@ import app.linkpoint.viewer.ui.components.resolveXmbSliderOrbColors
 import app.linkpoint.viewer.ui.components.resolveXmbSwitchColors
 import app.linkpoint.viewer.ui.components.sheetLeadingEdgeShapeFor
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
+import app.linkpoint.viewer.ui.loginHeaderDotShape
 import app.linkpoint.viewer.ui.moreTileAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardBorder
 import app.linkpoint.viewer.ui.previewCardContainerColor
 import app.linkpoint.viewer.ui.previewCardTopRuleWidth
 import app.linkpoint.viewer.ui.previewCardUsesEditorialInkRules
+import app.linkpoint.viewer.ui.previewCardUsesShaderBackdrop
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.wireframeOuterCornerRadius
 import kotlinx.serialization.json.Json
@@ -1348,6 +1350,7 @@ class LookTokenAndControlContractTest {
         assertEquals(PreviewCardChrome.STARGATE_COMMAND, resolvedByKey.getValue(LayoutPacks.STARGATE.key).previewCardChrome)
         assertEquals(PreviewCardChrome.METRO_FLAT, resolvedByKey.getValue(LayoutPacks.METRO.key).previewCardChrome)
         assertEquals(PreviewCardChrome.ART_DECO_STEPPED, resolvedByKey.getValue(LayoutPacks.RULE_RAIL.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.PSP_XMB_FROSTED, resolvedByKey.getValue(LayoutPacks.PSP_XMB.key).previewCardChrome)
         val press = resolvedByKey.getValue(LayoutPacks.PRESS.key)
         assertEquals(RoundedCornerShape(2.dp), press.radioShape)
         assertEquals(PreviewCardChrome.SWISS_HAIRLINE, press.previewCardChrome)
@@ -1486,10 +1489,26 @@ class LookTokenAndControlContractTest {
             resolvedLook = polishedResolved,
         )
         assertEquals("polished panelChromeStyle bodySpacing must preserve positive gap", 12.dp, polishedPanelStyle.bodySpacing)
+        val brutalistScheme = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+        val brutalistExtra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST)
+        val brutalistResolved = LookResolver.resolve(LayoutPacks.BRUTALIST, brutalistScheme, brutalistExtra)
+        val brutalistPanelStyle = panelChromeStyle(
+            pack = LayoutPacks.BRUTALIST,
+            accentColor = brutalistScheme.primary,
+            colorScheme = brutalistScheme,
+            typography = Typography(),
+            extra = brutalistExtra,
+            resolvedLook = brutalistResolved,
+        )
+        assertEquals("brutalist panelChromeStyle bodySpacing must preserve 4.dp gap", 4.dp, brutalistPanelStyle.bodySpacing)
+        assertEquals("brutalist segmentedDividerAlpha must be opaque 1.0f", 1.0f, brutalistResolved.segmentedDividerAlpha, 0.0001f)
+        assertEquals("non-brutalist segmentedDividerAlpha must remain 0.45f", 0.45f, pressResolved.segmentedDividerAlpha, 0.0001f)
 
-        // List spacing must unify with ResolvedDensityTokens.listSpacing and scale monotonically with DensityProfile,
-        // while Swiss Grid preserves its canonical 16dp / 24dp modular rhythm.
-        assertEquals(6.dp, LookResolver.listSpacingFor(LayoutPacks.CYBERPUNK))
+        // List spacing must unify with ResolvedDensityTokens.listSpacing, honor compact look.gap
+        // (4.dp..6.dp), and preserve Swiss Grid's canonical 16dp / 24dp modular rhythm.
+        assertEquals(4.dp, LookResolver.listSpacingFor(LayoutPacks.BRUTALIST))
+        assertEquals(4.dp, LookResolver.listSpacingFor(LayoutPacks.CYBERPUNK))
+        assertEquals(6.dp, LookResolver.listSpacingFor(LayoutPacks.PRESS))
         assertEquals(10.dp, LookResolver.listSpacingFor(LayoutPacks.TERMINAL))
         assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.M3_EXPRESSIVE))
         assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.LIQUID_GLASS))
@@ -1891,9 +1910,15 @@ class LookTokenAndControlContractTest {
             PreviewCardChrome.LIQUID_GLASS,
             PreviewCardChrome.FRUTIGER_AERO_GLOSS,
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+            PreviewCardChrome.PSP_XMB_FROSTED,
         )
         for (chrome in PreviewCardChrome.entries) {
             val resolvedColor = previewCardContainerColor(chrome, opaqueSurface)
+            assertEquals(
+                "$chrome previewCardUsesShaderBackdrop mismatch",
+                chrome in shaderBacked,
+                previewCardUsesShaderBackdrop(chrome),
+            )
             if (chrome in shaderBacked) {
                 assertEquals(
                     "$chrome must resolve Color.Transparent so shader backdrop is visible",
@@ -1910,16 +1935,20 @@ class LookTokenAndControlContractTest {
         }
 
         val palette = Palettes.ALL.first()
-        for (pack in listOf(LayoutPacks.POLISHED, LayoutPacks.LIQUID_GLASS, LayoutPacks.FRUTIGER_AERO, LayoutPacks.MAC_AQUA)) {
+        for (pack in listOf(LayoutPacks.POLISHED, LayoutPacks.LIQUID_GLASS, LayoutPacks.FRUTIGER_AERO, LayoutPacks.MAC_AQUA, LayoutPacks.PSP_XMB)) {
             val scheme = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack)
             val look = LookResolver.resolve(pack, scheme, extra)
             assertEquals(
-                "${pack.key} LiveDesignPreviewCard must use Color.Transparent",
+                "${pack.key} LiveDesignPreviewCard must use Color.Transparent when glass is enabled",
                 Color.Transparent,
-                previewCardContainerColor(look.previewCardChrome, look.cardSurface),
+                previewCardContainerColor(look.previewCardChrome, look.cardSurface, glassEnabled = true),
             )
             if (look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS) {
+                assertFalse(
+                    "${pack.key} preview must disable shader backdrop when glass is disabled",
+                    previewCardUsesShaderBackdrop(look.previewCardChrome, glassEnabled = false),
+                )
                 assertEquals(
                     "${pack.key} LiveDesignPreviewCard must fall back to opaque cardSurface when glassEnabled = false",
                     look.cardSurface.copy(alpha = 1f),
@@ -1961,6 +1990,44 @@ class LookTokenAndControlContractTest {
                     "$tag CardStyle.SOFT cardBorder width must be >= 1.dp",
                     softLook.cardBorder!!.width >= 1.dp,
                 )
+            }
+        }
+    }
+
+    @Test
+    fun cardStyleSoftMatchesFrostedSurfaceTokensAndBorderFloorAcrossAllSoftPacks() {
+        val softPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.MAC_AQUA,
+        )
+        for (palette in listOf(Palettes.ALL.first(), Palettes.requireByKey("paper"), Palettes.requireByKey("cyber_ice"))) {
+            val frostedScheme = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
+            val frostedExtra = buildLinkpointExtraColors(palette, LayoutPacks.LIQUID_GLASS)
+            val frostedLook = LookResolver.resolve(LayoutPacks.LIQUID_GLASS, frostedScheme, frostedExtra)
+
+            for (pack in softPacks) {
+                assertEquals("${pack.key} must use CardStyle.SOFT", CardStyle.SOFT, pack.look.card)
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val softLook = LookResolver.resolve(pack, scheme, extra)
+                val tag = "${palette.key} × ${pack.key}"
+
+                assertEquals("$tag cardSurface must match CardStyle.FROSTED (surfaceContainerLow)", scheme.surfaceContainerLow, softLook.cardSurface)
+                assertEquals("$tag tileSurface must match CardStyle.FROSTED (surfaceContainerLow)", scheme.surfaceContainerLow, softLook.tileSurface)
+                assertEquals("$tag panelSurface must match CardStyle.FROSTED (surfaceContainerLow @ 0.86f)", scheme.surfaceContainerLow.copy(alpha = 0.86f), softLook.panelSurface)
+                assertEquals("$tag cardSurface must equal FROSTED", frostedLook.cardSurface, softLook.cardSurface)
+                assertEquals("$tag tileSurface must equal FROSTED", frostedLook.tileSurface, softLook.tileSurface)
+                assertEquals("$tag panelSurface must equal FROSTED", frostedLook.panelSurface, softLook.panelSurface)
+                val cardBorder = requireNotNull(softLook.cardBorder) { "$tag cardBorder must be non-null with 1.dp floor" }
+                val panelBorder = requireNotNull(softLook.panelBorder) { "$tag panelBorder must be non-null with 1.dp floor" }
+                val frostedCardBorder = requireNotNull(frostedLook.cardBorder) { "$tag frosted cardBorder must be non-null" }
+                val frostedPanelBorder = requireNotNull(frostedLook.panelBorder) { "$tag frosted panelBorder must be non-null" }
+                assertTrue("$tag cardBorder.width must enforce >= 1.dp floor", cardBorder.width >= 1.dp)
+                assertTrue("$tag panelBorder.width must enforce >= 1.dp floor", panelBorder.width >= 1.dp)
+                assertEquals("$tag cardBorder.width must equal FROSTED", frostedCardBorder.width, cardBorder.width)
+                assertEquals("$tag panelBorder.width must equal FROSTED", frostedPanelBorder.width, panelBorder.width)
             }
         }
     }
@@ -2323,11 +2390,12 @@ class LookTokenAndControlContractTest {
             )
         }
 
-        // LiveDesignPreviewCard and More screen must clip MAC_AQUA pinstripes inside Surface's rounded shapes
+        // LiveDesignPreviewCard and More screen must clip MAC_AQUA pinstripes and PSP_XMB silk waves inside Surface's rounded shapes
         for (chrome in PreviewCardChrome.entries) {
             assertEquals(
-                "$chrome previewCardAppliesBackdropInsideSurfaceClip must be true only for MAC_AQUA_PINSTRIPE",
-                chrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+                "$chrome previewCardAppliesBackdropInsideSurfaceClip must be true only for MAC_AQUA_PINSTRIPE and PSP_XMB_FROSTED",
+                chrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE ||
+                    chrome == PreviewCardChrome.PSP_XMB_FROSTED,
                 previewCardAppliesBackdropInsideSurfaceClip(chrome),
             )
         }
@@ -2343,9 +2411,18 @@ class LookTokenAndControlContractTest {
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
             LookResolver.previewCardChromeFor(LayoutPacks.MAC_AQUA),
         )
+        assertEquals(
+            "PSP_XMB must resolve PreviewCardChrome.PSP_XMB_FROSTED",
+            PreviewCardChrome.PSP_XMB_FROSTED,
+            LookResolver.previewCardChromeFor(LayoutPacks.PSP_XMB),
+        )
         assertTrue(
             "MAC_AQUA previewShape must be RoundedCornerShape",
             LookResolver.cardShapeFor(LayoutPacks.MAC_AQUA) is RoundedCornerShape,
+        )
+        assertTrue(
+            "PSP_XMB previewShape must be RoundedCornerShape",
+            LookResolver.cardShapeFor(LayoutPacks.PSP_XMB) is RoundedCornerShape,
         )
         val macAquaPalette = Palettes.ALL.first()
         val macAquaLook = LookResolver.resolve(
@@ -2356,6 +2433,22 @@ class LookTokenAndControlContractTest {
         assertTrue(
             "MAC_AQUA tileShape must be RoundedCornerShape",
             macAquaLook.tileShape is RoundedCornerShape,
+        )
+    }
+
+    @Test
+    fun pspXmbLoginHeaderDotClipsWithCircleShapeDespiteSoftBadgeShape() {
+        val palette = Palettes.ALL.first()
+        val scheme = buildLinkpointColorScheme(palette, LayoutPacks.PSP_XMB)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.PSP_XMB)
+        val resolved = LookResolver.resolve(LayoutPacks.PSP_XMB, scheme, extra)
+
+        assertEquals(LoginHeaderStyle.PSP_XMB_DOT, resolved.loginHeaderStyle)
+        assertEquals(RoundedCornerShape(8.dp), resolved.badgeShape)
+        assertEquals(
+            "LoginHeaderStyle.PSP_XMB_DOT must clip its indicator dot with CircleShape",
+            CircleShape,
+            loginHeaderDotShape(resolved.loginHeaderStyle, resolved.badgeShape),
         )
     }
 

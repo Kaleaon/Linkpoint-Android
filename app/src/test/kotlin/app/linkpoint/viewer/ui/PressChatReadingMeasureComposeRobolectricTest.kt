@@ -389,8 +389,8 @@ class PressChatReadingMeasureComposeRobolectricTest {
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         assertTrue(
-            "Expected non-Press message row width (${msgBounds.width.value} dp) to exceed 760 dp on 1024 dp viewport",
-            msgBounds.width.value > 760f,
+            "Expected non-Press message row width (${msgBounds.width.value} dp) to exceed Press 520 dp measure while staying within 760 dp reading cap",
+            msgBounds.width.value > 520f && msgBounds.width.value <= 760f + 1f,
         )
 
         val composerInputBounds = composeRule.onNodeWithTag("chat_composer_input", useUnmergedTree = true)
