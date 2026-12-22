@@ -205,6 +205,7 @@ internal class ViewerHostSettingsBackupController(
         val reloadedMouselookVis = prefs.mouselookSelfVisibility
         host.mouselookSelfVisibility.value = reloadedMouselookVis
         host.hideSelfInMouselook.value = reloadedMouselookVis != MouselookSelfVisibility.SHOW_ALL
+        host.showHudsInMouselook.value = prefs.showHudsInMouselook
         host.renderDebugFilter.value = host.renderDebugFilter.value.copy(
             mouselookSelfVisibility = reloadedMouselookVis,
         )

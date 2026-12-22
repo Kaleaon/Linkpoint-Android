@@ -2173,6 +2173,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Tonos joya profundos con dorado, plateado, bronce y platino</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Temas oscuros de alto contraste: telemetría, fósforo y neón</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">Mantén visibles e interactivos los HUD puestos en vista subjetiva, salvo bloqueo de RLVa.</string>
+    <string name="settings_show_huds_in_mouselook_title">Mostrar HUD en vista subjetiva</string>
     <string name="settings_sound_3d_ambient">Sonidos de objetos 3D y ambiente</string>
     <string name="settings_sound_music_stream_summary">Motor Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS y .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Transmisión de música</string>

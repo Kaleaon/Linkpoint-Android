@@ -2287,6 +2287,7 @@
     <string name="world_hud_live_face_inactive_cd">Включить мимику лица с камеры в реальном времени</string>
     <string name="world_hud_live_face_on">Живое лицо · КАМ</string>
     <string name="world_hud_menu_scale_padding">Глобальный масштаб и отступы…</string>
+    <string name="world_hud_mouselook_hidden_notice">Надетые HUD скрыты в режиме от первого лица. Выйдите из этого режима или включите показ HUD от первого лица в настройках управления.</string>
     <string name="world_hud_pan_down_cd">Сдвинуть HUD вниз</string>
     <string name="world_hud_pan_left_cd">Сдвинуть HUD влево</string>
     <string name="world_hud_pan_right_cd">Сдвинуть HUD вправо</string>

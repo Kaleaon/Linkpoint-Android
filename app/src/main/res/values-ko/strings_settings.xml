@@ -2079,6 +2079,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">골드, 실버, 브론즈, 플래티넘과 어우러진 깊은 보석 톤</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">고대비 텔레메트리, 형광체 및 네온 다크 테마</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">RLVa가 차단하지 않는 한 1인칭 마우스룩에서도 착용 중인 HUD를 표시하고 조작할 수 있습니다.</string>
+    <string name="settings_show_huds_in_mouselook_title">마우스룩에서 HUD 표시</string>
     <string name="settings_sound_3d_ambient">3D 오브젝트 및 환경음</string>
     <string name="settings_sound_music_stream_summary">Media3 엔진 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS 및 .pls/.m3u 지원</string>
     <string name="settings_sound_music_stream_title">음악 스트림</string>

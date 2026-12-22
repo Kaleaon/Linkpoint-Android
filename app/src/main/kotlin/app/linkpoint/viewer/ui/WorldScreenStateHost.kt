@@ -696,6 +696,7 @@ internal class WorldScreenState(
     var showRenderStats by mutableStateOf(host.showRenderStats.value)
     var showLagMeter by mutableStateOf(host.showLagMeter.value)
     var mouselookSelfVisibility by mutableStateOf(host.mouselookSelfVisibility.value)
+    var showHudsInMouselook by mutableStateOf(host.showHudsInMouselook.value)
     var hapticsEnabled by mutableStateOf(host.hapticFeedbackEnabled.value)
     var doubleTapLandAction by mutableStateOf(host.doubleTapLandAction.value)
     var activeBeacon by mutableStateOf(host.activeBeacon.value)
@@ -1643,6 +1644,10 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val showRenderStats by host.showRenderStats.collectAsStateWithLifecycle()
     val showLagMeter by host.showLagMeter.collectAsStateWithLifecycle()
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
+    val showHudsInMouselook by host.showHudsInMouselook.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, showHudsInMouselook) {
+        renderer.showHudsInMouselook = showHudsInMouselook
+    }
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
     LaunchedEffect(renderer, audioSettings.mediaOn) {
@@ -1839,6 +1844,7 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.showRenderStats = showRenderStats
     this.showLagMeter = showLagMeter
     this.mouselookSelfVisibility = mouselookSelfVisibility
+    this.showHudsInMouselook = showHudsInMouselook
     this.hapticsEnabled = hapticsEnabled
     this.doubleTapLandAction = doubleTapLandAction
     this.activeBeacon = activeBeacon

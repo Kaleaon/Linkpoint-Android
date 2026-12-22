@@ -4465,6 +4465,9 @@ class ViewerHost(
     /** Backward-compatible boolean flow; prefer [mouselookSelfVisibility]. */
     val hideSelfInMouselook = MutableStateFlow(prefs.hideSelfInMouselook)
 
+    /** Controls whether worn HUD attachments remain visible and interactive while in Mouselook. */
+    val showHudsInMouselook = MutableStateFlow(prefs.showHudsInMouselook)
+
     /** Effective predictive preloading policy gated on tier, battery saver, thermal, and cellular data saver. */
     val effectivePredictivePreloading: StateFlow<Boolean> = ReactivePreloadingPolicy.effectivePredictivePreloadingFlow(this)
 
@@ -12817,6 +12820,11 @@ class ViewerHost(
         setMouselookSelfVisibility(
             if (enabled) MouselookSelfVisibility.HIDE_ALL else MouselookSelfVisibility.SHOW_ALL,
         )
+    }
+
+    fun setShowHudsInMouselook(enabled: Boolean) {
+        prefs.showHudsInMouselook = enabled
+        showHudsInMouselook.value = enabled
     }
 
     /**

@@ -374,6 +374,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     val visibleHudIds: List<Long>
     val displayedHudId: Long?
     var hudEditLayoutMode: Boolean
+    var showHudsInMouselook: Boolean
     val hudScaleFactor: Float
     val hudOffsetX: Float
     val hudOffsetY: Float
@@ -404,6 +405,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun showAllHuds()
     fun hideAllHuds()
     fun onRlvaRestrictionsChanged() = Unit
+    fun onHudVisibilityPolicyChanged() = onRlvaRestrictionsChanged()
     fun suppressAllHudsTemporarily(): MultiHudState.HudVisibilitySnapshot = MultiHudState.HudVisibilitySnapshot(emptyList(), null)
     fun restoreTemporaryHudSuppression(snapshot: MultiHudState.HudVisibilitySnapshot) = Unit
     fun startEditingHud(id: Long)

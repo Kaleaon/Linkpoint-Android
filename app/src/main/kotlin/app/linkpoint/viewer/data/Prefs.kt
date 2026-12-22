@@ -1658,6 +1658,11 @@ class Prefs(
             mouselookSelfVisibility = if (v) MouselookSelfVisibility.HIDE_ALL else MouselookSelfVisibility.SHOW_ALL
         }
 
+    /** Controls whether worn HUD attachments remain visible and interactive while in Mouselook. */
+    var showHudsInMouselook: Boolean
+        get() = sp.getBoolean("show_huds_in_mouselook", false)
+        set(v) = sp.edit { putBoolean("show_huds_in_mouselook", v) }
+
     /**
      * ID of the latest unacknowledged fatal/native crash report awaiting user review on LoginScreen.
      * Written via [setUnacknowledgedCrashIdSync] (`commit = true`) inside `UncaughtExceptionHandler` so

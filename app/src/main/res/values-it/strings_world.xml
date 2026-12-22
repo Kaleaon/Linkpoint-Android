@@ -2202,6 +2202,7 @@
     <string name="world_hud_live_face_inactive_cd">Avvia animazione facciale live con fotocamera</string>
     <string name="world_hud_live_face_on">Volto live · CAM</string>
     <string name="world_hud_menu_scale_padding">Scala globale e margini…</string>
+    <string name="world_hud_mouselook_hidden_notice">Gli HUD indossati sono nascosti in mouselook. Esci da mouselook o attiva Mostra HUD in mouselook nelle impostazioni dei controlli.</string>
     <string name="world_hud_pan_down_cd">Sposta HUD in basso</string>
     <string name="world_hud_pan_left_cd">Sposta HUD a sinistra</string>
     <string name="world_hud_pan_right_cd">Sposta HUD a destra</string>

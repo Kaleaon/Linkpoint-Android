@@ -2173,6 +2173,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Toni gioiello profondi con oro, argento, bronzo e platino</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Temi scuri ad alto contrasto: telemetria, fosforo e neon</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">Mantieni visibili e interattivi gli HUD indossati in prima persona, salvo blocco RLVa.</string>
+    <string name="settings_show_huds_in_mouselook_title">Mostra HUD in mouselook</string>
     <string name="settings_sound_3d_ambient">Suoni ambientali e di oggetti 3D</string>
     <string name="settings_sound_music_stream_summary">Motore Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS e .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Flusso musicale</string>

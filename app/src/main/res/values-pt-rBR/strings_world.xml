@@ -2202,6 +2202,7 @@
     <string name="world_hud_live_face_inactive_cd">Iniciar animação facial ao vivo pela câmera</string>
     <string name="world_hud_live_face_on">Rosto ao vivo · CÂM</string>
     <string name="world_hud_menu_scale_padding">Escala global e margens…</string>
+    <string name="world_hud_mouselook_hidden_notice">Os HUDs vestidos ficam ocultos em primeira pessoa. Saia da primeira pessoa ou ative Mostrar HUDs em primeira pessoa nas configurações de controles.</string>
     <string name="world_hud_pan_down_cd">Mova HUD para baixo.</string>
     <string name="world_hud_pan_left_cd">Mover HUD para a esquerda.</string>
     <string name="world_hud_pan_right_cd">Mova HUD para a direita.</string>
