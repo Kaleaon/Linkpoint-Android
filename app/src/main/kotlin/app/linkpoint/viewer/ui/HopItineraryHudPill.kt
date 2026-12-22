@@ -1,0 +1,336 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.tools.HopItinerary
+import app.linkpoint.core.tools.HopStopStatus
+import app.linkpoint.viewer.CrossGridHopStopPrompt
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+
+/**
+ * Collapsible floating HUD pill rendered inside `WorldScreen`'s Top-Center banner slot when a
+ * multi-stop hop itinerary is active.
+ *
+ * Designed to stay compact on small screens, avoid blocking bottom movement controls, enforce
+ * minimum 48 dp touch targets on all interactive actions, and respect reduced-motion preferences.
+ */
+@Composable
+fun HopItineraryHudPill(
+    itinerary: HopItinerary,
+    paused: Boolean,
+    collapsed: Boolean,
+    onToggleCollapsed: () -> Unit,
+    onNextStop: () -> Unit,
+    onSkipStop: () -> Unit,
+    onTogglePause: () -> Unit,
+    onExit: () -> Unit,
+    modifier: Modifier = Modifier,
+    maxWidth: Dp = 440.dp,
+    reducedMotionOverride: Boolean? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val reducedMotion = reducedMotionOverride ?: rememberReducedMotionEnabled()
+    val nextStop = itinerary.nextActionableStop()
+    val isDeferredRetry = nextStop?.status == HopStopStatus.DEFERRED
+    val progressLabel = "${itinerary.visitedCount}/${itinerary.stops.size}"
+
+    val stopHeadline = when {
+        itinerary.isCompleted -> stringResource(R.string.hop_itinerary_hud_completed)
+        nextStop == null -> stringResource(R.string.hop_itinerary_hud_empty)
+        isDeferredRetry -> stringResource(R.string.hop_itinerary_hud_retry_deferred, nextStop.title)
+        else -> nextStop.title
+    }
+
+    ThemedSurface(
+        modifier = modifier
+            .widthIn(max = maxWidth)
+            .fillMaxWidth()
+            .testTag("hop_itinerary_hud_pill"),
+        role = ThemedSurfaceRole.CARD,
+        shape = look.panelShape,
+        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+        contentColor = cs.onSurface,
+        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ThemedIconButton(
+                    onClick = onToggleCollapsed,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("hop_hud_collapse_toggle"),
+                ) {
+                    Icon(
+                        imageVector = if (collapsed) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+                        contentDescription = stringResource(
+                            if (collapsed) R.string.hop_itinerary_hud_expand_cd else R.string.hop_itinerary_hud_collapse_cd,
+                        ),
+                        tint = cs.primary,
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = progressLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.primary,
+                            modifier = Modifier.testTag("hop_hud_progress_count"),
+                        )
+                        Text(
+                            text = itinerary.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (paused) {
+                            Text(
+                                text = stringResource(R.string.hop_itinerary_hud_paused_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.tertiary,
+                                modifier = Modifier.testTag("hop_hud_paused_badge"),
+                            )
+                        }
+                    }
+                    Text(
+                        text = stopHeadline,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("hop_hud_current_stop"),
+                    )
+                }
+
+                ThemedButton(
+                    onClick = onNextStop,
+                    enabled = nextStop != null,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("hop_hud_next_stop"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Explore,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(
+                            if (isDeferredRetry) {
+                                R.string.hop_itinerary_hud_retry_action
+                            } else {
+                                R.string.hop_itinerary_hud_next_stop
+                            },
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = !collapsed,
+                enter = if (reducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+                exit = if (reducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (itinerary.deferredCount > 0) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.hop_itinerary_hud_deferred_summary, itinerary.deferredCount),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.secondary,
+                            modifier = Modifier
+                                .padding(horizontal = 6.dp)
+                                .testTag("hop_hud_deferred_summary"),
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = 6.dp,
+                        verticalSpacing = 6.dp,
+                    ) {
+                        ThemedButton(
+                            onClick = onSkipStop,
+                            enabled = nextStop != null && itinerary.pendingCount > 0,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("hop_hud_skip"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SkipNext,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.hop_itinerary_hud_skip),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                            )
+                        }
+                        ThemedButton(
+                            onClick = onTogglePause,
+                            variant = ThemedButtonVariant.TONAL,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("hop_hud_pause"),
+                        ) {
+                            Icon(
+                                imageVector = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(
+                                    if (paused) R.string.hop_itinerary_hud_resume else R.string.hop_itinerary_hud_pause,
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                            )
+                        }
+                        ThemedButton(
+                            onClick = onExit,
+                            variant = ThemedButtonVariant.TEXT,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("hop_hud_exit"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.hop_itinerary_hud_exit),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Confirmation dialog warning the resident before launching a hop stop scoped to a different grid. */
+@Composable
+fun CrossGridHopStopConfirmDialog(
+    prompt: CrossGridHopStopPrompt,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ThemedDialog(
+        title = stringResource(R.string.hop_itinerary_cross_grid_title),
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("hop_itinerary_cross_grid_dialog"),
+        confirmButton = {
+            ThemedButton(
+                onClick = onConfirm,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("hop_itinerary_cross_grid_confirm"),
+            ) {
+                Text(stringResource(R.string.hop_itinerary_cross_grid_confirm))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("hop_itinerary_cross_grid_cancel"),
+            ) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    ) {
+        Text(
+            text = stringResource(
+                R.string.hop_itinerary_cross_grid_body,
+                prompt.stop.title,
+                prompt.stopGridScope,
+                prompt.activeGridScope,
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}

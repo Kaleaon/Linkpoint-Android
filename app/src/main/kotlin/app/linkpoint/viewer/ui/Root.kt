@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.exclude
@@ -591,8 +592,17 @@ internal fun Main(
     var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
     var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
     var explicitSidePaneModeDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
-    // Declutter slice 4 (#2444): side pane opt-in, collapsed by default.
-    var sidePaneVisible by rememberSaveable { mutableStateOf(false) }
+    var sidePaneVisible by rememberSaveable { mutableStateOf(true) }
+    val splitSelectionState = remember { NonWorldSplitSelectionState() }
+    val activeAccountScope = host.activeAccountKey()
+    LaunchedEffect(activeAccountScope, state) {
+        if (state == ConnectionState.DISCONNECTED) {
+            splitSelectionState.clearAll()
+        }
+    }
+    LaunchedEffect(activeAccountScope) {
+        splitSelectionState.clearAll()
+    }
 
     SyncPersistedZenMode(host = host, zenMode = zenMode, onZenModeSync = { zenMode = it })
     val region by session.region.collectAsStateWithLifecycle()
@@ -883,13 +893,19 @@ internal fun Main(
                     Modifier
                         .fillMaxSize()
                         .onPreviewKeyEvent { keyEvent ->
-                            val persistentRadarMapVisible = isSwitchableSecondaryPaneVisible(
-                                destination = currentDestination,
-                                availWidthDp = currentWindowClassForKeys.widthDp,
-                                posture = currentWindowClassForKeys.posture,
-                                sidePaneVisible = sidePaneVisible,
-                                availHeightDp = currentWindowClassForKeys.heightDp,
-                            )
+                            val persistentRadarMapVisible =
+                                (
+                                    !currentDestination.isDetailSplitDestination() ||
+                                        currentDestination == NavDestination.RADAR ||
+                                        currentDestination == NavDestination.MAP
+                                    ) &&
+                                    isSwitchableSecondaryPaneVisible(
+                                        destination = currentDestination,
+                                        availWidthDp = currentWindowClassForKeys.widthDp,
+                                        posture = currentWindowClassForKeys.posture,
+                                        sidePaneVisible = sidePaneVisible,
+                                        availHeightDp = currentWindowClassForKeys.heightDp,
+                                    )
                             if (shouldCyclePersistentPaneOnKeyEvent(
                                     key = keyEvent.key,
                                     type = keyEvent.type,
@@ -1088,6 +1104,7 @@ internal fun Main(
                                         },
                                         sidePaneVisible = sidePaneVisible,
                                         onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                                        selectionState = splitSelectionState,
                                         hasExplicitPaneMode = explicitSidePaneModeDestination == currentDestination,
                                         primaryContent = destinationBody,
                                     )
@@ -1156,6 +1173,8 @@ internal fun Main(
                 throw e
             }
         }
+
+        var shellTopOverlayInsetDp by remember { mutableStateOf(0.dp) }
 
         Box(Modifier.fillMaxSize()) {
             if (isInPictureInPictureMode && destination == NavDestination.WORLD) {
@@ -1258,25 +1277,12 @@ internal fun Main(
                             },
                         )
                     val shellBody: @Composable () -> Unit = {
-                        val imeVisible = rememberImeVisible()
-                        val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
-                        Column(Modifier.fillMaxSize()) {
-                            if (
-                                ParcelAudioBarLogic.shouldShowParcelAudioBar(
-                                    imeVisible = imeVisible,
-                                    availableHeightDp = shellHeight,
-                                    audioState = parcelAudioState,
-                                )
-                            ) {
-                                ParcelAudioBar(
-                                    host = host,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            Box(Modifier.weight(1f).fillMaxWidth()) {
-                                activeContent(destination, false) { zenMode = !zenMode }
-                            }
-                        }
+                        ShellBodyWithOverlayInsets(
+                            host = host,
+                            destination = destination,
+                            shellHeight = shellHeight,
+                            content = { activeContent(destination, false) { zenMode = !zenMode } },
+                        )
                     }
                     val softKeyOptionsLabel = stringResource(R.string.shell_soft_key_options)
                     val softKeySelectLabel = stringResource(R.string.shell_soft_key_select)
@@ -1306,17 +1312,22 @@ internal fun Main(
                             null
                         },
                     )
-                    LinkpointNavChromeShell(
-                        navChrome = layout.navChrome,
-                        state = chromeState,
-                        content = shellBody,
-                    )
+                    CompositionLocalProvider(
+                        LocalShellTopOverlayInsetReporter provides { shellTopOverlayInsetDp = it },
+                    ) {
+                        LinkpointNavChromeShell(
+                            navChrome = layout.navChrome,
+                            state = chromeState,
+                            content = shellBody,
+                        )
+                    }
                 }
             }
             if (!isInPictureInPictureMode) {
                 TopOverlayStack(
                     host = host,
                     privacyShield = privacyShield,
+                    topChromeInsetDp = if (layout.navChrome == NavChrome.LIQUID_GLASS && !zenMode) shellTopOverlayInsetDp else 0.dp,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
@@ -1430,6 +1441,11 @@ private fun BoxScope.RootModalAndStatusOverlays(
     val session = host.session
     val context = LocalContext.current
     val recentTeleportLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
+    val teleportState by session.teleportSession.collectAsStateWithLifecycle()
+    val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+    val canSkipAndRetryLater = remember(teleportState, hopItineraryState) {
+        host.hopItineraryController.canSkipAndRetryLater(teleportState)
+    }
     TeleportModalSheet(
         session = session,
         modifier = Modifier.align(Alignment.TopCenter),
@@ -1442,6 +1458,10 @@ private fun BoxScope.RootModalAndStatusOverlays(
             host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
             host.openSettingsRequested.value = true
             onNavigateToMore()
+        },
+        canSkipAndRetryLater = canSkipAndRetryLater,
+        onSkipAndRetryLater = {
+            val _ = host.hopItineraryController.skipAndRetryLaterCurrentStop()
         },
     )
     RootAutoPilotChipOverlay(
@@ -1510,6 +1530,14 @@ private fun RootModalDialogs(
     ExternalTeleportConfirmDialog(host)
     ExternalLocalRegionPairingDialog(host)
     CrossGridReminderTeleportConfirmDialog(host)
+    val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+    hopItineraryState.pendingCrossGridStop?.let { crossGridPrompt ->
+        CrossGridHopStopConfirmDialog(
+            prompt = crossGridPrompt,
+            onConfirm = host.hopItineraryController::confirmCrossGridStopTeleport,
+            onDismiss = host.hopItineraryController::dismissCrossGridStopTeleport,
+        )
+    }
     UriChatCommandConfirmDialog(host)
     UriRoutineTriggerConfirmDialog(host)
     UriGroupInspectorDialog(host)
@@ -1606,6 +1634,54 @@ internal fun selectShellDestinationWithAudio(
 }
 
 @Composable
+private fun ShellBodyWithOverlayInsets(
+    host: ViewerHost,
+    destination: NavDestination,
+    shellHeight: Dp,
+    content: @Composable () -> Unit,
+) {
+    val imeVisible = rememberImeVisible()
+    val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
+    val overlayInsets = LocalShellOverlayInsets.current
+    val layoutDirection = LocalLayoutDirection.current
+    val isWorld = destination == NavDestination.WORLD
+    val nonWorldTopPadding = if (isWorld) 0.dp else overlayInsets.calculateTopPadding()
+    val nonWorldStartPadding = if (isWorld) 0.dp else overlayInsets.calculateStartPadding(layoutDirection)
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(start = nonWorldStartPadding, top = nonWorldTopPadding),
+    ) {
+        if (
+            ParcelAudioBarLogic.shouldShowParcelAudioBar(
+                imeVisible = imeVisible,
+                availableHeightDp = shellHeight,
+                audioState = parcelAudioState,
+            )
+        ) {
+            ParcelAudioBar(
+                host = host,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (isWorld) {
+                            Modifier.padding(
+                                start = overlayInsets.calculateStartPadding(layoutDirection),
+                                top = overlayInsets.calculateTopPadding(),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+            )
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            content()
+        }
+    }
+}
+
+@Composable
 internal fun RootDestinationBody(
     host: ViewerHost,
     currentDestination: NavDestination,
@@ -1691,33 +1767,47 @@ internal fun RootDestinationBody(
             }
 
             NavDestination.OUTFITS -> {
-                OutfitsAppearanceScreen(host)
+                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
+                    OutfitsAppearanceScreen(host)
+                }
             }
 
             NavDestination.OBJECTS -> {
-                ResponsiveScreenContainer(contentPadding = PaddingValues(12.dp)) {
+                ResponsiveScreenContainer(
+                    contentPadding = PaddingValues(12.dp).withAddedBottom(
+                        LocalShellOverlayInsets.current.calculateBottomPadding(),
+                    ),
+                ) {
                     AreaSearchPanel(host = host)
                 }
             }
 
             NavDestination.PARCEL -> {
-                ParcelAdminScreen(host)
+                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
+                    ParcelAdminScreen(host)
+                }
             }
 
             NavDestination.TRANSACTIONS -> {
-                TransactionsScreen(host)
+                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
+                    TransactionsScreen(host)
+                }
             }
 
             NavDestination.MUTE_LIST -> {
-                BlockedListScreen(host)
+                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
+                    BlockedListScreen(host)
+                }
             }
 
             NavDestination.MORE -> {
-                MoreScreen(
-                    host = host,
-                    returnDestination = returnDestination,
-                    onReturnToDestination = onReturnToDestination,
-                )
+                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
+                    MoreScreen(
+                        host = host,
+                        returnDestination = returnDestination,
+                        onReturnToDestination = onReturnToDestination,
+                    )
+                }
             }
         }
     }
@@ -3194,6 +3284,7 @@ internal fun TopOverlayStack(
     host: ViewerHost,
     privacyShield: PrivacyShieldState,
     modifier: Modifier = Modifier,
+    topChromeInsetDp: Dp = 0.dp,
 ) {
     val activeAlertToasts by host.activeAlertToasts.collectAsStateWithLifecycle()
     val quickReplyItems by host.quickReplyToasts.items.collectAsStateWithLifecycle()
@@ -3221,7 +3312,15 @@ internal fun TopOverlayStack(
 
     Column(
         modifier = modifier
-            .safeAreaChromePadding()
+            .then(
+                if (topChromeInsetDp > 0.dp) {
+                    Modifier
+                        .safeAreaChromePadding(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                        .padding(top = topChromeInsetDp)
+                } else {
+                    Modifier.safeAreaChromePadding()
+                },
+            )
             .imePadding()
             .widthIn(max = 460.dp)
             .fillMaxWidth()

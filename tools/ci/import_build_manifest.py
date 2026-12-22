@@ -18,6 +18,7 @@ IMPORT_BUILD_PREFIXES: tuple[str, ...] = (
     "app/src/main/",
     "app/src/debug/",
     "core/src/main/",
+    "world/src/main/",
     "gradle/",
     "materials/",
 )
@@ -31,6 +32,7 @@ IMPORT_BUILD_EXACT_FILES: frozenset[str] = frozenset(
         "build.gradle.kts",
         "compose_stability.conf",
         "core/build.gradle.kts",
+        "world/build.gradle.kts",
         "gradle.properties",
         "gradlew",
         "gradlew.bat",
