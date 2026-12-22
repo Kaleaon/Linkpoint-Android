@@ -93,7 +93,6 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
-import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -518,12 +517,13 @@ internal class GlesEnvironmentPasses(
     val shadowMapSize: Int get() = shadowSize
     val lightViewProjMatrix: FloatArray get() = shadowLightViewProj
 
-    private val projectorShadowPass = GlesProjectorShadowPass(isEs3)
+    // ---- Primary Spot Projector Shadow Map (ES 3.0, 512x512) ----
+    private val projectorShadowPass = GlesProjectorShadowPass(isEs3 = isEs3)
     val projectorShadowActiveThisFrame: Boolean get() = projectorShadowPass.activeThisFrame
     val projectorShadowRedrawnThisFrame: Boolean get() = projectorShadowPass.redrawnThisFrame
     val projectorShadowMapTexId: Int get() = projectorShadowPass.mapTexId
     val projectorShadowMapSize: Int get() = projectorShadowPass.mapSize
-    val projectorShadowLightViewProjMatrix: FloatArray get() = projectorShadowPass.lightViewProjMatrix
+    val projectorShadowViewProjMatrix: FloatArray get() = projectorShadowPass.viewProjMatrix
 
     val isTerrainReady: Boolean get() = terrainChunkUpdater.isReady
     val isCloudsActive: Boolean get() = cloudTint[3] > 0.02f
@@ -1176,8 +1176,6 @@ internal class GlesEnvironmentPasses(
             } else {
                 val projCountLoc = program.uniform("uProjCount")
                 if (projCountLoc >= 0) GLES20.glUniform1i(projCountLoc, 0)
-                val projShadowParamsLoc = program.uniform("uProjShadowParams")
-                if (projShadowParamsLoc >= 0) GLES20.glUniform4f(projShadowParamsLoc, 0f, 0f, 0f, 0f)
             }
         } else {
             for (i in 0..3) {
@@ -1435,43 +1433,23 @@ internal class GlesEnvironmentPasses(
             policy = shadowPolicy,
             outCasters = shadowCastersScratch,
         )
-        try {
-            val endState = drawGlesShadowCasters(
-                casters = shadowCastersScratch,
-                lightViewProj = shadowLightViewProj,
-                depthProgram = depthProgram,
-                riggedDepthProgram = riggedDepthProgram,
-                maskedDepthProgram = maskedDepthProgram,
-                maskedRiggedDepthProgram = maskedRiggedDepthProgram,
-                whiteTextureId = whiteTextureId,
-                elapsedSeconds = elapsedSeconds,
-                nowNanos = nowNanos,
-                uniformBuffers = uniformBuffers,
-                uboReady = uboReady,
-                drawState = sunShadowDrawState,
-                uvScratch = shadowUvScratch,
-                initialActiveProg = activeProg,
-                initialCullEnabled = cullEnabled,
-                initialBoundTex = boundTex,
-            )
-            cullEnabled = endState.cullEnabled
-            boundTex = endState.boundTex
-        } finally {
-            shadowCastersScratch.clear()
-        }
-
-        if (boundTex != -1) {
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
-        }
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        if (!cullEnabled) {
-            GLES20.glEnable(GLES20.GL_CULL_FACE)
-        }
-        GLES20.glCullFace(GLES20.GL_BACK)
-        GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
-        GLES20.glColorMask(true, true, true, true)
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        renderGlesShadowDepthCasters(
+            depthProgram = depthProgram,
+            riggedDepthProgram = riggedDepthProgram,
+            maskedDepthProgram = maskedDepthProgram,
+            maskedRiggedDepthProgram = maskedRiggedDepthProgram,
+            whiteTextureId = whiteTextureId,
+            elapsedSeconds = elapsedSeconds,
+            nowNanos = nowNanos,
+            uniformBuffers = uniformBuffers,
+            uboReady = uboReady,
+            lightViewProj = shadowLightViewProj,
+            casters = shadowCastersScratch,
+            drawState = sunShadowDrawState,
+            uvScratch = shadowUvScratch,
+            initialActiveProg = activeProg,
+            initialCullEnabled = cullEnabled,
+        )
         shadowCacheValid = true
         shadowLastSnapX = snapX
         shadowLastSnapY = snapY
@@ -1489,7 +1467,6 @@ internal class GlesEnvironmentPasses(
     }
 
     fun renderProjectorShadowMap(
-        projector: SpotProjector?,
         depthProgram: GlesProgram?,
         riggedDepthProgram: GlesProgram?,
         maskedDepthProgram: GlesProgram? = null,
@@ -1500,6 +1477,7 @@ internal class GlesEnvironmentPasses(
         uniformBuffers: GlesUniformBuffers,
         uboReady: Boolean,
         opaqueItems: List<GlesDrawItem<GlesMeshBuffer>>,
+        primaryProjector: SpotProjector?,
         shadowDetail: Int,
         batterySaverEnabled: Boolean,
         renderTerrain: Boolean,
@@ -1508,56 +1486,36 @@ internal class GlesEnvironmentPasses(
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         structuralVersion: Long = 0L,
         hasDynamicSceneMotion: Boolean = false,
-    ) = projectorShadowPass.render(
-        projector = projector,
-        depthProgram = depthProgram,
-        opaqueItems = opaqueItems,
-        shadowDetail = shadowDetail,
-        batterySaverEnabled = batterySaverEnabled,
-        renderTerrain = renderTerrain,
-        sunCascadeReduction = sunCascadeReduction,
-        gpuOverloaded = gpuOverloaded,
-        deviceTier = deviceTier,
-        structuralVersion = structuralVersion,
-        hasDynamicSceneMotion = hasDynamicSceneMotion,
-        drawTerrain = { prog, lightViewProj, frustum ->
-            if (!isTerrainReady) {
-                false
-            } else {
-                prog.use()
-                GLES20.glDisable(GLES20.GL_CULL_FACE)
-                GLES20.glUniformMatrix4fv(prog.uniform("uLightViewProj"), 1, false, lightViewProj, 0)
-                val modelLoc = if (prog.uModelLoc >= 0) prog.uModelLoc else prog.uniform("uModel")
-                if (modelLoc >= 0) GLES20.glUniformMatrix4fv(modelLoc, 1, false, terrainIdentity, 0)
-                terrainChunkUpdater.forEachChunk { chunk ->
-                    if (isGlesTerrainChunkVisible(chunk.boundsCenter, chunk.boundsHalfExtents, Float.NaN, Float.NaN, Float.NaN, frustum, Float.POSITIVE_INFINITY)) {
-                        GlesGeometryBuilder.drawMesh(prog, chunk)
-                    }
-                }
-                true
-            }
-        },
-        drawCasters = { casters, lightViewProj, drawState, initialActiveProg, initialCullEnabled, initialBoundTex ->
-            drawGlesShadowCasters(
-                casters = casters,
-                lightViewProj = lightViewProj,
-                depthProgram = requireNotNull(depthProgram),
-                riggedDepthProgram = riggedDepthProgram,
-                maskedDepthProgram = maskedDepthProgram,
-                maskedRiggedDepthProgram = maskedRiggedDepthProgram,
-                whiteTextureId = whiteTextureId,
-                elapsedSeconds = elapsedSeconds,
-                nowNanos = nowNanos,
-                uniformBuffers = uniformBuffers,
-                uboReady = uboReady,
-                drawState = drawState,
-                uvScratch = shadowUvScratch,
-                initialActiveProg = initialActiveProg,
-                initialCullEnabled = initialCullEnabled,
-                initialBoundTex = initialBoundTex,
-            )
-        },
-    )
+    ) {
+        projectorShadowPass.render(
+            depthProgram = depthProgram,
+            riggedDepthProgram = riggedDepthProgram,
+            maskedDepthProgram = maskedDepthProgram,
+            maskedRiggedDepthProgram = maskedRiggedDepthProgram,
+            whiteTextureId = whiteTextureId,
+            elapsedSeconds = elapsedSeconds,
+            nowNanos = nowNanos,
+            uniformBuffers = uniformBuffers,
+            uboReady = uboReady,
+            opaqueItems = opaqueItems,
+            primaryProjector = primaryProjector,
+            shadowDetail = shadowDetail,
+            batterySaverEnabled = batterySaverEnabled,
+            renderTerrain = renderTerrain,
+            isTerrainReady = isTerrainReady,
+            terrainIdentity = terrainIdentity,
+            terrainChunkUpdater = terrainChunkUpdater,
+            shadowDepthClear = shadowDepthClear,
+            sunShadowDrawState = sunShadowDrawState,
+            shadowUvScratch = shadowUvScratch,
+            shadowCastersScratch = shadowCastersScratch,
+            sunCascadeReduction = sunCascadeReduction,
+            gpuOverloaded = gpuOverloaded,
+            deviceTier = deviceTier,
+            structuralVersion = structuralVersion,
+            hasDynamicSceneMotion = hasDynamicSceneMotion,
+        )
+    }
 
     private fun ensureShadowTarget(
         viewportWidth: Int,
@@ -1659,9 +1617,9 @@ internal class GlesEnvironmentPasses(
     }
 
     /**
-     * Release the directional sun and spot projector shadow framebuffers and depth textures to
-     * reclaim VRAM while keeping other environment resources alive for lazy reallocation on the
-     * next active pass. Must be called while the EGL context is current.
+     * Release the directional sun shadow framebuffer and depth texture to reclaim VRAM while
+     * keeping other environment resources alive for lazy reallocation on the next active pass.
+     * Must be called while the EGL context is current.
      */
     fun releaseShadowTargets() {
         destroyShadowResources()
@@ -2658,7 +2616,7 @@ internal class GlesEnvironmentPasses(
         shadowDepthTex = 0
         shadowSize = 0
         shadowActiveThisFrame = false
-        projectorShadowPass.handleContextLost()
+        projectorShadowPass.resetContextLost()
         particleVbo = 0
         particleIbo = 0
         particleData = null
