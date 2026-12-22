@@ -254,6 +254,10 @@
             android:name=".notifications.EventReminderReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".BackgroundKeepaliveReceiver"
+            android:exported="false" />
+
         <!-- Opt-in explicit intent bridge for API 29-35 automation apps (Tasker, MacroDroid, ADB).
              Disabled by default and gated by a per-install Keystore-encrypted trigger token,
              Emergency Kill Switch, and QuickRoutineRunner allowlist. -->
