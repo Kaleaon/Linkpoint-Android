@@ -103,10 +103,17 @@ class StargateCommandShellRobolectricTest {
         composeRule.onNodeWithTag("shell_stargate_rail").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
 
-        // Initial chevron readout matches selected destination ordinal % 7 + 1.
-        val initialChevron = (NavDestination.CHAT.ordinal % 7) + 1
-        val _ = composeRule.onNodeWithText("CHV-0$initialChevron // LOCKED").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText("CHEVRON $initialChevron", substring = true).assertIsDisplayed()
+        // Initial chevron readout matches semantic 7-sector mapping for CHAT (Chevron 1 · COMMS).
+        val initialSector = StargateChevronSector.forDestination(NavDestination.CHAT)
+        val initialSectorUpper = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+            .getString(initialSector.labelRes)
+            .uppercase(java.util.Locale.getDefault())
+        val _ = composeRule
+            .onNodeWithText("CHV-0${initialSector.chevronNumber} · $initialSectorUpper // LOCKED")
+            .assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithText("CHEVRON ${initialSector.chevronNumber} · $initialSectorUpper", substring = true)
+            .assertIsDisplayed()
 
         // Selecting a different compact dock tab updates destination and chevron lock readout.
         val targetDestination = NavDestination.COMPACT_ITEMS.first { it != NavDestination.CHAT }
@@ -121,9 +128,16 @@ class StargateCommandShellRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals(targetDestination, selected)
-        val updatedChevron = (targetDestination.ordinal % 7) + 1
-        val _ = composeRule.onNodeWithText("CHV-0$updatedChevron // LOCKED").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText("CHEVRON $updatedChevron", substring = true).assertIsDisplayed()
+        val updatedSector = StargateChevronSector.forDestination(targetDestination)
+        val updatedSectorUpper = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+            .getString(updatedSector.labelRes)
+            .uppercase(java.util.Locale.getDefault())
+        val _ = composeRule
+            .onNodeWithText("CHV-0${updatedSector.chevronNumber} · $updatedSectorUpper // LOCKED")
+            .assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithText("CHEVRON ${updatedSector.chevronNumber} · $updatedSectorUpper", substring = true)
+            .assertIsDisplayed()
     }
 
     @Test
@@ -193,8 +207,13 @@ class StargateCommandShellRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals(targetDestination, selected)
-        val updatedChevron = (targetDestination.ordinal % 7) + 1
-        val _ = composeRule.onNodeWithText("CHV-0$updatedChevron // LOCKED").assertIsDisplayed()
+        val updatedSector = StargateChevronSector.forDestination(targetDestination)
+        val updatedSectorUpper = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+            .getString(updatedSector.labelRes)
+            .uppercase(java.util.Locale.getDefault())
+        val _ = composeRule
+            .onNodeWithText("CHV-0${updatedSector.chevronNumber} · $updatedSectorUpper // LOCKED")
+            .assertIsDisplayed()
     }
 
     @Test
