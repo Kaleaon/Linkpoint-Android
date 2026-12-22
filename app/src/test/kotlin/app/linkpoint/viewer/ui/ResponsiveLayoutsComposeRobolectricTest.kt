@@ -341,8 +341,12 @@ class ResponsiveLayoutsComposeRobolectricTest {
         assertTrue("Expected ~0.56 primary ratio, got $ratio", ratio in 0.52f..0.60f)
 
         val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("persistent_pane_radar_section").assertExists()
-        val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertExists()
+        val radarBounds = composeRule.onNodeWithTag("persistent_pane_radar_section").getUnclippedBoundsInRoot()
+        val mapBounds = composeRule.onNodeWithTag("persistent_pane_map_section").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected vertical Radar/Map stacking in 1024dp wide split (radar=$radarBounds, map=$mapBounds)",
+            radarBounds.bottom.value <= mapBounds.top.value + 1f,
+        )
 
         val modeChip = composeRule.onNodeWithTag("persistent_pane_mode_chip")
         val _ = modeChip.assertWidthIsAtLeast(48.dp)
@@ -376,6 +380,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             hingeBoundsPx = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
             isSeparating = true,
         )
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -396,7 +401,10 @@ class ResponsiveLayoutsComposeRobolectricTest {
                 }
             }
         }
-        composeRule.waitForIdle()
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
         val _ = composeRule.onNodeWithTag("inventory_screen_content", useUnmergedTree = true).assertExists()
         val primaryBounds = composeRule
             .onNodeWithTag("non_world_split_primary_pane", useUnmergedTree = true)
@@ -554,11 +562,13 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun nonWorldSplitHostRoutesMapToDetailPaneInsteadOfPersistentRadarMapPane() {
+    fun nonWorldSplitHostMapDefaultsToComplementaryRadarAndAllowsModeSwitch() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var observedMode = PersistentSidePaneMode.BOTH
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
+                var paneMode by remember { mutableStateOf(PersistentSidePaneMode.BOTH) }
                 NonWorldSplitHost(
                     host = app.host,
                     destination = NavDestination.MAP,
@@ -567,9 +577,15 @@ class ResponsiveLayoutsComposeRobolectricTest {
                     containerOriginInWindow = Offset.Zero,
                     containerWidthPx = 1024f,
                     containerHeightPx = 768f,
-                    paneMode = PersistentSidePaneMode.BOTH,
-                    onCyclePaneMode = {},
-                    onSelectPaneMode = {},
+                    paneMode = paneMode,
+                    onCyclePaneMode = {
+                        paneMode = paneMode.next()
+                        observedMode = paneMode
+                    },
+                    onSelectPaneMode = {
+                        paneMode = it
+                        observedMode = it
+                    },
                 ) {
                     Text("Map Primary")
                 }
@@ -582,10 +598,269 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("non_world_detail_summary").assertExists()
+        val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
+        // Complementary default on MAP is RADAR
+        val _ = composeRule.onNodeWithTag("persistent_pane_radar_section").assertExists()
         assertTrue(
-            "Expected NavDestination.MAP to omit persistent_radar_map_pane",
-            composeRule.onAllNodesWithTag("persistent_radar_map_pane").fetchSemanticsNodes().isEmpty(),
+            "Expected NavDestination.MAP to default to complementary RADAR pane",
+            composeRule.onAllNodesWithTag("persistent_pane_map_section").fetchSemanticsNodes().isEmpty(),
         )
+
+        // User can explicitly switch to MAP
+        val _ = composeRule.onNodeWithTag("persistent_pane_mode_map").performClick()
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        assertEquals(PersistentSidePaneMode.MAP, observedMode)
+        val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertExists()
+
+        // Cycling from MAP switches to BOTH
+        val _ = composeRule.onNodeWithTag("persistent_pane_mode_chip").performClick()
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        assertEquals(PersistentSidePaneMode.BOTH, observedMode)
+        val _ = composeRule.onNodeWithTag("persistent_pane_radar_section").assertExists()
+        val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun nonWorldSplitHostRadarDefaultsToComplementaryMapAndAllowsModeSwitch() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var observedMode = PersistentSidePaneMode.BOTH
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                var paneMode by remember { mutableStateOf(PersistentSidePaneMode.BOTH) }
+                NonWorldSplitHost(
+                    host = app.host,
+                    destination = NavDestination.RADAR,
+                    splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                    posture = WindowPostureState.FLAT,
+                    containerOriginInWindow = Offset.Zero,
+                    containerWidthPx = 1024f,
+                    containerHeightPx = 768f,
+                    paneMode = paneMode,
+                    onCyclePaneMode = {
+                        paneMode = paneMode.next()
+                        observedMode = paneMode
+                    },
+                    onSelectPaneMode = {
+                        paneMode = it
+                        observedMode = it
+                    },
+                ) {
+                    Text("Radar Primary")
+                }
+            }
+        }
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+
+        val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("non_world_detail_summary").assertExists()
+        val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
+        // Complementary default on RADAR is MAP
+        val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertExists()
+        assertTrue(
+            "Expected NavDestination.RADAR to default to complementary MAP pane",
+            composeRule.onAllNodesWithTag("persistent_pane_radar_section").fetchSemanticsNodes().isEmpty(),
+        )
+
+        // User can explicitly switch to RADAR
+        val _ = composeRule.onNodeWithTag("persistent_pane_mode_radar").performClick()
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        assertEquals(PersistentSidePaneMode.RADAR, observedMode)
+        val _ = composeRule.onNodeWithTag("persistent_pane_radar_section").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun persistentRadarMapPaneStacksSideBySideAbove300dpOn600x800Tabletop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.FRIENDS,
+                        splitMode = SplitCockpitMode.TABLETOP,
+                        posture = tabletopPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 600f,
+                        containerHeightPx = 800f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                    ) {
+                        Text("Friends Primary Tabletop")
+                    }
+                }
+            }
+        }
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+
+        val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
+        for (tag in listOf("persistent_pane_mode_chip", "persistent_pane_mode_radar", "persistent_pane_mode_map")) {
+            val chip = composeRule.onNodeWithTag(tag)
+            val _ = chip.assertIsDisplayed()
+            val _ = chip.assertWidthIsAtLeast(48.dp)
+            val _ = chip.assertHeightIsAtLeast(48.dp)
+        }
+
+        val radarBounds = composeRule.onNodeWithTag("persistent_pane_radar_section").getUnclippedBoundsInRoot()
+        val mapBounds = composeRule.onNodeWithTag("persistent_pane_map_section").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Radar and Map side by side on 600x800dp tabletop (radar=$radarBounds, map=$mapBounds)",
+            radarBounds.right.value <= mapBounds.left.value + 1f,
+        )
+        assertEquals(radarBounds.height.value, mapBounds.height.value, 2f)
+        assertTrue(
+            "Expected Radar height >= 300dp on 600x800dp tabletop, got ${radarBounds.height.value}dp",
+            radarBounds.height.value >= 300f,
+        )
+        assertTrue(
+            "Expected Map height >= 300dp on 600x800dp tabletop, got ${mapBounds.height.value}dp",
+            mapBounds.height.value >= 300f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun nonWorldSplitHostBook720dpKeepsVerticalStackingInBothMode() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
+            isSeparating = true,
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.INVENTORY,
+                        splitMode = SplitCockpitMode.BOOK,
+                        posture = bookPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 720f,
+                        containerHeightPx = 900f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                    ) {
+                        Text("Inventory Primary Book")
+                    }
+                }
+            }
+        }
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+
+        val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("non_world_detail_summary").assertExists()
+        val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
+        val radarBounds = composeRule.onNodeWithTag("persistent_pane_radar_section").getUnclippedBoundsInRoot()
+        val mapBounds = composeRule.onNodeWithTag("persistent_pane_map_section").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected vertical Radar/Map stacking in 720dp book split (radar=$radarBounds, map=$mapBounds)",
+            radarBounds.bottom.value <= mapBounds.top.value + 1f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun nonWorldDetailDestinationsShowSummaryAndSwitchableModeChips() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val destinations = listOf(
+            NavDestination.CHAT,
+            NavDestination.INVENTORY,
+            NavDestination.OUTFITS,
+            NavDestination.OBJECTS,
+            NavDestination.PARCEL,
+            NavDestination.TRANSACTIONS,
+            NavDestination.MUTE_LIST,
+        )
+        var currentDestination by mutableStateOf(destinations.first())
+        var paneMode by mutableStateOf(PersistentSidePaneMode.BOTH)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                NonWorldSplitHost(
+                    host = app.host,
+                    destination = currentDestination,
+                    splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                    posture = WindowPostureState.FLAT,
+                    containerOriginInWindow = Offset.Zero,
+                    containerWidthPx = 1024f,
+                    containerHeightPx = 768f,
+                    paneMode = paneMode,
+                    onCyclePaneMode = { paneMode = paneMode.next() },
+                    onSelectPaneMode = { paneMode = it },
+                ) {
+                    Text("${currentDestination.name} Primary")
+                }
+            }
+        }
+
+        for (dest in destinations) {
+            currentDestination = dest
+            paneMode = PersistentSidePaneMode.BOTH
+            repeat(4) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+            val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("non_world_detail_summary").assertExists()
+            val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("persistent_pane_radar_section").assertExists()
+            val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertExists()
+
+            for (tag in listOf("persistent_pane_mode_chip", "persistent_pane_mode_radar", "persistent_pane_mode_map")) {
+                val chip = composeRule.onNodeWithTag(tag)
+                val _ = chip.assertIsDisplayed()
+                val _ = chip.assertWidthIsAtLeast(48.dp)
+                val _ = chip.assertHeightIsAtLeast(48.dp)
+            }
+
+            // Switch to MAP via chip
+            val _ = composeRule.onNodeWithTag("persistent_pane_mode_map").performClick()
+            repeat(4) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+            assertEquals("Expected $dest to switch to MAP", PersistentSidePaneMode.MAP, paneMode)
+            val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertExists()
+
+            // Switch to RADAR via chip
+            val _ = composeRule.onNodeWithTag("persistent_pane_mode_radar").performClick()
+            repeat(4) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+            assertEquals("Expected $dest to switch to RADAR", PersistentSidePaneMode.RADAR, paneMode)
+            val _ = composeRule.onNodeWithTag("persistent_pane_radar_section").assertExists()
+        }
     }
 
     @Test
@@ -597,6 +872,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             hingeBoundsPx = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460),
             isSeparating = true,
         )
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -617,7 +893,10 @@ class ResponsiveLayoutsComposeRobolectricTest {
                 }
             }
         }
-        composeRule.waitForIdle()
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
 
         val primaryBounds = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
         val spacerBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
@@ -702,6 +981,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             hingeBoundsPx = HingeBoundsPx(left = 0, top = 1200, right = 720, bottom = 1220),
             isSeparating = true,
         )
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             CompositionLocalProvider(LocalWindowPosture provides outOfBoundsTabletop) {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -722,7 +1002,10 @@ class ResponsiveLayoutsComposeRobolectricTest {
                 }
             }
         }
-        composeRule.waitForIdle()
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
 
         val primaryBounds = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
         val spacerBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
