@@ -12,9 +12,6 @@ import app.linkpoint.viewer.data.KEY_VULKAN_AUTO_FALLBACK_DETAIL
 import app.linkpoint.viewer.data.KEY_VULKAN_AUTO_FALLBACK_REASON
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
-import app.linkpoint.viewer.data.vulkanAutoFallbackAppVersion
-import app.linkpoint.viewer.data.vulkanAutoFallbackDetail
-import app.linkpoint.viewer.data.vulkanAutoFallbackReason
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture

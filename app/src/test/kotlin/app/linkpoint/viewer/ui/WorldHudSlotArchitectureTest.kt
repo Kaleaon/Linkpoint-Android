@@ -40,6 +40,9 @@ class WorldHudSlotArchitectureTest {
                 File(file.parentFile, "WorldHudTopOverlay.kt"),
                 File(file.parentFile, "WorldToolsMenuSheet.kt"),
                 File(file.parentFile, "WorldToolAndSessionEffects.kt"),
+                File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
+                File(file.parentFile, "WorldHudTopOverlay.kt"),
+                File(file.parentFile, "WorldToolsMenuSheet.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(

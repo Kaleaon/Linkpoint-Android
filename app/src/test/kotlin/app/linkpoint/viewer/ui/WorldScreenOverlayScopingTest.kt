@@ -95,7 +95,7 @@ class WorldScreenOverlayScopingTest {
                 File("app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt"),
             ).first { it.exists() }
         // WorldInputHandlerEffects first: rootBody is the prefix up to
-        // ContextualFireButton, which must still span the moved block.
+        // resolveViewportHoldsFocus, which must still span the moved block.
         return listOf(File(file.parentFile, "WorldInputHandlerEffects.kt"), file)
             .joinToString("\n") { it.readText() }
     }
@@ -318,7 +318,7 @@ class WorldScreenOverlayScopingTest {
         val minimapSrc = readWorldMinimapHudSource()
         val overlayHelpersStart = statsSrc.indexOf("internal fun WorldStatsAndPerformanceOverlay(")
         assertTrue("WorldStatsAndPerformanceOverlay must exist in WorldStatsOverlay.kt", overlayHelpersStart >= 0)
-        val rootBody = src.substring(0, src.indexOf("internal fun ContextualFireButton("))
+        val rootBody = src.substring(0, src.indexOf("internal fun resolveViewportHoldsFocus("))
 
         val forbiddenRootSnippets =
             listOf(
