@@ -2783,6 +2783,9 @@
     <string name="world_places_tab_history">历史</string>
     <string name="world_places_tab_landmarks">地标</string>
     <string name="world_places_unpin_from_favorites">从收藏夹取消固定</string>
+    <string name="world_places_view_mode_list">列表</string>
+    <string name="world_places_view_mode_tiles">磁贴</string>
+    <string name="world_places_view_mode_toggle_cd">切换地点磁贴或列表视图</string>
     <string name="world_planet_leave">离开</string>
     <string name="world_planet_leave_confirm_message">要离开 %1$s 并返回登录界面吗？</string>
     <string name="world_planet_leave_confirm_title">离开世界？</string>
