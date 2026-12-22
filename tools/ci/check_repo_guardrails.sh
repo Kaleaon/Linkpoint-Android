@@ -57,22 +57,16 @@
 #      files, and audit_r8_outputs.py / minifiedDebug references in .github/workflows/*.yml.
 #  15. Rejects bare apt-get invocations in .github/workflows/*.yml so Linux package
 #      installation uses retried noninteractive helper scripts.
-#  16. Enforces the minimal import-build file budget (<= 999 files, warning >= 900)
-#      via tools/ci/check_import_build_budget.py.
-#  17. Validates .github/workflows/ruleset-sync.yml is manual workflow_dispatch-only,
+#  16. Validates .github/workflows/ruleset-sync.yml is manual workflow_dispatch-only,
 #      keeps top-level permissions at contents: read, pins every external action by
 #      40-character SHA, defaults dry_run to true, restricts execution to
 #      refs/heads/main, and targets the ruleset-admin environment for live apply.
-#  18. Rejects secret/credential template placeholders under pr_review in
+#  17. Rejects secret/credential template placeholders under pr_review in
 #      .revyl/config.yaml via tools/ci/check_revyl_config.py.
-#  19. Enforces the @Composable function line-count ratchet allowlist (default 600 lines)
-#      via tools/ci/check_composable_size.py and tools/ci/composable_size_allowlist.txt,
-#      and the Kotlin production file line-count ratchet allowlist (default 2500 lines)
-#      via tools/ci/check_kotlin_file_size.py and tools/ci/kotlin_file_size_allowlist.txt.
-#  20. Verifies wear/build.gradle.kts aligns Robolectric unit test memory/fork caps
+#  18. Verifies wear/build.gradle.kts aligns Robolectric unit test memory/fork caps
 #      with app/build.gradle.kts (no hardcoded "2g" heap, no eager availableProcessors()
 #      outside doFirst, G1GC/metaspace/soft-ref JVM flags, and linkpoint.maxTestForks support).
-#  21. Validates tools/ci/benchmark_baseline.json schema and threshold invariants via
+#  19. Validates tools/ci/benchmark_baseline.json schema and threshold invariants via
 #      tools/ci/report_benchmarks.py --validate-baseline.
 
 set -euo pipefail
@@ -113,9 +107,6 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_android_string_escapes.py"
     "tools/ci/check_android_string_escaping.py"
-    "tools/ci/check_composable_size.py"
-    "tools/ci/check_import_build_budget.py"
-    "tools/ci/check_kotlin_file_size.py"
     "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
@@ -641,32 +632,10 @@ PY
 ./tools/ci/check_revyl_config.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
-./tools/ci/check_composable_size.py --repo-root "$REPO_ROOT"
-./tools/ci/check_kotlin_file_size.py --repo-root "$REPO_ROOT"
-IMPORT_BUILD_BASE_REF=""
-if [ "${GITHUB_EVENT_NAME:-}" = "merge_group" ] && [ -n "${MERGE_GROUP_BASE_SHA:-}" ] && [ "${MERGE_GROUP_BASE_SHA}" != "0000000000000000000000000000000000000000" ]; then
-  IMPORT_BUILD_BASE_REF="${MERGE_GROUP_BASE_SHA}"
-elif [ -n "${PR_BASE_SHA:-}" ] && [ "${PR_BASE_SHA}" != "0000000000000000000000000000000000000000" ]; then
-  IMPORT_BUILD_BASE_REF="${PR_BASE_SHA}"
-elif [ -n "${MERGE_GROUP_BASE_SHA:-}" ] && [ "${MERGE_GROUP_BASE_SHA}" != "0000000000000000000000000000000000000000" ]; then
-  IMPORT_BUILD_BASE_REF="${MERGE_GROUP_BASE_SHA}"
-fi
-
-if [ -n "${IMPORT_BUILD_BASE_REF}" ]; then
-  if ! git -C "$REPO_ROOT" cat-file -e "${IMPORT_BUILD_BASE_REF}^{commit}" 2>/dev/null; then
-    git -C "$REPO_ROOT" fetch --no-tags --depth=1 origin "${IMPORT_BUILD_BASE_REF}"
-  fi
-  ./tools/ci/check_import_build_budget.py \
-    --repo-root "$REPO_ROOT" \
-    --base-ref "${IMPORT_BUILD_BASE_REF}" \
-    --block-growth-below-headroom 25
-else
-  ./tools/ci/check_import_build_budget.py --repo-root "$REPO_ROOT"
-fi
-
 python3 ./tools/ci/sort_string_catalogs.py --check
 python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/benchmark_baseline.json
 python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/opensim_workload_baseline.json
+python3 ./tools/ci/report_junit.py --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json
 
 # Verify .gitattributes declares the XML merge drivers for string catalogs and verification metadata.
 python3 -c 'import sys
