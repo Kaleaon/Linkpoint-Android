@@ -349,6 +349,7 @@ data class ResolvedLook(
     val motionProfile: MotionProfile,
     val controlBorderWidth: Dp,
     val uppercaseLabels: Boolean,
+    val headerLetterSpacing: Float,
     val monoFontFamily: FontFamily,
     val measure: Dp?,
 ) {
@@ -1472,6 +1473,7 @@ object LookResolver {
             motionProfile = layout.motionProfile,
             controlBorderWidth = layout.borderWidth.coerceAtLeast(1.dp),
             uppercaseLabels = layout.uppercaseHeaders,
+            headerLetterSpacing = layout.headerLetterSpacing,
             monoFontFamily = layout.monoFontFamily,
             measure = look.measure,
         )
