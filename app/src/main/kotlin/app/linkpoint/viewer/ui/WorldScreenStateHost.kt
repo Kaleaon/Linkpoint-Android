@@ -1608,8 +1608,7 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, vsyncMode) { renderer.vsyncMode = vsyncMode }
     val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, frameRateCap) { renderer.frameRateCap = frameRateCap }
-    val predictivePreloading by host.predictiveTexturePreloading.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, predictivePreloading) { renderer.predictiveTexturePreloadingEnabled = predictivePreloading }
+    SyncEffectivePredictivePreloading(host = host, renderer = renderer)
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, keepWorldInBackground) { renderer.backgroundWarmupEnabled = keepWorldInBackground }
     val developerMode by host.developerModeEnabled.collectAsStateWithLifecycle()
@@ -1849,6 +1848,17 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.activeTeleport = activeTeleport
     this.activeError = activeError
     this.inputConfig = inputConfig
+}
+
+@Composable
+internal fun SyncEffectivePredictivePreloading(
+    host: ViewerHost,
+    renderer: WorldRenderEngine,
+) {
+    val predictivePreloading by host.effectivePredictivePreloading.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, predictivePreloading) {
+        renderer.predictiveTexturePreloadingEnabled = predictivePreloading
+    }
 }
 
 @Composable
