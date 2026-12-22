@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -57,7 +59,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.resolveStargateTacticalColors
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.world.WorldStats
 
 /**
@@ -190,10 +192,10 @@ internal fun WorldPerformanceMonitorOverlay(
     val look = LocalLinkpointLook.current
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val stargateColors = if (isStargate) {
-        resolveStargateTacticalColors(
-            accentColor = fpsColor,
-            containerColor = look.panelSurface,
+        stargateTacticalColors(
             colorScheme = cs,
+            accentColor = fpsColor,
+            surfaceBackground = look.panelSurface,
         )
     } else {
         null
@@ -231,19 +233,27 @@ internal fun WorldPerformanceMonitorOverlay(
                 .padding(horizontal = horizontalPad, vertical = verticalPad),
             verticalArrangement = Arrangement.spacedBy(rowSpacing),
         ) {
+            if (isStargate) {
+                val activeChevron = when {
+                    stats.fps <= 0 -> 0
+                    stats.fps >= (stats.targetFps * 0.8f).toInt().coerceAtLeast(24) -> 6
+                    stats.fps >= 20 -> 3
+                    else -> 1
+                }
+                StargateChevronTelemetryAccent(
+                    activeIndex = activeChevron,
+                    accentColor = fpsColor,
+                    surfaceBackground = look.panelSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .testTag("world_perf_overlay_stargate_chevron_accent"),
+                )
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(headerGap),
             ) {
-                if (isStargate) {
-                    StargateChevronTelemetryAccent(
-                        accentColor = fpsColor,
-                        containerColor = look.panelSurface,
-                        chevronCount = 3,
-                        activeIndex = 0,
-                        compact = true,
-                    )
-                }
                 Icon(
                     imageVector = Icons.Filled.Speed,
                     contentDescription = null,
@@ -273,11 +283,10 @@ internal fun WorldPerformanceMonitorOverlay(
                 }
             }
 
-            if (stargateColors != null) {
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE, color = stargateColors.border)
-            } else {
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            }
+            ThemedHorizontalDivider(
+                style = ThemedDividerStyle.SUBTLE,
+                color = stargateColors?.divider ?: Color.Unspecified,
+            )
 
             Text(
                 text = stringResource(

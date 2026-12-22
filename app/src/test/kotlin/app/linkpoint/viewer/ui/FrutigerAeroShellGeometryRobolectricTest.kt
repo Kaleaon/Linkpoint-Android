@@ -112,7 +112,17 @@ class FrutigerAeroShellGeometryRobolectricTest {
             dockTotalHeight <= 56.5.dp,
         )
 
-        for (dest in NavDestination.COMPACT_ITEMS) {
+        val startOrbBounds = composeRule.onNodeWithTag("aero_start_orb_button").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact Start orb width ${startOrbBounds.width} must be >= 48.dp",
+            startOrbBounds.width >= 47.5.dp,
+        )
+        assertTrue(
+            "Compact Start orb height ${startOrbBounds.height} must be >= 48.dp",
+            startOrbBounds.height >= 47.5.dp,
+        )
+
+        for (dest in NavDestination.COMPACT_ITEMS.filterNot { it == NavDestination.MORE }) {
             val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
             assertTrue(
                 "Compact tab ${dest.name} height ${tabBounds.height} must be >= 48.dp",

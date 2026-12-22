@@ -23,6 +23,7 @@ import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
 import app.linkpoint.core.group.GroupAdminController
 import app.linkpoint.core.group.GroupLandAccountingController
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.inventory.AisCapabilityUnavailableException
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpException
@@ -875,6 +876,24 @@ class ViewerSession(
     private val transportRecoveryJobLock = Any()
     private var transportRecoveryJob: Job? = null
     private var teleportDeadlineJob: Job? = null
+    private var fullRegionRetryJob: Job? = null
+
+    /**
+     * Bounded increasing backoff schedule for `CODE_REGION_FULL` and `CODE_PARCEL_FULL`
+     * auto-retries (default: 15s, 30s, 45s, 60s, 60s; 5 attempts max).
+     */
+    internal var fullRegionAutoRetryDelaysMs: List<Long> = listOf(15_000L, 30_000L, 45_000L, 60_000L, 60_000L)
+
+    /** Countdown tick granularity for full-region auto-retry banners (overridable in unit tests). */
+    internal var fullRegionAutoRetryTickMs: Long = 1_000L
+
+    @Volatile private var fullRegionRetryAttempt: Int = 0
+
+    @Volatile private var preservedFailedTeleportRequest: Outgoing? = null
+
+    @Volatile private var preservedFailedTeleportDestination: String? = null
+
+    @Volatile private var preservedFailedTeleportIsLandmark: Boolean = false
 
     @Volatile private var teleportCancelled: Boolean = false
 
@@ -5636,10 +5655,28 @@ class ViewerSession(
     fun startTeleportSession(
         destination: String,
         presentationMode: TeleportPresentationMode = TeleportPresentationMode.BANNER_REMOTE,
+    ): TeleportSessionState = startTeleportSessionInternal(
+        destination = destination,
+        presentationMode = presentationMode,
+        fromAutoRetry = false,
+    )
+
+    private fun startTeleportSessionInternal(
+        destination: String,
+        presentationMode: TeleportPresentationMode = TeleportPresentationMode.BANNER_REMOTE,
+        fromAutoRetry: Boolean = false,
     ): TeleportSessionState {
         lovense.onSafetyStop("Teleport")
         teleportCancelled = false
         teleportDeadlineJob?.cancel()
+        fullRegionRetryJob?.cancel()
+        fullRegionRetryJob = null
+        if (!fromAutoRetry) {
+            fullRegionRetryAttempt = 0
+            preservedFailedTeleportRequest = null
+            preservedFailedTeleportDestination = null
+            preservedFailedTeleportIsLandmark = false
+        }
         teleportProtocolStage = TeleportProtocolStage.AWAITING_TELEPORT_START
         lastTeleportProgressMessage = ""
         val state = TeleportSessionState(
@@ -5719,12 +5756,14 @@ class ViewerSession(
                 statusText = "Teleport failed: $reason",
                 error = reason,
                 reasonCode = reasonCode,
+                autoRetry = null,
             )
         }
     }
 
     fun completeTeleportSession(regionName: String? = null) {
         teleportDeadlineJob?.cancel()
+        cancelFullRegionAutoRetryState(clearPreservedRequest = true)
         teleportCancelled = false
         teleportProtocolStage = TeleportProtocolStage.IDLE
         lastTeleportProgressMessage = ""
@@ -5736,6 +5775,7 @@ class ViewerSession(
             statusText = "Arrived at destination",
             regionName = regionName ?: cur.regionName,
             completedAt = clock(),
+            autoRetry = null,
         )
         val completedAttemptId = cur.attemptId
         scope.launch {
@@ -5746,8 +5786,111 @@ class ViewerSession(
         }
     }
 
+    /**
+     * Cancels any active full-region/parcel-full auto-retry countdown without dismissing the
+     * failed teleport banner so the resident can still retry manually or skip to another stop.
+     */
+    fun cancelTeleportAutoRetry() {
+        cancelFullRegionAutoRetryState(clearPreservedRequest = false)
+        val cur = _teleportSession.value
+        if (cur != null && cur.autoRetry != null) {
+            _teleportSession.value = cur.copy(autoRetry = null)
+        }
+    }
+
+    private fun cancelFullRegionAutoRetryState(clearPreservedRequest: Boolean) {
+        fullRegionRetryJob?.cancel()
+        fullRegionRetryJob = null
+        fullRegionRetryAttempt = 0
+        if (clearPreservedRequest) {
+            preservedFailedTeleportRequest = null
+            preservedFailedTeleportDestination = null
+            preservedFailedTeleportIsLandmark = false
+        }
+    }
+
+    private fun isRlvaBlockingAutoRetry(): Boolean {
+        if (preservedFailedTeleportIsLandmark) {
+            return !rlva.canTeleportLandmark()
+        }
+        return !rlva.canTeleportLocation()
+    }
+
+    private fun scheduleFullRegionAutoRetry(
+        failedAttemptId: Long,
+        destination: String,
+        reasonCode: String,
+    ) {
+        val schedule = fullRegionAutoRetryDelaysMs
+        if (schedule.isEmpty()) return
+        if (fullRegionRetryAttempt >= schedule.size) return
+        if (_state.value != ConnectionState.CONNECTED) return
+        if (teleportCancelled || isRlvaBlockingAutoRetry()) return
+
+        val attemptIndex = fullRegionRetryAttempt
+        val attemptNumber = attemptIndex + 1
+        val maxAttempts = schedule.size
+        val delayMs = schedule[attemptIndex].coerceAtLeast(0L)
+        val delaySeconds = ((delayMs + 999L) / 1_000L).toInt().coerceAtLeast(1)
+        val targetAtMs = clock() + delayMs
+
+        fullRegionRetryJob?.cancel()
+        fullRegionRetryJob = scope.launch {
+            var remainingMs = delayMs
+            while (remainingMs > 0L) {
+                val cur = _teleportSession.value
+                if (
+                    teleportCancelled ||
+                    _state.value != ConnectionState.CONNECTED ||
+                    isRlvaBlockingAutoRetry() ||
+                    cur == null ||
+                    cur.attemptId != failedAttemptId ||
+                    cur.phase != TeleportPhase.FAILED
+                ) {
+                    if (cur != null && cur.attemptId == failedAttemptId && cur.autoRetry != null) {
+                        _teleportSession.value = cur.copy(autoRetry = null)
+                    }
+                    return@launch
+                }
+                val remainingSec = ((remainingMs + 999L) / 1_000L).toInt().coerceAtLeast(1)
+                _teleportSession.value = cur.copy(
+                    autoRetry = TeleportAutoRetryState(
+                        attempt = attemptNumber,
+                        maxAttempts = maxAttempts,
+                        remainingSeconds = remainingSec,
+                        delaySeconds = delaySeconds,
+                        reasonCode = reasonCode,
+                        nextRetryAtMs = targetAtMs,
+                    ),
+                )
+                val stepMs = minOf(fullRegionAutoRetryTickMs.coerceAtLeast(1L), remainingMs)
+                delay(stepMs)
+                remainingMs -= stepMs
+            }
+
+            val cur = _teleportSession.value
+            if (
+                teleportCancelled ||
+                _state.value != ConnectionState.CONNECTED ||
+                isRlvaBlockingAutoRetry() ||
+                cur == null ||
+                cur.attemptId != failedAttemptId ||
+                cur.phase != TeleportPhase.FAILED
+            ) {
+                if (cur != null && cur.attemptId == failedAttemptId && cur.autoRetry != null) {
+                    _teleportSession.value = cur.copy(autoRetry = null)
+                }
+                return@launch
+            }
+
+            fullRegionRetryAttempt = attemptNumber
+            executeTeleportRetry(destination = destination, fromAutoRetry = true)
+        }
+    }
+
     fun cancelTeleportSession() {
         teleportDeadlineJob?.cancel()
+        cancelFullRegionAutoRetryState(clearPreservedRequest = true)
         teleportCancelled = true
         teleportAskedAt = 0
         lastTeleportRequest = null
@@ -5760,7 +5903,15 @@ class ViewerSession(
 
     fun retryTeleport() {
         val current = _teleportSession.value
-        val dest = current?.destination ?: return
+        val dest = current?.destination ?: preservedFailedTeleportDestination ?: return
+        cancelFullRegionAutoRetryState(clearPreservedRequest = false)
+        executeTeleportRetry(destination = dest, fromAutoRetry = false)
+    }
+
+    private fun executeTeleportRetry(
+        destination: String,
+        fromAutoRetry: Boolean,
+    ) {
         // Session 236: fail synchronously when disconnected instead of launching an async
         // attempt that throws at requireConnected() before doing any work and fails the
         // freshly-started INITIATING session before the caller can observe it (the session
@@ -5771,20 +5922,24 @@ class ViewerSession(
             failTeleportSession("Not connected to Second Life")
             return
         }
-        if (!checkManualTeleportAllowedWhileSeated()) return
-        val attempt = startTeleportSession(dest).attemptId
-        val lastReq = lastTeleportRequest
-        if (dest.equals("home", ignoreCase = true)) {
+        if (fromAutoRetry && isRlvaBlockingAutoRetry()) {
+            cancelTeleportAutoRetry()
+            return
+        }
+        if (!fromAutoRetry && !checkManualTeleportAllowedWhileSeated()) return
+        val preservedReq = lastTeleportRequest ?: preservedFailedTeleportRequest
+        val attempt = startTeleportSessionInternal(destination, fromAutoRetry = fromAutoRetry).attemptId
+        if (destination.equals("home", ignoreCase = true) && preservedReq == null) {
             teleportHome()
-        } else if (lastReq != null) {
+        } else if (preservedReq != null) {
             scope.launch {
                 settleChildren()
-                sendTeleportRequest(lastReq)
+                sendTeleportRequest(preservedReq)
             }
         } else {
             scope.launch {
                 try {
-                    teleport(dest)
+                    teleport(destination)
                 } catch (e: Exception) {
                     // teleport() already fails the session under its own attempt id; this
                     // is only reached when it throws before starting (e.g. a logout raced
@@ -7390,6 +7545,8 @@ class ViewerSession(
         else -> null
     }
 
+    internal fun handleTeleportFailedForTest(reason: String) = onTeleportFailed(reason)
+
     private fun onTeleportFailed(reason: String) {
         if (awaitingRetryStart && monotonicClock() - retriedAt < STALE_FAILURE_WINDOW_MS) {
             // OpenSim reports the abandoned first attempt as failed before it starts the one we re-requested
@@ -7400,17 +7557,42 @@ class ViewerSession(
         } else {
             teleportDeadlineJob?.cancel()
             teleportAskedAt = 0
+            val savedRequest = lastTeleportRequest
+            val currentSession = _teleportSession.value
+            if (savedRequest != null) {
+                preservedFailedTeleportRequest = savedRequest
+            }
+            if (currentSession != null) {
+                preservedFailedTeleportDestination = currentSession.destination
+            }
             lastTeleportRequest = null
             teleportProtocolStage = TeleportProtocolStage.IDLE
             lastTeleportProgressMessage = ""
             val classified = TeleportMessages.classifyFailure(reason)
-            val activeAttempt = _teleportSession.value?.attemptId
+            val activeAttempt = currentSession?.attemptId
             if (!teleportCancelled && activeAttempt != null) {
                 failTeleportSession(
                     classified.message,
                     attemptId = activeAttempt,
                     reasonCode = classified.reasonCode,
                 )
+            }
+            val reasonCode = classified.reasonCode
+            if (reasonCode == TeleportMessages.CODE_TOO_MANY_REQUESTS) {
+                cancelFullRegionAutoRetryState(clearPreservedRequest = false)
+            } else if (
+                !teleportCancelled &&
+                activeAttempt != null &&
+                (reasonCode == TeleportMessages.CODE_REGION_FULL || reasonCode == TeleportMessages.CODE_PARCEL_FULL)
+            ) {
+                val dest = currentSession.destination
+                scheduleFullRegionAutoRetry(
+                    failedAttemptId = activeAttempt,
+                    destination = dest,
+                    reasonCode = reasonCode,
+                )
+            } else {
+                cancelFullRegionAutoRetryState(clearPreservedRequest = false)
             }
             if (!teleportCancelled) {
                 _notices.tryEmit(
@@ -8590,6 +8772,7 @@ class ViewerSession(
             is Incoming.TeleportLocal -> {
                 // Same region, new spot: our position (which is also the camera we report) must follow.
                 teleportDeadlineJob?.cancel()
+                cancelFullRegionAutoRetryState(clearPreservedRequest = true)
                 teleportCancelled = false
                 teleportAskedAt = 0
                 lastTeleportRequest = null
@@ -14242,6 +14425,7 @@ class ViewerSession(
         }
         recordDepartureForHistory()
         startTeleportSession(name)
+        preservedFailedTeleportIsLandmark = true
         scope.launch {
             settleChildren()
             sendTeleportRequest(Messages.teleportLandmark(agentId, sessionId, assetId))
@@ -16755,13 +16939,18 @@ class ViewerSession(
         )
         for ((bakeIdx, cachedTexId) in lastBakedTextures) {
             val slot = AvatarTextureSlots.bakedIndexToSlot(bakeIdx) ?: continue
-            if (cachedTexId == Messages.NULL_UUID || AvatarTextureSlots.isUnsetTexture(cachedTexId)) continue
+            if (cachedTexId == Messages.NULL_UUID ||
+                AvatarTextureSlots.isUnsetTexture(cachedTexId) ||
+                LocalTextureRegistry.isLocalTextureId(cachedTexId)
+            ) {
+                continue
+            }
             val currentTexId = if (slot in te.explicitFaces) te.face(slot).textureId else null
             if (currentTexId != cachedTexId) {
                 te = te.withFace(slot, FaceAppearance(cachedTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f))
             }
         }
-        return te
+        return LocalTextureRegistry.sanitizeAvatarTextureEntry(te)
     }
 
     private fun sendAgentSetAppearance(visualParams: ByteArray? = null) {
@@ -16775,19 +16964,22 @@ class ViewerSession(
         }
         val size = selfAvatarBoundingSize(params)
         val existingTe = appearance?.textures
+        val hasSyntheticExistingTe = existingTe != null && LocalTextureRegistry.containsSyntheticUuid(existingTe)
         val hasNewCachedBake = lastBakedTextures.any { (bakeIdx, cachedTexId) ->
             val slot = AvatarTextureSlots.bakedIndexToSlot(bakeIdx) ?: return@any false
             cachedTexId != Messages.NULL_UUID &&
                 !AvatarTextureSlots.isUnsetTexture(cachedTexId) &&
+                !LocalTextureRegistry.isLocalTextureId(cachedTexId) &&
                 (existingTe == null || slot !in existingTe.explicitFaces || existingTe.face(slot).textureId != cachedTexId)
         }
-        val teBytes = if (!hasNewCachedBake && appearance?.textureEntryBytes?.isNotEmpty() == true) {
+        val teBytes = if (!hasSyntheticExistingTe && !hasNewCachedBake && appearance?.textureEntryBytes?.isNotEmpty() == true) {
             appearance.textureEntryBytes
         } else {
             buildAppearanceTextureEntry().serialize()
         }
         val wearableData = lastBakeCacheHashes.entries
             .sortedBy { it.key }
+            .filterNot { (_, cacheId) -> LocalTextureRegistry.isLocalTextureId(cacheId) }
             .map { (bakedIndex, cacheId) -> bakedIndex to cacheId }
         val serial = appearanceSerial.getAndIncrement()
         c.send(
@@ -29322,13 +29514,44 @@ class ViewerSession(
     }
 
     /**
+     * Bind a client-only Local Texture preview to one of the user's own Bakes on Mesh channels
+     * ([bakedSlot]) without mutating server-baked UUIDs or transmitting any simulator packets.
+     */
+    fun applyLocalBomOverride(
+        bakedSlot: Int,
+        localTextureId: UUID,
+    ): Boolean {
+        val bound = localTextures.bindBomChannel(bakedSlot, localTextureId)
+        if (bound) {
+            scene.notifyAppearanceRevision()
+        }
+        return bound
+    }
+
+    /**
+     * Clear a client-only Bakes on Mesh preview override on [bakedSlot] so the user's avatar
+     * reverts immediately to the server-baked texture without sending any simulator packets.
+     */
+    fun clearLocalBomOverride(bakedSlot: Int): Boolean {
+        val removed = localTextures.unbindBomChannel(bakedSlot)
+        if (removed) {
+            scene.notifyAppearanceRevision()
+        }
+        return removed
+    }
+
+    /**
      * Remove a registered Local Texture and restore all prim faces referencing it back to their
      * original server texture UUIDs locally (no simulator packets sent).
      */
     fun removeLocalTexture(localTextureId: UUID) {
+        val hadBom = localTextures.bomBindingsForTexture(localTextureId).isNotEmpty()
         val restores = localTextures.removeTexture(localTextureId)
         val _ = studioLocalAssets?.removeTexture(localTextureId)
         restoreLocalTextureFaces(restores)
+        if (hadBom) {
+            scene.notifyAppearanceRevision()
+        }
     }
 
     /**
@@ -29341,6 +29564,9 @@ class ViewerSession(
         val result = localTextures.trimMemory(aggressive = aggressive)
         restoreLocalTextureFaces(result.faceRestores)
         restoreLocalPbrFaces(result.pbrFaceRestores)
+        if (result.clearedBomSlots.isNotEmpty()) {
+            scene.notifyAppearanceRevision()
+        }
         val studioResult = studioLocalAssets?.trimMemory(aggressive = aggressive)
         return if (studioResult == null || studioResult.evictedTextureIds.isEmpty()) {
             result.evictedTextureIds
@@ -29509,7 +29735,14 @@ class ViewerSession(
     fun clearLocalTextureBindings(): Set<UUID> = localTextures.clearFaceBindings()
 
     /** Clear all session-scoped local textures and return their synthetic UUIDs for GPU eviction. */
-    fun clearLocalTextures(): Set<UUID> = localTextures.clear()
+    fun clearLocalTextures(): Set<UUID> {
+        val hadBom = localTextures.activeBomBindings.value.isNotEmpty()
+        val cleared = localTextures.clear()
+        if (hadBom) {
+            scene.notifyAppearanceRevision()
+        }
+        return cleared
+    }
 
     /**
      * Enable, update, or clear an object's point light (`ObjectExtraParams`, Low 99,
@@ -36309,6 +36542,7 @@ class ViewerSession(
                 _activeMultiagentCall.value = null
             }
             teleportDeadlineJob?.cancel()
+            cancelFullRegionAutoRetryState(clearPreservedRequest = true)
             val handoffJobToCancel = regionHandoffCoordinator.reset()
             teleportCancelled = false
             pauseSerial.set(0)

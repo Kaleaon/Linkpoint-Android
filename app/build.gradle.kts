@@ -29,6 +29,7 @@ apply(from = rootProject.file("gradle/signing.gradle.kts"))
 
 val hasLocalTestSuites =
     rootProject.layout.projectDirectory.dir("app/src/test").asFile.isDirectory ||
+        rootProject.layout.projectDirectory.dir("world/src/test").asFile.isDirectory ||
         rootProject.layout.projectDirectory.dir("core/src/test").asFile.isDirectory ||
         rootProject.layout.projectDirectory.dir("mockgrid").asFile.isDirectory
 val isImportBuild =
@@ -43,6 +44,8 @@ if (!isImportBuild) {
 }
 val hasCoreTestFixtures =
     !isImportBuild && rootProject.layout.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
+val hasWorldTestFixtures =
+    !isImportBuild && rootProject.layout.projectDirectory.dir("world/src/testFixtures").asFile.isDirectory
 val hasAppTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 val hasAppBenchmarkTestSources =
@@ -895,9 +898,10 @@ tasks.matching { it.name.startsWith("lintAnalyze") || it.name.startsWith("lintRe
 abstract class KotlinCompileLimiter : BuildService<BuildServiceParameters.None>
 
 val kotlinCompileLimiter =
-    gradle.sharedServices.registerIfAbsent("appKotlinCompileLimiter", KotlinCompileLimiter::class.java) {
-        maxParallelUsages.set(1)
-    }
+    gradle.sharedServices.registrations.findByName("appKotlinCompileLimiter")?.service
+        ?: gradle.sharedServices.registerIfAbsent("appKotlinCompileLimiter", KotlinCompileLimiter::class.java) {
+            maxParallelUsages.set(1)
+        }
 
 tasks.matching { it.name.startsWith("compile") && it.name.endsWith("Kotlin") }.configureEach {
     usesService(kotlinCompileLimiter)
@@ -1167,6 +1171,7 @@ androidComponents {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":world"))
     add("appFunctionsGeneratorClasspath", project(":core"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -1222,6 +1227,9 @@ dependencies {
         testImplementation(libs.kotlinx.coroutines.test)
         if (hasCoreTestFixtures) {
             testImplementation(testFixtures(project(":core")))
+        }
+        if (hasWorldTestFixtures) {
+            testImplementation(testFixtures(project(":world")))
         }
         testImplementation(platform(libs.compose.bom))
         testImplementation(libs.robolectric)
@@ -1375,6 +1383,7 @@ internal object DesignTokenCodegen {
             "JETBRAINS_MONO",
             "INTER",
             "OPEN_SANS",
+            "ROBOTO",
             "SANS_SERIF",
             "SERIF",
             "MONOSPACE",
@@ -1844,6 +1853,7 @@ internal object SkinContractsVerifier {
                     "MAC_AQUA_PINSTRIPE",
                     "CRT_TERMINAL",
                     "METRO_FLAT",
+                    "PSP_XMB_FROSTED",
                 ),
         )
     private const val UPSTREAM_DESIGN_RAW_BASE_URL =

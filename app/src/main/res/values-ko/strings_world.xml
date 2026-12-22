@@ -340,6 +340,7 @@
     <string name="hud_layout_edit_2d_nudge_up">%1$s을(를) 격자 한 칸 위로 이동</string>
     <string name="hud_layout_edit_2d_reset_button">레이아웃 초기화</string>
     <string name="hud_layout_edit_2d_reset_cluster">%1$s을(를) 기본 위치로 초기화</string>
+    <string name="hud_layout_edit_2d_reset_undo">2D HUD 클러스터 위치를 기본값으로 초기화했습니다</string>
     <string name="hud_layout_global_scale_label">전체 HUD 배율</string>
     <string name="hud_layout_global_scale_summary">개별 HUD 핀치 확대/축소와 함께 착용 중인 모든 HUD 오버레이에 적용됩니다.</string>
     <string name="hud_layout_padding_bottom_label">하단 여백</string>
@@ -355,6 +356,7 @@
     <string name="hud_layout_panel_summary">착용 중인 HUD 크기를 전체적으로 조절하고 화면 가장자리 여백을 설정해 노치, 곡면 베젤 및 하단 컨트롤과 겹치지 않게 합니다.</string>
     <string name="hud_layout_preview_cd">배율 %1$d%%, 가로 여백 %2$d%%, 상단 여백 %3$d%%, 하단 여백 %4$d%%를 표시하는 HUD 오버레이 레이아웃 미리보기</string>
     <string name="hud_layout_reset_button">HUD 레이아웃 초기화</string>
+    <string name="hud_layout_reset_undo">HUD 레이아웃을 기본값으로 초기화했습니다</string>
     <string name="hud_layout_section_title">HUD 오버레이 및 여백</string>
     <string name="hud_visibility_action_cluster_summary">비행, 카메라 및 착용 HUD 제어</string>
     <string name="hud_visibility_action_cluster_title">동작 클러스터</string>
@@ -1075,10 +1077,24 @@
         <item quantity="other">프림 %1$d개를 레즈했습니다.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">저장된 PrimForge Studio(.pfs) 파일을 선택해 레즈 전에 구획 권한과 업로드 비용을 확인하세요.</string>
+    <string name="world_build_rez_studio_plan_error_open_file">선택한 파일을 열 수 없습니다.</string>
+    <string name="world_build_rez_studio_plan_failed_blocked_by_session">프림 \"%1$s\" 레즈가 뷰어 세션에 의해 차단되었습니다.</string>
+    <string name="world_build_rez_studio_plan_failed_object_update_timeout">\"%1$s\"에 대한 시뮬레이터 ObjectUpdate를 기다리는 중 시간이 초과되었습니다.</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">레즈 실패 (%2$s). 이미 인월드에 프림 %1$d개가 레즈되었습니다.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_failed_unexpected">스튜디오 플랜을 레즈하지 못했습니다.</string>
     <string name="world_build_rez_studio_plan_here">여기에 스튜디오 플랜 레즈</string>
+    <string name="world_build_rez_studio_plan_interrupted_after_prim">프림 \"%1$s\" 레즈 후 연결이 끊어졌습니다.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_after_prims">
+        <item quantity="other">프림 %2$d개 중 %1$d개를 레즈한 후 연결이 끊어졌습니다.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_awaiting_object_update">\"%1$s\"에 대한 시뮬레이터 ObjectUpdate를 기다리는 중 연결이 끊어졌습니다.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
+        <item quantity="other">레즈된 프림 %1$d개를 링크하기 전에 연결이 끊어졌습니다.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">텍스처 업로드 %1$d/%2$d 전에 연결이 끊어졌습니다.</string>
+    <string name="world_build_rez_studio_plan_interrupted_connection_lost">레즈 중 연결이 끊어졌습니다.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="other">연결이 끊어졌습니다 (%2$s). 이미 인월드에 프림 %1$d개가 레즈되었습니다. 다시 시도하기 전에 일부 레즈된 프림을 삭제하세요.</item>
     </plurals>
@@ -1087,6 +1103,13 @@
         <item quantity="other">로컬 텍스처 %1$d개 참조됨</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">구획: %1$s</string>
+    <string name="world_build_rez_studio_plan_parse_empty_file">스튜디오 플랜 파일이 비어 있습니다.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_json">잘못된 .pfs 스튜디오 플랜 JSON입니다.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">로컬 텍스처 항목에 유효한 localTextureId UUID가 없습니다.</string>
+    <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
+        <item quantity="other">루트 프림 인덱스 %1$d이(가) %2$d개 프림 범위를 벗어났습니다.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parse_unsupported_version">지원되지 않는 .pfs 스키마 버전 %1$d입니다(필요 버전: %2$d).</string>
     <string name="world_build_rez_studio_plan_permission_allowed">오브젝트 생성: 허용됨</string>
     <string name="world_build_rez_studio_plan_permission_denied">오브젝트 생성: 거부됨</string>
     <string name="world_build_rez_studio_plan_phase_linking">링크셋 연결 중: %1$s</string>

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,11 +11,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -34,16 +34,22 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import java.util.UUID
 
 @Composable
-internal fun BomChannelInspectorCard(diag: BomChannelDiagnostic) {
+internal fun BomChannelInspectorCard(
+    diag: BomChannelDiagnostic,
+    onSketchChannel: (() -> Unit)? = null,
+    onClearLocalPreview: (() -> Unit)? = null,
+) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerHigh.copy(alpha = 0.7f),
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.7f),
+        borderColor = cs.primary.copy(alpha = 0.45f),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -71,6 +77,14 @@ internal fun BomChannelInspectorCard(diag: BomChannelDiagnostic) {
                     color = if (diag.isHiddenClassic) cs.primary else cs.onSurfaceVariant,
                 )
             }
+            if (diag.hasLocalPreview) {
+                Text(
+                    text = stringResource(R.string.bom_layer_channel_local_preview_active),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.primary,
+                    modifier = Modifier.testTag("bom_channel_local_preview_badge"),
+                )
+            }
             Text(
                 text = diag.resolvedTextureId?.let {
                     stringResource(R.string.bom_layer_channel_baked_texture, it.toString().take(8))
@@ -93,6 +107,29 @@ internal fun BomChannelInspectorCard(diag: BomChannelDiagnostic) {
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurface,
             )
+            if (onSketchChannel != null || (diag.hasLocalPreview && onClearLocalPreview != null)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (onSketchChannel != null) {
+                        ThemedHudChip(
+                            label = stringResource(R.string.bom_layer_sketch_channel_action, diag.spec.shortLabel),
+                            icon = Icons.Filled.Brush,
+                            onClick = onSketchChannel,
+                            modifier = Modifier.testTag("bom_channel_sketch_button"),
+                        )
+                    }
+                    if (diag.hasLocalPreview && onClearLocalPreview != null) {
+                        ThemedHudChip(
+                            label = stringResource(R.string.bom_layer_channel_clear_local_preview),
+                            icon = Icons.Filled.Close,
+                            onClick = onClearLocalPreview,
+                            modifier = Modifier.testTag("bom_channel_clear_preview_button"),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -125,10 +162,10 @@ internal fun WearableSlotStackCard(
         )
     }
 
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant.copy(alpha = 0.5f),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -149,9 +186,11 @@ internal fun WearableSlotStackCard(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Surface(
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
                             shape = MaterialTheme.shapes.extraSmall,
-                            color = categoryAccent.copy(alpha = 0.16f),
+                            containerColor = categoryAccent.copy(alpha = 0.16f),
+                            useDefaultBorder = false,
                         ) {
                             Text(
                                 text = pluralStringResource(R.plurals.bom_layer_count, stack.layers.size, stack.layers.size),
@@ -198,19 +237,22 @@ internal fun WearableSlotStackCard(
             }
 
             stack.layers.forEachIndexed { idx, layer ->
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
                     shape = MaterialTheme.shapes.extraSmall,
-                    color = cs.surfaceContainer,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+                    containerColor = cs.surfaceContainer,
+                    borderColor = cs.outlineVariant.copy(alpha = 0.35f),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Surface(
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
                             shape = MaterialTheme.shapes.extraSmall,
-                            color = cs.surfaceContainerHighest,
+                            containerColor = cs.surfaceContainerHighest,
+                            useDefaultBorder = false,
                         ) {
                             Text(
                                 text = when {
@@ -296,10 +338,10 @@ internal fun AttachmentSummaryRow(
             append(summary.bomChannelsBound.joinToString(", "))
         }
     }
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),

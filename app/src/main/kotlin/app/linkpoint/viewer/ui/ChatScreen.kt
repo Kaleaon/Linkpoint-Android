@@ -120,6 +120,9 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveActionItem
+import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
+import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
@@ -170,6 +173,7 @@ import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.buildSearchHighlightedText
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.computeTranscriptSearchMatches
+import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.formatBadgeCount
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
@@ -285,6 +289,42 @@ fun ChatScreen(host: ViewerHost) {
         "local" -> false
         "im" -> chatNavState.hasOpenImOrConference || isImOrConferenceThreadOpen || target != null || conferenceTarget != null
         else -> chatNavState.activeGroup != null || isGroupThreadOpen || groupTarget != null
+    }
+    val splitSelection = LocalNonWorldSplitSelection.current
+    LaunchedEffect(
+        splitSelection,
+        splitSelection?.isSplitDetailPaneActive,
+        activeSubView,
+        chatNavState.activeImPeer,
+        chatNavState.activeConferenceId,
+        chatNavState.activeGroup,
+        activeImThreadName,
+        activeGroupThreadName,
+    ) {
+        if (splitSelection?.isSplitDetailPaneActive != true) return@LaunchedEffect
+        val threadSelection = when (activeSubView) {
+            "im" -> {
+                val peer = chatNavState.activeImPeer
+                val confId = chatNavState.activeConferenceId
+                when {
+                    peer != null -> ChatDetailSelection.Im(peer.peerId, peer.peerName)
+                    confId != null -> ChatDetailSelection.Conference(confId, activeImThreadName.orEmpty())
+                    else -> ChatDetailSelection.Local
+                }
+            }
+
+            "group" -> {
+                val grp = chatNavState.activeGroup
+                if (grp != null) {
+                    ChatDetailSelection.Group(grp.groupId, grp.groupName)
+                } else {
+                    ChatDetailSelection.Local
+                }
+            }
+
+            else -> ChatDetailSelection.Local
+        }
+        splitSelection.selectChatThread(threadSelection)
     }
 
     DisposableEffect(host) {
@@ -1233,6 +1273,18 @@ private fun LocalChat(
             } else {
                 null
             },
+            leadingOverflowActions = listOf(
+                AdaptiveActionItem(
+                    label = stringResource(
+                        R.string.social_chat_range_switch_cd,
+                        stringResource(range.shortLabelRes),
+                        stringResource(range.next().shortLabelRes),
+                    ),
+                    icon = Icons.Filled.Campaign,
+                    onClick = { range = range.next() },
+                    testTag = "chat_shout_switch",
+                ),
+            ),
             leadingControl = {
                 val pillShape = MaterialTheme.shapes.small
                 val pillBg = when (range) {
@@ -1845,7 +1897,7 @@ private fun Messages(
             ) {
                 Row(
                     modifier = Modifier
-                        .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                        .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1883,7 +1935,7 @@ private fun Messages(
                     query = imInboxSearchQuery,
                     onQueryChange = chatNavigationState::setImInboxSearchQuery,
                     worldInput = host.worldInput,
-                    modifier = Modifier.then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier),
+                    modifier = Modifier.widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure)),
                 )
                 val filteredConferenceInvites = remember(conferenceInvites, imInboxSearchQuery) {
                     conferenceInvites.filter { matchesConferenceInviteInboxQuery(imInboxSearchQuery, it) }
@@ -1916,11 +1968,11 @@ private fun Messages(
                 }
                 LazyColumn(
                     modifier = Modifier
-                        .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                        .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                         .weight(1f)
                         .fillMaxWidth()
                         .testTag("im_inbox_list"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
                     verticalArrangement = Arrangement.spacedBy(look.listSpacing),
                 ) {
                     items(filteredConferenceInvites, key = { "conf_invite_${it.id}" }) { invite ->
@@ -2177,76 +2229,104 @@ private fun Messages(
                 }
 
                 var showImOverflowMenu by remember(id) { mutableStateOf(false) }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    ThemedIconButton(
-                        onClick = { chatNavigationState.clearActiveImPeer() },
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.chat_action_back_cd))
-                    }
-                    Text(
-                        text = openName,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .linkpointHeading(),
-                    )
-                    TranscriptSearchHeaderButton(
-                        isOpen = imSearchState.isOpen,
-                        onClick = { imSearchState.toggle() },
-                        testTag = "im_search_button",
-                    )
+                val imVoiceCallLabel = stringResource(R.string.social_voice_start_call_cd, LocaleFormatters.isolateBidi(openName))
+                val imOpenProfileLabel = stringResource(R.string.chat_open_profile_cd)
+                val imSecondaryHeaderActions = buildList {
                     if (id != me && sid != null) {
-                        ChatVoiceCallIconButton(
-                            controller = imCallController,
-                            label = openName,
-                            testTag = "im_voice_call_button",
+                        add(
+                            AdaptiveActionItem(
+                                label = imVoiceCallLabel,
+                                icon = Icons.Filled.Call,
+                                enabled = !imCallController.isBusy,
+                                onClick = imCallController.requestAndStart,
+                                testTag = "im_voice_call_button",
+                                inlineContent = {
+                                    ChatVoiceCallIconButton(
+                                        controller = imCallController,
+                                        label = openName,
+                                        testTag = "im_voice_call_button",
+                                    )
+                                },
+                            ),
                         )
                     }
-                    ThemedIconButton(
-                        onClick = { host.openProfile(id, openName) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("im_open_profile_button"),
-                    ) {
-                        Icon(Icons.Filled.Person, contentDescription = stringResource(R.string.chat_open_profile_cd))
-                    }
-                    ImHeaderOverflowMenu(
-                        host = host,
-                        imAiThreadKey = imAiThreadKey,
-                        expanded = showImOverflowMenu,
-                        onExpandedChange = { showImOverflowMenu = it },
-                        imAutoTranslate = imAutoTranslate,
-                        detectedSourceLang = detectedSourceLang,
-                        targetLang = targetLang,
-                        onToggleAutoTranslate = { host.toggleChatTranslationThreadAuto(imConversationId) },
-                        onOpenFullLog = onOpenFullLog,
-                        openName = openName,
-                        onCloseThread = { closeImThread(id) },
-                        showBlockAction = id != me,
-                        isConnected = isConnected,
-                        blocked = blocked,
-                        onToggleBlock = {
-                            val _ = runConnectedSessionAction(
-                                session = host.session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { imError = it },
-                            ) {
-                                if (blocked) {
-                                    host.session.unmuteEntity(id, openName)
-                                } else {
-                                    host.session.muteEntity(id, openName, isObject = false)
-                                }
-                            }
-                        },
+                    add(
+                        AdaptiveActionItem(
+                            label = imOpenProfileLabel,
+                            icon = Icons.Filled.Person,
+                            onClick = { host.openProfile(id, openName) },
+                            testTag = "im_open_profile_button",
+                        ),
                     )
                 }
+                AdaptiveHeaderActionBar(
+                    contentPadding = PaddingValues(end = 8.dp),
+                    horizontalSpacing = 2.dp,
+                    leadingAction = {
+                        ThemedIconButton(
+                            onClick = { chatNavigationState.clearActiveImPeer() },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.chat_action_back_cd))
+                        }
+                    },
+                    title = {
+                        Text(
+                            text = openName,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.linkpointHeading(),
+                        )
+                    },
+                    primaryAction = AdaptiveActionItem(
+                        label = stringResource(R.string.chat_inline_search_open_cd),
+                        onClick = { imSearchState.toggle() },
+                        testTag = "im_search_button",
+                        inlineContent = {
+                            TranscriptSearchHeaderButton(
+                                isOpen = imSearchState.isOpen,
+                                onClick = { imSearchState.toggle() },
+                                testTag = "im_search_button",
+                            )
+                        },
+                    ),
+                    secondaryActions = imSecondaryHeaderActions,
+                    overflowExpanded = showImOverflowMenu,
+                    onOverflowExpandedChange = { showImOverflowMenu = it },
+                    overflowButtonTestTag = "im_header_more_button",
+                    overflowMenuTestTag = "im_header_more_menu",
+                    alwaysOverflowActions = { dismiss ->
+                        ImHeaderOverflowMenuItems(
+                            host = host,
+                            imAiThreadKey = imAiThreadKey,
+                            onDismiss = dismiss,
+                            imAutoTranslate = imAutoTranslate,
+                            detectedSourceLang = detectedSourceLang,
+                            targetLang = targetLang,
+                            onToggleAutoTranslate = { host.toggleChatTranslationThreadAuto(imConversationId) },
+                            onOpenFullLog = onOpenFullLog,
+                            openName = openName,
+                            onCloseThread = { closeImThread(id) },
+                            showBlockAction = id != me,
+                            isConnected = isConnected,
+                            blocked = blocked,
+                            onToggleBlock = {
+                                val _ = runConnectedSessionAction(
+                                    session = host.session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = { imError = it },
+                                ) {
+                                    if (blocked) {
+                                        host.session.unmuteEntity(id, openName)
+                                    } else {
+                                        host.session.muteEntity(id, openName, isObject = false)
+                                    }
+                                }
+                            },
+                        )
+                    },
+                )
                 ChatVoiceCallFeedbackBanner(
                     controller = imCallController,
                     canRetry = sid != null,
@@ -2442,6 +2522,22 @@ private fun Messages(
                     dictationKey = imDraftKey,
                     canAutoSend = isConnected || host.canQueueOutboundChat(),
                     onDictationError = { imError = it },
+                    leadingOverflowActions = if (id != me && id != Messages.NULL_UUID) {
+                        listOf(
+                            AdaptiveActionItem(
+                                label = stringResource(
+                                    R.string.inventory_share_picker_open_cd,
+                                    LocaleFormatters.isolateBidi(openName),
+                                ),
+                                icon = Icons.Filled.Share,
+                                enabled = isConnected,
+                                onClick = { host.openInventorySharePicker(id, openName) },
+                                testTag = "im_share_inventory_button",
+                            ),
+                        )
+                    } else {
+                        emptyList()
+                    },
                     leadingControl = if (id != me && id != Messages.NULL_UUID) {
                         {
                             ThemedIconButton(
@@ -3255,10 +3351,10 @@ private fun GroupsChat(
             ) {
                 LazyColumn(
                     modifier = Modifier
-                        .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                        .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                         .fillMaxSize()
                         .testTag("group_conversations_list"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
                     verticalArrangement = Arrangement.spacedBy(look.listSpacing),
                 ) {
                     items(displayedGroups, key = { it.id }) { g ->
@@ -3493,245 +3589,273 @@ private fun GroupsChat(
                         )
                         .testTag("group_session_view"),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        ThemedIconButton(
-                            onClick = { chatNavigationState.clearActiveGroup() },
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.chat_action_back_cd))
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = resolvedGroupName,
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.linkpointHeading(),
-                            )
-                            Text(
-                                text = if (gid in activeSessions) {
-                                    stringResource(R.string.chat_group_session_active)
-                                } else {
-                                    stringResource(R.string.chat_group_session_starting)
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.linkpointPoliteStatus(),
-                            )
-                        }
-                        GroupHeaderRosterToggle(
-                            groupId = gid,
-                            rostersFlow = host.session.groupSessionRosters,
-                            isOpen = showRoster,
-                            onToggle = { showRoster = !showRoster },
-                        )
-                        TranscriptSearchHeaderButton(
-                            isOpen = groupSearchState.isOpen,
+                    val groupRosterStateDesc = stringResource(
+                        if (showRoster) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
+                    )
+                    val groupSecondaryHeaderActions = listOf(
+                        AdaptiveActionItem(
+                            label = stringResource(R.string.social_chat_roster),
+                            icon = Icons.Filled.Groups,
+                            selected = showRoster,
+                            stateDescription = groupRosterStateDesc,
+                            onClick = { showRoster = !showRoster },
+                            testTag = "group_roster_toggle_button",
+                            inlineContent = {
+                                GroupHeaderRosterToggle(
+                                    groupId = gid,
+                                    rostersFlow = host.session.groupSessionRosters,
+                                    isOpen = showRoster,
+                                    onToggle = { showRoster = !showRoster },
+                                )
+                            },
+                        ),
+                        AdaptiveActionItem(
+                            label = stringResource(
+                                R.string.social_voice_start_call_cd,
+                                LocaleFormatters.isolateBidi(resolvedGroupName),
+                            ),
+                            icon = Icons.Filled.Call,
+                            enabled = !groupCallController.isBusy,
+                            onClick = groupCallController.requestAndStart,
+                            testTag = "group_voice_call_button",
+                            inlineContent = {
+                                ChatVoiceCallIconButton(
+                                    controller = groupCallController,
+                                    label = resolvedGroupName,
+                                    testTag = "group_voice_call_button",
+                                )
+                            },
+                        ),
+                    )
+                    AdaptiveHeaderActionBar(
+                        contentPadding = PaddingValues(end = 8.dp),
+                        horizontalSpacing = 4.dp,
+                        leadingAction = {
+                            ThemedIconButton(
+                                onClick = { chatNavigationState.clearActiveGroup() },
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.chat_action_back_cd))
+                            }
+                        },
+                        title = {
+                            Column {
+                                Text(
+                                    text = resolvedGroupName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.linkpointHeading(),
+                                )
+                                Text(
+                                    text = if (gid in activeSessions) {
+                                        stringResource(R.string.chat_group_session_active)
+                                    } else {
+                                        stringResource(R.string.chat_group_session_starting)
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.linkpointPoliteStatus(),
+                                )
+                            }
+                        },
+                        primaryAction = AdaptiveActionItem(
+                            label = stringResource(R.string.chat_inline_search_open_cd),
                             onClick = { groupSearchState.toggle() },
                             testTag = "group_search_button",
-                        )
-                        ChatVoiceCallIconButton(
-                            controller = groupCallController,
-                            label = resolvedGroupName,
-                            testTag = "group_voice_call_button",
-                        )
-                        Box {
-                            ThemedIconButton(
-                                onClick = { showGroupOverflowMenu = true },
+                            inlineContent = {
+                                TranscriptSearchHeaderButton(
+                                    isOpen = groupSearchState.isOpen,
+                                    onClick = { groupSearchState.toggle() },
+                                    testTag = "group_search_button",
+                                )
+                            },
+                        ),
+                        secondaryActions = groupSecondaryHeaderActions,
+                        overflowExpanded = showGroupOverflowMenu,
+                        onOverflowExpandedChange = { showGroupOverflowMenu = it },
+                        overflowButtonTestTag = "group_header_more_button",
+                        overflowMenuTestTag = "group_header_more_menu",
+                        alwaysOverflowActions = { dismiss ->
+                            val muteMenuLabel = when (activeSilenceRule) {
+                                null -> stringResource(R.string.group_mute_chip_label)
+
+                                GroupSilenceRule.Indefinite -> stringResource(R.string.group_mute_status_indefinite)
+
+                                GroupSilenceRule.UntilRelog -> stringResource(R.string.group_mute_status_until_relog)
+
+                                is GroupSilenceRule.SnoozedUntil -> {
+                                    val mins = GroupChatSilenceState.remainingMinutes(
+                                        activeSilenceRule.expiresAtMs,
+                                        silenceClockMs,
+                                    )
+                                    pluralStringResource(R.plurals.group_mute_status_snoozed_short, mins, mins)
+                                }
+                            }
+                            ThemedDropdownMenuItem(
+                                text = { Text(muteMenuLabel) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (activeSilenceRule != null) {
+                                            Icons.Filled.NotificationsOff
+                                        } else {
+                                            Icons.Filled.Notifications
+                                        },
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    dismiss()
+                                    showGroupMuteMenu = true
+                                },
                                 modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("group_header_more_button"),
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("group_overflow_mute_item"),
+                            )
+                            val groupAutoTranslateLabel = if (
+                                groupAutoTranslate &&
+                                !detectedSourceLang.isNullOrBlank() &&
+                                detectedSourceLang != targetLang
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.MoreVert,
-                                    contentDescription = stringResource(R.string.tab_more),
+                                stringResource(
+                                    R.string.social_chat_auto_translate_pair,
+                                    detectedSourceLang.uppercase(Locale.ROOT),
+                                    targetLang.uppercase(Locale.ROOT),
+                                )
+                            } else if (groupAutoTranslate) {
+                                stringResource(
+                                    R.string.social_chat_auto_translate_target,
+                                    targetLang.uppercase(Locale.ROOT),
+                                )
+                            } else {
+                                stringResource(R.string.social_chat_auto_translate_chip)
+                            }
+                            ThemedDropdownMenuItem(
+                                text = { Text(groupAutoTranslateLabel) },
+                                leadingIcon = {
+                                    Icon(Icons.Filled.Translate, contentDescription = null)
+                                },
+                                trailingIcon = if (groupAutoTranslate) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                selected = groupAutoTranslate,
+                                onClick = {
+                                    dismiss()
+                                    host.toggleChatTranslationThreadAuto(groupConversationId)
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("group_auto_translate_chip"),
+                            )
+                            ThemedDropdownMenuItem(
+                                text = {
+                                    Text(
+                                        pluralStringResource(
+                                            R.plurals.chat_group_notices_button,
+                                            sessionNotices.size,
+                                            sessionNotices.size,
+                                        ),
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Filled.Campaign, contentDescription = null)
+                                },
+                                trailingIcon = if (showNotices) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                selected = showNotices,
+                                onClick = {
+                                    dismiss()
+                                    showNotices = !showNotices
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("group_session_notices_toggle"),
+                            )
+                            if (onOpenFullLog != null) {
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
+                                    leadingIcon = {
+                                        Icon(Icons.Filled.History, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        dismiss()
+                                        onOpenFullLog()
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("group_overflow_logs_item"),
                                 )
                             }
-                            ThemedDropdownMenu(
-                                expanded = showGroupOverflowMenu,
-                                onDismissRequest = { showGroupOverflowMenu = false },
-                                modifier = Modifier.testTag("group_header_more_menu"),
-                            ) {
-                                val muteMenuLabel = when (activeSilenceRule) {
-                                    null -> stringResource(R.string.group_mute_chip_label)
-
-                                    GroupSilenceRule.Indefinite -> stringResource(R.string.group_mute_status_indefinite)
-
-                                    GroupSilenceRule.UntilRelog -> stringResource(R.string.group_mute_status_until_relog)
-
-                                    is GroupSilenceRule.SnoozedUntil -> {
-                                        val mins = GroupChatSilenceState.remainingMinutes(
-                                            activeSilenceRule.expiresAtMs,
-                                            silenceClockMs,
-                                        )
-                                        pluralStringResource(R.plurals.group_mute_status_snoozed_short, mins, mins)
-                                    }
-                                }
+                            ChatAiOptOutMenuItem(host, groupAiThreadKey, dismiss, "group_overflow_ai_optout_item")
+                            if (gid in activeSessions) {
                                 ThemedDropdownMenuItem(
-                                    text = { Text(muteMenuLabel) },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = if (activeSilenceRule != null) {
-                                                Icons.Filled.NotificationsOff
-                                            } else {
-                                                Icons.Filled.Notifications
-                                            },
-                                            contentDescription = null,
-                                        )
-                                    },
-                                    onClick = {
-                                        showGroupOverflowMenu = false
-                                        showGroupMuteMenu = true
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("group_overflow_mute_item"),
-                                )
-                                val groupAutoTranslateLabel = if (
-                                    groupAutoTranslate &&
-                                    !detectedSourceLang.isNullOrBlank() &&
-                                    detectedSourceLang != targetLang
-                                ) {
-                                    stringResource(
-                                        R.string.social_chat_auto_translate_pair,
-                                        detectedSourceLang.uppercase(Locale.ROOT),
-                                        targetLang.uppercase(Locale.ROOT),
-                                    )
-                                } else if (groupAutoTranslate) {
-                                    stringResource(
-                                        R.string.social_chat_auto_translate_target,
-                                        targetLang.uppercase(Locale.ROOT),
-                                    )
-                                } else {
-                                    stringResource(R.string.social_chat_auto_translate_chip)
-                                }
-                                ThemedDropdownMenuItem(
-                                    text = { Text(groupAutoTranslateLabel) },
-                                    leadingIcon = {
-                                        Icon(Icons.Filled.Translate, contentDescription = null)
-                                    },
-                                    trailingIcon = if (groupAutoTranslate) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Filled.Check,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                    selected = groupAutoTranslate,
-                                    onClick = {
-                                        showGroupOverflowMenu = false
-                                        host.toggleChatTranslationThreadAuto(groupConversationId)
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("group_auto_translate_chip"),
-                                )
-                                ThemedDropdownMenuItem(
+                                    enabled = isConnected,
                                     text = {
                                         Text(
-                                            pluralStringResource(
-                                                R.plurals.chat_group_notices_button,
-                                                sessionNotices.size,
-                                                sessionNotices.size,
-                                            ),
+                                            text = stringResource(R.string.social_chat_leave),
+                                            color = MaterialTheme.colorScheme.error,
                                         )
                                     },
                                     leadingIcon = {
-                                        Icon(Icons.Filled.Campaign, contentDescription = null)
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error,
+                                        )
                                     },
-                                    trailingIcon = if (showNotices) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Filled.Check,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                    selected = showNotices,
                                     onClick = {
-                                        showGroupOverflowMenu = false
-                                        showNotices = !showNotices
+                                        dismiss()
+                                        if (runConnectedSessionAction(
+                                                session = host.session,
+                                                disconnectedMessage = disconnectedMsg,
+                                                onDisconnected = { groupError = it },
+                                            ) {
+                                                host.session.leaveGroupSession(gid)
+                                            }
+                                        ) {
+                                            host.chatDrafts.clear(groupDraftKey)
+                                            chatNavigationState.clearActiveGroup()
+                                            chatNavigationState.clearTranscriptSearch(ChatConversationKey.Group(gid))
+                                            chatNavigationState.clearScrollAnchor(ChatConversationKey.Group(gid))
+                                        }
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("group_session_notices_toggle"),
+                                        .testTag("group_session_leave_button"),
                                 )
-                                if (onOpenFullLog != null) {
-                                    ThemedDropdownMenuItem(
-                                        text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
-                                        leadingIcon = {
-                                            Icon(Icons.Filled.History, contentDescription = null)
-                                        },
-                                        onClick = {
-                                            showGroupOverflowMenu = false
-                                            onOpenFullLog()
-                                        },
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("group_overflow_logs_item"),
-                                    )
-                                }
-                                ChatAiOptOutMenuItem(host, groupAiThreadKey, { showGroupOverflowMenu = false }, "group_overflow_ai_optout_item")
-                                if (gid in activeSessions) {
-                                    ThemedDropdownMenuItem(
-                                        enabled = isConnected,
-                                        text = {
-                                            Text(
-                                                text = stringResource(R.string.social_chat_leave),
-                                                color = MaterialTheme.colorScheme.error,
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.error,
-                                            )
-                                        },
-                                        onClick = {
-                                            showGroupOverflowMenu = false
-                                            if (runConnectedSessionAction(
-                                                    session = host.session,
-                                                    disconnectedMessage = disconnectedMsg,
-                                                    onDisconnected = { groupError = it },
-                                                ) {
-                                                    host.session.leaveGroupSession(gid)
-                                                }
-                                            ) {
-                                                host.chatDrafts.clear(groupDraftKey)
-                                                chatNavigationState.clearActiveGroup()
-                                                chatNavigationState.clearTranscriptSearch(ChatConversationKey.Group(gid))
-                                                chatNavigationState.clearScrollAnchor(ChatConversationKey.Group(gid))
-                                            }
-                                        },
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("group_session_leave_button"),
-                                    )
-                                }
                             }
-                            GroupMuteOptionsMenu(
-                                expanded = showGroupMuteMenu,
-                                onDismiss = { showGroupMuteMenu = false },
-                                hasActiveRule = activeSilenceRule != null,
-                                onUnmute = { host.unmuteGroup(gid) },
-                                onSilence = { duration -> host.silenceGroup(gid, duration) },
-                            )
-                        }
-                    }
+                        },
+                        trailingPinnedAction = {
+                            Box {
+                                GroupMuteOptionsMenu(
+                                    expanded = showGroupMuteMenu,
+                                    onDismiss = { showGroupMuteMenu = false },
+                                    hasActiveRule = activeSilenceRule != null,
+                                    onUnmute = { host.unmuteGroup(gid) },
+                                    onSilence = { duration -> host.silenceGroup(gid, duration) },
+                                )
+                            }
+                        },
+                    )
                     ChatVoiceCallFeedbackBanner(
                         controller = groupCallController,
                         canRetry = isConnected,
@@ -4633,7 +4757,7 @@ internal fun TranscriptList(
     Box(modifier = modifier.fillMaxWidth()) {
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
-            maxWidth = Dp.Unspecified,
+            listModifier = Modifier.testTag("chat_transcript_list"),
             state = listState,
             contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -4989,6 +5113,7 @@ private fun Composer(
     canAutoSend: Boolean = true,
     onDictationError: ((String) -> Unit)? = null,
     leadingControl: (@Composable () -> Unit)? = null,
+    leadingOverflowActions: List<AdaptiveActionItem> = emptyList(),
     replyTranslateEnabled: Boolean = false,
     onToggleReplyTranslate: (() -> Unit)? = null,
     smartReplyBanner: (@Composable () -> Unit)? = null,
@@ -5119,11 +5244,13 @@ private fun Composer(
     val composerBarModifier = if (isPipBoy) {
         Modifier
             .fillMaxWidth()
+            .shellOverlayBottomPadding()
             .pipBoyCornerBrackets(color = cs.primary)
             .testTag("chat_composer_bar")
     } else {
         Modifier
             .fillMaxWidth()
+            .shellOverlayBottomPadding()
             .testTag("chat_composer_bar")
     }
     ThemedSurface(
@@ -5159,154 +5286,148 @@ private fun Composer(
                     controller = composerAssist,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    leadingControl?.invoke()
-                    ThemedTextField(
-                        value = autoReplace.fieldValue,
-                        onValueChange = composerAssist.onFieldValueChange,
-                        textStyle = if (isPipBoy) {
-                            MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
-                        } else {
-                            MaterialTheme.typography.bodyLarge
-                        },
-                        leadingIcon = if (isPipBoy) {
-                            { PipBoyTerminalPromptPrefix(testTagValue = "chat_composer_pipboy_prompt") }
-                        } else {
-                            null
-                        },
-                        placeholder = {
-                            Text(
-                                text = hint,
-                                style = if (isPipBoy) {
-                                    MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
-                                } else {
-                                    MaterialTheme.typography.bodyLarge
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        accessibilityLabel = accessibilityLabel,
-                        isError = errorMessage != null,
-                        supportingText = errorMessage?.let { msg ->
-                            {
-                                Text(
-                                    text = msg,
-                                    modifier = Modifier
-                                        .testTag("chat_composer_error")
-                                        .linkpointAssertiveAlert(),
-                                )
-                            }
-                        },
-                        shape = if (isPipBoy) RectangleShape else MaterialTheme.shapes.medium,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(
-                            onSend = {
-                                if (text.isNotBlank()) sendWithText(text)
-                            },
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .onPreviewKeyEvent(composerAssist.handlePreviewKeyEvent)
-                            .onFocusChanged {
-                                isFocused = it.isFocused
-                                onFocusChange(it.isFocused)
-                            }
-                            .linkpointFieldError(errorMessage)
-                            .testTag("chat_composer_input"),
-                        maxLines = 4,
-                    )
+                val isListening = dictationState is DictationState.Listening
+                val dictateStateLabel = if (isListening) {
+                    stringResource(R.string.world_world_chat_bar_dictate_state_listening)
+                } else {
+                    stringResource(R.string.world_world_chat_bar_dictate_state_idle)
+                }
+                val dictateActionLabel = if (isListening) {
+                    stringResource(R.string.world_world_chat_bar_dictate_stop)
+                } else {
+                    stringResource(R.string.world_world_chat_bar_dictate_start)
+                }
+                val historyRecallLabel = stringResource(R.string.social_chat_history_prev_cd)
+                val replyTranslateLabel = stringResource(R.string.social_chat_reply_translate_toggle_cd)
+                val composerSecondaryActions = buildList {
                     if (composerAssist.hasHistory && !composerAssist.isRecalling && text.isEmpty()) {
-                        ThemedIconButton(
-                            onClick = composerAssist.onRecallPrevious,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("chat_composer_history_recall"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.KeyboardArrowUp,
-                                contentDescription = stringResource(R.string.social_chat_history_prev_cd),
-                                tint = cs.onSurfaceVariant,
-                            )
-                        }
+                        add(
+                            AdaptiveActionItem(
+                                label = historyRecallLabel,
+                                icon = Icons.Filled.KeyboardArrowUp,
+                                iconTint = cs.onSurfaceVariant,
+                                onClick = composerAssist.onRecallPrevious,
+                                testTag = "chat_composer_history_recall",
+                            ),
+                        )
                     }
                     if (speechRecognitionAvailable) {
-                        val isListening = dictationState is DictationState.Listening
-                        val dictateStateLabel = if (isListening) {
-                            stringResource(R.string.world_world_chat_bar_dictate_state_listening)
-                        } else {
-                            stringResource(R.string.world_world_chat_bar_dictate_state_idle)
-                        }
-                        ThemedIconButton(
-                            onClick = {
-                                if (isListening) {
-                                    performHaptic(HapticEffect.TOGGLE_OFF)
-                                    dictationController.stopListening()
-                                } else {
-                                    dictateMicRequester.request(
-                                        onGranted = { startDictation() },
-                                        onDenied = {
-                                            performHaptic(HapticEffect.REJECT)
-                                            onDictationError?.invoke(micPermissionDeniedMsg)
-                                        },
+                        add(
+                            AdaptiveActionItem(
+                                label = dictateActionLabel,
+                                icon = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
+                                iconTint = if (isListening) cs.error else cs.onSurfaceVariant,
+                                stateDescription = dictateStateLabel,
+                                playInteractionSound = false,
+                                onClick = {
+                                    if (isListening) {
+                                        performHaptic(HapticEffect.TOGGLE_OFF)
+                                        dictationController.stopListening()
+                                    } else {
+                                        dictateMicRequester.request(
+                                            onGranted = { startDictation() },
+                                            onDenied = {
+                                                performHaptic(HapticEffect.REJECT)
+                                                onDictationError?.invoke(micPermissionDeniedMsg)
+                                            },
+                                        )
+                                    }
+                                },
+                                testTag = "chat_composer_dictate",
+                            ),
+                        )
+                    }
+                    if (onToggleReplyTranslate != null) {
+                        add(
+                            AdaptiveActionItem(
+                                label = replyTranslateLabel,
+                                icon = Icons.Filled.Translate,
+                                selected = replyTranslateEnabled,
+                                iconTint = if (replyTranslateEnabled) cs.primary else cs.onSurfaceVariant,
+                                onClick = onToggleReplyTranslate,
+                                testTag = "chat_composer_translate_toggle",
+                            ),
+                        )
+                    }
+                }
+                AdaptiveComposerInputBar(
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalSpacing = 6.dp,
+                    leadingContent = leadingControl,
+                    leadingOverflowActions = leadingOverflowActions,
+                    secondaryActions = composerSecondaryActions,
+                    overflowButtonTestTag = "chat_composer_more_button",
+                    overflowMenuTestTag = "chat_composer_more_menu",
+                    input = {
+                        ThemedTextField(
+                            value = autoReplace.fieldValue,
+                            onValueChange = composerAssist.onFieldValueChange,
+                            textStyle = if (isPipBoy) {
+                                MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
+                            } else {
+                                MaterialTheme.typography.bodyLarge
+                            },
+                            leadingIcon = if (isPipBoy) {
+                                { PipBoyTerminalPromptPrefix(testTagValue = "chat_composer_pipboy_prompt") }
+                            } else {
+                                null
+                            },
+                            placeholder = {
+                                Text(
+                                    text = hint,
+                                    style = if (isPipBoy) {
+                                        MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
+                                    } else {
+                                        MaterialTheme.typography.bodyLarge
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            accessibilityLabel = accessibilityLabel,
+                            isError = errorMessage != null,
+                            supportingText = errorMessage?.let { msg ->
+                                {
+                                    Text(
+                                        text = msg,
+                                        modifier = Modifier
+                                            .testTag("chat_composer_error")
+                                            .linkpointAssertiveAlert(),
                                     )
                                 }
                             },
-                            playInteractionSound = false,
-                            modifier = Modifier
-                                .defaultMinSize(
-                                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                                )
-                                .semantics { stateDescription = dictateStateLabel }
-                                .testTag("chat_composer_dictate"),
-                        ) {
-                            Icon(
-                                imageVector = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
-                                contentDescription = if (isListening) {
-                                    stringResource(R.string.world_world_chat_bar_dictate_stop)
-                                } else {
-                                    stringResource(R.string.world_world_chat_bar_dictate_start)
+                            shape = if (isPipBoy) RectangleShape else MaterialTheme.shapes.medium,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(
+                                onSend = {
+                                    if (text.isNotBlank()) sendWithText(text)
                                 },
-                                tint = if (isListening) cs.error else cs.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    if (onToggleReplyTranslate != null) {
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minWidth = 48.dp)
+                                .onPreviewKeyEvent(composerAssist.handlePreviewKeyEvent)
+                                .onFocusChanged {
+                                    isFocused = it.isFocused
+                                    onFocusChange(it.isFocused)
+                                }
+                                .linkpointFieldError(errorMessage)
+                                .testTag("chat_composer_input"),
+                            maxLines = 4,
+                        )
+                    },
+                    primarySubmit = {
                         ThemedIconButton(
-                            onClick = onToggleReplyTranslate,
-                            checked = replyTranslateEnabled,
+                            onClick = { sendWithText(text) },
+                            enabled = text.isNotBlank(),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("chat_composer_translate_toggle"),
+                                .testTag("chat_composer_send"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Translate,
-                                contentDescription = stringResource(R.string.social_chat_reply_translate_toggle_cd),
-                                tint = if (replyTranslateEnabled) {
-                                    cs.primary
-                                } else {
-                                    cs.onSurfaceVariant
-                                },
-                            )
+                            Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_composer_send_cd))
                         }
-                    }
-                    ThemedIconButton(
-                        onClick = { sendWithText(text) },
-                        enabled = text.isNotBlank(),
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("chat_composer_send"),
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_composer_send_cd))
-                    }
-                }
+                    },
+                )
             }
         }
     }
@@ -5535,11 +5656,10 @@ private class ChatDragDropState {
 }
 
 @Composable
-private fun ImHeaderOverflowMenu(
+private fun ImHeaderOverflowMenuItems(
     host: ViewerHost,
     imAiThreadKey: String,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
     imAutoTranslate: Boolean,
     detectedSourceLang: String?,
     targetLang: String,
@@ -5552,104 +5672,85 @@ private fun ImHeaderOverflowMenu(
     blocked: Boolean,
     onToggleBlock: () -> Unit,
 ) {
-    Box {
-        ThemedIconButton(
-            onClick = { onExpandedChange(true) },
+    val autoTranslateLabel = if (imAutoTranslate && !detectedSourceLang.isNullOrBlank() && detectedSourceLang != targetLang) {
+        stringResource(
+            R.string.social_chat_auto_translate_pair,
+            detectedSourceLang.uppercase(Locale.ROOT),
+            targetLang.uppercase(Locale.ROOT),
+        )
+    } else if (imAutoTranslate) {
+        stringResource(
+            R.string.social_chat_auto_translate_target,
+            targetLang.uppercase(Locale.ROOT),
+        )
+    } else {
+        stringResource(R.string.social_chat_auto_translate_chip)
+    }
+    ThemedDropdownMenuItem(
+        text = { Text(autoTranslateLabel) },
+        leadingIcon = { Icon(imageVector = Icons.Filled.Translate, contentDescription = null) },
+        trailingIcon = if (imAutoTranslate) {
+            {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        } else {
+            null
+        },
+        selected = imAutoTranslate,
+        onClick = {
+            onDismiss()
+            onToggleAutoTranslate()
+        },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("im_auto_translate_chip"),
+    )
+    if (onOpenFullLog != null) {
+        ThemedDropdownMenuItem(
+            text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
+            leadingIcon = { Icon(imageVector = Icons.Filled.History, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                onOpenFullLog()
+            },
             modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("im_header_more_button"),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.MoreVert,
-                contentDescription = stringResource(R.string.tab_more),
-            )
-        }
-        ThemedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { onExpandedChange(false) },
-            modifier = Modifier.testTag("im_header_more_menu"),
-        ) {
-            val autoTranslateLabel = if (imAutoTranslate && !detectedSourceLang.isNullOrBlank() && detectedSourceLang != targetLang) {
-                stringResource(
-                    R.string.social_chat_auto_translate_pair,
-                    detectedSourceLang.uppercase(Locale.ROOT),
-                    targetLang.uppercase(Locale.ROOT),
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("im_overflow_logs_item"),
+        )
+    }
+    ThemedDropdownMenuItem(
+        text = { Text(stringResource(R.string.chat_im_close_thread_cd, LocaleFormatters.isolateBidi(openName))) },
+        leadingIcon = { Icon(imageVector = Icons.Filled.Close, contentDescription = null) },
+        onClick = {
+            onDismiss()
+            onCloseThread()
+        },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("im_header_close_button"),
+    )
+    ChatAiOptOutMenuItem(host, imAiThreadKey, onDismiss, "im_overflow_ai_optout_item")
+    if (showBlockAction) {
+        ThemedDropdownMenuItem(
+            enabled = isConnected,
+            text = {
+                Text(
+                    text = if (blocked) stringResource(R.string.chat_action_unblock) else stringResource(R.string.chat_action_block),
+                    color = if (blocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                 )
-            } else if (imAutoTranslate) {
-                stringResource(
-                    R.string.social_chat_auto_translate_target,
-                    targetLang.uppercase(Locale.ROOT),
-                )
-            } else {
-                stringResource(R.string.social_chat_auto_translate_chip)
-            }
-            ThemedDropdownMenuItem(
-                text = { Text(autoTranslateLabel) },
-                leadingIcon = { Icon(imageVector = Icons.Filled.Translate, contentDescription = null) },
-                trailingIcon = if (imAutoTranslate) {
-                    {
-                        Icon(
-                            imageVector = Icons.Filled.Check,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                } else {
-                    null
-                },
-                selected = imAutoTranslate,
-                onClick = {
-                    onExpandedChange(false)
-                    onToggleAutoTranslate()
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("im_auto_translate_chip"),
-            )
-            if (onOpenFullLog != null) {
-                ThemedDropdownMenuItem(
-                    text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
-                    leadingIcon = { Icon(imageVector = Icons.Filled.History, contentDescription = null) },
-                    onClick = {
-                        onExpandedChange(false)
-                        onOpenFullLog()
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("im_overflow_logs_item"),
-                )
-            }
-            ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.chat_im_close_thread_cd, LocaleFormatters.isolateBidi(openName))) },
-                leadingIcon = { Icon(imageVector = Icons.Filled.Close, contentDescription = null) },
-                onClick = {
-                    onExpandedChange(false)
-                    onCloseThread()
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("im_header_close_button"),
-            )
-            ChatAiOptOutMenuItem(host, imAiThreadKey, { onExpandedChange(false) }, "im_overflow_ai_optout_item")
-            if (showBlockAction) {
-                ThemedDropdownMenuItem(
-                    enabled = isConnected,
-                    text = {
-                        Text(
-                            text = if (blocked) stringResource(R.string.chat_action_unblock) else stringResource(R.string.chat_action_block),
-                            color = if (blocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                        )
-                    },
-                    onClick = {
-                        onExpandedChange(false)
-                        onToggleBlock()
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("im_overflow_block_item"),
-                )
-            }
-        }
+            },
+            onClick = {
+                onDismiss()
+                onToggleBlock()
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("im_overflow_block_item"),
+        )
     }
 }
 

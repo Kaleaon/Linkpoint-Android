@@ -13,6 +13,7 @@
 
 # filament_rendering
 /app/src/main/kotlin/app/linkpoint/viewer/world/ @Kaleaon
+/world/src/main/kotlin/app/linkpoint/viewer/world/ @Kaleaon
 /materials/ @Kaleaon
 /app/src/main/assets/materials/ @Kaleaon
 /app/src/main/cpp/ @Kaleaon
@@ -42,6 +43,7 @@
 /gradle/signing.gradle.kts @Kaleaon
 /gradle.properties @Kaleaon
 /app/build.gradle.kts @Kaleaon
+/world/build.gradle.kts @Kaleaon
 /core/build.gradle.kts @Kaleaon
 /mockgrid/build.gradle.kts @Kaleaon
 /wear/build.gradle.kts @Kaleaon

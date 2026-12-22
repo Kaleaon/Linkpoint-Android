@@ -340,6 +340,7 @@
     <string name="hud_layout_edit_2d_nudge_up">نقل %1$s للأعلى بمقدار خلية شبكة واحدة</string>
     <string name="hud_layout_edit_2d_reset_button">إعادة تعيين التخطيط</string>
     <string name="hud_layout_edit_2d_reset_cluster">إعادة تعيين %1$s إلى الموضع الافتراضي</string>
+    <string name="hud_layout_edit_2d_reset_undo">تمت إعادة تعيين مواضع مجموعات HUD ثنائية الأبعاد إلى الافتراضيات</string>
     <string name="hud_layout_global_scale_label">مقياس HUD العام</string>
     <string name="hud_layout_global_scale_summary">ينطبق على جميع تراكبات HUD المرتداة إلى جانب أي تكبير أو تصغير فردي بالقرص.</string>
     <string name="hud_layout_padding_bottom_label">الهامش السفلي</string>
@@ -355,6 +356,7 @@
     <string name="hud_layout_panel_summary">غيّر حجم واجهات HUD المرتداة بشكل عام واضبط هوامش حواف العرض حتى تبقى التراكبات بعيدة عن النتوءات والحواف المنحنية وأزرار التحكم السفلية.</string>
     <string name="hud_layout_preview_cd">معاينة تخطيط تراكب HUD تعرض المقياس %1$d%% والهامش الأفقي %2$d%% والعلوي %3$d%% والسفلي %4$d%%</string>
     <string name="hud_layout_reset_button">إعادة تعيين تخطيط HUD</string>
+    <string name="hud_layout_reset_undo">تمت إعادة تعيين تخطيط HUD إلى الافتراضيات</string>
     <string name="hud_layout_section_title">تراكبات HUD والهوامش</string>
     <string name="hud_visibility_action_cluster_summary">أدوات الطيران والكاميرا وHUD المثبتة</string>
     <string name="hud_visibility_action_cluster_title">مجموعة الإجراءات</string>
@@ -1345,6 +1347,9 @@
         <item quantity="other">تم إنشاء %1$d كائن.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">اختر ملف PrimForge Studio (.pfs) محفوظًا لفحص أهلية القطعة ورسوم الرفع قبل الإنشاء.</string>
+    <string name="world_build_rez_studio_plan_error_open_file">تعذر فتح الملف المحدد.</string>
+    <string name="world_build_rez_studio_plan_failed_blocked_by_session">حظرت جلسة العارض إنشاء الكائن \"%1$s\".</string>
+    <string name="world_build_rez_studio_plan_failed_object_update_timeout">انتهت مهلة انتظار تحديث الكائن ObjectUpdate من المحاكي للكائن \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="zero">فشل الإنشاء (%2$s). لم يتم إنشاء أي كائن في العالم (%1$d).</item>
         <item quantity="one">فشل الإنشاء (%2$s). تم إنشاء كائن واحد (%1$d) في العالم.</item>
@@ -1353,7 +1358,28 @@
         <item quantity="many">فشل الإنشاء (%2$s). تم إنشاء %1$d كائنًا في العالم.</item>
         <item quantity="other">فشل الإنشاء (%2$s). تم إنشاء %1$d كائن في العالم.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_failed_unexpected">فشل إنشاء خطة الاستوديو.</string>
     <string name="world_build_rez_studio_plan_here">إنشاء خطة الاستوديو هنا</string>
+    <string name="world_build_rez_studio_plan_interrupted_after_prim">انقطع الاتصال بعد إنشاء الكائن \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_after_prims">
+        <item quantity="zero">انقطع الاتصال بعد إنشاء %1$d من أصل لا كائنات (%2$d).</item>
+        <item quantity="one">انقطع الاتصال بعد إنشاء %1$d من أصل كائن واحد (%2$d).</item>
+        <item quantity="two">انقطع الاتصال بعد إنشاء %1$d من أصل كائنين (%2$d).</item>
+        <item quantity="few">انقطع الاتصال بعد إنشاء %1$d من أصل %2$d كائنات.</item>
+        <item quantity="many">انقطع الاتصال بعد إنشاء %1$d من أصل %2$d كائنًا.</item>
+        <item quantity="other">انقطع الاتصال بعد إنشاء %1$d من أصل %2$d كائن.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_awaiting_object_update">انقطع الاتصال أثناء انتظار تحديث الكائن ObjectUpdate من المحاكي للكائن \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
+        <item quantity="zero">انقطع الاتصال قبل ربط أي كائن منشأ (%1$d).</item>
+        <item quantity="one">انقطع الاتصال قبل ربط كائن واحد منشأ (%1$d).</item>
+        <item quantity="two">انقطع الاتصال قبل ربط كائنين منشأين (%1$d).</item>
+        <item quantity="few">انقطع الاتصال قبل ربط %1$d كائنات منشأة.</item>
+        <item quantity="many">انقطع الاتصال قبل ربط %1$d كائنًا منشأً.</item>
+        <item quantity="other">انقطع الاتصال قبل ربط %1$d كائن منشأ.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">انقطع الاتصال قبل رفع الخامة %1$d من %2$d.</string>
+    <string name="world_build_rez_studio_plan_interrupted_connection_lost">فُقد الاتصال أثناء الإنشاء.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="zero">انقطع الاتصال (%2$s). لم يتم إنشاء أي كائن في العالم (%1$d). احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
         <item quantity="one">انقطع الاتصال (%2$s). تم إنشاء كائن واحد (%1$d) في العالم. احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
@@ -1372,6 +1398,18 @@
         <item quantity="other">%1$d نسيج محلي مشار إليه</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">القطعة: %1$s</string>
+    <string name="world_build_rez_studio_plan_parse_empty_file">ملف خطة الاستوديو فارغ.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_json">بيانات JSON لخطة الاستوديو .pfs غير صالحة.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">أحد مدخلات الخامات المحلية يفتقد معرف UUID صالحًا في localTextureId.</string>
+    <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
+        <item quantity="zero">فهرس الكائن الجذر %1$d خارج النطاق لعدم وجود كائنات (%2$d).</item>
+        <item quantity="one">فهرس الكائن الجذر %1$d خارج النطاق لكائن واحد (%2$d).</item>
+        <item quantity="two">فهرس الكائن الجذر %1$d خارج النطاق لكائنين (%2$d).</item>
+        <item quantity="few">فهرس الكائن الجذر %1$d خارج النطاق لـ %2$d كائنات.</item>
+        <item quantity="many">فهرس الكائن الجذر %1$d خارج النطاق لـ %2$d كائنًا.</item>
+        <item quantity="other">فهرس الكائن الجذر %1$d خارج النطاق لـ %2$d كائن.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parse_unsupported_version">إصدار مخطط .pfs غير مدعوم %1$d (المتوقع %2$d).</string>
     <string name="world_build_rez_studio_plan_permission_allowed">إنشاء الكائنات: مسموح</string>
     <string name="world_build_rez_studio_plan_permission_denied">إنشاء الكائنات: مرفوض</string>
     <string name="world_build_rez_studio_plan_phase_linking">جارٍ ربط المجموعة: %1$s</string>

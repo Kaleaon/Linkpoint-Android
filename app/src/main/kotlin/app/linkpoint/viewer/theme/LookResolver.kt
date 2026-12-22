@@ -186,6 +186,7 @@ enum class PreviewCardChrome {
     MAC_AQUA_PINSTRIPE,
     CRT_TERMINAL,
     METRO_FLAT,
+    PSP_XMB_FROSTED,
 }
 
 /**
@@ -366,6 +367,8 @@ data class ResolvedLook(
     val viewportOverlayBorder: BorderStroke?,
     val cardAccentBarWidth: Dp,
     val cardAccentBarColor: Color,
+    val cardAccentOutlineWidth: Dp = 0.dp,
+    val cardAccentOutlineColor: Color = Color.Transparent,
     val cardTopRuleWidth: Dp,
     val cardBottomRuleWidth: Dp,
     val cardTonalElevation: Dp,
@@ -451,6 +454,7 @@ data class ResolvedLook(
     val controlBorderWidth: Dp,
     val uppercaseLabels: Boolean,
     val headerLetterSpacing: Float,
+    val segmentedDividerAlpha: Float = 0.45f,
     val monoFontFamily: FontFamily,
     val measure: Dp?,
     // Palette-level visual effects resolved from PaletteDef.effects (palette-schema.v2.json)
@@ -719,15 +723,15 @@ object LookResolver {
     }
 
     /**
-     * Convenience overload deriving [ResolvedDensityTokens] from [LayoutPack.densityProfile],
-     * preserving the Swiss Grid 8dp / 16dp / 24dp modular rhythm when [LayoutPack.navChrome]
-     * is [NavChrome.SWISS_GRID] and Frutiger Aero's layout gap/spacing overrides when
-     * [LayoutPack.navChrome] is [NavChrome.FRUTIGER_AERO].
+     * Resolves [ResolvedDensityTokens] from [layout], preserving the Swiss Grid 8dp / 16dp / 24dp
+     * modular rhythm when [LayoutPack.navChrome] is [NavChrome.SWISS_GRID], honoring
+     * [NavChrome.FRUTIGER_AERO] spacing overrides, and clamping positive [LayoutLook.gap] to
+     * `4.dp..6.dp` for [DensityProfile.COMPACT] packs (such as Brutalist `4.dp`).
      */
     fun densityTokensFor(layout: LayoutPack): ResolvedDensityTokens {
         val base = densityTokensFor(layout.densityProfile)
-        return when (layout.navChrome) {
-            NavChrome.SWISS_GRID -> base.copy(
+        return when {
+            layout.navChrome == NavChrome.SWISS_GRID -> base.copy(
                 rowVerticalPadding = 16.dp,
                 listSpacing = 16.dp,
                 screenPadding = 16.dp,
@@ -735,15 +739,24 @@ object LookResolver {
                 sectionSpacing = 24.dp,
             )
 
-            NavChrome.FRUTIGER_AERO -> base.copy(
+            layout.navChrome == NavChrome.FRUTIGER_AERO -> base.copy(
                 listSpacing = layout.look.gap,
                 screenPadding = layout.spacingUnit,
                 cardPadding = layout.spacingUnit,
             )
 
+            layout.densityProfile == DensityProfile.COMPACT && layout.look.gap > 0.dp ->
+                base.copy(listSpacing = layout.look.gap.coerceIn(4.dp, 6.dp))
+
             else -> base
         }
     }
+
+    /**
+     * Resolves the bottom divider opacity for [SegStyle.TEXT] segmented sub-view bars:
+     * opaque (`1.0f`) for flat [NavChrome.BRUTALIST] chrome, `0.45f` otherwise.
+     */
+    fun segmentedDividerAlphaFor(layout: LayoutPack): Float = if (layout.navChrome == NavChrome.BRUTALIST) 1.0f else 0.45f
 
     /**
      * Resolves the navigation indicator shape from [LayoutPack.look] and
@@ -1363,10 +1376,11 @@ object LookResolver {
 
         NavChrome.TOP_PIVOT -> PreviewCardChrome.METRO_FLAT
 
+        NavChrome.PSP_XMB -> PreviewCardChrome.PSP_XMB_FROSTED
+
         NavChrome.ORBITAL_HUD,
         NavChrome.COMPACT_DOCK,
         NavChrome.M3_EXPRESSIVE,
-        NavChrome.PSP_XMB,
         -> PreviewCardChrome.STANDARD
     }
 
@@ -1567,7 +1581,7 @@ object LookResolver {
         val viewportOverlayBorder = if (look.card == CardStyle.FLAT) {
             val overlayBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
                 fg = rawBorderColor,
-                bg1 = Color.Black,
+                bg1 = colorScheme.scrim,
                 bg2 = viewportOverlaySurface.copy(alpha = 1f),
                 minRatio = ColorContrast.WCAG_AA_CHROME,
             )
@@ -1584,6 +1598,19 @@ object LookResolver {
         val cardAccentBarColor = when (look.card) {
             CardStyle.CAP -> colorScheme.tertiary
             CardStyle.FLAT -> colorScheme.primary
+            else -> Color.Transparent
+        }
+        val cardAccentOutlineWidth = when (look.card) {
+            CardStyle.TONAL -> 2.dp
+            else -> 0.dp
+        }
+        val cardAccentOutlineColor = when (look.card) {
+            CardStyle.TONAL -> ColorContrast.ensureMinContrast(
+                colorScheme.primary,
+                cardContrastSurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+
             else -> Color.Transparent
         }
         val cardTopRuleWidth = if (look.card == CardStyle.RULE) 1.dp else 0.dp
@@ -1900,6 +1927,8 @@ object LookResolver {
             viewportOverlayBorder = viewportOverlayBorder,
             cardAccentBarWidth = cardAccentBarWidth,
             cardAccentBarColor = cardAccentBarColor,
+            cardAccentOutlineWidth = cardAccentOutlineWidth,
+            cardAccentOutlineColor = cardAccentOutlineColor,
             cardTopRuleWidth = cardTopRuleWidth,
             cardBottomRuleWidth = cardBottomRuleWidth,
             cardTonalElevation = cardTonalElevation,
@@ -1974,6 +2003,7 @@ object LookResolver {
             controlBorderWidth = layout.borderWidth.coerceAtLeast(1.dp),
             uppercaseLabels = layout.uppercaseHeaders,
             headerLetterSpacing = layout.headerLetterSpacing,
+            segmentedDividerAlpha = segmentedDividerAlphaFor(layout),
             monoFontFamily = layout.monoFontFamily,
             measure = look.measure,
             paletteBlurEnabled = paletteBlurEnabled,

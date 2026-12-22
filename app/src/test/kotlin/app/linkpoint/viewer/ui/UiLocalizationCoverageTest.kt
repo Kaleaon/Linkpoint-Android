@@ -119,9 +119,13 @@ import app.linkpoint.viewer.shortLabelRes as presenceShortLabelRes
 class UiLocalizationCoverageTest {
 
     private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
+        val candidates = listOf(
+            File(relativePath),
+            File("app/$relativePath"),
+            File("../world/$relativePath"),
+            File("world/$relativePath"),
+        )
+        return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
     }
 
     private fun readUtf8(file: File): String = Files.readString(file.toPath())
@@ -435,7 +439,7 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun modelLayerUsesStringResAndSealedRenderFallbackReason() {
-        val engineSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt").readText()
+        val engineSrc = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt").readText()
         assertTrue("RenderEngineBackend must expose @StringRes displayNameRes", engineSrc.contains("displayNameRes: Int"))
         assertTrue("RenderEngineBackend must expose @StringRes subtitleRes", engineSrc.contains("subtitleRes: Int"))
         assertTrue("WorldRenderEngine must annotate resource IDs with @StringRes", engineSrc.contains("StringRes"))
@@ -444,7 +448,7 @@ class UiLocalizationCoverageTest {
             engineSrc.contains("Physically based PBR materials"),
         )
 
-        val probeSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt").readText()
+        val probeSrc = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt").readText()
         assertTrue("RenderBackendProbe must define sealed RenderFallbackReason", probeSrc.contains("sealed interface RenderFallbackReason"))
         assertTrue("RenderFallbackReason must include GlesVersionTooLow", probeSrc.contains("data class GlesVersionTooLow("))
         assertTrue("RenderFallbackReason must include FilamentInitFailed", probeSrc.contains("data class FilamentInitFailed("))
@@ -2439,7 +2443,7 @@ class UiLocalizationCoverageTest {
     fun viewerUiFormattingRoutesThroughLocaleFormattersWithoutUnlocalizedPatterns() {
         val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
         val privacyShieldFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/PrivacyShield.kt")
-        val sceneDiagnosticsFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedSceneDiagnostics.kt")
+        val sceneDiagnosticsFile = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedSceneDiagnostics.kt")
         assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
         assertTrue("PrivacyShield.kt must exist: ${privacyShieldFile.path}", privacyShieldFile.isFile)
         assertTrue("SharedSceneDiagnostics.kt must exist: ${sceneDiagnosticsFile.path}", sceneDiagnosticsFile.isFile)
@@ -3169,14 +3173,26 @@ class UiLocalizationCoverageTest {
             """|AvatarHealthActionResult\s*\)\??\.message""" +
             """|LinkResult\.Error\s*\)\??\.message""" +
             """|SaveOutfitResult\.Failed\s*\)\??\.reason""" +
-            """|BuyObjectResult\.InvalidSale\s*\)\??\.reason)\b""",
+            """|BuyObjectResult\.InvalidSale\s*\)\??\.reason""" +
+            """|StudioPlanRezOutcome\.Interrupted\s*\)\??\.reason""" +
+            """|StudioPlanRezOutcome\.Failed\s*\)\??\.message)\b""",
     )
+
+    private val rawExceptionDetailFieldRegex = Regex("""\b(?:err|writeErr|e|outcome)\??\.(?:message|reason)\b""")
 
     private fun findRawCoreResultFieldReads(relativePath: String, source: String): List<String> {
         val hits = mutableListOf<String>()
         val matches = generateSequence(rawCoreResultFieldRegex.find(source)) { it.next() }
         for (match in matches) {
             hits += "$relativePath: ${match.value}"
+        }
+        val stem = relativePath.substringBeforeLast('.')
+        if (stem == "EstateTerrainTab" || stem == "RezStudioPlanWizardDialog") {
+            val codeOnly = stripKotlinCommentsPreservingLines(source)
+            val errMatches = generateSequence(rawExceptionDetailFieldRegex.find(codeOnly)) { it.next() }
+            for (match in errMatches) {
+                hits += "$relativePath: raw ${match.value}"
+            }
         }
         return hits
     }
@@ -3211,7 +3227,16 @@ class UiLocalizationCoverageTest {
         assertTrue("saleReason" in fieldNames(app.linkpoint.core.model.BuyObjectResult.InvalidSale::class.java))
         assertFalse("reason" in fieldNames(app.linkpoint.core.model.BuyObjectResult.InvalidSale::class.java))
 
-        // 6. All required string & plural keys for the 5 typed result models exist in default + all 10 shipped locales.
+        // 6. TerrainRawXferException and StudioPlanParseException carry typed failure objects,
+        // and StudioPlanRezOutcome.Interrupted/Failed carry typed reasons instead of raw Strings.
+        assertTrue("failure" in fieldNames(app.linkpoint.core.net.TerrainRawXferException::class.java))
+        assertTrue("failure" in fieldNames(app.linkpoint.core.scene.StudioPlanParseException::class.java))
+        assertTrue("interruptionReason" in fieldNames(app.linkpoint.core.scene.StudioPlanRezOutcome.Interrupted::class.java))
+        assertFalse("reason" in fieldNames(app.linkpoint.core.scene.StudioPlanRezOutcome.Interrupted::class.java))
+        assertTrue("failureReason" in fieldNames(app.linkpoint.core.scene.StudioPlanRezOutcome.Failed::class.java))
+        assertFalse("message" in fieldNames(app.linkpoint.core.scene.StudioPlanRezOutcome.Failed::class.java))
+
+        // 7. All required string & plural keys for the typed result models exist in default + all 10 shipped locales.
         val requiredStrings = setOf(
             "core_appearance_upload_shape",
             "core_appearance_save_new_shape",
@@ -3307,6 +3332,73 @@ class UiLocalizationCoverageTest {
             }
             for (key in requiredPlurals - pluralKeys) {
                 missing += "$dirName/strings.xml missing <plurals name=\"$key\">"
+            }
+
+            val requiredSettingsStrings = setOf(
+                "settings_estate_admin_terrain_error_read_selected_file",
+                "settings_estate_admin_terrain_error_write_selected_file",
+                "settings_estate_admin_terrain_xfer_download_init_timeout",
+                "settings_estate_admin_terrain_xfer_download_packet_timeout",
+                "settings_estate_admin_terrain_xfer_download_size_exceeded",
+                "settings_estate_admin_terrain_xfer_download_size_exceeded_bytes",
+                "settings_estate_admin_terrain_xfer_invalid_file_size",
+                "settings_estate_admin_terrain_xfer_session_disconnected",
+                "settings_estate_admin_terrain_xfer_simulator_aborted_download",
+                "settings_estate_admin_terrain_xfer_simulator_aborted_upload",
+                "settings_estate_admin_terrain_xfer_truncated_header_packet",
+                "settings_estate_admin_terrain_xfer_upload_packet_stalled",
+                "settings_estate_admin_terrain_xfer_upload_timeout",
+            )
+            val settingsFile = File(File(resDir, dirName), "strings_settings.xml")
+            assertTrue("Missing catalog ${settingsFile.path}", settingsFile.isFile)
+            val settingsDoc = factory.newDocumentBuilder().parse(settingsFile)
+            val settingsStringKeys = mutableSetOf<String>()
+            val settingsChildren = settingsDoc.documentElement.childNodes
+            for (i in 0 until settingsChildren.length) {
+                val node = settingsChildren.item(i) as? Element ?: continue
+                if (node.tagName == "string") settingsStringKeys += node.getAttribute("name")
+            }
+            for (key in requiredSettingsStrings - settingsStringKeys) {
+                missing += "$dirName/strings_settings.xml missing <string name=\"$key\">"
+            }
+
+            val requiredWorldStrings = setOf(
+                "world_build_rez_studio_plan_error_open_file",
+                "world_build_rez_studio_plan_failed_blocked_by_session",
+                "world_build_rez_studio_plan_failed_object_update_timeout",
+                "world_build_rez_studio_plan_failed_unexpected",
+                "world_build_rez_studio_plan_interrupted_after_prim",
+                "world_build_rez_studio_plan_interrupted_awaiting_object_update",
+                "world_build_rez_studio_plan_interrupted_before_texture_upload",
+                "world_build_rez_studio_plan_interrupted_connection_lost",
+                "world_build_rez_studio_plan_parse_empty_file",
+                "world_build_rez_studio_plan_parse_invalid_json",
+                "world_build_rez_studio_plan_parse_invalid_local_texture_id",
+                "world_build_rez_studio_plan_parse_unsupported_version",
+            )
+            val requiredWorldPlurals = setOf(
+                "world_build_rez_studio_plan_interrupted_after_prims",
+                "world_build_rez_studio_plan_interrupted_before_linking",
+                "world_build_rez_studio_plan_parse_root_index_out_of_range",
+            )
+            val worldFile = File(File(resDir, dirName), "strings_world.xml")
+            assertTrue("Missing catalog ${worldFile.path}", worldFile.isFile)
+            val worldDoc = factory.newDocumentBuilder().parse(worldFile)
+            val worldStringKeys = mutableSetOf<String>()
+            val worldPluralKeys = mutableSetOf<String>()
+            val worldChildren = worldDoc.documentElement.childNodes
+            for (i in 0 until worldChildren.length) {
+                val node = worldChildren.item(i) as? Element ?: continue
+                when (node.tagName) {
+                    "string" -> worldStringKeys += node.getAttribute("name")
+                    "plurals" -> worldPluralKeys += node.getAttribute("name")
+                }
+            }
+            for (key in requiredWorldStrings - worldStringKeys) {
+                missing += "$dirName/strings_world.xml missing <string name=\"$key\">"
+            }
+            for (key in requiredWorldPlurals - worldPluralKeys) {
+                missing += "$dirName/strings_world.xml missing <plurals name=\"$key\">"
             }
         }
         assertEquals("Missing localized keys for typed :core result models", emptyList<String>(), missing)

@@ -248,7 +248,12 @@ internal fun ContactsScreen(host: ViewerHost) {
                                 .thenBy { it.id },
                         )
                     }
-                    LazyColumn(Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            bottom = LocalShellOverlayInsets.current.calculateBottomPadding(),
+                        ),
+                    ) {
                         items(sortedContacts, key = { it.id }) { c ->
                             val contactUuid = remember(c.id) { runCatching { java.util.UUID.fromString(c.id) }.getOrNull() }
                             val blocked = contactUuid != null && contactUuid in mutedIds
