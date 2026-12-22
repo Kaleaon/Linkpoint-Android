@@ -14,6 +14,7 @@ import app.linkpoint.viewer.ui.PaymentModalStep
 import app.linkpoint.viewer.ui.TopRecipientTotal
 import app.linkpoint.viewer.ui.TransactionsLogic
 import app.linkpoint.viewer.ui.TransactionsTimeWindow
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.validateSpendGuardrailsInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,6 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.Locale
 import java.util.UUID
 
 class LindenSpendGuardrailsTest {
@@ -419,5 +421,34 @@ class LindenSpendGuardrailsTest {
         assertNull(outOfRange.dailyCapValue)
         assertNull(outOfRange.singleLimitValue)
         assertNull(outOfRange.duplicateWindowValue)
+    }
+
+    @Test
+    fun `TransactionsLogic estimates approximate USD from local LindeX benchmark`() {
+        assertEquals(10.0, TransactionsLogic.approximateUsd(2485), 0.0001)
+        assertEquals(
+            "10.06",
+            LocaleFormatters.formatDecimal(
+                TransactionsLogic.approximateUsd(2500),
+                decimals = 2,
+                locale = Locale.forLanguageTag("en-US"),
+            ),
+        )
+        assertEquals(
+            "10,06",
+            LocaleFormatters.formatDecimal(
+                TransactionsLogic.approximateUsd(2500),
+                decimals = 2,
+                locale = Locale.forLanguageTag("de-DE"),
+            ),
+        )
+        assertEquals(
+            "0.00",
+            LocaleFormatters.formatDecimal(
+                TransactionsLogic.approximateUsd(0),
+                decimals = 2,
+                locale = Locale.forLanguageTag("en-US"),
+            ),
+        )
     }
 }

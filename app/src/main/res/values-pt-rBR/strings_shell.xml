@@ -58,6 +58,9 @@
         <item quantity="many">RETOMAR (+%1$d novos)</item>
         <item quantity="other">RETOMAR (+%1$d novos)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">ERRO</string>
+    <string name="dest_grid_console_severity_info">INFO</string>
+    <string name="dest_grid_console_severity_warn">AVISO</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Registro de telemetria ao vivo (%1$d entrada)</item>
         <item quantity="many">Registro de telemetria ao vivo (%1$d entradas)</item>

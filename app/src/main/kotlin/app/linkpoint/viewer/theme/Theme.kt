@@ -58,11 +58,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpPackGeometry
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -93,6 +96,7 @@ class LinkpointColors(
     val reticleHalo: Color = Color.Black,
     val mutedTabOnBackground: Color = Color(0xFF9EA8B3),
     val mutedOnSurface: Color = Color(0xFFB5BFC9),
+    val metallic: MetallicEffect? = null,
 )
 
 val LocalLinkpoint = staticCompositionLocalOf {
@@ -110,6 +114,11 @@ val LocalLinkpoint = staticCompositionLocalOf {
 }
 
 val LocalLinkpointLayout = staticCompositionLocalOf { LayoutPacks.DEFAULT }
+
+/** Resolved [LpPackGeometry] for the active layout pack, memoized per layout key. */
+val LocalLinkpointPackGeometry = staticCompositionLocalOf<LpPackGeometry> {
+    LpLayoutModel.geometryFor(LayoutPacks.DEFAULT.key)
+}
 
 /** Active Material 3 [ColorScheme] mirrored for `CompositionLocalConsumerModifierNode` readers. */
 internal val LocalLinkpointColorScheme = staticCompositionLocalOf<ColorScheme> { darkColorScheme() }
@@ -179,6 +188,20 @@ val LocalDecorativeMotionAllowed = staticCompositionLocalOf { true }
 
 /** Whether the in-app semantic Large Type typography scale is active. */
 val LocalLargeTypeEnabled = staticCompositionLocalOf { false }
+
+/**
+ * Clamps a custom metadata font [size] against the active pack's
+ * [LpPackGeometry.minMetadataDp] floor when nonzero.
+ */
+@Composable
+fun metadataFontSize(size: TextUnit): TextUnit = clampMetadataFontSize(size, LocalLinkpointPackGeometry.current.minMetadataDp)
+
+/**
+ * Scales a custom metadata [lineHeight] proportionally when [fontSize] is raised to the
+ * active pack's [LpPackGeometry.minMetadataDp] floor.
+ */
+@Composable
+fun metadataLineHeight(fontSize: TextUnit, lineHeight: TextUnit): TextUnit = clampMetadataLineHeight(fontSize, lineHeight, LocalLinkpointPackGeometry.current.minMetadataDp)
 
 /** Minimum effective font scale floor applied to responsive layout guards when Large Type is active. */
 const val LARGE_TYPE_FONT_SCALE_FLOOR: Float = 1.35f
@@ -808,6 +831,7 @@ fun buildLinkpointExtraColors(
         reticleHalo = reticleHalo,
         mutedTabOnBackground = mutedTabOnBackground,
         mutedOnSurface = mutedOnSurface,
+        metallic = palette.effects?.metallic?.takeIf { it.enabled },
     )
 }
 
@@ -904,7 +928,7 @@ fun LinkpointTheme(
     val scheme = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key) {
         buildLinkpointColorScheme(effectivePalette, layout)
     }
-    val extra = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key) {
+    val extra = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key, scheme) {
         buildLinkpointExtraColors(effectivePalette, layout, scheme)
     }
     val resolvedLook = remember(effectivePalette.key, effectivePalette.c, effectivePalette.effects, customTheme, layout.key) {
@@ -941,6 +965,7 @@ fun LinkpointTheme(
             expressiveAllowed = expressiveAllowed,
         )
     }
+    val packGeometry = remember(layout.key) { LpLayoutModel.geometryFor(layout.key) }
     val shapes = remember(layout.key) { LayoutPacks.shapesFor(layout) }
     val typography = remember(layout.key, largeTypeEnabled) { LayoutPacks.typographyFor(layout, largeTypeEnabled) }
 
@@ -977,6 +1002,7 @@ fun LinkpointTheme(
         LocalLinkpointColorScheme provides scheme,
         LocalLinkpointShapes provides shapes,
         LocalLinkpointLayout provides layout,
+        LocalLinkpointPackGeometry provides packGeometry,
         LocalLinkpointLook provides resolvedLook,
         LocalLinkpointMotion provides resolvedMotion,
         LocalFocusRingShape provides resolvedLook.tileShape,

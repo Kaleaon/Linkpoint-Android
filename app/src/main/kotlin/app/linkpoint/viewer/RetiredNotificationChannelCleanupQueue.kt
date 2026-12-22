@@ -188,7 +188,11 @@ internal class ForegroundNotificationCleanupCoordinator(
     }
 
     suspend fun await() {
-        val current = synchronized(lock) { activeJob }
-        current?.join()
+        while (true) {
+            val current = synchronized(lock) { activeJob } ?: return
+            current.join()
+            val latest = synchronized(lock) { activeJob }
+            if (latest == null || latest === current) return
+        }
     }
 }
