@@ -1064,6 +1064,13 @@ private fun Main(
                         remember(layoutState.packKey, activeLayout.key) {
                             LpLayoutModel.geometryFor(layoutState.packKey.ifBlank { activeLayout.key })
                         }
+                    val shellTelemetry =
+                        rememberShellTelemetrySummary(
+                            host = host,
+                            session = session,
+                            hideLocation = hideLocation,
+                            enabled = activeLayout.navChrome == NavChrome.CYBERPUNK && isWide,
+                        )
                     val chromeState =
                         ShellChromeState(
                             title = formattedTitle,
@@ -1084,6 +1091,7 @@ private fun Main(
                             layout = LocalLinkpointLayout.current,
                             look = LocalLinkpointLook.current,
                             packGeometry = packGeometry,
+                            telemetry = shellTelemetry,
                         )
                     val shellBody: @Composable () -> Unit = {
                         val imeVisible = rememberImeVisible()
