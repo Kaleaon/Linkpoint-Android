@@ -1088,6 +1088,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/MapScreenDialogs.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt",
