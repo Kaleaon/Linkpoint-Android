@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -82,6 +83,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 @Composable
 internal fun MarketplaceListingsView(
@@ -95,12 +97,16 @@ internal fun MarketplaceListingsView(
     onOpenWebUrl: ((String) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
+    val config = LocalConfiguration.current
+    val activeLocaleTags = config.locales.toLanguageTags()
+    val activeLocale = config.locales.get(0) ?: Locale.getDefault()
+    val localizedCtx = remember(ctx, config) { ctx.createConfigurationContext(config) }
     val openWeb = onOpenWebUrl ?: { url -> openMarketplaceExternalUrl(ctx, url) }
     val marketplaceState by host.session.marketplaceListings.collectAsStateWithLifecycle()
     var activeFilter by rememberSaveable { mutableStateOf(MarketplaceListingFilter.ALL) }
     var sortOrder by rememberSaveable { mutableStateOf(MarketplaceSortOrder.NAME_ASC) }
     var actionBusy by remember { mutableStateOf(false) }
-    var actionError by remember { mutableStateOf<String?>(null) }
+    var actionError by remember { mutableStateOf<UiText?>(null) }
     var pendingStatusChange by remember { mutableStateOf<Pair<MarketplaceListingRow, Boolean>?>(null) }
     var pendingAssociateRow by remember { mutableStateOf<MarketplaceListingRow?>(null) }
 
@@ -110,15 +116,23 @@ internal fun MarketplaceListingsView(
         }
     }
 
-    val allRows = remember(inv, marketplaceState.listings) {
-        MarketplaceListingsLogic.buildMarketplaceListingRows(inv, marketplaceState.listings)
+    val allRows = remember(inv, marketplaceState.listings, activeLocaleTags, activeLocale, localizedCtx) {
+        MarketplaceListingsLogic.buildMarketplaceListingRows(
+            state = inv,
+            slmListings = marketplaceState.listings,
+            locale = activeLocale,
+            fallbackListingTitle = { listingId ->
+                localizedCtx.getString(R.string.inventory_marketplace_fallback_listing_title, listingId)
+            },
+        )
     }
-    val visibleRows = remember(allRows, activeFilter, searchQuery, sortOrder) {
+    val visibleRows = remember(allRows, activeFilter, searchQuery, sortOrder, activeLocaleTags, activeLocale) {
         MarketplaceListingsLogic.filterAndSortMarketplaceListings(
             rows = allRows,
             filter = activeFilter,
             query = searchQuery,
             sortOrder = sortOrder,
+            locale = activeLocale,
         )
     }
 
@@ -163,10 +177,10 @@ internal fun MarketplaceListingsView(
             onRefresh = ::refreshAll,
         )
 
-        val bannerError = actionError ?: marketplaceState.error
+        val bannerError = actionError ?: marketplaceState.error?.toUiText()
         if (bannerError != null) {
             MarketplaceErrorBanner(
-                message = bannerError,
+                message = bannerError.asString(localizedCtx),
                 enabled = !actionBusy && !marketplaceState.isLoading,
                 onRetry = ::refreshAll,
             )
@@ -193,11 +207,11 @@ internal fun MarketplaceListingsView(
                             listingFolderId = row.folderId,
                             versionFolderId = row.versionFolderId,
                         )
-                        showNotice(ctx.getString(R.string.inventory_marketplace_stock_synced_notice, row.folderName, stockCount))
+                        showNotice(localizedCtx.getString(R.string.inventory_marketplace_stock_synced_notice, row.folderName, stockCount))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        actionError = e.message ?: ctx.getString(R.string.inventory_load_failed)
+                        actionError = e.toDirectDeliveryErrorUiText()
                     } finally {
                         actionBusy = false
                     }
@@ -239,11 +253,11 @@ internal fun MarketplaceListingsView(
                             } else {
                                 R.string.inventory_marketplace_unlisted_notice
                             }
-                            showNotice(ctx.getString(msgRes, row.folderName))
+                            showNotice(localizedCtx.getString(msgRes, row.folderName))
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            actionError = e.message ?: ctx.getString(R.string.inventory_load_failed)
+                            actionError = e.toDirectDeliveryErrorUiText()
                         } finally {
                             actionBusy = false
                         }
@@ -271,11 +285,11 @@ internal fun MarketplaceListingsView(
                                 listingFolderId = folderId,
                                 versionFolderId = row.versionFolderId,
                             )
-                            showNotice(ctx.getString(R.string.inventory_marketplace_associated_notice, row.folderName, listingId))
+                            showNotice(localizedCtx.getString(R.string.inventory_marketplace_associated_notice, row.folderName, listingId))
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            actionError = e.message ?: ctx.getString(R.string.inventory_load_failed)
+                            actionError = e.toDirectDeliveryErrorUiText()
                         } finally {
                             actionBusy = false
                         }

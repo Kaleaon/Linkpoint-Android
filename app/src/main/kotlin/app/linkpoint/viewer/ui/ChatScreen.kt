@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
@@ -65,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -138,6 +138,7 @@ import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
 import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SearchableTranscriptItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -157,7 +158,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
-import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
+import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomOverlay
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.TranscriptSearchField
 import app.linkpoint.viewer.ui.components.TranscriptSearchHeaderButton
@@ -267,15 +268,7 @@ fun ChatScreen(host: ViewerHost) {
     val isConnected = sessionState == ConnectionState.CONNECTED
     val voiceState by host.session.voice.state.collectAsStateWithLifecycle()
     val voicePttActive by host.session.voice.pttActive.collectAsStateWithLifecycle()
-    val chat by host.session.chat.collectAsStateWithLifecycle()
     val chatUnread by host.session.chatUnreadState.collectAsStateWithLifecycle()
-    val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
-    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
-    val hideNearbyNames = remember(rlvaEnabled, rlvaRestrictions) {
-        rlvaEnabled && !host.session.rlva.canShowNames()
-    }
-    val hiddenSenderFallback = stringResource(R.string.social_people_radar_legend_resident)
     val target by host.imTarget.collectAsStateWithLifecycle()
     val groupTarget by host.groupTarget.collectAsStateWithLifecycle()
     val conferenceTarget by host.conferenceTarget.collectAsStateWithLifecycle()
@@ -283,10 +276,6 @@ fun ChatScreen(host: ViewerHost) {
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_CHAT] ?: "local"
     val chatTabTarget by host.chatTabTarget.collectAsStateWithLifecycle()
-    val chatAnnounceLabels = chatAnnouncementLabels()
-    val coalescer = remember(chatAnnounceLabels) { ChatAnnouncementCoalescer(labels = chatAnnounceLabels) }
-    var liveAnnouncement by remember { mutableStateOf("") }
-    var pendingVersion by remember { mutableIntStateOf(0) }
     var activeImThreadName by rememberSaveable { mutableStateOf(chatNavState.activeImPeer?.peerName) }
     var activeGroupThreadName by rememberSaveable { mutableStateOf(chatNavState.activeGroup?.groupName) }
     val dragDropState = remember { ChatDragDropState() }
@@ -349,42 +338,6 @@ fun ChatScreen(host: ViewerHost) {
     LaunchedEffect(activeSubView, chatUnread.localCount) {
         if (activeSubView == "local" && chatUnread.localCount > 0) {
             host.session.markLocalChatRead()
-        }
-    }
-
-    LaunchedEffect(chat, mutedIds, hideNearbyNames, hiddenSenderFallback) {
-        val announceSender: (ChatEntry) -> String = { entry ->
-            if (entry.kind == ChatKind.LOCAL || entry.kind == ChatKind.OBJECT_IM) {
-                NearbyChatNamePolicy.displaySender(
-                    name = entry.fromName,
-                    senderId = entry.fromId,
-                    selfId = host.session.selfId,
-                    isObject = entry.kind == ChatKind.OBJECT_IM,
-                    canShowNames = !hideNearbyNames,
-                    localizedFallback = hiddenSenderFallback,
-                )
-            } else {
-                entry.fromName.ifBlank { "Unknown" }
-            }
-        }
-        if (coalescer.ingest(chat, mutedIds, senderDisplay = announceSender)) {
-            val now = System.currentTimeMillis()
-            val immediate = coalescer.flush(now)
-            if (immediate != null) {
-                liveAnnouncement = immediate
-            } else {
-                pendingVersion++
-            }
-        }
-    }
-
-    LaunchedEffect(pendingVersion) {
-        if (coalescer.hasPending) {
-            val waitMs = coalescer.remainingDelayMs(System.currentTimeMillis())
-            if (waitMs > 0L) delay(waitMs)
-            coalescer.flush(System.currentTimeMillis(), force = true)?.let {
-                liveAnnouncement = it
-            }
         }
     }
 
@@ -458,13 +411,7 @@ fun ChatScreen(host: ViewerHost) {
                 target = chatDropTarget,
             ),
     ) {
-        if (liveAnnouncement.isNotBlank()) {
-            Box(
-                modifier = Modifier
-                    .size(1.dp)
-                    .linkpointPoliteStatus(liveAnnouncement),
-            )
-        }
+        ChatRootLiveRegionAnnouncer(host = host)
         Column(Modifier.fillMaxSize()) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(
@@ -625,39 +572,41 @@ fun ChatScreen(host: ViewerHost) {
             }
             when (activeSubView) {
                 "local" -> {
-                    val localLines = remember(chat) {
-                        chat.filter {
-                            it.kind == ChatKind.LOCAL ||
-                                it.kind == ChatKind.OBJECT_IM ||
-                                it.kind == ChatKind.SYSTEM
-                        }
+                    ScopedChatStreamCollector(
+                        chatFlow = host.session.chat,
+                        filter = ::filterLocalChatEntries,
+                    ) { localLines ->
+                        LocalChat(
+                            host = host,
+                            lines = localLines,
+                            isConnected = isConnected,
+                            searchState = localSearchState,
+                            onOpenFullLog = { openLogsSheet() },
+                            onSearchOlderLogs = { query -> openLogsSheet(ChatLogStore.CHANNEL_LOCAL, query) },
+                        )
                     }
-                    LocalChat(
-                        host = host,
-                        lines = localLines,
-                        isConnected = isConnected,
-                        searchState = localSearchState,
-                        onOpenFullLog = { openLogsSheet() },
-                        onSearchOlderLogs = { query -> openLogsSheet(ChatLogStore.CHANNEL_LOCAL, query) },
-                    )
                 }
 
                 "im" -> {
-                    val imLines = remember(chat) { chat.filter { it.kind == ChatKind.IM } }
-                    Messages(
-                        host = host,
-                        ims = imLines,
-                        target = target,
-                        isConnected = isConnected,
-                        conferenceTarget = conferenceTarget,
-                        onOpenFullLog = { openLogsSheet() },
-                        onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
-                        onActiveImChanged = { activeImThreadName = it },
-                        onActiveImRecipientChanged = { dragDropState.openImRecipient = it },
-                        onActiveConferenceIdChanged = { dragDropState.openConferenceId = it },
-                        onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
-                        onThreadOpenChanged = { isImOrConferenceThreadOpen = it },
-                    )
+                    ScopedChatStreamCollector(
+                        chatFlow = host.session.chat,
+                        filter = ::filterImChatEntries,
+                    ) { imLines ->
+                        Messages(
+                            host = host,
+                            ims = imLines,
+                            target = target,
+                            isConnected = isConnected,
+                            conferenceTarget = conferenceTarget,
+                            onOpenFullLog = { openLogsSheet() },
+                            onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
+                            onActiveImChanged = { activeImThreadName = it },
+                            onActiveImRecipientChanged = { dragDropState.openImRecipient = it },
+                            onActiveConferenceIdChanged = { dragDropState.openConferenceId = it },
+                            onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
+                            onThreadOpenChanged = { isImOrConferenceThreadOpen = it },
+                        )
+                    }
                 }
 
                 else -> GroupsChat(
@@ -845,7 +794,6 @@ internal fun BubbleChatPanel(
     chatNavigationState: ChatNavigationStateStore = remember(host) { ChatNavigationStateStore() },
     onActiveConversationChanged: ((String?) -> Unit)? = null,
 ) {
-    val chat by host.session.chat.collectAsStateWithLifecycle()
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val conferenceSessions by host.session.conferenceSessions.collectAsStateWithLifecycle()
     val connectionState by host.session.state.collectAsStateWithLifecycle()
@@ -1002,19 +950,23 @@ internal fun BubbleChatPanel(
                     onSendIm = null,
                 )
             } else {
-                val imLines = remember(chat) { chat.filter { it.kind == ChatKind.IM } }
-                Messages(
-                    host = host,
-                    ims = imLines,
-                    target = if (isConference) null else targetPair,
-                    conferenceTarget = if (isConference) targetPair else null,
-                    isConnected = isConnected,
-                    chatNavigationState = chatNavigationState,
-                    consumeHostTargets = false,
-                    targetVersion = deepLinkVersion,
-                    clearNotificationOnOpen = false,
-                    onActiveConversationChanged = onActiveConversationChanged,
-                )
+                ScopedChatStreamCollector(
+                    chatFlow = host.session.chat,
+                    filter = ::filterImChatEntries,
+                ) { imLines ->
+                    Messages(
+                        host = host,
+                        ims = imLines,
+                        target = if (isConference) null else targetPair,
+                        conferenceTarget = if (isConference) targetPair else null,
+                        isConnected = isConnected,
+                        chatNavigationState = chatNavigationState,
+                        consumeHostTargets = false,
+                        targetVersion = deepLinkVersion,
+                        clearNotificationOnOpen = false,
+                        onActiveConversationChanged = onActiveConversationChanged,
+                    )
+                }
             }
         }
     }
@@ -2860,9 +2812,10 @@ internal fun ConferenceConversationView(
             }
         } else {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                LazyColumn(
-                    state = listState,
+                ResponsiveLazyColumn(
                     modifier = Modifier.fillMaxSize(),
+                    maxWidth = Dp.Unspecified,
+                    state = listState,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -2999,14 +2952,11 @@ internal fun ConferenceConversationView(
                         }
                     }
                 }
-                TranscriptJumpToBottomPill(
+                TranscriptJumpToBottomOverlay(
                     visible = autoScroll.showJumpPill,
                     unreadBelowCount = autoScroll.unreadBelowCount,
                     onClick = autoScroll.jumpToBottom,
                     testTag = "conference_jump_to_bottom_pill",
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 16.dp, bottom = 12.dp),
                 )
             }
         }
@@ -3153,35 +3103,6 @@ private fun GroupsChat(
 
     val chatAnnounceLabels = chatAnnouncementLabels()
     val residentFallback = stringResource(R.string.social_people_radar_legend_resident)
-    val groupCoalescer = remember(chatAnnounceLabels) { ChatAnnouncementCoalescer(labels = chatAnnounceLabels) }
-    var groupLiveAnnouncement by remember { mutableStateOf("") }
-    var groupPendingVersion by remember { mutableIntStateOf(0) }
-    val groupNames = remember(groups) { groups.associate { it.id to it.name } }
-    val allGroupEntries = remember(groupChat) {
-        groupChat.values.flatten().sortedBy { it.id }
-    }
-
-    LaunchedEffect(allGroupEntries, groupNames, mutedIds) {
-        if (groupCoalescer.ingestGroupChat(allGroupEntries, groupNames, mutedIds)) {
-            val now = System.currentTimeMillis()
-            val immediate = groupCoalescer.flush(now)
-            if (immediate != null) {
-                groupLiveAnnouncement = immediate
-            } else {
-                groupPendingVersion++
-            }
-        }
-    }
-
-    LaunchedEffect(groupPendingVersion) {
-        if (groupCoalescer.hasPending) {
-            val waitMs = groupCoalescer.remainingDelayMs(System.currentTimeMillis())
-            if (waitMs > 0L) delay(waitMs)
-            groupCoalescer.flush(System.currentTimeMillis(), force = true)?.let {
-                groupLiveAnnouncement = it
-            }
-        }
-    }
 
     val chatNavState by chatNavigationState.state.collectAsStateWithLifecycle()
     val openGroupId = chatNavState.activeGroup?.groupId
@@ -3268,14 +3189,12 @@ private fun GroupsChat(
     val look = LocalLinkpointLook.current
 
     Column(Modifier.fillMaxSize()) {
-        if (groupLiveAnnouncement.isNotBlank()) {
-            Box(
-                modifier = Modifier
-                    .size(1.dp)
-                    .linkpointPoliteStatus(groupLiveAnnouncement)
-                    .testTag("group_chat_live_region"),
-            )
-        }
+        GroupChatLiveRegionAnnouncer(
+            groupChat = groupChat,
+            groups = groups,
+            mutedIds = mutedIds,
+            chatAnnounceLabels = chatAnnounceLabels,
+        )
         if (imSwitcherStripVisible(totalEntries = displayedGroups.size, inThread = gid != null, chipsLook = look.look.chips)) {
             GroupThreadSwitcherStrip(
                 displayedGroups = displayedGroups,
@@ -4254,6 +4173,50 @@ private fun GroupHeaderRosterToggle(
 }
 
 @Composable
+private fun GroupChatLiveRegionAnnouncer(
+    groupChat: Map<UUID, List<GroupChatEntry>>,
+    groups: List<GroupInfo>,
+    mutedIds: Set<UUID>,
+    chatAnnounceLabels: ChatAnnouncementLabels,
+) {
+    val groupCoalescer = remember(chatAnnounceLabels) { ChatAnnouncementCoalescer(labels = chatAnnounceLabels) }
+    var groupLiveAnnouncement by remember { mutableStateOf("") }
+    var groupPendingVersion by remember { mutableIntStateOf(0) }
+    val groupNames = remember(groups) { groups.associate { it.id to it.name } }
+
+    LaunchedEffect(groupChat, groupNames, mutedIds) {
+        if (groupCoalescer.ingestGroupChat(groupChat, groupNames, mutedIds)) {
+            val now = System.currentTimeMillis()
+            val immediate = groupCoalescer.flush(now)
+            if (immediate != null) {
+                groupLiveAnnouncement = immediate
+            } else {
+                groupPendingVersion++
+            }
+        }
+    }
+
+    LaunchedEffect(groupPendingVersion) {
+        if (groupCoalescer.hasPending) {
+            val waitMs = groupCoalescer.remainingDelayMs(System.currentTimeMillis())
+            if (waitMs > 0L) delay(waitMs)
+            groupCoalescer.flush(System.currentTimeMillis(), force = true)?.let {
+                groupLiveAnnouncement = it
+            }
+        }
+    }
+
+    if (groupLiveAnnouncement.isNotBlank()) {
+        Box(
+            modifier = Modifier
+                .size(1.dp)
+                .linkpointPoliteStatus(groupLiveAnnouncement)
+                .testTag("group_chat_live_region"),
+        )
+    }
+}
+
+@Composable
 private fun LiveGroupRosterPanel(
     host: ViewerHost,
     groupId: UUID,
@@ -4557,7 +4520,6 @@ private fun rememberTranscriptSearchMatchesForMessages(
     return matches
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TranscriptList(
     messages: List<TranscriptMessage>,
@@ -4659,15 +4621,10 @@ internal fun TranscriptList(
         }
         return
     }
-    Box(
-        modifier = modifier.fillMaxWidth(),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
-                .fillMaxSize()
-                .testTag("chat_transcript_list"),
+    Box(modifier = modifier.fillMaxWidth()) {
+        ResponsiveLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            listModifier = Modifier.testTag("chat_transcript_list"),
             state = listState,
             contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -5001,13 +4958,10 @@ internal fun TranscriptList(
                 )
             }
         }
-        TranscriptJumpToBottomPill(
+        TranscriptJumpToBottomOverlay(
             visible = autoScroll.showJumpPill,
             unreadBelowCount = autoScroll.unreadBelowCount,
             onClick = autoScroll.jumpToBottom,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = 12.dp),
         )
     }
 }
@@ -5152,6 +5106,7 @@ private fun Composer(
     }
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val look = LocalLinkpointLook.current
+    val readingMeasure = look.measure
     val composerBarModifier = if (isPipBoy) {
         Modifier
             .fillMaxWidth()
@@ -5170,202 +5125,178 @@ private fun Composer(
         useDefaultBorder = false,
         modifier = composerBarModifier,
     ) {
-        Column(Modifier.fillMaxWidth()) {
-            val listeningState = dictationState as? DictationState.Listening
-            if (listeningState != null) {
-                val listeningLabel = if (listeningState.voiceMicTemporarilyMuted) {
-                    stringResource(R.string.world_world_chat_bar_dictate_listening_voice_muted)
-                } else {
-                    stringResource(R.string.world_world_chat_bar_dictate_listening)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            ThemedHorizontalDivider()
+            Column(
+                modifier = Modifier
+                    .then(if (readingMeasure != null) Modifier.widthIn(max = readingMeasure) else Modifier)
+                    .fillMaxWidth(),
+            ) {
+                val listeningState = dictationState as? DictationState.Listening
+                if (listeningState != null) {
+                    ChatComposerDictationBanner(listeningState = listeningState)
                 }
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.primaryContainer,
-                    contentColor = cs.onPrimaryContainer,
+                ChatAutoReplaceUndoBanner(
+                    edit = autoReplace.pendingUndo,
+                    onUndo = autoReplace.onUndo,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+                smartReplyBanner?.invoke()
+                previewBanner?.invoke()
+                ChatComposerAssistStrip(
+                    controller = composerAssist,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .testTag("chat_composer_dictate_status")
-                        .linkpointPoliteStatus(listeningLabel),
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Mic,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = listeningLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-            ChatAutoReplaceUndoBanner(
-                edit = autoReplace.pendingUndo,
-                onUndo = autoReplace.onUndo,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            )
-            smartReplyBanner?.invoke()
-            previewBanner?.invoke()
-            ChatComposerAssistStrip(
-                controller = composerAssist,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            )
-            ThemedHorizontalDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                leadingControl?.invoke()
-                ThemedTextField(
-                    value = autoReplace.fieldValue,
-                    onValueChange = composerAssist.onFieldValueChange,
-                    textStyle = if (isPipBoy) {
-                        MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
-                    } else {
-                        MaterialTheme.typography.bodyLarge
-                    },
-                    leadingIcon = if (isPipBoy) {
-                        { PipBoyTerminalPromptPrefix(testTagValue = "chat_composer_pipboy_prompt") }
-                    } else {
-                        null
-                    },
-                    placeholder = {
-                        Text(
-                            text = hint,
-                            style = if (isPipBoy) {
-                                MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
-                            } else {
-                                MaterialTheme.typography.bodyLarge
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    accessibilityLabel = accessibilityLabel,
-                    isError = errorMessage != null,
-                    supportingText = errorMessage?.let { msg ->
-                        {
-                            Text(
-                                text = msg,
-                                modifier = Modifier
-                                    .testTag("chat_composer_error")
-                                    .linkpointAssertiveAlert(),
-                            )
-                        }
-                    },
-                    shape = if (isPipBoy) RectangleShape else MaterialTheme.shapes.medium,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(
-                        onSend = {
-                            if (text.isNotBlank()) sendWithText(text)
+                    leadingControl?.invoke()
+                    ThemedTextField(
+                        value = autoReplace.fieldValue,
+                        onValueChange = composerAssist.onFieldValueChange,
+                        textStyle = if (isPipBoy) {
+                            MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
+                        } else {
+                            MaterialTheme.typography.bodyLarge
                         },
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .onPreviewKeyEvent(composerAssist.handlePreviewKeyEvent)
-                        .onFocusChanged {
-                            isFocused = it.isFocused
-                            onFocusChange(it.isFocused)
-                        }
-                        .linkpointFieldError(errorMessage)
-                        .testTag("chat_composer_input"),
-                    maxLines = 4,
-                )
-                if (composerAssist.hasHistory && !composerAssist.isRecalling && text.isEmpty()) {
-                    ThemedIconButton(
-                        onClick = composerAssist.onRecallPrevious,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("chat_composer_history_recall"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.KeyboardArrowUp,
-                            contentDescription = stringResource(R.string.social_chat_history_prev_cd),
-                            tint = cs.onSurfaceVariant,
-                        )
-                    }
-                }
-                if (speechRecognitionAvailable) {
-                    val isListening = dictationState is DictationState.Listening
-                    val dictateStateLabel = if (isListening) {
-                        stringResource(R.string.world_world_chat_bar_dictate_state_listening)
-                    } else {
-                        stringResource(R.string.world_world_chat_bar_dictate_state_idle)
-                    }
-                    ThemedIconButton(
-                        onClick = {
-                            if (isListening) {
-                                performHaptic(HapticEffect.TOGGLE_OFF)
-                                dictationController.stopListening()
-                            } else {
-                                dictateMicRequester.request(
-                                    onGranted = { startDictation() },
-                                    onDenied = {
-                                        performHaptic(HapticEffect.REJECT)
-                                        onDictationError?.invoke(micPermissionDeniedMsg)
-                                    },
+                        leadingIcon = if (isPipBoy) {
+                            { PipBoyTerminalPromptPrefix(testTagValue = "chat_composer_pipboy_prompt") }
+                        } else {
+                            null
+                        },
+                        placeholder = {
+                            Text(
+                                text = hint,
+                                style = if (isPipBoy) {
+                                    MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
+                                } else {
+                                    MaterialTheme.typography.bodyLarge
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        accessibilityLabel = accessibilityLabel,
+                        isError = errorMessage != null,
+                        supportingText = errorMessage?.let { msg ->
+                            {
+                                Text(
+                                    text = msg,
+                                    modifier = Modifier
+                                        .testTag("chat_composer_error")
+                                        .linkpointAssertiveAlert(),
                                 )
                             }
                         },
-                        playInteractionSound = false,
-                        modifier = Modifier
-                            .defaultMinSize(
-                                minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                                minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                            )
-                            .semantics { stateDescription = dictateStateLabel }
-                            .testTag("chat_composer_dictate"),
-                    ) {
-                        Icon(
-                            imageVector = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
-                            contentDescription = if (isListening) {
-                                stringResource(R.string.world_world_chat_bar_dictate_stop)
-                            } else {
-                                stringResource(R.string.world_world_chat_bar_dictate_start)
+                        shape = if (isPipBoy) RectangleShape else MaterialTheme.shapes.medium,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(
+                            onSend = {
+                                if (text.isNotBlank()) sendWithText(text)
                             },
-                            tint = if (isListening) cs.error else cs.onSurfaceVariant,
-                        )
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .onPreviewKeyEvent(composerAssist.handlePreviewKeyEvent)
+                            .onFocusChanged {
+                                isFocused = it.isFocused
+                                onFocusChange(it.isFocused)
+                            }
+                            .linkpointFieldError(errorMessage)
+                            .testTag("chat_composer_input"),
+                        maxLines = 4,
+                    )
+                    if (composerAssist.hasHistory && !composerAssist.isRecalling && text.isEmpty()) {
+                        ThemedIconButton(
+                            onClick = composerAssist.onRecallPrevious,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("chat_composer_history_recall"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.KeyboardArrowUp,
+                                contentDescription = stringResource(R.string.social_chat_history_prev_cd),
+                                tint = cs.onSurfaceVariant,
+                            )
+                        }
                     }
-                }
-                if (onToggleReplyTranslate != null) {
+                    if (speechRecognitionAvailable) {
+                        val isListening = dictationState is DictationState.Listening
+                        val dictateStateLabel = if (isListening) {
+                            stringResource(R.string.world_world_chat_bar_dictate_state_listening)
+                        } else {
+                            stringResource(R.string.world_world_chat_bar_dictate_state_idle)
+                        }
+                        ThemedIconButton(
+                            onClick = {
+                                if (isListening) {
+                                    performHaptic(HapticEffect.TOGGLE_OFF)
+                                    dictationController.stopListening()
+                                } else {
+                                    dictateMicRequester.request(
+                                        onGranted = { startDictation() },
+                                        onDenied = {
+                                            performHaptic(HapticEffect.REJECT)
+                                            onDictationError?.invoke(micPermissionDeniedMsg)
+                                        },
+                                    )
+                                }
+                            },
+                            playInteractionSound = false,
+                            modifier = Modifier
+                                .defaultMinSize(
+                                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                                )
+                                .semantics { stateDescription = dictateStateLabel }
+                                .testTag("chat_composer_dictate"),
+                        ) {
+                            Icon(
+                                imageVector = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
+                                contentDescription = if (isListening) {
+                                    stringResource(R.string.world_world_chat_bar_dictate_stop)
+                                } else {
+                                    stringResource(R.string.world_world_chat_bar_dictate_start)
+                                },
+                                tint = if (isListening) cs.error else cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (onToggleReplyTranslate != null) {
+                        ThemedIconButton(
+                            onClick = onToggleReplyTranslate,
+                            checked = replyTranslateEnabled,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("chat_composer_translate_toggle"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Translate,
+                                contentDescription = stringResource(R.string.social_chat_reply_translate_toggle_cd),
+                                tint = if (replyTranslateEnabled) {
+                                    cs.primary
+                                } else {
+                                    cs.onSurfaceVariant
+                                },
+                            )
+                        }
+                    }
                     ThemedIconButton(
-                        onClick = onToggleReplyTranslate,
-                        checked = replyTranslateEnabled,
+                        onClick = { sendWithText(text) },
+                        enabled = text.isNotBlank(),
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("chat_composer_translate_toggle"),
+                            .testTag("chat_composer_send"),
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Translate,
-                            contentDescription = stringResource(R.string.social_chat_reply_translate_toggle_cd),
-                            tint = if (replyTranslateEnabled) {
-                                cs.primary
-                            } else {
-                                cs.onSurfaceVariant
-                            },
-                        )
+                        Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_composer_send_cd))
                     }
-                }
-                ThemedIconButton(
-                    onClick = { sendWithText(text) },
-                    enabled = text.isNotBlank(),
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("chat_composer_send"),
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_composer_send_cd))
                 }
             }
         }
