@@ -27,6 +27,14 @@
     <string name="custom_grid_nearby_heading">Grids próximos</string>
     <string name="custom_grid_nearby_item_cd">Selecionar grid próximo %1$s em %2$s</string>
     <string name="custom_grid_nearby_scanning">Procurando na sua rede Wi-Fi…</string>
+    <string name="desktop_floater_close_cd">Fechar %1$s</string>
+    <string name="desktop_floater_minimise_cd">Minimizar %1$s</string>
+    <string name="desktop_floater_modal_close_cd">Fechar caixa de diálogo</string>
+    <string name="desktop_floater_resize_cd">Redimensionar %1$s</string>
+    <string name="desktop_floater_restore_cd">Restaurar %1$s</string>
+    <string name="desktop_floater_shade_cd">Recolher %1$s</string>
+    <string name="desktop_floater_titlebar_cd">Barra de título de %1$s; arraste ou use as setas para mover, Shift e setas para redimensionar</string>
+    <string name="desktop_floater_unshade_cd">Expandir %1$s</string>
     <string name="dest_grid_console_all_count">TODOS: %1$d</string>
     <string name="dest_grid_console_clear">LIVRE</string>
     <string name="dest_grid_console_clear_filter">LIMPAR FILTRO</string>
@@ -1074,6 +1082,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d relatórios salvos · %2$s</item>
     </plurals>
     <string name="shell_dev_file_log_export_title">Exportação de logs em arquivo</string>
+    <string name="shell_dev_keypad_mode_active_subtitle">Forçando navegação inferior compacta em abas e SoftKeyBar</string>
+    <string name="shell_dev_keypad_mode_disabled_summary">Desativado — segue automaticamente a configuração de tela sensível ao toque, D-pad e teclado de 12 teclas.</string>
+    <string name="shell_dev_keypad_mode_enabled_summary">Ativado — simula um celular flip sem tela sensível ao toque com abas inferiores compactas e dicas de teclas de função.</string>
+    <string name="shell_dev_keypad_mode_inactive_subtitle">Detecção automática de hardware</string>
+    <string name="shell_dev_keypad_mode_switch_title">Forçar modo teclado / celular flip</string>
+    <string name="shell_dev_keypad_mode_title">Pré-visualização de teclado / celular flip</string>
     <string name="shell_dev_manual_export">Exportação manual</string>
     <string name="shell_dev_overlays_logging_subtitle">Ative diagnósticos de cena 3D, exportação de logs e telemetria de desempenho ao vivo</string>
     <string name="shell_dev_overlays_logging_title">Sobreposições e logs de desenvolvedor</string>
@@ -1515,6 +1529,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slurl_webview_preview_load_failed">Não foi possível carregar a pré-visualização web</string>
     <string name="shell_slurl_webview_preview_unavailable">Pré-visualização web indisponível</string>
     <string name="shell_slurl_webview_renderer_closed">O renderizador da pré-visualização web fechou — toque em Recarregar ou Abrir no navegador.</string>
+    <string name="shell_soft_key_back">Voltar</string>
+    <string name="shell_soft_key_close">Fechar</string>
+    <string name="shell_soft_key_options">Opções</string>
+    <string name="shell_soft_key_select">Selecionar</string>
     <string name="shell_split_cockpit_pane_search">Pesquisar</string>
     <string name="shell_split_cockpit_pane_sound">Som</string>
     <string name="shell_split_cockpit_pane_voice">Voz</string>

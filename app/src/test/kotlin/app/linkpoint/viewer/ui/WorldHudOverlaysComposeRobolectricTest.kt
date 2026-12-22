@@ -49,6 +49,7 @@ import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.CameraFocusTarget
@@ -68,6 +69,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
@@ -88,6 +90,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.UUID
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
@@ -1397,6 +1400,129 @@ class WorldHudOverlaysComposeRobolectricTest {
                 ),
             )
         val _ = composeRule.onNodeWithTag("world_always_run_rlva_lock_badge").assertIsDisplayed()
+    }
+
+    @Test
+    fun orbitalHudChipsAndMinimapCalloutRenderWithFrostedBackdropAndGlassFallback() {
+        var glassEnabled by mutableStateOf(true)
+        var inactiveClicks = 0
+        var activeClicks = 0
+        var disabledClicks = 0
+        var walkClicks = 0
+        val residentId = UUID.randomUUID()
+        val resident = NearbyAvatar(
+            id = residentId,
+            name = "Aria Linden",
+            x = 138,
+            y = 128,
+            z = 45,
+            distance = 10.0,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.ORBITAL,
+                glassEffectsEnabled = glassEnabled,
+            ) {
+                Column {
+                    ThemedHudChip(
+                        label = "Camera",
+                        active = false,
+                        enabled = true,
+                        onClick = { inactiveClicks++ },
+                        modifier = Modifier.testTag("orbital_inactive_chip"),
+                    )
+                    ThemedHudChip(
+                        label = "Voice",
+                        active = true,
+                        enabled = true,
+                        onClick = { activeClicks++ },
+                        modifier = Modifier.testTag("orbital_active_chip"),
+                    )
+                    ThemedHudChip(
+                        label = "Disabled",
+                        active = false,
+                        enabled = false,
+                        onClick = { disabledClicks++ },
+                        modifier = Modifier.testTag("orbital_disabled_chip"),
+                    )
+                    WorldMinimapOverlay(
+                        state = MiniMapState(visible = true),
+                        selfPos = Vec3(128f, 128f, 25f),
+                        selfId = null,
+                        cameraYawRad = 0f,
+                        nearbyAvatars = listOf(resident),
+                        rlvaCanShowMinimap = true,
+                        rlvaCanShowLocation = true,
+                        rlvaCanShowNames = true,
+                        onTapWalk = { _, _ -> walkClicks++ },
+                        onLongPressTeleport = { _, _ -> },
+                        onCycleZoom = {},
+                        onToggleRotate = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+
+        fun assertOrbitalChipsAndCallout(expectedClicks: Int) {
+            val inactiveChip = composeRule.onNodeWithTag("orbital_inactive_chip")
+            val activeChip = composeRule.onNodeWithTag("orbital_active_chip")
+            val disabledChip = composeRule.onNodeWithTag("orbital_disabled_chip")
+
+            val _ = inactiveChip
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            val _ = activeChip
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            val _ = disabledChip
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            assertEquals(expectedClicks, inactiveClicks)
+            assertEquals(expectedClicks, activeClicks)
+            assertEquals(0, disabledClicks)
+
+            val actions = composeRule.onNodeWithTag("minimap_canvas")
+                .fetchSemanticsNode()
+                .config[SemanticsActions.CustomActions]
+            val inspect = actions.first { it.label == "Inspect Aria Linden" }
+            composeRule.runOnUiThread {
+                val _ = inspect.action()
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("minimap_resident_callout").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("minimap_callout_walk_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("minimap_callout_dismiss_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("minimap_resident_callout").assertDoesNotExist()
+        }
+
+        // Verify under Orbital HUD with glass effects enabled.
+        assertOrbitalChipsAndCallout(expectedClicks = 1)
+
+        // Verify clean fallback when LocalGlassEffectsEnabled = false.
+        composeRule.runOnUiThread { glassEnabled = false }
+        composeRule.waitForIdle()
+        assertOrbitalChipsAndCallout(expectedClicks = 2)
+        assertEquals(0, walkClicks)
     }
 
     @Test

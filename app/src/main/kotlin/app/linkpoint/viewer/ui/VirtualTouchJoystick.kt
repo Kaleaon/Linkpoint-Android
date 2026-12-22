@@ -29,7 +29,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -53,7 +52,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.drawPipBoyJoystickReticle
-import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -494,30 +493,40 @@ fun VirtualTouchJoystick(
                     resetToNeutral()
                 }
             }
-            .linkpointFocusable(shape = CircleShape, enabled = inputEnabled)
-            .onKeyEvent { event ->
-                if (!currentInputEnabled) return@onKeyEvent false
-                isShiftHeld = event.isShiftPressed
-                VirtualJoystickAccessibility.handleJoystickKeyEvent(
-                    key = event.key,
-                    type = event.type,
-                    isShiftPressed = event.isShiftPressed,
-                    pressedDirections = pressedDirections,
-                    horizontalMode = currentHorizontalMode,
-                    onStateResolved = { state, knob ->
-                        knobNormX = knob.first
-                        knobNormY = knob.second
-                        if (state.runDetent && !isRunDetent) {
-                            performHaptic(HapticEffect.SELECTION_TICK)
-                        } else if (state.active && !isPressed) {
-                            performHaptic(HapticEffect.MOVEMENT_PRESS)
-                        }
-                        isPressed = state.active
-                        isRunDetent = state.runDetent
-                        currentOnStateChanged(state)
-                    },
-                )
-            }
+            .linkpointDpadCapture(
+                shape = CircleShape,
+                enabled = inputEnabled,
+                captureEnabled = inputEnabled && windowInfo.isWindowFocused,
+                baseStateDescription = joystickStateDesc,
+                onExitCapture = {
+                    if (pressedDirections.isNotEmpty() || isPressed) {
+                        resetToNeutral()
+                    }
+                },
+                onCapturedKeyEvent = { event ->
+                    if (!currentInputEnabled) return@linkpointDpadCapture false
+                    isShiftHeld = event.isShiftPressed
+                    VirtualJoystickAccessibility.handleJoystickKeyEvent(
+                        key = event.key,
+                        type = event.type,
+                        isShiftPressed = event.isShiftPressed,
+                        pressedDirections = pressedDirections,
+                        horizontalMode = currentHorizontalMode,
+                        onStateResolved = { state, knob ->
+                            knobNormX = knob.first
+                            knobNormY = knob.second
+                            if (state.runDetent && !isRunDetent) {
+                                performHaptic(HapticEffect.SELECTION_TICK)
+                            } else if (state.active && !isPressed) {
+                                performHaptic(HapticEffect.MOVEMENT_PRESS)
+                            }
+                            isPressed = state.active
+                            isRunDetent = state.runDetent
+                            currentOnStateChanged(state)
+                        },
+                    )
+                },
+            )
             .semantics(
                 properties = VirtualJoystickAccessibility.buildJoystickSemantics(
                     contentDescription = joystickCd,

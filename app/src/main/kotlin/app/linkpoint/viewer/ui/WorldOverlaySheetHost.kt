@@ -829,6 +829,15 @@ internal fun WorldScreenState.WorldDockedToolContent(
                 }
             }
 
+            fun dismissDockedTool() {
+                performHaptic(HapticEffect.SLIDER_STEP)
+                if (camControlsExpanded) {
+                    camControlsExpanded = false
+                } else if (activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT) {
+                    activeTool = ActiveWorldTool.NONE
+                }
+            }
+
             fun toggleDockedPeek() {
                 applyDockedDetent(
                     DockedViewportDetentMath.togglePeek(
@@ -838,107 +847,26 @@ internal fun WorldScreenState.WorldDockedToolContent(
                 )
             }
 
-            val dragHandleCd = stringResource(R.string.world_tool_dock_drag_handle_cd)
-            val detentStateLabel = when (dockedDetent) {
-                DockedViewportDetent.PEEK -> stringResource(R.string.world_tool_dock_detent_peek)
-                DockedViewportDetent.COMPACT -> stringResource(R.string.world_tool_dock_detent_compact)
-                DockedViewportDetent.EXPANDED -> stringResource(R.string.world_tool_dock_detent_expanded)
-            }
-            val dragState = rememberDraggableState { delta ->
-                dockedDragDeltaPx += delta
-            }
-
-            ThemedDockedSheetSurface(
-                accentColor = cs.primary,
-                paneTitleText = dragHandleCd,
-                showDragHandle = false,
-                applyNavigationBarsPadding = true,
-                applyImePadding = false,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = effectiveDockMaxHeight)
-                    .imePadding()
-                    .consumeUnconsumedScrollEvents()
-                    .predictiveBackSheetPreview(
-                        progress = worldBackPreviewState.progress,
-                        reducedMotion = worldReducedMotion,
-                    )
-                    .testTag("world_docked_tool_host"),
-                dragHandle = if (dockedTrailingDrawerActive) {
-                    null
-                } else {
-                    { handleStyle, defaultHandleColor ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(
-                                    role = Role.Button,
-                                    onClickLabel = dragHandleCd,
-                                ) {
-                                    applyDockedDetent(DockedViewportDetentMath.nextCycleDetent(dockedDetent))
-                                }
-                                .draggable(
-                                    orientation = Orientation.Vertical,
-                                    state = dragState,
-                                    onDragStarted = {
-                                        isDockedDragging = true
-                                        dockedDragDeltaPx = 0f
-                                    },
-                                    onDragStopped = { velocity ->
-                                        val finalHeight = (targetDetentHeight - with(density) { dockedDragDeltaPx.toDp() })
-                                            .coerceIn(peekHeightDp, expandedHeightDp)
-                                        isDockedDragging = false
-                                        dockedDragDeltaPx = 0f
-                                        applyDockedDetent(
-                                            DockedViewportDetentMath.resolveSnapDetent(
-                                                currentHeight = finalHeight,
-                                                velocityPxPerSec = velocity,
-                                                viewportHeight = viewportMaxHeight,
-                                            ),
-                                        )
-                                    },
-                                )
-                                .semantics {
-                                    contentDescription = dragHandleCd
-                                    stateDescription = detentStateLabel
-                                }
-                                .testTag("world_docked_drag_handle"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                ThemedSheetDragHandle(
-                                    style = handleStyle,
-                                    color = if (isDockedDragging) cs.primary else defaultHandleColor,
-                                    secondaryColor = cs.secondary,
-                                )
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(bottom = 4.dp),
-                                ) {
-                                    for (detent in DockedViewportDetent.entries) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(4.dp)
-                                                .background(
-                                                    if (detent == dockedDetent) {
-                                                        cs.primary
-                                                    } else {
-                                                        cs.outline.copy(alpha = 0.4f)
-                                                    },
-                                                    look.badgeShape,
-                                                ),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+            WorldDockedViewportHostFrame(
+                dockedDetent = dockedDetent,
+                viewportMaxHeight = viewportMaxHeight,
+                effectiveDockMaxHeight = effectiveDockMaxHeight,
+                dockedTrailingDrawerActive = dockedTrailingDrawerActive,
+                isDockedDragging = isDockedDragging,
+                dockedDragDeltaPx = dockedDragDeltaPx,
+                onDockedDragDeltaChange = { delta -> dockedDragDeltaPx += delta },
+                onDockedDragStarted = {
+                    isDockedDragging = true
+                    dockedDragDeltaPx = 0f
                 },
+                onDockedDragEnded = {
+                    isDockedDragging = false
+                    dockedDragDeltaPx = 0f
+                },
+                onApplyDetent = ::applyDockedDetent,
+                onDismissDockedTool = ::dismissDockedTool,
+                backPreviewProgress = worldBackPreviewState.progress,
+                reducedMotion = worldReducedMotion,
             ) {
                 Column(
                     modifier = Modifier
@@ -1239,6 +1167,140 @@ internal fun WorldScreenState.WorldDockedToolContent(
             }
         }
     }
+}
+
+@Composable
+internal fun WorldDockedViewportHostFrame(
+    dockedDetent: DockedViewportDetent,
+    viewportMaxHeight: Dp,
+    effectiveDockMaxHeight: Dp,
+    dockedTrailingDrawerActive: Boolean,
+    isDockedDragging: Boolean,
+    dockedDragDeltaPx: Float,
+    onDockedDragDeltaChange: (Float) -> Unit,
+    onDockedDragStarted: () -> Unit,
+    onDockedDragEnded: () -> Unit,
+    onApplyDetent: (DockedViewportDetent) -> Unit,
+    onDismissDockedTool: () -> Unit,
+    backPreviewProgress: Float = 0f,
+    reducedMotion: Boolean = false,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = LocalDensity.current
+    val currentDetent by rememberUpdatedState(dockedDetent)
+    val activeDragDeltaPx = remember { floatArrayOf(dockedDragDeltaPx) }
+    val currentOnApplyDetent by rememberUpdatedState(onApplyDetent)
+    val currentOnDismissDockedTool by rememberUpdatedState(onDismissDockedTool)
+    val dragHandleCd = stringResource(R.string.world_tool_dock_drag_handle_cd)
+    val detentStateLabel = when (dockedDetent) {
+        DockedViewportDetent.PEEK -> stringResource(R.string.world_tool_dock_detent_peek)
+        DockedViewportDetent.COMPACT -> stringResource(R.string.world_tool_dock_detent_compact)
+        DockedViewportDetent.EXPANDED -> stringResource(R.string.world_tool_dock_detent_expanded)
+    }
+    val dragState = rememberDraggableState { delta ->
+        activeDragDeltaPx[0] += delta
+        onDockedDragDeltaChange(delta)
+    }
+
+    ThemedDockedSheetSurface(
+        accentColor = cs.primary,
+        paneTitleText = dragHandleCd,
+        showDragHandle = false,
+        applyNavigationBarsPadding = true,
+        applyImePadding = false,
+        modifier = modifier
+            .fillMaxWidth()
+            .imePadding()
+            .heightIn(max = effectiveDockMaxHeight)
+            .consumeUnconsumedScrollEvents()
+            .predictiveBackSheetPreview(
+                progress = backPreviewProgress,
+                reducedMotion = reducedMotion,
+            )
+            .testTag("world_docked_tool_host"),
+        dragHandle = if (dockedTrailingDrawerActive) {
+            null
+        } else {
+            { handleStyle, defaultHandleColor ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .audioClickable(
+                            role = Role.Button,
+                            onClickLabel = dragHandleCd,
+                        ) {
+                            currentOnApplyDetent(DockedViewportDetentMath.nextCycleDetent(currentDetent))
+                        }
+                        .draggable(
+                            orientation = Orientation.Vertical,
+                            state = dragState,
+                            onDragStarted = {
+                                activeDragDeltaPx[0] = 0f
+                                onDockedDragStarted()
+                            },
+                            onDragStopped = { velocity ->
+                                val dragDeltaDp = with(density) { activeDragDeltaPx[0].toDp() }
+                                activeDragDeltaPx[0] = 0f
+                                onDockedDragEnded()
+                                when (
+                                    val outcome = DockedViewportDetentMath.resolveDragOutcome(
+                                        startDetent = currentDetent,
+                                        dragDeltaDp = dragDeltaDp,
+                                        velocityPxPerSec = velocity,
+                                        viewportHeight = viewportMaxHeight,
+                                    )
+                                ) {
+                                    DockedViewportDragOutcome.Dismiss -> currentOnDismissDockedTool()
+                                    is DockedViewportDragOutcome.Snap -> currentOnApplyDetent(outcome.detent)
+                                }
+                            },
+                        )
+                        .semantics {
+                            contentDescription = dragHandleCd
+                            stateDescription = detentStateLabel
+                        }
+                        .testTag("world_docked_drag_handle"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        ThemedSheetDragHandle(
+                            style = handleStyle,
+                            color = if (isDockedDragging) cs.primary else defaultHandleColor,
+                            secondaryColor = cs.secondary,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        ) {
+                            for (detent in DockedViewportDetent.entries) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(4.dp)
+                                        .background(
+                                            if (detent == dockedDetent) {
+                                                cs.primary
+                                            } else {
+                                                cs.outline.copy(alpha = 0.4f)
+                                            },
+                                            look.badgeShape,
+                                        ),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        content = content,
+    )
 }
 
 @Composable

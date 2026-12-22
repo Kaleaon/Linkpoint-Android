@@ -249,6 +249,8 @@ fun LinkpointApp(
         }
     }
     val windowPosture = rememberWindowPosture()
+    val keypadModeOverride by host.keypadModeOverrideEnabled.collectAsStateWithLifecycle()
+    val keypadMode = rememberKeypadMode(developerOverrideEnabled = keypadModeOverride)
     val windowDensity = LocalDensity.current
     val windowContainerSize = LocalWindowInfo.current.containerSize
     val windowLayoutClass = remember(windowContainerSize, windowDensity, windowPosture) {
@@ -273,6 +275,8 @@ fun LinkpointApp(
         LocalLayoutDirection provides resolvedLayoutDirection,
         LocalWindowPosture provides windowPosture,
         LocalWindowLayoutClass provides windowLayoutClass,
+        LocalKeypadMode provides keypadMode,
+        LocalSoftKeyRegistry provides host.softKeyHost,
     ) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
@@ -330,8 +334,23 @@ fun LinkpointApp(
                             androidx.compose.runtime.withFrameNanos { }
                             onInitialContentReady()
                         }
+                        val loginDesktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
+                        val loginWindowWidthDp = with(LocalDensity.current) {
+                            LocalWindowInfo.current.containerSize.width.toDp()
+                        }
+                        val loginSplitMode = resolveSplitCockpitMode(
+                            availWidthDp = loginWindowWidthDp.value,
+                            posture = windowPosture,
+                            desktopFloatersEnabled = loginDesktopFloatersEnabled,
+                        )
                         LiquidGlassBackdropBlurHost(modifier = Modifier.fillMaxSize()) {
-                            LoginScreen(host)
+                            if (loginSplitMode == SplitCockpitMode.DESKTOP_FLOATERS) {
+                                DesktopOverlayModalContainer {
+                                    LoginScreen(host)
+                                }
+                            } else {
+                                LoginScreen(host)
+                            }
                         }
                     }
 
@@ -550,12 +569,14 @@ private fun Main(
     val session = host.session
     val layout = LocalLinkpointLayout.current
     val windowPosture = LocalWindowPosture.current
+    val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
     val windowLayoutClass = LocalWindowLayoutClass.current
     val initialSplitEligible =
         resolveSplitCockpitMode(
             availWidthDp = windowLayoutClass.widthDp,
             posture = windowPosture,
             availHeightDp = windowLayoutClass.heightDp,
+            desktopFloatersEnabled = desktopFloatersEnabled,
         ) != SplitCockpitMode.NONE
     var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
     var returnDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
@@ -798,17 +819,34 @@ private fun Main(
     val performHaptic = rememberHapticPerformer()
     val currentPerformHaptic by rememberUpdatedState(performHaptic)
     val handleSelectDestination: (NavDestination) -> Unit = { tapped ->
-        val splitCockpitOpen = destination == NavDestination.WORLD && !zenMode && splitCockpitAvailable && splitCockpitEnabled
-        val resolved = selectShellDestinationWithAudio(
-            tapped = tapped,
-            currentDestination = destination,
-            currentSplitPane = splitPaneTab,
-            isSplitCockpitOpen = splitCockpitOpen,
-            performUiAudio = currentPerformUiAudio,
-            performHaptic = currentPerformHaptic,
+        val activeSplitMode = resolveSplitCockpitMode(
+            availWidthDp = windowLayoutClass.widthDp,
+            posture = windowPosture,
+            availHeightDp = windowLayoutClass.heightDp,
+            desktopFloatersEnabled = desktopFloatersEnabled,
         )
-        destination = resolved.destination
-        splitPaneTab = resolved.splitPaneTab
+        val floaterPanelId = tapped.toDesktopFloaterPanelId()
+        if (destination == NavDestination.WORLD &&
+            !zenMode &&
+            activeSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
+            floaterPanelId != null
+        ) {
+            currentPerformUiAudio(UiInteractionSound.TAB_SWITCH)
+            currentPerformHaptic(HapticEffect.SELECTION_TICK)
+            host.floatLayoutPanel(floaterPanelId)
+        } else {
+            val splitCockpitOpen = destination == NavDestination.WORLD && !zenMode && splitCockpitAvailable && splitCockpitEnabled
+            val resolved = selectShellDestinationWithAudio(
+                tapped = tapped,
+                currentDestination = destination,
+                currentSplitPane = splitPaneTab,
+                isSplitCockpitOpen = splitCockpitOpen,
+                performUiAudio = currentPerformUiAudio,
+                performHaptic = currentPerformHaptic,
+            )
+            destination = resolved.destination
+            splitPaneTab = resolved.splitPaneTab
+        }
     }
 
     // movableContentOf preserves each screen's internal state — and keeps WorldScreen's
@@ -942,12 +980,20 @@ private fun Main(
                                 availWidthDp = effectiveViewportWidthDp.value,
                                 posture = currentPosture,
                                 availHeightDp = currentWindowLayout.heightDp,
+                                desktopFloatersEnabled = desktopFloatersEnabled,
                             )
                             val canSplit = splitMode != SplitCockpitMode.NONE ||
                                 isSplitCockpitEligible(effectiveViewportWidthDp, currentWindowHeightDp)
                             val (worldWeight, dockedWeight) = splitCockpitWeights(effectiveViewportWidthDp)
                             SideEffect { splitCockpitAvailable = canSplit }
-                            val useSplitCockpit = currentDestination == NavDestination.WORLD && !isZen && canSplit && splitCockpitEnabled
+                            val useDesktopFloaters = currentDestination == NavDestination.WORLD &&
+                                !isZen &&
+                                splitMode == SplitCockpitMode.DESKTOP_FLOATERS
+                            val useSplitCockpit = currentDestination == NavDestination.WORLD &&
+                                !isZen &&
+                                !useDesktopFloaters &&
+                                canSplit &&
+                                splitCockpitEnabled
                             val mountWorldViewport = shouldMountWorldViewport(
                                 isWorldDestination = currentDestination == NavDestination.WORLD,
                                 worldVisited = worldVisited,
@@ -955,7 +1001,14 @@ private fun Main(
                                 appInForeground = appInForeground,
                                 backgroundWorldTeardownActive = backgroundWorldTeardownActive,
                             )
-                            if (useSplitCockpit) {
+                            if (useDesktopFloaters) {
+                                DesktopFloatersHost(
+                                    host = host,
+                                    mountWorldViewport = mountWorldViewport,
+                                    toggleZen = toggleZen,
+                                    worldViewport = worldViewport,
+                                )
+                            } else if (useSplitCockpit) {
                                 RootSplitCockpitContent(
                                     host = host,
                                     splitMode = splitMode,
@@ -1219,6 +1272,34 @@ private fun Main(
                             }
                         }
                     }
+                    val softKeyOptionsLabel = stringResource(R.string.shell_soft_key_options)
+                    val softKeySelectLabel = stringResource(R.string.shell_soft_key_select)
+                    val softKeyBackLabel = stringResource(R.string.shell_soft_key_back)
+                    RegisterSoftKeys(
+                        left = SoftKeyAction(
+                            label = softKeyOptionsLabel,
+                            onInvoke = {
+                                if (destination != NavDestination.MORE) {
+                                    handleSelectDestination(NavDestination.MORE)
+                                } else {
+                                    showAppearanceSheet = true
+                                }
+                            },
+                        ),
+                        center = SoftKeyAction(
+                            label = softKeySelectLabel,
+                            enabled = false,
+                            onInvoke = {},
+                        ),
+                        right = if (destination != NavDestination.CHAT) {
+                            SoftKeyAction(
+                                label = softKeyBackLabel,
+                                onInvoke = { handleSelectDestination(NavDestination.CHAT) },
+                            )
+                        } else {
+                            null
+                        },
+                    )
                     LinkpointNavChromeShell(
                         navChrome = layout.navChrome,
                         state = chromeState,
@@ -1585,7 +1666,7 @@ private fun RootSplitCockpitContent(
             }
         }
 
-        SplitCockpitMode.WIDE_HORIZONTAL, SplitCockpitMode.NONE -> {
+        SplitCockpitMode.WIDE_HORIZONTAL, SplitCockpitMode.DESKTOP_FLOATERS, SplitCockpitMode.NONE -> {
             val isWideTablet = currentWindowWidthDp >= SPLIT_COCKPIT_WIDE_WIDTH_DP
             Row(Modifier.fillMaxSize()) {
                 Box(
@@ -3290,8 +3371,18 @@ internal fun ShellScaffoldFrame(
         },
         topBar = topBar,
         bottomBar = {
-            if (bottomBar != null && (!hideBottomBarOnWide || !state.isWide) && !imeVisible) {
+            val keypadActive = LocalKeypadMode.current.isKeypadActive
+            val showNavBottomBar = bottomBar != null && (!hideBottomBarOnWide || !state.isWide) && !imeVisible
+            val showSoftKeyBar = keypadActive && !imeVisible
+            if (showNavBottomBar && showSoftKeyBar) {
+                Column(Modifier.fillMaxWidth()) {
+                    bottomBar()
+                    SoftKeyBar()
+                }
+            } else if (showNavBottomBar) {
                 bottomBar()
+            } else if (showSoftKeyBar) {
+                SoftKeyBar()
             }
         },
     ) { pad ->
@@ -3350,93 +3441,96 @@ internal fun LinkpointNavChromeShell(
     state: ShellChromeState,
     content: @Composable () -> Unit,
 ) {
-    when (navChrome) {
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
+    val effectiveNavChrome = resolveEffectiveNavChrome(requested = navChrome, keypadActive = keypadActive)
+    val effectiveState = if (keypadActive && state.isWide) state.copy(isWide = false) else state
+    when (effectiveNavChrome) {
         NavChrome.LCARS_SPLIT_FRAME -> {
             LcarsSplitFrameShell(
-                state = state,
-                host = state.host,
+                state = effectiveState,
+                host = effectiveState.host,
                 content = content,
             )
         }
 
         NavChrome.TOP_PIVOT -> {
-            MetroPivotShell(state = state, content = content)
+            MetroPivotShell(state = effectiveState, content = content)
         }
 
         NavChrome.LEFT_RAIL -> {
-            RuleAndRailShell(state = state, content = content)
+            RuleAndRailShell(state = effectiveState, content = content)
         }
 
         NavChrome.BOTTOM_TERMINAL -> {
-            TerminalWireframeShell(state = state, content = content)
+            TerminalWireframeShell(state = effectiveState, content = content)
         }
 
         NavChrome.BOTTOM_EDITORIAL -> {
-            PressEditorialShell(state = state, content = content)
+            PressEditorialShell(state = effectiveState, content = content)
         }
 
         NavChrome.BOTTOM_DOCK -> {
-            PolishedGlassShell(state = state, content = content)
+            PolishedGlassShell(state = effectiveState, content = content)
         }
 
         NavChrome.ORBITAL_HUD -> {
-            OrbitalHudShell(state = state, content = content)
+            OrbitalHudShell(state = effectiveState, content = content)
         }
 
         NavChrome.COMPACT_DOCK -> {
-            CompactDockShell(state = state, content = content)
+            CompactDockShell(state = effectiveState, content = content)
         }
 
         NavChrome.PIP_BOY -> {
-            PipBoyConsoleShell(state = state, content = content)
+            PipBoyConsoleShell(state = effectiveState, content = content)
         }
 
         NavChrome.STARGATE_COMMAND -> {
-            StargateCommandShell(state = state, content = content)
+            StargateCommandShell(state = effectiveState, content = content)
         }
 
         NavChrome.LIQUID_GLASS -> {
-            LiquidGlassShell(state = state, content = content)
+            LiquidGlassShell(state = effectiveState, content = content)
         }
 
         NavChrome.M3_EXPRESSIVE -> {
-            M3ExpressiveShell(state = state, content = content)
+            M3ExpressiveShell(state = effectiveState, content = content)
         }
 
         NavChrome.WINAMP_CLASSIC -> {
-            WinampClassicShell(state = state, content = content)
+            WinampClassicShell(state = effectiveState, content = content)
         }
 
         NavChrome.WIN95_CLASSIC -> {
-            Win95ClassicShell(state = state, content = content)
+            Win95ClassicShell(state = effectiveState, content = content)
         }
 
         NavChrome.FRUTIGER_AERO -> {
-            FrutigerAeroShell(state = state, content = content)
+            FrutigerAeroShell(state = effectiveState, content = content)
         }
 
         NavChrome.PSP_XMB -> {
-            PspXmbShell(state = state, content = content)
+            PspXmbShell(state = effectiveState, content = content)
         }
 
         NavChrome.MAC_AQUA -> {
-            MacAquaShell(state = state, content = content)
+            MacAquaShell(state = effectiveState, content = content)
         }
 
         NavChrome.SWISS_GRID -> {
-            SwissGridShell(state = state, content = content)
+            SwissGridShell(state = effectiveState, content = content)
         }
 
         NavChrome.BRUTALIST -> {
-            BrutalistShell(state = state, content = content)
+            BrutalistShell(state = effectiveState, content = content)
         }
 
         NavChrome.SKEUOMORPH -> {
-            SkeuomorphShell(state = state, content = content)
+            SkeuomorphShell(state = effectiveState, content = content)
         }
 
         NavChrome.CYBERPUNK -> {
-            CyberpunkShell(state = state, content = content)
+            CyberpunkShell(state = effectiveState, content = content)
         }
     }
 }
@@ -5400,11 +5494,13 @@ private fun CompactDockShell(
                 }
             },
             bottomBar = {
+                val keypadActive = LocalKeypadMode.current.isKeypadActive
                 ShellBottomBarContainer(
                     minHeight = dockBarHeight,
                     color = cs.surfaceContainerLow,
                     border = null,
                     shadowElevation = chromeElevation,
+                    applySystemBarPadding = !keypadActive,
                     modifier = Modifier.testTag("shell_compact_bar"),
                 ) {
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
