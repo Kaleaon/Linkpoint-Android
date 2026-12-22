@@ -791,4 +791,137 @@ class LocalTextureRegistryTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `registerPbrMaterial resolves through MaterialFetcher locally and enforces CONSTRAINED budget`() = runTest {
+        val registry = LocalTextureRegistry.forDeviceTier(DeviceTier.CONSTRAINED)
+        val src = solidRgba(512, 512)
+        val maps = PbrMaterialSynthesizer.synthesize(
+            rgbaBottomUp = src,
+            size = 512,
+            params = PbrSynthesisParams(),
+        )
+        val (entry, _) = registry.registerPbrMaterial("Scanned Brick", maps)
+
+        assertTrue(LocalTextureRegistry.isLocalTextureId(entry.id))
+        assertTrue(LocalTextureRegistry.isLocalTextureId(entry.baseColorTextureId))
+        assertTrue(LocalTextureRegistry.isLocalTextureId(entry.normalTextureId))
+        assertTrue(LocalTextureRegistry.isLocalTextureId(entry.ormTextureId))
+        assertEquals(256, registry.get(entry.baseColorTextureId)?.width)
+        assertEquals(256, registry.get(entry.normalTextureId)?.width)
+        assertEquals(256, registry.get(entry.ormTextureId)?.width)
+        assertTrue(
+            "Constrained PBR pack resident bytes (${registry.totalResidentBytes}) must stay <= ${registry.maxTotalBytes}",
+            registry.totalResidentBytes <= registry.maxTotalBytes,
+        )
+
+        var httpCalls = 0
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                httpCalls++
+                error("Synthetic local PBR material must never trigger HTTP GET")
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                httpCalls++
+                error("Synthetic local PBR material must never trigger HTTP POST")
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val materialFetcher = app.linkpoint.core.scene.MaterialFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://example.invalid/cap" },
+                localMaterialResolver = registry::resolvePbrMaterial,
+            )
+            val resolved = materialFetcher.peek(entry.id)
+            assertNotNull("MaterialFetcher.peek must resolve local PBR material", resolved)
+            assertEquals(entry.baseColorTextureId, resolved?.textures?.get(app.linkpoint.core.scene.TextureSlot.BASE_COLOR))
+            assertEquals(entry.normalTextureId, resolved?.textures?.get(app.linkpoint.core.scene.TextureSlot.NORMAL))
+            assertEquals(entry.ormTextureId, resolved?.textures?.get(app.linkpoint.core.scene.TextureSlot.METALLIC_ROUGHNESS))
+            assertEquals(entry.ormTextureId, resolved?.textures?.get(app.linkpoint.core.scene.TextureSlot.OCCLUSION))
+            assertNull("MaterialFetcher.request must not start network fetch for local material", materialFetcher.request(entry.id))
+            assertEquals(0, httpCalls)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `ViewerSession local PBR preview applies locally, reverts cleanly, and blocks synthetic UUIDs outbound`() = runTest {
+        var httpPosts = 0
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, ByteArray(0), emptyMap())
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                httpPosts++
+                return HttpResponse(200, ByteArray(0), emptyMap())
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = app.linkpoint.core.createTestViewerSession(http = http, scope = scope)
+            val origMatId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+            val primId = 909L
+            val fullId = UUID.randomUUID()
+            session.scene.putForTest(
+                SimObject(
+                    localId = primId,
+                    fullId = fullId,
+                    parentId = 0L,
+                    position = Vec3(128f, 128f, 25f),
+                    scale = Vec3(1f, 1f, 1f),
+                    materialIds = listOf(origMatId),
+                ),
+            )
+            val maps = PbrMaterialSynthesizer.synthesize(
+                size = 32,
+                rgbaBottomUp = solidRgba(32, 32),
+                params = PbrSynthesisParams(),
+            )
+            val (pbrEntry, _) = session.localTextures.registerPbrMaterial("Stone", maps)
+
+            assertTrue(session.applyLocalPbrMaterialOverride(primId, 0, pbrEntry.id))
+            assertEquals(pbrEntry.id, session.scene.get(primId)?.materialIds?.getOrNull(0))
+
+            // Outbound simulator calls must refuse synthetic local material and texture UUIDs
+            assertFalse(session.queueFaceMaterialApply(fullId, 0, pbrEntry.id))
+            assertFalse(session.queueFaceMaterialModify(fullId, 0, pbrEntry.material))
+            assertFalse(session.commitFacesMaterialEdit(fullId, listOf(0), pbrEntry.material))
+            assertTrue(LocalTextureRegistry.containsSyntheticUuid(pbrEntry.material))
+            assertFalse(LocalTextureRegistry.containsSyntheticUuid(LocalTextureRegistry.stripSyntheticTextures(pbrEntry.material)))
+            assertEquals(0, httpPosts)
+
+            // Reverting restores the original server material UUID
+            session.clearLocalPbrMaterialOverride(primId, 0)
+            assertEquals(origMatId, session.scene.get(primId)?.materialIds?.getOrNull(0))
+        } finally {
+            scope.cancel()
+        }
+    }
 }
