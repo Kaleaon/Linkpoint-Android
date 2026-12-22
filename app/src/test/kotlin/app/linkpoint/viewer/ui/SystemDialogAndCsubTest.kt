@@ -960,10 +960,10 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_PEOPLE to "app/linkpoint/viewer/ui/PeopleScreens.kt",
             ScreenSubViewRegistry.SCREEN_RADAR to "app/linkpoint/viewer/ui/PeopleScreens.kt",
             ScreenSubViewRegistry.SCREEN_PROFILE to "app/linkpoint/viewer/ui/ProfileScreen.kt",
-            ScreenSubViewRegistry.SCREEN_GROUPS to "app/linkpoint/viewer/ui/InfoScreens.kt",
+            ScreenSubViewRegistry.SCREEN_GROUPS to "app/linkpoint/viewer/ui/GroupsScreen.kt",
             ScreenSubViewRegistry.SCREEN_NOTICES to "app/linkpoint/viewer/ui/NotificationCenterUi.kt",
             ScreenSubViewRegistry.SCREEN_MAP to "app/linkpoint/viewer/ui/MapScreen.kt",
-            ScreenSubViewRegistry.SCREEN_INVENTORY to "app/linkpoint/viewer/ui/InfoScreens.kt",
+            ScreenSubViewRegistry.SCREEN_INVENTORY to "app/linkpoint/viewer/ui/InventoryScreen.kt",
             ScreenSubViewRegistry.SCREEN_OUTFITS to "app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
             ScreenSubViewRegistry.SCREEN_OBJECTS to "app/linkpoint/viewer/ui/AreaSearchPanel.kt",
             ScreenSubViewRegistry.SCREEN_PARCEL to "app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
@@ -993,7 +993,7 @@ class SystemDialogAndCsubTest {
         }
 
         // Verify duplicate local tab bars are removed on the 4 migrated screens
-        val infoScreens = sourceCache.getValue("app/linkpoint/viewer/ui/InfoScreens.kt")
+        val infoScreens = sourceCache.getValue("app/linkpoint/viewer/ui/InventoryScreen.kt")
         assertFalse("InventoryScreen must not render duplicate local PrimaryTabRow", infoScreens.contains("inventory_tab_row"))
 
         val blockedListScreen = sourceCache.getValue("app/linkpoint/viewer/ui/BlockedListScreen.kt")

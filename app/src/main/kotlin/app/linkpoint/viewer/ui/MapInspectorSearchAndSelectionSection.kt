@@ -1,0 +1,334 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.net.MapBlockInfo
+import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.SlurlDestination
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveCoordinateInputGroup
+import app.linkpoint.viewer.ui.components.RegionHealthBadge
+import app.linkpoint.viewer.ui.components.SkeletonCardList
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+@Composable
+internal fun MapInspectorSearchAndSelectionSection(
+    host: ViewerHost,
+    context: android.content.Context,
+    uiState: MapUiState,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    scope: CoroutineScope,
+    snack: SnackbarHostState,
+    selectSearchResult: (MapBlockInfo, SlurlDestination?) -> Unit,
+    onDestinationChange: (String) -> Unit,
+    sel: MapTapResult.OnlineRegion?,
+    selIsSameRegion: Boolean,
+    defaultSelectedZ: Float,
+    resolvedX: Float,
+    resolvedY: Float,
+    resolvedZ: Float,
+    showInlineSearchResults: Boolean = true,
+) {
+    val cs = MaterialTheme.colorScheme
+    with(uiState) {
+        // Live Region Search Results (Find)
+        if (!showInlineSearchResults) {
+            // Compact portrait renders live search results in WorldMapFloatingSearchResultsOverlay.
+        } else if (isSearching) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("map_search_loading"),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                SkeletonCardList(
+                    count = 2,
+                    contentDescription = stringResource(R.string.world_map_searching_regions),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = stringResource(R.string.world_map_searching_regions),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        } else if (searchError != null) {
+            ThemedInlineStatusText(
+                text = searchError!!,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.error,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("map_search_error"),
+            )
+        } else if (searchResults.isNotEmpty()) {
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                shape = MaterialTheme.shapes.small,
+                containerColor = cs.surfaceContainer,
+                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("map_search_results_list"),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 196.dp)
+                        .verticalScroll(rememberScrollState())
+                        .selectableGroup(),
+                ) {
+                    searchResults.forEachIndexed { idx, block ->
+                        val isSelected = sel != null && sel.gridX == block.x && sel.gridY == block.y
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 52.dp)
+                                .background(
+                                    if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f) else Color.Transparent,
+                                )
+                                .audioSelectable(
+                                    selected = isSelected,
+                                    role = Role.RadioButton,
+                                    onClick = { selectSearchResult(block, null) },
+                                )
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("map_search_result_${block.x}_${block.y}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = block.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isSelected) cs.primary else cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${localizedRegionRatingLabel(MapTiles.ratingKind(block.access))} · ${MapScreenAccessibility.formatResidentCount(block.agents).asString()}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                val nowMs = System.currentTimeMillis()
+                                RegionHealthBadge(
+                                    block = block,
+                                    fetchedAtMs = nowMs,
+                                    nowMs = nowMs,
+                                    testTag = "map_search_result_health_${block.x}_${block.y}",
+                                )
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CheckCircle,
+                                        contentDescription = stringResource(R.string.world_map_selected_region_cd),
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        }
+                        if (idx < searchResults.lastIndex) {
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                        }
+                    }
+                }
+            }
+        } else if (lastSearchQuery != null) {
+            Text(
+                text = stringResource(R.string.world_map_no_regions_found, lastSearchQuery!!),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("map_search_no_results"),
+            )
+        }
+
+        // Editable X / Y / Z Coordinate Overrides + Selected Region Teleport CTA
+        if (sel != null) {
+            val updateDestinationFromOverrides: (String, String, String) -> Unit = { rawX, rawY, rawZ ->
+                val nx = MapScreenAccessibility.parseCoordinateOverride(rawX, sel.localX, isZ = false)
+                val ny = MapScreenAccessibility.parseCoordinateOverride(rawY, sel.localY, isZ = false)
+                val nz = MapScreenAccessibility.parseCoordinateOverride(rawZ, defaultSelectedZ, isZ = true)
+                onDestinationChange("${sel.regionName}/${nx.toInt()}/${ny.toInt()}/${nz.toInt()}")
+            }
+            val invalidCoordError = stringResource(R.string.world_map_invalid_coordinate_error)
+            val coordXError =
+                if (coordXInput.isNotBlank() &&
+                    MapScreenAccessibility.parseCoordinateOverrideOrNull(coordXInput, isZ = false) == null
+                ) {
+                    invalidCoordError
+                } else {
+                    null
+                }
+            val coordYError =
+                if (coordYInput.isNotBlank() &&
+                    MapScreenAccessibility.parseCoordinateOverrideOrNull(coordYInput, isZ = false) == null
+                ) {
+                    invalidCoordError
+                } else {
+                    null
+                }
+            val coordZError =
+                if (coordZInput.isNotBlank() &&
+                    MapScreenAccessibility.parseCoordinateOverrideOrNull(coordZInput, isZ = true) == null
+                ) {
+                    invalidCoordError
+                } else {
+                    null
+                }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                AdaptiveCoordinateInputGroup(
+                    spacing = 8.dp,
+                    xField = { fieldModifier ->
+                        ThemedTextField(
+                            value = coordXInput,
+                            onValueChange = { next ->
+                                coordXInput = next
+                                updateDestinationFromOverrides(next, coordYInput, coordZInput)
+                            },
+                            label = { Text(stringResource(R.string.world_map_coord_x)) },
+                            isError = coordXError != null,
+                            errorMessage = coordXError,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Decimal,
+                                imeAction = ImeAction.Next,
+                            ),
+                            modifier = fieldModifier
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("map_coord_x_input"),
+                        )
+                    },
+                    yField = { fieldModifier ->
+                        ThemedTextField(
+                            value = coordYInput,
+                            onValueChange = { next ->
+                                coordYInput = next
+                                updateDestinationFromOverrides(coordXInput, next, coordZInput)
+                            },
+                            label = { Text(stringResource(R.string.world_map_coord_y)) },
+                            isError = coordYError != null,
+                            errorMessage = coordYError,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Decimal,
+                                imeAction = ImeAction.Next,
+                            ),
+                            modifier = fieldModifier
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("map_coord_y_input"),
+                        )
+                    },
+                    zField = { fieldModifier ->
+                        ThemedTextField(
+                            value = coordZInput,
+                            onValueChange = { next ->
+                                coordZInput = next
+                                updateDestinationFromOverrides(coordXInput, coordYInput, next)
+                            },
+                            label = { Text(stringResource(R.string.world_map_coord_z)) },
+                            isError = coordZError != null,
+                            errorMessage = coordZError,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Decimal,
+                                imeAction = ImeAction.Done,
+                            ),
+                            modifier = fieldModifier
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("map_coord_z_input"),
+                        )
+                    },
+                )
+                Text(
+                    text = if (selIsSameRegion) {
+                        stringResource(R.string.world_map_same_region_altitude_hint, defaultSelectedZ.toInt())
+                    } else {
+                        stringResource(R.string.world_map_ground_default_hint, defaultSelectedZ.toInt())
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("map_altitude_hint"),
+                )
+            }
+            ThemedButton(
+                enabled = isConnected,
+                onClick = {
+                    val tx = resolvedX
+                    val ty = resolvedY
+                    val tz = resolvedZ
+                    val label = "${sel.regionName} (${tx.toInt()}, ${ty.toInt()}, ${tz.toInt()})"
+                    if (runConnectedSessionAction(
+                            session = host.session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                        ) {
+                            host.session.teleportByRegionHandle(
+                                regionHandle = sel.regionHandle,
+                                x = tx,
+                                y = ty,
+                                z = tz,
+                                destinationLabel = label,
+                            )
+                        }
+                    ) {
+                        scope.launch { snack.showSnackbar(context.getString(R.string.world_map_teleporting_to, label)) }
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("map_selected_teleport_button"),
+            ) {
+                Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.world_map_teleport_to, sel.regionName))
+            }
+        }
+    }
+}

@@ -261,11 +261,12 @@ class ChatHistoryHydrationAndDividerTest {
             "ViewerHost must clear historical chat on disconnect and clearChatLogs",
             viewerHost.contains("session.clearHistoricalChat()"),
         )
-        assertTrue(
-            "ViewerHost log and sound collectors must skip isHistorical entries",
-            viewerHost.contains("if (e.isHistorical) continue") &&
-                viewerHost.contains("if (g.isHistorical) continue"),
-        )
+        listOf("if (e.isHistorical) continue", "if (g.isHistorical) continue").forEach { marker ->
+            assertTrue(
+                "ViewerHost log and sound collectors must skip isHistorical entries: $marker",
+                viewerHost.contains(marker),
+            )
+        }
 
         val bgNotif = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt").readText()
         assertTrue(
