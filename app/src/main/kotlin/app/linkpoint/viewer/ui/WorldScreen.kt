@@ -284,9 +284,12 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.media.HudSharedMediaWebViewProducer
 import app.linkpoint.viewer.resolveActiveDisplayRotation
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
@@ -4642,7 +4645,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                     enabled = inputEnabled,
                     shape = look.buttonShape,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = cs.surfaceContainerLow.copy(alpha = 0.78f),
+                        containerColor = cs.hudOverlaySurface(),
                         contentColor = cs.onSurface,
                     ),
                     modifier = Modifier
@@ -4677,7 +4680,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                         enabled = inputEnabled,
                         shape = look.buttonShape,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = cs.surfaceContainerLow.copy(alpha = 0.78f),
+                            containerColor = cs.hudOverlaySurface(),
                             contentColor = cs.onSurface,
                         ),
                         modifier = Modifier
@@ -4752,7 +4755,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             containerColor = if (isStrafe) {
                                 cs.primaryContainer
                             } else {
-                                cs.surfaceContainerLow.copy(alpha = 0.78f)
+                                cs.hudOverlaySurface()
                             },
                             contentColor = if (isStrafe) cs.onPrimaryContainer else cs.onSurface,
                             disabledContainerColor = cs.primaryContainer.copy(alpha = 0.78f), // guardrail-allow-container-alpha: disabled button container alpha over 3D viewport HUD
@@ -4797,7 +4800,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                         enabled = inputEnabled,
                         shape = look.buttonShape,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = cs.surfaceContainerLow.copy(alpha = 0.78f),
+                            containerColor = cs.hudOverlaySurface(),
                             contentColor = cs.onSurface,
                         ),
                         modifier = Modifier
@@ -5067,7 +5070,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                             renderer.nudgeHudOffset(0f, HUD_PAN_STEP)
                         },
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = cs.surface.copy(alpha = 0.86f),
+                            containerColor = cs.hudOverlaySurface(),
                             contentColor = cs.onSurface,
                         ),
                         modifier = Modifier
@@ -5089,7 +5092,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 renderer.nudgeHudOffset(HUD_PAN_STEP, 0f)
                             },
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = cs.surface.copy(alpha = 0.86f),
+                                containerColor = cs.hudOverlaySurface(),
                                 contentColor = cs.onSurface,
                             ),
                             modifier = Modifier
@@ -5107,7 +5110,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 renderer.nudgeHudOffset(0f, -HUD_PAN_STEP)
                             },
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = cs.surface.copy(alpha = 0.86f),
+                                containerColor = cs.hudOverlaySurface(),
                                 contentColor = cs.onSurface,
                             ),
                             modifier = Modifier
@@ -5125,7 +5128,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 renderer.nudgeHudOffset(-HUD_PAN_STEP, 0f)
                             },
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = cs.surface.copy(alpha = 0.86f),
+                                containerColor = cs.hudOverlaySurface(),
                                 contentColor = cs.onSurface,
                             ),
                             modifier = Modifier
@@ -5147,7 +5150,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         onHudPanExpandedChange(!hudPanExpanded)
                     },
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = if (hudPanExpanded || hudEditLayoutMode) cs.primaryContainer else cs.surface.copy(alpha = 0.82f),
+                        containerColor = if (hudPanExpanded || hudEditLayoutMode) cs.primaryContainer else cs.hudOverlaySurface(),
                         contentColor = if (hudPanExpanded || hudEditLayoutMode) cs.onPrimaryContainer else cs.onSurface,
                     ),
                     modifier = Modifier
@@ -5167,7 +5170,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
                     },
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = cs.surface.copy(alpha = 0.82f),
+                        containerColor = cs.hudOverlaySurface(),
                         contentColor = cs.onSurface,
                     ),
                     modifier = Modifier
@@ -5184,7 +5187,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
                     },
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = cs.surface.copy(alpha = 0.82f),
+                        containerColor = cs.hudOverlaySurface(),
                         contentColor = cs.onSurface,
                     ),
                     modifier = Modifier
@@ -5201,7 +5204,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
                     },
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = cs.surface.copy(alpha = 0.82f),
+                        containerColor = cs.hudOverlaySurface(),
                         contentColor = cs.onSurface,
                     ),
                     modifier = Modifier
@@ -5478,7 +5481,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         containerColor = if (postureExpanded) {
                             cs.primaryContainer
                         } else {
-                            cs.surfaceContainerLow.copy(alpha = 0.78f)
+                            cs.hudOverlaySurface()
                         },
                         contentColor = if (postureExpanded) cs.onPrimaryContainer else cs.onSurface,
                     ),
@@ -5939,7 +5942,7 @@ internal fun AlwaysRunToggleButton(
             enabled = enabled,
             shape = look.buttonShape,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = if (alwaysRun) cs.primaryContainer else cs.surfaceContainerLow.copy(alpha = 0.78f),
+                containerColor = if (alwaysRun) cs.primaryContainer else cs.hudOverlaySurface(),
                 contentColor = if (alwaysRun) cs.onPrimaryContainer else cs.onSurface,
                 disabledContainerColor = cs.surfaceContainerLow.copy(alpha = 0.42f),
                 disabledContentColor = cs.onSurface.copy(alpha = 0.38f),
@@ -6031,7 +6034,7 @@ private fun DirectionalPadButton(
         enabled = enabled,
         interactionSource = interactionSource,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = cs.surface.copy(alpha = 0.80f),
+            containerColor = cs.hudOverlaySurface(),
             contentColor = cs.onSurface,
         ),
         modifier = Modifier
@@ -6098,16 +6101,17 @@ internal fun WorldStatsAndPerformanceOverlay(
     } else if (showRenderStats) {
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
+        val look = LocalLinkpointLook.current
         // Compact telemetry strip (toggled via World Tools -> Stats)
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
             shape = MaterialTheme.shapes.small,
-            containerColor = cs.surface.copy(alpha = 0.78f),
+            containerColor = cs.hudOverlaySurface(),
             contentColor = cs.onSurface,
             border = if (layout.borderWidth > 0.dp) {
-                LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.75f), width = layout.borderWidth)
+                look.borderStroke(cs.outlineVariant.copy(alpha = 0.75f), width = layout.borderWidth)
             } else {
-                null
+                look.viewportOverlayBorder
             },
             useDefaultBorder = false,
             modifier = modifier
@@ -7095,7 +7099,7 @@ internal fun HudAdjustModeBanner(
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = look.buttonShape,
-        containerColor = cs.surfaceContainer.copy(alpha = 0.88f),
+        containerColor = cs.hudOverlaySurface(),
         contentColor = cs.onSurface,
         borderColor = cs.outlineVariant.copy(alpha = 0.85f),
         modifier = Modifier
@@ -7370,7 +7374,7 @@ internal fun ContextualFireButton(
         contentDescription = fireCd,
         stateDescription = fireStateDesc,
         shape = look.buttonShape,
-        containerColor = if (pressed) cs.primary else cs.surface.copy(alpha = 0.84f),
+        containerColor = if (pressed) cs.primary else cs.hudOverlaySurface(),
         contentColor = if (pressed) cs.onPrimary else cs.primary,
         border = look.borderStroke(cs.primary, width = 2.dp),
         tonalElevation = look.cardElevation,
@@ -7776,10 +7780,11 @@ internal fun WorldFrozenBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val resumeColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         shape = look.badgeShape,
-        containerColor = cs.surfaceContainer.copy(alpha = 0.88f),
+        containerColor = cs.hudOverlaySurface(),
         contentColor = cs.onSurface,
         borderColor = cs.outlineVariant.copy(alpha = 0.7f),
         modifier = modifier
@@ -7807,8 +7812,8 @@ internal fun WorldFrozenBanner(
             ThemedClickableSurface(
                 onClick = onResume,
                 shape = look.buttonShape,
-                color = cs.secondary.copy(alpha = 0.20f),
-                contentColor = cs.secondary,
+                color = resumeColors.container,
+                contentColor = resumeColors.content,
                 borderColor = cs.secondary.copy(alpha = 0.50f),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -7822,7 +7827,7 @@ internal fun WorldFrozenBanner(
                     Text(
                         text = stringResource(R.string.world_frozen_banner_resume),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.secondary,
+                        color = resumeColors.content,
                         maxLines = 1,
                     )
                 }
