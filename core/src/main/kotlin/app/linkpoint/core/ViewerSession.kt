@@ -236,252 +236,6 @@ internal const val MAX_GROUP_NAMES_ENTRIES = DeviceTierDefaults.DEFAULT_GROUP_NA
 internal const val MAX_REQUESTED_GROUP_NAMES_ENTRIES = DeviceTierDefaults.DEFAULT_REQUESTED_GROUP_NAMES_CACHE_CAP
 
 /**
- * Thread-safe access-ordered LRU map with synchronized snapshot export so simulator packet
- * writers and UI readers never race on `LinkedHashMap` structural updates during `toMap()`.
- */
-internal class SynchronizedLruMap<K, V>(
-    maxEntries: Int,
-) {
-    private val lock = Any()
-
-    @Volatile
-    private var maxEntries: Int = maxEntries.coerceAtLeast(1)
-
-    private val map = object : LinkedHashMap<K, V>(minOf(64, this.maxEntries.coerceAtLeast(16)), 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean = size > this@SynchronizedLruMap.maxEntries
-    }
-
-    val capacity: Int get() = maxEntries
-
-    /** Update the maximum entry count in place and immediately evict oldest entries over the new cap. */
-    fun updateMaxEntries(newMaxEntries: Int) {
-        val clamped = newMaxEntries.coerceAtLeast(1)
-        synchronized(lock) {
-            maxEntries = clamped
-            if (map.size > clamped) {
-                val it = map.entries.iterator()
-                while (map.size > clamped && it.hasNext()) {
-                    val _ = it.next()
-                    it.remove()
-                }
-            }
-        }
-    }
-
-    val size: Int get() = synchronized(lock) { map.size }
-
-    operator fun get(key: K): V? = synchronized(lock) { map[key] }
-
-    operator fun set(key: K, value: V) {
-        synchronized(lock) {
-            val _ = map.put(key, value)
-        }
-    }
-
-    fun put(key: K, value: V): V? = synchronized(lock) { map.put(key, value) }
-
-    fun putIfAbsent(key: K, value: V): V? = synchronized(lock) { map.putIfAbsent(key, value) }
-
-    fun putAll(from: Map<out K, V>) {
-        synchronized(lock) { map.putAll(from) }
-    }
-
-    fun putAllIfChanged(from: Map<out K, V>): Boolean = synchronized(lock) {
-        var changed = false
-        for ((key, value) in from) {
-            if (map[key] != value) {
-                val _ = map.put(key, value)
-                changed = true
-            }
-        }
-        changed
-    }
-
-    fun containsKey(key: K): Boolean = synchronized(lock) { map.containsKey(key) }
-
-    fun compute(key: K, remappingFunction: (K, V?) -> V?): V? = synchronized(lock) { map.compute(key, remappingFunction) }
-
-    fun computeIfPresent(key: K, remappingFunction: (K, V) -> V?): V? = synchronized(lock) { map.computeIfPresent(key, remappingFunction) }
-
-    fun remove(key: K): V? = synchronized(lock) { map.remove(key) }
-
-    fun removeWhere(predicate: (K, V) -> Boolean): Boolean = synchronized(lock) {
-        var removed = false
-        val iterator = map.entries.iterator()
-        while (iterator.hasNext()) {
-            val entry = iterator.next()
-            if (predicate(entry.key, entry.value)) {
-                iterator.remove()
-                removed = true
-            }
-        }
-        removed
-    }
-
-    fun trimToSize(
-        targetMaxEntries: Int,
-        keepEntry: ((K, V) -> Boolean)? = null,
-    ): Boolean = synchronized(lock) {
-        val safeTarget = targetMaxEntries.coerceAtLeast(0)
-        if (map.size <= safeTarget) return@synchronized false
-        var removed = false
-        val iterator = map.entries.iterator()
-        while (iterator.hasNext() && map.size > safeTarget) {
-            val entry = iterator.next()
-            if (keepEntry != null && keepEntry(entry.key, entry.value)) continue
-            iterator.remove()
-            removed = true
-        }
-        removed
-    }
-
-    fun clear() {
-        synchronized(lock) { map.clear() }
-    }
-
-    fun firstValueOrNull(predicate: (V) -> Boolean): V? = synchronized(lock) {
-        map.values.firstOrNull(predicate)
-    }
-
-    fun toMap(): Map<K, V> = synchronized(lock) { LinkedHashMap(map) }
-}
-
-/**
- * Thread-safe access-ordered LRU set backed by a bounded [LinkedHashMap] with synchronized
- * snapshot export via [toSet].
- */
-internal class SynchronizedLruSet<E>(
-    maxEntries: Int,
-) {
-    private val lock = Any()
-
-    @Volatile
-    private var maxEntries: Int = maxEntries.coerceAtLeast(1)
-
-    private val map = object : LinkedHashMap<E, Boolean>(minOf(64, this.maxEntries.coerceAtLeast(16)), 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<E, Boolean>?): Boolean = size > this@SynchronizedLruSet.maxEntries
-    }
-
-    val capacity: Int get() = maxEntries
-
-    /** Update the maximum entry count in place and immediately evict oldest entries over the new cap. */
-    fun updateMaxEntries(newMaxEntries: Int) {
-        val clamped = newMaxEntries.coerceAtLeast(1)
-        synchronized(lock) {
-            maxEntries = clamped
-            if (map.size > clamped) {
-                val it = map.entries.iterator()
-                while (map.size > clamped && it.hasNext()) {
-                    val _ = it.next()
-                    it.remove()
-                }
-            }
-        }
-    }
-
-    val size: Int get() = synchronized(lock) { map.size }
-
-    fun add(element: E): Boolean = synchronized(lock) { map.put(element, true) == null }
-
-    fun remove(element: E): Boolean = synchronized(lock) { map.remove(element) != null }
-
-    operator fun contains(element: E): Boolean = synchronized(lock) { map.containsKey(element) }
-
-    fun removeWhere(predicate: (E) -> Boolean): Boolean = synchronized(lock) {
-        var removed = false
-        val iterator = map.entries.iterator()
-        while (iterator.hasNext()) {
-            val entry = iterator.next()
-            if (predicate(entry.key)) {
-                iterator.remove()
-                removed = true
-            }
-        }
-        removed
-    }
-
-    fun trimToSize(
-        targetMaxEntries: Int,
-        keepEntry: ((E) -> Boolean)? = null,
-    ): Boolean = synchronized(lock) {
-        val safeTarget = targetMaxEntries.coerceAtLeast(0)
-        if (map.size <= safeTarget) return@synchronized false
-        var removed = false
-        val iterator = map.entries.iterator()
-        while (iterator.hasNext() && map.size > safeTarget) {
-            val entry = iterator.next()
-            if (keepEntry != null && keepEntry(entry.key)) continue
-            iterator.remove()
-            removed = true
-        }
-        removed
-    }
-
-    fun clear() {
-        synchronized(lock) { map.clear() }
-    }
-
-    fun toSet(): Set<E> = synchronized(lock) { LinkedHashSet(map.keys) }
-}
-
-/**
- * Thread-safe bounded LRU [MutableSet] backed by [SynchronizedLruSet] with snapshot iteration so
- * concurrent readers never observe `ConcurrentModificationException`.
- */
-internal class BoundedSynchronizedLruSet<E>(
-    maxEntries: Int,
-) : AbstractMutableSet<E>() {
-    private val backing = SynchronizedLruSet<E>(maxEntries)
-
-    val capacity: Int get() = backing.capacity
-
-    override val size: Int get() = backing.size
-
-    fun updateMaxEntries(newMaxEntries: Int) = backing.updateMaxEntries(newMaxEntries)
-
-    fun removeWhere(predicate: (E) -> Boolean): Boolean = backing.removeWhere(predicate)
-
-    fun trimToSize(
-        targetMaxEntries: Int,
-        keepEntry: ((E) -> Boolean)? = null,
-    ): Boolean = backing.trimToSize(targetMaxEntries, keepEntry)
-
-    override fun add(element: E): Boolean = backing.add(element)
-
-    override fun remove(element: E): Boolean = backing.remove(element)
-
-    override operator fun contains(element: E): Boolean = backing.contains(element)
-
-    override fun clear() = backing.clear()
-
-    override fun iterator(): MutableIterator<E> {
-        val snapshot = backing.toSet().iterator()
-        return object : MutableIterator<E> {
-            private var last: E? = null
-            private var hasLast = false
-
-            override fun hasNext(): Boolean = snapshot.hasNext()
-
-            override fun next(): E {
-                val next = snapshot.next()
-                last = next
-                hasLast = true
-                return next
-            }
-
-            override fun remove() {
-                check(hasLast) { "next() has not been called" }
-                val target = last
-                hasLast = false
-                if (target != null) {
-                    val _ = backing.remove(target)
-                }
-            }
-        }
-    }
-}
-
-/**
  * The simulator's time, from SimulatorViewerTimeMessage (design §6). The space-time counter
  * is the message's only effective payload: the official viewer stores it
  * (LLWorld::setSpaceTimeUSec) and dead-reckons it by real elapsed time between messages
@@ -5059,10 +4813,11 @@ class ViewerSession(
     /** Objects of the current region, kept up to date from the simulator's object messages. */
     val scene = SceneStore()
 
-    /** Session-scoped client-only Local Textures (Firestorm parity) for zero-L$ prim preview. */
+    /** Session-scoped client-only Local Textures & PBR Materials (Firestorm parity) for zero-L$ prim preview. */
     val localTextures = app.linkpoint.core.image.LocalTextureRegistry.forDeviceTier(
         deviceTier = deviceTier,
         onEvictedFaces = ::restoreLocalTextureFaces,
+        onEvictedPbrFaces = ::restoreLocalPbrFaces,
     )
 
     /** Terrain heights of the current region, filled in as LayerData arrives. */
@@ -29041,7 +28796,98 @@ class ViewerSession(
     fun trimLocalTextures(aggressive: Boolean): List<UUID> {
         val result = localTextures.trimMemory(aggressive = aggressive)
         restoreLocalTextureFaces(result.faceRestores)
+        restoreLocalPbrFaces(result.pbrFaceRestores)
         return result.evictedTextureIds
+    }
+
+    /**
+     * Apply a client-only Local PBR Material preview to [localId] on [faceIdx] (or all faces when
+     * `faceIdx < 0`) strictly inside [scene] without emitting any simulator packet.
+     */
+    fun applyLocalPbrMaterialOverride(
+        localId: Long,
+        faceIdx: Int,
+        localMaterialId: UUID,
+    ): Boolean {
+        val obj = scene.get(localId) ?: return false
+        if (localTextures.getPbrMaterial(localMaterialId) == null) return false
+        val faceCount = obj.resolvedFaceCount().coerceAtLeast(1)
+        val targetFaces = if (faceIdx < 0) (0 until faceCount).toList() else listOf(faceIdx)
+        val existingOverrides = scene.overridesFor(localId)
+        val currentIds = obj.materialIds
+        val neededSize = maxOf(currentIds.size, (targetFaces.maxOrNull() ?: 0) + 1)
+        val updatedIds = MutableList(neededSize) { idx ->
+            currentIds.getOrNull(idx) ?: Llsd.NIL_UUID
+        }
+        var boundAny = false
+        for (f in targetFaces) {
+            val origId = currentIds.getOrNull(f)?.takeUnless { it == Llsd.NIL_UUID }
+            val origOverride = existingOverrides?.get(f)
+            if (localTextures.bindPbrFace(localId, f, localMaterialId, origId, origOverride)) {
+                updatedIds[f] = localMaterialId
+                scene.setLocalFaceOverride(localId, f, null)
+                boundAny = true
+            }
+        }
+        if (!boundAny) return false
+        scene.updateObjectLocal(localId) { it.copy(materialIds = updatedIds) }
+        return true
+    }
+
+    /**
+     * Revert a client-only Local PBR Material preview on [localId] ([faceIdx], or all faces when
+     * `faceIdx < 0`) back to its original server material UUID and override strictly locally.
+     */
+    fun clearLocalPbrMaterialOverride(localId: Long, faceIdx: Int) {
+        val obj = scene.get(localId) ?: return
+        val faceCount = obj.resolvedFaceCount().coerceAtLeast(1)
+        val targetFaces = if (faceIdx < 0) (0 until faceCount).toList() else listOf(faceIdx)
+        val restores = ArrayList<app.linkpoint.core.image.LocalPbrFaceRestore>()
+        for (f in targetFaces) {
+            localTextures.unbindPbrFace(localId, f)?.let { val _ = restores.add(it) }
+        }
+        restoreLocalPbrFaces(restores)
+    }
+
+    /**
+     * Remove a registered Local PBR Material and its component textures, restoring all prim faces
+     * referencing it back to their original server PBR materials locally (zero simulator traffic).
+     * Returns the removed synthetic texture UUIDs for GPU eviction.
+     */
+    fun removeLocalPbrMaterial(localMaterialId: UUID): List<UUID> {
+        val (removedTexIds, restores) = localTextures.removePbrMaterial(localMaterialId)
+        restoreLocalPbrFaces(restores)
+        return removedTexIds
+    }
+
+    /**
+     * Promote [localMaterialId] to a confirmed [serverMaterialAssetId], removing the local entry
+     * and restoring/returning the bound faces so the caller can commit the real server material.
+     */
+    fun promoteLocalPbrMaterialToServerAsset(
+        localMaterialId: UUID,
+        serverMaterialAssetId: UUID,
+    ): Pair<List<UUID>, List<app.linkpoint.core.image.LocalPbrFacePromotion>> = localTextures.promotePbrMaterial(localMaterialId, serverMaterialAssetId)
+
+    private fun restoreLocalPbrFaces(restores: List<app.linkpoint.core.image.LocalPbrFaceRestore>) {
+        if (restores.isEmpty()) return
+        val byObject = restores.groupBy { it.localId }
+        for ((objLocalId, faceRestores) in byObject) {
+            val obj = scene.get(objLocalId) ?: continue
+            val currentIds = obj.materialIds
+            val maxFace = faceRestores.maxOf { it.faceIndex }
+            val updatedIds = MutableList(maxOf(currentIds.size, maxFace + 1)) { idx ->
+                currentIds.getOrNull(idx) ?: Llsd.NIL_UUID
+            }
+            for (restore in faceRestores) {
+                if (restore.faceIndex >= 0) {
+                    updatedIds[restore.faceIndex] = restore.originalServerMaterialId ?: Llsd.NIL_UUID
+                    scene.setLocalFaceOverride(objLocalId, restore.faceIndex, restore.originalServerOverride)
+                }
+            }
+            val trimmed = updatedIds.dropLastWhile { it == Llsd.NIL_UUID }
+            scene.updateObjectLocal(objLocalId) { it.copy(materialIds = trimmed) }
+        }
     }
 
     private fun restoreLocalTextureFaces(restores: List<app.linkpoint.core.image.LocalTextureFaceRestore>) {
@@ -32036,6 +31882,9 @@ class ViewerSession(
      * server echoes the change back through the inbound 0x4175 / 0x80 paths.
      */
     fun queueFaceMaterialModify(objectId: UUID, side: Int, material: GltfMaterial): Boolean {
+        if (app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid(material)) {
+            return false
+        }
         requireConnected()
         return materialWriter.queueModify(objectId, side, material.toGltfJson())
     }
@@ -32046,6 +31895,9 @@ class ViewerSession(
      * viewer's blank form). False when the update is invalid — nothing is queued.
      */
     fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean {
+        if (app.linkpoint.core.image.LocalTextureRegistry.isLocalTextureId(assetId)) {
+            return false
+        }
         requireConnected()
         return materialWriter.queueApply(objectId, side, assetId)
     }
@@ -32085,6 +31937,9 @@ class ViewerSession(
      * when no valid sides are provided, or when the flush fails.
      */
     suspend fun commitFacesMaterialEdit(objectId: UUID, sides: Collection<Int>, material: GltfMaterial): Boolean {
+        if (app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid(material)) {
+            return false
+        }
         requireConnected()
         if (materialEditInFlight) return false
         val validSides = sides.asSequence().filter { it >= 0 }.distinct().toList()
