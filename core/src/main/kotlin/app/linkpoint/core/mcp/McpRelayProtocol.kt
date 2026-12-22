@@ -323,12 +323,15 @@ object McpRelayProtocol {
 
     /**
      * Returns true when [root] is a relay control/presence frame (for example `{"type":"relay_peer","peer":"app","online":true}`)
-     * carrying a non-blank string `type` and no JSON-RPC (`jsonrpc`, `method`, `id`) or envelope (`payload`) fields.
+     * carrying a non-blank string `type` and no JSON-RPC (`jsonrpc`, `method`, `id`), envelope (`payload`),
+     * or `bearerToken` fields.
      */
     internal fun isNonJsonRpcRelayControlFrame(root: JsonObject): Boolean {
         val frameType = (root["type"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
         if (frameType.isNullOrBlank()) return false
-        if ("jsonrpc" in root || "method" in root || "id" in root || "payload" in root) return false
+        if ("jsonrpc" in root || "method" in root || "id" in root || "payload" in root || "bearerToken" in root) {
+            return false
+        }
         return true
     }
 

@@ -2064,6 +2064,7 @@ class AssetCacheManager(
         const val CONTRIBUTOR_LINDEN_LEDGER: String = "linden_ledger"
         const val CONTRIBUTOR_OFFLINE_OUTBOX: String = "offline_outbox"
         const val CONTRIBUTOR_NOTECARD_DRAFTS: String = "notecard_drafts"
+        const val CONTRIBUTOR_TRACK_JOURNAL: String = "track_journal"
         const val CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS: String = "snapshot_journal_thumbnails"
         const val CONTRIBUTOR_SNAPSHOT_JOURNAL_INDEX: String = "snapshot_journal_index"
         private const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
