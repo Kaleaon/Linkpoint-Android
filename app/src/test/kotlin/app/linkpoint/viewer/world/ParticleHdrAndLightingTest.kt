@@ -243,7 +243,7 @@ class ParticleHdrAndLightingTest {
             File("../materials"),
         ).first { it.isDirectory }
 
-        for (fileName in listOf("particle.mat", "particle_add.mat")) {
+        for (fileName in listOf("particle.mat", "particle_add.mat", "particle_multiply.mat", "particle_screen.mat")) {
             val parsed = MatFileParser.parse(File(dir, fileName).readText())
             val paramNames = parsed.parameters.map { it.name }.toSet()
             assertTrue("$fileName must declare uSceneDepthMap", "uSceneDepthMap" in paramNames)
@@ -262,6 +262,42 @@ class ParticleHdrAndLightingTest {
             assertTrue(
                 "$fileName must multiply baseColor by getExposure()",
                 parsed.fragmentCode.contains("getExposure()"),
+            )
+        }
+    }
+
+    @Test
+    fun particleMaterialsGuardTextureSamplingInsideUseTextureBranch() {
+        val dir = listOfNotNull(
+            System.getProperty("linkpoint.materials.dir")?.let { File(it) },
+            File("materials"),
+            File("../materials"),
+        ).first { it.isDirectory }
+
+        val guardedSampleRegex = Regex(
+            """if\s*\(\s*materialParams\.uUseTexture\s*>\s*0\.5\s*\)\s*\{[^}]*texture\s*\(\s*materialParams_uTexture\s*,\s*getUV0\s*\(\s*\)\s*\)""",
+            setOf(RegexOption.DOT_MATCHES_ALL),
+        )
+        val rawSampleRegex = Regex("""texture\s*\(\s*materialParams_uTexture\s*,""")
+
+        for (fileName in listOf("particle.mat", "particle_add.mat")) {
+            val parsed = MatFileParser.parse(File(dir, fileName).readText())
+            val materialFn = parsed.fragmentCode.substringAfter("void material(")
+            val totalSamples = rawSampleRegex.findAll(materialFn).count()
+            assertEquals(
+                "$fileName must contain exactly one materialParams_uTexture sample",
+                1,
+                totalSamples,
+            )
+            val useTextureIdx = materialFn.indexOf("if (materialParams.uUseTexture > 0.5)")
+            val sampleIdx = materialFn.indexOf("texture(materialParams_uTexture, getUV0())")
+            assertTrue(
+                "$fileName must branch on materialParams.uUseTexture > 0.5 before sampling uTexture",
+                useTextureIdx in 0 until sampleIdx,
+            )
+            assertTrue(
+                "$fileName must sample materialParams_uTexture inside the materialParams.uUseTexture > 0.5 block",
+                guardedSampleRegex.containsMatchIn(materialFn),
             )
         }
     }

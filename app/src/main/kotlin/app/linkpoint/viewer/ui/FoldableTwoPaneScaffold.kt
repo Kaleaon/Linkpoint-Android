@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -61,7 +62,10 @@ internal fun FoldableTwoPaneScaffold(
     fallbackToSinglePaneInTabletopWithoutHinge: Boolean = false,
     horizontalHingeDividerColor: Color = Color.Unspecified,
     verticalHingeDividerColor: Color = Color.Unspecified,
+    verticalDividerColor: Color = Color.Unspecified,
+    tabletopHingeCenterContent: (@Composable BoxScope.() -> Unit)? = null,
     trailingHorizontalRail: (@Composable () -> Unit)? = null,
+    trailingTabletopBar: (@Composable () -> Unit)? = null,
     showDividerBeforeTrailingRailWhenSinglePane: Boolean = true,
     primaryContent: @Composable (Modifier) -> Unit,
     secondaryContent: @Composable (Modifier) -> Unit,
@@ -86,7 +90,7 @@ internal fun FoldableTwoPaneScaffold(
             Row(modifier = modifier.fillMaxSize()) {
                 movablePrimary(Modifier.weight(1f).fillMaxHeight())
                 if (showDividerBeforeTrailingRailWhenSinglePane) {
-                    ThemedVerticalDivider()
+                    ThemedVerticalDivider(color = verticalDividerColor)
                 }
                 trailingHorizontalRail()
             }
@@ -97,7 +101,7 @@ internal fun FoldableTwoPaneScaffold(
         }
     }
 
-    if (!showSecondary) {
+    if (!showSecondary && (splitMode != SplitCockpitMode.TABLETOP || trailingTabletopBar == null)) {
         renderSinglePane()
         return
     }
@@ -129,14 +133,21 @@ internal fun FoldableTwoPaneScaffold(
             val bottomSlot = if (swapPanesInTabletop) movablePrimary else movableSecondary
 
             Column(modifier = modifier.fillMaxSize()) {
-                val topModifier = if (leadingSizeDp != null) {
-                    Modifier
-                        .fillMaxWidth()
-                        .height(leadingSizeDp)
-                } else {
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(tabletopFallbackPrimaryWeight)
+                val topModifier = when {
+                    leadingSizeDp != null ->
+                        Modifier
+                            .fillMaxWidth()
+                            .height(leadingSizeDp)
+
+                    showSecondary ->
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(tabletopFallbackPrimaryWeight)
+
+                    else ->
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
                 }
                 val bottomModifier = if (leadingSizeDp != null) {
                     Modifier
@@ -161,12 +172,19 @@ internal fun FoldableTwoPaneScaffold(
                         color = horizontalHingeDividerColor,
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
+                    tabletopHingeCenterContent?.invoke(this)
                     ThemedHorizontalDivider(
                         color = horizontalHingeDividerColor,
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
-                bottomSlot(bottomModifier)
+                if (showSecondary) {
+                    bottomSlot(bottomModifier)
+                    if (trailingTabletopBar != null) {
+                        ThemedHorizontalDivider()
+                    }
+                }
+                trailingTabletopBar?.invoke()
             }
         }
 
@@ -238,7 +256,7 @@ internal fun FoldableTwoPaneScaffold(
                         .weight(primaryWeight)
                         .fillMaxHeight(),
                 )
-                ThemedVerticalDivider()
+                ThemedVerticalDivider(color = verticalDividerColor)
                 movableSecondary(
                     Modifier
                         .weight(secondaryWeight)

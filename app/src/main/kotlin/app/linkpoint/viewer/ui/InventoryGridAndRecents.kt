@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +29,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.WbSunny
@@ -266,7 +266,6 @@ private fun InventoryQuickRecentTile(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FolderGridCard(
     host: ViewerHost,
@@ -285,6 +284,7 @@ internal fun FolderGridCard(
     val parentPath = remember(inv, folder.parentId, showLocation) {
         if (!showLocation) null else folder.parentId?.let { inv.folderBreadcrumb(it) }
     }
+    val isUserProtected = inv.isUserProtectedFolder(folder.id)
     val highlightTagModifier = if (isHighlighted) Modifier.testTag("inventory_highlighted_row") else Modifier
     val interactionModifier = if (isMultiSelectMode) {
         Modifier.audioToggleable(
@@ -363,6 +363,16 @@ internal fun FolderGridCard(
                     )
                 }
             }
+            if (isUserProtected) {
+                Icon(
+                    imageVector = Icons.Filled.Lock,
+                    contentDescription = stringResource(R.string.inventory_protected_folder_lock_cd),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .testTag("inventory_grid_folder_protected_icon_${folder.id}"),
+                )
+            }
             if (!isMultiSelectMode) {
                 ThemedEntityIconButton(
                     icon = Icons.Filled.MoreVert,
@@ -376,7 +386,6 @@ internal fun FolderGridCard(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ItemGridCard(
     host: ViewerHost,

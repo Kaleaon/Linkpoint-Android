@@ -200,6 +200,16 @@ class ThemedModalChromeContractTest {
                     ColorContrast.WCAG_AA_TEXT,
                 )
 
+                val isBeveled = pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
+                if (isBeveled || treatment == SurfaceTreatment.FROSTED || pack.look.card == CardStyle.TONAL) {
+                    assertNull(
+                        "$tag ($treatment) modal must suppress outer Surface border for bevel, frosted rim, or borderless tonal hierarchy",
+                        tokens.border,
+                    )
+                } else {
+                    assertNotNull("$tag ($treatment) modal must retain outer Surface border", tokens.border)
+                }
+
                 // WCAG 2.2 AA non-text UI component contrast >= 3.0:1
                 assertMinContrast(
                     "$tag borderColor vs surface",
@@ -262,10 +272,13 @@ class ThemedModalChromeContractTest {
                 }
 
                 CardStyle.RULE, CardStyle.QUIET -> {
-                    if (pack.isSharpCorners) {
-                        assertEquals("${pack.key} (sharp RULE/QUIET) must use RectangleShape", RectangleShape, shape)
+                    val leadingShape = sheetLeadingEdgeShapeFor(pack)
+                    if (pack.cornerMedium == 0.dp) {
+                        assertEquals("${pack.key} (0dp ${pack.look.card}) must use RectangleShape", RectangleShape, shape)
+                        assertEquals("${pack.key} (0dp ${pack.look.card}) leading edge must use RectangleShape", RectangleShape, leadingShape)
                     } else {
-                        assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
+                        assertTrue("${pack.key} (rounded ${pack.look.card}) must use RoundedCornerShape", shape is RoundedCornerShape)
+                        assertTrue("${pack.key} (rounded ${pack.look.card}) leading edge must use RoundedCornerShape", leadingShape is RoundedCornerShape)
                     }
                     val expectedHandle = if (pack.isSharpCorners) {
                         SheetDragHandleStyle.SHARP_BAR
@@ -591,6 +604,24 @@ class ThemedModalChromeContractTest {
         assertTrue(pipBoyModal.dialogShape is RoundedCornerShape)
         assertTrue(sheetTopShapeFor(LayoutPacks.PIP_BOY) is RoundedCornerShape)
         assertEquals(SheetDragHandleStyle.TERMINAL_RULE, sheetDragHandleStyleFor(LayoutPacks.PIP_BOY))
+
+        val swissCs = buildLinkpointColorScheme(palette, LayoutPacks.SWISS)
+        val swissExtra = buildLinkpointExtraColors(palette, LayoutPacks.SWISS)
+        val swissPanel = panelChromeStyle(LayoutPacks.SWISS, swissCs.primary, swissCs, typography, swissExtra)
+        assertEquals(RectangleShape, swissPanel.shape)
+        assertEquals(4.dp, swissPanel.topStripHeight)
+        assertEquals(PanelDividerStyle.SINGLE, swissPanel.divider)
+
+        val swissModal = modalChromeTokens(LayoutPacks.SWISS, swissCs.primary, swissCs, typography, swissExtra)
+        assertEquals(RectangleShape, swissModal.dialogShape)
+        assertEquals(4.dp, swissModal.panelStyle.topStripHeight)
+        assertEquals(PanelDividerStyle.SINGLE, swissModal.panelStyle.divider)
+        assertEquals(RectangleShape, sheetTopShapeFor(LayoutPacks.SWISS))
+        assertEquals(RectangleShape, sheetLeadingEdgeShapeFor(LayoutPacks.SWISS))
+        assertEquals(SheetDragHandleStyle.SHARP_BAR, sheetDragHandleStyleFor(LayoutPacks.SWISS))
+
+        assertTrue(sheetTopShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
+        assertTrue(sheetLeadingEdgeShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
     }
 
     @Test
@@ -976,10 +1007,8 @@ class ThemedModalChromeContractTest {
             assertTrue("$tag cardShape must be RoundedCornerShape", resolved.cardShape is RoundedCornerShape)
             assertTrue("$tag panelShape must be RoundedCornerShape", resolved.panelShape is RoundedCornerShape)
 
-            // Subtle translucent tonal panel border (not an opaque boxed 1dp outline)
-            val panelBorder = resolved.panelBorder
-            assertNotNull("$tag tonal panelBorder should provide subtle separation", panelBorder)
-            assertEquals("$tag panelBorder width should be 1.dp", 1.dp, panelBorder!!.width)
+            // Borderless tonal panels rely on container hierarchy instead of hairline borders
+            assertNull("$tag CardStyle.TONAL panelBorder must be null", resolved.panelBorder)
             assertEquals(
                 "$tag panelSurface must use tonal surfaceContainerHigh at 0.96 alpha",
                 scheme.surfaceContainerHigh.copy(alpha = 0.96f),
@@ -999,7 +1028,7 @@ class ThemedModalChromeContractTest {
             assertTrue("$tag dialogShape must be RoundedCornerShape", modalTokens.dialogShape is RoundedCornerShape)
             assertEquals("$tag modal opaqueSurfaceRef must match tonal surfaceContainerHigh", scheme.surfaceContainerHigh, modalTokens.opaqueSurfaceRef)
             assertEquals("$tag modal surfaceColor must match opaqueSurfaceRef", modalTokens.opaqueSurfaceRef, modalTokens.surfaceColor)
-            assertNotNull("$tag modal border must be resolved for WCAG AA chrome contrast", modalTokens.border)
+            assertNull("$tag CardStyle.TONAL modal border must be null", modalTokens.border)
             assertMinContrast("$tag modal borderColor vs surface", modalTokens.borderColor, modalTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
             assertMinContrast("$tag modal dragHandleColor vs surface", modalTokens.dragHandleColor, modalTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
 

@@ -26,6 +26,11 @@ import os
 import sys
 from typing import Any
 
+_CI_DIR = os.path.dirname(os.path.abspath(__file__))
+if _CI_DIR not in sys.path:
+    sys.path.insert(0, _CI_DIR)
+from strict_json import load_json_strict
+
 SCHEMA_VERSION = 1
 DEFAULT_DEVICE_PROFILE = "pixel6Api34Atd"
 DEFAULT_GPU_MODE = "swiftshader_indirect"
@@ -39,11 +44,21 @@ VALID_GAME_MODES = {"UNSUPPORTED", "STANDARD", "PERFORMANCE", "BATTERY", "CUSTOM
 REQUIRED_LIVE_PROVENANCE = "live_renderer"
 
 DEFAULT_SOFT_THRESHOLD_PCT = 20.0
-DEFAULT_HARD_THRESHOLD_PCT = 50.0
+DEFAULT_HARD_THRESHOLD_PCT = 30.0
+MAX_LIVE_OSCILLATIONS = 4
+BASELINE_COMPARISON_METRICS = (
+    "finalEmaFrameTimeMs",
+    "maxEmaFrameTimeMs",
+    "pacingRatio",
+    "jankPercent",
+    "p95Ms",
+)
 DEFAULT_MIN_DELTA_ABS: dict[str, float] = {
-    "finalEmaFrameTimeMs": 2.5,
-    "maxEmaFrameTimeMs": 4.0,
-    "pacingRatio": 0.15,
+    "finalEmaFrameTimeMs": 5.0,
+    "maxEmaFrameTimeMs": 8.0,
+    "pacingRatio": 0.2,
+    "jankPercent": 5.0,
+    "p95Ms": 10.0,
 }
 DEFAULT_PHASE_MAX_PACING_RATIO: dict[str, float] = {
     "nominal": 1.50,
@@ -75,6 +90,7 @@ REQUIRED_LIVE_RAMP_TRUE_FLAGS = (
     "sawFullToBalanced",
     "sawBalancedToConserve",
     "sawConserveToBalanced",
+    "sawBalancedToFull",
     "sawPreferPowerEfficiencyTrue",
     "sawPreferPowerEfficiencyFalseAfterRecovery",
 )
@@ -193,7 +209,10 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
             ctx = f"Baseline {source!r} backend={backend_name} phase={phase_name}"
             final_ema = _require_finite_number(phase_cfg, "finalEmaFrameTimeMs", ctx)
             max_ema = _require_finite_number(phase_cfg, "maxEmaFrameTimeMs", ctx)
+            pacing_ratio = _require_finite_number(phase_cfg, "pacingRatio", ctx)
             max_ratio = _require_finite_number(phase_cfg, "maxPacingRatio", ctx)
+            jank_pct = _require_finite_number(phase_cfg, "jankPercent", ctx)
+            p95_ms = _require_finite_number(phase_cfg, "p95Ms", ctx)
             if final_ema <= 0.0:
                 raise ValueError(f"{ctx}: finalEmaFrameTimeMs must be > 0 (got {final_ema!r})")
             if max_ema < final_ema:
@@ -202,6 +221,16 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
                 )
             if max_ratio <= 0.0:
                 raise ValueError(f"{ctx}: maxPacingRatio must be > 0 (got {max_ratio!r})")
+            if pacing_ratio <= 0.0:
+                raise ValueError(f"{ctx}: pacingRatio must be > 0 (got {pacing_ratio!r})")
+            if pacing_ratio > max_ratio:
+                raise ValueError(
+                    f"{ctx}: pacingRatio ({pacing_ratio}) must be <= maxPacingRatio ({max_ratio})"
+                )
+            if jank_pct < 0.0 or jank_pct > 100.0:
+                raise ValueError(f"{ctx}: jankPercent must be within [0, 100] (got {jank_pct!r})")
+            if p95_ms <= 0.0:
+                raise ValueError(f"{ctx}: p95Ms must be > 0 (got {p95_ms!r})")
 
     return data
 
@@ -211,8 +240,7 @@ def load_baseline(baseline_path: str | None) -> dict[str, Any] | None:
         return None
     if not os.path.isfile(baseline_path):
         raise FileNotFoundError(f"Baseline file not found: {baseline_path}")
-    with open(baseline_path, "r", encoding="utf-8") as fh:
-        data = json.load(fh)
+    data = load_json_strict(baseline_path)
     return validate_baseline_document(data, source=baseline_path)
 
 
@@ -265,6 +293,10 @@ def _extract_phase_metrics(entry: dict[str, Any]) -> dict[str, Any]:
     max_ema = float(max_ema_raw) if _is_finite_number(max_ema_raw) else None
     target_ms = float(target_ms_raw) if _is_finite_number(target_ms_raw) and float(target_ms_raw) > 0.0 else None
     pacing_ratio = (final_ema / target_ms) if (final_ema is not None and target_ms is not None) else None
+    jank_raw = entry.get("jankPercent")
+    p95_raw = entry.get("p95Ms")
+    p99_raw = entry.get("p99Ms")
+    gpu_samples_raw = entry.get("gpuSampleCount")
     return {
         "phase": str(entry.get("phase") or "").strip(),
         "budgetTier": entry.get("budgetTier"),
@@ -279,6 +311,14 @@ def _extract_phase_metrics(entry: dict[str, Any]) -> dict[str, Any]:
         ),
         "pacingBudgetPassed": entry.get("pacingBudgetPassed"),
         "sampleCount": entry.get("sampleCount"),
+        "jankPercent": float(jank_raw) if _is_finite_number(jank_raw) and float(jank_raw) >= 0.0 else None,
+        "p95Ms": float(p95_raw) if _is_finite_number(p95_raw) and float(p95_raw) >= 0.0 else None,
+        "p99Ms": float(p99_raw) if _is_finite_number(p99_raw) and float(p99_raw) >= 0.0 else None,
+        "gpuSampleCount": (
+            int(gpu_samples_raw)
+            if isinstance(gpu_samples_raw, int) and not isinstance(gpu_samples_raw, bool) and gpu_samples_raw >= 0
+            else None
+        ),
     }
 
 
@@ -309,8 +349,17 @@ def validate_report_payload(
         errors.append(f"{path} ({backend}): invalid oscillationCount {osc!r}")
     if not isinstance(max_osc, int) or isinstance(max_osc, bool) or max_osc < 0:
         errors.append(f"{path} ({backend}): invalid maxAllowedOscillations {max_osc!r}")
-    if isinstance(osc, int) and isinstance(max_osc, int) and osc > max_osc:
-        errors.append(f"{path} ({backend}): oscillationCount {osc} exceeds maxAllowedOscillations {max_osc}")
+    if (
+        isinstance(osc, int)
+        and not isinstance(osc, bool)
+        and isinstance(max_osc, int)
+        and not isinstance(max_osc, bool)
+    ):
+        effective_max_osc = min(max_osc, MAX_LIVE_OSCILLATIONS)
+        if osc > effective_max_osc:
+            errors.append(
+                f"{path} ({backend}): oscillationCount {osc} exceeds maxAllowedOscillations {effective_max_osc}"
+            )
 
     phases = payload.get("phases")
     if not isinstance(phases, list) or not phases:
@@ -372,6 +421,22 @@ def validate_report_payload(
         if "pacingBudgetPassed" in entry and entry.get("pacingBudgetPassed") is not True:
             errors.append(f"{phase_ctx}: pacingBudgetPassed is {entry.get('pacingBudgetPassed')!r}, expected True")
 
+        if "jankPercent" in entry and (
+            not _is_finite_number(entry.get("jankPercent"))
+            or float(entry["jankPercent"]) < 0.0
+            or float(entry["jankPercent"]) > 100.0
+        ):
+            errors.append(f"{phase_ctx}: invalid jankPercent {entry.get('jankPercent')!r}")
+
+        for latency_field in ("p95Ms", "p99Ms"):
+            if latency_field in entry and (
+                not _is_finite_number(entry.get(latency_field)) or float(entry[latency_field]) < 0.0
+            ):
+                errors.append(f"{phase_ctx}: invalid {latency_field} {entry.get(latency_field)!r}")
+
+        if "gpuSampleCount" in entry and not _is_non_negative_int(entry.get("gpuSampleCount")):
+            errors.append(f"{phase_ctx}: invalid gpuSampleCount {entry.get('gpuSampleCount')!r}")
+
         # Enforce pacing ratio budget:
         # 1. When a baseline supplies maxPacingRatio for this phase, use it as the authoritative
         #    calibrated limit instead of clamping down to hardware DEFAULT_PHASE_MAX_PACING_RATIO.
@@ -420,11 +485,6 @@ def validate_report_payload(
         for flag in REQUIRED_LIVE_RAMP_TRUE_FLAGS:
             if ramp.get(flag) is not True:
                 errors.append(f"{path} ({backend}): governorRamp.{flag} is {ramp.get(flag)!r}, expected True")
-        if not isinstance(ramp.get("sawBalancedToFull"), bool):
-            errors.append(
-                f"{path} ({backend}): governorRamp.sawBalancedToFull must be boolean, "
-                f"got {ramp.get('sawBalancedToFull')!r}"
-            )
 
     summary = {
         "backend": backend,
@@ -638,6 +698,14 @@ def validate_diagnostics_snapshot(payload: Any, path: str) -> list[str]:
     return errors
 
 
+def _format_metric_value(metric_key: str, value: float, *, spaced: bool = False) -> str:
+    if metric_key == "pacingRatio":
+        return f"{value:.2f}x"
+    if metric_key == "jankPercent":
+        return f"{value:.2f}%"
+    return f"{value:.2f} ms" if spaced else f"{value:.2f}ms"
+
+
 def compute_regression_pct(actual: float, baseline: float) -> float:
     """Return regression percentage for lower-is-better latency metrics (positive = slower)."""
     if baseline == 0.0:
@@ -685,7 +753,7 @@ def compare_against_baseline(
             base_phase = base_phases.get(phase_name) if isinstance(base_phases, dict) else None
             tier = phase_data.get("budgetTier")
 
-            for metric_key in ("finalEmaFrameTimeMs", "maxEmaFrameTimeMs"):
+            for metric_key in BASELINE_COMPARISON_METRICS:
                 actual = phase_data.get(metric_key)
                 if actual is None:
                     continue
@@ -718,15 +786,17 @@ def compare_against_baseline(
                     status = STATUS_FAIL
                     failures.append(
                         f"Hard thermal pacing regression in {backend} phase={phase_name} "
-                        f"(budgetTier={tier}, metric={metric_key}): actual={actual_f:.2f}ms "
-                        f"vs baseline={base_f:.2f}ms ({delta_pct:+.1f}%, hard threshold=+{default_hard:.1f}%)"
+                        f"(budgetTier={tier}, metric={metric_key}): actual={_format_metric_value(metric_key, actual_f)} "
+                        f"vs baseline={_format_metric_value(metric_key, base_f)} "
+                        f"({delta_pct:+.1f}%, hard threshold=+{default_hard:.1f}%)"
                     )
                 elif delta_pct >= default_soft:
                     status = STATUS_WARN
                     warnings.append(
                         f"Soft thermal pacing regression in {backend} phase={phase_name} "
-                        f"(budgetTier={tier}, metric={metric_key}): actual={actual_f:.2f}ms "
-                        f"vs baseline={base_f:.2f}ms ({delta_pct:+.1f}%, soft threshold=+{default_soft:.1f}%)"
+                        f"(budgetTier={tier}, metric={metric_key}): actual={_format_metric_value(metric_key, actual_f)} "
+                        f"vs baseline={_format_metric_value(metric_key, base_f)} "
+                        f"({delta_pct:+.1f}%, soft threshold=+{default_soft:.1f}%)"
                     )
                 elif delta_pct <= -default_soft:
                     status = STATUS_IMPROVED
@@ -812,10 +882,30 @@ def build_baseline_document(
                 or prev_phase.get("maxPacingRatio")
                 or DEFAULT_PHASE_MAX_PACING_RATIO[phase_name]
             )
+            pacing_ratio_raw = phase_data.get("pacingRatio")
+            if pacing_ratio_raw is None:
+                pacing_ratio_raw = prev_phase.get("pacingRatio", min(float(max_ratio), 1.0))
+            pacing_ratio_val = round(max(float(pacing_ratio_raw), 0.01), 2)
+            max_ratio_val = round(max(float(max_ratio), pacing_ratio_val), 2)
+
+            jank_raw = phase_data.get("jankPercent")
+            if jank_raw is None:
+                jank_raw = prev_phase.get("jankPercent", 0.0)
+            jank_val = round(min(max(float(jank_raw), 0.0), 100.0), 2)
+
+            p95_raw = phase_data.get("p95Ms")
+            if p95_raw is None or float(p95_raw) <= 0.0:
+                prev_p95 = prev_phase.get("p95Ms")
+                p95_raw = prev_p95 if _is_finite_number(prev_p95) and float(prev_p95) > 0.0 else max(float(max_ema), float(final_ema), 0.1)
+            p95_val = round(max(float(p95_raw), 0.1), 2)
+
             phases_out[phase_name] = {
                 "finalEmaFrameTimeMs": round(max(float(final_ema), 0.1), 2),
                 "maxEmaFrameTimeMs": round(max(float(max_ema), float(final_ema), 0.1), 2),
-                "maxPacingRatio": round(float(max_ratio), 2),
+                "pacingRatio": pacing_ratio_val,
+                "maxPacingRatio": max_ratio_val,
+                "jankPercent": jank_val,
+                "p95Ms": p95_val,
             }
         backends[backend] = {"phases": phases_out}
 
@@ -988,8 +1078,12 @@ def render_markdown_summary(
             "| :--- | :--- | :--- | :--- | ---: | ---: | ---: | :--- |",
         ])
         for row in rows:
-            base_str = f"{row['baseline']:.2f} ms" if row["baseline"] is not None else "—"
-            actual_str = f"{row['actual']:.2f} ms"
+            base_str = (
+                _format_metric_value(row["metric"], row["baseline"], spaced=True)
+                if row["baseline"] is not None
+                else "—"
+            )
+            actual_str = _format_metric_value(row["metric"], row["actual"], spaced=True)
             delta_str = f"{row['deltaPct']:+.1f}%" if row["deltaPct"] is not None else "—"
             lines.append(
                 f"| `{row['backend']}` | `{row['phase']}` | `{row['budgetTier']}` | `{row['metric']}` "
