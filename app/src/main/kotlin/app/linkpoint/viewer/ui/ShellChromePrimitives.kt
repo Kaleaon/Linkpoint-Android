@@ -151,6 +151,8 @@ import kotlin.math.roundToInt
 
 internal const val SHELL_LARGE_FONT_SCALE_THRESHOLD: Float = 1.3f
 internal val SHELL_COMPACT_SCROLL_WIDTH_THRESHOLD: Dp = 360.dp
+internal val SHELL_COMPACT_NARROW_WIDTH_THRESHOLD: Dp = 400.dp
+internal const val SHELL_COMPACT_NARROW_FONT_SCALE_THRESHOLD: Float = 1.15f
 internal val SHELL_ADAPTIVE_RAIL_MAX_WIDTH: Dp = 148.dp
 internal const val SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION: Float = 0.35f
 internal val SHELL_PACK_RAIL_MIN_WIDTH: Dp = 68.dp
@@ -160,6 +162,8 @@ internal val SHELL_TEXT_RAIL_MIN_WIDTH: Dp = 148.dp
 internal val SHELL_TEXT_RAIL_MAX_BASE_WIDTH: Dp = 180.dp
 internal val SHELL_TEXT_RAIL_MAX_WIDTH: Dp = 220.dp
 
+private val LocalCompactNavBarScrollable = compositionLocalOf<Boolean?> { null }
+
 /**
  * Extra inset padding reserved by floating shell chrome (for example the floating Orbital HUD
  * canopy, slim rail, and bottom capsule dock when overlaid on the full-bleed 3D world viewport).
@@ -168,16 +172,22 @@ internal val SHELL_TEXT_RAIL_MAX_WIDTH: Dp = 220.dp
 internal val LocalShellOverlayInsets = compositionLocalOf<PaddingValues> { PaddingValues(0.dp) }
 
 /**
- * Shared responsive scaling policy matching [shouldCollapseHeaderActions] in `Root.kt`.
- * Enables horizontal scrolling on compact bottom bars and segmented sub-view bars when
- * Android font scale exceeds `1.3f` or the viewport width is below `360.dp`.
+ * Shared responsive scaling policy aligned with [shouldCollapseHeaderActions] on wide viewports.
+ * Enables horizontal scrolling on compact bottom bars and segmented sub-view bars when:
+ * - Android font scale (or large-type boost) exceeds `1.3f`,
+ * - viewport width is below `360.dp`, or
+ * - viewport width is below `400.dp` and effective font scale is at least `1.15f`.
  */
 internal fun shouldScrollCompactNavBar(
     windowWidthDp: Dp,
     fontScale: Float,
     largeTypeEnabled: Boolean = false,
-): Boolean = effectiveFontScale(fontScale, largeTypeEnabled) > SHELL_LARGE_FONT_SCALE_THRESHOLD ||
-    windowWidthDp < SHELL_COMPACT_SCROLL_WIDTH_THRESHOLD
+): Boolean {
+    val scale = effectiveFontScale(fontScale, largeTypeEnabled)
+    return scale > SHELL_LARGE_FONT_SCALE_THRESHOLD ||
+        windowWidthDp < SHELL_COMPACT_SCROLL_WIDTH_THRESHOLD ||
+        (windowWidthDp < SHELL_COMPACT_NARROW_WIDTH_THRESHOLD && scale >= SHELL_COMPACT_NARROW_FONT_SCALE_THRESHOLD)
+}
 
 internal fun shouldScrollCompactNavBar(
     screenWidthDp: Int,
@@ -414,7 +424,9 @@ internal fun AdaptiveCompactNavBar(
                     }
                 }
             }
-            navScope.content()
+            CompositionLocalProvider(LocalCompactNavBarScrollable provides isScrollable) {
+                navScope.content()
+            }
         }
         AdaptiveNavBarOverflowOverlay(
             showStart = showStartOverflow,
@@ -476,30 +488,40 @@ internal fun <T> AdaptiveCompactNavBar(
             horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
             verticalAlignment = verticalAlignment,
         ) {
-            leadingContent?.invoke(this)
-            items.forEach { item ->
-                val isSelected = item == selectedItem
-                val bringIntoViewRequester = remember { BringIntoViewRequester() }
-                LaunchedEffect(isSelected, isScrollable) {
-                    if (isScrollable && isSelected) {
-                        bringIntoViewRequester.bringIntoView()
-                    }
-                }
-                val slotModifier = if (isScrollable) {
-                    Modifier
-                        .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
-                        .bringIntoViewRequester(bringIntoViewRequester)
-                        .onFocusChanged { focusState ->
-                            if (focusState.hasFocus) {
-                                val _ = scope.launch { bringIntoViewRequester.bringIntoView() }
-                            }
+            CompositionLocalProvider(LocalCompactNavBarScrollable provides isScrollable) {
+                leadingContent?.invoke(this)
+                items.forEach { item ->
+                    val isSelected = item == selectedItem
+                    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+                    LaunchedEffect(isSelected, isScrollable) {
+                        if (isScrollable && isSelected) {
+                            bringIntoViewRequester.bringIntoView()
                         }
-                } else {
-                    Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
+                    }
+                    val baseSlotModifier = if (isScrollable) {
+                        Modifier
+                            .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
+                            .bringIntoViewRequester(bringIntoViewRequester)
+                            .onFocusChanged { focusState ->
+                                if (focusState.hasFocus) {
+                                    val _ = scope.launch { bringIntoViewRequester.bringIntoView() }
+                                }
+                            }
+                    } else {
+                        Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                    }
+                    val slotModifier = if (item is NavDestination) {
+                        baseSlotModifier.compactTabFullLabelSemantics(
+                            destination = item,
+                            isScrollable = isScrollable,
+                        )
+                    } else {
+                        baseSlotModifier
+                    }
+                    itemContent(item, slotModifier, isScrollable)
                 }
-                itemContent(item, slotModifier, isScrollable)
             }
         }
         AdaptiveNavBarOverflowOverlay(
@@ -1027,7 +1049,54 @@ internal enum class ShellTabLabelCasing {
 }
 
 /**
+ * Returns `true` when a compact bottom bar tab should render its abbreviated
+ * [NavDestination.compactShortLabelRes] instead of full [NavDestination.labelRes]:
+ * non-scrollable compact bars on narrow widths (`< 400.dp`), never wide rails or scrollable bars.
+ */
+internal fun shouldUseCompactShortTabLabel(
+    windowWidthDp: Dp,
+    isScrollable: Boolean,
+    useRailLabel: Boolean = false,
+): Boolean = !useRailLabel && !isScrollable && windowWidthDp < SHELL_COMPACT_NARROW_WIDTH_THRESHOLD
+
+/**
+ * Resolves the localized string resource for a [NavDestination] tab label.
+ */
+internal fun resolveTabLabelRes(
+    destination: NavDestination,
+    useRailLabel: Boolean = false,
+    useCompactShortLabel: Boolean = false,
+): Int = when {
+    useRailLabel -> destination.railLabelRes
+    useCompactShortLabel -> destination.compactShortLabelRes
+    else -> destination.labelRes
+}
+
+/**
+ * Preserves the full localized destination name ([NavDestination.labelRes]) in TalkBack semantics
+ * whenever a narrow non-scrollable compact tab displays an abbreviated [NavDestination.compactShortLabelRes].
+ */
+@Composable
+internal fun Modifier.compactTabFullLabelSemantics(
+    destination: NavDestination,
+    isScrollable: Boolean = LocalCompactNavBarScrollable.current ?: rememberShouldScrollCompactNavBar(),
+): Modifier {
+    val windowWidthDp = rememberWindowWidthDp()
+    if (destination.compactShortLabelRes == destination.labelRes ||
+        !shouldUseCompactShortTabLabel(windowWidthDp = windowWidthDp, isScrollable = isScrollable)
+    ) {
+        return this
+    }
+    val fullLabel = stringResource(destination.labelRes)
+    return semantics { contentDescription = fullLabel }
+}
+
+/**
  * Resolves a [NavDestination]'s localized label from `strings_shell.xml` and applies [casing].
+ *
+ * Non-scrollable narrow compact bars (`< 400.dp`) resolve [NavDestination.compactShortLabelRes]
+ * while preserving full [NavDestination.labelRes] in TalkBack semantics and in scrollable or
+ * wide-rail layouts.
  */
 @Composable
 internal fun localizedTabLabel(
@@ -1035,7 +1104,20 @@ internal fun localizedTabLabel(
     casing: ShellTabLabelCasing = ShellTabLabelCasing.DEFAULT,
     useRailLabel: Boolean = false,
 ): String {
-    val raw = stringResource(if (useRailLabel) destination.railLabelRes else destination.labelRes)
+    val windowWidthDp = rememberWindowWidthDp()
+    val isScrollable = LocalCompactNavBarScrollable.current ?: rememberShouldScrollCompactNavBar()
+    val useCompactShortLabel = shouldUseCompactShortTabLabel(
+        windowWidthDp = windowWidthDp,
+        isScrollable = isScrollable,
+        useRailLabel = useRailLabel,
+    )
+    val raw = stringResource(
+        resolveTabLabelRes(
+            destination = destination,
+            useRailLabel = useRailLabel,
+            useCompactShortLabel = useCompactShortLabel,
+        ),
+    )
     return when (casing) {
         ShellTabLabelCasing.DEFAULT -> raw
         ShellTabLabelCasing.UPPERCASE -> raw.uppercase()
