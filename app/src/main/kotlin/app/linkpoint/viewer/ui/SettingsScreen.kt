@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import android.content.ClipData
 import android.content.Context
-import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -58,7 +56,6 @@ import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
@@ -91,12 +88,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -128,13 +123,9 @@ import app.linkpoint.core.tools.LinkResult
 import app.linkpoint.core.tools.LinkService
 import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.LovenseLocalTlsPolicy
-import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.BuildConfig
-import app.linkpoint.viewer.LocalGridRuntime
-import app.linkpoint.viewer.LocalGridService
-import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -145,7 +136,6 @@ import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
-import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -156,7 +146,6 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
-import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -173,7 +162,6 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
-import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -187,13 +175,10 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
-import app.linkpoint.viewer.ui.qr.QrPairingSheet
-import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
@@ -664,43 +649,31 @@ internal fun filterSettingsPanels(
 }
 
 /**
- * Searchable header text for every settings panel: the displayed
- * subtitle vocabulary (all state variants, so a word visible in any
- * state finds its panel) plus the localized category name beside the
- * English enum name [filterSettingsPanels] already appends. Dynamic
- * subtitles computed in [SettingsScreen] are passed in; the rest are
- * resolved here from the same string resources the panels display,
- * with blank format arguments where only the template words matter.
- * Kept outside [SettingsScreen] so its composable-size ceiling holds.
- */
-/**
  * Advanced-panel subtitle (RLVa state). Kept outside [SettingsScreen] so
  * its composable-size ceiling holds, like [settingsPanelSearchText].
  */
 @Composable
-private fun settingsAdvancedSubtitle(rlvaEnabled: Boolean, restrictionCount: Int): String =
-    if (rlvaEnabled) {
-        pluralStringResource(
-            R.plurals.settings_advanced_subtitle_rlva_active,
-            restrictionCount,
-            restrictionCount,
-        )
-    } else {
-        stringResource(R.string.settings_advanced_subtitle_rlva_disabled)
-    }
+private fun settingsAdvancedSubtitle(rlvaEnabled: Boolean, restrictionCount: Int): String = if (rlvaEnabled) {
+    pluralStringResource(
+        R.plurals.settings_advanced_subtitle_rlva_active,
+        restrictionCount,
+        restrictionCount,
+    )
+} else {
+    stringResource(R.string.settings_advanced_subtitle_rlva_disabled)
+}
 
 /** Diagnostics-panel subtitle (auto-capture state + report count). */
 @Composable
-private fun settingsDiagnosticsSubtitle(autoCapture: Boolean, reportCount: Int): String =
-    pluralStringResource(
-        if (autoCapture) {
-            R.plurals.settings_diagnostics_subtitle_auto_capture_on
-        } else {
-            R.plurals.settings_diagnostics_subtitle_auto_capture_off
-        },
-        reportCount,
-        reportCount,
-    )
+private fun settingsDiagnosticsSubtitle(autoCapture: Boolean, reportCount: Int): String = pluralStringResource(
+    if (autoCapture) {
+        R.plurals.settings_diagnostics_subtitle_auto_capture_on
+    } else {
+        R.plurals.settings_diagnostics_subtitle_auto_capture_off
+    },
+    reportCount,
+    reportCount,
+)
 
 @Composable
 internal fun settingsPanelSearchText(
@@ -2767,270 +2740,6 @@ private fun SettingsLookAtPrivacySection(host: ViewerHost) {
         onCheckedChange = host::setShowLookAtLines,
         modifier = Modifier.testTag("settings_lookat_show_lines_toggle"),
     )
-}
-
-@Composable
-internal fun LocalRegionSettingsPanel(
-    accentColor: androidx.compose.ui.graphics.Color,
-    collapsible: Boolean = false,
-    expanded: Boolean = true,
-    onToggleExpanded: (() -> Unit)? = null,
-    collapseToggleTestTag: String? = null,
-) {
-    val context = LocalContext.current
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    val prefs = remember(context) { Prefs(context) }
-    val status by LocalGridRuntime.status.collectAsStateWithLifecycle()
-    var enabled by remember { mutableStateOf(prefs.localGridEnabled) }
-    var shareable by remember { mutableStateOf(prefs.localGridShareable) }
-    var previousStatus by remember { mutableStateOf<LocalGridStatus?>(null) }
-    var statusLiveAnnouncement by remember { mutableStateOf<String?>(null) }
-    var clipboardNotice by remember { mutableStateOf<String?>(null) }
-    val loginUrl = (status as? LocalGridStatus.Hosting)?.loginUrl
-    val inviteCode = (status as? LocalGridStatus.Hosting)?.inviteCode
-    val effectiveEnabled = enabled || status is LocalGridStatus.Starting || status is LocalGridStatus.Hosting
-
-    LaunchedEffect(status, shareable) {
-        if (status is LocalGridStatus.Failed) enabled = false
-        val prev = previousStatus
-        if (prev != null && prev != status) {
-            statusLiveAnnouncement = when (status) {
-                is LocalGridStatus.Starting -> context.getString(R.string.settings_local_region_announce_starting)
-
-                is LocalGridStatus.Hosting -> if (shareable) {
-                    context.getString(R.string.settings_local_region_announce_hosting_lan)
-                } else {
-                    context.getString(R.string.settings_local_region_announce_hosting_device)
-                }
-
-                is LocalGridStatus.Stopped -> context.getString(R.string.settings_local_region_announce_stopped)
-
-                is LocalGridStatus.Failed -> null
-            }
-        }
-        previousStatus = status
-    }
-
-    fun applySettings(
-        run: Boolean,
-        lan: Boolean,
-    ) {
-        enabled = run
-        shareable = lan
-        prefs.localGridEnabled = run
-        prefs.localGridShareable = lan
-        val intent =
-            Intent(context, LocalGridService::class.java)
-                .putExtra(LocalGridService.EXTRA_ENABLED, run)
-                .putExtra(LocalGridService.EXTRA_SHAREABLE, lan)
-        if (run) {
-            try {
-                context.startForegroundService(intent)
-            } catch (e: Exception) {
-                enabled = false
-                prefs.localGridEnabled = false
-                LocalGridRuntime.update(
-                    LocalGridStatus.Failed(
-                        e.message ?: context.getString(R.string.settings_local_region_service_start_failed),
-                    ),
-                )
-            }
-        } else {
-            context.stopService(intent)
-            LocalGridRuntime.update(LocalGridStatus.Stopped)
-        }
-    }
-
-    ThemedToolPanel(
-        title = stringResource(R.string.settings_local_region_panel_title),
-        subtitle =
-        when {
-            status is LocalGridStatus.Starting -> stringResource(R.string.settings_local_region_status_starting)
-            status is LocalGridStatus.Hosting && shareable -> stringResource(R.string.settings_local_region_status_hosting_lan)
-            status is LocalGridStatus.Hosting -> stringResource(R.string.settings_local_region_status_hosting_device)
-            status is LocalGridStatus.Failed -> stringResource(R.string.settings_local_region_status_failed, (status as LocalGridStatus.Failed).message)
-            else -> stringResource(R.string.settings_local_region_status_idle)
-        },
-        accentColor = accentColor,
-        collapsible = collapsible,
-        expanded = expanded,
-        onToggleExpanded = onToggleExpanded,
-        collapseToggleTestTag = collapseToggleTestTag,
-        modifier = Modifier.testTag("settings_local_region_panel"),
-    ) {
-        Text(
-            stringResource(R.string.shell_more_a_compact_single_region_opensim),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        ThemedSwitchRow(
-            title = stringResource(R.string.settings_run_local_region),
-            summary = stringResource(
-                if (effectiveEnabled) {
-                    R.string.settings_local_region_enabled_summary
-                } else {
-                    R.string.settings_local_region_disabled_summary
-                },
-            ),
-            checked = effectiveEnabled,
-            onCheckedChange = { applySettings(it, shareable) },
-            modifier = Modifier.testTag("settings_local_region_toggle"),
-        )
-        Text(stringResource(R.string.shell_more_access), style = MaterialTheme.typography.labelLarge)
-        Column(Modifier.selectableGroup()) {
-            listOf(
-                false to R.string.settings_local_region_access_device_only,
-                true to R.string.settings_local_region_access_share_lan,
-            ).forEach { (lan, labelRes) ->
-                ThemedRadioRow(
-                    title = stringResource(labelRes),
-                    summary = stringResource(
-                        if (lan) {
-                            R.string.settings_local_region_lan_summary
-                        } else {
-                            R.string.settings_local_region_device_summary
-                        },
-                    ),
-                    selected = shareable == lan,
-                    onClick = { applySettings(effectiveEnabled, lan) },
-                    modifier =
-                    Modifier.testTag(
-                        if (lan) "settings_local_region_lan" else "settings_local_region_device",
-                    ),
-                )
-            }
-        }
-        if (!statusLiveAnnouncement.isNullOrBlank()) {
-            Box(
-                modifier =
-                Modifier
-                    .size(1.dp)
-                    .linkpointPoliteStatus(announcement = statusLiveAnnouncement)
-                    .testTag("settings_local_region_live_status"),
-            )
-        }
-        if (loginUrl != null && status is LocalGridStatus.Hosting) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(loginUrl, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                ThemedEntityActionButton(
-                    actionLabel = stringResource(R.string.shell_more_copy),
-                    entityName = stringResource(R.string.settings_local_region_entity_login_url),
-                    style = EntityActionButtonStyle.TEXT,
-                    onClick = {
-                        scope.launch {
-                            clipboard.setClipEntry(
-                                ClipData.newPlainText(context.getString(R.string.settings_local_region_clipboard_login_url_label), loginUrl).toClipEntry(),
-                            )
-                            clipboardNotice = context.getString(R.string.settings_local_region_copied_login_url)
-                        }
-                    },
-                )
-            }
-            if (shareable && inviteCode != null) {
-                var showLocalRegionQr by rememberSaveable { mutableStateOf(false) }
-                val localRegionQrPayload = remember(loginUrl, inviteCode) {
-                    PairingPayloadCodec.encodeLocalRegion(loginUrl = loginUrl, inviteCode = inviteCode)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.shell_more_invite_code, inviteCode),
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    ThemedEntityActionButton(
-                        actionLabel = stringResource(R.string.shell_more_copy),
-                        entityName = stringResource(R.string.settings_local_region_entity_invite_code),
-                        style = EntityActionButtonStyle.TEXT,
-                        onClick = {
-                            scope.launch {
-                                clipboard.setClipEntry(
-                                    SensitiveClipboard
-                                        .newPlainText(context.getString(R.string.settings_local_region_clipboard_invite_code_label), inviteCode, isSensitive = true)
-                                        .toClipEntry(),
-                                )
-                                clipboardNotice = context.getString(R.string.settings_local_region_copied_invite_code)
-                            }
-                        },
-                    )
-                }
-                if (localRegionQrPayload != null) {
-                    ThemedButton(
-                        onClick = { showLocalRegionQr = true },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("settings_local_region_show_qr"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.QrCode2,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.qr_action_show))
-                    }
-                    if (showLocalRegionQr) {
-                        QrPairingSheet(
-                            title = stringResource(R.string.qr_sheet_title_local_region),
-                            qrPayload = localRegionQrPayload,
-                            summaryRows = listOf(
-                                QrSummaryRow(stringResource(R.string.qr_summary_login_url), loginUrl),
-                                QrSummaryRow(stringResource(R.string.qr_summary_invite_code), inviteCode),
-                            ),
-                            isSensitive = true,
-                            copyActionLabel = stringResource(R.string.qr_copy_invite),
-                            onCopyClick = {
-                                scope.launch {
-                                    clipboard.setClipEntry(
-                                        SensitiveClipboard
-                                            .newPlainText(context.getString(R.string.settings_local_region_clipboard_invite_label), localRegionQrPayload, isSensitive = true)
-                                            .toClipEntry(),
-                                    )
-                                    clipboardNotice = context.getString(R.string.settings_local_region_copied_pairing_uri)
-                                }
-                            },
-                            onDismiss = { showLocalRegionQr = false },
-                        )
-                    }
-                }
-                Text(
-                    stringResource(R.string.shell_more_add_this_login_url_as),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            val copiedMessage = clipboardNotice
-            if (!copiedMessage.isNullOrBlank()) {
-                Text(
-                    text = copiedMessage,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier =
-                    Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("settings_local_region_clipboard_status"),
-                )
-            }
-        } else if (status is LocalGridStatus.Failed) {
-            Text(
-                (status as LocalGridStatus.Failed).message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier =
-                Modifier
-                    .linkpointAssertiveAlert()
-                    .testTag("settings_local_region_error"),
-            )
-        } else if (shareable && effectiveEnabled) {
-            Text(
-                stringResource(R.string.shell_more_the_share_address_appears_after),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
 }
 
 @Composable

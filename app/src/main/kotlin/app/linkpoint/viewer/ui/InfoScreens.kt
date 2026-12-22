@@ -174,10 +174,10 @@ import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
+import app.linkpoint.viewer.data.inventoryLayoutMode
+import app.linkpoint.viewer.data.inventoryLayoutModeOverride
 import app.linkpoint.viewer.input.WorldInputController
-import app.linkpoint.viewer.layout.LpLayoutPackDescriptors
 import app.linkpoint.viewer.theme.ContainerTone
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -246,11 +246,6 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 
 private val groupNoticeTimeFmt: DateTimeFormatter =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
-
-private val UuidListSaver = listSaver<List<UUID>, String>(
-    save = { list -> list.map(UUID::toString) },
-    restore = { saved -> saved.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() } },
-)
 
 private class InventoryUiState(
     initialLayoutMode: InventoryLayoutMode,
@@ -383,14 +378,7 @@ private class InventoryUiState(
 
 @Composable
 private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
-    val activePackKey = LocalLinkpointLayout.current.key
-    val defaultLayoutMode = remember(activePackKey) {
-        if (LpLayoutPackDescriptors.isTileNavPack(activePackKey)) {
-            InventoryLayoutMode.GRID
-        } else {
-            InventoryLayoutMode.LIST
-        }
-    }
+    val defaultLayoutMode = rememberPackDefaultInventoryLayoutMode()
     val initialLayoutMode = remember(host, defaultLayoutMode) {
         InventoryLayoutMode.fromPrefValue(
             value = host.prefs.inventoryLayoutModeOverride,
@@ -424,20 +412,8 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
             setLinkManagerRequest = { linkManagerRequest = it },
         )
     }
-    LaunchedEffect(host, defaultLayoutMode) {
-        if (host.prefs.inventoryLayoutModeOverride == null) {
-            state.applyPackDefaultLayoutMode(defaultLayoutMode)
-        }
-    }
+    SyncUnsetInventoryLayoutMode(host, defaultLayoutMode, state::applyPackDefaultLayoutMode)
     return state
-}
-
-private fun resolveInventorySubViewTab(activeSubView: String): InventoryTab = when (activeSubView) {
-    "recent" -> InventoryTab.RECENT
-    "worn" -> InventoryTab.WORN
-    "inbox" -> InventoryTab.INBOX
-    "library" -> InventoryTab.LIBRARY
-    else -> InventoryTab.ALL
 }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)

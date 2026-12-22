@@ -28,6 +28,9 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.inventoryLayoutMode
+import app.linkpoint.viewer.data.inventoryLayoutModeOverride
+import app.linkpoint.viewer.data.placesLayoutModeOverride
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes

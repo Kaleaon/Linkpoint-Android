@@ -58,12 +58,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -135,7 +132,6 @@ import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
-import app.linkpoint.viewer.ui.components.hudChipActiveCueThickness
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -158,15 +154,6 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToLong
 
-/** Returns `true` when [WorldChatBar] should render sharp Metro (`TOP_PIVOT`) geometry and accent bar. */
-internal fun worldChatBarUsesTopPivotChrome(navChrome: NavChrome): Boolean = navChrome == NavChrome.TOP_PIVOT
-
-/** Returns the bottom accent bar height for [WorldChatBar] (`3.dp` under [NavChrome.TOP_PIVOT], `0.dp` otherwise). */
-internal fun worldChatBarTopPivotAccentHeight(navChrome: NavChrome): Dp = if (navChrome == NavChrome.TOP_PIVOT) hudChipActiveCueThickness(NavChrome.TOP_PIVOT) else 0.dp
-
-/** Idle timeout after the last keystroke before sending `STOP_TYPING` / `ImDialog.TYPING_STOP`. */
-internal const val TYPING_IDLE_TIMEOUT_MS = 5_000L
-
 /** Second Life local chat transmission range modes (`ChatFromViewer` type byte). */
 enum class LocalChatRange(
     val chatType: Int,
@@ -187,13 +174,6 @@ enum class LocalChatRange(
     }
 }
 
-/** Parsed local chat payload supporting optional `/channel message` prefix (e.g. `/1 dance`). */
-data class ParsedLocalChatCommand(
-    val message: String,
-    val chatType: Int,
-    val channel: Int,
-)
-
 /**
  * Parses a raw 3D local chat bar string into a simulator-ready message, chat type, and channel.
  * Standard SL `/<int> <text>` sends `<text>` on `<int>` (positive or negative channels).
@@ -209,46 +189,6 @@ fun parseLocalChatCommand(
         chatType = parsed.chatType,
         channel = parsed.channel,
     )
-}
-
-/** Client-side AO command modes accepted by `cao <on|off|toggle>`. */
-enum class AoCommandMode {
-    ON,
-    OFF,
-    TOGGLE,
-}
-
-/**
- * Structured Lumiya/Firestorm/Second Life local chat command action parsed from either the 3D
- * `WorldChatBar` or the full `ChatScreen` local chat composer.
- */
-sealed class SlashCommandAction {
-    data class TeleportLocalCoords(val x: Float, val y: Float, val z: Float?) : SlashCommandAction()
-    data class TeleportToAltitude(val z: Float) : SlashCommandAction()
-    data object TeleportToFloor : SlashCommandAction()
-    data object TeleportToCamera : SlashCommandAction()
-    data class TeleportToResident(val query: String) : SlashCommandAction()
-    data class TeleportDestination(
-        val regionName: String,
-        val x: Float = 128f,
-        val y: Float = 128f,
-        val z: Float = 25f,
-    ) : SlashCommandAction()
-    data object TeleportHome : SlashCommandAction()
-    data object SetHomeHere : SlashCommandAction()
-    data class CreateLandmarkHere(val name: String?) : SlashCommandAction()
-    data class FollowResident(val query: String) : SlashCommandAction()
-    data object StopAutoPilot : SlashCommandAction()
-    data class LookAtResident(val query: String) : SlashCommandAction()
-    data class SetDrawDistance(val meters: Float) : SlashCommandAction()
-    data class SetClientAo(val mode: AoCommandMode) : SlashCommandAction()
-    data object ClearChat : SlashCommandAction()
-    data class EvaluateMath(
-        val expression: String,
-        val result: Double,
-        val formattedResult: String,
-    ) : SlashCommandAction()
-    data class SendChat(val message: String, val chatType: Int, val channel: Int) : SlashCommandAction()
 }
 
 private val FIRESTORM_COMMAND_TOKENS = setOf(
@@ -1491,49 +1431,6 @@ private fun rememberWorldChatDictationController(host: ViewerHost): ChatVoiceDic
     return controller
 }
 
-internal data class WorldChatBarSurfaceConfig(
-    val shape: Shape,
-    val containerColor: Color,
-    val border: BorderStroke?,
-)
-
-internal fun resolveWorldChatBarSurfaceConfig(
-    navChrome: NavChrome,
-    look: ResolvedLook,
-    inputFocused: Boolean,
-    glassEnabled: Boolean,
-): WorldChatBarSurfaceConfig {
-    val defaultBorder = if (
-        navChrome == NavChrome.WINAMP_CLASSIC || navChrome == NavChrome.WIN95_CLASSIC
-    ) {
-        look.borderStroke(Color.Transparent, width = 0.5.dp)
-    } else {
-        look.borderStroke(
-            color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
-        )
-    }
-    val shape = when {
-        worldChatBarUsesTopPivotChrome(navChrome) -> RectangleShape
-        navChrome == NavChrome.FRUTIGER_AERO -> look.panelShape
-        else -> look.inputShape
-    }
-    val containerColor = if (navChrome == NavChrome.LIQUID_GLASS) {
-        Color.Transparent
-    } else {
-        look.panelSurface.copy(alpha = 0.90f)
-    }
-    val border = when {
-        navChrome == NavChrome.LIQUID_GLASS -> null
-        navChrome == NavChrome.FRUTIGER_AERO && glassEnabled && !inputFocused -> null
-        else -> defaultBorder
-    }
-    return WorldChatBarSurfaceConfig(
-        shape = shape,
-        containerColor = containerColor,
-        border = border,
-    )
-}
-
 /**
  * Persistent bottom local-chat dock for the 3D `WorldScreen`.
  * Lets residents speak in local chat (`Say`, `Shout`, `Whisper`, or `/channel`), view recent
@@ -2046,15 +1943,7 @@ fun WorldChatBar(
             NavChrome.TOP_PIVOT ->
                 Modifier
                     .fillMaxWidth()
-                    .drawWithContent {
-                        drawContent()
-                        val barPx = topPivotAccentBarHeight.toPx()
-                        drawRect(
-                            color = topPivotAccentColor,
-                            topLeft = Offset(0f, size.height - barPx),
-                            size = Size(size.width, barPx),
-                        )
-                    }
+                    .worldChatBarTopPivotAccentBar(topPivotAccentBarHeight, topPivotAccentColor)
 
             else -> Modifier.fillMaxWidth()
         }
