@@ -4210,6 +4210,8 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                     rlvaCanUnsit = rlvaCanUnsit,
                     scriptControls = scriptControls,
                     inputEnabled = !anyOverlayOpen,
+                    touchFirePressed = touchFirePressed,
+                    isMouselookForced = rlvaMouselookForced || renderer.cameraRig.isMouselookForced(),
                 ),
                 driveCallbacks = TouchCockpitDriveCallbacks(
                     onTouchJoystickStateChange = { touchJoystickState = it },
@@ -4278,6 +4280,9 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                             host.setJoystickHorizontalMode(nextMode)
                         }
                     },
+                    onTouchFirePressedChange = ::setTouchFirePressedWithHaptic,
+                    onReleaseScriptControls = ::releaseScriptControlsWithHaptic,
+                    onToggleMouselook = ::toggleMouselookWithHaptic,
                 ),
                 driveInteractions = cockpitInteractions,
                 phototoolsContent = {

@@ -3734,8 +3734,11 @@
     <string name="world_tools_teleport_history_title">سجل الانتقال</string>
     <string name="world_tools_teleports">الانتقالات الفورية</string>
     <string name="world_tools_world_map">خريطة العالم</string>
+    <string name="world_touch_cockpit_disconnected_state">غير متصل</string>
     <string name="world_touch_cockpit_exit">إنهاء المسرح</string>
     <string name="world_touch_cockpit_exit_cd">إنهاء وضع المسرح وإعادة العالم ثلاثي الأبعاد إلى هذه الشاشة</string>
+    <string name="world_touch_cockpit_exit_mouselook">إنهاء منظور الشخص الأول</string>
+    <string name="world_touch_cockpit_exit_mouselook_cd">إنهاء منظور الشخص الأول والعودة إلى كاميرا الشخص الثالث</string>
     <string name="world_touch_cockpit_external_display_fallback">شاشة خارجية</string>
     <string name="world_touch_cockpit_hud_free_badge">عرض بدون HUD</string>
     <string name="world_touch_cockpit_hud_visible_badge">عرض HUD مفعل</string>
@@ -3747,6 +3750,7 @@
     <string name="world_touch_cockpit_preset_front">أمام</string>
     <string name="world_touch_cockpit_preset_overhead">علوي</string>
     <string name="world_touch_cockpit_preset_reset">إعادة تعيين</string>
+    <string name="world_touch_cockpit_release_keys_active_state">عناصر التحكم مقيدة بواسطة نص برمجي</string>
     <string name="world_touch_cockpit_show_hud">HUD خارجي</string>
     <string name="world_touch_cockpit_show_hud_cd">إظهار عناصر HUD المرتداة على الشاشة الخارجية</string>
     <string name="world_touch_cockpit_tab_chat">الدردشة</string>
