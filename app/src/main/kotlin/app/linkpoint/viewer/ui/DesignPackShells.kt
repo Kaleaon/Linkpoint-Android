@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +34,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -40,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
@@ -258,49 +264,131 @@ internal fun PipBoyConsoleShell(
                             titleFontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
                         )
-                        // Signature Pip-Boy notched top category tab bar (mobile)
+                        // Compact mode relocates read-only telemetry beneath the header so primary tabs stay in the bottom thumb dock.
                         if (!state.isWide) {
-                            val borderColor = cs.primary
-                            val tabBg = cs.background
+                            PipBoyTelemetryStrip(
+                                selectedDestination = state.selectedDestination,
+                                presenceStatusLabel = presence.status.localizedLabel().uppercase(Locale.getDefault()),
+                                balance = state.balance,
+                                crtEnabled = crtEnabled,
+                                borderWidth = chromeRuleWidth,
+                                modifier = Modifier
+                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                                    .testTag("shell_pipboy_telemetry_bar"),
+                            )
+                        }
+                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
+                    }
+                },
+                bottomBar = {
+                    if (state.isWide) {
+                        ShellBottomBarContainer(
+                            minHeight = dockBarHeight,
+                            color = cs.surface,
+                            border = chromeBorder,
+                            tonalElevation = chromeElevation,
+                            shadowElevation = chromeElevation,
+                            modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
+                        ) {
+                            ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.8f))
+                            PipBoyTelemetryStrip(
+                                selectedDestination = state.selectedDestination,
+                                presenceStatusLabel = presence.status.localizedLabel().uppercase(Locale.getDefault()),
+                                balance = state.balance,
+                                crtEnabled = crtEnabled,
+                                borderWidth = chromeRuleWidth,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                            )
+                        }
+                    } else {
+                        val borderColor = cs.primary
+                        val tabBg = cs.background
+                        val density = LocalDensity.current
+                        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                        val currentDestination by rememberUpdatedState(state.selectedDestination)
+                        val currentOnSelect by rememberUpdatedState(state.onSelectDestination)
+                        val swipeThresholdPx = with(density) { 48.dp.toPx() }
+                        ShellBottomBarContainer(
+                            minHeight = dockBarHeight,
+                            color = cs.surface,
+                            border = chromeBorder,
+                            tonalElevation = chromeElevation,
+                            shadowElevation = chromeElevation,
+                            modifier = Modifier
+                                .testTag("shell_pipboy_bottom_dock")
+                                .pointerInput(swipeThresholdPx, isRtl) {
+                                    var accumulatedDragX = 0f
+                                    var handledSwipe = false
+                                    detectHorizontalDragGestures(
+                                        onDragStart = {
+                                            accumulatedDragX = 0f
+                                            handledSwipe = false
+                                        },
+                                        onDragCancel = {
+                                            accumulatedDragX = 0f
+                                            handledSwipe = false
+                                        },
+                                        onDragEnd = {
+                                            accumulatedDragX = 0f
+                                            handledSwipe = false
+                                        },
+                                        onHorizontalDrag = { _, dragAmount ->
+                                            if (handledSwipe) return@detectHorizontalDragGestures
+                                            accumulatedDragX += dragAmount
+                                            val step = when {
+                                                accumulatedDragX <= -swipeThresholdPx -> if (isRtl) -1 else 1
+                                                accumulatedDragX >= swipeThresholdPx -> if (isRtl) 1 else -1
+                                                else -> 0
+                                            }
+                                            if (step != 0) {
+                                                handledSwipe = true
+                                                val currentCompact = currentDestination.compactSelection()
+                                                val target = stepCompactDestination(currentCompact, step)
+                                                if (target != currentCompact) {
+                                                    currentOnSelect(target)
+                                                }
+                                            }
+                                        },
+                                    )
+                                },
+                        ) {
                             AdaptiveCompactNavBar(
                                 items = NavDestination.COMPACT_ITEMS,
                                 selectedItem = state.selectedDestination.compactSelection(),
-                                forceScroll = true,
-                                modifier = Modifier
-                                    .drawBehind {
-                                        val stroke = chromeRuleWidth.toPx()
-                                        drawLine(
-                                            color = borderColor.copy(alpha = 0.75f),
-                                            start = Offset(0f, size.height - stroke / 2f),
-                                            end = Offset(size.width, size.height - stroke / 2f),
-                                            strokeWidth = stroke,
-                                        )
-                                    }
-                                    .testTag("shell_pipboy_top_tabs"),
+                                overflowFadeColor = cs.surface,
+                                modifier = Modifier.drawBehind {
+                                    val stroke = chromeRuleWidth.toPx()
+                                    drawLine(
+                                        color = borderColor.copy(alpha = 0.75f),
+                                        start = Offset(0f, stroke / 2f),
+                                        end = Offset(size.width, stroke / 2f),
+                                        strokeWidth = stroke,
+                                    )
+                                },
                                 contentPadding = PaddingValues(horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)),
                                 horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
                                 scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
-                                verticalAlignment = Alignment.Bottom,
+                                verticalAlignment = Alignment.Top,
                                 minScrollItemWidth = 56.dp,
-                            ) { dest, itemModifier, _ ->
+                            ) { dest, itemModifier, isScrollable ->
                                 val active = state.selectedDestination.compactSelection() == dest
                                 Box(
                                     modifier = itemModifier
-                                        .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
+                                        .defaultMinSize(minHeight = 48.dp)
                                         .drawBehind {
                                             if (active) {
                                                 val s = chromeRuleWidth.toPx()
-                                                // Fill notched tab opening into console screen
+                                                val bottomY = size.height - 4.dp.toPx()
+                                                // Fill inverted notched tab opening upward into console screen
                                                 drawRect(
                                                     color = tabBg,
-                                                    topLeft = Offset(0f, 4.dp.toPx()),
-                                                    size = Size(size.width, size.height - 4.dp.toPx()),
+                                                    topLeft = Offset(0f, 0f),
+                                                    size = Size(size.width, bottomY),
                                                 )
-                                                // Left, top, and right rising notch borders
-                                                val topY = 4.dp.toPx()
-                                                drawLine(borderColor, Offset(s / 2f, size.height), Offset(s / 2f, topY), s)
-                                                drawLine(borderColor, Offset(0f, topY), Offset(size.width, topY), s)
-                                                drawLine(borderColor, Offset(size.width - s / 2f, topY), Offset(size.width - s / 2f, size.height), s)
+                                                // Left, bottom, and right descending notch borders
+                                                drawLine(borderColor, Offset(s / 2f, 0f), Offset(s / 2f, bottomY), s)
+                                                drawLine(borderColor, Offset(0f, bottomY), Offset(size.width, bottomY), s)
+                                                drawLine(borderColor, Offset(size.width - s / 2f, 0f), Offset(size.width - s / 2f, bottomY), s)
                                             }
                                         }
                                         .shellTabSelectable(
@@ -308,72 +396,29 @@ internal fun PipBoyConsoleShell(
                                             shape = navShape,
                                             onClick = { state.onSelectDestination(dest) },
                                         )
-                                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                                        .padding(horizontal = if (isScrollable) 10.dp else 2.dp, vertical = 8.dp)
                                         .testTag("nav_tab_${dest.testTagKey}"),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(if (isScrollable) 4.dp else 2.dp),
                                     ) {
                                         Text(
                                             text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
-                                            style = MaterialTheme.typography.labelMedium,
+                                            style = if (isScrollable) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
                                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                            letterSpacing = 1.1.sp,
+                                            letterSpacing = if (isScrollable) 1.1.sp else 0.4.sp,
                                             color = if (active) cs.primary else cs.onSurfaceVariant,
                                             maxLines = 1,
                                             softWrap = false,
+                                            overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
                                         )
                                         ShellTabBadge(count = state.badgeCount(dest), destination = dest, active = active)
                                     }
                                 }
                             }
-                        } else {
-                            ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
-                        }
-                    }
-                },
-                bottomBar = {
-                    ShellBottomBarContainer(
-                        minHeight = dockBarHeight,
-                        color = cs.surface,
-                        border = chromeBorder,
-                        tonalElevation = chromeElevation,
-                        shadowElevation = chromeElevation,
-                        modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
-                    ) {
-                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.8f))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 5.dp),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            PipBoyTelemetryCell(
-                                label = stringResource(R.string.shell_pipboy_telemetry_mod),
-                                value = localizedTabLabel(state.selectedDestination, ShellTabLabelCasing.UPPERCASE),
-                                borderWidth = chromeRuleWidth,
-                                modifier = Modifier.weight(1f),
-                            )
-                            PipBoyLinkGaugeCell(
-                                statusLabel = presence.status.localizedLabel().uppercase(Locale.getDefault()),
-                                borderWidth = chromeRuleWidth,
-                                modifier = Modifier.weight(1.15f),
-                            )
-                            PipBoyTelemetryCell(
-                                label = "L$",
-                                value = formatPipBoyBalanceValue(state.balance),
-                                borderWidth = chromeRuleWidth,
-                                modifier = Modifier.weight(0.9f),
-                            )
-                            PipBoyTelemetryCell(
-                                label = stringResource(R.string.shell_pipboy_telemetry_crt),
-                                value = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off),
-                                borderWidth = chromeRuleWidth,
-                                modifier = Modifier.weight(0.75f),
-                            )
                         }
                     }
                 },
@@ -381,6 +426,63 @@ internal fun PipBoyConsoleShell(
             )
         }
         CrtScanlineOverlay(enabled = crtEnabled && state.selectedDestination != NavDestination.WORLD)
+    }
+}
+
+/**
+ * Pure helper that advances or rewinds a compact [NavDestination] within [items] (clamped to bounds),
+ * projecting wide-only destinations through [NavDestination.compactSelection] first.
+ */
+internal fun stepCompactDestination(
+    current: NavDestination,
+    step: Int,
+    items: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+): NavDestination {
+    if (items.isEmpty() || step == 0) return current
+    val compactCurrent = current.compactSelection()
+    val currentIndex = items.indexOf(compactCurrent)
+    if (currentIndex < 0) return items.first()
+    val targetIndex = (currentIndex + step).coerceIn(0, items.lastIndex)
+    return items[targetIndex]
+}
+
+@Composable
+private fun PipBoyTelemetryStrip(
+    selectedDestination: NavDestination,
+    presenceStatusLabel: String,
+    balance: String,
+    crtEnabled: Boolean,
+    borderWidth: Dp,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PipBoyTelemetryCell(
+            label = stringResource(R.string.shell_pipboy_telemetry_mod),
+            value = localizedTabLabel(selectedDestination, ShellTabLabelCasing.UPPERCASE),
+            borderWidth = borderWidth,
+            modifier = Modifier.weight(1f),
+        )
+        PipBoyLinkGaugeCell(
+            statusLabel = presenceStatusLabel,
+            borderWidth = borderWidth,
+            modifier = Modifier.weight(1.15f),
+        )
+        PipBoyTelemetryCell(
+            label = "L$",
+            value = formatPipBoyBalanceValue(balance),
+            borderWidth = borderWidth,
+            modifier = Modifier.weight(0.9f),
+        )
+        PipBoyTelemetryCell(
+            label = stringResource(R.string.shell_pipboy_telemetry_crt),
+            value = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off),
+            borderWidth = borderWidth,
+            modifier = Modifier.weight(0.75f),
+        )
     }
 }
 

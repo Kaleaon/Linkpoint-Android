@@ -1044,6 +1044,7 @@ fun MoreScreen(
                                 stringResource(R.string.shell_more_return_to_tab, stringResource(returnDestination.labelRes)),
                             )
                         },
+                        respectLookChips = true,
                         modifier =
                         Modifier
                             .defaultMinSize(minHeight = 48.dp)
