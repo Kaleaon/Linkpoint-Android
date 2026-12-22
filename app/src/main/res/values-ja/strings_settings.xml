@@ -994,7 +994,9 @@
     <string name="settings_estate_admin_terrain_status_download_failed">RAW 地形のダウンロードに失敗しました: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">RAW 地形を保存しました (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">RAW 地形をダウンロード中 (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">RAW ファイルサイズが無効です (%1$d バイト)。256×256 リージョンでは %2$d バイトが必要です。</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="other">RAW ファイルサイズが無効です (%1$d バイト)。256×256 リージョンでは %2$d バイトが必要です。</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">ModifyRegion による PBR 地形マテリアルの更新に失敗しました。</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW 地形のアップロードに失敗しました: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW 地形をアップロードしました (%1$s)</string>
@@ -1742,7 +1744,9 @@
     <string name="settings_outfits_group_clothing_layers">衣装とレイヤー</string>
     <string name="settings_outfits_hero_active_badge">使用中</string>
     <string name="settings_outfits_hero_custom_look">カスタムスタイル</string>
-    <string name="settings_outfits_hero_hud_count">HUD %1$d個</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="other">HUD %1$d個</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">スケルトン初期化</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">アバターのスケルトンとポーズを初期化</string>
     <string name="settings_outfits_hero_reset_skeleton_status">アバターのスケルトンとポーズを初期化しました。</string>
@@ -2013,7 +2017,7 @@
     <string name="settings_search_keywords_chat_ai">チャット ai 要約 スマートリプライ aicore 端末内</string>
     <string name="settings_search_keywords_chat_translation">チャット 翻訳 オフライン 言語パック</string>
     <string name="settings_search_keywords_connection">接続 再接続 バッテリー バックグラウンド ネットワーク 無線</string>
-    <string name="settings_search_keywords_controls">操作 入力 ゲームパッド コントローラー キーボード 触覚 振動 視差効果 大きな文字 音声入力 タイピング 入力 アニメーション インジケーター typing animation indicator</string>
+    <string name="settings_search_keywords_controls">操作 入力 ゲームパッド コントローラー キーボード 触覚 振動 視差効果 大きな文字 音声入力 タイピング 入力 アニメーション インジケーター</string>
     <string name="settings_search_keywords_diagnostics">開発者 診断 バグ 不具合 レポート ログ クラッシュ パフォーマンス モニター</string>
     <string name="settings_search_keywords_display_name">表示名 ユーザー名 レガシー アバター 形式</string>
     <string name="settings_search_keywords_graphics">グラフィック 品質 描画距離 影 シャドウ 省電力 バッテリー メモリ アンチエイリアス</string>
