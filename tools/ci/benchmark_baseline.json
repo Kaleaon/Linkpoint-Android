@@ -61,6 +61,33 @@
       "median": 0.092506,
       "p95": 0.233259
     },
+    "AvatarAnimationPipelineBenchmarkTest::anim_decoder_decode_20_joints_10_clips": {
+      "suite": "AvatarAnimationPipelineBenchmarkTest",
+      "metric": "anim_decoder_decode_20_joints_10_clips",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.437761,
+      "p95": 0.585335
+    },
+    "AvatarAnimationPipelineBenchmarkTest::animation_player_evaluate_into_24_avatars": {
+      "suite": "AvatarAnimationPipelineBenchmarkTest",
+      "metric": "animation_player_evaluate_into_24_avatars",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.582849,
+      "p95": 0.647614
+    },
+    "AvatarAnimationPipelineBenchmarkTest::animation_player_evaluate_map_24_avatars": {
+      "suite": "AvatarAnimationPipelineBenchmarkTest",
+      "metric": "animation_player_evaluate_map_24_avatars",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 1.508567,
+      "p95": 1.751024
+    },
     "AvatarBodyMeshSkinningBenchmarkTest::skin_system_avatar_10_frames": {
       "suite": "AvatarBodyMeshSkinningBenchmarkTest",
       "metric": "skin_system_avatar_10_frames",
@@ -133,6 +160,42 @@
       "median": 0.075028,
       "p95": 0.101259
     },
+    "EepEnvironmentPipelineBenchmarkTest::dynamic_cubemap_level0_64px": {
+      "suite": "EepEnvironmentPipelineBenchmarkTest",
+      "metric": "dynamic_cubemap_level0_64px",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 3.058268,
+      "p95": 3.235765
+    },
+    "EepEnvironmentPipelineBenchmarkTest::dynamic_sh_compute_10_frames": {
+      "suite": "EepEnvironmentPipelineBenchmarkTest",
+      "metric": "dynamic_sh_compute_10_frames",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.897413,
+      "p95": 1.526913
+    },
+    "EepEnvironmentPipelineBenchmarkTest::env_blend_sky_and_state_100_frames": {
+      "suite": "EepEnvironmentPipelineBenchmarkTest",
+      "metric": "env_blend_sky_and_state_100_frames",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.186259,
+      "p95": 0.282405
+    },
+    "EepEnvironmentPipelineBenchmarkTest::water_ripple_step_and_pack_64x64_30_steps": {
+      "suite": "EepEnvironmentPipelineBenchmarkTest",
+      "metric": "water_ripple_step_and_pack_64x64_30_steps",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 1.013397,
+      "p95": 1.199698
+    },
     "EventQueueBenchmarkTest::event_queue_poll_50_batches": {
       "suite": "EventQueueBenchmarkTest",
       "metric": "event_queue_poll_50_batches",
@@ -204,6 +267,33 @@
       "sampleCount": 15,
       "median": 15.667393,
       "p95": 29.169016
+    },
+    "InventoryAndTexturePipelineBenchmarkTest::ais_parse_embedded_payload_200_entries": {
+      "suite": "InventoryAndTexturePipelineBenchmarkTest",
+      "metric": "ais_parse_embedded_payload_200_entries",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 2.659188,
+      "p95": 5.067779
+    },
+    "InventoryAndTexturePipelineBenchmarkTest::compressed_texture_cache_codec_roundtrip_512px": {
+      "suite": "InventoryAndTexturePipelineBenchmarkTest",
+      "metric": "compressed_texture_cache_codec_roundtrip_512px",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 1.202243,
+      "p95": 3.857249
+    },
+    "InventoryAndTexturePipelineBenchmarkTest::pbr_material_synthesizer_256px": {
+      "suite": "InventoryAndTexturePipelineBenchmarkTest",
+      "metric": "pbr_material_synthesizer_256px",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 9.043263,
+      "p95": 10.263349
     },
     "InventoryBoundedUiProjectionBenchmarkTest::asset_display_name_100_lookups_50k": {
       "suite": "InventoryBoundedUiProjectionBenchmarkTest",
@@ -483,6 +573,33 @@
       "sampleCount": 15,
       "median": 2.199637,
       "p95": 2.818956
+    },
+    "PrimAndSculptGeometryBenchmarkTest::prim_mesh_triangulated_12_shapes": {
+      "suite": "PrimAndSculptGeometryBenchmarkTest",
+      "metric": "prim_mesh_triangulated_12_shapes",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.439291,
+      "p95": 0.866022
+    },
+    "PrimAndSculptGeometryBenchmarkTest::prim_volume_build_12_shapes": {
+      "suite": "PrimAndSculptGeometryBenchmarkTest",
+      "metric": "prim_volume_build_12_shapes",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 1.164931,
+      "p95": 1.287713
+    },
+    "PrimAndSculptGeometryBenchmarkTest::sculpt_build_4_topologies": {
+      "suite": "PrimAndSculptGeometryBenchmarkTest",
+      "metric": "sculpt_build_4_topologies",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 3.765577,
+      "p95": 5.966743
     },
     "RetainedGlesDrawCacheTieringBenchmarkTest::full_resort_1000_objs": {
       "suite": "RetainedGlesDrawCacheTieringBenchmarkTest",

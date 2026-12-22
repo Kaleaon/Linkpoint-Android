@@ -303,8 +303,6 @@ fun GridSearchScreen(host: ViewerHost) {
     val mainlandLabel = stringResource(R.string.commerce_grid_search_land_type_mainland)
     val estateLabel = stringResource(R.string.commerce_grid_search_land_type_estate)
     val parcelFallbackLabel = stringResource(R.string.commerce_grid_search_fallback_parcel)
-    val onlineStatusLabel = stringResource(R.string.presence_status_online)
-    val offlineHiddenStatusLabel = stringResource(R.string.commerce_grid_search_status_offline_hidden)
     val memberBadgeLabel = stringResource(R.string.commerce_grid_search_badge_member)
 
     val state = remember(host, ctx, scope) {
@@ -451,8 +449,6 @@ fun GridSearchScreen(host: ViewerHost) {
                     mainlandLabel = mainlandLabel,
                     estateLabel = estateLabel,
                     parcelFallbackLabel = parcelFallbackLabel,
-                    onlineStatusLabel = onlineStatusLabel,
-                    offlineHiddenStatusLabel = offlineHiddenStatusLabel,
                     memberBadgeLabel = memberBadgeLabel,
                 )
             }
@@ -1054,8 +1050,6 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
     mainlandLabel: String,
     estateLabel: String,
     parcelFallbackLabel: String,
-    onlineStatusLabel: String,
-    offlineHiddenStatusLabel: String,
     memberBadgeLabel: String,
 ) {
     with(columnScope) {
@@ -1259,19 +1253,18 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                     onRetry = { submitSearch(targetTab = GridSearchTab.PEOPLE, targetQueryStart = searchState.queryStart) },
                     testTagPrefix = "grid_search_people",
                 ) { results ->
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        items(results, key = { it.agentId }) { person ->
-                            SearchResultCard(
-                                title = person.fullName,
-                                subtitle = if (person.online) onlineStatusLabel else offlineHiddenStatusLabel,
-                                actionLabel = profileLabel,
-                                onAction = { host.openProfile(person.agentId, person.fullName) },
-                            )
-                        }
-                    }
+                    PeopleSearchResultsList(
+                        host = host,
+                        results = results,
+                        isConnected = isConnected,
+                        profileLabel = profileLabel,
+                        disconnectedMsg = disconnectedMsg,
+                        onStatusUpdate = { msg, err ->
+                            statusIsError = err
+                            statusMessage = msg
+                        },
+                        onOpenProfile = { id, name -> host.openProfile(id, name) },
+                    )
                 }
             }
 

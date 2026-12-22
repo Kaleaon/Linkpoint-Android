@@ -22,6 +22,11 @@ import re
 import sys
 from typing import Any
 
+_CI_DIR = os.path.dirname(os.path.abspath(__file__))
+if _CI_DIR not in sys.path:
+    sys.path.insert(0, _CI_DIR)
+from strict_json import load_json_strict
+
 _HEX_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 GIT_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
@@ -31,6 +36,7 @@ DEFAULT_P95_SOFT_THRESHOLD_PCT = 50.0
 DEFAULT_P95_HARD_THRESHOLD_PCT = 150.0
 DEFAULT_MIN_DELTA_ABS = 0.05
 DEFAULT_MIN_DELTA_REL_CAP = 0.15
+MAX_UNCAPPED_NOISE_FLOOR_REL_CAP = 3.0
 DEFAULT_MIN_SAMPLES = 15
 DEFAULT_MAX_P95_TO_MEDIAN_RATIO = 4.0
 DEFAULT_MIN_DELTA_ABS_BY_UNIT: dict[str, float] = {
@@ -130,8 +136,11 @@ def resolve_noise_floor(
     else:
         unit_map = min_delta_abs_by_unit if min_delta_abs_by_unit is not None else DEFAULT_MIN_DELTA_ABS_BY_UNIT
         base_floor = max(0.0, float(unit_map.get(unit, default_min_abs)))
-    if not allow_uncapped and base_value != 0.0 and min_delta_rel_cap > 0.0:
-        return min(base_floor, abs(base_value) * min_delta_rel_cap)
+    if base_value != 0.0:
+        if not allow_uncapped and min_delta_rel_cap > 0.0:
+            return min(base_floor, abs(base_value) * min_delta_rel_cap)
+        if allow_uncapped and MAX_UNCAPPED_NOISE_FLOOR_REL_CAP > 0.0:
+            return min(base_floor, abs(base_value) * MAX_UNCAPPED_NOISE_FLOOR_REL_CAP)
     return base_floor
 
 
@@ -320,6 +329,13 @@ MACROBENCHMARK_TIMING_METRICS = (
 MACROBENCHMARK_SAMPLED_METRICS = (
     "frameDurationCpuMs",
     "frameOverrunMs",
+    "rendererFrameDurationMs",
+    "rendererRenderDurationMs",
+    "rendererGpuSubmitSwapDurationMs",
+)
+REQUIRED_VIEWPORT_RENDERER_TRACE_METRICS = (
+    "rendererFrameDurationMs",
+    "rendererGpuSubmitSwapDurationMs",
 )
 MACROBENCHMARK_PERCENTILES = ("P50", "P95", "P99")
 
@@ -1035,8 +1051,7 @@ def load_baseline(baseline_path: str | None, *, require_commit: bool = False) ->
         return None
     if not os.path.isfile(baseline_path):
         raise FileNotFoundError(f"Baseline file not found: {baseline_path}")
-    with open(baseline_path, encoding="utf-8") as fh:
-        data = json.load(fh)
+    data = load_json_strict(baseline_path)
     return validate_baseline_document(data, source=baseline_path, require_commit=require_commit)
 
 
@@ -1069,6 +1084,8 @@ def compare_against_baseline(
     in_ci: bool | None = None,
     tier: str | None = None,
     suites: list[str] | set[str] | None = None,
+    require_gpu_backed: bool = False,
+    fail_on_new: bool = False,
 ) -> dict[str, Any]:
     """Compare measured benchmark records against a baseline with two-tier median and p95 thresholds."""
     defaults = baseline.get("defaults", {}) if isinstance(baseline, dict) else {}
@@ -1219,8 +1236,19 @@ def compare_against_baseline(
         assert rec is not None
         if base is None:
             new_status = STATUS_NEW
+            if fail_on_new:
+                new_status = STATUS_FAIL
+                failures.append({
+                    "key": key,
+                    "kind": "unbaselined",
+                    "message": (
+                        f"Unbaselined benchmark metric {key} "
+                        f"(median={rec['median']:.4f} {rec['unit']}, p95={rec['p95']:.4f} {rec['unit']}) "
+                        f"is missing from the baseline file; add a calibrated baseline entry before merging."
+                    ),
+                })
             if rec["sampleCount"] < default_min_samples:
-                new_status = STATUS_WARN
+                new_status = _merge_status(new_status, STATUS_WARN)
                 warnings.append({
                     "key": key,
                     "kind": "insufficient_samples",
@@ -1433,6 +1461,59 @@ def compare_against_baseline(
         if "timingSource" in rec:
             row["timingSource"] = rec["timingSource"]
         rows.append(row)
+
+    frame_timing_cases: dict[tuple[str, str], dict[str, Any]] = {}
+    for rec in filtered_records.values():
+        suite = str(rec.get("suite") or "")
+        if suite != "FrameTimingBenchmark" and "timingSource" not in rec and "timingMode" not in rec:
+            continue
+        metric_name = str(rec.get("metric") or "")
+        parts = metric_name.split(".")
+        case_name = parts[0] if parts else metric_name
+        sampled_metric = parts[1] if len(parts) >= 2 else ""
+        case_state = frame_timing_cases.setdefault(
+            (suite, case_name),
+            {"cpu_fallback": False, "gpu_backed": False, "metrics": set()},
+        )
+        if sampled_metric:
+            case_state["metrics"].add(sampled_metric)
+        if (
+            rec.get("timingSource") == "cpu_only_fallback"
+            or rec.get("timingMode") == "CPU-only emulator fallback (Choreographer+RenderThread)"
+        ):
+            case_state["cpu_fallback"] = True
+        if (
+            rec.get("timingSource") == "surfaceflinger_frametimeline"
+            or rec.get("timingMode") == "SurfaceFlinger FrameTimeline (GPU-backed)"
+        ):
+            case_state["gpu_backed"] = True
+
+    for (suite, case_name) in sorted(frame_timing_cases.keys()):
+        case_state = frame_timing_cases[(suite, case_name)]
+        case_key = f"{suite}::{case_name}"
+        if require_gpu_backed and (case_state["cpu_fallback"] or not case_state["gpu_backed"]):
+            failures.append({
+                "key": case_key,
+                "kind": "cpu_only_fallback_rejected",
+                "message": (
+                    f"Frame timing case {case_key} did not report GPU-backed SurfaceFlinger "
+                    f"FrameTimeline metrics (--require-gpu-backed is active)."
+                ),
+            })
+        elif case_state["cpu_fallback"] and case_name.startswith("viewport"):
+            missing_trace_metrics = [
+                m for m in REQUIRED_VIEWPORT_RENDERER_TRACE_METRICS
+                if m not in case_state["metrics"]
+            ]
+            if missing_trace_metrics:
+                failures.append({
+                    "key": case_key,
+                    "kind": "missing_renderer_trace_metrics",
+                    "message": (
+                        f"Viewport benchmark {case_key} ran in cpu_only_fallback mode without "
+                        f"required renderer-thread trace metric(s): {', '.join(missing_trace_metrics)}."
+                    ),
+                })
 
     return {
         "rows": rows,
@@ -2105,6 +2186,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Optional baseline tier filter ('pr' skips missing 'full'-only baseline entries; default requires all).",
     )
     ap.add_argument(
+        "--require-gpu-backed",
+        action="store_true",
+        help="Fail if any frame-timing benchmark falls back to CPU-only timing instead of SurfaceFlinger FrameTimeline.",
+    )
+    ap.add_argument(
+        "--fail-on-new",
+        action="store_true",
+        help="Treat reported benchmark metrics absent from the baseline file as hard failures instead of non-failing STATUS_NEW.",
+    )
+    ap.add_argument(
         "--no-fail-on-regression",
         action="store_true",
         help="Do not exit non-zero on hard regressions (useful during baseline refresh runs).",
@@ -2174,6 +2265,8 @@ def main(argv: list[str] | None = None) -> int:
         max_p95_to_median_ratio=args.max_p95_to_median_ratio,
         tier=args.tier,
         suites=args.suites,
+        require_gpu_backed=args.require_gpu_backed,
+        fail_on_new=args.fail_on_new,
     )
 
     normalized_step_outcome = (args.step_outcome or "").strip().lower()
@@ -2251,8 +2344,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if file_count == 0 or parse_errors:
         return 1
-    if comparison["failures"] and not args.no_fail_on_regression:
-        return 1
+    if comparison["failures"]:
+        has_non_regression_timing_failure = any(
+            item.get("kind") == "cpu_only_fallback_rejected"
+            for item in comparison["failures"]
+        )
+        if has_non_regression_timing_failure or not args.no_fail_on_regression:
+            return 1
     return 0
 
 
