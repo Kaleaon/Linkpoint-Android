@@ -630,6 +630,8 @@
     <string name="service_live_update_chip_voice_connecting">음성…</string>
     <string name="service_live_update_chip_voice_listen_only">듣기 전용</string>
     <string name="service_live_update_chip_voice_muted">음소거</string>
+    <string name="service_live_update_rally_content">집결 · %1$s · %2$d/%3$d 도착</string>
+    <string name="service_live_update_rally_content_short">집결 · %1$d/%2$d 도착</string>
     <string name="service_region_restart_content">리전 재시작 중</string>
     <string name="service_status_audio_muted">월드 오디오 음소거됨</string>
     <string name="service_status_connected">연결됨</string>

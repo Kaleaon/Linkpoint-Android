@@ -13,6 +13,9 @@ import app.linkpoint.core.model.RegionRestartAlertResult
 import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
+import app.linkpoint.core.model.TeleportRallyMember
+import app.linkpoint.core.model.TeleportRallyMemberStatus
+import app.linkpoint.core.model.TeleportRallyState
 import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.ReminderLeadTime
@@ -583,6 +586,143 @@ class LiveUpdateNotificationTest {
         assertNull(BackgroundTaskLiveUpdateState.fromUploadQuoteState(UploadQuoteState.Failed("Failed")))
     }
 
+    @Test
+    fun `resolveSpec ranks TeleportRally below Voice, RegionRestart, and Teleport, and above BackgroundTask and EventCountdown`() {
+        val nowMs = 1_000_000L
+        val restart = RegionRestartLiveUpdateState(regionName = "Ahern", restartAtMs = nowMs + 120_000L)
+        val selfTeleport = TeleportLiveUpdateState(
+            destination = "Morris",
+            stage = TeleportLiveUpdateStage.HANDSHAKING,
+            progressPercent = 50,
+        )
+        val rally = TeleportRallyLiveUpdateState(
+            rallyLabel = "Club Staff",
+            regionName = "Ahern",
+            arrivedCount = 2,
+            totalOnlineCount = 5,
+            acceptedCount = 1,
+            declinedCount = 1,
+        )
+        val unpack = BackgroundTaskLiveUpdateState.BoxUnpack(
+            itemName = "Crate",
+            stage = UnpackLiveUpdateStage.COPY,
+            progressPercent = 60,
+        )
+        val event = EventCountdownLiveUpdateState(
+            reminderId = "evt-1",
+            title = "Live DJ",
+            regionName = "Ahern",
+            slurl = "secondlife://Ahern/128/128/25",
+            startTimeUtcMs = nowMs + 300_000L,
+            gridScope = "agni",
+            numericId = 1,
+        )
+
+        // Voice beats TeleportRally
+        val voiceWins = LiveUpdateNotificationSupport.resolveSpec(
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            canPostPromoted = true,
+            voiceActive = true,
+            voiceConnecting = false,
+            voiceMuted = false,
+            hasRecordAudioPermission = true,
+            teleportState = null,
+            teleportRallyState = rally,
+            nowMs = nowMs,
+        )
+        assertTrue(voiceWins.payload is LiveUpdatePayload.Voice)
+
+        // RegionRestart beats TeleportRally
+        val restartWins = LiveUpdateNotificationSupport.resolveSpec(
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            canPostPromoted = true,
+            voiceActive = false,
+            voiceConnecting = false,
+            voiceMuted = false,
+            hasRecordAudioPermission = true,
+            teleportState = null,
+            regionRestartState = restart,
+            teleportRallyState = rally,
+            nowMs = nowMs,
+        )
+        assertTrue(restartWins.payload is LiveUpdatePayload.RegionRestart)
+
+        // Self-Teleport beats TeleportRally
+        val teleportWins = LiveUpdateNotificationSupport.resolveSpec(
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            canPostPromoted = true,
+            voiceActive = false,
+            voiceConnecting = false,
+            voiceMuted = false,
+            hasRecordAudioPermission = true,
+            teleportState = selfTeleport,
+            teleportRallyState = rally,
+            nowMs = nowMs,
+        )
+        assertTrue(teleportWins.payload is LiveUpdatePayload.Teleport)
+
+        // TeleportRally beats BackgroundTask and EventCountdown
+        val rallyWins = LiveUpdateNotificationSupport.resolveSpec(
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            canPostPromoted = true,
+            voiceActive = false,
+            voiceConnecting = false,
+            voiceMuted = false,
+            hasRecordAudioPermission = true,
+            teleportState = null,
+            backgroundTaskState = unpack,
+            eventCountdownState = event,
+            teleportRallyState = rally,
+            nowMs = nowMs,
+        )
+        assertTrue(rallyWins.requestPromotedOngoing)
+        assertEquals("2/5", rallyWins.shortCriticalText)
+        assertEquals(LiveUpdatePayload.TeleportRally(rally), rallyWins.payload)
+
+        // Completed rally (arrived == total) does not promote
+        val completedRally = rally.copy(arrivedCount = 5, progressPercent = 100)
+        val completedSpec = LiveUpdateNotificationSupport.resolveSpec(
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            canPostPromoted = true,
+            voiceActive = false,
+            voiceConnecting = false,
+            voiceMuted = false,
+            hasRecordAudioPermission = true,
+            teleportState = null,
+            teleportRallyState = completedRally,
+            nowMs = nowMs,
+        )
+        assertEquals(LiveUpdateNotificationSpec.NONE, completedSpec)
+
+        // Segmented progress style splits 100% evenly across totalOnlineCount
+        val style = LiveUpdateNotificationSupport.buildTeleportRallyProgressStyle(rally)
+        assertEquals(5, style.progressSegments.size)
+        assertEquals(100, style.progressSegments.sumOf { it.length })
+        assertEquals(4, style.progressPoints.size)
+        assertEquals(40, style.progress)
+        assertTrue(style.isStyledByProgress)
+
+        // fromRallyState returns null when all online arrived or no online targets
+        val activeState = TeleportRallyState(
+            id = UUID.randomUUID(),
+            title = "Staff",
+            hostRegionName = "Ahern",
+            hostSlurl = "secondlife://Ahern/128/128/25",
+            inviteMessage = "Join me",
+            startedAtMs = 1L,
+            lastActivityMs = 2L,
+            members = listOf(
+                TeleportRallyMember(UUID.randomUUID(), "Alice", true, TeleportRallyMemberStatus.ARRIVED, 2L),
+                TeleportRallyMember(UUID.randomUUID(), "Bob", true, TeleportRallyMemberStatus.INVITED, 1L),
+            ),
+        )
+        val mapped = TeleportRallyLiveUpdateState.fromRallyState(activeState)
+        assertNotNull(mapped)
+        assertEquals(1, mapped!!.arrivedCount)
+        assertEquals(2, mapped.totalOnlineCount)
+        assertEquals("1/2", mapped.formatShortChip())
+    }
+
     private fun resolveAppFile(relativePath: String): File {
         val direct = File(relativePath)
         if (direct.exists()) return direct
@@ -1104,6 +1244,32 @@ class LiveUpdateNotificationRobolectricTest {
         assertFalse(overdue.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
         assertNotNull(overdue.extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
         assertTrue((overdue.flags and Notification.FLAG_AUTO_CANCEL) != 0)
+    }
+
+    @Test
+    fun `ViewerService promotes TeleportRally Live Update on API 36+ with segmented progress and short chip`() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        val rallyState = TeleportRallyLiveUpdateState(
+            rallyLabel = "Club Staff",
+            regionName = "Ahern",
+            arrivedCount = 2,
+            totalOnlineCount = 5,
+        )
+        val promoted = ViewerService.createSessionNotification(
+            context = app,
+            statusText = null,
+            voiceActive = false,
+            mediaActive = false,
+            nowPlaying = null,
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            canPostPromoted = true,
+            teleportRallyState = rallyState,
+        )
+        assertTrue(NotificationCompat.isRequestPromotedOngoing(promoted))
+        assertEquals("2/5", NotificationCompat.getShortCriticalText(promoted))
+        assertEquals(NotificationCompat.CATEGORY_PROGRESS, promoted.category)
+        val contentText = promoted.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        assertTrue("Expected rally content text to include Ahern and 2/5, got: $contentText", contentText.contains("Ahern") && contentText.contains("2/5"))
     }
 
     private fun attachBase(service: ViewerService, app: Context) {

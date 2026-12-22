@@ -100,6 +100,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.EstateAccessDeltaFlags
@@ -971,6 +972,12 @@ fun PeopleHubScreen(host: ViewerHost) {
     }
 }
 
+private data class PendingBatchTeleport(
+    val title: String,
+    val onlineRecipients: List<Friend>,
+    val offlineRecipients: List<Friend>,
+)
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FriendsScreen(host: ViewerHost) {
@@ -982,10 +989,12 @@ fun FriendsScreen(host: ViewerHost) {
     val contacts by host.contacts.collectAsState()
     val contactSetState by host.contactSetState.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
+    val activeRally by host.activeTeleportRally.collectAsStateWithLifecycle()
+    var showRallySheet by remember { mutableStateOf(false) }
     var selectedFriendId by remember { mutableStateOf<UUID?>(null) }
     var selectedSetId by remember { mutableStateOf<String?>(null) }
     var showSetsManager by remember { mutableStateOf(false) }
-    var confirmBatchTeleport by remember { mutableStateOf<Pair<ContactSet, List<Friend>>?>(null) }
+    var confirmBatchTeleport by remember { mutableStateOf<PendingBatchTeleport?>(null) }
     var batchTeleportFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     var conferenceSelectMode by remember { mutableStateOf(false) }
     var selectedConferenceIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
@@ -1039,19 +1048,28 @@ fun FriendsScreen(host: ViewerHost) {
         )
     }
     val localCtx = LocalContext.current
-    confirmBatchTeleport?.let { (targetSet, recipients) ->
+    confirmBatchTeleport?.let { pending ->
+        val hostSlurl = remember(pending, sessionState) { host.currentHostSlurl() }
+        val resolveName: (Friend) -> String = { friend ->
+            ContactSets.resolve(contactSetState, friend.id, isBlocked = friend.id in mutedIds)
+                .displayName(friend.name)
+        }
         BatchTeleportConfirmDialog(
-            setName = targetSet.name,
-            recipients = recipients,
-            resolveDisplayName = { friend ->
-                ContactSets.resolve(contactSetState, friend.id, isBlocked = friend.id in mutedIds)
-                    .displayName(friend.name)
-            },
-            onConfirm = { message ->
+            setName = pending.title,
+            recipients = pending.onlineRecipients,
+            offlineRecipients = pending.offlineRecipients,
+            hostSlurl = hostSlurl,
+            resolveDisplayName = resolveName,
+            onConfirm = { message, sendOfflineSlurl ->
                 confirmBatchTeleport = null
-                host.offerBatchTeleport(
-                    recipientIds = recipients.map { it.id },
+                conferenceSelectMode = false
+                selectedConferenceIds = emptySet()
+                host.startTeleportRally(
+                    title = pending.title,
+                    onlineTargets = pending.onlineRecipients.map { it.id to resolveName(it) },
+                    offlineTargets = pending.offlineRecipients.map { it.id to resolveName(it) },
                     message = message,
+                    sendOfflineSlurl = sendOfflineSlurl,
                 ) { sentCount ->
                     batchTeleportFeedback = AsyncActionFeedback.Success(
                         localCtx.resources.getQuantityString(
@@ -1064,6 +1082,35 @@ fun FriendsScreen(host: ViewerHost) {
             },
             onDismiss = { confirmBatchTeleport = null },
         )
+    }
+    if (showRallySheet) {
+        activeRally?.let { rally ->
+            TeleportRallyDetailSheet(
+                rally = rally,
+                isConnected = isConnected,
+                onResendPending = { host.resendTeleportRallyToPending() },
+                onStartConference = {
+                    val participantIds = rally.conferenceEligibleIds
+                    if (participantIds.size >= 2) {
+                        val sid = runCatching {
+                            host.session.startConferenceSession(
+                                participantIds = participantIds,
+                                title = rally.title.ifBlank { null },
+                            )
+                        }.getOrNull()
+                        if (sid != null) {
+                            val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
+                            showRallySheet = false
+                            host.conferenceTarget.value = sid to title
+                        }
+                    }
+                },
+                onDismissRally = { host.dismissTeleportRally() },
+                onCloseSheet = { showRallySheet = false },
+            )
+        } ?: run {
+            showRallySheet = false
+        }
     }
     profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
     confirmRemoveFriend?.let { friend ->
@@ -1158,12 +1205,45 @@ fun FriendsScreen(host: ViewerHost) {
                     },
                     onOpenManager = { showSetsManager = true },
                 )
+                activeRally?.let { rally ->
+                    TeleportRallyStatusCard(
+                        rally = rally,
+                        isConnected = isConnected,
+                        onExpandDetails = { showRallySheet = true },
+                        onResendPending = { host.resendTeleportRallyToPending() },
+                        onStartConference = {
+                            val participantIds = rally.conferenceEligibleIds
+                            if (participantIds.size >= 2) {
+                                val sid = runCatching {
+                                    host.session.startConferenceSession(
+                                        participantIds = participantIds,
+                                        title = rally.title.ifBlank { null },
+                                    )
+                                }.getOrNull()
+                                if (sid != null) {
+                                    val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
+                                    host.conferenceTarget.value = sid to title
+                                }
+                            }
+                        },
+                        onDismiss = { host.dismissTeleportRally() },
+                    )
+                }
                 activeSet?.let { currentSet ->
                     val onlineRecipients = remember(currentSet, friends, host.session.selfId) {
                         ContactSets.onlineBatchRecipients(
                             set = currentSet,
                             friends = friends,
                             selfId = host.session.selfId,
+                        )
+                    }
+                    val offlineRecipients = remember(currentSet, friends, host.session.selfId, onlineRecipients.size) {
+                        val remainingCap = (ContactSets.MAX_BATCH_TELEPORT_RECIPIENTS - onlineRecipients.size).coerceAtLeast(0)
+                        ContactSets.offlineBatchRecipients(
+                            set = currentSet,
+                            friends = friends,
+                            selfId = host.session.selfId,
+                            maxCount = remainingCap,
                         )
                     }
                     ContactSetBatchActionBar(
@@ -1185,8 +1265,12 @@ fun FriendsScreen(host: ViewerHost) {
                             }
                         },
                         onRequestBatchTeleport = {
-                            if (onlineRecipients.isNotEmpty()) {
-                                confirmBatchTeleport = currentSet to onlineRecipients
+                            if (onlineRecipients.isNotEmpty() || offlineRecipients.isNotEmpty()) {
+                                confirmBatchTeleport = PendingBatchTeleport(
+                                    title = currentSet.name,
+                                    onlineRecipients = onlineRecipients,
+                                    offlineRecipients = offlineRecipients,
+                                )
                             }
                         },
                     )
@@ -1284,6 +1368,14 @@ fun FriendsScreen(host: ViewerHost) {
                     }
                 }
                 if (conferenceSelectMode) {
+                    val adHocTitle = stringResource(R.string.social_batch_teleport_adhoc_title)
+                    val (adHocOnline, adHocOffline) = remember(selectedConferenceIds, friends, host.session.selfId) {
+                        ContactSets.partitionAdHocBatchRecipients(
+                            selectedIds = selectedConferenceIds,
+                            friends = friends,
+                            selfId = host.session.selfId,
+                        )
+                    }
                     ConferenceSelectionActionBar(
                         selectedCount = selectedConferenceIds.size,
                         onStart = {
@@ -1303,6 +1395,17 @@ fun FriendsScreen(host: ViewerHost) {
                         },
                         barTestTag = "friends_conference_action_bar",
                         buttonTestTag = "friends_conference_start_btn",
+                        onTeleport = {
+                            if (adHocOnline.isNotEmpty() || adHocOffline.isNotEmpty()) {
+                                confirmBatchTeleport = PendingBatchTeleport(
+                                    title = adHocTitle,
+                                    onlineRecipients = adHocOnline,
+                                    offlineRecipients = adHocOffline,
+                                )
+                            }
+                        },
+                        teleportEnabled = isConnected && (adHocOnline.isNotEmpty() || adHocOffline.isNotEmpty()),
+                        teleportButtonTestTag = "friends_conference_teleport_btn",
                     )
                 }
             }
@@ -5891,12 +5994,20 @@ internal fun ConferenceSelectionActionBar(
     barTestTag: String,
     buttonTestTag: String,
     modifier: Modifier = Modifier,
+    onTeleport: (() -> Unit)? = null,
+    teleportEnabled: Boolean = false,
+    teleportButtonTestTag: String? = null,
 ) {
     val canStart = selectedCount >= 2
     val startLabel = if (selectedCount > 0) {
         stringResource(R.string.social_conference_start_count, selectedCount)
     } else {
         stringResource(R.string.social_conference_start)
+    }
+    val teleportLabel = if (selectedCount > 0) {
+        stringResource(R.string.social_conference_teleport_count, selectedCount)
+    } else {
+        stringResource(R.string.social_conference_teleport)
     }
     ThemedToolPanel(
         title = stringResource(R.string.social_conference_select),
@@ -5919,6 +6030,26 @@ internal fun ConferenceSelectionActionBar(
                 variant = ThemedButtonVariant.TEXT,
             ) {
                 Text(stringResource(R.string.social_conference_cancel))
+            }
+            if (onTeleport != null) {
+                ThemedButton(
+                    onClick = onTeleport,
+                    enabled = teleportEnabled,
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = if (teleportButtonTestTag != null) {
+                        Modifier.testTag(teleportButtonTestTag)
+                    } else {
+                        Modifier
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Place,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(teleportLabel)
+                }
             }
             ThemedButton(
                 onClick = onStart,

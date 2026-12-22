@@ -7,6 +7,7 @@ import androidx.core.app.NotificationCompat
 import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
+import app.linkpoint.core.model.TeleportRallyState
 import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.ui.UiText
@@ -351,12 +352,66 @@ internal data class EventCountdownLiveUpdateState(
 }
 
 /**
+ * Active group teleport rally progress surfaced in Android 16+ Live Updates
+ * [NotificationCompat.ProgressStyle] notifications.
+ */
+internal data class TeleportRallyLiveUpdateState(
+    val rallyLabel: String,
+    val regionName: String,
+    val arrivedCount: Int,
+    val totalOnlineCount: Int,
+    val acceptedCount: Int = 0,
+    val declinedCount: Int = 0,
+    val progressPercent: Int = if (totalOnlineCount <= 0) {
+        0
+    } else {
+        ((arrivedCount * 100) / totalOnlineCount).coerceIn(0, 100)
+    },
+) {
+    fun formatShortChip(): String {
+        val total = totalOnlineCount.coerceAtLeast(1)
+        val arrived = arrivedCount.coerceIn(0, total)
+        return "$arrived/$total"
+    }
+
+    fun formatContentText(context: Context): String {
+        val localized = LocalizedContextProvider.wrap(context)
+        val cleanRegion = regionName.trim()
+        val total = totalOnlineCount.coerceAtLeast(1)
+        val arrived = arrivedCount.coerceIn(0, total)
+        return if (cleanRegion.isNotEmpty()) {
+            localized.getString(R.string.service_live_update_rally_content, cleanRegion, arrived, total)
+        } else {
+            localized.getString(R.string.service_live_update_rally_content_short, arrived, total)
+        }
+    }
+
+    companion object {
+        fun fromRallyState(rally: TeleportRallyState?): TeleportRallyLiveUpdateState? {
+            if (rally == null) return null
+            val total = rally.onlineTotalCount
+            if (total <= 0 || rally.allOnlineArrived) return null
+            return TeleportRallyLiveUpdateState(
+                rallyLabel = rally.title.trim(),
+                regionName = rally.hostRegionName.trim(),
+                arrivedCount = rally.arrivedCount,
+                totalOnlineCount = total,
+                acceptedCount = rally.acceptedCount,
+                declinedCount = rally.declinedCount,
+                progressPercent = rally.progressPercent,
+            )
+        }
+    }
+}
+
+/**
  * Sealed Live Update payload ranked in strict priority order:
  * 1. [Voice]
  * 2. [RegionRestart]
  * 3. [Teleport]
- * 4. [BackgroundTask] (Box Unpack or Asset Upload)
- * 5. [EventCountdown]
+ * 4. [TeleportRally]
+ * 5. [BackgroundTask] (Box Unpack or Asset Upload)
+ * 6. [EventCountdown]
  */
 internal sealed interface LiveUpdatePayload {
     data class Voice(
@@ -371,6 +426,10 @@ internal sealed interface LiveUpdatePayload {
 
     data class Teleport(
         val state: TeleportLiveUpdateState,
+    ) : LiveUpdatePayload
+
+    data class TeleportRally(
+        val state: TeleportRallyLiveUpdateState,
     ) : LiveUpdatePayload
 
     data class BackgroundTask(
@@ -499,13 +558,21 @@ internal object LiveUpdateNotificationSupport {
         backgroundTaskState: BackgroundTaskLiveUpdateState? = null,
         eventCountdownState: EventCountdownLiveUpdateState? = null,
         nowMs: Long = System.currentTimeMillis(),
+        teleportRallyState: TeleportRallyLiveUpdateState? = null,
     ): LiveUpdateNotificationSpec {
         if (sdkInt < MIN_PROMOTED_API_LEVEL || !canPostPromoted) {
             return LiveUpdateNotificationSpec.NONE
         }
         val activeRestart = regionRestartState?.takeIf { it.restartAtMs > nowMs }
         val activeEvent = eventCountdownState?.takeIf { it.startTimeUtcMs > nowMs }
-        if (!voiceActive && activeRestart == null && teleportState == null && backgroundTaskState == null && activeEvent == null) {
+        val activeRally = teleportRallyState?.takeIf { it.totalOnlineCount > 0 && it.arrivedCount < it.totalOnlineCount }
+        if (!voiceActive &&
+            activeRestart == null &&
+            teleportState == null &&
+            activeRally == null &&
+            backgroundTaskState == null &&
+            activeEvent == null
+        ) {
             return LiveUpdateNotificationSpec.NONE
         }
         val localized = LocalizedContextProvider.wrap(context)
@@ -531,12 +598,13 @@ internal object LiveUpdateNotificationSupport {
             unpackShortText = localized.getString(R.string.service_live_update_chip_unpack),
             uploadShortText = localized.getString(R.string.service_live_update_chip_upload),
             eventShortText = localized.getString(R.string.service_live_update_chip_event),
+            teleportRallyState = activeRally,
         )
     }
 
     /**
      * Pure-JVM priority-ranked Live Update arbiter:
-     * Active Voice > Region Restart Countdown > Cross-Region Teleport > Background Task > Event Countdown.
+     * Active Voice > Region Restart Countdown > Cross-Region Teleport > Teleport Rally > Background Task > Event Countdown.
      */
     fun resolveSpec(
         sdkInt: Int,
@@ -559,6 +627,7 @@ internal object LiveUpdateNotificationSupport {
         unpackShortText: String = SHORT_TEXT_UNPACK,
         uploadShortText: String = SHORT_TEXT_UPLOAD,
         eventShortText: String = SHORT_TEXT_EVENT,
+        teleportRallyState: TeleportRallyLiveUpdateState? = null,
     ): LiveUpdateNotificationSpec {
         if (sdkInt < MIN_PROMOTED_API_LEVEL || !canPostPromoted) {
             return LiveUpdateNotificationSpec.NONE
@@ -594,6 +663,14 @@ internal object LiveUpdateNotificationSupport {
                 requestPromotedOngoing = true,
                 shortCriticalText = formatShortCriticalText(teleportShortText),
                 payload = LiveUpdatePayload.Teleport(teleportState),
+            )
+        }
+        val activeRally = teleportRallyState?.takeIf { it.totalOnlineCount > 0 && it.arrivedCount < it.totalOnlineCount }
+        if (activeRally != null) {
+            return LiveUpdateNotificationSpec(
+                requestPromotedOngoing = true,
+                shortCriticalText = formatShortCriticalText(activeRally.formatShortChip()),
+                payload = LiveUpdatePayload.TeleportRally(activeRally),
             )
         }
         if (backgroundTaskState != null) {
@@ -690,6 +767,36 @@ internal object LiveUpdateNotificationSupport {
     }
 
     /**
+     * Builds a per-invitee segmented [NotificationCompat.ProgressStyle] for [TeleportRallyLiveUpdateState]
+     * showing `arrived / total` arrival progress across up to 20 discrete segments.
+     */
+    fun buildTeleportRallyProgressStyle(rally: TeleportRallyLiveUpdateState): NotificationCompat.ProgressStyle {
+        val count = rally.totalOnlineCount.coerceIn(1, 20)
+        val baseLen = 100 / count
+        val remainder = 100 - (baseLen * count)
+        val segmentLengths = List(count) { idx ->
+            baseLen + if (idx < remainder) 1 else 0
+        }
+        val stagePoints = mutableListOf<Int>()
+        var acc = 0
+        for (i in 0 until count - 1) {
+            acc += segmentLengths[i]
+            stagePoints.add(acc)
+        }
+        return buildSegmentedProgressStyle(
+            segmentLengths = segmentLengths,
+            segmentColors = listOf(
+                COLOR_STAGE_LOADING,
+                COLOR_STAGE_VERIFYING,
+                COLOR_STAGE_REQUESTING,
+                COLOR_STAGE_HANDSHAKING,
+            ),
+            stagePoints = stagePoints,
+            progressPercent = rally.progressPercent,
+        )
+    }
+
+    /**
      * Applies Live Updates promotion attributes to [builder] when [spec.requestPromotedOngoing]
      * is enabled, leaving [builder] completely unmodified on fallback.
      */
@@ -716,6 +823,11 @@ internal object LiveUpdateNotificationSupport {
             is LiveUpdatePayload.Teleport -> {
                 val _ = builder.setCategory(NotificationCompat.CATEGORY_PROGRESS)
                 val _ = builder.setStyle(buildTeleportProgressStyle(payload.state))
+            }
+
+            is LiveUpdatePayload.TeleportRally -> {
+                val _ = builder.setCategory(NotificationCompat.CATEGORY_PROGRESS)
+                val _ = builder.setStyle(buildTeleportRallyProgressStyle(payload.state))
             }
 
             is LiveUpdatePayload.BackgroundTask -> {

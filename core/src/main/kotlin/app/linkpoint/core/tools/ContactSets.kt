@@ -393,4 +393,56 @@ object ContactSets {
             .take(maxCount.coerceAtLeast(0))
             .toList()
     }
+
+    /**
+     * Returns offline friends belonging to [set], excluding [selfId] and [Messages.NULL_UUID],
+     * capped at [maxCount] for optional opt-in SLURL IM fallback.
+     */
+    fun offlineBatchRecipients(
+        set: ContactSet,
+        friends: Collection<Friend>,
+        selfId: UUID?,
+        maxCount: Int = MAX_BATCH_TELEPORT_RECIPIENTS,
+    ): List<Friend> {
+        val memberKeys = set.memberIds.toHashSet()
+        return friends
+            .asSequence()
+            .filter { f ->
+                f.online != true &&
+                    f.id != Messages.NULL_UUID &&
+                    f.id != selfId &&
+                    normalizeUuid(f.id) in memberKeys
+            }
+            .distinctBy { it.id }
+            .take(maxCount.coerceAtLeast(0))
+            .toList()
+    }
+
+    /**
+     * Partitions ad-hoc multi-selected friend IDs into `(online, offline)` lists excluding
+     * [selfId] and [Messages.NULL_UUID], preserving the shared [maxCount] recipient budget
+     * (online recipients first, offline recipients filling any remaining slots up to [maxCount]).
+     */
+    fun partitionAdHocBatchRecipients(
+        selectedIds: Collection<UUID>,
+        friends: Collection<Friend>,
+        selfId: UUID?,
+        maxCount: Int = MAX_BATCH_TELEPORT_RECIPIENTS,
+    ): Pair<List<Friend>, List<Friend>> {
+        val idSet = selectedIds.toHashSet()
+        val eligible = friends
+            .asSequence()
+            .filter { f ->
+                f.id in idSet &&
+                    f.id != Messages.NULL_UUID &&
+                    f.id != selfId
+            }
+            .distinctBy { it.id }
+            .toList()
+        val cap = maxCount.coerceAtLeast(0)
+        val online = eligible.filter { it.online == true }.take(cap)
+        val remaining = (cap - online.size).coerceAtLeast(0)
+        val offline = eligible.filter { it.online != true }.take(remaining)
+        return online to offline
+    }
 }

@@ -630,6 +630,8 @@
     <string name="service_live_update_chip_voice_connecting">音声…</string>
     <string name="service_live_update_chip_voice_listen_only">聴取のみ</string>
     <string name="service_live_update_chip_voice_muted">ミュート</string>
+    <string name="service_live_update_rally_content">集合 · %1$s · %2$d/%3$d 到着</string>
+    <string name="service_live_update_rally_content_short">集合 · %1$d/%2$d 到着</string>
     <string name="service_region_restart_content">リージョン再起動中</string>
     <string name="service_status_audio_muted">ワールド音声ミュート中</string>
     <string name="service_status_connected">接続済み</string>
