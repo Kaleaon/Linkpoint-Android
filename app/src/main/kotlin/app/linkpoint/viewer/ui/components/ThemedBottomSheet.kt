@@ -528,6 +528,7 @@ fun ThemedDockedSheetSurface(
                     colorScheme = cs,
                     glassAlpha = 0.88f,
                     bottomCornerRadius = shaderBottomCornerRadius,
+                    drawRim = tokens.border == null,
                     glassEnabled = glassEnabled,
                 )
                 .then(

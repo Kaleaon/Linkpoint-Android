@@ -505,6 +505,7 @@ internal fun ThemedDialog(
                 accentColor = accentColor,
                 colorScheme = cs,
                 glassAlpha = 0.88f,
+                drawRim = tokens.border == null,
                 glassEnabled = glassEnabled,
             )
 

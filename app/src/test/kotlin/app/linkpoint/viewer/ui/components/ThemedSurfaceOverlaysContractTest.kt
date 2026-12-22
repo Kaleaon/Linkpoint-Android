@@ -649,11 +649,42 @@ class ThemedSurfaceOverlaysContractTest {
         ).foldIn(Unit) { _, element ->
             roundedElements += element
         }
-        assertEquals("Rounded Skeuomorph bevel must retain drawBehind sheen plus bevel3DFrame", 2, roundedElements.size)
-        val roundedBevel = roundedElements.filterIsInstance<Bevel3DFrameElement>().single()
-        assertFalse(roundedBevel.sunken)
-        assertFalse(roundedBevel.doubleBevel)
-        assertEquals(1.5.dp, roundedBevel.strokeWidth)
+        assertEquals("Rounded Skeuomorph bevel must apply RoundedTactileBevelElement", 1, roundedElements.size)
+        val roundedBevel = roundedElements.single() as RoundedTactileBevelElement
+        assertTrue(roundedBevel.raised)
+        assertEquals(12.dp, roundedBevel.cornerRadius)
+        assertEquals(12.dp, roundedBevel.bottomCornerRadius)
+        assertFalse(roundedBevel.drawRim)
+
+        val win95ChromeElements = mutableListOf<Modifier.Element>()
+        Modifier.themedChromeSurfaceDecoration(
+            pack = LayoutPacks.WIN95,
+            accentColor = win95Scheme.primary,
+            colorScheme = win95Scheme,
+        ).foldIn(Unit) { _, element ->
+            win95ChromeElements += element
+        }
+        assertTrue(
+            "Win95 chrome must retain sharp Bevel3DFrameElement",
+            win95ChromeElements.single() is Bevel3DFrameElement,
+        )
+
+        val skeuoSheetChromeElements = mutableListOf<Modifier.Element>()
+        Modifier.themedChromeSurfaceDecoration(
+            pack = LayoutPacks.SKEUOMORPH,
+            accentColor = skeuoScheme.primary,
+            colorScheme = skeuoScheme,
+            bottomCornerRadius = 0.dp,
+            drawRim = false,
+        ).foldIn(Unit) { _, element ->
+            skeuoSheetChromeElements += element
+        }
+        val skeuoSheetBevel = skeuoSheetChromeElements.single() as RoundedTactileBevelElement
+        assertEquals(LayoutPacks.SKEUOMORPH.cornerLarge, skeuoSheetBevel.cornerRadius)
+        assertEquals(0.dp, skeuoSheetBevel.bottomCornerRadius)
+        assertTrue(skeuoSheetBevel.raised)
+        assertFalse(skeuoSheetBevel.drawRim)
+        assertTrue(skeuoSheetBevel.omitBottomEdgeWhenFlat)
     }
 
     @Test
