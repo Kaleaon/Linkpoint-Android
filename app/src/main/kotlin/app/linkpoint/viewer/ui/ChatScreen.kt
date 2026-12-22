@@ -154,7 +154,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
-import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
+import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomOverlay
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.TranscriptSearchField
 import app.linkpoint.viewer.ui.components.TranscriptSearchHeaderButton
@@ -2854,7 +2854,6 @@ internal fun ConferenceConversationView(
                 )
             }
         } else {
-            val readingMeasure = LocalLinkpointLook.current.measure
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 ResponsiveLazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -2996,22 +2995,12 @@ internal fun ConferenceConversationView(
                         }
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .then(if (readingMeasure != null) Modifier.widthIn(max = readingMeasure) else Modifier)
-                        .fillMaxWidth(),
-                ) {
-                    TranscriptJumpToBottomPill(
-                        visible = autoScroll.showJumpPill,
-                        unreadBelowCount = autoScroll.unreadBelowCount,
-                        onClick = autoScroll.jumpToBottom,
-                        testTag = "conference_jump_to_bottom_pill",
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 16.dp, bottom = 12.dp),
-                    )
-                }
+                TranscriptJumpToBottomOverlay(
+                    visible = autoScroll.showJumpPill,
+                    unreadBelowCount = autoScroll.unreadBelowCount,
+                    onClick = autoScroll.jumpToBottom,
+                    testTag = "conference_jump_to_bottom_pill",
+                )
             }
         }
 
@@ -4661,7 +4650,6 @@ internal fun TranscriptList(
         }
         return
     }
-    val readingMeasure = LocalLinkpointLook.current.measure
     Box(modifier = modifier.fillMaxWidth()) {
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -4945,21 +4933,11 @@ internal fun TranscriptList(
                 )
             }
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .then(if (readingMeasure != null) Modifier.widthIn(max = readingMeasure) else Modifier)
-                .fillMaxWidth(),
-        ) {
-            TranscriptJumpToBottomPill(
-                visible = autoScroll.showJumpPill,
-                unreadBelowCount = autoScroll.unreadBelowCount,
-                onClick = autoScroll.jumpToBottom,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = 12.dp),
-            )
-        }
+        TranscriptJumpToBottomOverlay(
+            visible = autoScroll.showJumpPill,
+            unreadBelowCount = autoScroll.unreadBelowCount,
+            onClick = autoScroll.jumpToBottom,
+        )
     }
 }
 
@@ -5265,40 +5243,7 @@ private fun Composer(
             ) {
                 val listeningState = dictationState as? DictationState.Listening
                 if (listeningState != null) {
-                    val listeningLabel = if (listeningState.voiceMicTemporarilyMuted) {
-                        stringResource(R.string.world_world_chat_bar_dictate_listening_voice_muted)
-                    } else {
-                        stringResource(R.string.world_world_chat_bar_dictate_listening)
-                    }
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        containerColor = cs.primaryContainer,
-                        contentColor = cs.onPrimaryContainer,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .testTag("chat_composer_dictate_status")
-                            .linkpointPoliteStatus(listeningLabel),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Mic,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = listeningLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                    ChatComposerDictationBanner(listeningState = listeningState)
                 }
                 ChatAutoReplaceUndoBanner(
                     edit = autoReplace.pendingUndo,

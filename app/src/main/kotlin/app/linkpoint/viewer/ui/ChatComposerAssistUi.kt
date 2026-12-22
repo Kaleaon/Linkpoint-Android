@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,6 +48,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.voice.DictationState
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -539,4 +542,45 @@ private fun MentionSuggestionChip(
             }
             .testTag("chat_mention_chip_${candidate.id}"),
     )
+}
+
+@Composable
+internal fun ChatComposerDictationBanner(
+    listeningState: DictationState.Listening,
+) {
+    val cs = MaterialTheme.colorScheme
+    val listeningLabel = if (listeningState.voiceMicTemporarilyMuted) {
+        stringResource(R.string.world_world_chat_bar_dictate_listening_voice_muted)
+    } else {
+        stringResource(R.string.world_world_chat_bar_dictate_listening)
+    }
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.primaryContainer,
+        contentColor = cs.onPrimaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .testTag("chat_composer_dictate_status")
+            .linkpointPoliteStatus(listeningLabel),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Mic,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = listeningLabel,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
