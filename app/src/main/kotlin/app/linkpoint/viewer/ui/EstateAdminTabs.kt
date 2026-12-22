@@ -63,6 +63,7 @@ import java.util.UUID
 enum class EstateAdminTab(val testTag: String, val labelRes: Int) {
     ACCESS("estate_admin_tab_access", R.string.settings_estate_admin_tab_access),
     REGION("estate_admin_tab_region", R.string.settings_estate_admin_tab_region),
+    TERRAIN("estate_admin_tab_terrain", R.string.settings_estate_admin_tab_terrain),
     DEBUG("estate_admin_tab_debug", R.string.settings_estate_admin_tab_debug),
     ESTATE("estate_admin_tab_estate", R.string.settings_estate_admin_tab_estate),
     EXPERIENCES("estate_admin_tab_experiences", R.string.settings_estate_admin_tab_experiences),
@@ -572,6 +573,8 @@ fun EstateAdminTabs(
                     }
                 }
             }
+
+            EstateAdminTab.TERRAIN -> EstateTerrainTabContent(host, isConnected, canManageEstate, disconnectedMsg, onStatus)
 
             EstateAdminTab.DEBUG -> {
                 Surface(
