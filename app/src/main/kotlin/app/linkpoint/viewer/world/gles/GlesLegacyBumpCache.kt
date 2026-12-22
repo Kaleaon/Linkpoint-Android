@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.gles
 
 import android.opengl.GLES20
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.LegacySurfaceMaterial
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import java.nio.ByteBuffer
@@ -12,14 +13,16 @@ import java.util.UUID
  * Per-renderer OpenGL ES cache of tangent-space normal maps for legacy Second Life
  * `FaceAppearance.bumpiness` presets (`1..17`):
  * - Presets `3..17` (Woodgrain..Weave) are generated lazily once per GL context lifecycle as small
- *   tileable 64x64 `GL_RGBA` textures (<= 240 KB total across all 15 presets).
+ *   tileable 64x64 `GL_RGBA` mipmapped textures (<= 320 KB total across all 15 presets).
  * - Presets `1` (`BRIGHTNESS`) and `2` (`DARKNESS`) are derived asynchronously on background
  *   decode workers via [GlesTextureCache] / `TextureFetcher` at `<= 128 px` and uploaded as
  *   top-down normal mip chains managed by `SharedTextureCacheCoordinator`.
  */
 internal class GlesLegacyBumpCache(
-    private val uploadNormalTexture: (TextureData) -> Entry? = ::uploadRgba8NormalGl,
-    private val deleteGlTextures: (IntArray) -> Unit = ::deleteGlTexturesDefault,
+    private val uploadNormalTexture: ((TextureData) -> Entry?)? = null,
+    private val deleteGlTextures: ((IntArray) -> Unit)? = null,
+    private val glOps: GlesTextureGlOps = DefaultGlesTextureGlOps,
+    maxTextureAnisotropy: Float = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY,
 ) {
     internal data class Entry(
         val glId: Int,
@@ -27,6 +30,24 @@ internal class GlesLegacyBumpCache(
     )
 
     private val procedural = HashMap<Int, Entry>()
+    private val anisotropicEligibleGlIds = HashSet<Int>()
+
+    /** Maximum hardware anisotropy ceiling reported by the active GLES context (`>= 1.0f`). */
+    var maxTextureAnisotropy: Float = sanitizeMaxAnisotropy(maxTextureAnisotropy)
+        private set
+
+    /** Whether the active GLES context supports `GL_EXT_texture_filter_anisotropic` (> 1.0x). */
+    val supportsAnisotropy: Boolean
+        get() = maxTextureAnisotropy.isFinite() && maxTextureAnisotropy > GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
+
+    /** Active hardware anisotropic filtering level applied to mipmapped procedural bump textures (`>= 1.0f`). */
+    var currentAnisotropy: Float = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
+        private set
+
+    /** Total GPU texture bytes currently resident for procedural legacy bump normal maps. */
+    @Volatile
+    var estimatedGpuBytes: Long = 0L
+        private set
 
     /**
      * Invoked immediately before a cached procedural GL texture handle is deleted on [destroy] so
@@ -35,6 +56,48 @@ internal class GlesLegacyBumpCache(
      * [GlesTextureCache.onBeforeDestroyTexture].
      */
     var onBeforeDestroyTexture: ((oldGlId: Int) -> Unit)? = null
+
+    /** Configures the active GLES context hardware anisotropy ceiling (`GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT`). */
+    fun configureAnisotropy(maxHardwareAnisotropy: Float) {
+        maxTextureAnisotropy = sanitizeMaxAnisotropy(maxHardwareAnisotropy)
+        val clamped = GlesAnisotropyPolicy.clampAnisotropy(currentAnisotropy, maxTextureAnisotropy)
+        if (clamped != currentAnisotropy) {
+            currentAnisotropy = clamped
+            applyAnisotropyToResidentTextures(clamped)
+        }
+    }
+
+    /**
+     * Update hardware anisotropic filtering on all resident mipmapped procedural bump textures
+     * when the effective clamped level changes (mirroring [GlesTextureCache.setAnisotropy]),
+     * without reloading textures or recreating the GL context.
+     *
+     * Returns `true` when the active anisotropy level changed.
+     */
+    fun setAnisotropy(requestedLevel: Float): Boolean {
+        val clamped = GlesAnisotropyPolicy.clampAnisotropy(requestedLevel, maxTextureAnisotropy)
+        if (clamped == currentAnisotropy) return false
+        currentAnisotropy = clamped
+        applyAnisotropyToResidentTextures(clamped)
+        return true
+    }
+
+    private fun applyAnisotropyToResidentTextures(clamped: Float) {
+        if (!supportsAnisotropy || anisotropicEligibleGlIds.isEmpty()) return
+        glOps.glActiveTexture(GLES20.GL_TEXTURE0)
+        try {
+            for (glId in anisotropicEligibleGlIds) {
+                glOps.glBindTexture(GLES20.GL_TEXTURE_2D, glId)
+                glOps.glTexParameterf(
+                    GLES20.GL_TEXTURE_2D,
+                    GlesAnisotropyPolicy.GL_TEXTURE_MAX_ANISOTROPY_EXT,
+                    clamped,
+                )
+            }
+        } finally {
+            glOps.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        }
+    }
 
     fun getOrCreate(
         bumpiness: Int,
@@ -47,8 +110,9 @@ internal class GlesLegacyBumpCache(
         if (LegacySurfaceMaterial.isProceduralBump(masked)) {
             procedural[masked]?.let { return it }
             val data = LegacySurfaceMaterial.generateProceduralBumpNormalMap(masked) ?: return null
-            val uploaded = uploadNormalTexture(data) ?: return null
+            val uploaded = uploadNormalTexture?.invoke(data) ?: uploadRgba8NormalGl(data) ?: return null
             procedural[masked] = uploaded
+            estimatedGpuBytes += estimateUploadedRgba8Bytes(data)
             return uploaded
         }
         val usage = LegacySurfaceMaterial.luminanceBumpUsage(masked)
@@ -79,64 +143,159 @@ internal class GlesLegacyBumpCache(
 
     /** Deletes all procedural GL textures on renderer teardown / context loss. */
     fun destroy() {
-        if (procedural.isEmpty()) return
+        if (procedural.isEmpty()) {
+            anisotropicEligibleGlIds.clear()
+            estimatedGpuBytes = 0L
+            return
+        }
         val ids = IntArray(procedural.size)
         var idx = 0
         for (entry in procedural.values) {
             ids[idx++] = entry.glId
         }
         procedural.clear()
+        anisotropicEligibleGlIds.clear()
+        estimatedGpuBytes = 0L
         for (oldGlId in ids) {
             if (oldGlId != 0) {
                 onBeforeDestroyTexture?.invoke(oldGlId)
             }
         }
-        deleteGlTextures(ids)
+        val deleteOverride = deleteGlTextures
+        if (deleteOverride != null) {
+            deleteOverride(ids)
+        } else {
+            for (id in ids) {
+                if (id != 0) {
+                    glOps.glDeleteTexture(id)
+                }
+            }
+        }
     }
 
-    /** Clears procedural map without GL calls after an EGL context loss. */
+    /** Clears procedural map and anisotropy state without GL calls after an EGL context loss. */
     fun resetAfterContextLoss() {
         procedural.clear()
+        anisotropicEligibleGlIds.clear()
+        estimatedGpuBytes = 0L
+        maxTextureAnisotropy = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
+        currentAnisotropy = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
+    }
+
+    internal fun uploadRgba8NormalGl(data: TextureData): Entry? {
+        if (data.pixelFormat != TexturePixelFormat.RGBA8) return null
+        val w = data.width
+        val h = data.height
+        if (w <= 0 || h <= 0) return null
+        val base = data.levels.firstOrNull() ?: return null
+        if (base.size < w * h * 4) return null
+
+        val isPot = GlesTextureCache.isPowerOfTwo(w) && GlesTextureCache.isPowerOfTwo(h)
+        val expectedLevels = GlesTextureCache.fullMipLevelCount(w, h)
+        val hasCompletePotMipChain = isPot &&
+            expectedLevels > 1 &&
+            data.levels.size >= expectedLevels &&
+            hasValidRgba8MipSizes(data.levels, w, h, expectedLevels)
+        val useMipmapFilter = hasCompletePotMipChain
+        val levelsToUpload = if (useMipmapFilter) expectedLevels else 1
+        val wrapMode = if (isPot) GLES20.GL_REPEAT else GLES20.GL_CLAMP_TO_EDGE
+
+        val id = glOps.glGenTexture()
+        if (id == 0) return null
+        glOps.glBindTexture(GLES20.GL_TEXTURE_2D, id)
+        try {
+            glOps.glTexParameteri(
+                GLES20.GL_TEXTURE_2D,
+                GLES20.GL_TEXTURE_MIN_FILTER,
+                if (useMipmapFilter) GLES20.GL_LINEAR_MIPMAP_LINEAR else GLES20.GL_LINEAR,
+            )
+            glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrapMode)
+            glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrapMode)
+            if (useMipmapFilter && supportsAnisotropy) {
+                glOps.glTexParameterf(
+                    GLES20.GL_TEXTURE_2D,
+                    GlesAnisotropyPolicy.GL_TEXTURE_MAX_ANISOTROPY_EXT,
+                    currentAnisotropy,
+                )
+            }
+            glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+            var mipW = w
+            var mipH = h
+            for (level in 0 until levelsToUpload) {
+                val levelBytes = data.levels[level]
+                val byteCount = mipW * mipH * 4
+                val buf = ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder())
+                val _ = buf.put(levelBytes, 0, byteCount)
+                val _ = buf.flip()
+                glOps.glTexImage2D(
+                    GLES20.GL_TEXTURE_2D,
+                    level,
+                    GLES20.GL_RGBA,
+                    mipW,
+                    mipH,
+                    0,
+                    GLES20.GL_RGBA,
+                    GLES20.GL_UNSIGNED_BYTE,
+                    buf,
+                )
+                mipW = (mipW / 2).coerceAtLeast(1)
+                mipH = (mipH / 2).coerceAtLeast(1)
+            }
+        } finally {
+            glOps.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        }
+        if (useMipmapFilter) {
+            val _ = anisotropicEligibleGlIds.add(id)
+        }
+        return Entry(glId = id, isTopDown = data.isTopDown)
     }
 
     companion object {
-        private fun deleteGlTexturesDefault(ids: IntArray) {
-            if (ids.isNotEmpty()) {
-                GLES20.glDeleteTextures(ids.size, ids, 0)
-            }
+        private fun sanitizeMaxAnisotropy(maxHardwareAnisotropy: Float): Float = if (maxHardwareAnisotropy.isFinite() &&
+            maxHardwareAnisotropy >= GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
+        ) {
+            maxHardwareAnisotropy
+        } else {
+            GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
         }
 
-        private fun uploadRgba8NormalGl(data: TextureData): Entry? {
+        private fun hasValidRgba8MipSizes(
+            levels: List<ByteArray>,
+            width: Int,
+            height: Int,
+            expectedLevels: Int,
+        ): Boolean {
+            var mipW = width
+            var mipH = height
+            for (level in 0 until expectedLevels) {
+                if (levels[level].size < mipW * mipH * 4) return false
+                mipW = (mipW / 2).coerceAtLeast(1)
+                mipH = (mipH / 2).coerceAtLeast(1)
+            }
+            return true
+        }
+
+        private fun estimateUploadedRgba8Bytes(data: TextureData): Long {
             val w = data.width
             val h = data.height
-            val src = data.levels.firstOrNull() ?: return null
-            if (src.size < w * h * 4) return null
-            val ids = IntArray(1)
-            GLES20.glGenTextures(1, ids, 0)
-            val id = ids[0]
-            if (id == 0) return null
-            val buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
-            val _ = buf.put(src, 0, w * h * 4)
-            val _ = buf.flip()
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_REPEAT)
-            GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-            GLES20.glTexImage2D(
-                GLES20.GL_TEXTURE_2D,
-                0,
-                GLES20.GL_RGBA,
-                w,
-                h,
-                0,
-                GLES20.GL_RGBA,
-                GLES20.GL_UNSIGNED_BYTE,
-                buf,
-            )
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
-            return Entry(glId = id, isTopDown = data.isTopDown)
+            if (w <= 0 || h <= 0) return 0L
+            val isPot = GlesTextureCache.isPowerOfTwo(w) && GlesTextureCache.isPowerOfTwo(h)
+            val expectedLevels = GlesTextureCache.fullMipLevelCount(w, h)
+            val hasCompletePotMipChain = isPot &&
+                expectedLevels > 1 &&
+                data.levels.size >= expectedLevels &&
+                hasValidRgba8MipSizes(data.levels, w, h, expectedLevels)
+            val levelsToUpload = if (hasCompletePotMipChain) expectedLevels else 1
+            var totalBytes = 0L
+            var mipW = w
+            var mipH = h
+            for (level in 0 until levelsToUpload) {
+                totalBytes += mipW.toLong() * mipH.toLong() * 4L
+                mipW = (mipW / 2).coerceAtLeast(1)
+                mipH = (mipH / 2).coerceAtLeast(1)
+            }
+            return totalBytes
         }
     }
 }

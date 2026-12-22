@@ -867,4 +867,32 @@ class DeviceTierTest {
             assertEquals("STANDARD ($s) and HIGH_END ($h) must match existing defaults", s, h)
         }
     }
+
+    @Test
+    fun `build studio persistence budgets and PfsReadLimits scale monotonically by device tier`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertTrue(constrained.buildStudioMaxBackups in 1 until standard.buildStudioMaxBackups)
+        assertTrue(standard.buildStudioMaxBackups < highEnd.buildStudioMaxBackups)
+
+        assertTrue(constrained.buildStudioJournalMaxBytes in 1L until standard.buildStudioJournalMaxBytes)
+        assertTrue(standard.buildStudioJournalMaxBytes < highEnd.buildStudioJournalMaxBytes)
+
+        assertTrue(constrained.buildStudioJournalMaxEntries in 1 until standard.buildStudioJournalMaxEntries)
+        assertTrue(standard.buildStudioJournalMaxEntries < highEnd.buildStudioJournalMaxEntries)
+
+        assertTrue(constrained.buildStudioMaxTrackedUndoObjects in 1 until standard.buildStudioMaxTrackedUndoObjects)
+        assertTrue(standard.buildStudioMaxTrackedUndoObjects < highEnd.buildStudioMaxTrackedUndoObjects)
+
+        assertTrue(constrained.pfsReadLimits.maxEntries < standard.pfsReadLimits.maxEntries)
+        assertTrue(standard.pfsReadLimits.maxEntries < highEnd.pfsReadLimits.maxEntries)
+        assertTrue(constrained.pfsReadLimits.maxEntryBytes < standard.pfsReadLimits.maxEntryBytes)
+        assertTrue(standard.pfsReadLimits.maxEntryBytes < highEnd.pfsReadLimits.maxEntryBytes)
+        assertTrue(constrained.pfsReadLimits.maxTotalUncompressedBytes < standard.pfsReadLimits.maxTotalUncompressedBytes)
+        assertTrue(standard.pfsReadLimits.maxTotalUncompressedBytes < highEnd.pfsReadLimits.maxTotalUncompressedBytes)
+        assertTrue(constrained.pfsReadLimits.maxPrims < standard.pfsReadLimits.maxPrims)
+        assertTrue(standard.pfsReadLimits.maxPrims < highEnd.pfsReadLimits.maxPrims)
+    }
 }

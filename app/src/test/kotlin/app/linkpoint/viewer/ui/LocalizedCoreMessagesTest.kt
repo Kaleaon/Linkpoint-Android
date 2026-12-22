@@ -255,6 +255,8 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.OutfitOperationInProgress)
             add(SessionNoticeReason.BrokenOutfitLinksSkipped(1))
             add(SessionNoticeReason.BrokenOutfitLinksSkipped(3))
+            add(SessionNoticeReason.LibraryOutfitItemsSkipped(1))
+            add(SessionNoticeReason.LibraryOutfitItemsSkipped(3))
             add(SessionNoticeReason.LinkedItemLoadFailed("Boots"))
             add(SessionNoticeReason.WearablesSyncingFromServer)
             add(SessionNoticeReason.MaxWornWearablesExceeded(60))
@@ -299,6 +301,12 @@ class LocalizedCoreMessagesTest {
         assertTrue(oneBroken.contains("1"))
         assertTrue(threeBroken.contains("3"))
         assertNotEquals(oneBroken, threeBroken)
+
+        val oneLibrary = SessionNoticeReason.LibraryOutfitItemsSkipped(1).formatLocalized(context)
+        val threeLibrary = SessionNoticeReason.LibraryOutfitItemsSkipped(3).formatLocalized(context)
+        assertTrue(oneLibrary.contains("1"))
+        assertTrue(threeLibrary.contains("3"))
+        assertNotEquals(oneLibrary, threeLibrary)
     }
 
     @Test
@@ -352,6 +360,11 @@ class LocalizedCoreMessagesTest {
         val deBroken = SessionNoticeReason.BrokenOutfitLinksSkipped(2).formatLocalized(deContext)
         assertNotEquals(enBroken, deBroken)
         assertTrue(deBroken.contains("2"))
+
+        val enLibrary = SessionNoticeReason.LibraryOutfitItemsSkipped(2).formatLocalized(context)
+        val deLibrary = SessionNoticeReason.LibraryOutfitItemsSkipped(2).formatLocalized(deContext)
+        assertNotEquals(enLibrary, deLibrary)
+        assertTrue(deLibrary.contains("2"))
 
         val enLinkErr = LinkBulkOperationError(
             kind = LinkBulkFailureKind.DELETE_FAILED,

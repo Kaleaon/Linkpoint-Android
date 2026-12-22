@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_eep_lighting_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y muestrear la iluminación real para tu cielo EEP.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">Acceso a la cámara para igualar luz EEP</string>
     <string name="camera_permission_recovery_live_face_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y transmitir expresiones faciales en directo a tu avatar.</string>
     <string name="camera_permission_recovery_live_face_title">Acceso a la cámara para expresión facial en directo</string>
     <string name="camera_permission_recovery_passthrough_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y usar el fondo de cámara en directo en Herramientas de foto.</string>
@@ -480,6 +482,18 @@
     <string name="social_alt_switch_biometric_failed">Error en el desbloqueo biométrico: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Verifica tu identidad para iniciar sesión como %1$s</string>
     <string name="social_alt_switch_biometric_title">Desbloquear cuenta guardada</string>
+    <string name="social_batch_teleport_adhoc_title">Amigos seleccionados</string>
+    <plurals name="social_batch_teleport_offline_only_body">
+        <item quantity="one">%1$d amigo seleccionado está sin conexión. Activa la opción de abajo para enviar un MI con SLURL.</item>
+        <item quantity="many">%1$d amigos seleccionados están sin conexión. Activa la opción de abajo para enviar MIs con SLURL.</item>
+        <item quantity="other">%1$d amigos seleccionados están sin conexión. Activa la opción de abajo para enviar MIs con SLURL.</item>
+    </plurals>
+    <plurals name="social_batch_teleport_offline_skipped_toggle">
+        <item quantity="one">%1$d amigo sin conexión omitido — enviar MI con SLURL en su lugar</item>
+        <item quantity="many">%1$d amigos sin conexión omitidos — enviar MI con SLURL en su lugar</item>
+        <item quantity="other">%1$d amigos sin conexión omitidos — enviar MI con SLURL en su lugar</item>
+    </plurals>
+    <string name="social_batch_teleport_offline_slurl_hint">Incluye la SLURL de tu región actual (con límite de frecuencia dentro del máximo de 20 destinatarios).</string>
     <string name="social_blocked_list_empty">No hay nadie ni nada bloqueado.</string>
     <string name="social_blocked_list_filter_empty">Ninguna entrada bloqueada coincide con el filtro actual.</string>
     <string name="social_calendar_error_minutes_required">Introduce una duración en minutos.</string>
@@ -527,7 +541,6 @@
     <string name="social_chat_announce_you_sender">Tú</string>
     <string name="social_chat_auto_replace_banner_summary">Expandido «%1$s» → «%2$s»</string>
     <string name="social_chat_auto_replace_undo">Deshacer</string>
-    <string name="social_chat_auto_translate_cd">Traducir mensajes entrantes automáticamente</string>
     <string name="social_chat_auto_translate_chip">Traducir automáticamente</string>
     <string name="social_chat_auto_translate_pair">Traducción automática: %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">Traducción automática -&gt; %1$s</string>
@@ -644,6 +657,8 @@
     <string name="social_conference_selected_hint">Selecciona 2 o más residentes</string>
     <string name="social_conference_start">Iniciar conferencia</string>
     <string name="social_conference_start_count">Iniciar conferencia (%1$d)</string>
+    <string name="social_conference_teleport">Teletransportar</string>
+    <string name="social_conference_teleport_count">Teletransportar (%1$d)</string>
     <string name="social_confirm_remove_account_action">Eliminar la cuenta</string>
     <string name="social_confirm_remove_account_message">Elimina \"%1$s\" (%2$s) y cualquier contraseña cifrada de Keystore almacenada en este dispositivo.</string>
     <string name="social_confirm_remove_account_title">Eliminar la cuenta guardada?</string>
@@ -1343,6 +1358,25 @@
     <string name="social_radar_summary_nearest_here_roles">Radar de región: %1$s, más cercano a %2$s en la posición actual, %3$s</string>
     <string name="social_radar_summary_nearest_roles">Radar de región: %1$s, más cercano a %2$s, %3$s</string>
     <string name="social_radar_summary_with_roles">Radar de región: %1$s, %2$s</string>
+    <string name="social_rally_action_conference">Conferencia</string>
+    <string name="social_rally_action_details">Detalles</string>
+    <string name="social_rally_action_dismiss">Descartar</string>
+    <string name="social_rally_action_resend">Reenviar</string>
+    <string name="social_rally_card_title">Reunión de teletransporte</string>
+    <plurals name="social_rally_offline_sent_badge">
+        <item quantity="one">%1$d SLURL sin conexión enviada</item>
+        <item quantity="many">%1$d SLURLs sin conexión enviadas</item>
+        <item quantity="other">%1$d SLURLs sin conexión enviadas</item>
+    </plurals>
+    <string name="social_rally_progress_summary">%1$d / %2$d llegaron</string>
+    <string name="social_rally_sheet_message_label">Invitación: %1$s</string>
+    <string name="social_rally_sheet_region_label">Región anfitriona: %1$s</string>
+    <string name="social_rally_status_accepted">Aceptado</string>
+    <string name="social_rally_status_arrived">Llegó</string>
+    <string name="social_rally_status_declined">Rechazado</string>
+    <string name="social_rally_status_invited">Invitado</string>
+    <string name="social_rally_status_offline_slurl_sent">SLURL sin conexión enviada</string>
+    <string name="social_rally_status_queued">En cola</string>
     <string name="social_recent_clear">Limpiar</string>
     <string name="social_recent_clear_confirm_action">Limpiar recientes</string>
     <string name="social_recent_clear_confirm_message">Esto elimina todos los residentes encontrados recientemente de esta cuenta en este dispositivo.</string>
@@ -1461,6 +1495,8 @@
     <string name="social_voice_captions_copy_action">Copiar transcripción</string>
     <string name="social_voice_captions_copy_cd">Copiar transcripción de voz</string>
     <string name="social_voice_captions_cycle_position_cd">Cambiar posición de los subtítulos en vivo</string>
+    <string name="social_voice_captions_display_bilingual">Bilingüe</string>
+    <string name="social_voice_captions_display_translated_only">Solo traducción</string>
     <string name="social_voice_captions_drag_cd">Arrastrar superposición de subtítulos en vivo</string>
     <string name="social_voice_captions_error_audio_interrupted">Se interrumpió la transmisión de audio para los subtítulos.</string>
     <string name="social_voice_captions_error_language_unavailable">El paquete de idioma de voz en el dispositivo no está disponible.</string>
@@ -1468,6 +1504,11 @@
     <string name="social_voice_captions_error_unavailable">Los subtítulos en vivo no están disponibles temporalmente.</string>
     <string name="social_voice_captions_hide_cd">Ocultar subtítulos en vivo</string>
     <string name="social_voice_captions_listening">Escuchando voz entrante…</string>
+    <string name="social_voice_captions_model_download_confirm">Descargar</string>
+    <string name="social_voice_captions_model_download_dismiss">Descartar</string>
+    <string name="social_voice_captions_model_download_low_storage">No hay suficiente espacio libre para descargar este paquete de idioma sin conexión.</string>
+    <string name="social_voice_captions_model_download_metered">Las descargas solo por Wi-Fi están activadas en una conexión medida.</string>
+    <string name="social_voice_captions_model_download_title">Se necesita paquete sin conexión (%1$s → %2$s, ~%3$d MB)</string>
     <string name="social_voice_captions_move_down">Mover subtítulos hacia abajo</string>
     <string name="social_voice_captions_move_up">Mover subtítulos hacia arriba</string>
     <string name="social_voice_captions_position_bottom">Posición inferior</string>
@@ -1479,8 +1520,14 @@
     <string name="social_voice_captions_save_cd">Guardar transcripción de voz</string>
     <string name="social_voice_captions_save_failed">No se pudo guardar la transcripción</string>
     <string name="social_voice_captions_saved">Transcripción guardada</string>
+    <string name="social_voice_captions_spoken_language_auto">Predeterminado</string>
+    <string name="social_voice_captions_spoken_language_chip">Hablado: %1$s</string>
+    <string name="social_voice_captions_spoken_language_label">Idioma hablado</string>
     <string name="social_voice_captions_subtitle">Subtítulos en el dispositivo para voz entrante</string>
     <string name="social_voice_captions_title">Subtítulos en vivo</string>
+    <string name="social_voice_captions_translate_cd">Alternar traducción de subtítulos</string>
+    <string name="social_voice_captions_translate_subtitle">Traducir subtítulos finales en el dispositivo</string>
+    <string name="social_voice_captions_translate_title">Traducir subtítulos</string>
     <string name="social_voice_channel_nearby_spatial">Zonas espaciales cercanas</string>
     <string name="social_voice_chat_bar_action_mute">Silenciar</string>
     <string name="social_voice_chat_bar_action_unmute">Activar</string>

@@ -38,10 +38,33 @@ import java.util.UUID
 enum class AlphaMode { OPAQUE, BLEND, MASK }
 
 /**
- * Texture slots, in LLGLTFMaterial::TextureInfo order.
- * Ordinals 0..3 match Second Life 0x4175 override arrays; OCCLUSION is appended at ordinal 4.
+ * Texture slots, in LLGLTFMaterial::TextureInfo order for ordinals 0..3.
+ * OCCLUSION is appended at ordinal 4 (Linkpoint extension) and SPECULAR at ordinal 5
+ * (mapped explicitly from Second Life 0x4175 wire index 4, `GLTF_TEXTURE_INFO_SPECULAR`).
  */
-enum class TextureSlot { BASE_COLOR, NORMAL, METALLIC_ROUGHNESS, EMISSIVE, OCCLUSION }
+enum class TextureSlot { BASE_COLOR, NORMAL, METALLIC_ROUGHNESS, EMISSIVE, OCCLUSION, SPECULAR }
+
+/**
+ * Second Life 0x4175 override array index -> [TextureSlot] mapping matching upstream
+ * `LLGLTFMaterial::TextureInfo` (PR #5536):
+ * - 0: [TextureSlot.BASE_COLOR]
+ * - 1: [TextureSlot.NORMAL]
+ * - 2: [TextureSlot.METALLIC_ROUGHNESS]
+ * - 3: [TextureSlot.EMISSIVE]
+ * - 4: [TextureSlot.SPECULAR] (`GLTF_TEXTURE_INFO_SPECULAR`)
+ *
+ * Mapped explicitly because [TextureSlot.OCCLUSION] occupies enum ordinal 4.
+ */
+val WIRE_OVERRIDE_TEXTURE_SLOTS: List<TextureSlot> = listOf(
+    TextureSlot.BASE_COLOR,
+    TextureSlot.NORMAL,
+    TextureSlot.METALLIC_ROUGHNESS,
+    TextureSlot.EMISSIVE,
+    TextureSlot.SPECULAR,
+)
+
+/** Map a Second Life 0x4175 wire `tex`/`ti` array index to its [TextureSlot], or null if out of range. */
+fun wireOverrideSlot(index: Int): TextureSlot? = WIRE_OVERRIDE_TEXTURE_SLOTS.getOrNull(index)
 
 /** UV transform for one texture slot (KHR_texture_transform; identity when absent). */
 data class TextureTransform(
@@ -105,6 +128,13 @@ data class GltfMaterial(
     val normalScale: Float = 1f,
     val occlusionStrength: Float = if (TextureSlot.OCCLUSION in textures) 1f else 0f,
     val emissiveStrength: Float = 1f,
+    val ior: Float = DEFAULT_IOR,
+    val specularFactor: Float = 1f,
+    val specularColorFactor: FloatArray = floatArrayOf(1f, 1f, 1f),
+    val specularTextureId: UUID? = null,
+    val specularTextureTransform: TextureTransform = TextureTransform(),
+    val specularColorTextureId: UUID? = null,
+    val specularColorTextureTransform: TextureTransform = TextureTransform(),
 ) {
     /**
      * Serialize this material as a glTF 2.0 JSON string with the material at index 0 —
@@ -121,9 +151,26 @@ data class GltfMaterial(
     fun toGltfJson(): String {
         val textureIndex = LinkedHashMap<TextureSlot, Int>()
         val images = ArrayList<java.util.UUID>()
+        val hasExplicitSpecularRefs = specularTextureId != null || specularColorTextureId != null
+        val packedSpecId = textures[TextureSlot.SPECULAR]
+        val outSpecTexId = if (hasExplicitSpecularRefs) specularTextureId else packedSpecId
+        val outSpecTexXform = if (hasExplicitSpecularRefs) {
+            specularTextureTransform
+        } else {
+            transforms[TextureSlot.SPECULAR] ?: TextureTransform()
+        }
+        val outSpecColorTexId = if (hasExplicitSpecularRefs) specularColorTextureId else packedSpecId
+        val outSpecColorTexXform = if (hasExplicitSpecularRefs) {
+            specularColorTextureTransform
+        } else {
+            transforms[TextureSlot.SPECULAR] ?: TextureTransform()
+        }
+        var specTexIdx: Int? = null
+        var specColorTexIdx: Int? = null
         val texturesJson = buildJsonArray {
             var idx = 0
             for (slot in TextureSlot.entries) {
+                if (slot == TextureSlot.SPECULAR) continue
                 val id = textures[slot] ?: continue
                 if (slot == TextureSlot.OCCLUSION) {
                     val mrId = textures[TextureSlot.METALLIC_ROUGHNESS]
@@ -137,17 +184,30 @@ data class GltfMaterial(
                 addJsonObject { put("source", JsonPrimitive(images.size)) }
                 images += id
             }
+            if (outSpecTexId != null) {
+                specTexIdx = idx++
+                addJsonObject { put("source", JsonPrimitive(images.size)) }
+                images += outSpecTexId
+            }
+            if (outSpecColorTexId != null) {
+                if (outSpecColorTexId == outSpecTexId && specTexIdx != null) {
+                    specColorTexIdx = specTexIdx
+                } else {
+                    specColorTexIdx = idx++
+                    addJsonObject { put("source", JsonPrimitive(images.size)) }
+                    images += outSpecColorTexId
+                }
+            }
         }
-        fun JsonObjectBuilder.textureInfo(
-            slot: TextureSlot,
+        fun JsonObjectBuilder.emitTextureInfo(
+            idx: Int,
             key: String,
+            xf: TextureTransform,
             extra: (JsonObjectBuilder.() -> Unit)? = null,
         ) {
-            val idx = textureIndex[slot] ?: return
             putJsonObject(key) {
                 put("index", JsonPrimitive(idx))
                 extra?.invoke(this)
-                val xf = transforms[slot] ?: TextureTransform()
                 if (xf != TextureTransform()) {
                     putJsonObject("extensions") {
                         putJsonObject("KHR_texture_transform") {
@@ -165,6 +225,21 @@ data class GltfMaterial(
                 }
             }
         }
+        fun JsonObjectBuilder.textureInfo(
+            slot: TextureSlot,
+            key: String,
+            extra: (JsonObjectBuilder.() -> Unit)? = null,
+        ) {
+            val idx = textureIndex[slot] ?: return
+            emitTextureInfo(idx, key, transforms[slot] ?: TextureTransform(), extra)
+        }
+        val hasEmissiveStrength = emissiveStrength != 1f
+        val hasIor = ior != DEFAULT_IOR
+        val hasNonDefaultSpecColor = specularColorFactor.getOrElse(0) { 1f } != 1f ||
+            specularColorFactor.getOrElse(1) { 1f } != 1f ||
+            specularColorFactor.getOrElse(2) { 1f } != 1f
+        val hasSpecularExt = specularFactor != 1f || hasNonDefaultSpecColor ||
+            specTexIdx != null || specColorTexIdx != null
         return buildJsonObject {
             putJsonObject("asset") {
                 put("version", JsonPrimitive("2.0"))
@@ -196,10 +271,37 @@ data class GltfMaterial(
                     if (alphaMode != AlphaMode.OPAQUE) put("alphaMode", JsonPrimitive(alphaMode.name))
                     if (alphaCutoff != 0.5f) put("alphaCutoff", JsonPrimitive(alphaCutoff))
                     if (doubleSided) put("doubleSided", JsonPrimitive(true))
-                    if (emissiveStrength != 1f) {
+                    if (hasEmissiveStrength || hasIor || hasSpecularExt) {
                         putJsonObject("extensions") {
-                            putJsonObject("KHR_materials_emissive_strength") {
-                                put("emissiveStrength", JsonPrimitive(emissiveStrength))
+                            if (hasEmissiveStrength) {
+                                putJsonObject("KHR_materials_emissive_strength") {
+                                    put("emissiveStrength", JsonPrimitive(emissiveStrength))
+                                }
+                            }
+                            if (hasIor) {
+                                putJsonObject("KHR_materials_ior") {
+                                    put("ior", JsonPrimitive(ior))
+                                }
+                            }
+                            if (hasSpecularExt) {
+                                putJsonObject("KHR_materials_specular") {
+                                    if (specularFactor != 1f) {
+                                        put("specularFactor", JsonPrimitive(specularFactor))
+                                    }
+                                    if (hasNonDefaultSpecColor) {
+                                        putJsonArray("specularColorFactor") {
+                                            add(JsonPrimitive(specularColorFactor.getOrElse(0) { 1f }))
+                                            add(JsonPrimitive(specularColorFactor.getOrElse(1) { 1f }))
+                                            add(JsonPrimitive(specularColorFactor.getOrElse(2) { 1f }))
+                                        }
+                                    }
+                                    specTexIdx?.let { idx ->
+                                        emitTextureInfo(idx, "specularTexture", outSpecTexXform)
+                                    }
+                                    specColorTexIdx?.let { idx ->
+                                        emitTextureInfo(idx, "specularColorTexture", outSpecColorTexXform)
+                                    }
+                                }
                             }
                         }
                     }
@@ -216,6 +318,7 @@ data class GltfMaterial(
 
     companion object {
         const val ASSET_TYPE = "GLTF 2.0"
+        const val DEFAULT_IOR = 1.5f
         val ACCEPTED_ASSET_VERSIONS = setOf("1.0", "1.1")
 
         /**
@@ -275,13 +378,19 @@ data class GltfMaterial(
             val pbr = mat["pbrMetallicRoughness"] as? JsonObject ?: JsonObject(emptyMap())
             val normalInfo = mat["normalTexture"] as? JsonObject
             val occlusionInfo = mat["occlusionTexture"] as? JsonObject
-            val emissiveStrengthExt = (mat["extensions"] as? JsonObject)
-                ?.get("KHR_materials_emissive_strength") as? JsonObject
+            val matExtensions = mat["extensions"] as? JsonObject
+            val emissiveStrengthExt = matExtensions?.get("KHR_materials_emissive_strength") as? JsonObject
+            val iorExt = matExtensions?.get("KHR_materials_ior") as? JsonObject
+            val specularExt = matExtensions?.get("KHR_materials_specular") as? JsonObject
             val (baseTex, baseXform) = textureSlot(TextureSlot.BASE_COLOR, pbr["baseColorTexture"] as? JsonObject)
             val (mrTex, mrXform) = textureSlot(TextureSlot.METALLIC_ROUGHNESS, pbr["metallicRoughnessTexture"] as? JsonObject)
             val (normalTex, normalXform) = textureSlot(TextureSlot.NORMAL, normalInfo)
             val (emissiveTex, emissiveXform) = textureSlot(TextureSlot.EMISSIVE, mat["emissiveTexture"] as? JsonObject)
             val (occlusionTex, occlusionXform) = textureSlot(TextureSlot.OCCLUSION, occlusionInfo)
+            val (specTex, specXform) = textureSlot(TextureSlot.SPECULAR, specularExt?.get("specularTexture") as? JsonObject)
+            val (specColorTex, specColorXform) = textureSlot(TextureSlot.SPECULAR, specularExt?.get("specularColorTexture") as? JsonObject)
+            val primarySpecTex = specColorTex ?: specTex
+            val primarySpecXform = if (specColorTex != null) specColorXform else specXform
 
             val normalScale = (normalInfo?.get("scale") as? JsonPrimitive)
                 ?.floatOrNull
@@ -301,6 +410,26 @@ data class GltfMaterial(
                 ?.takeIf { it.isFinite() }
                 ?.coerceAtLeast(0f)
                 ?: 1f
+            val ior = (iorExt?.get("ior") as? JsonPrimitive)
+                ?.floatOrNull
+                ?.takeIf { it.isFinite() }
+                ?.coerceAtLeast(1f)
+                ?: DEFAULT_IOR
+            val specularFactor = (specularExt?.get("specularFactor") as? JsonPrimitive)
+                ?.floatOrNull
+                ?.takeIf { it.isFinite() }
+                ?.coerceIn(0f, 1f)
+                ?: 1f
+            val rawSpecColor = (specularExt?.get("specularColorFactor") as? JsonArray)?.floatArray(3)
+            val specularColorFactor = if (rawSpecColor != null && rawSpecColor.all { it.isFinite() }) {
+                floatArrayOf(
+                    rawSpecColor[0].coerceAtLeast(0f),
+                    rawSpecColor[1].coerceAtLeast(0f),
+                    rawSpecColor[2].coerceAtLeast(0f),
+                )
+            } else {
+                floatArrayOf(1f, 1f, 1f)
+            }
 
             return GltfMaterial(
                 baseColor = pbr["baseColorFactor"]?.jsonArray?.floatArray(4) ?: floatArrayOf(1f, 1f, 1f, 1f),
@@ -320,6 +449,7 @@ data class GltfMaterial(
                     TextureSlot.METALLIC_ROUGHNESS to mrTex,
                     TextureSlot.EMISSIVE to emissiveTex,
                     TextureSlot.OCCLUSION to occlusionTex,
+                    TextureSlot.SPECULAR to primarySpecTex,
                 ),
                 transforms = mapOf(
                     TextureSlot.BASE_COLOR to baseXform,
@@ -327,10 +457,18 @@ data class GltfMaterial(
                     TextureSlot.METALLIC_ROUGHNESS to mrXform,
                     TextureSlot.EMISSIVE to emissiveXform,
                     TextureSlot.OCCLUSION to occlusionXform,
+                    TextureSlot.SPECULAR to primarySpecXform,
                 ),
                 normalScale = normalScale,
                 occlusionStrength = occlusionStrength,
                 emissiveStrength = emissiveStrength,
+                ior = ior,
+                specularFactor = specularFactor,
+                specularColorFactor = specularColorFactor,
+                specularTextureId = specTex,
+                specularTextureTransform = specXform,
+                specularColorTextureId = specColorTex,
+                specularColorTextureTransform = specColorXform,
             )
         }
 
@@ -362,9 +500,12 @@ data class MaterialOverride(
     val alphaMode: AlphaMode? = null,
     val alphaCutoff: Float? = null,
     val doubleSided: Boolean? = null,
-    /** Texture UUIDs by slot index (GLTF_TEXTURE_INFO order); null entries are untouched. */
+    /** Texture UUIDs by wire 0x4175 slot index ([WIRE_OVERRIDE_TEXTURE_SLOTS]); null entries are untouched. */
     val textures: List<UUID?> = emptyList(),
     val transforms: Map<TextureSlot, TextureTransformOverride> = emptyMap(),
+    val ior: Float? = null,
+    val specularFactor: Float? = null,
+    val specularColorFactor: FloatArray? = null,
 ) {
     companion object {
         /** Parse one per-face override map (an element of the 0x4175 `od` array). */
@@ -404,7 +545,8 @@ data class MaterialOverride(
             val transforms = LinkedHashMap<TextureSlot, TextureTransformOverride>()
             val ti = map["ti"] as? List<*>
             if (ti != null) {
-                for ((i, slot) in TextureSlot.entries.withIndex()) {
+                for (i in WIRE_OVERRIDE_TEXTURE_SLOTS.indices) {
+                    val slot = WIRE_OVERRIDE_TEXTURE_SLOTS[i]
                     val entry = ti.getOrNull(i) as? Map<*, *> ?: continue
                     val oList = entry["o"] as? List<*>
                     val sList = entry["s"] as? List<*>
@@ -430,6 +572,9 @@ data class MaterialOverride(
                 doubleSided = map["ds"] as? Boolean,
                 textures = texList,
                 transforms = transforms,
+                ior = real("ior"),
+                specularFactor = real("sf"),
+                specularColorFactor = numbers("sc", 3),
             )
         }
     }
@@ -545,6 +690,9 @@ data class ResolvedPbr(
     val occlusionStrength: Float = if (TextureSlot.OCCLUSION in textures) 1f else 0f,
     val emissiveStrength: Float = 1f,
     val legacySpecular: LegacySpecularParams? = null,
+    val ior: Float = GltfMaterial.DEFAULT_IOR,
+    val specularFactor: Float = 1f,
+    val specularColorFactor: FloatArray = floatArrayOf(1f, 1f, 1f),
 ) {
     companion object {
         fun resolve(base: GltfMaterial?, override: MaterialOverride?): ResolvedPbr {
@@ -559,12 +707,11 @@ data class ResolvedPbr(
             val basePackedOrmTransform = basePackedOrm && baseMrXform == baseOccXform
 
             o?.textures?.forEachIndexed { i, id ->
-                val slot = TextureSlot.entries.getOrNull(i) ?: return@forEachIndexed
+                val slot = wireOverrideSlot(i) ?: return@forEachIndexed
                 if (id != null) textures[slot] = id
             }
             val overrideMrId = o?.textures?.getOrNull(TextureSlot.METALLIC_ROUGHNESS.ordinal)
-            val overrideOccId = o?.textures?.getOrNull(TextureSlot.OCCLUSION.ordinal)
-            if (basePackedOrm && overrideMrId != null && overrideOccId == null) {
+            if (basePackedOrm && overrideMrId != null) {
                 textures[TextureSlot.OCCLUSION] = overrideMrId
             }
 
@@ -590,6 +737,25 @@ data class ResolvedPbr(
             } else {
                 0f
             }
+            val resolvedIor = (o?.ior ?: base?.ior ?: GltfMaterial.DEFAULT_IOR)
+                .takeIf { it.isFinite() }
+                ?.coerceAtLeast(1f)
+                ?: GltfMaterial.DEFAULT_IOR
+            val resolvedSpecularFactor = (o?.specularFactor ?: base?.specularFactor ?: 1f)
+                .takeIf { it.isFinite() }
+                ?.coerceIn(0f, 1f)
+                ?: 1f
+            val rawSpecColor = o?.specularColorFactor ?: base?.specularColorFactor
+            val resolvedSpecularColorFactor = if (rawSpecColor != null) {
+                FloatArray(3) { idx ->
+                    rawSpecColor.getOrElse(idx) { 1f }
+                        .takeIf { it.isFinite() }
+                        ?.coerceAtLeast(0f)
+                        ?: 1f
+                }
+            } else {
+                floatArrayOf(1f, 1f, 1f)
+            }
             return ResolvedPbr(
                 baseColor = o?.baseColor ?: base?.baseColor ?: floatArrayOf(1f, 1f, 1f, 1f),
                 metallic = (o?.metallicFactor ?: base?.metallicFactor ?: 1f).coerceIn(0f, 1f),
@@ -603,6 +769,9 @@ data class ResolvedPbr(
                 normalScale = (base?.normalScale ?: 1f).takeIf { it.isFinite() } ?: 1f,
                 occlusionStrength = occlusionStrength,
                 emissiveStrength = (base?.emissiveStrength ?: 1f).takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 1f,
+                ior = resolvedIor,
+                specularFactor = resolvedSpecularFactor,
+                specularColorFactor = resolvedSpecularColorFactor,
             )
         }
     }
@@ -628,6 +797,9 @@ data class ResolvedPbr(
         h = 31 * h + occlusionStrength.hashCode()
         h = 31 * h + emissiveStrength.hashCode()
         h = 31 * h + (legacySpecular?.hashCode() ?: 0)
+        h = 31 * h + ior.hashCode()
+        h = 31 * h + specularFactor.hashCode()
+        h = 31 * h + specularColorFactor.contentHashCode()
         return h
     }
 }

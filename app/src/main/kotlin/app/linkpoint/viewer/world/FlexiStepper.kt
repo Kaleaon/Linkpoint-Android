@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
+import com.google.android.filament.Box
 import java.util.UUID
 
 internal object FilamentFlexiStepper {
@@ -161,6 +162,8 @@ internal fun drawnFacesNeedTextureRefresh(
     uploaded: Set<UUID>,
     appliedOcclusion: Array<UUID?> = emptyArray(),
     desiredOcclusion: Array<UUID?> = emptyArray(),
+    appliedSpecular: Array<UUID?> = emptyArray(),
+    desiredSpecular: Array<UUID?> = emptyArray(),
 ): Boolean {
     for (i in 0 until faceCount) {
         if (applied[i] in uploaded ||
@@ -168,11 +171,13 @@ internal fun drawnFacesNeedTextureRefresh(
             appliedMr[i] in uploaded ||
             appliedOcclusion.getOrNull(i) in uploaded ||
             appliedEmissive[i] in uploaded ||
+            appliedSpecular.getOrNull(i) in uploaded ||
             desiredBase[i] in uploaded ||
             desiredNormal[i] in uploaded ||
             desiredMr[i] in uploaded ||
             desiredOcclusion.getOrNull(i) in uploaded ||
-            desiredEmissive[i] in uploaded
+            desiredEmissive[i] in uploaded ||
+            desiredSpecular.getOrNull(i) in uploaded
         ) {
             return true
         }
@@ -182,5 +187,3 @@ internal fun drawnFacesNeedTextureRefresh(
     }
     return false
 }
-
-/**
