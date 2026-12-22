@@ -190,6 +190,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
@@ -946,6 +947,13 @@ private fun MoreProfileCard(
                 }
             }
 
+            PreviewCardChrome.ART_DECO_STEPPED -> {
+                Modifier.artDecoSteppedFrame(
+                    metallic = LocalLinkpoint.current.metallic,
+                    fallbackAccent = cs.primary,
+                )
+            }
+
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
             PreviewCardChrome.PSP_XMB_FROSTED,
             PreviewCardChrome.SWISS_HAIRLINE,
@@ -968,6 +976,7 @@ private fun MoreProfileCard(
     val avatarBorder = when (look.previewCardChrome) {
         PreviewCardChrome.BRUTALIST_FRAME,
         PreviewCardChrome.SWISS_HAIRLINE,
+        PreviewCardChrome.ART_DECO_STEPPED,
         PreviewCardChrome.CYBERPUNK_CHAMFER,
         PreviewCardChrome.CRT_TERMINAL,
         -> BorderStroke(look.controlBorderWidth, look.controlBorder)
