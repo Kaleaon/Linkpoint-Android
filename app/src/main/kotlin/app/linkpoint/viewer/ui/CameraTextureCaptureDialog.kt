@@ -47,8 +47,6 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -106,6 +104,7 @@ import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -113,6 +112,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -1039,7 +1039,7 @@ private fun PbrScannerSliderControls(
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurface,
             )
-            Switch(
+            ThemedSwitch(
                 checked = params.invertNormalY,
                 onCheckedChange = { onParamsChange(params.copy(invertNormalY = it)) },
                 modifier = Modifier.testTag("camera_pbr_invert_normal_y"),
@@ -1075,7 +1075,7 @@ private fun PbrParamSliderRow(
                 color = cs.onSurfaceVariant,
             )
         }
-        Slider(
+        SkinSlider(
             value = value,
             onValueChange = onValueChange,
             valueRange = valueRange,
