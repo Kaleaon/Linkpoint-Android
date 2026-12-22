@@ -31,6 +31,7 @@ _CI_DIR = str(Path(__file__).resolve().parent)
 if _CI_DIR not in sys.path:
     sys.path.insert(0, _CI_DIR)
 
+from import_build_manifest import is_import_build_path  # noqa: E402
 from sensitive_paths import (  # noqa: E402
     DEFAULT_POLICY_REL_PATH,
     REQUIRED_SENSITIVE_CATEGORIES,
@@ -341,7 +342,10 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
     filament_matc = any(FILAMENT_MATC_RE.search(path) for path in non_doc_files)
     app_build = shared_build or any(APP_BUILD_RE.search(path) for path in non_doc_files)
     app_instrumentation = shared_build or any(APP_INSTRUMENTATION_RE.search(path) for path in non_doc_files)
-    import_build = shared_build or any(IMPORT_BUILD_RE.search(path) for path in non_doc_files)
+    import_build = shared_build or any(
+        is_import_build_path(path) or IMPORT_BUILD_RE.search(path)
+        for path in non_doc_files
+    )
     benchmarks = core or app or any(BENCHMARKS_RE.search(path) for path in non_doc_files)
     opensim = any(OPENSIM_RE.search(path) for path in non_doc_files)
 
