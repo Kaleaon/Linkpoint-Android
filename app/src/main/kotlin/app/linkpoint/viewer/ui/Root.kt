@@ -547,7 +547,6 @@ private fun Main(
     SyncPersistedZenMode(host = host, zenMode = zenMode, onZenModeSync = { zenMode = it })
     val region by session.region.collectAsStateWithLifecycle()
     val balance by session.balance.collectAsStateWithLifecycle()
-    val profileTarget by host.profileTarget.collectAsStateWithLifecycle()
     val inventoryShareTarget by host.inventoryShareTarget.collectAsStateWithLifecycle()
     val abuseReportTarget by host.abuseReportTarget.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
@@ -604,6 +603,12 @@ private fun Main(
         NavDestination.fromRouteName(req.second)?.let { target ->
             if (target == NavDestination.RADAR) {
                 host.peopleHubTab.value = PeopleHubTab.NEARBY
+            }
+            if (target == NavDestination.MORE &&
+                destination != NavDestination.MORE &&
+                host.pendingTabReturnPreserve.value == req.first
+            ) {
+                returnDestination = destination
             }
             if (target != NavDestination.MORE) {
                 host.pendingMoreNavigation.value
@@ -798,7 +803,6 @@ private fun Main(
                 val currentPostureForKeys = LocalWindowPosture.current
                 val hasOpenModal = showAppearanceSheet ||
                     showBalanceDialog ||
-                    profileTarget != null ||
                     inventoryShareTarget != null ||
                     abuseReportTarget != null ||
                     teleportSession != null
@@ -1151,7 +1155,6 @@ private fun Main(
         if (!isInPictureInPictureMode) {
             RootModalDialogs(
                 host = host,
-                profileTarget = profileTarget,
                 abuseReportTarget = abuseReportTarget,
                 inventoryShareTarget = inventoryShareTarget,
             )
@@ -1299,18 +1302,9 @@ private fun RootAutoPilotChipOverlay(
 @Composable
 private fun RootModalDialogs(
     host: ViewerHost,
-    profileTarget: Pair<java.util.UUID, String>?,
     abuseReportTarget: ViewerHost.AbuseReportTarget?,
     inventoryShareTarget: ViewerHost.InventoryShareTarget?,
 ) {
-    profileTarget?.let { (id, name) ->
-        ProfileDialog(
-            host = host,
-            id = id,
-            name = name,
-            onDismiss = host::dismissProfile,
-        )
-    }
     abuseReportTarget?.let { target ->
         ReportAbuseDialog(
             host = host,
@@ -3904,7 +3898,7 @@ private fun LcarsSplitFrameShell(
                             subtitleText = state.subtitle.uppercase(),
                             titleStyle = MaterialTheme.typography.titleSmall,
                             titleColor = cs.primary,
-                            titleFontWeight = FontWeight.Black,
+                            titleFontWeight = FontWeight.Bold,
                             titleLetterSpacing = 1.2.sp,
                             subtitleColor = cs.secondary,
                         )
@@ -3932,7 +3926,7 @@ private fun LcarsSplitFrameShell(
                             subtitleText = state.subtitle.uppercase(),
                             titleStyle = MaterialTheme.typography.titleSmall,
                             titleColor = cs.primary,
-                            titleFontWeight = FontWeight.Black,
+                            titleFontWeight = FontWeight.Bold,
                             titleLetterSpacing = 1.2.sp,
                             subtitleColor = cs.secondary,
                         )
@@ -4031,7 +4025,7 @@ private fun LcarsSplitFrameShell(
                                 Text(
                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Black,
+                                    fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.8.sp,
                                     color = fg,
                                     maxLines = 2,
@@ -4093,7 +4087,7 @@ private fun LcarsSplitFrameShell(
                                                 Text(
                                                     text = entry.shortLabel.uppercase(),
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Black,
+                                                    fontWeight = FontWeight.SemiBold,
                                                     color = segFg,
                                                     maxLines = 2,
                                                     softWrap = true,
@@ -4129,7 +4123,7 @@ private fun LcarsSplitFrameShell(
                             Text(
                                 text = stringResource(R.string.shell_root_47_ok),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Black,
+                                fontWeight = FontWeight.SemiBold,
                                 color = cs.onTertiary,
                             )
                         }

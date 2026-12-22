@@ -1335,7 +1335,6 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
             activeTool = ActiveWorldTool.NONE
             hudMenuOpen = false
             selectedPick = null
-            radialProfileTarget = null
             sharedMediaTarget = null
             quickBuyTarget = null
             hudEditLayoutMode = false
@@ -1366,7 +1365,6 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
                     setFreezeFrameEnabled(false)
                 }
                 selectedPick = null
-                radialProfileTarget = null
                 sharedMediaTarget = null
                 host.session.clearObjectMediaFocus()
                 quickBuyTarget = null
@@ -1385,7 +1383,6 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
     LaunchedEffect(connectionState) {
         if (connectionState == ConnectionState.DISCONNECTED || connectionState == ConnectionState.LOGGING_OUT) {
             applyOverlayState(WorldHudOverlayState(), nextPick = null)
-            radialProfileTarget = null
             buildStudioTarget = null
             selectedScriptDebugObjectId = null
             buildMultiSelectMode = false
@@ -2100,8 +2097,8 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
         }
     }
 
-    // Back button closes diagnostic pick mode, 2D HUD layout edit mode, 3D HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, profile dialog, buy sheet, pick sheet, active bottom sheet, or expanded chat mini-feed first, then resets a decoupled camera.
-    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || visualLensTarget != null || radialProfileTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded || isCameraDecoupled)) { progressFlow ->
+    // Back button closes diagnostic pick mode, 2D HUD layout edit mode, 3D HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, buy sheet, pick sheet, active bottom sheet, or expanded chat mini-feed first, then resets a decoupled camera.
+    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || visualLensTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded || isCameraDecoupled)) { progressFlow ->
         try {
             progressFlow.collect { event ->
                 worldBackPreviewState.onEvent(
@@ -2133,8 +2130,6 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
                     sharedMediaTarget = null
                     host.session.clearObjectMediaFocus()
                 }
-
-                radialProfileTarget != null -> radialProfileTarget = null
 
                 quickBuyTarget != null -> quickBuyTarget = null
 
@@ -4139,7 +4134,8 @@ private fun WorldScreenState.WorldRadialAndCaptureOverlays(
                 hit = radialPick,
                 onOpenMoreActions = { selectedPickPresentation = WorldPickPresentation.ACTION_SHEET },
                 onOpenProfile = { profileId, profileName ->
-                    radialProfileTarget = profileId to profileName
+                    selectedPick = null
+                    host.openProfile(profileId, profileName)
                 },
                 onDismiss = { selectedPick = null },
                 modifier = Modifier.fillMaxSize(),
@@ -4394,14 +4390,6 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
             studioBackdropMode = snapshotPreviewStudioBackdrop,
             motionReplayClip = snapshotPreviewMotionClip,
             onStatusMessage = { captureStatus = it },
-        )
-    }
-    radialProfileTarget?.let { (profileId, profileName) ->
-        ProfileDialog(
-            host = host,
-            id = profileId,
-            name = profileName,
-            onDismiss = { radialProfileTarget = null },
         )
     }
 }
@@ -5561,318 +5549,6 @@ internal fun BoxScope.WorldCamFlyActionCluster(
             }
         }
     }
-}
-
-@Composable
-internal fun WorldCameraControlsSheetContent(
-    host: ViewerHost,
-    renderer: WorldRenderEngine,
-    camMode: CameraMode,
-    savedCameraBookmarks: List<CameraBookmark>,
-    savedCustomSnap: CameraSnapAngle?,
-    onSavedCustomSnapChange: (CameraSnapAngle) -> Unit,
-    pitchUpInteraction: MutableInteractionSource,
-    pitchDownInteraction: MutableInteractionSource,
-    zoomOutInteraction: MutableInteractionSource,
-    zoomInInteraction: MutableInteractionSource,
-    localHoverHeight: Float,
-) {
-    val cs = MaterialTheme.colorScheme
-    val performHaptic = rememberHapticPerformer()
-    // Camera Mode selector
-    Text(
-        text = stringResource(R.string.world_cam_section_mode),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = cs.onSurfaceVariant,
-        modifier = Modifier.semantics { heading() },
-    )
-    ThemedFlowActionRow(
-        horizontalSpacing = 6.dp,
-    ) {
-        ThemedChip(
-            selected = camMode == CameraMode.ORBIT,
-            onClick = {
-                performHaptic(HapticEffect.CHIP_TAP)
-                renderer.cameraRig.selectMode(CameraMode.ORBIT, host.session.bodyYawRadians)
-            },
-            label = { Text(stringResource(R.string.camera_mode_follow)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_cam_mode_follow"),
-        )
-        ThemedChip(
-            selected = camMode == CameraMode.FOCUS,
-            onClick = {
-                performHaptic(HapticEffect.CHIP_TAP)
-                renderer.cameraRig.selectMode(CameraMode.FOCUS, host.session.bodyYawRadians)
-            },
-            label = { Text(stringResource(R.string.camera_mode_free_orbit)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_cam_mode_free_orbit"),
-        )
-        ThemedChip(
-            selected = camMode == CameraMode.FREE_PAN,
-            onClick = {
-                performHaptic(HapticEffect.CHIP_TAP)
-                renderer.cameraRig.selectMode(CameraMode.FREE_PAN, host.session.bodyYawRadians)
-            },
-            label = { Text(stringResource(R.string.camera_mode_pan_only)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_cam_mode_pan_only"),
-        )
-        ThemedChip(
-            selected = camMode == CameraMode.MOUSELOOK,
-            onClick = {
-                performHaptic(HapticEffect.CHIP_TAP)
-                renderer.cameraRig.selectMode(CameraMode.MOUSELOOK, host.session.bodyYawRadians)
-            },
-            label = { Text(stringResource(R.string.camera_mode_mouselook)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_cam_mode_mouselook"),
-        )
-    }
-
-    // Angle Snap Presets & Custom Angle
-    Text(
-        text = stringResource(R.string.world_cam_section_presets),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = cs.onSurfaceVariant,
-    )
-    ThemedFlowActionRow(
-        horizontalSpacing = 6.dp,
-    ) {
-        for (preset in CameraSnapPreset.entries) {
-            ThemedChip(
-                selected = false,
-                onClick = {
-                    performHaptic(HapticEffect.CHIP_TAP)
-                    renderer.cameraRig.snapToPreset(preset, host.session.bodyYawRadians)
-                },
-                label = { Text(stringResource(preset.labelRes())) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("world_cam_snap_${preset.name.lowercase()}"),
-            )
-        }
-    }
-    if (savedCameraBookmarks.isNotEmpty()) {
-        ThemedFlowActionRow(
-            horizontalSpacing = 6.dp,
-        ) {
-            for (bookmark in savedCameraBookmarks) {
-                ThemedChip(
-                    selected = false,
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        renderer.cameraRig.applyBookmark(bookmark)
-                    },
-                    label = { Text(bookmark.name) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("world_cam_bookmark_${bookmark.id}"),
-                )
-            }
-        }
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedButton(
-            onClick = {
-                performHaptic(HapticEffect.CHIP_TAP)
-                val captured = renderer.cameraRig.captureCustomAngle(host.session.bodyYawRadians)
-                host.saveCustomCameraSnap(captured)
-                onSavedCustomSnapChange(captured)
-            },
-            variant = ThemedButtonVariant.TONAL,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_cam_set_angle"),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.BookmarkAdd,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(stringResource(R.string.camera_snap_set_angle))
-        }
-        ThemedButton(
-            enabled = savedCustomSnap != null,
-            onClick = {
-                val angle = savedCustomSnap ?: return@ThemedButton
-                performHaptic(HapticEffect.CHIP_TAP)
-                renderer.cameraRig.snapToCustomAngle(angle, host.session.bodyYawRadians)
-            },
-            variant = ThemedButtonVariant.TONAL,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_cam_my_angle"),
-        ) {
-            Text(stringResource(R.string.camera_snap_my_angle))
-        }
-    }
-
-    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-
-    // Single-pointer Pitch & Zoom controls (all >= 48dp)
-    Text(
-        text = stringResource(R.string.world_cam_section_adjust),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = cs.onSurfaceVariant,
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedFilledTonalIconButton(
-            onClick = { renderer.nudgeCameraPitch(CAMERA_PITCH_STEP_RADIANS) },
-            interactionSource = pitchUpInteraction,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("world_pitch_up"),
-        ) {
-            Icon(
-                Icons.Filled.KeyboardArrowUp,
-                contentDescription = stringResource(R.string.world_cam_pitch_up_cd),
-            )
-        }
-        ThemedFilledTonalIconButton(
-            onClick = { renderer.nudgeCameraPitch(-CAMERA_PITCH_STEP_RADIANS) },
-            interactionSource = pitchDownInteraction,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("world_pitch_down"),
-        ) {
-            Icon(
-                Icons.Filled.KeyboardArrowDown,
-                contentDescription = stringResource(R.string.world_cam_pitch_down_cd),
-            )
-        }
-        ThemedFilledTonalIconButton(
-            onClick = {
-                renderer.cameraRig.zoom(CAMERA_ZOOM_STEP_METERS)
-            },
-            interactionSource = zoomOutInteraction,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("world_zoom_out"),
-        ) {
-            Icon(Icons.Filled.ZoomOut, contentDescription = stringResource(R.string.world_map_action_zoom_out))
-        }
-        ThemedFilledTonalIconButton(
-            onClick = {
-                renderer.cameraRig.zoom(-CAMERA_ZOOM_STEP_METERS)
-            },
-            interactionSource = zoomInInteraction,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("world_zoom_in"),
-        ) {
-            Icon(Icons.Filled.ZoomIn, contentDescription = stringResource(R.string.world_map_action_zoom_in))
-        }
-    }
-
-    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-
-    // Integrated Hover Height controls (single canonical location)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("world_hover_chip"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = "${stringResource(R.string.world_cam_section_hover)} · ${LocaleFormatters.formatSignedMeters(localHoverHeight)}",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = cs.onSurface,
-        )
-        ThemedButton(
-            onClick = {
-                performHaptic(HapticEffect.CONFIRM)
-                host.setLocalHoverHeight(0f, syncImmediately = true)
-            },
-            enabled = abs(localHoverHeight) > 0.004f,
-            variant = ThemedButtonVariant.TEXT,
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_hover_reset"),
-        ) {
-            Text(stringResource(R.string.hover_height_reset))
-        }
-    }
-    ThemedLabeledSlider(
-        label = stringResource(R.string.world_cam_section_hover),
-        value = localHoverHeight.coerceIn(-2.0f, 2.0f),
-        onValueChange = { next ->
-            val prevZero = abs(localHoverHeight) < 0.005f
-            val snapped = if (abs(next) < 0.015f) 0f else next
-            if (!prevZero && snapped == 0f) {
-                performHaptic(HapticEffect.SLIDER_STEP)
-            }
-            host.setLocalHoverHeight(snapped)
-        },
-        valueRange = -2.0f..2.0f,
-        valueFormatter = AccessibleControlsDefaults::formatSignedMeters,
-        showHeader = false,
-        sliderModifier = Modifier.testTag("world_hover_slider"),
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedFilledTonalIconButton(
-            onClick = {
-                performHaptic(HapticEffect.SLIDER_STEP)
-                host.setLocalHoverHeight(localHoverHeight - 0.01f, syncImmediately = true)
-            },
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("world_hover_minus"),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Remove,
-                contentDescription = stringResource(R.string.hover_height_decrease_cd),
-            )
-        }
-        ThemedFilledTonalIconButton(
-            onClick = {
-                performHaptic(HapticEffect.SLIDER_STEP)
-                host.setLocalHoverHeight(localHoverHeight + 0.01f, syncImmediately = true)
-            },
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("world_hover_plus"),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Add,
-                contentDescription = stringResource(R.string.hover_height_increase_cd),
-            )
-        }
-    }
-    Spacer(Modifier.height(8.dp))
 }
 
 internal fun shouldTriggerTapStepPulse(
@@ -7714,8 +7390,8 @@ internal const val STEP_TURN_RAD = 0.28f
 private const val KEY_TAP_PULSE_MS = 160L
 private const val KEY_TAP_TURN_RAD = 0.08f
 private const val DPAD_HOLD_THRESHOLD_MS = 220L
-private const val CAMERA_ZOOM_STEP_METERS = 1.4f
-private const val CAMERA_PITCH_STEP_RADIANS = 0.14f
+internal const val CAMERA_ZOOM_STEP_METERS = 1.4f
+internal const val CAMERA_PITCH_STEP_RADIANS = 0.14f
 private const val HUD_SCALE_STEP = 0.15f
 private const val HUD_PAN_STEP = 0.12f
 private const val MAX_FOCUS_PILL_NAME_CHARS = 24
