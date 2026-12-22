@@ -4589,7 +4589,7 @@ class ViewerHost(
         }
         val _ = scope.launch {
             systemAudioPolicyGate.policyState.collect {
-                spokenReadout.onSystemAudioPolicyChanged()
+                notifySystemAudioPolicyChanged()
             }
         }
         val _ = scope.launch {
