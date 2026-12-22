@@ -2,17 +2,24 @@ package app.linkpoint.viewer
 
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.login.Grid
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.update.ReleaseInfo
 import app.linkpoint.viewer.update.UpdateUiState
 import app.linkpoint.viewer.world.RenderEngineBackend
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.nio.file.Files
 
 @RunWith(RobolectricTestRunner::class)
 class BenchmarkIntentHandlingTest {
@@ -34,6 +41,7 @@ class BenchmarkIntentHandlingTest {
         assertEquals("WORLD", host.debugTab.value)
         assertEquals(Grid.LOCAL.key, host.prefs.gridKey)
         assertTrue(host.updates.isAutoCheckSuppressed)
+        assertTrue(host.bugReporter.isCrashPromptSuppressed)
     }
 
     @Test
@@ -59,8 +67,94 @@ class BenchmarkIntentHandlingTest {
         activity.handleBenchmarkIntent(host, intent)
 
         assertTrue(host.updates.isAutoCheckSuppressed)
+        assertTrue(host.bugReporter.isCrashPromptSuppressed)
         assertEquals(UpdateUiState.Idle, host.updates.state.value)
         assertNull(host.debugTab.value)
+    }
+
+    @Test
+    fun benchmarkModeSuppressesExistingAndSubsequentCrashPromptsWithoutDroppingReports() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val existingCrash = host.bugReporter.captureEvent(
+            severity = BugReportSeverity.NATIVE_OR_ANR,
+            title = "Previous ANR",
+            message = "Application Not Responding (ANR) in app.linkpoint.viewer",
+        )
+        assertNotNull(existingCrash)
+        assertEquals(existingCrash!!.id, host.bugReporter.pendingCrashPrompt.value?.id)
+
+        val activity = MainActivity()
+        val intent = Intent().apply {
+            val _ = putExtra("benchmark_mode", true)
+        }
+
+        activity.handleBenchmarkIntent(host, intent)
+
+        assertTrue(host.bugReporter.isCrashPromptSuppressed)
+        assertNull(host.bugReporter.pendingCrashPrompt.value)
+        assertTrue(host.bugReporter.reports.value.any { it.id == existingCrash.id })
+
+        val subsequentCrash = host.bugReporter.captureEvent(
+            severity = BugReportSeverity.NATIVE_OR_ANR,
+            title = "Subsequent ANR during benchmark",
+            message = "Input dispatching timed out",
+        )
+        assertNotNull(subsequentCrash)
+        assertNull(host.bugReporter.pendingCrashPrompt.value)
+        assertTrue(host.bugReporter.reports.value.any { it.id == subsequentCrash!!.id })
+    }
+
+    @Test
+    fun suppressedBugReporterSkipsPendingCrashPromptWhenLoadingFromDisk() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val sp = app.getSharedPreferences("benchmark_crash_prompt_suppress_test", android.content.Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val reportsDir: File = Files.createTempDirectory("benchmark-crash-suppress-").toFile()
+        try {
+            val writerDispatcher = StandardTestDispatcher()
+            val writer = AutoBugReporter(
+                context = null,
+                prefs = Prefs(sp),
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                reportUploader = { _, _, _ -> error("Unexpected upload in test") },
+                ioDispatcher = writerDispatcher,
+            )
+            writerDispatcher.scheduler.advanceUntilIdle()
+            val persistedCrash = writer.captureEvent(
+                severity = BugReportSeverity.NATIVE_OR_ANR,
+                title = "Persisted ANR",
+                message = "ANR persisted before benchmark restart",
+            )
+            writerDispatcher.scheduler.advanceUntilIdle()
+            assertNotNull(persistedCrash)
+            assertEquals(persistedCrash!!.id, Prefs(sp).unacknowledgedCrashId)
+
+            val readerDispatcher = StandardTestDispatcher()
+            val reader = AutoBugReporter(
+                context = null,
+                prefs = Prefs(sp),
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                reportUploader = { _, _, _ -> error("Unexpected upload in test") },
+                ioDispatcher = readerDispatcher,
+            )
+            // Suppress before async loadFromDisk completes, matching MainActivity.handleBenchmarkIntent.
+            reader.setCrashPromptSuppressed(true)
+            readerDispatcher.scheduler.advanceUntilIdle()
+
+            assertTrue(reader.isCrashPromptSuppressed)
+            assertNull(reader.pendingCrashPrompt.value)
+            assertTrue(reader.reports.value.any { it.id == persistedCrash.id })
+            assertEquals(persistedCrash.id, Prefs(sp).unacknowledgedCrashId)
+
+            // Unsuppressing restores the unacknowledged crash prompt.
+            reader.setCrashPromptSuppressed(false)
+            assertEquals(persistedCrash.id, reader.pendingCrashPrompt.value?.id)
+        } finally {
+            val _ = reportsDir.deleteRecursively()
+        }
     }
 
     @Test
@@ -79,18 +173,27 @@ class BenchmarkIntentHandlingTest {
         assertEquals(RenderEngineBackend.FILAMENT, host.renderEngineBackend.value)
         assertEquals("WORLD", host.debugTab.value)
         assertTrue(host.updates.isAutoCheckSuppressed)
+        assertTrue(host.bugReporter.isCrashPromptSuppressed)
     }
 
     @Test
     fun benchmarkIntentWithoutWorkloadOrTabLeavesDebugTabAndUpdatesUnchanged() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
+        val existingCrash = host.bugReporter.captureEvent(
+            severity = BugReportSeverity.NATIVE_OR_ANR,
+            title = "Normal launch ANR",
+            message = "Should remain visible for non-benchmark launches",
+        )
+        assertNotNull(existingCrash)
         val activity = MainActivity()
 
         activity.handleBenchmarkIntent(host, Intent())
 
         assertNull(host.debugTab.value)
         assertFalse(host.updates.isAutoCheckSuppressed)
+        assertFalse(host.bugReporter.isCrashPromptSuppressed)
+        assertEquals(existingCrash!!.id, host.bugReporter.pendingCrashPrompt.value?.id)
     }
 
     @Test

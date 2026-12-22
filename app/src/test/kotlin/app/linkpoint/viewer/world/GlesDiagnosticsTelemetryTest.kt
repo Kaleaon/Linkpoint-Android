@@ -1,0 +1,707 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.MaterialFetcher
+import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SculptFetcher
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.ToneMapperCurve
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.gles.GlesDrawnObject
+import app.linkpoint.viewer.world.gles.GlesFrameCounters
+import app.linkpoint.viewer.world.gles.GlesGeometryBuilder
+import app.linkpoint.viewer.world.gles.GlesGpuMemoryBreakdown
+import app.linkpoint.viewer.world.gles.GlesHudDrawOps
+import app.linkpoint.viewer.world.gles.GlesHudPass
+import app.linkpoint.viewer.world.gles.GlesHudUniformUploader
+import app.linkpoint.viewer.world.gles.GlesLegacyBumpCache
+import app.linkpoint.viewer.world.gles.GlesMeshBuffer
+import app.linkpoint.viewer.world.gles.GlesOffscreenFormatPolicy
+import app.linkpoint.viewer.world.gles.GlesOwnedGeometryTracker
+import app.linkpoint.viewer.world.gles.GlesPostBloomPass
+import app.linkpoint.viewer.world.gles.GlesPostPassTelemetrySnapshot
+import app.linkpoint.viewer.world.gles.GlesProgram
+import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.GlesTexture
+import app.linkpoint.viewer.world.gles.GlesTextureCache
+import app.linkpoint.viewer.world.gles.GlesWaterPlanarReflectionPass
+import app.linkpoint.viewer.world.gles.GlesWaterPrimRenderer
+import app.linkpoint.viewer.world.gles.allocateShadowDepthTextureWithPrecision
+import app.linkpoint.viewer.world.gles.computeGlesEnvironmentGeometryBytes
+import app.linkpoint.viewer.world.gles.computeGlesShadowTargetBytes
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+
+class GlesDiagnosticsTelemetryTest {
+    private val stubHttp = object : Http {
+        override suspend fun get(
+            url: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+        override suspend fun post(
+            url: String,
+            body: ByteArray,
+            contentType: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(404, ByteArray(0))
+    }
+
+    private fun fakeMeshBuffer(
+        vertexCount: Int,
+        indexCount: Int,
+        isRigged: Boolean = false,
+        indexType: Int = 0x1403, // GL_UNSIGNED_SHORT
+        faceIndex: Int = 0,
+    ): GlesMeshBuffer = GlesMeshBuffer(
+        vbo = 1,
+        ibo = 2,
+        indexCount = indexCount,
+        indexType = indexType,
+        vertexCount = vertexCount,
+        faceIndex = faceIndex,
+        isRigged = isRigged,
+        boundsCenter = Vec3.ZERO,
+        boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+    )
+
+    private fun fakeDrawnObject(
+        localId: Long,
+        ownsFaces: Boolean,
+        faces: List<GlesMeshBuffer>,
+    ): GlesDrawnObject = GlesDrawnObject(
+        localId = localId,
+        signature = localId.toInt(),
+        faces = faces,
+        apps = List(faces.size) { null },
+        ownsFaces = ownsFaces,
+    )
+
+    private fun createResolvedHudProgram(): GlesProgram {
+        val program = GlesProgram(
+            id = GlesShaderProgramId.HUD,
+            handle = 1,
+            glslVersionLabel = "300 es",
+            maxBones = 0,
+        )
+        val locations = mapOf(
+            "uOrthoProj" to 1,
+            "uTex" to 2,
+            "uModel" to 3,
+            "uTexFlipY" to 4,
+            "uColor" to 5,
+            "uUvTransform" to 6,
+            "uUvRot" to 7,
+            "uAlphaCutoff" to 8,
+            "uKhrBaseXform" to 9,
+            "uKhrBaseRot" to 10,
+        )
+        program.resolveDrawLocations(
+            uniformLookup = { name -> locations[name] ?: -1 },
+            attribLookup = { -1 },
+        )
+        return program
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. Live per-pass draw-call and triangle accounting (GlesFrameCounters)
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun frameCountersAccumulateAcrossAllActivePassesAndResetCleanly() {
+        val counters = GlesFrameCounters()
+
+        // Shadow redraw pass (e.g. 2 casters: 36 + 18 indices -> 18 tris)
+        counters.recordIndexedTriangles(36)
+        counters.recordIndexedTriangles(18)
+        // Planar water reflection pass (sky + 1 terrain chunk + 1 reflected object)
+        counters.recordIndexedTriangles(120)
+        counters.recordIndexedTriangles(600)
+        counters.recordIndexedTriangles(36)
+        // Main world viewport: sky, terrain, opaque/transparent, water plane, water prim, parcel, particles, weather
+        counters.recordIndexedTriangles(120)
+        counters.recordIndexedTriangles(600)
+        counters.recordIndexedTriangles(72)
+        counters.recordIndexedTriangles(12)
+        counters.recordIndexedTriangles(36)
+        counters.recordTriangles(10)
+        counters.recordTriangles(40)
+        counters.recordTriangles(24)
+        // God rays quad
+        counters.recordQuad()
+        // Bloom (3 quads) + DoF (2 quads) + Composite (1 quad) = 6 quads / 12 tris
+        repeat(6) { counters.recordQuad() }
+
+        val expectedDraws = 2 + 3 + 8 + 1 + 6
+        val expectedTris = (12 + 6) + (40 + 200 + 12) + (40 + 200 + 24 + 4 + 12 + 10 + 40 + 24) + 2 + 12
+        assertEquals(expectedDraws, counters.drawCalls)
+        assertEquals(expectedTris, counters.triangleCount)
+
+        // Reset at start of next frame: cached shadow map skips shadow draws, blit fallback adds 0 draws
+        counters.reset()
+        assertEquals(0, counters.drawCalls)
+        assertEquals(0, counters.triangleCount)
+
+        // Next frame without shadow redraw and with blit fallback (0 post draws)
+        counters.recordIndexedTriangles(72)
+        assertEquals(1, counters.drawCalls)
+        assertEquals(24, counters.triangleCount)
+    }
+
+    @Test
+    fun frameCountersReflectStereoTwoEyeDoublingAndIgnoreNonPositiveTriangles() {
+        val counters = GlesFrameCounters()
+        val singleEyeIndices = intArrayOf(120, 600, 36, 12)
+
+        for (indices in singleEyeIndices) {
+            counters.recordIndexedTriangles(indices)
+        }
+        val singleEyeDraws = counters.drawCalls
+        val singleEyeTris = counters.triangleCount
+
+        // Stereo renders both eyes into the same per-frame accumulator
+        counters.reset()
+        repeat(2) {
+            for (indices in singleEyeIndices) {
+                counters.recordIndexedTriangles(indices)
+            }
+        }
+        assertEquals(singleEyeDraws * 2, counters.drawCalls)
+        assertEquals(singleEyeTris * 2, counters.triangleCount)
+
+        // Guard against negative or sub-triangle index counts
+        counters.reset()
+        counters.recordTriangles(0)
+        counters.recordTriangles(-5)
+        counters.recordIndexedTriangles(2)
+        assertEquals(3, counters.drawCalls)
+        assertEquals(0, counters.triangleCount)
+    }
+
+    @Test
+    fun hudPassRecordsDrawnWornHudFacesIntoFrameCountersAndTracksGeometryBytes() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        try {
+            val session = ViewerSession(stubHttp, scope)
+            val meshes = MeshFetcher(stubHttp, scope, { null })
+            val sculpts = SculptFetcher(stubHttp, scope, { null })
+            val materials = MaterialFetcher(stubHttp, scope, { null })
+            val texFetcher = TextureFetcher(stubHttp, scope, { null })
+            val nextGlId = AtomicInteger(100)
+            val textures = GlesTextureCache(
+                fetcher = texFetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                uploadOverride = { _, data ->
+                    GlesTexture(
+                        glId = nextGlId.getAndIncrement(),
+                        hasAlpha = data.hasAlpha,
+                        width = data.width,
+                        height = data.height,
+                        isFullyTransparent = data.isFullyTransparent,
+                        isPreviewMip = data.isPreviewMip,
+                        targetMaxDimension = data.targetMaxDimension,
+                    )
+                },
+                deleteOverride = { _ -> },
+                clockNs = { 1_000_000L },
+            )
+            val ops = object : GlesHudDrawOps {
+                override fun clearDepthBuffer() = Unit
+                override fun enableDepthTest() = Unit
+                override fun disableCullFace() = Unit
+                override fun depthMask(flag: Boolean) = Unit
+                override fun enableBlend() = Unit
+                override fun disableBlend() = Unit
+                override fun blendFuncSrcAlphaOneMinusSrcAlpha() = Unit
+                override fun bindTexture2d(glTextureId: Int) = Unit
+            }
+            val uploader = object : GlesHudUniformUploader {
+                override fun bindTexture2d(glTextureId: Int) = Unit
+                override fun bindEmissiveTexture2d(glTextureId: Int) = Unit
+                override fun uniformModelMatrix(loc: Int, matrix: FloatArray) = Unit
+                override fun uniformTexFlipY(loc: Int, value: Float) = Unit
+                override fun uniformEmissiveFlipY(loc: Int, value: Float) = Unit
+                override fun uniformColor(loc: Int, r: Float, g: Float, b: Float, a: Float) = Unit
+                override fun uniformUvTransform(loc: Int, repeatU: Float, repeatV: Float, offsetU: Float, offsetV: Float) = Unit
+                override fun uniformUvRot(loc: Int, cosVal: Float, sinVal: Float) = Unit
+                override fun uniformAlphaCutoff(loc: Int, value: Float) = Unit
+                override fun uniformKhrBaseXform(loc: Int, offsetU: Float, offsetV: Float, scaleU: Float, scaleV: Float) = Unit
+                override fun uniformKhrBaseRot(loc: Int, cosVal: Float, sinVal: Float) = Unit
+                override fun uniformEmissiveFactor(loc: Int, r: Float, g: Float, b: Float) = Unit
+                override fun uniformKhrEmissiveXform(loc: Int, offsetU: Float, offsetV: Float, scaleU: Float, scaleV: Float) = Unit
+                override fun uniformKhrEmissiveRot(loc: Int, cosVal: Float, sinVal: Float) = Unit
+                override fun uniformGlow(loc: Int, value: Float) = Unit
+            }
+
+            val uploadedMesh = GlesMeshBuffer(
+                vbo = 0,
+                ibo = 0,
+                indexCount = 12,
+                indexType = 0x1403, // GL_UNSIGNED_SHORT
+                vertexCount = 8,
+                faceIndex = 0,
+                isRigged = false,
+                boundsCenter = Vec3.ZERO,
+                boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+            )
+            val expectedBytesPerFace = uploadedMesh.estimatedGpuBytes()
+            val hudPass = GlesHudPass(
+                session = session,
+                meshes = meshes,
+                sculpts = sculpts,
+                textures = textures,
+                isEs3 = true,
+                sharedPool = pool,
+                uploadFacesOverride = { _, _ -> listOf(uploadedMesh, uploadedMesh) },
+                materialFetcher = materials,
+                drawOps = ops,
+                uniformUploader = uploader,
+                drawMeshOverride = { _, _ -> },
+            )
+            hudPass.setViewport(1080, 1920)
+            val program = createResolvedHudProgram()
+
+            val texId = UUID.randomUUID()
+            pool.putTexture(
+                texId,
+                TextureData(
+                    width = 16,
+                    height = 16,
+                    hasAlpha = false,
+                    levels = listOf(ByteArray(16 * 16 * 4) { 0x7F }),
+                    isFullyTransparent = false,
+                    isPreviewMip = false,
+                    targetMaxDimension = 16,
+                    pixelFormat = TexturePixelFormat.RGBA8,
+                ),
+            )
+            val _ = textures.get(texId, highPriority = true)
+
+            val hudObj = SimObject(
+                localId = 101L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.2f, 0.2f, 0.2f),
+                attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+                textures = TextureEntry(
+                    default = FaceAppearance(
+                        textureId = texId,
+                        color = floatArrayOf(1f, 1f, 1f, 1f),
+                        repeatU = 1f,
+                        repeatV = 1f,
+                        glow = 0f,
+                    ),
+                    faces = emptyMap(),
+                ),
+            )
+            session.scene.putForTest(hudObj)
+
+            val counters = GlesFrameCounters()
+            val _ = hudPass.syncAndDraw(
+                program = program,
+                visibleHudIds = listOf(101L),
+                transformFor = { HudLayoutTransform() },
+                elapsedSeconds = 0f,
+                structuralVersion = session.scene.structuralVersion,
+                hudStateRevision = 1L,
+                materialCompletionVersion = 0L,
+                counters = counters,
+            )
+
+            assertEquals(2, counters.drawCalls)
+            assertEquals(8, counters.triangleCount) // 2 faces * (12 / 3) triangles
+            assertEquals(expectedBytesPerFace * 2L, hudPass.estimatedGeometryBytes)
+
+            hudPass.destroy()
+            assertEquals(0L, hudPass.estimatedGeometryBytes)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. Live post-processing telemetry snapshot (GlesPostPassTelemetrySnapshot)
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun postPassTelemetryReportsDirectWhenCompositeDidNotExecute() {
+        val snapshot = GlesPostPassTelemetrySnapshot()
+
+        // Default initial state before any frame renders
+        val initial = snapshot.toRenderPipelineTelemetry(
+            isEs3 = false,
+            dynamicResolutionEnabled = false,
+            maxRenderScalePercent = 100,
+            auroraSkyActive = false,
+        )
+        assertEquals("OpenGL ES 2.0", initial.backendLabel)
+        assertFalse(initial.postProcessingEnabled)
+        assertEquals("DIRECT", initial.toneMapping)
+        assertFalse(initial.bloomEnabled)
+        assertEquals(0f, initial.bloomStrength, 1e-6f)
+        assertEquals(0, initial.bloomLevels)
+        assertFalse(initial.godRaysActive)
+        assertEquals(0f, initial.godRaysStrength, 1e-6f)
+        assertFalse(initial.refractionPassActive)
+
+        // Broken FBO / ES 2.0 / missing POST_BLOOM / RGBA8 fallback: usePostComposite = false
+        snapshot.update(
+            usePostComposite = false,
+            toneMapper = ToneMapperCurve.ACES,
+            runBloom = true,
+            appliedBloomStrength = 0.6f,
+            bloomLevels = 1,
+            godRaysActive = false,
+            godRaysStrength = 0.4f,
+            refractionPassActive = false,
+        )
+        val fallback = snapshot.toRenderPipelineTelemetry(
+            isEs3 = true,
+            dynamicResolutionEnabled = true,
+            maxRenderScalePercent = 85,
+            auroraSkyActive = true,
+        )
+        assertEquals("OpenGL ES 3.0", fallback.backendLabel)
+        assertFalse(fallback.postProcessingEnabled)
+        assertEquals("DIRECT", fallback.toneMapping)
+        assertFalse(fallback.bloomEnabled)
+        assertEquals(0f, fallback.bloomStrength, 1e-6f)
+        assertEquals(0, fallback.bloomLevels)
+        assertFalse(fallback.godRaysActive)
+        assertEquals(0f, fallback.godRaysStrength, 1e-6f)
+        assertFalse(fallback.refractionPassActive)
+    }
+
+    @Test
+    fun postPassTelemetryReportsActiveToneMapperWithoutBloomAndWithBloom() {
+        val snapshot = GlesPostPassTelemetrySnapshot()
+
+        // Cinematic grade active without bloom
+        for (curve in ToneMapperCurve.entries) {
+            snapshot.update(
+                usePostComposite = true,
+                toneMapper = curve,
+                runBloom = false,
+                appliedBloomStrength = 0f,
+                bloomLevels = 0,
+                godRaysActive = true,
+                godRaysStrength = 0.35f,
+                refractionPassActive = true,
+            )
+            val telemetry = snapshot.toRenderPipelineTelemetry(
+                isEs3 = true,
+                dynamicResolutionEnabled = false,
+                maxRenderScalePercent = 100,
+                auroraSkyActive = true,
+            )
+            assertTrue(telemetry.postProcessingEnabled)
+            assertEquals(FilamentRenderPolicy.toneMappingLabel(curve), telemetry.toneMapping)
+            assertFalse(telemetry.bloomEnabled)
+            assertEquals(0f, telemetry.bloomStrength, 1e-6f)
+            assertEquals(0, telemetry.bloomLevels)
+            assertTrue(telemetry.godRaysActive)
+            assertEquals(0.35f, telemetry.godRaysStrength, 1e-6f)
+            assertTrue(telemetry.refractionPassActive)
+        }
+
+        // Bloom + composite actually executed: bloomLevels = 1, applied strength preserved
+        snapshot.update(
+            usePostComposite = true,
+            toneMapper = ToneMapperCurve.AGX_PUNCHY,
+            runBloom = true,
+            appliedBloomStrength = 0.42f,
+            bloomLevels = 1,
+            godRaysActive = false,
+            godRaysStrength = 0f,
+            refractionPassActive = false,
+        )
+        val bloomTelemetry = snapshot.toRenderPipelineTelemetry(
+            isEs3 = true,
+            dynamicResolutionEnabled = false,
+            maxRenderScalePercent = 100,
+            auroraSkyActive = true,
+        )
+        assertTrue(bloomTelemetry.postProcessingEnabled)
+        assertEquals("AGX_PUNCHY", bloomTelemetry.toneMapping)
+        assertTrue(bloomTelemetry.bloomEnabled)
+        assertEquals(0.42f, bloomTelemetry.bloomStrength, 1e-6f)
+        assertEquals(1, bloomTelemetry.bloomLevels)
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. Exact GPU memory residency math
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun offscreenTargetByteCalculationsMatchFormatPrecisionAndZeroAfterRelease() {
+        // Verify color & depth Bpp helpers
+        assertEquals(8, GlesOffscreenFormatPolicy.colorBytesPerPixel(GlesOffscreenFormatPolicy.SPEC_RGBA16F))
+        assertEquals(4, GlesOffscreenFormatPolicy.colorBytesPerPixel(GlesOffscreenFormatPolicy.SPEC_R11F_G11F_B10F))
+        assertEquals(4, GlesOffscreenFormatPolicy.colorBytesPerPixel(GlesOffscreenFormatPolicy.SPEC_RGBA8))
+        assertEquals(4, GlesOffscreenFormatPolicy.colorBytesPerPixel(GlesOffscreenFormatPolicy.SPEC_RGBA_ES2))
+        assertEquals(3, GlesOffscreenFormatPolicy.depthBytesPerPixel(GlesOffscreenFormatPolicy.GL_DEPTH_COMPONENT24))
+        assertEquals(2, GlesOffscreenFormatPolicy.depthBytesPerPixel(GlesOffscreenFormatPolicy.GL_DEPTH_COMPONENT16))
+
+        // Post/Bloom pass: 1000x500 RGBA16F (8 Bpp) + 24-bit depth (3 Bpp) + Dual-Kawase bloom pyramid + 2 DoF (500x250) + refract (500x250 RGBA16F + 16-bit depth)
+        val fullPixels = 1000L * 500L
+        val halfPixels = 500L * 250L
+        val bloomPyramidPixels =
+            GlesPostBloomPass.resolveBloomPyramid(1000, 500).sumOf { it.width.toLong() * it.height.toLong() }
+        val expectedPostBytes =
+            fullPixels * (8L + 3L) +
+                bloomPyramidPixels * 8L +
+                halfPixels * 8L * 2L +
+                halfPixels * (8L + 2L)
+        assertEquals(
+            expectedPostBytes,
+            GlesPostBloomPass.computeAllocatedTargetBytes(
+                fboWidth = 1000,
+                fboHeight = 500,
+                hasSceneColor = true,
+                colorBytesPerPixel = 8,
+                hasSceneDepth = true,
+                sceneDepthBytesPerPixel = 3,
+                bloomPixels = bloomPyramidPixels,
+                dofTargetCount = 2,
+                refractWidth = 500,
+                refractHeight = 250,
+                hasRefractColor = true,
+                hasRefractDepth = true,
+                refractDepthBytesPerPixel = 2,
+            ),
+        )
+
+        // R11F_G11F_B10F / RGBA8 (4 Bpp) with 16-bit depth (2 Bpp), no bloom/DoF/refract
+        assertEquals(
+            fullPixels * (4L + 2L),
+            GlesPostBloomPass.computeAllocatedTargetBytes(
+                fboWidth = 1000,
+                fboHeight = 500,
+                hasSceneColor = true,
+                colorBytesPerPixel = 4,
+                hasSceneDepth = true,
+                sceneDepthBytesPerPixel = 2,
+                bloomTargetCount = 0,
+                dofTargetCount = 0,
+            ),
+        )
+
+        // Released targets -> 0 bytes
+        assertEquals(
+            0L,
+            GlesPostBloomPass.computeAllocatedTargetBytes(
+                fboWidth = 0,
+                fboHeight = 0,
+                hasSceneColor = false,
+                colorBytesPerPixel = 8,
+                hasSceneDepth = false,
+                sceneDepthBytesPerPixel = 3,
+                bloomTargetCount = 0,
+                dofTargetCount = 0,
+            ),
+        )
+
+        // Water planar reflection pass: 512x256 RGBA16F + 24-bit depth
+        assertEquals(
+            512L * 256L * (8L + 3L),
+            GlesWaterPlanarReflectionPass.computeAllocatedTargetBytes(
+                width = 512,
+                height = 256,
+                hasColorTexture = true,
+                colorBytesPerPixel = 8,
+                hasDepthRenderbuffer = true,
+                depthBytesPerPixel = 3,
+            ),
+        )
+        assertEquals(
+            0L,
+            GlesWaterPlanarReflectionPass.computeAllocatedTargetBytes(
+                width = 0,
+                height = 0,
+                hasColorTexture = false,
+                colorBytesPerPixel = 8,
+                hasDepthRenderbuffer = false,
+                depthBytesPerPixel = 3,
+            ),
+        )
+
+        // Shadow depth texture allocation precision & byte accounting
+        var alloc24Calls = 0
+        var alloc16Calls = 0
+        val precision24 = allocateShadowDepthTextureWithPrecision(
+            glNoError = 0,
+            getError = { 0 },
+            allocate24Bit = { alloc24Calls++ },
+            allocate16Bit = { alloc16Calls++ },
+        )
+        assertEquals(24, precision24)
+        assertEquals(1, alloc24Calls)
+        assertEquals(0, alloc16Calls)
+        assertEquals(
+            2048L * 2048L * 3L,
+            computeGlesShadowTargetBytes(hasShadowDepthTexture = true, shadowSize = 2048, depthBytesPerPixel = 3),
+        )
+
+        // 24-bit fails with GL error -> falls back to 16-bit
+        var errQueue = ArrayDeque(listOf(0, 0x0500, 0))
+        val precision16 = allocateShadowDepthTextureWithPrecision(
+            glNoError = 0,
+            getError = { errQueue.removeFirstOrNull() ?: 0 },
+            allocate24Bit = {},
+            allocate16Bit = {},
+        )
+        assertEquals(16, precision16)
+        assertEquals(
+            1024L * 1024L * 2L,
+            computeGlesShadowTargetBytes(hasShadowDepthTexture = true, shadowSize = 1024, depthBytesPerPixel = 2),
+        )
+
+        // Both fail -> 0 precision & 0 bytes
+        errQueue = ArrayDeque(listOf(0, 0x0500, 0x0500))
+        val precisionFailed = allocateShadowDepthTextureWithPrecision(
+            glNoError = 0,
+            getError = { errQueue.removeFirstOrNull() ?: 0x0500 },
+            allocate24Bit = {},
+            allocate16Bit = {},
+        )
+        assertEquals(0, precisionFailed)
+        assertEquals(
+            0L,
+            computeGlesShadowTargetBytes(hasShadowDepthTexture = false, shadowSize = 2048, depthBytesPerPixel = 3),
+        )
+    }
+
+    @Test
+    fun ownedDrawnGeometryTrackerAccountsOnlyForOwnsFacesEntries() {
+        val tracker = GlesOwnedGeometryTracker()
+        val meshA = fakeMeshBuffer(vertexCount = 100, indexCount = 150, isRigged = true)
+        val meshB = fakeMeshBuffer(vertexCount = 40, indexCount = 60, isRigged = false)
+
+        val sharedObj = fakeDrawnObject(localId = 1L, ownsFaces = false, faces = listOf(meshA))
+        assertEquals(0L, sharedObj.ownedGeometryBytes)
+        tracker.onReplace(null, sharedObj)
+        assertEquals(0L, tracker.totalBytes)
+
+        val ownedObj1 = fakeDrawnObject(localId = 2L, ownsFaces = true, faces = listOf(meshA))
+        assertEquals(meshA.estimatedGpuBytes(), ownedObj1.ownedGeometryBytes)
+        tracker.onReplace(null, ownedObj1)
+        assertEquals(meshA.estimatedGpuBytes(), tracker.totalBytes)
+
+        val ownedObj2 = fakeDrawnObject(localId = 2L, ownsFaces = true, faces = listOf(meshB))
+        tracker.onReplace(ownedObj1, ownedObj2)
+        assertEquals(meshB.estimatedGpuBytes(), tracker.totalBytes)
+
+        tracker.onRemove(ownedObj2)
+        assertEquals(0L, tracker.totalBytes)
+
+        tracker.onReplace(null, ownedObj1)
+        tracker.clear()
+        assertEquals(0L, tracker.totalBytes)
+    }
+
+    @Test
+    fun gpuMemoryBreakdownAggregatesAllOwnersZerosAfterTrimAndExcludesCpuScratchPools() {
+        val breakdown = GlesGpuMemoryBreakdown()
+        val envGeomBytes = computeGlesEnvironmentGeometryBytes(
+            skyBytes = 4_096L,
+            waterPlaneBytes = 8_192L,
+            terrainChunkBytes = 65_536L,
+            particleBufferBytes = 12_288L,
+            weatherBufferBytes = 6_144L,
+        )
+        assertEquals(96_256L, envGeomBytes)
+
+        val populated = GlesGpuMemoryBreakdown.populate(
+            out = breakdown,
+            cachedTextureBytes = 1_000_000L,
+            mediaTextureBytes = 250_000L,
+            legacyBumpTextureBytes = 65_536L,
+            sharedGeometryCacheBytes = 400_000L,
+            ownedDrawnGeometryBytes = 120_000L,
+            environmentGeometryBytes = envGeomBytes,
+            waterPrimGeometryBytes = 16_384L,
+            parcelOverlayGeometryBytes = 8_192L,
+            hudGeometryBytes = 4_096L,
+            postPassGeometryBytes = GlesPostBloomPass.QUAD_VBO_BYTES,
+            shadowTargetBytes = 2048L * 2048L * 3L,
+            postTargetBytes = 1000L * 500L * 11L,
+            waterReflectionTargetBytes = 512L * 256L * 11L,
+        )
+
+        assertEquals(1_315_536L, populated.textureBytes)
+        assertEquals(644_992L, populated.geometryBytes)
+        assertEquals(
+            2048L * 2048L * 3L + 1000L * 500L * 11L + 512L * 256L * 11L,
+            populated.passBufferBytes,
+        )
+        assertEquals(
+            populated.textureBytes + populated.geometryBytes + populated.passBufferBytes,
+            populated.totalBytes,
+        )
+
+        // Aggressive trim releases shadow, post, and water reflection targets -> live passBufferBytes == 0
+        val afterTrim = GlesGpuMemoryBreakdown.populate(
+            out = breakdown,
+            cachedTextureBytes = 500_000L,
+            mediaTextureBytes = 0L,
+            legacyBumpTextureBytes = 0L,
+            sharedGeometryCacheBytes = 100_000L,
+            ownedDrawnGeometryBytes = 0L,
+            environmentGeometryBytes = envGeomBytes,
+            waterPrimGeometryBytes = 0L,
+            parcelOverlayGeometryBytes = 0L,
+            hudGeometryBytes = 0L,
+            postPassGeometryBytes = GlesPostBloomPass.QUAD_VBO_BYTES,
+            shadowTargetBytes = 0L,
+            postTargetBytes = 0L,
+            waterReflectionTargetBytes = 0L,
+        )
+        assertEquals(0L, afterTrim.passBufferBytes)
+
+        // Verify CPU scratch pool bytes are NOT added into GPU residency breakdown
+        assertTrue(GlesGeometryBuilder.scratchPoolPooledBytes >= 0L)
+        assertEquals(500_000L, afterTrim.textureBytes)
+        assertEquals(100_000L + envGeomBytes + GlesPostBloomPass.QUAD_VBO_BYTES, afterTrim.geometryBytes)
+        assertEquals(afterTrim.textureBytes + afterTrim.geometryBytes, afterTrim.totalBytes)
+
+        // Fresh unallocated owners report 0 bytes
+        val bumpCache = GlesLegacyBumpCache()
+        assertEquals(0L, bumpCache.estimatedGpuBytes)
+        bumpCache.resetAfterContextLoss()
+        assertEquals(0L, bumpCache.estimatedGpuBytes)
+
+        val waterPrims = GlesWaterPrimRenderer()
+        assertEquals(0L, waterPrims.estimatedGeometryBytes)
+        waterPrims.resetAfterContextLoss()
+        assertEquals(0L, waterPrims.estimatedGeometryBytes)
+    }
+}

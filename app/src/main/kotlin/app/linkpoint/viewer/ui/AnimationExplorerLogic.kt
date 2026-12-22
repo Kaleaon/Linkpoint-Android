@@ -4,6 +4,10 @@ import app.linkpoint.core.model.AvatarName
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.SceneStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 /**
@@ -131,6 +135,37 @@ object AnimationExplorerLogic {
         }
         val matchesOwnership = !hideOwned || !row.isOwnedBySelf
         matchesTab && matchesOwnership
+    }
+
+    /**
+     * Fan out [request] for every UUID in [missingIds] before awaiting each non-null [Deferred]
+     * concurrently in child coroutines, invoking [onDecoded] incrementally as each animation
+     * succeeds while isolating per-item errors and preserving structured cancellation semantics.
+     */
+    suspend fun <T> fetchMissingAnimations(
+        missingIds: List<UUID>,
+        request: (UUID) -> Deferred<Result<T>>?,
+        onDecoded: () -> Unit,
+    ) {
+        if (missingIds.isEmpty()) return
+        val pending = missingIds.mapNotNull { animId -> request(animId) }
+        if (pending.isEmpty()) return
+        coroutineScope {
+            for (deferred in pending) {
+                val _ = launch {
+                    val result = try {
+                        deferred.await()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (result?.isSuccess == true) {
+                        onDecoded()
+                    }
+                }
+            }
+        }
     }
 
     /** Format a compact relative age label such as `"Just now"`, `"2m ago"`, `"1h ago"`, or `"—"`. */

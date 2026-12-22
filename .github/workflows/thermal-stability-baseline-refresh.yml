@@ -14,7 +14,7 @@ on:
       hard_threshold_pct:
         description: 'Hard regression failure threshold (%) to record in candidate baseline defaults'
         required: false
-        default: '50'
+        default: '30'
         type: string
 
 # Read-only permissions: this workflow produces a downloadable candidate baseline artifact
@@ -63,6 +63,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
+          cache-read-only: true
           gradle-home-cache-excludes: caches/build-cache-1
 
       - name: Restore shared Gradle build cache (app-instrumentation)
@@ -70,10 +71,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-
-            gradle-build-cache-v2-${{ runner.os }}-app-test-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Restore Gradle configuration cache (app-instrumentation)
@@ -83,23 +83,38 @@ jobs:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
 
+      - name: Set up and restore ccache (app-instrumentation)
+        id: restore-ccache
+        uses: ./.github/actions/setup-ccache
+        with:
+          key: ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          restore_keys: |
+            ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
+            ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
+
       - name: Run canonical thermal stability instrumentation suite
+        id: thermal-stability-tests
         timeout-minutes: 55
         run: >-
           ./gradlew
           :app:pixel6Api34AtdDebugAndroidTest
           -Pandroid.testInstrumentationRunnerArguments.class=app.linkpoint.viewer.ThermalStabilityInstrumentationTest
           -Plinkpoint.debugAbis=x86_64
+          "-Plinkpoint.ccachePath=$(command -v ccache)"
           -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
           --dependency-verification=strict
           --build-cache
           --no-daemon
           --stacktrace
 
+      - name: Print ccache statistics
+        if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
+        run: ccache -s
+
       - name: Generate candidate thermal stability baseline JSON
         env:
           SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '20' }}
-          HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '50' }}
+          HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '30' }}
         run: |
           set -euo pipefail
           mkdir -p build/reports
@@ -130,16 +145,16 @@ jobs:
             app/build/outputs/managed_device_android_test_additional_output/**/thermal-stability-*.txt
           if-no-files-found: ignore
 
-      - name: Save shared Gradle build cache (app-instrumentation)
-        if: always() && !cancelled() && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-${{ github.sha }}-${{ github.run_attempt }}
-
       - name: Save Gradle configuration cache (app-instrumentation)
         if: success() && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
+
+      - name: Save ccache (app-instrumentation)
+        if: success() && steps.thermal-stability-tests.outcome == 'success' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}

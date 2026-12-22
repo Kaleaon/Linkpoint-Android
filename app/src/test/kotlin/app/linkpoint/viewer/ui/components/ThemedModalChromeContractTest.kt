@@ -200,6 +200,16 @@ class ThemedModalChromeContractTest {
                     ColorContrast.WCAG_AA_TEXT,
                 )
 
+                val isBeveled = pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
+                if (isBeveled || treatment == SurfaceTreatment.FROSTED) {
+                    assertNull(
+                        "$tag ($treatment) modal must suppress outer Surface border so frosted rim or 3D bevel owns border",
+                        tokens.border,
+                    )
+                } else {
+                    assertNotNull("$tag ($treatment) modal must retain outer Surface border", tokens.border)
+                }
+
                 // WCAG 2.2 AA non-text UI component contrast >= 3.0:1
                 assertMinContrast(
                     "$tag borderColor vs surface",
@@ -662,7 +672,6 @@ class ThemedModalChromeContractTest {
         "AreaSearchPanel.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 2),
         "AvatarComplexityComponents.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
         "AvatarHealthSheet.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 3),
-        "BlockedListScreen.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
         "BodyShapeStudio.kt" to RawChromeBudget(rawSurface = 4, hardcodedBorderStroke = 4),
         "BomLayerCards.kt" to RawChromeBudget(rawSurface = 6, hardcodedBorderStroke = 4),
         "BomLayerManagerTab.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
@@ -738,16 +747,14 @@ class ThemedModalChromeContractTest {
         "WorldActionSheet.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
         "WorldMapLandmarksPanel.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "WorldMapSimInfoCard.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 1),
-        "WorldMinimapOverlay.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 2),
+        "WorldMinimapOverlay.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
         "WorldRadialPieMenu.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 2),
-        "WorldTouchCockpit.kt" to RawChromeBudget(rawSurface = 4, hardcodedBorderStroke = 0),
         "WornHudPanel.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
         "components/AccessibleControls.kt" to RawChromeBudget(rawSurface = 8, hardcodedBorderStroke = 9),
         "components/KeywordAlertBadge.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "components/ParcelAudioBar.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
         "components/SafeListItem.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
         "components/TeleportHistoryDropdown.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 2),
-        "components/ThemedSegmentedSubViewBar.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
         "components/TranscriptSearch.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
         "crystal/TeleportModalSheet.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
         "lens/VisualLensCropOverlay.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
