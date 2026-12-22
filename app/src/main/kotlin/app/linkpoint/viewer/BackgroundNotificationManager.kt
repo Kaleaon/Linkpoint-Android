@@ -2300,6 +2300,8 @@ class BackgroundNotificationManager internal constructor(
 
     internal suspend fun awaitForegroundCleanup() = foregroundCleanup.await()
 
+    internal suspend fun awaitPendingForegroundCleanup() = foregroundCleanup.await()
+
     fun ensureChannelsRegistered() {
         poster.ensureChannelsRegistered()
     }

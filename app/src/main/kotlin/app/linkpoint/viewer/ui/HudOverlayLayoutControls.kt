@@ -657,6 +657,8 @@ internal fun Hud2dSnapGridOverlay(
     modifier: Modifier = Modifier,
     gridColumns: Int = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS,
     gridRows: Int = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS,
+    trailingDrawerClearanceDp: Dp = 0.dp,
+    imeBottomInsetDp: Dp = 0.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
@@ -678,6 +680,8 @@ internal fun Hud2dSnapGridOverlay(
             viewportWidthDp = size.width / density.density,
             viewportHeightDp = size.height / density.density,
             layoutSettings = layoutSettings,
+            trailingDrawerClearanceDp = trailingDrawerClearanceDp.value,
+            imeBottomInsetDp = imeBottomInsetDp.value,
         )
         val left = (safeAreaDp.left * density.density).coerceIn(0f, size.width)
         val top = (safeAreaDp.top * density.density).coerceIn(0f, size.height)
@@ -904,7 +908,12 @@ internal fun BoxScope.Hud2dClusterSlotBox(
     thumbstickPlacement: ThumbstickPlacement,
     protectedTopEndBounds: HudRect?,
     defaultAlignment: Alignment,
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
+    defaultModeModifier: Modifier = Modifier,
+    trailingDrawerClearanceDp: Dp = 0.dp,
+    imeBottomInsetDp: Dp = 0.dp,
+    resolvedBoundsOverride: HudRect? = null,
+    onContentSizeMeasured: ((widthDp: Float, heightDp: Float) -> Unit)? = null,
     onCommitPosition: (Hud2dClusterId, Hud2dClusterPosition) -> Unit,
     onResetClusterPosition: (Hud2dClusterId) -> Unit,
     onDragGuideChange: (Hud2dActiveDragGuide?) -> Unit,
@@ -915,8 +924,10 @@ internal fun BoxScope.Hud2dClusterSlotBox(
 
     if (!useGridPositioning) {
         Box(
-            modifier = modifier
+            modifier = Modifier
                 .align(defaultAlignment)
+                .then(defaultModeModifier)
+                .then(modifier)
                 .testTag("world_hud_2d_cluster_${clusterId.key}"),
         ) {
             content()
@@ -931,11 +942,19 @@ internal fun BoxScope.Hud2dClusterSlotBox(
     var measuredWidthPx by remember(clusterId) { mutableIntStateOf(0) }
     var measuredHeightPx by remember(clusterId) { mutableIntStateOf(0) }
 
-    val safeArea = remember(viewportWidthDp, viewportHeightDp, layoutSettings) {
+    val safeArea = remember(
+        viewportWidthDp,
+        viewportHeightDp,
+        layoutSettings,
+        trailingDrawerClearanceDp,
+        imeBottomInsetDp,
+    ) {
         WorldHudSlotLayout.compute2dSafeArea(
             viewportWidthDp = viewportWidthDp.value,
             viewportHeightDp = viewportHeightDp.value,
             layoutSettings = layoutSettings,
+            trailingDrawerClearanceDp = trailingDrawerClearanceDp.value,
+            imeBottomInsetDp = imeBottomInsetDp.value,
         )
     }
     val effectivePos = customPosition ?: WorldHudSlotLayout.defaultClusterPosition(
@@ -944,7 +963,7 @@ internal fun BoxScope.Hud2dClusterSlotBox(
     )
     val measuredWidthDp = with(density) { measuredWidthPx.toDp().value }.coerceAtLeast(48f)
     val measuredHeightDp = with(density) { measuredHeightPx.toDp().value }.coerceAtLeast(48f)
-    val resolvedBounds = remember(
+    val resolvedBounds = resolvedBoundsOverride ?: remember(
         effectivePos,
         measuredWidthDp,
         measuredHeightDp,
@@ -968,6 +987,7 @@ internal fun BoxScope.Hud2dClusterSlotBox(
     val latestSafeArea by rememberUpdatedState(safeArea)
     val latestWidthDp by rememberUpdatedState(measuredWidthDp)
     val latestHeightDp by rememberUpdatedState(measuredHeightDp)
+    val latestOnContentSizeMeasured by rememberUpdatedState(onContentSizeMeasured)
     val latestOnCommit by rememberUpdatedState(onCommitPosition)
     val latestOnDragGuide by rememberUpdatedState(onDragGuideChange)
 
@@ -1001,179 +1021,183 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                     y = (displayYDp * density.density).roundToInt(),
                 )
             }
-            .onSizeChanged { size ->
-                measuredWidthPx = size.width
-                measuredHeightPx = size.height
-            }
-            .then(
-                if (editMode) {
-                    Modifier.drawBehind {
-                        val outlineRadiusPx = outlineCornerDp.toPx()
-                        drawRoundRect(
-                            color = outlineColor,
-                            cornerRadius = CornerRadius(outlineRadiusPx, outlineRadiusPx),
-                            style = Stroke(
-                                width = if (isDragging) 2.dp.toPx() else 1.25.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f), 0f),
-                            ),
-                        )
-                    }
-                } else {
-                    Modifier
-                },
-            )
             .testTag("world_hud_2d_cluster_${clusterId.key}"),
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            horizontalAlignment = Alignment.Start,
+        Box(
+            modifier = modifier
+                .onSizeChanged { size ->
+                    measuredWidthPx = size.width
+                    measuredHeightPx = size.height
+                    latestOnContentSizeMeasured?.invoke(
+                        with(density) { size.width.toDp().value },
+                        with(density) { size.height.toDp().value },
+                    )
+                }
+                .then(
+                    if (editMode) {
+                        Modifier.drawBehind {
+                            val outlineRadiusPx = outlineCornerDp.toPx()
+                            drawRoundRect(
+                                color = outlineColor,
+                                cornerRadius = CornerRadius(outlineRadiusPx, outlineRadiusPx),
+                                style = Stroke(
+                                    width = if (isDragging) 2.dp.toPx() else 1.25.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f), 0f),
+                                ),
+                            )
+                        }
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
-            if (editMode) {
-                val handleCd = stringResource(R.string.hud_layout_edit_2d_handle_cd, clusterLabel, gridCol, gridRow)
-                val nudgeLeftLabel = stringResource(R.string.hud_layout_edit_2d_nudge_left, clusterLabel)
-                val nudgeRightLabel = stringResource(R.string.hud_layout_edit_2d_nudge_right, clusterLabel)
-                val nudgeUpLabel = stringResource(R.string.hud_layout_edit_2d_nudge_up, clusterLabel)
-                val nudgeDownLabel = stringResource(R.string.hud_layout_edit_2d_nudge_down, clusterLabel)
-                val resetClusterLabel = stringResource(R.string.hud_layout_edit_2d_reset_cluster, clusterLabel)
+            content()
+        }
+        if (editMode) {
+            val handleCd = stringResource(R.string.hud_layout_edit_2d_handle_cd, clusterLabel, gridCol, gridRow)
+            val nudgeLeftLabel = stringResource(R.string.hud_layout_edit_2d_nudge_left, clusterLabel)
+            val nudgeRightLabel = stringResource(R.string.hud_layout_edit_2d_nudge_right, clusterLabel)
+            val nudgeUpLabel = stringResource(R.string.hud_layout_edit_2d_nudge_up, clusterLabel)
+            val nudgeDownLabel = stringResource(R.string.hud_layout_edit_2d_nudge_down, clusterLabel)
+            val resetClusterLabel = stringResource(R.string.hud_layout_edit_2d_reset_cluster, clusterLabel)
 
-                ThemedHudSurface(
-                    accentColor = if (isDragging) cs.tertiary else cs.primary,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = handleCd
-                            customActions = listOf(
-                                CustomAccessibilityAction(nudgeLeftLabel) {
-                                    onCommitPosition(clusterId, effectivePos.nudged(dxCells = -1, dyCells = 0))
-                                    true
-                                },
-                                CustomAccessibilityAction(nudgeRightLabel) {
-                                    onCommitPosition(clusterId, effectivePos.nudged(dxCells = 1, dyCells = 0))
-                                    true
-                                },
-                                CustomAccessibilityAction(nudgeUpLabel) {
-                                    onCommitPosition(clusterId, effectivePos.nudged(dxCells = 0, dyCells = -1))
-                                    true
-                                },
-                                CustomAccessibilityAction(nudgeDownLabel) {
-                                    onCommitPosition(clusterId, effectivePos.nudged(dxCells = 0, dyCells = 1))
-                                    true
-                                },
-                                CustomAccessibilityAction(resetClusterLabel) {
-                                    onResetClusterPosition(clusterId)
-                                    true
-                                },
-                            )
-                        }
-                        .linkpointFocusable()
-                        .onKeyEvent { event ->
-                            if (event.type != KeyEventType.KeyDown) {
-                                false
-                            } else {
-                                when (event.key) {
-                                    Key.DirectionLeft -> {
-                                        onCommitPosition(clusterId, effectivePos.nudged(dxCells = -1, dyCells = 0))
-                                        true
-                                    }
-
-                                    Key.DirectionRight -> {
-                                        onCommitPosition(clusterId, effectivePos.nudged(dxCells = 1, dyCells = 0))
-                                        true
-                                    }
-
-                                    Key.DirectionUp -> {
-                                        onCommitPosition(clusterId, effectivePos.nudged(dxCells = 0, dyCells = -1))
-                                        true
-                                    }
-
-                                    Key.DirectionDown -> {
-                                        onCommitPosition(clusterId, effectivePos.nudged(dxCells = 0, dyCells = 1))
-                                        true
-                                    }
-
-                                    else -> false
-                                }
-                            }
-                        }
-                        .pointerInput(clusterId, density) {
-                            detectDragGestures(
-                                onDragStart = {
-                                    isDragging = true
-                                    dragOffsetXDp = latestResolvedBounds.left
-                                    dragOffsetYDp = latestResolvedBounds.top
-                                    val snapped = WorldHudSlotLayout.normalizedPositionFromOffset(
-                                        topLeftXDp = dragOffsetXDp,
-                                        topLeftYDp = dragOffsetYDp,
-                                        clusterWidthDp = latestWidthDp,
-                                        clusterHeightDp = latestHeightDp,
-                                        safeArea = latestSafeArea,
-                                        snapToGrid = true,
-                                    )
-                                    latestOnDragGuide(Hud2dActiveDragGuide(clusterId, snapped))
-                                },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    dragOffsetXDp += dragAmount.x / density.density
-                                    dragOffsetYDp += dragAmount.y / density.density
-                                    val snapped = WorldHudSlotLayout.normalizedPositionFromOffset(
-                                        topLeftXDp = dragOffsetXDp,
-                                        topLeftYDp = dragOffsetYDp,
-                                        clusterWidthDp = latestWidthDp,
-                                        clusterHeightDp = latestHeightDp,
-                                        safeArea = latestSafeArea,
-                                        snapToGrid = true,
-                                    )
-                                    latestOnDragGuide(Hud2dActiveDragGuide(clusterId, snapped))
-                                },
-                                onDragEnd = {
-                                    val snapped = WorldHudSlotLayout.normalizedPositionFromOffset(
-                                        topLeftXDp = dragOffsetXDp,
-                                        topLeftYDp = dragOffsetYDp,
-                                        clusterWidthDp = latestWidthDp,
-                                        clusterHeightDp = latestHeightDp,
-                                        safeArea = latestSafeArea,
-                                        snapToGrid = true,
-                                    )
-                                    isDragging = false
-                                    latestOnDragGuide(null)
-                                    latestOnCommit(clusterId, snapped)
-                                },
-                                onDragCancel = {
-                                    isDragging = false
-                                    latestOnDragGuide(null)
-                                },
-                            )
-                        }
-                        .testTag("world_hud_2d_drag_handle_${clusterId.key}"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.DragIndicator,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = clusterLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = "$gridCol,$gridRow",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+            ThemedHudSurface(
+                accentColor = if (isDragging) cs.tertiary else cs.primary,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = handleCd
+                        customActions = listOf(
+                            CustomAccessibilityAction(nudgeLeftLabel) {
+                                onCommitPosition(clusterId, effectivePos.nudged(dxCells = -1, dyCells = 0))
+                                true
+                            },
+                            CustomAccessibilityAction(nudgeRightLabel) {
+                                onCommitPosition(clusterId, effectivePos.nudged(dxCells = 1, dyCells = 0))
+                                true
+                            },
+                            CustomAccessibilityAction(nudgeUpLabel) {
+                                onCommitPosition(clusterId, effectivePos.nudged(dxCells = 0, dyCells = -1))
+                                true
+                            },
+                            CustomAccessibilityAction(nudgeDownLabel) {
+                                onCommitPosition(clusterId, effectivePos.nudged(dxCells = 0, dyCells = 1))
+                                true
+                            },
+                            CustomAccessibilityAction(resetClusterLabel) {
+                                onResetClusterPosition(clusterId)
+                                true
+                            },
                         )
                     }
+                    .linkpointFocusable()
+                    .onKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) {
+                            false
+                        } else {
+                            when (event.key) {
+                                Key.DirectionLeft -> {
+                                    onCommitPosition(clusterId, effectivePos.nudged(dxCells = -1, dyCells = 0))
+                                    true
+                                }
+
+                                Key.DirectionRight -> {
+                                    onCommitPosition(clusterId, effectivePos.nudged(dxCells = 1, dyCells = 0))
+                                    true
+                                }
+
+                                Key.DirectionUp -> {
+                                    onCommitPosition(clusterId, effectivePos.nudged(dxCells = 0, dyCells = -1))
+                                    true
+                                }
+
+                                Key.DirectionDown -> {
+                                    onCommitPosition(clusterId, effectivePos.nudged(dxCells = 0, dyCells = 1))
+                                    true
+                                }
+
+                                else -> false
+                            }
+                        }
+                    }
+                    .pointerInput(clusterId, density) {
+                        detectDragGestures(
+                            onDragStart = {
+                                isDragging = true
+                                dragOffsetXDp = latestResolvedBounds.left
+                                dragOffsetYDp = latestResolvedBounds.top
+                                val snapped = WorldHudSlotLayout.normalizedPositionFromOffset(
+                                    topLeftXDp = dragOffsetXDp,
+                                    topLeftYDp = dragOffsetYDp,
+                                    clusterWidthDp = latestWidthDp,
+                                    clusterHeightDp = latestHeightDp,
+                                    safeArea = latestSafeArea,
+                                    snapToGrid = true,
+                                )
+                                latestOnDragGuide(Hud2dActiveDragGuide(clusterId, snapped))
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                dragOffsetXDp += dragAmount.x / density.density
+                                dragOffsetYDp += dragAmount.y / density.density
+                                val snapped = WorldHudSlotLayout.normalizedPositionFromOffset(
+                                    topLeftXDp = dragOffsetXDp,
+                                    topLeftYDp = dragOffsetYDp,
+                                    clusterWidthDp = latestWidthDp,
+                                    clusterHeightDp = latestHeightDp,
+                                    safeArea = latestSafeArea,
+                                    snapToGrid = true,
+                                )
+                                latestOnDragGuide(Hud2dActiveDragGuide(clusterId, snapped))
+                            },
+                            onDragEnd = {
+                                val snapped = WorldHudSlotLayout.normalizedPositionFromOffset(
+                                    topLeftXDp = dragOffsetXDp,
+                                    topLeftYDp = dragOffsetYDp,
+                                    clusterWidthDp = latestWidthDp,
+                                    clusterHeightDp = latestHeightDp,
+                                    safeArea = latestSafeArea,
+                                    snapToGrid = true,
+                                )
+                                isDragging = false
+                                latestOnDragGuide(null)
+                                latestOnCommit(clusterId, snapped)
+                            },
+                            onDragCancel = {
+                                isDragging = false
+                                latestOnDragGuide(null)
+                            },
+                        )
+                    }
+                    .testTag("world_hud_2d_drag_handle_${clusterId.key}"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.DragIndicator,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = clusterLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "$gridCol,$gridRow",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
                 }
             }
-            content()
         }
     }
 }
