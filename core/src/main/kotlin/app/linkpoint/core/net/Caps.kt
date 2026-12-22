@@ -1,17 +1,20 @@
 package app.linkpoint.core.net
 
 import app.linkpoint.core.diagnostics.BugReportSanitizer
+import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicLong
 
-/**
- * A failure retrying the same request cannot fix (e.g. the endpoint is gone).
+/** A failure retrying the same request cannot fix (e.g. the endpoint is gone).
  * [ErrorRecoveryManager] stops after the first attempt for these and does not
  * raise its active-error / bug-report path: a known grid condition is not a crash.
  */
@@ -30,6 +33,7 @@ class CapabilityGoneException(val status: Int, what: String) : PermanentFailureE
 object Caps {
     const val CAP_PERSISTENT_CHAT_CONVERSATIONS: String = "PersistentChatConversationsRequest"
     const val CAP_PERSISTENT_CHAT_HISTORY: String = "PersistentChatHistoryRequest"
+    const val CAP_DIRECT_DELIVERY: String = "DirectDelivery"
 
     val WANTED = listOf(
         "EventQueueGet",
@@ -42,6 +46,7 @@ object Caps {
         "FetchLib2",
         "FetchLibDescendents2",
         "InventoryAPIv3",
+        CAP_DIRECT_DELIVERY,
         "ExtEnvironment",
         "ParcelVoiceInfoRequest",
         "ProvisionVoiceAccountRequest",
@@ -87,6 +92,7 @@ object Caps {
         "RegionExperiences",
         "FindExperienceByName",
         "EstateChangeInfo",
+        "ModifyRegion",
     )
 
     private val LOCAL_WANTED = listOf(
@@ -113,6 +119,7 @@ object Caps {
         "FindExperienceByName",
         CAP_PERSISTENT_CHAT_CONVERSATIONS,
         CAP_PERSISTENT_CHAT_HISTORY,
+        CAP_DIRECT_DELIVERY,
     )
 
     /**
@@ -220,7 +227,11 @@ data class EventQueuePollTelemetry(
     val avgPollMs: Float? = null,
     val maxPollMs: Long? = null,
     val idleTimeoutCount: Long = 0L,
-)
+    val errorPollCount: Long = 0L,
+) {
+    /** Alias for [idleTimeoutCount] (held HTTP 499/502 idle long-poll expirations). */
+    val idleHoldCount: Long get() = idleTimeoutCount
+}
 
 /**
  * Long-polls the EventQueueGet capability. Teleports, region crossings and many other messages
@@ -269,6 +280,23 @@ class EventQueue(
     private val pollLastMsCounter = java.util.concurrent.atomic.AtomicLong(-1L)
     private val pollMaxMsCounter = java.util.concurrent.atomic.AtomicLong(-1L)
     private val idleTimeoutCounter = java.util.concurrent.atomic.AtomicLong(0L)
+    private val errorPollCounter = java.util.concurrent.atomic.AtomicLong(0L)
+    private val backoffWakeGen = MutableStateFlow(0L)
+
+    /**
+     * Interrupts any in-flight transient retry backoff delay immediately (for example after
+     * Android CPU sleep when an AlarmManager wakeup heartbeat fires).
+     */
+    fun wakeBackoff() {
+        backoffWakeGen.update { it + 1L }
+    }
+
+    private suspend fun awaitBackoffOrWake(backoffMs: Long, startWakeGen: Long) {
+        if (backoffMs <= 0L) return
+        val _ = withTimeoutOrNull(backoffMs) {
+            backoffWakeGen.first { it > startWakeGen }
+        }
+    }
 
     private fun recordPollElapsed(elapsedMs: Long) {
         val clamped = elapsedMs.coerceAtLeast(0L)
@@ -281,11 +309,17 @@ class EventQueue(
         }
     }
 
-    /** Compute an immutable snapshot of EventQueue poll count, idle timeouts, and last/avg/max latency in ms. */
+    /** Compute an immutable snapshot of EventQueue poll count, idle timeouts, error polls, and last/avg/max latency in ms. */
     fun pollLatencySnapshot(): EventQueuePollTelemetry {
         val count = pollCountCounter.get()
         val idleTimeouts = idleTimeoutCounter.get()
-        if (count <= 0L) return EventQueuePollTelemetry(idleTimeoutCount = idleTimeouts)
+        val errorPolls = errorPollCounter.get()
+        if (count <= 0L) {
+            return EventQueuePollTelemetry(
+                idleTimeoutCount = idleTimeouts,
+                errorPollCount = errorPolls,
+            )
+        }
         val last = pollLastMsCounter.get().takeIf { it >= 0L }
         val max = pollMaxMsCounter.get().takeIf { it >= 0L }
         val avg = (pollTotalMsCounter.get().toDouble() / count.toDouble()).toFloat()
@@ -295,6 +329,7 @@ class EventQueue(
             avgPollMs = avg,
             maxPollMs = max,
             idleTimeoutCount = idleTimeouts,
+            errorPollCount = errorPolls,
         )
     }
 
@@ -316,6 +351,7 @@ class EventQueue(
         onEventError: (messageName: String, error: Throwable) -> Unit = { _, _ -> },
         onPollElapsed: (elapsedMs: Long, status: Int) -> Unit = { _, _ -> },
         onIdleTimeout: (elapsedMs: Long, status: Int) -> Unit = { _, _ -> },
+        onErrorPoll: (elapsedMs: Long, status: Int) -> Unit = { _, _ -> },
     ): EventQueueExit {
         var ack: Int? = initialAck
         var failures = 0
@@ -357,7 +393,8 @@ class EventQueue(
                     }
 
                     !r.ok -> {
-                        onPollElapsed(elapsedMs, r.status)
+                        val _ = errorPollCounter.incrementAndGet()
+                        onErrorPoll(elapsedMs, r.status)
                         throw HttpStatusException(
                             r.status,
                             "Event queue answered HTTP ${r.status} after ${elapsedMs}ms" +
@@ -400,13 +437,14 @@ class EventQueue(
                     continue
                 }
                 failures++
+                val wakeGenBeforeBackoff = backoffWakeGen.value
                 onTransientFailure(failures, e.message)
                 if (failures >= maxTransientFailures) {
                     onError("The event queue keeps failing: ${e.message}")
                     return EventQueueExit.MAX_FAILURES
                 }
                 val backoff = transientBackoffMs(failures)
-                if (backoff > 0L) delay(backoff)
+                awaitBackoffOrWake(backoff, wakeGenBeforeBackoff)
             } catch (e: StackOverflowError) {
                 if (isOnline != null && !isOnline.value) {
                     isOnline.first { it }
@@ -415,6 +453,7 @@ class EventQueue(
                     continue
                 }
                 failures++
+                val wakeGenBeforeBackoff = backoffWakeGen.value
                 val detail = e.message ?: e::class.simpleName
                 onTransientFailure(failures, detail)
                 if (failures >= maxTransientFailures) {
@@ -422,9 +461,108 @@ class EventQueue(
                     return EventQueueExit.MAX_FAILURES
                 }
                 val backoff = transientBackoffMs(failures)
-                if (backoff > 0L) delay(backoff)
+                awaitBackoffOrWake(backoff, wakeGenBeforeBackoff)
             }
         }
         return EventQueueExit.CANCELLED
+    }
+}
+
+/**
+ * Thread-safe accumulator for EventQueue poll latency, idle-timeout, and error-poll
+ * telemetry reported in [NetworkTelemetry] snapshots.
+ */
+internal class EventQueueTelemetryTracker {
+    private val elapsedPollCount = AtomicLong(0L)
+    private val elapsedTotalMs = AtomicLong(0L)
+    private val elapsedLastMs = AtomicLong(-1L)
+    private val elapsedMaxMs = AtomicLong(-1L)
+    private val idleTimeoutCount = AtomicLong(0L)
+    private val errorPollCount = AtomicLong(0L)
+
+    val lastLatencyMs: Long? get() = elapsedLastMs.get().takeIf { it >= 0L }
+
+    fun recordPollElapsed(elapsedMs: Long) {
+        val clamped = elapsedMs.coerceAtLeast(0L)
+        val _ = elapsedPollCount.incrementAndGet()
+        val _ = elapsedTotalMs.addAndGet(clamped)
+        elapsedLastMs.set(clamped)
+        var prev = elapsedMaxMs.get()
+        while (clamped > prev && !elapsedMaxMs.compareAndSet(prev, clamped)) {
+            prev = elapsedMaxMs.get()
+        }
+    }
+
+    fun recordIdleTimeout() {
+        val _ = idleTimeoutCount.incrementAndGet()
+    }
+
+    fun recordErrorPoll() {
+        val _ = errorPollCount.incrementAndGet()
+    }
+
+    fun setLatencyForTest(latencyMs: Long) {
+        elapsedLastMs.set(latencyMs)
+    }
+
+    fun seedForTest(
+        pollCount: Long,
+        totalMs: Long,
+        lastMs: Long,
+        maxMs: Long,
+        idleTimeouts: Long,
+        errorPolls: Long,
+    ) {
+        elapsedPollCount.set(pollCount)
+        elapsedTotalMs.set(totalMs)
+        elapsedLastMs.set(lastMs)
+        elapsedMaxMs.set(maxMs)
+        idleTimeoutCount.set(idleTimeouts)
+        errorPollCount.set(errorPolls)
+    }
+
+    fun pollCountForTest(): Long = elapsedPollCount.get()
+    fun totalMsForTest(): Long = elapsedTotalMs.get()
+    fun lastMsForTest(): Long = elapsedLastMs.get()
+    fun maxMsForTest(): Long = elapsedMaxMs.get()
+    fun idleTimeoutCountForTest(): Long = idleTimeoutCount.get()
+    fun errorPollCountForTest(): Long = errorPollCount.get()
+
+    fun reset() {
+        elapsedPollCount.set(0L)
+        elapsedTotalMs.set(0L)
+        elapsedLastMs.set(-1L)
+        elapsedMaxMs.set(-1L)
+        idleTimeoutCount.set(0L)
+        errorPollCount.set(0L)
+    }
+
+    fun overlayOnto(circuitTelemetry: NetworkTelemetry?): NetworkTelemetry? {
+        val eqCount = elapsedPollCount.get()
+        val idleTimeouts = idleTimeoutCount.get()
+        val errorPolls = errorPollCount.get()
+        if (circuitTelemetry == null && eqCount <= 0L && idleTimeouts <= 0L && errorPolls <= 0L) return null
+        val base = circuitTelemetry ?: NetworkTelemetry()
+        if (eqCount <= 0L) {
+            return if (idleTimeouts > 0L || errorPolls > 0L) {
+                base.copy(
+                    eventQueueIdleTimeouts = idleTimeouts,
+                    eventQueueErrorPollCount = errorPolls,
+                )
+            } else {
+                base
+            }
+        }
+        val last = elapsedLastMs.get().takeIf { it >= 0L }
+        val max = elapsedMaxMs.get().takeIf { it >= 0L }
+        val avg = (elapsedTotalMs.get().toDouble() / eqCount.toDouble()).toFloat()
+        return base.copy(
+            eventQueuePollCount = eqCount,
+            eventQueueLastPollMs = last,
+            eventQueueAvgPollMs = avg,
+            eventQueueMaxPollMs = max,
+            eventQueueIdleTimeouts = idleTimeouts,
+            eventQueueErrorPollCount = errorPolls,
+        )
     }
 }

@@ -8,10 +8,12 @@ import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -269,6 +271,32 @@ class ShellErgonomicsAndA11yContractTest {
         assertEquals(2.dp, resolveShellRuleWidth(2.dp))
         assertEquals(1.dp, resolveShellRuleWidth(0.dp, fallback = 1.dp))
         assertEquals(1.5.dp, resolveShellRuleWidth(0.dp, fallback = 1.5.dp))
+
+        // Liquid Glass pack: 0dp elevation when translucent glass is active, opaque 6dp elevation when glass is disabled.
+        val palette = Palettes.ALL.first()
+        val liquidPack = LayoutPacks.LIQUID_GLASS
+        val liquidCs = buildLinkpointColorScheme(palette, liquidPack)
+        val liquidExtra = buildLinkpointExtraColors(palette, liquidPack)
+        val liquidLook = LookResolver.resolve(liquidPack, liquidCs, liquidExtra)
+        assertEquals(SurfaceTreatment.FROSTED, liquidLook.surfaceTreatment)
+        assertEquals(
+            0.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = liquidLook.shadowPolicy,
+                cardElevation = liquidLook.cardElevation,
+                surfaceTreatment = liquidLook.surfaceTreatment,
+                glassEnabled = true,
+            ),
+        )
+        assertEquals(
+            liquidLook.cardElevation,
+            resolveShellChromeElevation(
+                shadowPolicy = liquidLook.shadowPolicy,
+                cardElevation = liquidLook.cardElevation,
+                surfaceTreatment = liquidLook.surfaceTreatment,
+                glassEnabled = false,
+            ),
+        )
     }
 
     @Test
@@ -449,9 +477,10 @@ class ShellErgonomicsAndA11yContractTest {
             for (token in requiredShellTokens) {
                 assertTrue("$sig must reference $token", body.contains(token))
             }
+            val usesSharpBevelChrome = sig == "internal fun Win95ClassicShell("
             assertTrue(
-                "$sig must apply look.panelBorder or layout.borderWidth on chrome frames",
-                "panelBorder" in body || "borderWidth" in body,
+                "$sig must apply look.panelBorder, layout.borderWidth, or bevel3DFrame on chrome frames",
+                "panelBorder" in body || "borderWidth" in body || (usesSharpBevelChrome && "bevel3DFrame" in body),
             )
             assertTrue(
                 "$sig must apply look.cardElevation or look.shadowPolicy on chrome frames",
@@ -560,25 +589,41 @@ class ShellErgonomicsAndA11yContractTest {
         assertTrue("HeaderActionIcons must open VoiceControlsSheet", headerFn.contains("VoiceControlsSheet("))
         assertTrue("HeaderActionIcons must gate voice status on host != null", headerFn.contains("if (host != null)"))
 
-        // 3. PipBoyConsoleShell retains telemetry footer on wide screens while keeping IME hiding via ShellScaffoldFrame.
+        // 3. PipBoyConsoleShell hides the bottom telemetry bar on compact-height wide screens and docks telemetry into the left rail.
         val pipBoyBody = sliceFunction(designPackSrc, "internal fun PipBoyConsoleShell(")
         assertTrue(
-            "PipBoyConsoleShell must pass hideBottomBarOnWide = false to ShellScaffoldFrame",
-            pipBoyBody.contains("hideBottomBarOnWide = false"),
+            "PipBoyConsoleShell must pass height-aware hideBottomBarOnWide = state.isCompactHeight to ShellScaffoldFrame",
+            pipBoyBody.contains("hideBottomBarOnWide = state.isCompactHeight"),
         )
         assertTrue(
             "PipBoyConsoleShell must render shell_pipboy_telemetry_bar",
             pipBoyBody.contains("shell_pipboy_telemetry_bar"),
         )
+        assertTrue(
+            "PipBoyConsoleShell must render shell_pipboy_rail_telemetry when docking telemetry in the left rail",
+            pipBoyBody.contains("shell_pipboy_rail_telemetry"),
+        )
 
-        // 4. Win95ClassicShell constrains menu bar text with Modifier.weight(1f) beside HeaderActionIcons.
+        // 4. Win95ClassicShell preserves the bottom taskbar on wide screens and renders interactive weighted menus beside HeaderActionIcons.
         val win95Body = sliceFunction(classicSrc, "internal fun Win95ClassicShell(")
+        assertTrue(
+            "Win95ClassicShell must pass hideBottomBarOnWide = false to ShellScaffoldFrame",
+            win95Body.contains("hideBottomBarOnWide = false"),
+        )
+        assertFalse(
+            "Win95ClassicShell must not render static shell_classic_app_file_view_world_help text",
+            win95Body.contains("shell_classic_app_file_view_world_help"),
+        )
+        assertFalse(
+            "Win95ClassicShell must not render wide ScrollableShellRail (shell_win95_rail)",
+            win95Body.contains("shell_win95_rail"),
+        )
         val menuStrip =
             win95Body
-                .substringAfter("R.string.shell_classic_app_file_view_world_help")
+                .substringAfter("Win95MenuBarStrip(")
                 .substringBefore("HeaderActionIcons(state)")
         assertTrue(
-            "Win95ClassicShell menu Text must use Modifier.weight(1f)",
+            "Win95ClassicShell interactive menu strip must use Modifier.weight(1f) beside HeaderActionIcons(state)",
             menuStrip.contains("Modifier.weight(1f)"),
         )
     }
@@ -672,11 +717,37 @@ class ShellErgonomicsAndA11yContractTest {
             Regex("""(spacedBy|Spacer\(Modifier\.(height|width))\s*\(\s*3\.dp\b""").find(lcarsBody),
         )
 
-        // 5. PspXmbShell removes .shadow(...) from its background-less ScrollableShellRail.
+        // 5. PspXmbShell removes .shadow(...) from its background-less ScrollableShellRail,
+        //    enforces 48dp touch targets on rail and crossbar tabs, applies activeHaloShape on
+        //    both rail and crossbar, and derives top-bar padding/spacer from spacingUnit.
         val pspBody = sliceFunction(classicSrc, "internal fun PspXmbShell(")
         assertNull(
             "PspXmbShell ScrollableShellRail must not apply .shadow(",
             Regex("""ScrollableShellRail\([\s\S]*?\.shadow\([\s\S]*?\)\s*\{""").find(pspBody),
+        )
+        assertTrue(
+            "PspXmbShell wide rail must apply minimumInteractiveComponentSize(), minWidth = 48.dp, and activeHaloShape",
+            Regex(
+                """shell_psp_xmb_rail[\s\S]*?\.minimumInteractiveComponentSize\(\)[\s\S]*?\.defaultMinSize\(minWidth\s*=\s*48\.dp,\s*minHeight\s*=\s*52\.dp\)[\s\S]*?\.clip\(activeHaloShape\)[\s\S]*?ShellScaffoldFrame\(""",
+            ).find(pspBody) != null,
+        )
+        assertTrue(
+            "PspXmbShell compact crossbar must apply minimumInteractiveComponentSize(), minWidth = 48.dp, and non-zero horizontal padding",
+            Regex(
+                """shell_psp_xmb_crossbar[\s\S]*?\.minimumInteractiveComponentSize\(\)[\s\S]*?\.defaultMinSize\(minWidth\s*=\s*48\.dp,\s*minHeight\s*=\s*52\.dp\)[\s\S]*?horizontal\s*=\s*if\s*\(isScrollable\)\s*10\.dp\s*else\s*2\.dp""",
+            ).find(pspBody) != null,
+        )
+        assertNull(
+            "PspXmbShell topBar must not hardcode padding(horizontal = 14.dp, vertical = 4.dp)",
+            Regex("""padding\(\s*horizontal\s*=\s*14\.dp\s*,\s*vertical\s*=\s*4\.dp\s*\)""").find(pspBody),
+        )
+        assertNull(
+            "PspXmbShell topBar must not hardcode Spacer(Modifier.height(4.dp))",
+            Regex("""Spacer\(Modifier\.height\(4\.dp\)\)""").find(pspBody),
+        )
+        assertTrue(
+            "PspXmbShell topBar must derive padding and spacer height from spacingUnit",
+            Regex("""ShellTopBarFrame\([\s\S]*?spacingUnit[\s\S]*?Spacer\(Modifier\.height\(\(spacingUnit""").find(pspBody) != null,
         )
 
         // 6. All 21 shells honor toolbarHeightDp (via ShellHeaderRow or explicit toolbarHeightDp on custom top bars).
@@ -786,6 +857,58 @@ class ShellErgonomicsAndA11yContractTest {
                 "resolveOrbitalCapsuleBorderColor(cs)" in orbitalBody &&
                 "look.borderStroke(accentBorderColor, width = chromeRuleWidth)" in orbitalBody &&
                 "chromeBorder ?:" !in orbitalBody,
+        )
+
+        // 11. PressEditorialShell omits the 4-sided container border on ShellBottomBarContainer,
+        //     keeps its single top editorial rule derived from chromeRuleWidth/borderWidth, and
+        //     tints active compact tab icons and labels with cs.primary.
+        val pressBody = sliceFunction(rootSrc, "private fun PressEditorialShell(")
+        assertNull(
+            "PressEditorialShell ShellBottomBarContainer must omit border = so only the top editorial divider renders",
+            Regex("""ShellBottomBarContainer\s*\([^)]*\bborder\s*=""").find(pressBody),
+        )
+        assertTrue(
+            "PressEditorialShell must keep borderWidth, chromeRuleWidth, and top ThemedHorizontalDivider",
+            "borderWidth" in pressBody &&
+                "chromeRuleWidth" in pressBody &&
+                "ThemedHorizontalDivider(thickness = chromeRuleWidth)" in pressBody,
+        )
+        assertTrue(
+            "PressEditorialShell compact active tab icon must use cs.primary tint",
+            Regex("""ShellBadgedTabIcon\([\s\S]*?tint\s*=\s*if\s*\(active\)\s*cs\.primary\s*else\s*cs\.onSurfaceVariant""")
+                .find(pressBody) != null,
+        )
+        assertTrue(
+            "PressEditorialShell compact active tab label must use cs.primary color",
+            Regex("""localizedTabLabel\(dest\)[\s\S]*?color\s*=\s*if\s*\(active\)\s*cs\.primary\s*else\s*cs\.onSurfaceVariant""")
+                .find(pressBody) != null,
+        )
+
+        // 12. TerminalWireframeShell omits border = chromeBorder on ShellBottomBarContainer (rendering only the
+        //     single top ThemedHorizontalDivider), enforces toolbarHeightDp on ShellTopBarFrame, and uppercases
+        //     the bracketed header title when state.layout.uppercaseHeaders is enabled.
+        val terminalBody = sliceFunction(rootSrc, "private fun TerminalWireframeShell(")
+        assertFalse(
+            "TerminalWireframeShell must omit border = chromeBorder on ShellBottomBarContainer",
+            "border = chromeBorder" in terminalBody,
+        )
+        assertNull(
+            "TerminalWireframeShell ShellBottomBarContainer must not set a four-sided border",
+            Regex("""ShellBottomBarContainer\([\s\S]*?border\s*=""").find(terminalBody),
+        )
+        assertTrue(
+            "TerminalWireframeShell must keep ThemedHorizontalDivider as the single top border",
+            "ThemedHorizontalDivider(" in terminalBody,
+        )
+        assertTrue(
+            "TerminalWireframeShell must apply toolbarHeightDp to ShellTopBarFrame",
+            Regex("""ShellTopBarFrame\([\s\S]*?\.heightIn\(min\s*=\s*packGeometry\.toolbarHeightDp\.dp\)""")
+                .find(terminalBody) != null,
+        )
+        assertTrue(
+            "TerminalWireframeShell must uppercase the bracketed header title when uppercaseHeaders is true",
+            "state.layout.uppercaseHeaders" in terminalBody &&
+                "\"[ \${state.title.uppercase()} ]\"" in terminalBody,
         )
     }
 

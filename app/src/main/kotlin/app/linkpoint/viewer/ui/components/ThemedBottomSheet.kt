@@ -57,11 +57,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
@@ -477,6 +479,7 @@ fun ThemedDockedSheetSurface(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val resolvedLook = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val tokens = modalChromeTokens(
         pack = pack,
         accentColor = accentColor,
@@ -484,6 +487,7 @@ fun ThemedDockedSheetSurface(
         typography = MaterialTheme.typography,
         extra = lp,
         resolvedLook = resolvedLook,
+        glassEnabled = glassEnabled,
     )
     val sheetShape = shape ?: sheetTopShapeFor(pack)
     val shaderBottomCornerRadius = resolveSheetShaderBottomCornerRadius(pack = pack, shape = sheetShape)
@@ -524,6 +528,7 @@ fun ThemedDockedSheetSurface(
                     colorScheme = cs,
                     glassAlpha = 0.88f,
                     bottomCornerRadius = shaderBottomCornerRadius,
+                    glassEnabled = glassEnabled,
                 )
                 .then(
                     insetsModifier
@@ -728,6 +733,7 @@ private fun ThemedBottomSheetImpl(
         typography = MaterialTheme.typography,
         extra = lp,
         resolvedLook = resolvedLook,
+        glassEnabled = LocalGlassEffectsEnabled.current,
     )
     val density = LocalDensity.current
     val containerSize = LocalWindowInfo.current.containerSize
@@ -829,6 +835,7 @@ private fun ThemedBottomSheetImpl(
 
     when (adaptiveSpec.presentation) {
         AdaptiveSheetPresentation.BOTTOM_SHEET -> {
+            RegisterBackdropBlurOverlay()
             ModalBottomSheet(
                 onDismissRequest = handleDismissRequest,
                 sheetState = sheetState,

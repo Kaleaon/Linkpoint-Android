@@ -15,8 +15,12 @@ import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CachedOutfitMetadataCodec
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -28,6 +32,9 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class AppSearchIndexManagerRobolectricTest {
@@ -567,5 +574,445 @@ class AppSearchIndexManagerRobolectricTest {
             .filter { it.schemaType == AppSearchNamespaces.SCHEMA_OUTFIT }
         assertEquals(1, legacyHits.size)
         assertEquals(outfitB.toString(), legacyHits.single().id)
+    }
+
+    private class InstrumentedAppSearchBackend(
+        override val storageKind: AppSearchStorageKind = AppSearchStorageKind.PLATFORM,
+    ) : AppSearchSessionBackend {
+        private val storeLock = Any()
+        val store: LinkedHashMap<Pair<String, String>, GenericDocument> = LinkedHashMap()
+
+        val queryDocumentIdsCalls = AtomicInteger(0)
+        val putDocumentsCalls = AtomicInteger(0)
+        val putDocumentBatches = CopyOnWriteArrayList<List<GenericDocument>>()
+        val removeByIdsCalls = AtomicInteger(0)
+        val removeByNamespacesCalls = AtomicInteger(0)
+        val removeAllCalls = AtomicInteger(0)
+        val searchCalls = AtomicInteger(0)
+        val closeCalls = AtomicInteger(0)
+
+        val closed = AtomicBoolean(false)
+        val postCloseInvocations = AtomicInteger(0)
+
+        @Volatile
+        var failNextPutDocuments: Boolean = false
+
+        @Volatile
+        var failNextRemoveByIds: Boolean = false
+
+        @Volatile
+        var pausePutForNamespace: String? = null
+
+        @Volatile
+        var putEntered: CompletableDeferred<Unit>? = null
+
+        @Volatile
+        var putRelease: CompletableDeferred<Unit>? = null
+
+        private fun checkNotClosed() {
+            if (closed.get()) {
+                val _ = postCloseInvocations.incrementAndGet()
+            }
+        }
+
+        fun resetCounters() {
+            queryDocumentIdsCalls.set(0)
+            putDocumentsCalls.set(0)
+            putDocumentBatches.clear()
+            removeByIdsCalls.set(0)
+            removeByNamespacesCalls.set(0)
+            removeAllCalls.set(0)
+            searchCalls.set(0)
+        }
+
+        override suspend fun putDocuments(documents: List<Any>) {
+            checkNotClosed()
+            val generics = documents.map { GenericDocument.fromDocumentClass(it) }
+            val targetNs = pausePutForNamespace
+            if (targetNs != null && generics.any { it.namespace == targetNs }) {
+                val _ = putEntered?.complete(Unit)
+                putRelease?.await()
+            }
+            checkNotClosed()
+            val _ = putDocumentsCalls.incrementAndGet()
+            val _ = putDocumentBatches.add(generics)
+            if (failNextPutDocuments) {
+                failNextPutDocuments = false
+                error("Simulated transient putDocuments failure")
+            }
+            synchronized(storeLock) {
+                for (generic in generics) {
+                    store[generic.namespace to generic.id] = generic
+                }
+            }
+        }
+
+        override suspend fun removeByIds(namespace: String, ids: Set<String>) {
+            checkNotClosed()
+            val _ = removeByIdsCalls.incrementAndGet()
+            if (failNextRemoveByIds) {
+                failNextRemoveByIds = false
+                error("Simulated transient removeByIds failure")
+            }
+            synchronized(storeLock) {
+                for (id in ids) {
+                    val _ = store.remove(namespace to id)
+                }
+            }
+        }
+
+        override suspend fun removeByNamespaces(namespaces: List<String>) {
+            checkNotClosed()
+            val _ = removeByNamespacesCalls.incrementAndGet()
+            val target = namespaces.toSet()
+            synchronized(storeLock) {
+                val _ = store.entries.removeIf { it.key.first in target }
+            }
+        }
+
+        override suspend fun removeAll() {
+            checkNotClosed()
+            val _ = removeAllCalls.incrementAndGet()
+            synchronized(storeLock) {
+                store.clear()
+            }
+        }
+
+        override suspend fun queryDocumentIds(namespace: String): Set<String> {
+            checkNotClosed()
+            val _ = queryDocumentIdsCalls.incrementAndGet()
+            return synchronized(storeLock) {
+                store.keys
+                    .asSequence()
+                    .filter { it.first == namespace }
+                    .map { it.second }
+                    .toSet()
+            }
+        }
+
+        override suspend fun search(
+            query: String,
+            namespaces: List<String>,
+            limit: Int,
+        ): List<GenericDocument> {
+            checkNotClosed()
+            val _ = searchCalls.incrementAndGet()
+            val q = query.trim().lowercase(Locale.ROOT)
+            val nsFilter = namespaces.toSet()
+            val snapshot = synchronized(storeLock) { store.values.toList() }
+            return snapshot
+                .asSequence()
+                .filter { nsFilter.isEmpty() || it.namespace in nsFilter }
+                .filter { doc ->
+                    if (q.isEmpty()) {
+                        true
+                    } else {
+                        doc.propertyNames.any { prop ->
+                            val singleMatch = doc.getPropertyString(prop)?.lowercase(Locale.ROOT)?.contains(q) == true
+                            val arrayMatch = doc.getPropertyStringArray(prop)
+                                ?.any { it.lowercase(Locale.ROOT).contains(q) } == true
+                            singleMatch || arrayMatch
+                        }
+                    }
+                }
+                .take(limit)
+                .toList()
+        }
+
+        override fun close() {
+            closed.set(true)
+            val _ = closeCalls.incrementAndGet()
+            synchronized(storeLock) {
+                store.clear()
+            }
+        }
+    }
+
+    @Test
+    fun togglingOneFriendOnlineOutOf512SkipsQueryDocumentIdsAndWritesOnlyOneDocument() = runBlocking {
+        val backend = InstrumentedAppSearchBackend()
+        val manager = AppSearchIndexManager(
+            context = null,
+            ioDispatcher = Dispatchers.IO,
+            backendFactory = { backend },
+            initialMaxLandmarks = 256,
+            initialMaxFriends = 512,
+        )
+
+        val accountScope = "agni_delta_512"
+        val friends = (0 until 512).map { idx ->
+            FriendIndexEntry(
+                agentId = UUID(0L, idx.toLong() + 1L),
+                displayName = "Resident $idx",
+                online = idx % 2 == 0,
+            )
+        }
+
+        // Cold sync: scans once and writes all 512 friends.
+        assertTrue(manager.syncFriends(accountScope, friends))
+        assertEquals(1, backend.queryDocumentIdsCalls.get())
+        assertEquals(1, backend.putDocumentsCalls.get())
+        assertEquals(512, backend.putDocumentBatches.single().size)
+
+        backend.resetCounters()
+
+        // Toggle 1 friend's online flag: warm sync performs 0 queryDocumentIds and writes exactly 1 doc.
+        val toggledTarget = friends[17]
+        val updatedFriends = friends.mapIndexed { idx, entry ->
+            if (idx == 17) entry.copy(online = !entry.online) else entry
+        }
+        assertTrue(manager.syncFriends(accountScope, updatedFriends))
+        assertEquals("Warm sync must skip queryDocumentIds", 0, backend.queryDocumentIdsCalls.get())
+        assertEquals("Warm sync with no removals must skip removeByIds", 0, backend.removeByIdsCalls.get())
+        assertEquals("Warm sync must call putDocuments once", 1, backend.putDocumentsCalls.get())
+        assertEquals("Warm sync must write exactly 1 modified friend document", 1, backend.putDocumentBatches.single().size)
+        val writtenDoc = backend.putDocumentBatches.single().single()
+        assertEquals(toggledTarget.agentId.toString(), writtenDoc.id)
+        assertEquals(!toggledTarget.online, writtenDoc.getPropertyBoolean("online"))
+
+        // Repeat identical sync: 0 backend calls.
+        backend.resetCounters()
+        assertTrue(manager.syncFriends(accountScope, updatedFriends))
+        assertEquals(0, backend.queryDocumentIdsCalls.get())
+        assertEquals(0, backend.removeByIdsCalls.get())
+        assertEquals(0, backend.putDocumentsCalls.get())
+    }
+
+    @Test
+    fun searchAndDistinctNamespaceSyncsMakeProgressWhileFriendSyncIsPausedInBinderIo() = runBlocking {
+        val backend = InstrumentedAppSearchBackend()
+        val manager = AppSearchIndexManager(
+            context = null,
+            ioDispatcher = Dispatchers.IO,
+            backendFactory = { backend },
+        )
+        val accountScope = "agni_concurrent"
+
+        // Seed an initial landmark so search has a hit.
+        assertTrue(
+            manager.syncLandmarks(
+                accountScope,
+                listOf(
+                    LandmarkIndexEntry(
+                        id = "lm_seed",
+                        name = "Crystal Plaza",
+                        regionName = "Ahern",
+                        x = 128,
+                        y = 128,
+                        z = 25,
+                    ),
+                ),
+            ),
+        )
+
+        val friendNs = AppSearchNamespaces.friendNamespace(accountScope)
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        backend.pausePutForNamespace = friendNs
+        backend.putEntered = entered
+        backend.putRelease = release
+
+        val friendId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+        val friendSyncJob = launch(Dispatchers.IO) {
+            assertTrue(
+                manager.syncFriends(
+                    accountScope,
+                    listOf(FriendIndexEntry(agentId = friendId, displayName = "Paused Friend", online = true)),
+                ),
+            )
+        }
+
+        // Wait until syncFriends is suspended inside putDocuments on friend_<scope>.
+        withTimeout(5_000L) { entered.await() }
+
+        // Concurrent search and syncOutfits must complete without waiting for syncFriends.
+        val searchHits = withTimeout(5_000L) {
+            manager.search("crystal", accountScope = accountScope)
+        }
+        assertEquals(1, searchHits.size)
+        assertEquals("lm_seed", searchHits.single().id)
+
+        val outfitSynced = withTimeout(5_000L) {
+            manager.syncOutfits(
+                accountScope,
+                listOf(OutfitIndexEntry(folderId = outfitId, name = "Concurrent Look", itemCount = 6, pinned = true)),
+            )
+        }
+        assertTrue("syncOutfits on distinct namespace must complete while syncFriends is paused", outfitSynced)
+        assertFalse("syncFriends should still be suspended while latch is held", friendSyncJob.isCompleted)
+
+        // Release friend sync and verify both documents are indexed.
+        val _ = release.complete(Unit)
+        withTimeout(5_000L) { friendSyncJob.join() }
+
+        val allDocs = manager.search("", accountScope = accountScope, limit = 20)
+        assertEquals(3, allDocs.size)
+    }
+
+    @Test
+    fun closeDrainsInFlightCallsPreventsPostCloseBackendAccessAndPurgesInvalidateSnapshots() = runBlocking {
+        val backends = CopyOnWriteArrayList<InstrumentedAppSearchBackend>()
+        val manager = AppSearchIndexManager(
+            context = null,
+            ioDispatcher = Dispatchers.IO,
+            backendFactory = {
+                InstrumentedAppSearchBackend().also { backends.add(it) }
+            },
+        )
+        val gridKey = GridCacheKey.fromIdentity("delta_grid", "https://delta.example.com:8002/")
+        val accountScope = "${gridKey}_${AccountKey.of(gridKey, "Lifecycle Resident")}"
+        val friendId = UUID.randomUUID()
+        val friendEntry = FriendIndexEntry(agentId = friendId, displayName = "Drained Friend", online = true)
+
+        // 1. Seed warm snapshot on backend #1.
+        assertTrue(manager.syncFriends(accountScope, listOf(friendEntry)))
+        val firstBackend = backends.single()
+        firstBackend.resetCounters()
+
+        // 2. Start an in-flight syncFriends paused in putDocuments, then invoke close() concurrently.
+        val friendNs = AppSearchNamespaces.friendNamespace(accountScope)
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        firstBackend.pausePutForNamespace = friendNs
+        firstBackend.putEntered = entered
+        firstBackend.putRelease = release
+
+        val oldGeneration = manager.currentCloseGeneration
+        val inFlightSync = async(Dispatchers.IO) {
+            manager.syncFriends(accountScope, listOf(friendEntry.copy(online = false)), oldGeneration)
+        }
+        withTimeout(5_000L) { entered.await() }
+
+        val closeJob = launch(Dispatchers.IO) {
+            manager.close()
+        }
+
+        // Wait until close() has bumped closeGeneration, verifying close() has NOT closed backend while in-flight op is active.
+        withTimeout(5_000L) {
+            while (manager.currentCloseGeneration == oldGeneration) {
+                kotlinx.coroutines.yield()
+            }
+        }
+        assertFalse("backend.close() must wait for in-flight operation to drain", firstBackend.closed.get())
+
+        // Stale-generation operation scheduled before close() must not invoke backend methods.
+        assertFalse(manager.syncFriends(accountScope, listOf(friendEntry), oldGeneration))
+
+        // Release in-flight op; close() should drain and close backend #1 with 0 post-close invocations.
+        val _ = release.complete(Unit)
+        assertTrue(withTimeout(5_000L) { inFlightSync.await() })
+        withTimeout(5_000L) { closeJob.join() }
+
+        assertTrue("backend.close() must have completed after drain", firstBackend.closed.get())
+        assertEquals(1, firstBackend.closeCalls.get())
+        assertEquals("No backend method may be invoked after backend.close()", 0, firstBackend.postCloseInvocations.get())
+
+        // 3. Reopening after close() must treat namespaces as cold (queryDocumentIds called) and re-index.
+        assertTrue(manager.syncFriends(accountScope, listOf(friendEntry)))
+        val secondBackend = backends.last()
+        assertEquals(1, secondBackend.queryDocumentIdsCalls.get())
+        assertEquals(1, secondBackend.putDocumentsCalls.get())
+
+        // 4. clearAccount invalidates snapshots so next sync reconciles cold.
+        assertTrue(manager.clearAccount(accountScope))
+        secondBackend.resetCounters()
+        assertTrue(manager.syncFriends(accountScope, listOf(friendEntry)))
+        assertEquals("clearAccount must invalidate namespace snapshot", 1, secondBackend.queryDocumentIdsCalls.get())
+        assertEquals(1, secondBackend.putDocumentsCalls.get())
+
+        // 5. clearGrid invalidates snapshots so next sync reconciles cold.
+        assertTrue(manager.clearGrid(gridKey))
+        secondBackend.resetCounters()
+        assertTrue(manager.syncFriends(accountScope, listOf(friendEntry)))
+        assertEquals("clearGrid must invalidate namespace snapshot", 1, secondBackend.queryDocumentIdsCalls.get())
+        assertEquals(1, secondBackend.putDocumentsCalls.get())
+
+        // 6. clearAll invalidates snapshots so next sync reconciles cold.
+        assertTrue(manager.clearAll())
+        secondBackend.resetCounters()
+        assertTrue(manager.syncFriends(accountScope, listOf(friendEntry)))
+        assertEquals("clearAll must invalidate namespace snapshot", 1, secondBackend.queryDocumentIdsCalls.get())
+        assertEquals(1, secondBackend.putDocumentsCalls.get())
+    }
+
+    @Test
+    fun transientPutOrRemoveErrorInvalidatesSnapshotSoNextSyncReconciles() = runBlocking {
+        val backend = InstrumentedAppSearchBackend()
+        val manager = AppSearchIndexManager(
+            context = null,
+            ioDispatcher = Dispatchers.IO,
+            backendFactory = { backend },
+        )
+        val accountScope = "agni_recovery"
+        val friendA = UUID.randomUUID()
+        val friendB = UUID.randomUUID()
+
+        // Cold initial sync with A and B.
+        assertTrue(
+            manager.syncFriends(
+                accountScope,
+                listOf(
+                    FriendIndexEntry(agentId = friendA, displayName = "Alice", online = true),
+                    FriendIndexEntry(agentId = friendB, displayName = "Bob", online = false),
+                ),
+            ),
+        )
+        backend.resetCounters()
+
+        // 1. Transient putDocuments failure on warm update for Bob.
+        backend.failNextPutDocuments = true
+        assertTrue(
+            manager.syncFriends(
+                accountScope,
+                listOf(
+                    FriendIndexEntry(agentId = friendA, displayName = "Alice", online = true),
+                    FriendIndexEntry(agentId = friendB, displayName = "Bob", online = true),
+                ),
+            ),
+        )
+        // Bob is still offline in backend because putDocuments threw.
+        val bobAfterFail = manager.search("Bob", accountScope = accountScope).single()
+        assertFalse(bobAfterFail.getPropertyBoolean("online"))
+
+        // Next sync must run cold (queryDocumentIds == 1) and reconcile Bob to online=true.
+        backend.resetCounters()
+        assertTrue(
+            manager.syncFriends(
+                accountScope,
+                listOf(
+                    FriendIndexEntry(agentId = friendA, displayName = "Alice", online = true),
+                    FriendIndexEntry(agentId = friendB, displayName = "Bob", online = true),
+                ),
+            ),
+        )
+        assertEquals("Failed putDocuments must invalidate snapshot", 1, backend.queryDocumentIdsCalls.get())
+        assertTrue(manager.search("Bob", accountScope = accountScope).single().getPropertyBoolean("online"))
+
+        // 2. Transient removeByIds failure when removing Bob on warm sync.
+        backend.resetCounters()
+        backend.failNextRemoveByIds = true
+        assertTrue(
+            manager.syncFriends(
+                accountScope,
+                listOf(FriendIndexEntry(agentId = friendA, displayName = "Alice", online = true)),
+            ),
+        )
+        // Bob is still present because removeByIds threw.
+        assertEquals(2, manager.search("", accountScope = accountScope).size)
+
+        // Next sync must run cold (queryDocumentIds == 1) and remove stale Bob.
+        backend.resetCounters()
+        assertTrue(
+            manager.syncFriends(
+                accountScope,
+                listOf(FriendIndexEntry(agentId = friendA, displayName = "Alice", online = true)),
+            ),
+        )
+        assertEquals("Failed removeByIds must invalidate snapshot", 1, backend.queryDocumentIdsCalls.get())
+        assertEquals(1, backend.removeByIdsCalls.get())
+        val remaining = manager.search("", accountScope = accountScope)
+        assertEquals(1, remaining.size)
+        assertEquals(friendA.toString(), remaining.single().id)
     }
 }

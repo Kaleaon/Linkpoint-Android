@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.captionBar
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
@@ -41,17 +43,23 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -72,6 +80,9 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -97,8 +108,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatUnreadState
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -107,7 +122,9 @@ import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -118,11 +135,17 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.ui.components.LinkpointBadge
+import app.linkpoint.viewer.ui.components.OverflowMenuAction
+import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
 import app.linkpoint.viewer.ui.components.usesShaderBackdrop
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -132,9 +155,17 @@ internal val SHELL_ADAPTIVE_RAIL_MAX_WIDTH: Dp = 148.dp
 internal const val SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION: Float = 0.35f
 internal val SHELL_PACK_RAIL_MIN_WIDTH: Dp = 68.dp
 internal val SHELL_PACK_RAIL_MAX_BASE_WIDTH: Dp = 120.dp
+internal val ORBITAL_WIDE_CANOPY_MAX_WIDTH: Dp = 360.dp
 internal val SHELL_TEXT_RAIL_MIN_WIDTH: Dp = 148.dp
 internal val SHELL_TEXT_RAIL_MAX_BASE_WIDTH: Dp = 180.dp
 internal val SHELL_TEXT_RAIL_MAX_WIDTH: Dp = 220.dp
+
+/**
+ * Extra inset padding reserved by floating shell chrome (for example the floating Orbital HUD
+ * canopy, slim rail, and bottom capsule dock when overlaid on the full-bleed 3D world viewport).
+ * Defaults to zero padding so non-floating shells and non-world destinations are unaffected.
+ */
+internal val LocalShellOverlayInsets = compositionLocalOf<PaddingValues> { PaddingValues(0.dp) }
 
 /**
  * Shared responsive scaling policy matching [shouldCollapseHeaderActions] in `Root.kt`.
@@ -713,6 +744,154 @@ internal fun Modifier.shellTabSelectable(
 }
 
 /**
+ * Height threshold below which wide viewports (such as landscape phones) are treated as
+ * compact-height shells so chrome can dock secondary bars into the side rail.
+ */
+internal val SHELL_COMPACT_HEIGHT_BREAKPOINT = 500.dp
+
+/**
+ * Lightweight HUD telemetry snapshot passed through [ShellChromeState] for shells that display
+ * compact live status readouts (such as the Cyberpunk wide navigation rail).
+ */
+internal data class ShellTelemetrySummary(
+    val fps: Int? = null,
+    val simStatus: String? = null,
+    val regionName: String? = null,
+    val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
+)
+
+/**
+ * Formatted monospace telemetry strings for [CyberpunkShell]'s wide HUD rail.
+ */
+internal data class CyberpunkRailTelemetryDisplay(
+    val fpsLabel: String,
+    val statusLabel: String,
+    val regionLabel: String,
+    val isHealthy: Boolean,
+    val isDegraded: Boolean,
+)
+
+/**
+ * Maps connection state and live [SimTelemetry] into a compact, single-line HUD status token.
+ */
+internal fun resolveShellSimStatus(
+    connectionState: ConnectionState,
+    simTelemetry: SimTelemetry,
+): String = when (connectionState) {
+    ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> "OFFLINE"
+
+    ConnectionState.CONNECTING -> "SYNC"
+
+    ConnectionState.RECONNECTING -> "RETRY"
+
+    ConnectionState.CONNECTED -> {
+        if (!simTelemetry.hasLiveSample) {
+            "ONLINE"
+        } else {
+            val simFps = simTelemetry.simFps
+            val dilation = simTelemetry.timeDilation
+            when {
+                (simFps != null && simFps < 20f) || (dilation != null && dilation < 0.50f) -> "SIM LAG"
+                (simFps != null && simFps >= 35f) && (dilation == null || dilation >= 0.85f) -> "SIM OK"
+                simFps != null || dilation != null -> "SIM WARN"
+                else -> "ONLINE"
+            }
+        }
+    }
+}
+
+/**
+ * Formats an optional [ShellTelemetrySummary] for the narrow Cyberpunk HUD rail with graceful
+ * `"—"` / `"OFFLINE"` fallbacks when disconnected or when render stats are unavailable.
+ */
+internal fun formatCyberpunkRailTelemetry(
+    telemetry: ShellTelemetrySummary?,
+): CyberpunkRailTelemetryDisplay {
+    val connectionState = telemetry?.connectionState ?: ConnectionState.DISCONNECTED
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val fpsValue = telemetry?.fps?.takeIf { it > 0 && isConnected }
+    val fpsLabel = if (fpsValue != null) "FPS $fpsValue" else "FPS —"
+    val explicitStatus = telemetry?.simStatus?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()
+    val statusLabel = explicitStatus ?: when (connectionState) {
+        ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> "OFFLINE"
+        ConnectionState.CONNECTING -> "SYNC"
+        ConnectionState.RECONNECTING -> "RETRY"
+        ConnectionState.CONNECTED -> "ONLINE"
+    }
+    val regionLabel = telemetry?.regionName
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && isConnected }
+        ?.uppercase()
+        ?: "—"
+    val isHealthy = isConnected && (statusLabel == "SIM OK" || statusLabel == "ONLINE")
+    val isDegraded = !isConnected || statusLabel == "SIM LAG" || statusLabel == "OFFLINE" || statusLabel == "RETRY"
+    return CyberpunkRailTelemetryDisplay(
+        fpsLabel = fpsLabel,
+        statusLabel = statusLabel,
+        regionLabel = regionLabel,
+        isHealthy = isHealthy,
+        isDegraded = isDegraded,
+    )
+}
+
+/**
+ * Observes lightweight, distinct-filtered HUD telemetry (integer FPS, coarse sim/connection
+ * status, and region name) only when [enabled] is true so high-frequency render stats never
+ * trigger unnecessary recompositions on non-Cyberpunk shells or narrow viewports.
+ */
+@Composable
+internal fun rememberShellTelemetrySummary(
+    host: ViewerHost,
+    session: ViewerSession,
+    hideLocation: Boolean,
+    enabled: Boolean,
+): ShellTelemetrySummary? {
+    if (!enabled) return null
+    val telemetryFlow = remember(host, session, hideLocation) {
+        combine(
+            host.latestWorldStats
+                .map { stats -> stats.fps.takeIf { it > 0 } }
+                .distinctUntilChanged(),
+            session.state,
+            session.simTelemetry
+                .map { sim ->
+                    Triple(
+                        sim.hasLiveSample,
+                        sim.simFps?.roundToInt(),
+                        sim.timeDilation?.let { (it * 20f).roundToInt() },
+                    )
+                }
+                .distinctUntilChanged(),
+            session.region
+                .map { region -> if (hideLocation) null else region?.name?.takeIf(String::isNotBlank) }
+                .distinctUntilChanged(),
+        ) { fps, connectionState, _, regionName ->
+            val simStatus = resolveShellSimStatus(
+                connectionState = connectionState,
+                simTelemetry = session.simTelemetry.value,
+            )
+            ShellTelemetrySummary(
+                fps = fps,
+                simStatus = simStatus,
+                regionName = regionName,
+                connectionState = connectionState,
+            )
+        }.distinctUntilChanged()
+    }
+    val initialSnapshot = remember(host, session, hideLocation) {
+        val currentState = session.state.value
+        ShellTelemetrySummary(
+            fps = host.latestWorldStats.value.fps.takeIf { it > 0 },
+            simStatus = resolveShellSimStatus(currentState, session.simTelemetry.value),
+            regionName = if (hideLocation) null else session.region.value?.name?.takeIf(String::isNotBlank),
+            connectionState = currentState,
+        )
+    }
+    val summary by telemetryFlow.collectAsStateWithLifecycle(initialValue = initialSnapshot)
+    return summary
+}
+
+/**
  * Shared navigation and chrome state passed from [Main] to all 21 Linkpoint layout-pack shells.
  */
 internal data class ShellChromeState(
@@ -734,6 +913,7 @@ internal data class ShellChromeState(
     val layout: LayoutPack = LayoutPacks.DEFAULT,
     val look: ResolvedLook = LookResolver.default(),
     val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
+    val telemetry: ShellTelemetrySummary? = null,
 ) {
     fun badgeCount(destination: NavDestination): Int = (destinationBadges[destination] ?: 0).coerceAtLeast(0)
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
@@ -970,9 +1150,14 @@ private fun DecoratedChromeSurface(
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
-    val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(pack)
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = glassEnabled)
     val effectiveColor = if (applySurfaceTreatment) {
-        resolveChromeSurfaceContainerColor(pack = pack, fallbackContainerColor = color)
+        resolveChromeSurfaceContainerColor(
+            pack = pack,
+            fallbackContainerColor = color,
+            glassEnabled = glassEnabled,
+        )
     } else {
         color
     }
@@ -989,6 +1174,7 @@ private fun DecoratedChromeSurface(
                     glassAlpha = glassAlpha,
                     cornerRadius = cornerRadius,
                     drawRim = border == null,
+                    glassEnabled = glassEnabled,
                 )
         } else {
             Modifier
@@ -1275,6 +1461,260 @@ internal fun ShellTabSurface(
     ) {
         CompositionLocalProvider(LocalContentColor provides contentColor) {
             content()
+        }
+    }
+}
+
+internal val METRO_COMPACT_APPBAR_MIN_HEIGHT: Dp = 48.dp
+
+/**
+ * True on compact phones (`< 680.dp`) when viewing the live 3D [NavDestination.WORLD], where
+ * Metro collapses the top eyebrow [ShellHeaderRow] and slims its pivot/app bars to `48.dp`.
+ */
+internal fun isMetroCompactWorldMode(state: ShellChromeState): Boolean = !state.isWide && state.selectedDestination == NavDestination.WORLD
+
+/**
+ * Resolves the minimum height of `shell_metro_appbar`: `48.dp` on compact phones to keep total
+ * non-Zen World chrome at or under `96.dp`, while preserving the pack's `dockBarHeightDp` contract
+ * on wide viewports.
+ */
+internal fun resolveMetroCompactAppBarMinHeight(
+    isWide: Boolean,
+    dockBarHeight: Dp,
+): Dp = if (isWide) dockBarHeight else METRO_COMPACT_APPBAR_MIN_HEIGHT
+
+internal fun resolveMetroCompactPivotContentPadding(
+    spacingUnit: Dp,
+    compactWorldMode: Boolean,
+): PaddingValues = PaddingValues(
+    start = spacingUnit.coerceIn(12.dp, 16.dp),
+    end = (spacingUnit * 1.5f).coerceIn(16.dp, 24.dp),
+    top = 0.dp,
+    bottom = if (compactWorldMode) 0.dp else (spacingUnit * 0.3f).coerceIn(2.dp, 6.dp),
+)
+
+@Composable
+internal fun MetroCompactPivotTab(
+    dest: NavDestination,
+    active: Boolean,
+    badgeCount: Int,
+    compactWorldMode: Boolean,
+    navShape: Shape,
+    itemModifier: Modifier,
+    onSelect: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val verticalPadding = if (compactWorldMode) {
+        PaddingValues(vertical = 2.dp)
+    } else {
+        PaddingValues(top = 2.dp, bottom = 4.dp)
+    }
+    Column(
+        modifier = itemModifier
+            .minimumInteractiveComponentSize()
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(navShape)
+            .shellTabSelectable(
+                selected = active,
+                shape = navShape,
+                onClick = onSelect,
+            )
+            .padding(verticalPadding)
+            .testTag("nav_tab_${dest.testTagKey}"),
+        verticalArrangement = if (compactWorldMode) Arrangement.Center else Arrangement.Bottom,
+    ) {
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
+                style = if (compactWorldMode) {
+                    MaterialTheme.typography.titleLarge
+                } else {
+                    MaterialTheme.typography.headlineLarge
+                },
+                fontWeight = FontWeight.Light,
+                letterSpacing = if (compactWorldMode) (-0.25).sp else (-0.5).sp,
+                color = if (active) cs.onBackground else lp.mutedTabOnBackground,
+                maxLines = 1,
+            )
+            LinkpointBadge(
+                count = badgeCount,
+                tag = "nav_badge_${dest.testTagKey}",
+                modifier = Modifier.padding(top = if (compactWorldMode) 2.dp else 4.dp),
+            )
+        }
+        Spacer(Modifier.height(if (compactWorldMode) 2.dp else 3.dp))
+        Box(
+            modifier = Modifier
+                .width(if (active) (if (compactWorldMode) 36.dp else 44.dp) else 0.dp)
+                .height(3.dp)
+                .background(if (active) cs.primary else Color.Transparent),
+        )
+    }
+}
+
+@Composable
+internal fun metroOverflowMenuActions(
+    state: ShellChromeState,
+    includeHeaderActions: Boolean,
+): List<OverflowMenuAction> {
+    val secondaryDestinations = NavDestination.ALL_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS }
+    val balanceLabel = "${state.balance} · ${stringResource(R.string.shell_root_refresh_balance)}"
+    val profileLabel = stringResource(R.string.shell_root_my_profile)
+    val appearanceLabel = stringResource(R.string.shell_root_theme_and_layout)
+    val logoutLabel = stringResource(R.string.shell_root_log_out)
+
+    return buildList {
+        for (dest in secondaryDestinations) {
+            add(
+                OverflowMenuAction(
+                    label = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
+                    icon = dest.icon,
+                    onClick = { state.onSelectDestination(dest) },
+                    testTag = "metro_appbar_dest_${dest.testTagKey}",
+                ),
+            )
+        }
+        if (includeHeaderActions) {
+            add(
+                OverflowMenuAction(
+                    label = balanceLabel,
+                    icon = Icons.Filled.AccountBalanceWallet,
+                    onClick = state.onOpenBalance,
+                    testTag = "metro_appbar_action_balance",
+                ),
+            )
+            add(
+                OverflowMenuAction(
+                    label = profileLabel,
+                    icon = Icons.Filled.AccountCircle,
+                    onClick = state.onOpenMyProfile,
+                    testTag = "metro_appbar_action_profile",
+                ),
+            )
+            add(
+                OverflowMenuAction(
+                    label = appearanceLabel,
+                    icon = Icons.Filled.Palette,
+                    onClick = state.onOpenAppearance,
+                    testTag = "metro_appbar_action_appearance",
+                ),
+            )
+            add(
+                OverflowMenuAction(
+                    label = logoutLabel,
+                    icon = Icons.AutoMirrored.Filled.Logout,
+                    onClick = state.onLogout,
+                    destructive = true,
+                    testTag = "metro_appbar_action_logout",
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun MetroCompactAppBarRow(
+    statusText: String,
+    actions: List<OverflowMenuAction>,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = statusText,
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("metro_appbar_status_text"),
+        )
+        ThemedOverflowActionMenu(
+            actions = actions,
+            contentDescription = stringResource(R.string.tab_more),
+            triggerTestTag = "metro_appbar_more_button",
+        )
+    }
+}
+
+/**
+ * Global outer-shell Lovense consent banner is suppressed on [NavDestination.WORLD] where
+ * [WorldHudBannerQueue] renders a single coordinated top-center banner, while remaining
+ * active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
+ */
+internal fun shouldShowRootLovenseConsentBanner(
+    isZen: Boolean,
+    destination: NavDestination,
+): Boolean = !isZen && destination != NavDestination.WORLD
+
+/**
+ * Global outer-shell Auto-Pilot chip is suppressed on [NavDestination.WORLD] (handled by
+ * [WorldHudBannerQueue]), as well as RADAR and FRIENDS where inline navigation strips exist,
+ * while remaining active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
+ */
+internal fun shouldShowRootAutoPilotChip(
+    isZen: Boolean,
+    destination: NavDestination,
+): Boolean = !isZen &&
+    destination != NavDestination.WORLD &&
+    destination != NavDestination.RADAR &&
+    destination != NavDestination.FRIENDS
+
+/**
+ * Global outer-shell [PlacesDrawer] modal overlay is suppressed on [NavDestination.WORLD] where
+ * [WorldScreen] hosts [PlacesDrawer] non-modally inside `world_docked_tool_host`, while remaining
+ * active as a modal fallback on non-World destinations (MAP, MORE, etc.).
+ */
+internal fun shouldShowRootPlacesDrawerOverlay(
+    placesDrawerOpen: Boolean,
+    destination: NavDestination,
+): Boolean = placesDrawerOpen && destination != NavDestination.WORLD
+
+/**
+ * Determines whether `worldViewport` should remain composed in `Root`.
+ * Unmounts the 3D viewport once the background grace timer expires while [appInForeground] is false
+ * and [keepWorldInBackground] is false, so `WorldScreen`'s `DisposableEffect(renderer)` invokes
+ * `renderer.destroy()` for both Filament and OpenGL ES backends.
+ */
+internal fun shouldMountWorldViewport(
+    isWorldDestination: Boolean,
+    worldVisited: Boolean,
+    keepWorldInBackground: Boolean,
+    appInForeground: Boolean,
+    backgroundWorldTeardownActive: Boolean,
+): Boolean {
+    if (!appInForeground && !keepWorldInBackground && backgroundWorldTeardownActive) {
+        return false
+    }
+    return isWorldDestination || (keepWorldInBackground && worldVisited)
+}
+
+/**
+ * Consumes leftover [PointerEventType.Scroll] events on [PointerEventPass.Main] after child
+ * scrollables have had a chance to scroll, preventing mouse-wheel gestures over docked panel
+ * headers, drag handles, padding, or overscrolled list edges from leaking to `WorldSurfaceView`.
+ */
+internal fun Modifier.consumeUnconsumedScrollEvents(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Main)
+            if (event.type == PointerEventType.Scroll) {
+                event.changes.forEach { change ->
+                    if (!change.isConsumed) {
+                        change.consume()
+                    }
+                }
+            }
         }
     }
 }

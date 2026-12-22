@@ -1020,6 +1020,64 @@
     <string name="world_build_redo_kind_cd">重做%1$s</string>
     <string name="world_build_refresh_contents_cd">刷新内容</string>
     <string name="world_build_remove_item_cd">移除物品</string>
+    <string name="world_build_rez_studio_plan_blocker_capacity">图元容量不足：方案需要 %1$d 个，地块剩余 %2$d 个。</string>
+    <string name="world_build_rez_studio_plan_blocker_create_denied">此地块不允许你在此创建对象。</string>
+    <string name="world_build_rez_studio_plan_blocker_disconnected">生成工作室方案前请先重新连接到区域。</string>
+    <string name="world_build_rez_studio_plan_blocker_empty">此工作室方案不包含可生成的图元。</string>
+    <string name="world_build_rez_studio_plan_blocker_no_parcel">正在等待模拟器返回当前地块信息。</string>
+    <string name="world_build_rez_studio_plan_blocker_rlva">当前受 RLVa 限制，无法生成对象。</string>
+    <string name="world_build_rez_studio_plan_cancel_button">取消</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_summary">
+        <item quantity="other">已取消生成。世界内已生成 %1$d 个图元。重试前请先在世界内删除部分生成的图元。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_capacity_label">图元容量：需要 %1$d / 剩余 %2$d</string>
+    <string name="world_build_rez_studio_plan_capacity_unknown">图元容量：需要 %1$d / 剩余 —</string>
+    <string name="world_build_rez_studio_plan_change_file">更换方案</string>
+    <string name="world_build_rez_studio_plan_close_button">关闭</string>
+    <plurals name="world_build_rez_studio_plan_completed_linked">
+        <item quantity="other">已生成并链接 %1$d 个图元。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_textures">
+        <item quantity="other">已上传 %1$d 张本地纹理。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_unlinked">
+        <item quantity="other">已生成 %1$d 个图元。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_empty_hint">选择已保存的 PrimForge Studio（.pfs）文件，在生成前检查地块权限和上传费用。</string>
+    <plurals name="world_build_rez_studio_plan_failed_summary">
+        <item quantity="other">生成失败（%2$s）。世界内已生成 %1$d 个图元。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_here">在此生成工作室方案</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_summary">
+        <item quantity="other">连接中断（%2$s）。世界内已生成 %1$d 个图元。重试前请先在世界内删除部分生成的图元。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_load_error">无法读取 .pfs 方案：%1$s</string>
+    <plurals name="world_build_rez_studio_plan_local_texture_count">
+        <item quantity="other">引用了 %1$d 张本地纹理</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parcel_label">地块：%1$s</string>
+    <string name="world_build_rez_studio_plan_permission_allowed">创建对象：允许</string>
+    <string name="world_build_rez_studio_plan_permission_denied">创建对象：禁止</string>
+    <string name="world_build_rez_studio_plan_phase_linking">正在链接组合：%1$s</string>
+    <string name="world_build_rez_studio_plan_phase_rezzing">正在生成图元 %1$d / %2$d：%3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading">正在上传纹理 %1$d / %2$d：%3$s</string>
+    <string name="world_build_rez_studio_plan_pick_file">选择 .pfs 方案</string>
+    <plurals name="world_build_rez_studio_plan_prim_count">
+        <item quantity="other">%1$d 个图元</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_progress_step">第 %1$d 步，共 %2$d 步</string>
+    <string name="world_build_rez_studio_plan_quote_button">估算上传费用</string>
+    <string name="world_build_rez_studio_plan_quote_error">无法估算上传费用：%1$s</string>
+    <string name="world_build_rez_studio_plan_quote_total">预计上传费用：L$%1$d</string>
+    <string name="world_build_rez_studio_plan_quoting">正在估算纹理上传费用…</string>
+    <string name="world_build_rez_studio_plan_rez_button">生成方案</string>
+    <string name="world_build_rez_studio_plan_section_plan">已选方案</string>
+    <string name="world_build_rez_studio_plan_section_preflight">地块预检</string>
+    <string name="world_build_rez_studio_plan_section_textures">本地纹理</string>
+    <string name="world_build_rez_studio_plan_subtitle">将本地 .pfs 方案直接流式生成到此地块</string>
+    <string name="world_build_rez_studio_plan_title">在此生成工作室方案</string>
+    <string name="world_build_rez_studio_plan_upload_toggle">上传引用的本地纹理</string>
+    <string name="world_build_rez_studio_plan_upload_toggle_summary">生成前将本地纹理提升为网格资产；否则将剥离合成的本地 UUID。</string>
     <string name="world_build_section_multiselect_linking">多选与链接</string>
     <string name="world_build_section_prim_flags">基本体标志</string>
     <string name="world_build_section_prim_type_preset">基本体类型预设</string>
@@ -1048,7 +1106,6 @@
     <string name="world_build_studio_base_material_load_failed">无法加载基础材质资产。</string>
     <string name="world_build_studio_blank">空白</string>
     <string name="world_build_studio_blank_texture_name">空白纹理</string>
-    <string name="world_build_studio_blue">蓝色</string>
     <string name="world_build_studio_browse">浏览</string>
     <string name="world_build_studio_bumpiness">凹凸感</string>
     <string name="world_build_studio_bumpiness_bark">树皮</string>
@@ -1070,6 +1127,18 @@
     <string name="world_build_studio_bumpiness_suction">吸盘</string>
     <string name="world_build_studio_bumpiness_weave">编织</string>
     <string name="world_build_studio_bumpiness_woodgrain">木纹</string>
+    <string name="world_build_studio_camera_eyedropper_cd">从手机相机取色</string>
+    <string name="world_build_studio_camera_eyedropper_freeze">锁定画面</string>
+    <string name="world_build_studio_camera_eyedropper_grant_permission">允许相机</string>
+    <string name="world_build_studio_camera_eyedropper_label">相机</string>
+    <string name="world_build_studio_camera_eyedropper_no_hardware">此设备没有可用的相机硬件。请改用视口吸管或 RGB 滑块。</string>
+    <string name="world_build_studio_camera_eyedropper_palette_title">主色调色板</string>
+    <string name="world_build_studio_camera_eyedropper_permission_denied">相机权限已被拒绝。您仍可从 3D 视口取色或调节 RGB 滑块。</string>
+    <string name="world_build_studio_camera_eyedropper_permission_required">实时采集现实颜色需要相机权限。</string>
+    <string name="world_build_studio_camera_eyedropper_switch_camera">切换相机</string>
+    <string name="world_build_studio_camera_eyedropper_title">相机取色吸管</string>
+    <string name="world_build_studio_camera_eyedropper_torch">手电筒</string>
+    <string name="world_build_studio_camera_eyedropper_unfreeze">恢复实时</string>
     <string name="world_build_studio_clear_selection">清除</string>
     <string name="world_build_studio_click_action_buy">购买</string>
     <string name="world_build_studio_click_action_ignore">忽略</string>
@@ -1104,6 +1173,9 @@
     <string name="world_build_studio_edit">编辑</string>
     <string name="world_build_studio_edit_linked">编辑链接部件</string>
     <string name="world_build_studio_edit_permissions">编辑权限</string>
+    <string name="world_build_studio_eyedropper_apply_color">应用颜色</string>
+    <string name="world_build_studio_eyedropper_live_readout_desc">已采样颜色 %1$s，红 %2$d，绿 %3$d，蓝 %4$d</string>
+    <string name="world_build_studio_eyedropper_swatch_cd">应用色板 %1$s</string>
     <string name="world_build_studio_f">F%1$s 号机车</string>
     <string name="world_build_studio_face_copied_status">已复制面外观参数</string>
     <string name="world_build_studio_face_indexed">面 F%1$d</string>
@@ -1165,7 +1237,6 @@
     <string name="world_build_studio_flag_temporary">临时</string>
     <string name="world_build_studio_fullbright">全亮</string>
     <string name="world_build_studio_glow">发光</string>
-    <string name="world_build_studio_green">绿色</string>
     <string name="world_build_studio_grid_decimal_precision_label">小数位数</string>
     <string name="world_build_studio_grid_frame_local">局部</string>
     <string name="world_build_studio_grid_frame_reference">参考</string>
@@ -1190,6 +1261,7 @@
     <string name="world_build_studio_inspect">检查</string>
     <string name="world_build_studio_invalid_number_error">无效数字</string>
     <string name="world_build_studio_invalid_uuid_error">输入有效的36个字符 UUID 或从清单中取出 。</string>
+    <string name="world_build_studio_legacy_tint_color">着色颜色</string>
     <string name="world_build_studio_link">链接</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="other">已链接 %1$d 个图元（根 #%2$d）</item>
@@ -1381,7 +1453,6 @@
     <string name="world_build_studio_profile_cut_end">轮廓切割终点</string>
     <string name="world_build_studio_quick_permissions">快速权限</string>
     <string name="world_build_studio_read">读取</string>
-    <string name="world_build_studio_red">红色</string>
     <string name="world_build_studio_region_pos_section">区域坐标 (m)</string>
     <string name="world_build_studio_region_pos_subtitle">区域坐标 %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">永久删除此对象的内容中的\"%1$s\"吗 ?</string>
@@ -1408,6 +1479,34 @@
     <string name="world_build_studio_script_status_unknown_cd">脚本状态未知</string>
     <string name="world_build_studio_script_stop">停止脚本</string>
     <string name="world_build_studio_script_stopped_status">已停止 %1$s</string>
+    <string name="world_build_studio_scripts_recompile_all">重新编译</string>
+    <string name="world_build_studio_scripts_recompile_cancel">取消</string>
+    <plurals name="world_build_studio_scripts_recompile_cancelled_summary">
+        <item quantity="other">已取消 · 已编译 %1$d/%2$d 个脚本</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_close_cd">关闭重新编译面板</string>
+    <string name="world_build_studio_scripts_recompile_done">完成</string>
+    <string name="world_build_studio_scripts_recompile_percent">%1$d%%</string>
+    <plurals name="world_build_studio_scripts_recompile_progress">
+        <item quantity="other">正在编译第 %1$d/%2$d 个脚本…</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_progress_cd">脚本重新编译进度</string>
+    <string name="world_build_studio_scripts_recompile_start">开始重新编译</string>
+    <string name="world_build_studio_scripts_recompile_status_compiled">已编译 (%1$s)</string>
+    <string name="world_build_studio_scripts_recompile_status_compiling">正在编译…</string>
+    <string name="world_build_studio_scripts_recompile_status_failed">失败</string>
+    <string name="world_build_studio_scripts_recompile_status_failed_fallback">编译失败</string>
+    <string name="world_build_studio_scripts_recompile_status_queued">排队中</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_language">已跳过 · 目标语言不匹配</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">已跳过 · 无修改权限</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_permissions">已跳过 · 权限不足</string>
+    <plurals name="world_build_studio_scripts_recompile_subtitle">
+        <item quantity="other">%1$s · %2$d 个脚本</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_summary">已编译 %1$d · 已跳过 %2$d · 失败 %3$d</string>
+    <string name="world_build_studio_scripts_recompile_target_label">目标运行时</string>
+    <string name="world_build_studio_scripts_recompile_target_lsl2">旧版 LSL (LSO)</string>
+    <string name="world_build_studio_scripts_recompile_title">重新编译脚本</string>
     <string name="world_build_studio_scripts_reset_all">全部重置</string>
     <plurals name="world_build_studio_scripts_reset_all_confirm_message">
         <item quantity="other">确定要重置 %2$s 中的 %1$d 个脚本吗？</item>
@@ -1505,6 +1604,12 @@
     <string name="world_build_studio_twist_begin">扭曲起点</string>
     <string name="world_build_studio_unlocked_status">对象已解锁</string>
     <string name="world_build_studio_update_name_description">更新名称描述( D)</string>
+    <string name="world_build_studio_viewport_eyedropper_cd">从 3D 视口取色</string>
+    <string name="world_build_studio_viewport_eyedropper_label">视口</string>
+    <string name="world_build_studio_viewport_eyedropper_unavailable">当前无法获取视口快照。</string>
+    <string name="world_build_studio_viewport_loupe_hint">在冻结的视口画面上拖动以取色，松手即可应用。</string>
+    <string name="world_build_studio_viewport_loupe_surface_desc">冻结的 3D 视口取色画布</string>
+    <string name="world_build_studio_viewport_loupe_title">视口取色吸管</string>
     <string name="world_build_undo_kind_applied">已撤销%1$s编辑</string>
     <string name="world_build_undo_kind_cd">撤销%1$s</string>
     <string name="world_cam_pitch_down_cd">把相机放下来</string>
@@ -1650,8 +1755,19 @@
     <string name="world_eep_error_parcel_denied">地块 EEP 更新被拒绝。</string>
     <string name="world_eep_error_region_estate_manager">区域 EEP 更新需要地产管理员权限。</string>
     <string name="world_eep_error_save_settings">无法保存设置资产。</string>
+    <string name="world_eep_match_analyzing">正在分析…</string>
+    <string name="world_eep_match_camera_capture">采样光照</string>
+    <string name="world_eep_match_camera_dialog_title">从相机匹配天空</string>
+    <string name="world_eep_match_camera_hint">对准天空与地平线，点击“采样光照”即可匹配全部 17 项 EEP 天空参数。</string>
+    <string name="world_eep_match_camera_permission_denied">采样光照需要相机权限。</string>
+    <string name="world_eep_match_error_unreadable">无法解码图像以进行光照匹配。</string>
+    <string name="world_eep_match_finetune_eep_studio">在 EEP 工作室中微调</string>
+    <string name="world_eep_match_from_camera">从相机匹配</string>
+    <string name="world_eep_match_from_photo">从照片匹配</string>
+    <string name="world_eep_match_status_applied">已应用匹配的 EEP 天空光照。</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">大气、云层与 IBL</string>
     <string name="world_eep_section_day_cycle_scrubber">昼夜循环模式与进度条</string>
+    <string name="world_eep_section_match_lighting">从照片或相机匹配光照</string>
     <string name="world_eep_section_save_settings_asset">将环境设置资产保存至库存</string>
     <string name="world_eep_section_sun_moon_geometry">太阳与月亮几何</string>
     <string name="world_eep_section_sunlight_horizon">阳光与地平线颜色</string>
@@ -3088,8 +3204,11 @@
     <string name="world_tools_teleport_history_title">传送历史</string>
     <string name="world_tools_teleports">电信</string>
     <string name="world_tools_world_map">世界地图</string>
+    <string name="world_touch_cockpit_disconnected_state">已断开连接</string>
     <string name="world_touch_cockpit_exit">退出影院</string>
     <string name="world_touch_cockpit_exit_cd">退出影院模式并将3D世界恢复到此屏幕</string>
+    <string name="world_touch_cockpit_exit_mouselook">退出鼠标视角</string>
+    <string name="world_touch_cockpit_exit_mouselook_cd">退出鼠标视角并返回第三人称视角</string>
     <string name="world_touch_cockpit_external_display_fallback">外部显示器</string>
     <string name="world_touch_cockpit_hud_free_badge">无HUD投射</string>
     <string name="world_touch_cockpit_hud_visible_badge">已开启HUD投射</string>
@@ -3101,6 +3220,7 @@
     <string name="world_touch_cockpit_preset_front">前方</string>
     <string name="world_touch_cockpit_preset_overhead">俯视</string>
     <string name="world_touch_cockpit_preset_reset">重置</string>
+    <string name="world_touch_cockpit_release_keys_active_state">控制权已被脚本接管</string>
     <string name="world_touch_cockpit_show_hud">外部HUD</string>
     <string name="world_touch_cockpit_show_hud_cd">在外部显示器上显示穿戴的 Second Life 界面 HUD</string>
     <string name="world_touch_cockpit_tab_chat">聊天</string>

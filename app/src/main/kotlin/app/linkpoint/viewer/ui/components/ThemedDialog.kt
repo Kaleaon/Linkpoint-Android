@@ -49,11 +49,13 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
@@ -95,6 +97,7 @@ internal fun modalChromeTokens(
     typography: Typography,
     extra: LinkpointColors? = null,
     resolvedLook: ResolvedLook? = null,
+    glassEnabled: Boolean = true,
 ): ModalChromeTokens {
     val resolved = resolveLookOrDefault(pack, colorScheme, extra, resolvedLook)
     val style = panelChromeStyle(
@@ -104,6 +107,7 @@ internal fun modalChromeTokens(
         typography = typography,
         extra = extra,
         resolvedLook = resolved,
+        glassEnabled = glassEnabled,
     )
     val (headerFg, headerBgRef) = LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra)
 
@@ -122,6 +126,7 @@ internal fun modalChromeTokens(
     val surfaceColor = resolveChromeSurfaceContainerColor(
         pack = pack,
         fallbackContainerColor = opaqueSurfaceRef,
+        glassEnabled = glassEnabled,
     )
     val contentColor = if (isGloss) {
         ColorContrast.bestOnGlossedColor(
@@ -151,7 +156,6 @@ internal fun modalChromeTokens(
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
 
-    val isBeveled = pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
     val rawBorderColor = when (pack.look.card) {
         CardStyle.CHAMFER, CardStyle.CAP, CardStyle.CRT -> accentColor
 
@@ -173,7 +177,12 @@ internal fun modalChromeTokens(
         CardStyle.FROSTED, CardStyle.RULE, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL,
         -> pack.borderWidth.coerceAtLeast(1.dp)
     }
-    val border: BorderStroke? = if (isBeveled) null else BorderStroke(borderWidth, borderColor)
+    val isFrosted = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED
+    val border: BorderStroke? = when {
+        isFrosted && glassEnabled -> null
+        pack.look.card == CardStyle.BEVEL -> resolved.panelBorder
+        else -> BorderStroke(borderWidth, borderColor)
+    }
 
     val rawDragHandleColor = when (pack.look.card) {
         CardStyle.CAP, CardStyle.CHAMFER, CardStyle.CRT -> accentColor
@@ -270,6 +279,7 @@ fun ThemedModalDialog(
         }
     }
 
+    RegisterBackdropBlurOverlay()
     Dialog(
         onDismissRequest = handleDismiss,
         properties = properties,
@@ -286,8 +296,12 @@ fun ThemedModalDialog(
  *
  * Applies [LocalLinkpointLook] and [panelChromeStyle] (shape, contrast-verified border, pack
  * decorators such as LCARS elbow spines, Win95/Winamp 3D bevels, Pip-Boy corner brackets, and
- * Liquid Glass blur), sets TalkBack `paneTitle` and `heading()` semantics, preserves `imePadding()`,
- * and guarantees >= 48dp minimum touch targets on close and footer controls.
+ * Liquid Glass frosted surfaces with palette overlay tints), activates gated API 31+ `RenderEffect`
+ * backdrop blur on underlying 2D Compose container layers when `SurfaceTreatment.FROSTED`,
+ * `LocalGlassEffectsEnabled`, and `UiEffectsPolicy` permit (falling back cleanly to procedural
+ * frosted fills on API < 31, constrained hardware, or active power/thermal throttling without
+ * touching `WorldSurfaceView`), sets TalkBack `paneTitle` and `heading()` semantics, preserves
+ * `imePadding()`, and guarantees >= 48dp minimum touch targets on close and footer controls.
  */
 @Composable
 fun ThemedDialog(
@@ -408,6 +422,7 @@ internal fun ThemedDialog(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val resolvedLook = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
     val currentCanDismiss by rememberUpdatedState(canDismiss)
     val currentOnDismissBlocked by rememberUpdatedState(onDismissBlocked)
@@ -431,12 +446,14 @@ internal fun ThemedDialog(
         typography = MaterialTheme.typography,
         extra = lp,
         resolvedLook = resolvedLook,
+        glassEnabled = glassEnabled,
     )
     val style = tokens.panelStyle
     val resolvedShape = shape ?: tokens.dialogShape
     val resolvedSurfaceColor = if (containerColor != Color.Unspecified) containerColor else tokens.surfaceColor
     val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else tokens.contentColor
 
+    RegisterBackdropBlurOverlay()
     Dialog(
         onDismissRequest = handleDismiss,
         properties = properties,
@@ -489,6 +506,7 @@ internal fun ThemedDialog(
                 accentColor = accentColor,
                 colorScheme = cs,
                 glassAlpha = 0.88f,
+                glassEnabled = glassEnabled,
             )
 
             val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->
