@@ -102,7 +102,7 @@ class SceneStore(
         val attachItemId: java.util.UUID,
     )
 
-    private val objects = ConcurrentHashMap<Long, SimObject>()
+    internal val objects = ConcurrentHashMap<Long, SimObject>()
     private val fullIdToLocalId = ConcurrentHashMap<java.util.UUID, Long>()
     private val attachItemToLocalId = ConcurrentHashMap<AttachItemKey, Long>()
     private val avatarIds = ConcurrentHashMap.newKeySet<Long>()
@@ -114,7 +114,7 @@ class SceneStore(
     private val animeshIds = ConcurrentHashMap.newKeySet<Long>()
     private val soundIds = ConcurrentHashMap.newKeySet<Long>()
     private val hoverTextIds = ConcurrentHashMap.newKeySet<Long>()
-    private val childrenByParent = ConcurrentHashMap<Long, MutableSet<Long>>()
+    internal val childrenByParent = ConcurrentHashMap<Long, MutableSet<Long>>()
     private val worldSpatialIndex = SpatialOctree()
     private val dirtyMediaLocalIds = ConcurrentHashMap.newKeySet<Long>()
     private val dirtyWaterLocalIds = ConcurrentHashMap.newKeySet<Long>()
@@ -1218,6 +1218,28 @@ class SceneStore(
         version++
     }
 
+    /**
+     * Locally set or clear a single face's [MaterialOverride] for client-only local PBR preview
+     * or restoration without sending simulator traffic. Bumps [version] so renderers re-sync.
+     */
+    fun setLocalFaceOverride(localId: Long, faceIndex: Int, override: MaterialOverride?) {
+        val existing = overrides[localId]
+        val next = HashMap<Int, MaterialOverride>(existing?.size ?: 1)
+        if (existing != null) next.putAll(existing)
+        if (override == null) {
+            val _ = next.remove(faceIndex)
+        } else {
+            next[faceIndex] = override
+        }
+        if (next.isEmpty()) {
+            val _ = overrides.remove(localId)
+        } else {
+            overrides[localId] = next
+        }
+        bumpStructuralVersion()
+        version++
+    }
+
     /** Apply a raw simulator message. Returns local ids the viewer should request in full. */
     fun process(rx: Received): List<Long> {
         if (rx.id !in ObjectDecoder.MESSAGE_IDS) return emptyList()
@@ -1802,7 +1824,7 @@ class SceneStore(
         return out
     }
 
-    private fun collectLinksetSubtree(root: SimObject, out: MutableList<SimObject>) {
+    internal fun collectLinksetSubtree(root: SimObject, out: MutableList<SimObject>) {
         val visited = HashSet<Long>()
         if (!visited.add(root.localId)) return
         out += root

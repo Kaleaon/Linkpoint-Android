@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.audio.TranscodedAudioResult
 import app.linkpoint.core.audio.WavPcmParser
@@ -8,6 +9,7 @@ import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetSourceKind
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
+import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.core.model.UploadQuoteExpiredException
@@ -28,6 +30,7 @@ import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.abs
 
 /** Categories supported by the Local Asset Upload Studio. */
@@ -1118,5 +1121,106 @@ object AssetUploadLogic {
     ): String {
         if (sec == null || !sec.isFinite() || abs(sec) > 86400f) return UNKNOWN_PLACEHOLDER
         return LocaleFormatters.formatDurationSeconds(sec, decimals = 2, locale = locale)
+    }
+
+    internal suspend fun requestSingleAssetUploadQuote(
+        session: ViewerSession,
+        kind: UploadAssetKind,
+        inspection: AssetInspection?,
+        cleanName: String,
+        cleanDesc: String,
+        targetFolderId: UUID?,
+        permMask: Int,
+        meshIncompleteMsg: String,
+    ): AssetUploadQuote = when (kind) {
+        UploadAssetKind.MESH -> {
+            val mesh = inspection as? AssetInspection.Mesh ?: error(meshIncompleteMsg)
+            val resources = MeshUploadEncoder.buildAssetResources(
+                model = mesh.parsedModel,
+                llMeshBytes = mesh.llMeshBytes,
+                boundsSize = mesh.lodPackage.boundsSize,
+            )
+            session.requestMeshUploadQuote(
+                name = cleanName,
+                assetResources = resources,
+                description = cleanDesc,
+                targetFolderId = targetFolderId,
+                nextOwnerMask = permMask,
+            )
+        }
+
+        UploadAssetKind.IMAGE -> session.requestTextureUploadQuote(
+            name = cleanName,
+            description = cleanDesc,
+            targetFolderId = targetFolderId,
+            nextOwnerMask = permMask,
+        )
+
+        UploadAssetKind.ANIMATION -> session.requestAnimationUploadQuote(
+            name = cleanName,
+            description = cleanDesc,
+            targetFolderId = targetFolderId,
+            nextOwnerMask = permMask,
+        )
+
+        UploadAssetKind.SOUND -> session.requestSoundUploadQuote(
+            name = cleanName,
+            description = cleanDesc,
+            targetFolderId = targetFolderId,
+            nextOwnerMask = permMask,
+        )
+
+        UploadAssetKind.MATERIAL -> session.requestMaterialUploadQuote(
+            name = cleanName,
+            description = cleanDesc,
+            targetFolderId = targetFolderId,
+            nextOwnerMask = permMask,
+        )
+
+        UploadAssetKind.TEXT -> {
+            val textInfo = inspection as? AssetInspection.Text
+            if (textInfo?.isScript == true) {
+                session.requestScriptUploadQuote(
+                    name = cleanName,
+                    description = cleanDesc,
+                    targetFolderId = targetFolderId,
+                    nextOwnerMask = permMask,
+                )
+            } else {
+                session.requestNotecardUploadQuote(
+                    name = cleanName,
+                    description = cleanDesc,
+                    targetFolderId = targetFolderId,
+                    nextOwnerMask = permMask,
+                )
+            }
+        }
+    }
+
+    internal fun resolveSingleAssetPayloadBytes(
+        kind: UploadAssetKind,
+        inspection: AssetInspection?,
+        rawBytes: ByteArray?,
+    ): ByteArray? = when (kind) {
+        UploadAssetKind.MESH -> (inspection as? AssetInspection.Mesh)?.llMeshBytes
+
+        UploadAssetKind.IMAGE -> (inspection as? AssetInspection.Image)?.encodedJ2cBytes
+
+        UploadAssetKind.ANIMATION -> (inspection as? AssetInspection.Animation)?.encodedAnimBytes
+
+        UploadAssetKind.SOUND -> (inspection as? AssetInspection.Sound)?.encodedVorbisBytes
+
+        UploadAssetKind.MATERIAL -> rawBytes
+
+        UploadAssetKind.TEXT -> {
+            val textInfo = inspection as? AssetInspection.Text
+            if (rawBytes == null) {
+                null
+            } else if (textInfo?.isScript == true) {
+                rawBytes
+            } else {
+                NotecardParser.ensureLindenNotecard(rawBytes)
+            }
+        }
     }
 }

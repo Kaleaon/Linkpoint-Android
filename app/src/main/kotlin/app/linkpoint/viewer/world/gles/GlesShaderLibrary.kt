@@ -533,6 +533,276 @@ object GlesShaderCatalog {
         GlesShaderProgramId.AVATAR_SILHOUETTE -> avatarSilhouetteShader(useEs3)
     }
 
+    fun requiredUniforms(id: GlesShaderProgramId): List<String> = when (id) {
+        GlesShaderProgramId.SKY -> {
+            listOf(
+                "uViewProj",
+                "uHorizonColor",
+                "uZenithColor",
+                "uSunDir",
+                "uSunColor",
+                "uMoonDir",
+                "uCloudTint",
+                "uStarIntensity",
+                "uTime",
+                "uAuroraStrength",
+                "uAuroraPhase",
+                "uAuroraPrimary",
+                "uAuroraSecondary",
+            )
+        }
+
+        GlesShaderProgramId.TERRAIN -> {
+            listOf(
+                "uViewProj",
+                "uComposition",
+                "uDetail0",
+                "uDetail1",
+                "uDetail2",
+                "uDetail3",
+                "uDetailUse",
+                "uDetailFlipY",
+                "uTileScale",
+                "uLightDir",
+                "uLightColor",
+                "uAmbientColor",
+                "uFogColor",
+                "uFogDensity",
+                "uFogHeightFalloff",
+                "uFogInscatterColor",
+                "uWaterHeight",
+                "uWaterFogColor",
+                "uWaterFogDensity",
+                "uWaterFogKS",
+                "uCameraPos",
+            )
+        }
+
+        GlesShaderProgramId.PRIM_LIT -> {
+            listOf(
+                "uViewProj",
+                "uModel",
+                "uTex",
+                "uTexFlipY",
+                "uColor",
+                "uUvTransform",
+                "uUvRot",
+                "uAlphaCutoff",
+                "uGlow",
+                "uFullbright",
+                "uEmissiveFactor",
+                "uEmissiveMask",
+                "uLightDir",
+                "uLightColor",
+                "uAmbientColor",
+                "uLightCount",
+                "uFogColor",
+                "uFogDensity",
+                "uFogHeightFalloff",
+                "uFogInscatterColor",
+                "uBloomStrength",
+                "uToneMapEnabled",
+                "uWaterHeight",
+                "uWaterFogColor",
+                "uWaterFogDensity",
+                "uWaterFogKS",
+                "uCameraPos",
+            )
+        }
+
+        GlesShaderProgramId.PRIM_UNLIT -> {
+            listOf(
+                "uViewProj",
+                "uModel",
+                "uTex",
+                "uTexFlipY",
+                "uColor",
+                "uUvTransform",
+                "uUvRot",
+                "uAlphaCutoff",
+                "uGlow",
+                "uFogColor",
+                "uFogDensity",
+                "uFogHeightFalloff",
+                "uBloomStrength",
+                "uToneMapEnabled",
+                "uWaterHeight",
+                "uWaterFogColor",
+                "uWaterFogDensity",
+                "uWaterFogKS",
+                "uCameraPos",
+            )
+        }
+
+        GlesShaderProgramId.RIGGED_MESH -> {
+            listOf(
+                "uViewProj",
+                "uModel",
+                "uBones",
+                "uTex",
+                "uTexFlipY",
+                "uColor",
+                "uUvTransform",
+                "uUvRot",
+                "uAlphaCutoff",
+                "uGlow",
+                "uFullbright",
+                "uEmissiveFactor",
+                "uEmissiveMask",
+                "uLightDir",
+                "uLightColor",
+                "uAmbientColor",
+                "uLightCount",
+                "uFogColor",
+                "uFogDensity",
+                "uFogHeightFalloff",
+                "uFogInscatterColor",
+                "uBloomStrength",
+                "uToneMapEnabled",
+                "uWaterHeight",
+                "uWaterFogColor",
+                "uWaterFogDensity",
+                "uWaterFogKS",
+                "uCameraPos",
+            )
+        }
+
+        GlesShaderProgramId.WATER -> {
+            listOf(
+                "uViewProj",
+                "uModel",
+                "uNormalMap",
+                "uUseNormalMap",
+                "uNormalMapFlipY",
+                "uTime",
+                "uCameraPos",
+                "uWaterHeight",
+                "uFogColor",
+                "uFogDensity",
+                "uSkyColor",
+                "uLightDir",
+                "uLightColor",
+                "uFresnelParams",
+                "uWaveDirs",
+            )
+        }
+
+        GlesShaderProgramId.PARTICLE -> {
+            listOf("uViewProj", "uTex", "uTexFlipY")
+        }
+
+        GlesShaderProgramId.HUD -> {
+            listOf(
+                "uOrthoProj",
+                "uModel",
+                "uTex",
+                "uTexFlipY",
+                "uColor",
+                "uUvTransform",
+                "uUvRot",
+                "uAlphaCutoff",
+                "uKhrBaseXform",
+                "uKhrBaseRot",
+            )
+        }
+
+        GlesShaderProgramId.GOD_RAYS -> {
+            listOf("uSunScreenPos", "uRayColor", "uRayStrength", "uTime", "uAspect")
+        }
+
+        GlesShaderProgramId.POST_BLOOM -> {
+            listOf(
+                "uSceneTex",
+                "uBloomTex",
+                "uDepthTex",
+                "uDofTex",
+                "uTexelSize",
+                "uPassMode",
+                "uBloomThreshold",
+                "uBloomStrength",
+                "uExposure",
+                "uToneMapper",
+                "uGradeExposureEv",
+                "uContrast",
+                "uSaturation",
+                "uWhiteBalance",
+                "uShadowsBalance",
+                "uMidtonesBalance",
+                "uHighlightsBalance",
+                "uThreeWayRanges",
+                "uDofEnabled",
+                "uDofFocusDistance",
+                "uDofCocScale",
+                "uCameraNearFar",
+            )
+        }
+
+        GlesShaderProgramId.SHADOW_DEPTH -> {
+            listOf("uLightViewProj", "uModel")
+        }
+
+        GlesShaderProgramId.SHADOW_RIGGED -> {
+            listOf("uLightViewProj", "uModel", "uBones")
+        }
+
+        GlesShaderProgramId.SHADOW_DEPTH_MASKED -> {
+            listOf(
+                "uLightViewProj",
+                "uModel",
+                "uUvTransform",
+                "uUvRot",
+                "uTex",
+                "uColor",
+                "uTexFlipY",
+                "uAlphaCutoff",
+            )
+        }
+
+        GlesShaderProgramId.SHADOW_RIGGED_MASKED -> {
+            listOf(
+                "uLightViewProj",
+                "uModel",
+                "uBones",
+                "uUvTransform",
+                "uUvRot",
+                "uTex",
+                "uColor",
+                "uTexFlipY",
+                "uAlphaCutoff",
+            )
+        }
+
+        GlesShaderProgramId.WEATHER_PRECIP -> {
+            listOf(
+                "uViewProj",
+                "uCameraPos",
+                "uVolumeSize",
+                "uTime",
+                "uDensity",
+                "uKind",
+                "uFallSpeed",
+                "uWindDrift",
+                "uDropSize",
+                "uSwayAmp",
+                "uTint",
+                "uLightningBoost",
+            )
+        }
+
+        GlesShaderProgramId.AVATAR_SILHOUETTE -> {
+            listOf(
+                "uViewProj",
+                "uModel",
+                "uBones",
+                "uCameraPos",
+                "uSilhouetteColor",
+                "uFillColor",
+                "uSilhouetteParams",
+                "uRevealParams",
+            )
+        }
+    }
+
     fun requiredAttributes(id: GlesShaderProgramId): List<String> = when (id) {
         GlesShaderProgramId.SKY -> {
             listOf("aPosition")
@@ -1410,12 +1680,14 @@ object GlesShaderCatalog {
             uniform float uFogHeightFalloff;
             uniform vec3 uFogInscatterColor;
             uniform ${d.highp} float uWaterHeight;
+            uniform ${d.highp} float uWaterClipZ;
             uniform vec3 uWaterFogColor;
             uniform float uWaterFogDensity;
             uniform float uWaterFogKS;
             uniform ${d.highp} vec3 uCameraPos;
             ${applyWaterFogSnippet(d.highp, "            ", linearSpace = false)}
             void main() {
+                if (vWorldPos.z < uWaterClipZ) discard;
                 float value = clamp(${d.texFn}(uComposition, vUv).r * 3.0, 0.0, 3.0);
                 float base = min(floor(value), 2.0);
                 float f = value - base;
@@ -1424,7 +1696,6 @@ object GlesShaderCatalog {
                 bool sampleUpper = f > layerWeightEps;
                 f = !sampleUpper ? 0.0 : (!sampleLower ? 1.0 : f);
                 vec2 tuv = vUv * uTileScale;
-
                 vec3 lower = vec3(0.0);
                 vec3 upper = vec3(0.0);
                 vec3 lowerEmissive = vec3(0.0);
@@ -1983,14 +2254,13 @@ object GlesShaderCatalog {
                     highp vec2 screenUv = clamp(gl_FragCoord.xy * uViewportNearFar.xy, vec2(0.002), vec2(0.998));
                     vec3 reflCol = analyticSky;
                     if (uWaterPassFlags.z > 0.5) {
-                        vec2 reflUv = clamp(screenUv + n.xy * 0.038, vec2(0.002), vec2(0.998));
+                        vec2 reflUv = clamp(screenUv + (mat3(uViewMatrix) * vec3(n.xy, 0.0)).xy * 0.038, vec2(0.002), vec2(0.998));
                         vec3 planarRaw = texture(uPlanarReflectionMap, reflUv).rgb;
                         vec3 planarLin = (uLinearOutput > 0.5) ? max(planarRaw, vec3(0.0)) : srgbToLinear(planarRaw);
                         float edgeDist = min(min(screenUv.x, 1.0 - screenUv.x), min(screenUv.y, 1.0 - screenUv.y));
                         float edgeFade = smoothstep(0.0, 0.06, edgeDist);
                         reflCol = mix(analyticSky, planarLin, edgeFade);
                     }
-
                     float terrainShoreFade = 1.0;
                     if (uUseTerrainHeight > 0.5 && vWorldPos.x >= 0.0 && vWorldPos.x <= 256.0 && vWorldPos.y >= 0.0 && vWorldPos.y <= 256.0) {
                         float terrainZ = uTerrainHeightRange.x + texture(uTerrainHeightMap, vWorldPos.xy * (1.0 / 256.0)).r * uTerrainHeightRange.y;
