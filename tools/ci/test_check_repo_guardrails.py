@@ -2983,6 +2983,57 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_error, result.stderr)
 
+    def test_fails_when_pre_commit_or_agents_md_or_ci_omits_roborazzi_verify_task(self) -> None:
+        task = ":app:verifyRoborazziDebug"
+        cases = (
+            (
+                ".githooks/pre-commit",
+                (".githooks",),
+                f'.githooks/pre-commit: missing required CI task "{task}"',
+            ),
+            (
+                "AGENTS.md",
+                (),
+                f'AGENTS.md: missing required CI task "{task}"',
+            ),
+            (
+                ".github/workflows/reusable-verify.yml",
+                (".github",),
+                f'reusable-verify.yml: expected active CI task "{task}" not found in workflow steps',
+            ),
+        )
+        for rel_path, writable_dirs, expected_error in cases:
+            with self.subTest(file=rel_path, task=task):
+                fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                target_path = fixture / rel_path
+                content = target_path.read_text(encoding="utf-8")
+                self.assertIn(task, content)
+                target_path.write_text(
+                    content.replace(task, "REMOVED_TASK"),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_error, result.stderr)
+
+    def test_fails_when_agents_md_omits_roborazzi_record_task(self) -> None:
+        fixture = self._create_repo_fixture()
+        agents_path = fixture / "AGENTS.md"
+        content = agents_path.read_text(encoding="utf-8")
+        self.assertIn(":app:recordRoborazziDebug", content)
+        agents_path.write_text(
+            content.replace(":app:recordRoborazziDebug", "REMOVED_TASK"),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "AGENTS.md: must document :app:recordRoborazziDebug for regenerating approved Roborazzi snapshot baselines",
+            result.stderr,
+        )
+
     def test_fails_when_pre_commit_or_agents_md_omits_wear_local_tasks(self) -> None:
         wear_tasks = (
             ":wear:testDebugUnitTest",

@@ -18,6 +18,7 @@ import app.linkpoint.viewer.world.gles.GLES_PROJECTOR_SHADOW_BIAS
 import app.linkpoint.viewer.world.gles.GLES_PROJECTOR_SHADOW_MAP_SIZE
 import app.linkpoint.viewer.world.gles.GLES_PROJECTOR_SHADOW_STRENGTH
 import app.linkpoint.viewer.world.gles.GlesDrawItem
+import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesLightSceneEntry
 import app.linkpoint.viewer.world.gles.GlesProjectorTextureHandle
 import app.linkpoint.viewer.world.gles.GlesProjectorUniformBuffers
@@ -25,6 +26,7 @@ import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
+import app.linkpoint.viewer.world.gles.GlesUniformBuffers
 import app.linkpoint.viewer.world.gles.buildGlesProjectorShadowViewProj
 import app.linkpoint.viewer.world.gles.clearGlesActiveProjectors
 import app.linkpoint.viewer.world.gles.collectActiveGlesProjectorTextures
@@ -983,5 +985,112 @@ class GlesLightingAndProjectorTest {
         )
         assertEquals(1, count)
         assertEquals(1L, outCasters[0].localId)
+    }
+
+    @Test
+    fun renderProjectorShadowMapReleasesTargetsWhenInactiveAndOnReleaseShadowTargets() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        val fetcher = TextureFetcher(stubHttp(), scope, { null })
+        val cache = GlesTextureCache(fetcher = fetcher, isEs3 = true, sharedPool = pool)
+        val env = GlesEnvironmentPasses(textures = cache, isEs3 = true)
+        val ubo = GlesUniformBuffers()
+        val projector = testSpotProjector()
+
+        val passField = GlesEnvironmentPasses::class.java.getDeclaredField("projectorShadowPass")
+        passField.isAccessible = true
+        val pass = requireNotNull(passField.get(env))
+
+        fun seedProjectorTarget() {
+            for ((name, value) in listOf(
+                "fbo" to 51,
+                "depthTex" to 52,
+            )) {
+                val field = pass.javaClass.getDeclaredField(name)
+                field.isAccessible = true
+                field.setInt(pass, value)
+            }
+        }
+
+        fun assertReleased() {
+            assertEquals(0, env.projectorShadowMapTexId)
+            assertEquals(0, env.projectorShadowMapSize)
+            assertFalse(env.projectorShadowActiveThisFrame)
+            val fboField = pass.javaClass.getDeclaredField("fbo")
+            fboField.isAccessible = true
+            assertEquals(0, fboField.getInt(pass))
+        }
+
+        try {
+            // No active projector
+            seedProjectorTarget()
+            env.renderProjectorShadowMap(
+                depthProgram = null,
+                riggedDepthProgram = null,
+                uniformBuffers = ubo,
+                uboReady = false,
+                opaqueItems = emptyList(),
+                primaryProjector = null,
+                shadowDetail = 3,
+                batterySaverEnabled = false,
+                renderTerrain = false,
+            )
+            assertReleased()
+
+            // Shadow detail < 2
+            seedProjectorTarget()
+            env.renderProjectorShadowMap(
+                depthProgram = null,
+                riggedDepthProgram = null,
+                uniformBuffers = ubo,
+                uboReady = false,
+                opaqueItems = emptyList(),
+                primaryProjector = projector,
+                shadowDetail = 1,
+                batterySaverEnabled = false,
+                renderTerrain = false,
+            )
+            assertReleased()
+
+            // Battery Saver active
+            seedProjectorTarget()
+            env.renderProjectorShadowMap(
+                depthProgram = null,
+                riggedDepthProgram = null,
+                uniformBuffers = ubo,
+                uboReady = false,
+                opaqueItems = emptyList(),
+                primaryProjector = projector,
+                shadowDetail = 3,
+                batterySaverEnabled = true,
+                renderTerrain = false,
+            )
+            assertReleased()
+
+            // GPU overloaded
+            seedProjectorTarget()
+            env.renderProjectorShadowMap(
+                depthProgram = null,
+                riggedDepthProgram = null,
+                uniformBuffers = ubo,
+                uboReady = false,
+                opaqueItems = emptyList(),
+                primaryProjector = projector,
+                shadowDetail = 3,
+                batterySaverEnabled = false,
+                renderTerrain = false,
+                gpuOverloaded = true,
+            )
+            assertReleased()
+
+            // Explicit releaseShadowTargets
+            seedProjectorTarget()
+            env.releaseShadowTargets()
+            assertReleased()
+        } finally {
+            cache.destroy()
+            pool.shutdown()
+            scope.cancel()
+        }
     }
 }
