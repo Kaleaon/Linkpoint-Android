@@ -242,6 +242,10 @@ data class WorldStats(
     val eventQueueLatencyMs: Long? = null,
     /** Rolling mean JPEG 2000 decode latency in milliseconds (`null` when unmeasured). */
     val j2kMeanDecodeMs: Float? = null,
+    /** Rolling JPEG 2000 decode throughput in megapixels per second (`null` when unmeasured). */
+    val j2kDecodeMegapixelsPerSec: Float? = null,
+    /** Rolling JPEG 2000 decode throughput in megabytes per second (`null` when unmeasured). */
+    val j2kDecodeMegabytesPerSec: Float? = null,
     /** Texture cache hit rate in `[0f, 1f]` (`null` when unmeasured). */
     val textureCacheHitRate: Float? = null,
     /** Cumulative GPU textures evicted across LRU, trim, explicit eviction, and flush paths. */
@@ -2051,6 +2055,7 @@ class WorldRenderer(
     private var appliedColorGrading: ColorGrading? = null
     private var appliedColorGradingKey: WorldRenderOptimization.ColorGradingBuildKey? = null
     private var lastColorGradingInputChangeNanos: Long? = null
+    private val lookCompareDelegate = WorldLookCompareDelegate(neutralFallbackColorGrading)
     private var appliedCinematicGrade: ResolvedCinematicGrade? = null
     private var appliedColorGradingProfile: WorldRenderOptimization.ColorGradingOutputProfile? = null
 
@@ -3000,6 +3005,9 @@ class WorldRenderer(
             }
         }
 
+    /** Ephemeral live A/B comparison state (press-and-hold bypass, split-wipe, pinned reference A). */
+    @Volatile override var cinematicLookComparison: CinematicLookComparisonState = CinematicLookComparisonState.DEFAULT
+
     /** Black Dragon–inspired local Avatar Poser overrides. */
     @Volatile override var avatarPoseState: AvatarPoseState = AvatarPoseState.INACTIVE
         set(value) {
@@ -3212,6 +3220,8 @@ class WorldRenderer(
         onDiagnosticPickProvider = { onDiagnosticPick },
         onWorldDoubleTapProvider = { onWorldDoubleTap },
         mouselookSelfVisibilityProvider = { renderDebugFilter.mouselookSelfVisibility },
+        mouselookSelfVisibilitySnapshotProvider = { mouselookSelfVisibilitySnapshot },
+        isHeadRiggedMesh = meshes::peekIsHeadRigged,
     )
 
     override val visibleHudIds: List<Long> get() = hudControls.visibleHudIds
@@ -4886,7 +4896,23 @@ class WorldRenderer(
                     sceneDepthTexture = sceneDepthPass.depthTexture,
                 )
                 bindParticleSceneDepthMap(nextParticleDepth)
-                renderer.render(view)
+                lookCompareDelegate.renderMainMonoViewWithOptionalSplitWipe(
+                    renderer = renderer,
+                    view = view,
+                    camera = camera,
+                    comparison = cinematicLookComparison,
+                    appliedColorGrading = appliedColorGrading,
+                    effectiveBatterySaver = effectiveBatterySaver,
+                    thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+                    stereoPreviewEnabled = stereoPreviewEnabled,
+                    capturingPanorama = cubemapPoseOverride != null,
+                    activeWidth = activeWidth,
+                    activeHeight = activeHeight,
+                    activeAspect = activeAspect,
+                    fovDegrees = fovDegrees.toDouble(),
+                    near = CAMERA_NEAR.toDouble(),
+                    far = CAMERA_FAR.toDouble(),
+                )
             },
         )
     }
@@ -4994,7 +5020,7 @@ class WorldRenderer(
         val sim = session.simTelemetry.value
         val circuit = session.currentCircuit
         val liveRtt = sim.pingRttMs ?: circuit?.lastPingRttMs?.takeIf { it >= 0L }
-        val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.packetLossRatio
+        val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.telemetrySnapshot()?.windowPacketLossRatio
         val j2k = app.linkpoint.core.image.J2kDecoder.telemetrySnapshot()
         val thermalGov = framePacing.buildThermalGovernorTelemetry(displayPowerMonitor.telemetry.value.powerState)
         val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
@@ -5041,6 +5067,8 @@ class WorldRenderer(
             packetLossRatio = liveLoss,
             eventQueueLatencyMs = session.eventQueueLatencyMs,
             j2kMeanDecodeMs = j2k.meanDecodeMs,
+            j2kDecodeMegapixelsPerSec = j2k.decodeMegapixelsPerSec,
+            j2kDecodeMegabytesPerSec = j2k.decodeMegabytesPerSec,
             textureCacheHitRate = textureFetcherRef.cacheHitRate,
             gpuTextureEvictions = gpuTextures.gpuTextureEvictions,
             gpuTextureEvictedBytes = gpuTextures.gpuTextureEvictedBytes,
@@ -6028,6 +6056,18 @@ class WorldRenderer(
             forceSync = true
         }
         val isMouselookNow = cameraRig.mode == CameraMode.MOUSELOOK
+        val frameSelfLocalId = ownLocalId ?: session.selfId?.let {
+            session.scene.findByFullId(it)?.takeIf { obj -> obj.isAvatar }?.localId
+        }
+        mouselookSelfVisibilitySnapshot = MouselookSelfVisibilitySnapshot.resolve(
+            scene = session.scene,
+            isMouselook = isMouselookNow,
+            visibility = renderDebugFilter.mouselookSelfVisibility,
+            selfLocalId = frameSelfLocalId,
+            selfAvatarId = session.selfId,
+            isHeadRiggedMesh = meshes::peekIsHeadRigged,
+            previous = mouselookSelfVisibilitySnapshot,
+        )
         val _ = hudControls.syncHudVisibilityIfChanged()
         if (isMouselookNow != lastSyncedMouselook &&
             renderDebugFilter.mouselookSelfVisibility != MouselookSelfVisibility.SHOW_ALL
@@ -6374,6 +6414,7 @@ class WorldRenderer(
                 maxScriptErrorBadges = effectsBudget.maxVisibleScriptErrorBadges,
                 maxDistanceMeters = effectsBudget.maxWorldLabelDistanceMeters,
                 positionChangeThresholdPx = effectsBudget.worldLabelPositionThresholdPx,
+                mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
                 avatarComplexityProvider = { avatarRenderer.complexityReportForLocalId(it) },
                 maxAvatarComplexity = avatarRenderer.maxAvatarComplexity,
             )
@@ -6397,6 +6438,9 @@ class WorldRenderer(
     }
 
     @Volatile private var ownLocalId: Long? = null
+
+    @Volatile private var mouselookSelfVisibilitySnapshot: MouselookSelfVisibilitySnapshot =
+        MouselookSelfVisibilitySnapshot.INACTIVE
     private var lastSyncedMouselook: Boolean = false
 
     @Volatile private var nearbyInteractiveTargets: List<VirtualAccessibilityTarget> = emptyList()
@@ -6600,6 +6644,20 @@ class WorldRenderer(
             baseFilter
         }
         val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
+        if (mouselookSelfVisibilitySnapshot.selfLocalId != ownLocalId ||
+            mouselookSelfVisibilitySnapshot.isMouselook != isMouselook ||
+            mouselookSelfVisibilitySnapshot.visibility != filter.mouselookSelfVisibility
+        ) {
+            mouselookSelfVisibilitySnapshot = MouselookSelfVisibilitySnapshot.resolve(
+                scene = session.scene,
+                isMouselook = isMouselook,
+                visibility = filter.mouselookSelfVisibility,
+                selfLocalId = ownLocalId,
+                selfAvatarId = me,
+                isHeadRiggedMesh = meshes::peekIsHeadRigged,
+                previous = mouselookSelfVisibilitySnapshot,
+            )
+        }
         lastSyncedMouselook = isMouselook
         updateWornHuds()
         syncWaterPrims(now / 1_000_000L)
@@ -6732,6 +6790,7 @@ class WorldRenderer(
             priorVisibleLocalIds = lastVisibleCandidateIds,
             isHeadRiggedMesh = meshes::peekIsHeadRigged,
             cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
+            mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
         )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
@@ -13184,6 +13243,43 @@ class WorldRenderer(
         camera.setFocusDistance(targetFocusDistanceMeters)
     }
 
+    private fun buildColorGrading(
+        grade: ResolvedCinematicGrade,
+        requestedLutQuality: ColorGradingLutQuality,
+    ): ColorGrading {
+        val toneMapper: ToneMapper = when (grade.toneMapper) {
+            ToneMapperCurve.LINEAR -> ToneMapper.Linear()
+            ToneMapperCurve.ACES -> ToneMapper.ACES()
+            ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
+            ToneMapperCurve.AGX -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.NONE)
+            ToneMapperCurve.AGX_PUNCHY -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.PUNCHY)
+            ToneMapperCurve.AGX_GOLDEN -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.GOLDEN)
+            ToneMapperCurve.PBR_NEUTRAL -> ToneMapper.PBRNeutral()
+            ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()
+        }
+        val threeWay = CinematicLook.threeWayWeights(grade)
+        val lutQuality = when (requestedLutQuality) {
+            ColorGradingLutQuality.MEDIUM -> ColorGrading.QualityLevel.MEDIUM
+            ColorGradingLutQuality.HIGH -> ColorGrading.QualityLevel.HIGH
+            ColorGradingLutQuality.ULTRA -> ColorGrading.QualityLevel.ULTRA
+        }
+        return ColorGrading.Builder()
+            .quality(lutQuality)
+            .gamutMapping(true)
+            .toneMapper(toneMapper)
+            .exposure(grade.exposureEv)
+            .contrast(grade.contrast)
+            .saturation(grade.saturation)
+            .whiteBalance(grade.temperature, grade.tint)
+            .shadowsMidtonesHighlights(
+                threeWay.shadows,
+                threeWay.midtones,
+                threeWay.highlights,
+                threeWay.ranges,
+            )
+            .build(engine)
+    }
+
     /**
      * Synchronize Filament bloom, Depth of Field, and unified HDR [ColorGrading] on the main
      * [View]. All presets run through the same [ColorGrading.Builder] path with LUT quality,
@@ -13196,6 +13292,9 @@ class WorldRenderer(
         val powerPolicy = currentPowerLoadPolicy()
         val capOptionalPostFx = !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
         val grade = CinematicLook.resolveForSky(cinematicLook, latestEnvSample.sky)
+        val comparison = cinematicLookComparison.sanitized()
+        val referenceLook = comparison.referenceLook
+        val referenceGrade = referenceLook?.let { CinematicLook.resolveForSky(it, latestEnvSample.sky) }
         val effectiveFocusDistance = if (grade.dofEnabled && !capOptionalPostFx) {
             val cameraTargetDistance = CinematicLook.computeAutoFocusDistanceMeters(
                 pose = lastCameraPose,
@@ -13260,8 +13359,16 @@ class WorldRenderer(
         val pendingUltraPromotion =
             appliedColorGradingKey != null &&
                 appliedColorGradingKey?.lutQuality != colorGradingProfile.lutQuality
+        val candidateReferenceKey = referenceGrade?.let {
+            WorldRenderOptimization.buildColorGradingKey(
+                grade = it,
+                lutQuality = colorGradingProfile.lutQuality,
+                wideColorGamutEnabled = colorGradingProfile.wideColorGamutEnabled,
+            )
+        }
         if (
             !pendingUltraPromotion &&
+            !lookCompareDelegate.isComparisonDirty(comparison, candidateReferenceKey) &&
             appliedPostProcessPlan == plan &&
             appliedCinematicGrade == grade &&
             appliedColorGradingProfile == colorGradingProfile &&
@@ -13376,38 +13483,8 @@ class WorldRenderer(
         }
         if (previousColorGradingKey != targetColorGradingKey) {
             val oldGrading = appliedColorGrading
-            val toneMapper: ToneMapper = when (grade.toneMapper) {
-                ToneMapperCurve.LINEAR -> ToneMapper.Linear()
-                ToneMapperCurve.ACES -> ToneMapper.ACES()
-                ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
-                ToneMapperCurve.AGX -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.NONE)
-                ToneMapperCurve.AGX_PUNCHY -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.PUNCHY)
-                ToneMapperCurve.AGX_GOLDEN -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.GOLDEN)
-                ToneMapperCurve.PBR_NEUTRAL -> ToneMapper.PBRNeutral()
-                ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()
-            }
-            val threeWay = CinematicLook.threeWayWeights(grade)
-            val lutQuality = when (effectiveLutQuality) {
-                ColorGradingLutQuality.MEDIUM -> ColorGrading.QualityLevel.MEDIUM
-                ColorGradingLutQuality.HIGH -> ColorGrading.QualityLevel.HIGH
-                ColorGradingLutQuality.ULTRA -> ColorGrading.QualityLevel.ULTRA
-            }
-            val newGrading = ColorGrading.Builder()
-                .quality(lutQuality)
-                .gamutMapping(true)
-                .toneMapper(toneMapper)
-                .exposure(grade.exposureEv)
-                .contrast(grade.contrast)
-                .saturation(grade.saturation)
-                .whiteBalance(grade.temperature, grade.tint)
-                .shadowsMidtonesHighlights(
-                    threeWay.shadows,
-                    threeWay.midtones,
-                    threeWay.highlights,
-                    threeWay.ranges,
-                )
-                .build(engine)
-            view.colorGrading = newGrading
+            val newGrading = buildColorGrading(grade, effectiveLutQuality)
+            lookCompareDelegate.onActiveColorGradingReplaced(view, oldGrading, newGrading, comparison.bypassActive)
             appliedColorGrading = newGrading
             appliedColorGradingKey = targetColorGradingKey
             if (effectiveLutQuality == colorGradingProfile.lutQuality) {
@@ -13417,6 +13494,17 @@ class WorldRenderer(
                 engine.destroyColorGrading(oldGrading)
             }
         }
+        lookCompareDelegate.syncReferenceAndActiveBinding(
+            engine = engine,
+            view = view,
+            comparison = comparison,
+            referenceGrade = referenceGrade,
+            candidateReferenceKey = candidateReferenceKey,
+            colorGradingProfile = colorGradingProfile,
+            appliedColorGrading = appliedColorGrading,
+            nowNanos = nowNanos,
+            buildColorGrading = ::buildColorGrading,
+        )
 
         val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
             viewQualityDithering = tierPolicy.dithering,
@@ -13789,6 +13877,8 @@ class WorldRenderer(
             },
             outBatches = particleStepBatches,
             griefGuard = griefGuard,
+            mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
+            isHeadRiggedMesh = meshes::peekIsHeadRigged,
         ).batches
         val l = particleLeftScratch
         val u = particleUpScratch
@@ -14984,6 +15074,7 @@ class WorldRenderer(
                 appliedColorGrading = null
                 appliedColorGradingKey = null
                 lastColorGradingInputChangeNanos = null
+                lookCompareDelegate.destroy(engine)
                 engine.destroyColorGrading(neutralFallbackColorGrading)
                 waterPrimRenderer.destroy()
                 waterPrimSyncCache.clear()

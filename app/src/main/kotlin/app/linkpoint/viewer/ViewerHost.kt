@@ -85,7 +85,6 @@ import app.linkpoint.core.login.LoginFailureReason
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginTransportException
 import app.linkpoint.core.login.LoginValidationException
-import app.linkpoint.core.mcp.AutomationContextSnapshot
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationRuleEngine
 import app.linkpoint.core.mcp.BuiltInRoutines
@@ -159,6 +158,7 @@ import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraSnapAngle
+import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.FaceCaptureFrame
@@ -313,8 +313,11 @@ import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.land.LandWatchdogController
 import app.linkpoint.viewer.layout.LayoutPackStateController
+import app.linkpoint.viewer.layout.LpDockSlot
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
 import app.linkpoint.viewer.media.MediaPlayerFactory
@@ -355,6 +358,7 @@ import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.PlacesUiLogic
+import app.linkpoint.viewer.ui.SoftKeyHost
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.VoiceActionCoordinator
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -3027,6 +3031,9 @@ class ViewerHost(
     /** Active per-pack [LpLayoutState] managed by [LpLayoutPackSwitcher] and persisted via `mergeSave`. */
     val layoutState: StateFlow<LpLayoutState> = layoutPackController.layoutState
 
+    /** Set of panel IDs currently rolled up (shaded) to their titlebar strip in desktop floaters mode. */
+    val shadedLayoutPanels: StateFlow<Set<String>> = layoutPackController.shadedPanels
+
     /** Dynamic-sky IBL flag (design §6): on by default; Settings → Graphics toggles it. */
     val dynamicSkyIbl = MutableStateFlow(prefs.dynamicSkyIbl)
 
@@ -4494,9 +4501,7 @@ class ViewerHost(
                     glesMinor = minor,
                     filamentApiPreference = filamentGraphicsApi.value,
                     vulkanCapability = capability,
-                    vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                        prefs.vulkanAutoFallbackFingerprint,
-                    ),
+                    vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
                 )
             }
         },
@@ -4511,6 +4516,16 @@ class ViewerHost(
 
     /** Developer Mode switch gating the floating 3D Render Diagnostics Inspector on WorldScreen. */
     val developerModeEnabled = MutableStateFlow(prefs.developerModeEnabled)
+
+    /** Developer toggle forcing keypad / flip-phone navigation and soft-key bar on touch devices. */
+    val keypadModeOverrideEnabled = MutableStateFlow(prefs.keypadModeOverrideEnabled)
+
+    /** App-wide LIFO soft-key host coordinating screen and modal soft-key hints & hardware dispatch. */
+    val softKeyHost = SoftKeyHost(
+        isInterceptBlocked = {
+            worldInput.textInputFocused || worldInput.captureListener != null
+        },
+    )
 
     /** Performance Monitor overlay toggle on WorldScreen. */
     val performanceMonitorEnabled = MutableStateFlow(prefs.performanceMonitorEnabled)
@@ -4669,6 +4684,7 @@ class ViewerHost(
 
     /** Semantic Large Type typography scale across all layout packs. */
     val largeTypeEnabled = MutableStateFlow(prefs.largeTypeEnabled)
+    val desktopFloatersEnabled = MutableStateFlow(prefs.desktopFloatersEnabled)
 
     /** Debug builds only: a tab to switch to (set by an intent extra). */
     val debugTab = MutableStateFlow<String?>(null)
@@ -4794,6 +4810,9 @@ class ViewerHost(
 
     /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops. */
     val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
+
+    /** Ephemeral live A/B comparison state (press-and-hold bypass, split-wipe, pinned reference A). Never persisted. */
+    val cinematicLookComparison = MutableStateFlow(CinematicLookComparisonState.DEFAULT)
     val savedLookPresets = MutableStateFlow(prefs.loadSavedLookPresets())
 
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
@@ -10013,6 +10032,43 @@ class ViewerHost(
         layoutPackController.setPanelVisible(panelId, visible)
     }
 
+    fun updateLayoutViewport(widthDp: Int, heightDp: Int) {
+        layoutPackController.updateViewport(LpViewport(widthDp = widthDp, heightDp = heightDp))
+    }
+
+    fun floatLayoutPanel(panelId: String, rect: LpRect? = null) {
+        layoutPackController.floatPanel(panelId, rect)
+    }
+
+    fun focusLayoutPanel(panelId: String) {
+        layoutPackController.focusPanel(panelId)
+    }
+
+    fun minimiseLayoutPanel(panelId: String) {
+        layoutPackController.minimisePanel(panelId)
+    }
+
+    fun unminimiseLayoutPanel(panelId: String) {
+        layoutPackController.unminimisePanel(panelId)
+    }
+
+    fun closeLayoutPanel(panelId: String) {
+        layoutPackController.closePanel(panelId)
+    }
+
+    fun dockLayoutPanel(panelId: String, slot: LpDockSlot) {
+        layoutPackController.dockPanel(panelId, slot)
+    }
+
+    fun toggleLayoutPanelShaded(panelId: String) {
+        layoutPackController.togglePanelShaded(panelId)
+    }
+
+    fun setDesktopFloatersEnabled(enabled: Boolean) {
+        prefs.desktopFloatersEnabled = enabled
+        desktopFloatersEnabled.value = enabled
+    }
+
     fun setCrtEffectsEnabled(enabled: Boolean) {
         prefs.crtEffectsEnabled = enabled
         crtEffectsEnabled.value = enabled
@@ -12149,9 +12205,7 @@ class ViewerHost(
             glesMinor = cur.detectedGlesMinor,
             filamentApiPreference = filamentGraphicsApi.value,
             vulkanCapability = cur.vulkanCapability,
-            vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                prefs.vulkanAutoFallbackFingerprint,
-            ),
+            vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
         )
     }
 
@@ -12168,9 +12222,7 @@ class ViewerHost(
             glesMinor = cur.detectedGlesMinor,
             filamentApiPreference = api,
             vulkanCapability = cur.vulkanCapability,
-            vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                prefs.vulkanAutoFallbackFingerprint,
-            ),
+            vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
         )
     }
 
@@ -12211,9 +12263,7 @@ class ViewerHost(
                 glesMajor = major,
                 glesMinor = minor,
                 vulkanCapability = vulkanCapability,
-                vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                    prefs.vulkanAutoFallbackFingerprint,
-                ),
+                vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
             )
         }
         val probedRenderer = vulkanCapability.gpuRenderer.trim()
@@ -12453,9 +12503,7 @@ class ViewerHost(
                 glesMinor = cur.detectedGlesMinor,
                 filamentApiPreference = filamentGraphicsApi.value,
                 vulkanCapability = cur.vulkanCapability,
-                vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                    prefs.vulkanAutoFallbackFingerprint,
-                ),
+                vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
             ).copy(noticeDismissed = true)
         } else if (!cur.noticeDismissed) {
             renderBackendStatus.value = cur.copy(noticeDismissed = true)
@@ -12851,6 +12899,12 @@ class ViewerHost(
         prefs.developerModeEnabled = enabled
         developerModeEnabled.value = enabled
         bugReporter.recordBreadcrumb("settings", "3D diagnostic HUD ${if (enabled) "enabled" else "disabled"}")
+    }
+
+    fun setKeypadModeOverrideEnabled(enabled: Boolean) {
+        prefs.keypadModeOverrideEnabled = enabled
+        keypadModeOverrideEnabled.value = enabled
+        bugReporter.recordBreadcrumb("settings", "Keypad mode override ${if (enabled) "enabled" else "disabled"}")
     }
 
     fun setPerformanceMonitorEnabled(enabled: Boolean) {
@@ -13337,6 +13391,9 @@ class ViewerHost(
 
     /** Returns the active 3D renderer's current camera eye position in region coordinates, or `null` if unavailable. */
     fun currentCameraEyePosition(): Vec3? = activeRenderEngineRegistry.currentCameraEyePosition()
+
+    /** Returns the active mounted [WorldRenderEngine] if any, for live diagnostics capture. */
+    internal fun currentActiveWorldRenderEngine(): WorldRenderEngine? = _activeWorldRenderEngine.value ?: (activeRenderEngineRegistry.current() as? WorldRenderEngine)
 
     /**
      * Release evictable decoded asset buffers from JVM heap under Android memory pressure.

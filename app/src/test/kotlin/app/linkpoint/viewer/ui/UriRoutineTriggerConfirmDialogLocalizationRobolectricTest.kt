@@ -21,7 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "ja-w411dp-h891dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "+ja")
 class UriRoutineTriggerConfirmDialogLocalizationRobolectricTest {
 
     @get:Rule
