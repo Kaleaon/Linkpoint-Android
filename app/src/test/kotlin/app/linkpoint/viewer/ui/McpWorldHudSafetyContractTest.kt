@@ -20,7 +20,24 @@ class McpWorldHudSafetyContractTest {
         val candidates = listOf(File(relPath), File("app", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "WorldScreen.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldScreenStateHost.kt"),
+                File(file.parentFile, "WorldOverlaySheetHost.kt"),
+            )
+
+            "GlesWorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
+                File(file.parentFile, "GlesSceneDiagnostics.kt"),
+                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
+                File(file.parentFile, "GlesSpotProjector.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
@@ -63,7 +80,7 @@ class McpWorldHudSafetyContractTest {
 
         val minimapBlock = world
             .substringAfter("// Floating 3D Mini-Map HUD")
-            .substringBefore("// Bottom Sheet: Camera Modes")
+            .substringBefore("private fun WorldScreenState.WorldDockedOverlayBand(")
         assertFalse(
             "McpHudKillSwitchChip must not be gated inside the !zenMode minimap block",
             minimapBlock.contains("McpHudKillSwitchChip("),
