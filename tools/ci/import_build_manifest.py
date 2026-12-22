@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 """Canonical allowlist and file-selection manifest for the minimal `import-build` tree.
 
-Shared single source of truth used by:
-  - `tools/ci/check_import_build_budget.py`
-  - `tools/ci/export_sync_branches.py`
-so the file-budget guardrail and the `import-build` exporter cannot drift.
+Shared single source of truth used by `tools/ci/export_sync_branches.py`.
 """
 
 from __future__ import annotations

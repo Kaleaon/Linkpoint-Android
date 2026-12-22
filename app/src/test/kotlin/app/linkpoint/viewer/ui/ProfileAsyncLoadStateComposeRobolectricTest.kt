@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertWidthIsEqualTo
@@ -43,6 +44,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -745,5 +748,184 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
 
         assertEquals(Triple("Coral Bay", 128f, 64f), teleportedTarget)
         assertEquals(24f, teleportedZ)
+    }
+
+    @Test
+    fun profileScreenOtherResidentShowsTargetDataOnlineStatusAndSocialActions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "2nd_life")
+        app.host.imTarget.value = null
+        val otherId = UUID.fromString("55555555-6666-7777-8888-999999999999")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ProfileScreen(
+                    host = app.host,
+                    targetId = otherId,
+                    targetName = "Nova Resident",
+                    selfIdOverride = testAvatarId,
+                    loadProfile = { id ->
+                        AvatarProfile(
+                            id = id,
+                            about = "Architect of skyboxes",
+                            bornOn = "01/05/2020",
+                            partnerId = null,
+                            profileUrl = "",
+                            flags = 0L,
+                        )
+                    },
+                    loadPicks = { emptyList() },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("profile_display_name")
+            .assertIsDisplayed()
+            .assertTextContains("Nova Resident")
+        val _ = composeRule.onNodeWithTag("profile_status_line")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.presence_status_offline), substring = true)
+        val _ = composeRule.onNodeWithText("Architect of skyboxes").assertIsDisplayed()
+
+        // Other resident shows IM and offline-disabled Offer TP, never Edit Profile
+        composeRule.onNodeWithTag("profile_open_editor_btn").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("profile_offer_tp_btn")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("profile_im_btn")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(otherId to "Nova Resident", app.host.imTarget.value)
+
+        // Overflow exposes resident social actions + supplemental sheets
+        val _ = composeRule.onNodeWithTag("profile_overflow_btn").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("profile_menu_add_friend").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_menu_pay").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_menu_request_tp").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_menu_inventory_share").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_menu_invite_group").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_menu_mute").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_menu_classifieds").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_menu_notes").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_menu_report").assertIsDisplayed()
+    }
+
+    @Test
+    fun profileScreenSwitchingTargetIdResetsProfileAndPicksState() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "2nd_life")
+        val residentA = UUID.fromString("12121212-3434-5656-7878-909090909090")
+        val residentB = UUID.fromString("21212121-4343-6565-8787-090909090909")
+        var activeId by mutableStateOf(residentA)
+        var activeName by mutableStateOf("Resident Alpha")
+        val loadedProfileIds = mutableListOf<UUID>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ProfileScreen(
+                    host = app.host,
+                    targetId = activeId,
+                    targetName = activeName,
+                    selfIdOverride = testAvatarId,
+                    loadProfile = { id ->
+                        loadedProfileIds += id
+                        AvatarProfile(
+                            id = id,
+                            about = if (id == residentA) "Bio Alpha" else "Bio Beta",
+                            bornOn = "02/02/2022",
+                            partnerId = null,
+                            profileUrl = "",
+                            flags = if (id == residentB) ProfileFlagBits.ONLINE else 0L,
+                        )
+                    },
+                    loadPicks = { emptyList() },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Bio Alpha").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_display_name").assertTextContains("Resident Alpha")
+
+        composeRule.runOnUiThread {
+            activeId = residentB
+            activeName = "Resident Beta"
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(residentA, residentB), loadedProfileIds)
+        composeRule.onNodeWithText("Bio Alpha").assertDoesNotExist()
+        val _ = composeRule.onNodeWithText("Bio Beta").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_display_name").assertTextContains("Resident Beta")
+        val _ = composeRule.onNodeWithTag("profile_status_line")
+            .assertTextContains(app.getString(R.string.presence_status_online), substring = true)
+    }
+
+    @Test
+    fun profileScreenOwnProfileEditButtonOpensScopedExtrasSheet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "2nd_life")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ProfileScreen(
+                    host = app.host,
+                    targetId = testAvatarId,
+                    targetName = "Aria Linden",
+                    selfIdOverride = testAvatarId,
+                    loadProfile = { sampleProfile() },
+                    loadPicks = { emptyList() },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("profile_open_editor_btn")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("profile_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_tab_about").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_tab_picks").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_tab_classifieds").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_tab_notes").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_tab_groups").assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_add_friend_btn").assertDoesNotExist()
+    }
+
+    @Test
+    fun viewerHostOpenProfileRoutesToUnifiedFullScreenProfileWithReturnPreservation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val otherId = UUID.fromString("66666666-7777-8888-9999-aaaaaaaaaaaa")
+
+        host.openProfile(otherId, "Nova Resident")
+
+        assertEquals(otherId to "Nova Resident", host.profileTarget.value)
+        val tabReq = host.pendingTabNavigation.value
+        assertNotNull("openProfile must request tab navigation to MORE", tabReq)
+        assertEquals("MORE", tabReq!!.second)
+        assertEquals(tabReq.first, host.pendingTabReturnPreserve.value)
+
+        val moreReq = host.pendingMoreNavigation.value
+        assertNotNull("openProfile must request MoreScreen.PROFILE navigation", moreReq)
+        assertEquals("PROFILE", moreReq!!.second)
+        assertEquals(moreReq.first, host.pendingMorePush.value)
+
+        host.consumeTabNavigation(tabReq.first)
+        host.consumeMoreNavigation(moreReq.first)
+        assertNull(host.pendingTabNavigation.value)
+        assertNull(host.pendingTabReturnPreserve.value)
+        assertNull(host.pendingMoreNavigation.value)
+        assertNull(host.pendingMorePush.value)
+
+        host.dismissProfile()
+        assertNull(host.profileTarget.value)
     }
 }

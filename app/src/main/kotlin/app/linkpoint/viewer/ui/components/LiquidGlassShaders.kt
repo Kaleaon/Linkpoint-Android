@@ -68,6 +68,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -183,7 +184,8 @@ object LiquidGlassShaderSources {
 /**
  * Renders a Liquid Glass refractive frosted panel surface using:
  * - Real AGSL [RuntimeShader] (`REFRACTIVE_GLASS_AGSL`) on Android 13+ (API 33+) when [glassEnabled] is true
- * - Multi-stop translucent frosted sheen + specular bevel rim on API 26–32 or when [glassEnabled] is false
+ * - Multi-stop translucent frosted sheen + specular bevel rim on API 26–32 or software canvases when [glassEnabled] is true
+ * - Clean opaque (`alpha = 1f`) solid fill + crisp 1dp [borderColor] outline when [glassEnabled] is false
  */
 fun Modifier.liquidGlassSurface(
     tint: Color,
@@ -211,7 +213,20 @@ fun Modifier.liquidGlassSurface(
         null
     }
 
-    val agslShader: RuntimeShader? = if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    if (!glassEnabled) {
+        val opaqueFill = tint.copy(alpha = 1f)
+        return@drawWithCache onDrawBehind {
+            drawOpaqueGlassFallback(
+                fillColor = opaqueFill,
+                topCorner = topCorner,
+                asymmetricPath = asymmetricPath,
+                borderColor = borderColor,
+                drawRim = drawRim,
+            )
+        }
+    }
+
+    val agslShader: RuntimeShader? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         runCatching { RuntimeShader(LiquidGlassShaderSources.REFRACTIVE_GLASS_AGSL) }.getOrNull()
     } else {
         null
@@ -281,6 +296,35 @@ private fun liquidGlassSpecularCapBrush(
         1.0f to Color.Transparent,
     ),
 )
+
+private fun DrawScope.drawOpaqueGlassFallback(
+    fillColor: Color,
+    topCorner: CornerRadius,
+    asymmetricPath: Path?,
+    borderColor: Color,
+    drawRim: Boolean = true,
+) {
+    val opaqueFill = fillColor.copy(alpha = 1f)
+    val rimStroke = if (drawRim) Stroke(width = 1.dp.toPx()) else null
+    if (asymmetricPath != null) {
+        drawPath(path = asymmetricPath, color = opaqueFill)
+        if (rimStroke != null) {
+            drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
+        }
+    } else {
+        drawRoundRect(
+            color = opaqueFill,
+            cornerRadius = topCorner,
+        )
+        if (rimStroke != null) {
+            drawRoundRect(
+                color = borderColor,
+                cornerRadius = topCorner,
+                style = rimStroke,
+            )
+        }
+    }
+}
 
 private fun DrawScope.drawLiquidGlassSurface(
     agslShader: RuntimeShader?,
@@ -1624,16 +1668,19 @@ fun XmbSilkWaveBackdrop(
 }
 
 /**
- * Iconic Winamp 8-band segmented LED spectrum equalizer bar readout.
- * Uses theme semantic `ok` (bottom), `warn` (mid), and `error` (peak) colors so it stays
- * 100% palette-orthogonal and contrast-safe. Respects [rememberReducedMotionEnabled] by
- * freezing on its static bar pattern when reduced motion is active.
+ * Iconic Winamp segmented LED spectrum equalizer bar readout with falling peak-hold caps.
+ * Uses theme semantic `ok` (bottom), `warn` (mid), `error` (peak), and `onSurface` (peak cap)
+ * colors so it stays 100% palette-orthogonal and contrast-safe. Reads the animation phase
+ * [State] only inside [Canvas] draw scope to avoid per-frame recompositions, accepts optional
+ * live telemetry [levels], and respects [rememberReducedMotionEnabled] and
+ * [LocalDecorativeMotionAllowed] by freezing bars and peak caps on the static pattern.
  */
 @Composable
 fun WinampEqVisualizer(
     modifier: Modifier = Modifier,
     active: Boolean = true,
     bars: Int = 8,
+    levels: FloatArray? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -1645,9 +1692,9 @@ fun WinampEqVisualizer(
             reducedMotion = reducedMotion,
             decorativeMotionAllowed = decorativeMotionAllowed,
         )
-    val tick = if (shouldAnimate) {
+    val tickState: State<Float>? = if (shouldAnimate) {
         val transition = rememberInfiniteTransition(label = "winamp_eq")
-        val anim by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0f,
             targetValue = (2.0 * PI).toFloat(),
             animationSpec = infiniteRepeatable(
@@ -1656,28 +1703,39 @@ fun WinampEqVisualizer(
             ),
             label = "eq_phase",
         )
-        anim
     } else {
-        0.5f
+        null
     }
-    val baseWeights = remember { floatArrayOf(0.85f, 0.95f, 0.72f, 0.90f, 0.68f, 0.82f, 0.58f, 0.76f) }
-    val bandCount = bars.coerceIn(3, 12)
+    val bandCount = WinampEqMath.clampBandCount(bars)
+    val peaks = remember(bandCount) { FloatArray(bandCount) }
+    val peakCapColor = cs.onSurface.copy(alpha = 0.88f)
+    val unlitColor = cs.outlineVariant.copy(alpha = 0.22f)
 
     Canvas(
         modifier = modifier.testTag("winamp_eq_visualizer"),
     ) {
+        val tick = tickState?.value ?: WinampEqMath.STATIC_PHASE
         val bands = bandCount
-        val segments = 6
+        val segments = WinampEqMath.SEGMENTS
         val gapX = 2.dp.toPx()
         val gapY = 1.5.dp.toPx()
         val barW = ((size.width - gapX * (bands - 1)) / bands).coerceAtLeast(2f)
         val segH = ((size.height - gapY * (segments - 1)) / segments).coerceAtLeast(1.5f)
+        val peakCapH = (segH * 0.55f).coerceAtLeast(1.5f)
 
         for (b in 0 until bands) {
-            val weight = baseWeights[b % baseWeights.size]
-            val wave = abs(sin(tick * (1.1f + b * 0.23f) + b * 0.9f))
-            val level = ((0.22f + wave * 0.78f) * weight).coerceIn(0.16f, 1f)
-            val litCount = (level * segments).toInt().coerceIn(1, segments)
+            val level = WinampEqMath.resolveBandLevel(
+                bandIndex = b,
+                tick = tick,
+                levels = levels,
+            )
+            val peak = WinampEqMath.updatePeakHold(
+                peaks = peaks,
+                bandIndex = b,
+                currentLevel = level,
+                animate = shouldAnimate,
+            )
+            val litCount = WinampEqMath.litSegmentCount(level, segments)
             val left = b * (barW + gapX)
 
             for (s in 0 until segments) {
@@ -1688,9 +1746,19 @@ fun WinampEqVisualizer(
                     else -> lp.ok
                 }
                 drawRect(
-                    color = if (s < litCount) segColor else cs.outlineVariant.copy(alpha = 0.22f),
+                    color = if (s < litCount) segColor else unlitColor,
                     topLeft = Offset(left, top),
                     size = Size(barW, segH),
+                )
+            }
+
+            if (peak > 0f) {
+                val peakTop = (size.height * (1f - peak))
+                    .coerceIn(0f, (size.height - peakCapH).coerceAtLeast(0f))
+                drawRect(
+                    color = peakCapColor,
+                    topLeft = Offset(left, peakTop),
+                    size = Size(barW, peakCapH),
                 )
             }
         }
@@ -1833,14 +1901,11 @@ private class ThemedLiquidGlassNode(
 
     override fun ContentDrawScope.draw() {
         val cs = currentValueOf(LocalLinkpointColorScheme)
-        val lp = currentValueOf(LocalLinkpoint)
         val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
-        val tint = cs.surfaceContainerHigh.copy(alpha = alpha)
-        val highlight = lp.specularHighlight
-        val isLight = lp.isLight
+        val opaqueSurfaceColor = cs.surfaceContainerHigh.copy(alpha = 1f)
         val resolvedBorderColor = borderColor ?: ColorContrast.ensureMinContrast(
             fg = cs.outlineVariant,
-            bg = cs.surfaceContainerHigh.copy(alpha = 1f),
+            bg = opaqueSurfaceColor,
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
         val topRadiusPx = cornerRadius.toPx()
@@ -1866,7 +1931,24 @@ private class ThemedLiquidGlassNode(
             null
         }
 
-        val agslShader = if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (!glassEnabled) {
+            drawOpaqueGlassFallback(
+                fillColor = opaqueSurfaceColor,
+                topCorner = topCorner,
+                asymmetricPath = asymmetricPath,
+                borderColor = resolvedBorderColor,
+                drawRim = drawRim,
+            )
+            drawContent()
+            return
+        }
+
+        val lp = currentValueOf(LocalLinkpoint)
+        val tint = cs.surfaceContainerHigh.copy(alpha = alpha)
+        val highlight = lp.specularHighlight
+        val isLight = lp.isLight
+
+        val agslShader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (!shaderInitialized) {
                 cachedAgslShader = runCatching { RuntimeShader(LiquidGlassShaderSources.REFRACTIVE_GLASS_AGSL) }.getOrNull()
                 shaderInitialized = true
@@ -2006,5 +2088,73 @@ internal fun Modifier.themedSurfaceTreatment(
         }
 
         else -> this
+    }
+}
+
+internal object WinampEqMath {
+    const val MIN_BANDS: Int = 3
+    const val MAX_BANDS: Int = 16
+    const val SEGMENTS: Int = 6
+    const val STATIC_PHASE: Float = 0.5f
+    const val PEAK_DECAY_PER_FRAME: Float = 0.018f
+
+    private val baseWeights = floatArrayOf(0.85f, 0.95f, 0.72f, 0.90f, 0.68f, 0.82f, 0.58f, 0.76f)
+
+    fun clampBandCount(bars: Int): Int = bars.coerceIn(MIN_BANDS, MAX_BANDS)
+
+    fun harmonicMultiplier(bandIndex: Int): Int = 1 + (bandIndex.coerceAtLeast(0) % 3)
+
+    fun syntheticBandLevel(bandIndex: Int, tick: Float): Float {
+        val safeBand = bandIndex.coerceAtLeast(0)
+        val weight = baseWeights[safeBand % baseWeights.size]
+        val harmonic = harmonicMultiplier(safeBand)
+        val phase = tick.toDouble() * harmonic + safeBand * 0.9
+        val wave = abs(sin(phase)).toFloat()
+        return ((0.22f + wave * 0.78f) * weight).coerceIn(0.16f, 1f)
+    }
+
+    fun sanitizeLevel(raw: Float): Float = if (raw.isNaN()) 0f else raw.coerceIn(0f, 1f)
+
+    fun resolveBandLevel(
+        bandIndex: Int,
+        tick: Float,
+        levels: FloatArray?,
+    ): Float {
+        if (levels == null || levels.isEmpty()) {
+            return syntheticBandLevel(bandIndex, tick)
+        }
+        return if (bandIndex in levels.indices) {
+            sanitizeLevel(levels[bandIndex])
+        } else {
+            0f
+        }
+    }
+
+    fun litSegmentCount(level: Float, segments: Int = SEGMENTS): Int {
+        val safeSegments = segments.coerceAtLeast(1)
+        return (sanitizeLevel(level) * safeSegments).roundToInt().coerceIn(0, safeSegments)
+    }
+
+    fun updatePeakHold(
+        peaks: FloatArray,
+        bandIndex: Int,
+        currentLevel: Float,
+        animate: Boolean,
+        decayStep: Float = PEAK_DECAY_PER_FRAME,
+    ): Float {
+        val level = sanitizeLevel(currentLevel)
+        if (bandIndex !in peaks.indices) return level
+        val nextPeak = if (!animate) {
+            level
+        } else {
+            val previous = sanitizeLevel(peaks[bandIndex])
+            if (level >= previous) {
+                level
+            } else {
+                (previous - decayStep.coerceAtLeast(0f)).coerceAtLeast(level)
+            }
+        }
+        peaks[bandIndex] = nextPeak
+        return nextPeak
     }
 }
