@@ -1105,6 +1105,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioContentsTab.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
             )
@@ -1703,7 +1704,8 @@ class AccessibleControlsTest {
     fun modalEditorTextFieldsUseWorldTextInputFocusWithoutRawFocusMutations() {
         val migratedModals =
             mapOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt" to 15,
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt" to 13,
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt" to 2,
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt" to 1,
                 "src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt" to 1,
                 // Find, replace, go-to-line, and the source editor itself.
@@ -2059,6 +2061,7 @@ class AccessibleControlsTest {
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt",
             )
