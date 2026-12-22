@@ -958,7 +958,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_crystal_loader_content_description">Wird geladen</string>
     <string name="shell_crystal_logo_content_description">Linkpoint-Kristall-Logo</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
-    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // GESPERRT</string>
+    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // GESPERRT</string>
     <string name="shell_design_pack_link">VERBINDUNG</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
@@ -1437,6 +1437,14 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_split_cockpit_pane_search">Suche</string>
     <string name="shell_split_cockpit_pane_sound">Ton</string>
     <string name="shell_split_cockpit_pane_voice">Sprache</string>
+    <string name="shell_stargate_chevron_strip_state">Chevron %1$d von %2$d verriegelt: %3$s (%4$s)</string>
+    <string name="shell_stargate_sector_armory">Waffenkammer</string>
+    <string name="shell_stargate_sector_cartography">Kartografie</string>
+    <string name="shell_stargate_sector_command">Kommando</string>
+    <string name="shell_stargate_sector_comms">Kommunikation</string>
+    <string name="shell_stargate_sector_contacts">Kontakte</string>
+    <string name="shell_stargate_sector_gate_room">Torraum</string>
+    <string name="shell_stargate_sector_operations">Einsatzleitung</string>
     <string name="shell_state_off">AUS</string>
     <string name="shell_state_on">EIN</string>
     <plurals name="shell_tab_unread_count">
