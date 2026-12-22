@@ -126,6 +126,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
@@ -133,6 +134,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
@@ -1037,6 +1039,7 @@ private fun ColumnScope.LoginBrandHeader(
 
         LoginHeaderStyle.ORBITAL_BEACON -> {
             Row(
+                modifier = Modifier.testTag("login_header_orbital"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -1374,7 +1377,7 @@ private fun ColumnScope.LoginBrandHeader(
                             .background(cs.primary),
                     )
                     Text(
-                        text = "${layout.name} · ${stringResource(R.string.shell_login_tab_sign_in)}",
+                        text = "${layout.localizedName()} · ${stringResource(R.string.shell_login_tab_sign_in)}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = look.headerForeground,
@@ -1401,7 +1404,7 @@ private fun ColumnScope.LoginBrandHeader(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = layout.name,
+                        text = layout.localizedName(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = look.headerForeground,
@@ -1417,7 +1420,7 @@ private fun ColumnScope.LoginBrandHeader(
 
         LoginHeaderStyle.ART_DECO_RULE -> {
             ThemedArtDecoRuleHeader(
-                eyebrow = layout.name.uppercase(),
+                eyebrow = layout.localizedName().uppercase(),
                 subtitle = stringResource(R.string.shell_login_tab_sign_in).uppercase(),
                 headerLetterSpacing = layout.headerLetterSpacing,
                 modifier = Modifier.testTag("login_header_artdeco"),
@@ -2977,7 +2980,7 @@ private fun LoginTopBar(
             Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(
-                text = "${LayoutPacks.byKey(layoutKey).name} · ${Palettes.byKey(paletteKey).name}",
+                text = "${LayoutPacks.byKey(layoutKey).localizedName()} · ${Palettes.byKey(paletteKey).localizedName()}",
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 softWrap = false,
