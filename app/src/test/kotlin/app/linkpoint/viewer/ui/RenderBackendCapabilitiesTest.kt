@@ -34,7 +34,17 @@ class RenderBackendCapabilitiesTest {
             File("src/main/kotlin/app/linkpoint/viewer/$relativePath"),
             File("app/src/main/kotlin/app/linkpoint/viewer/$relativePath"),
         )
-        return candidates.first { it.isFile }.readText()
+        val file = candidates.first { it.isFile }
+        val files = when (file.name) {
+            "WorldScreen.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldScreenStateHost.kt"),
+                File(file.parentFile, "WorldOverlaySheetHost.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
