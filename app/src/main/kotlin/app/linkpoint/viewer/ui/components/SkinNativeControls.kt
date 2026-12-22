@@ -212,6 +212,7 @@ fun SkinSwitchIndicator(
             val trackFg = ColorContrast.bestOnColor(trackBg, cs.onPrimary, cs.onSurface, ColorContrast.WCAG_AA_TEXT)
             Row(
                 modifier = modifier
+                    .testTag("skin_switch_lcars")
                     .alpha(disabledAlpha)
                     .defaultMinSize(minWidth = 64.dp, minHeight = 28.dp)
                     .clip(pillShape)
@@ -230,7 +231,6 @@ fun SkinSwitchIndicator(
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("skin_switch_lcars"),
                     )
                     Box(
                         modifier = Modifier
@@ -253,7 +253,6 @@ fun SkinSwitchIndicator(
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("skin_switch_lcars"),
                     )
                 }
             }
@@ -706,14 +705,14 @@ fun SkinCheckboxIndicator(
         }
 
         CheckboxControlStyle.LCARS_PILL -> {
-            val pillShape = resolved.controlTrackShape
+            val boxShape = resolved.checkboxShape
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 24.dp, height = 18.dp)
-                    .clip(pillShape)
+                    .clip(boxShape)
                     .background(if (checked) cs.primary else cs.background)
-                    .border(1.5.dp, cs.primary, pillShape)
+                    .border(1.5.dp, cs.primary, boxShape)
                     .testTag("skin_checkbox_lcars"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1091,7 +1090,7 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.LCARS_PILL -> {
-            val pillShape = resolved.controlTrackShape
+            val pillShape = resolved.radioShape
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -1100,7 +1099,19 @@ fun SkinRadioIndicator(
                     .background(if (selected) cs.primary else cs.surfaceContainerHigh)
                     .border(1.dp, cs.primary, pillShape)
                     .testTag("skin_radio_lcars"),
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    val indicatorFg = ColorContrast.bestOnColor(cs.primary, cs.onPrimary, cs.onSurface, ColorContrast.WCAG_AA_TEXT)
+                    Box(
+                        modifier = Modifier
+                            .size(width = 10.dp, height = 6.dp)
+                            .clip(resolved.controlThumbShape)
+                            .background(indicatorFg)
+                            .testTag("skin_radio_lcars_indicator"),
+                    )
+                }
+            }
         }
 
         RadioControlStyle.STARGATE_CHAMFER -> {
