@@ -1861,4 +1861,95 @@ class LocalUiSoundsTest {
             player.simulateError()
         }
     }
+
+    @Test
+    fun `onSystemAudioPolicyChanged stops active chimes and custom tones without invalidating policy cache`() = withTempDir { dir ->
+        val blockedTransitions: List<Pair<String, (FakeSystemAudioBridge) -> Unit>> = listOf(
+            "silent" to { it.currentRingerMode = AudioManager.RINGER_MODE_SILENT },
+            "vibrate" to { it.currentRingerMode = AudioManager.RINGER_MODE_VIBRATE },
+            "dnd" to { it.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_NONE },
+            "in_call" to { it.currentAudioMode = AudioManager.MODE_IN_CALL },
+        )
+
+        for ((label, applyBlock) in blockedTransitions) {
+            val dispatcher = StandardTestDispatcher()
+            val testScope = TestScope(dispatcher)
+            val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.8f))
+            val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = false)
+            val clock = FakeClock(nowMs = 50_000L)
+            val bridge = FakeSystemAudioBridge()
+            val policyGate = SystemAudioPolicyGate(bridge)
+            val focusCoordinator = AppAudioFocusCoordinator(bridge)
+            val policyCoordinator = UiAudioPolicyCoordinator(
+                policyGate = policyGate,
+                audioFocusCoordinator = focusCoordinator,
+                isAppInForeground = { true },
+                isVoiceActive = { false },
+            )
+            val createdPlayers = mutableListOf<FakeUiCustomTonePlayer>()
+            val sounds = LocalUiSounds(
+                scope = testScope,
+                settings = settings,
+                cacheDir = dir,
+                poolFactory = { pool },
+                clockMs = { clock.nowMs },
+                ioDispatcher = dispatcher,
+                synthesizer = LocalUiSounds::synthesize,
+                policyCoordinator = policyCoordinator,
+                notificationToneProvider = { channel ->
+                    if (channel == BackgroundNotificationChannel.PRIVATE_IM) "content://tones/im-$label" else null
+                },
+                customTonePlayerFactory = { FakeUiCustomTonePlayer().also { createdPlayers += it } },
+            )
+
+            // Start an active SoundPool stream plus a pending load and an active custom tone.
+            assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+            testScope.runCurrent()
+            pool.completeLoad(pool.loadedSampleIds[0])
+            val activeStreamId = pool.playCalls.single().streamId
+
+            assertTrue(sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER))
+            testScope.runCurrent()
+            val pendingSampleId = pool.loadedSampleIds[1]
+
+            assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.PRIVATE_IM))
+            testScope.runCurrent()
+            val customPlayer = createdPlayers.single()
+            assertEquals(1, customPlayer.startCount)
+            assertTrue(policyCoordinator.isFocusHeld)
+            assertTrue(policyCoordinator.activeLeases > 0)
+
+            // Toggling Android touch sound effects off must NOT interrupt active custom chimes or streams.
+            bridge.soundEffectsOn = false
+            sounds.onSystemAudioPolicyChanged()
+            assertTrue("touch sound toggle must not stop stream for $label", pool.stoppedStreams.isEmpty())
+            assertEquals(0, customPlayer.stopCount)
+            assertEquals(0, customPlayer.releaseCount)
+            assertTrue(policyCoordinator.isFocusHeld)
+
+            // Transition to blocked OS policy stops streams, pending loads, and custom tones without cache invalidation.
+            applyBlock(bridge)
+            sounds.onSystemAudioPolicyChanged()
+            assertTrue("active stream should stop on $label", activeStreamId in pool.stoppedStreams)
+            assertEquals(1, customPlayer.stopCount)
+            assertEquals(1, customPlayer.releaseCount)
+            assertFalse(policyCoordinator.isFocusHeld)
+            assertEquals(0, policyCoordinator.activeLeases)
+            assertEquals(1, bridge.focusAbandonCount)
+            assertEquals(0, bridge.invalidateCachedStateCount)
+
+            // Pending load completing after policy stop must not play.
+            pool.completeLoad(pendingSampleId)
+            assertEquals(1, pool.playCalls.size)
+
+            // Repeat policy callback while idle must remain idempotent.
+            sounds.onSystemAudioPolicyChanged()
+            assertEquals(1, customPlayer.stopCount)
+            assertEquals(1, customPlayer.releaseCount)
+            assertEquals(1, bridge.focusAbandonCount)
+            assertEquals(0, bridge.invalidateCachedStateCount)
+
+            sounds.release()
+        }
+    }
 }
