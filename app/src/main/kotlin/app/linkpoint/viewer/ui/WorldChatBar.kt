@@ -106,10 +106,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
@@ -129,7 +131,6 @@ import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
-import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -1503,6 +1504,7 @@ fun WorldChatBar(
     val lp = LocalLinkpoint.current
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val context = LocalContext.current
     val performHaptic = rememberHapticPerformer()
     val focusManager = LocalFocusManager.current
@@ -1683,13 +1685,18 @@ fun WorldChatBar(
         }
     }
 
-    val shape: Shape = look.inputShape
     val feedShape: Shape = look.feedShape
     val containerColor = look.panelSurface.copy(alpha = 0.90f)
     val border: BorderStroke? = resolveWorldChatBarBorder(
         pack = pack,
         look = look,
         inputFocused = inputFocused,
+    )
+    val chatBarSurfaceConfig = resolveWorldChatBarSurfaceConfig(
+        navChrome = pack.navChrome,
+        look = look,
+        inputFocused = inputFocused,
+        glassEnabled = glassEnabled,
     )
 
     val scope = rememberCoroutineScope()
@@ -1975,11 +1982,6 @@ fun WorldChatBar(
                     .fillMaxWidth()
                     .bevel3DFrame(raised = true, thickness = 1.5.dp)
 
-            NavChrome.FRUTIGER_AERO ->
-                Modifier
-                    .fillMaxWidth()
-                    .frutigerAeroGloss(cornerRadius = 28.dp, tint = cs.surfaceContainerHigh)
-
             else -> Modifier.fillMaxWidth()
         }
 
@@ -1988,10 +1990,10 @@ fun WorldChatBar(
             .then(if (onInputBarHeightChanged != null) Modifier.onSizeChanged { onInputBarHeightChanged(it.height) } else Modifier)
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
-            shape = shape,
-            containerColor = if (pack.navChrome == NavChrome.LIQUID_GLASS) Color.Transparent else containerColor,
+            shape = chatBarSurfaceConfig.shape,
+            containerColor = chatBarSurfaceConfig.containerColor,
             contentColor = cs.onSurface,
-            border = if (pack.navChrome == NavChrome.LIQUID_GLASS) null else border,
+            border = chatBarSurfaceConfig.border,
             useDefaultBorder = false,
             tonalElevation = resolveWorldChatBarTonalElevation(pack = pack, look = look),
             modifier = surfaceModifier,

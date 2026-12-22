@@ -259,7 +259,11 @@ internal fun panelChromeStyle(
     val shape: Shape = resolved.panelShape
     val containerColor = resolveChromeSurfaceContainerColor(
         pack = pack,
-        fallbackContainerColor = resolved.panelSurface,
+        fallbackContainerColor = if (look.card == CardStyle.FLAT) {
+            resolved.viewportOverlaySurface
+        } else {
+            resolved.panelSurface
+        },
     )
     val border: BorderStroke? = when {
         pack.navChrome == NavChrome.WINAMP_CLASSIC ||
@@ -272,6 +276,8 @@ internal fun panelChromeStyle(
             BorderStroke(pack.borderWidth.coerceAtLeast(1.dp), accentColor.copy(alpha = 0.78f))
 
         look.card == CardStyle.CHAMFER -> BorderStroke(1.25.dp, accentColor.copy(alpha = 0.65f))
+
+        look.card == CardStyle.FLAT -> resolved.viewportOverlayBorder
 
         look.card == CardStyle.BEVEL || look.card == CardStyle.GLOSS -> resolved.panelBorder
 
@@ -387,7 +393,11 @@ internal fun panelChromeStyle(
     val subtitleColor = when {
         look.card == CardStyle.CAP || pack.navChrome == NavChrome.WINAMP_CLASSIC -> colorScheme.secondary
 
-        look.card == CardStyle.FLAT -> ColorContrast.ensureMinContrast(accentColor, colorScheme.surface, ColorContrast.WCAG_AA_TEXT)
+        look.card == CardStyle.FLAT -> ColorContrast.ensureMinContrast(
+            accentColor,
+            resolved.viewportOverlaySurface.copy(alpha = 1f),
+            ColorContrast.WCAG_AA_TEXT,
+        )
 
         look.head == HeadStyle.TITLEBAR -> headerFg
 
@@ -853,7 +863,7 @@ internal fun hudSurfaceColors(
         pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> colorScheme.background
         pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> colorScheme.background
         pack.navChrome == NavChrome.LIQUID_GLASS -> colorScheme.surfaceContainerHigh
-        else -> resolved.panelSurface.copy(alpha = 1f)
+        else -> resolved.viewportOverlaySurface.copy(alpha = 1f)
     }
     val preferredFg = contentColorOverride ?: colorScheme.onSurface
     val fg = ColorContrast.bestOnColor(

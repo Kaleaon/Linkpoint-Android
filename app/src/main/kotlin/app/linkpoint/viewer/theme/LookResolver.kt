@@ -324,9 +324,11 @@ data class ResolvedLook(
     val tileSurface: Color,
     val sectionSurface: Color,
     val panelSurface: Color,
+    val viewportOverlaySurface: Color,
     val cardContentColor: Color,
     val cardBorder: BorderStroke?,
     val panelBorder: BorderStroke?,
+    val viewportOverlayBorder: BorderStroke?,
     val cardAccentBarWidth: Dp,
     val cardAccentBarColor: Color,
     val cardTopRuleWidth: Dp,
@@ -791,6 +793,7 @@ object LookResolver {
         NavChrome.TOP_PIVOT,
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
+        NavChrome.LEFT_RAIL,
         -> RectangleShape
 
         NavChrome.CYBERPUNK,
@@ -799,7 +802,6 @@ object LookResolver {
 
         NavChrome.PIP_BOY,
         NavChrome.BOTTOM_TERMINAL,
-        NavChrome.LEFT_RAIL,
         NavChrome.BOTTOM_EDITORIAL,
         -> RoundedCornerShape(2.dp)
 
@@ -924,6 +926,7 @@ object LookResolver {
         NavChrome.LCARS_SPLIT_FRAME -> SliderTrackStyle.SEGMENTED_PILLS
 
         NavChrome.SWISS_GRID,
+        NavChrome.LEFT_RAIL,
         NavChrome.BOTTOM_EDITORIAL,
         -> SliderTrackStyle.HAIRLINE
 
@@ -932,7 +935,6 @@ object LookResolver {
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
         NavChrome.PSP_XMB,
-        NavChrome.LEFT_RAIL,
         -> SliderTrackStyle.SHARP
 
         NavChrome.SKEUOMORPH -> SliderTrackStyle.TACTILE_GROOVE
@@ -958,6 +960,7 @@ object LookResolver {
         NavChrome.PIP_BOY,
         NavChrome.STARGATE_COMMAND,
         NavChrome.TOP_PIVOT,
+        NavChrome.LEFT_RAIL,
         -> RectangleShape
 
         NavChrome.CYBERPUNK -> CutCornerShape(6.dp)
@@ -967,7 +970,6 @@ object LookResolver {
         NavChrome.BOTTOM_DOCK,
         NavChrome.BOTTOM_TERMINAL,
         NavChrome.LCARS_SPLIT_FRAME,
-        NavChrome.LEFT_RAIL,
         NavChrome.BOTTOM_EDITORIAL,
         NavChrome.ORBITAL_HUD,
         NavChrome.COMPACT_DOCK,
@@ -1327,6 +1329,22 @@ object LookResolver {
             CardStyle.RULE, CardStyle.QUIET -> if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
             else -> cardBorder
         }
+        val viewportOverlaySurface = if (look.card == CardStyle.FLAT) {
+            colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
+        } else {
+            panelSurface
+        }
+        val viewportOverlayBorder = if (look.card == CardStyle.FLAT) {
+            val overlayBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
+                fg = rawBorderColor,
+                bg1 = Color.Black,
+                bg2 = viewportOverlaySurface.copy(alpha = 1f),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            BorderStroke(1.dp, overlayBorderColor)
+        } else {
+            panelBorder
+        }
 
         val cardAccentBarWidth = when (look.card) {
             CardStyle.CAP -> 10.dp
@@ -1498,9 +1516,11 @@ object LookResolver {
             tileSurface = tileSurface,
             sectionSurface = sectionSurface,
             panelSurface = panelSurface,
+            viewportOverlaySurface = viewportOverlaySurface,
             cardContentColor = cardContentColor,
             cardBorder = cardBorder,
             panelBorder = panelBorder,
+            viewportOverlayBorder = viewportOverlayBorder,
             cardAccentBarWidth = cardAccentBarWidth,
             cardAccentBarColor = cardAccentBarColor,
             cardTopRuleWidth = cardTopRuleWidth,

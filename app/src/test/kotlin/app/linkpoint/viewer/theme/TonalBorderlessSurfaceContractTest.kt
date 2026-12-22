@@ -10,6 +10,7 @@ import app.linkpoint.viewer.ui.components.resolveSegmentedSubViewBarBorder
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.resolveWorldChatBarBorder
+import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
 import app.linkpoint.viewer.ui.resolveWorldChatBarTonalElevation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -167,11 +168,25 @@ class TonalBorderlessSurfaceContractTest {
 
             val unfocusedBorder = resolveWorldChatBarBorder(pack, resolved, inputFocused = false)
             val focusedBorder = resolveWorldChatBarBorder(pack, resolved, inputFocused = true)
+            val unfocusedSurface = resolveWorldChatBarSurfaceConfig(
+                navChrome = pack.navChrome,
+                look = resolved,
+                inputFocused = false,
+                glassEnabled = true,
+            )
+            val focusedSurface = resolveWorldChatBarSurfaceConfig(
+                navChrome = pack.navChrome,
+                look = resolved,
+                inputFocused = true,
+                glassEnabled = true,
+            )
             val tonalElevation = resolveWorldChatBarTonalElevation(pack, resolved)
 
             if (pack.navChrome == NavChrome.M3_EXPRESSIVE) {
                 assertNull("M3_EXPRESSIVE WorldChatBar must be borderless when unfocused", unfocusedBorder)
                 assertNotNull("M3_EXPRESSIVE WorldChatBar must preserve focus border when focused", focusedBorder)
+                assertNull("M3_EXPRESSIVE WorldChatBar surface config must be borderless when unfocused", unfocusedSurface.border)
+                assertNotNull("M3_EXPRESSIVE WorldChatBar surface config must preserve focus border when focused", focusedSurface.border)
                 assertEquals(
                     "M3_EXPRESSIVE WorldChatBar must apply cardElevation as tonalElevation",
                     resolved.cardElevation,

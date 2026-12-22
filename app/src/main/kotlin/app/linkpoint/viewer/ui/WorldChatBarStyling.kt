@@ -2,11 +2,52 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+
+internal data class WorldChatBarSurfaceConfig(
+    val shape: Shape,
+    val containerColor: Color,
+    val border: BorderStroke?,
+)
+
+internal fun resolveWorldChatBarSurfaceConfig(
+    navChrome: NavChrome,
+    look: ResolvedLook,
+    inputFocused: Boolean,
+    glassEnabled: Boolean,
+): WorldChatBarSurfaceConfig {
+    val defaultBorder = if (
+        navChrome == NavChrome.WINAMP_CLASSIC || navChrome == NavChrome.WIN95_CLASSIC
+    ) {
+        look.borderStroke(Color.Transparent, width = 0.5.dp)
+    } else {
+        look.borderStroke(
+            color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
+        )
+    }
+    val shape = if (navChrome == NavChrome.FRUTIGER_AERO) look.panelShape else look.inputShape
+    val containerColor = if (navChrome == NavChrome.LIQUID_GLASS) {
+        Color.Transparent
+    } else {
+        look.panelSurface.copy(alpha = 0.90f)
+    }
+    val border = when {
+        navChrome == NavChrome.LIQUID_GLASS -> null
+        navChrome == NavChrome.FRUTIGER_AERO && glassEnabled && !inputFocused -> null
+        navChrome == NavChrome.M3_EXPRESSIVE && !inputFocused -> null
+        else -> defaultBorder
+    }
+    return WorldChatBarSurfaceConfig(
+        shape = shape,
+        containerColor = containerColor,
+        border = border,
+    )
+}
 
 internal fun resolveWorldChatBarBorder(
     pack: LayoutPack,
