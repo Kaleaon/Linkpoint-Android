@@ -1839,6 +1839,7 @@ internal object SkinContractsVerifier {
                     "BRUTALIST_FRAME",
                     "SKEUOMORPH_TACTILE",
                     "CYBERPUNK_CHAMFER",
+                    "STARGATE_COMMAND",
                     "LCARS_CAP",
                     "MAC_AQUA_PINSTRIPE",
                     "CRT_TERMINAL",
