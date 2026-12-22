@@ -413,7 +413,7 @@ class ChatAndPeopleHubTest {
 
     @Test
     fun chatHubAdoptsActionSheetThreadSwitchersRichCardsAndGroupRoster() {
-        val chatSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText()
+        val chatSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText() + "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt").readText()
         val richSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt").readText()
 
         // Permanent per-message buttons removed
