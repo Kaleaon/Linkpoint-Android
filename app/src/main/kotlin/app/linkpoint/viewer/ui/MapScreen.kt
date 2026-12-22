@@ -2273,10 +2273,19 @@ private fun WorldMapCanvasPanel(
                 }
             }
 
-            val zoomStackLayout = MapScreenAccessibility.resolveZoomStackLayout(
+            val resolvedZoomStackLayout = MapScreenAccessibility.resolveZoomStackLayout(
                 availableCanvasHeightDp = maxHeight.value,
                 reservedBottomDp = reservedBottomDp,
             )
+            val zoomStackLayout = when {
+                resolvedZoomStackLayout == MapScreenAccessibility.MapZoomStackLayout.GRID_2X2 &&
+                    maxWidth < 224.dp -> MapScreenAccessibility.MapZoomStackLayout.VERTICAL
+
+                resolvedZoomStackLayout == MapScreenAccessibility.MapZoomStackLayout.GRID_2X2 &&
+                    maxWidth < 300.dp -> MapScreenAccessibility.MapZoomStackLayout.HORIZONTAL
+
+                else -> resolvedZoomStackLayout
+            }
             val floatingSearchEndInset = when (zoomStackLayout) {
                 MapScreenAccessibility.MapZoomStackLayout.VERTICAL -> 64.dp
                 MapScreenAccessibility.MapZoomStackLayout.GRID_2X2 -> 112.dp
@@ -2286,6 +2295,8 @@ private fun WorldMapCanvasPanel(
                 MapScreenAccessibility.MapZoomStackLayout.HORIZONTAL -> 62.dp
                 else -> 8.dp
             }
+            val placeFloatingSearchAndHudSideBySide =
+                maxHeight < 220.dp && (maxWidth - 8.dp - floatingSearchEndInset) >= 340.dp
 
             // 2.5. Floating Top-Left Search Overlay (compact portrait) + Grid Coordinate HUD
             val gridHudChip: @Composable (Modifier) -> Unit = { chipModifier ->
@@ -2296,14 +2307,14 @@ private fun WorldMapCanvasPanel(
                     containerColor = cs.surfaceContainer.copy(alpha = 0.92f),
                     borderColor = cs.outlineVariant,
                 ) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .minimumInteractiveComponentSize()
                                 .audioClickable(role = Role.Button) {
                                     onJumpGridXInputChange(floor(viewport.centerGridX).toInt().toString())
@@ -2387,20 +2398,44 @@ private fun WorldMapCanvasPanel(
                         ),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    WorldMapFloatingSearchBar(
-                        destination = destination,
-                        onDestinationChange = onUserSearchInputChange,
-                        parsedDestination = parsedDestination,
-                        isConnected = isConnected,
-                        isSearching = isSearching,
-                        onFind = { onTriggerRegionSearch(destination, false, null) },
-                        onImeSearch = {
-                            val query = parsedDestination?.region?.takeIf { it.isNotBlank() } ?: destination
-                            onTriggerRegionSearch(query, true, parsedDestination)
-                        },
-                        inputModifier = Modifier.worldTextInputFocus(host.worldInput),
-                    )
-                    gridHudChip(Modifier)
+                    if (placeFloatingSearchAndHudSideBySide) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            WorldMapFloatingSearchBar(
+                                destination = destination,
+                                onDestinationChange = onUserSearchInputChange,
+                                parsedDestination = parsedDestination,
+                                isConnected = isConnected,
+                                isSearching = isSearching,
+                                onFind = { onTriggerRegionSearch(destination, false, null) },
+                                onImeSearch = {
+                                    val query = parsedDestination?.region?.takeIf { it.isNotBlank() } ?: destination
+                                    onTriggerRegionSearch(query, true, parsedDestination)
+                                },
+                                modifier = Modifier.weight(1f),
+                                inputModifier = Modifier.worldTextInputFocus(host.worldInput),
+                            )
+                            gridHudChip(Modifier)
+                        }
+                    } else {
+                        WorldMapFloatingSearchBar(
+                            destination = destination,
+                            onDestinationChange = onUserSearchInputChange,
+                            parsedDestination = parsedDestination,
+                            isConnected = isConnected,
+                            isSearching = isSearching,
+                            onFind = { onTriggerRegionSearch(destination, false, null) },
+                            onImeSearch = {
+                                val query = parsedDestination?.region?.takeIf { it.isNotBlank() } ?: destination
+                                onTriggerRegionSearch(query, true, parsedDestination)
+                            },
+                            inputModifier = Modifier.worldTextInputFocus(host.worldInput),
+                        )
+                        gridHudChip(Modifier)
+                    }
                     WorldMapFloatingSearchResultsOverlay(
                         isSearching = isSearching,
                         searchError = searchError,
@@ -2981,7 +3016,10 @@ internal fun WorldMapDirectionalPanBar(
         containerColor = cs.surfaceContainer.copy(alpha = 0.90f),
         borderColor = cs.outlineVariant,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(
+            horizontalArrangement = Arrangement.Center,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             ThemedIconButton(
                 onClick = onPanWest,
                 modifier = Modifier

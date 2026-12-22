@@ -9,9 +9,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -359,6 +361,11 @@ class ThemedToolPanelStyleTest {
                         "${pack.key} FROSTED with override must keep opaque override color",
                         overrideColor,
                         resolveChromeSurfaceContainerColor(pack, overrideColor, hasContainerColorOverride = true),
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED with override must keep Surface border",
+                        glassOffStyle.border,
+                        resolveChromeSurfaceBorder(pack, glassOffStyle.border, hasContainerColorOverride = true, glassEnabled = true),
                     )
                     val fallbackBorder = resolved.panelBorder ?: BorderStroke(1.dp, cs.outlineVariant)
                     val defaultHudBorder = resolveHudSurfaceBorderPolicy(
@@ -730,6 +737,49 @@ class ThemedToolPanelStyleTest {
             assertTrue(
                 "M3_EXPRESSIVE floating button border (active=$active) contrast ${"%.2f".format(ratio)}:1 < 3.0:1",
                 ratio >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            )
+        }
+    }
+
+    @Test
+    fun pressEditorialPanelChromeStyleUsesSerifMastheadWithNegativeTracking() {
+        val palette = Palettes.ALL.first()
+        val press = LayoutPacks.PRESS
+        assertEquals(HeadStyle.EDITORIAL, press.look.head)
+        val cs = buildLinkpointColorScheme(palette, press)
+        val extra = buildLinkpointExtraColors(palette, press)
+
+        for (largeType in listOf(false, true)) {
+            val typo = LayoutPacks.typographyFor(press, largeTypeEnabled = largeType)
+            val style = panelChromeStyle(
+                pack = press,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+
+            assertEquals(
+                "Press panel title must use Source Serif 4 (largeType=$largeType)",
+                PackFontRegistry.SOURCE_SERIF_4,
+                style.titleStyle.fontFamily,
+            )
+            assertEquals(FontWeight.SemiBold, style.titleStyle.fontWeight)
+            assertEquals((-0.25f).sp, style.titleStyle.letterSpacing)
+            assertTrue("Press panel title tracking must be negative", style.titleStyle.letterSpacing.value < 0f)
+            assertEquals(
+                typo.titleLarge.fontSize.value * 1.12f,
+                style.titleStyle.lineHeight.value,
+                0.01f,
+            )
+            assertEquals(
+                LayoutPacks.editorialMastheadTitleStyle(press, typo),
+                style.titleStyle,
+            )
+            assertEquals(PackFontRegistry.SOURCE_SERIF_4, style.subtitleStyle.fontFamily)
+            assertTrue(
+                "Press panel subtitle lineHeight must be >= 1.5x (largeType=$largeType)",
+                style.subtitleStyle.lineHeight.value / style.subtitleStyle.fontSize.value >= 1.5f,
             )
         }
     }
