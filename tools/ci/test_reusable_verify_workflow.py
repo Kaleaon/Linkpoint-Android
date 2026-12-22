@@ -6,10 +6,15 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import subprocess
+import sys
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import prune_actions_caches
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CI_YML = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+OPENSIM_LIVE_YML = REPO_ROOT / ".github" / "workflows" / "opensim-live.yml"
 REUSABLE_VERIFY_YML = REPO_ROOT / ".github" / "workflows" / "reusable-verify.yml"
 BENCHMARK_BASELINE_REFRESH_YML = (
     REPO_ROOT / ".github" / "workflows" / "benchmark-baseline-refresh.yml"
@@ -23,10 +28,16 @@ THERMAL_STABILITY_BASELINE_REFRESH_YML = (
 PUBLISH_YML = REPO_ROOT / ".github" / "workflows" / "publish.yml"
 EXPECTED_CACHE_SHA = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 
+CANONICAL_SETUP_GRADLE_WRITERS = {"app-build"}
+
 CANONICAL_BUILD_CACHE_WRITERS = {
     "core-and-mockgrid": (
         "core",
         ["core-"],
+    ),
+    "app-test-and-lint": (
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
     ),
     "app-build": (
         "app-build",
@@ -40,33 +51,29 @@ CANONICAL_BUILD_CACHE_WRITERS = {
 
 EXPECTED_BUILD_CACHE_SPECS = {
     **CANONICAL_BUILD_CACHE_WRITERS,
-    "app-test-and-lint": (
-        "app-build",
-        ["app-build-", "core-"],
-    ),
     "app-lint-debug": (
-        "app-build",
-        ["app-build-", "core-"],
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
     ),
     "app-lint-release": (
         "app-build",
         ["app-build-", "core-"],
     ),
     "app-instrumentation": (
-        "app-build",
-        ["app-build-", "core-"],
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
     ),
     "app-macrobenchmark": (
-        "app-build",
-        ["app-build-", "core-"],
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
     ),
     "import-build-compile": (
-        "app-build",
-        ["app-build-", "core-"],
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
     ),
     "benchmarks": (
-        "app-build",
-        ["app-build-", "core-"],
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
     ),
 }
 
@@ -83,6 +90,11 @@ EXPECTED_IMPORT_BUILD_CONFIG_CACHE_HASH = (
 )
 
 EXPECTED_MODE_SCOPED_CONFIG_CACHE_KEYS = {
+    "app-build": (
+        "gradle-config-cache-v3-${{ runner.os }}-app-build-"
+        f"${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}-"
+        "${{ github.sha }}-${{ github.run_attempt }}"
+    ),
     "core-and-mockgrid": (
         "gradle-config-cache-v2-${{ runner.os }}-core-and-mockgrid-"
         "${{ github.event_name == 'pull_request' && 'pr' || 'full' }}-"
@@ -152,17 +164,17 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 ]
                 self.assertEqual(len(setup_gradle_steps), 1, f"{job_id}: expected 1 setup-gradle step")
                 cache_ro = setup_gradle_steps[0].get("with", {}).get("cache-read-only")
-                if is_canonical_writer:
+                if job_id in CANONICAL_SETUP_GRADLE_WRITERS:
                     self.assertEqual(
                         cache_ro,
                         "${{ github.event_name == 'pull_request' }}",
-                        f"{job_id}: canonical writer must allow non-PR setup-gradle cache writes",
+                        f"{job_id}: canonical setup-gradle writer must allow non-PR cache writes",
                     )
                 else:
                     self.assertIs(
                         cache_ro,
                         True,
-                        f"{job_id}: non-canonical job must set setup-gradle cache-read-only: true",
+                        f"{job_id}: non-canonical setup-gradle job must set cache-read-only: true",
                     )
 
                 build_restores = [
@@ -207,6 +219,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn("!cancelled()", build_save_if)
                     self.assertIn("github.event_name != 'pull_request'", build_save_if)
                     self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", build_save_if)
+                    if job_id == "app-test-and-lint":
+                        self.assertIn("needs.preflight.outputs.app == 'true'", build_save_if)
 
                     prune_steps = [
                         (idx, s)
@@ -286,25 +300,104 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 )
                 self.assertIn("steps.restore-config-cache.outcome == 'success'", config_save_if)
                 self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", config_save_if)
+                if job_id == "app-build":
+                    self.assertIn(
+                        f"gradle-config-cache-v3-${{{{ runner.os }}}}-app-build-${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}-",
+                        str(config_restores[0]["with"].get("restore-keys") or ""),
+                    )
+                    self.assertIn("steps.app-build-gradle.outputs.save_config_cache == 'true'", config_save_if)
                 if job_id == "app-test-and-lint":
                     self.assertIn("needs.preflight.outputs.app == 'true'", config_save_if)
 
     def test_ci_workflow_prunes_superseded_build_caches_on_main_push_only(self) -> None:
         ci_wf = _load_workflow(CI_YML)
         self.assertEqual(ci_wf.get("permissions"), {"contents": "read"})
+        for job_id, job in ci_wf["jobs"].items():
+            if job_id != "prune-superseded-caches":
+                self.assertNotIn(
+                    "actions",
+                    job.get("permissions") or {},
+                    f"{job_id}: only prune-superseded-caches may request actions: write",
+                )
         prune_job = ci_wf["jobs"]["prune-superseded-caches"]
         self.assertEqual(prune_job.get("needs"), ["verify"])
-        self.assertEqual(prune_job.get("permissions"), {"actions": "write"})
+        self.assertEqual(
+            prune_job.get("permissions"),
+            {"contents": "read", "actions": "write"},
+        )
         prune_if = str(prune_job.get("if") or "")
         self.assertIn("github.event_name == 'push'", prune_if)
         self.assertIn("github.ref == 'refs/heads/main'", prune_if)
         self.assertIn("!cancelled()", prune_if)
+        steps = prune_job.get("steps", [])
+        checkout_steps = [
+            s for s in steps
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/checkout@")
+        ]
+        self.assertEqual(len(checkout_steps), 1, "prune-superseded-caches must check out tools/ci")
+        self.assertEqual(checkout_steps[0].get("with", {}).get("sparse-checkout"), "tools/ci")
         run_script = "\n".join(
-            str(s.get("run") or "") for s in prune_job.get("steps", []) if isinstance(s, dict)
+            str(s.get("run") or "") for s in steps if isinstance(s, dict)
         )
-        self.assertIn("actions/caches?ref=refs/heads/main&per_page=100", run_script)
-        self.assertIn("gradle-build-cache-v2-", run_script)
-        self.assertIn("gh api -X DELETE", run_script)
+        self.assertIn("python3 tools/ci/prune_actions_caches.py", run_script)
+        self.assertIn('--repo "${GITHUB_REPOSITORY}"', run_script)
+        for prefix, _ in CANONICAL_BUILD_CACHE_WRITERS.values():
+            expected_key_prefix = f"gradle-build-cache-v2-Linux-{prefix}-"
+            self.assertEqual(
+                prune_actions_caches.CANONICAL_BUILD_CACHE_PREFIXES.get(expected_key_prefix),
+                prefix,
+                f"prune_actions_caches.py must register canonical build cache scope {prefix!r}",
+            )
+
+    def test_opensim_live_workflow_uses_readonly_setup_gradle_and_main_seeded_opensim_dist(self) -> None:
+        wf = _load_workflow(OPENSIM_LIVE_YML)
+        for job_id, expects_save in (
+            ("opensim-live-gate", True),
+            ("opensim-workload-benchmarks", True),
+        ):
+            with self.subTest(job=job_id):
+                steps = wf["jobs"][job_id]["steps"]
+                for step in steps:
+                    if not isinstance(step, dict):
+                        continue
+                    uses = str(step.get("uses") or "")
+                    self.assertFalse(
+                        uses.startswith("actions/cache@"),
+                        f"{job_id}: expected split actions/cache/restore+save, found {uses}",
+                    )
+                gradle_steps = [
+                    s for s in steps
+                    if isinstance(s, dict)
+                    and str(s.get("uses") or "").startswith("gradle/actions/setup-gradle@")
+                ]
+                self.assertEqual(len(gradle_steps), 1)
+                self.assertIs(
+                    gradle_steps[0].get("with", {}).get("cache-read-only"),
+                    True,
+                    f"{job_id}: opensim-live.yml must keep setup-gradle read-only",
+                )
+                dist_restores = [
+                    s for s in steps
+                    if isinstance(s, dict)
+                    and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
+                    and s.get("with", {}).get("key") == "opensim-dist-0.9.3.0-r04ca1d9-e224f9bb"
+                ]
+                dist_saves = [
+                    s for s in steps
+                    if isinstance(s, dict)
+                    and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+                    and s.get("with", {}).get("key") == "opensim-dist-0.9.3.0-r04ca1d9-e224f9bb"
+                ]
+                self.assertEqual(len(dist_restores), 1)
+                self.assertEqual(dist_restores[0].get("id"), "restore-opensim-dist")
+                if expects_save:
+                    self.assertEqual(len(dist_saves), 1)
+                    save_if = str(dist_saves[0].get("if") or "")
+                    self.assertIn("github.event_name != 'pull_request'", save_if)
+                    self.assertIn("github.ref == 'refs/heads/main'", save_if)
+                    self.assertIn("steps.restore-opensim-dist.outputs.cache-hit != 'true'", save_if)
+                else:
+                    self.assertEqual(len(dist_saves), 0)
 
     def _assert_read_only_refresh_gradle_caches(
         self,
@@ -843,6 +936,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         )
         self.assertIn("python3 -m unittest discover -s tools/ci", helper_runs)
         self.assertIn("python3 -m unittest discover -s tools/opensim", helper_runs)
+        self.assertIn("::stop-commands::", helper_runs)
+        self.assertIn("trap cleanup EXIT", helper_runs)
+        self.assertIn("::(error|warning|notice)", helper_runs)
 
         verify_gate = self._jobs["verify-gate"]
         self.assertIn("ci-helper-tests", verify_gate.get("needs", []))
@@ -1438,6 +1534,68 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("--rerun-tasks", raw)
         self.assertIn("--confirm-results-dir build/reports/benchmarks-confirm", raw)
         self.assertIn('check_job "benchmarks" "${RUN_BENCHMARKS}" "${BENCHMARKS_RESULT}" || FAILED=1', raw)
+
+        bench_steps = self._jobs["benchmarks"]["steps"]
+        compare_step = next(
+            s for s in bench_steps
+            if isinstance(s, dict) and s.get("id") == "compare-benchmarks"
+        )
+        confirm_step = next(
+            s for s in bench_steps
+            if isinstance(s, dict) and s.get("name") == "Confirm p95-only benchmark failures"
+        )
+        self.assertIn("--fail-on-new", str(compare_step.get("run") or ""))
+        self.assertIn("--fail-on-new", str(confirm_step.get("run") or ""))
+
+    def test_benchmark_baseline_refresh_validates_jvm_candidate_and_owns_opensim_refresh(self) -> None:
+        refresh_wf = _load_workflow(BENCHMARK_BASELINE_REFRESH_YML)
+        opensim_wf_path = REPO_ROOT / ".github" / "workflows" / "opensim-live.yml"
+        opensim_wf = _load_workflow(opensim_wf_path)
+
+        self.assertEqual(refresh_wf.get("permissions"), {"contents": "read"})
+
+        refresh_triggers = refresh_wf.get("on") or refresh_wf.get("true") or refresh_wf.get(True) or {}
+        opensim_triggers = opensim_wf.get("on") or opensim_wf.get("true") or opensim_wf.get(True) or {}
+        refresh_crons = {item["cron"] for item in refresh_triggers.get("schedule", [])}
+        opensim_crons = {item["cron"] for item in opensim_triggers.get("schedule", [])}
+        self.assertTrue(refresh_crons, "benchmark-baseline-refresh.yml must define a cron schedule")
+        self.assertEqual(
+            refresh_crons & opensim_crons,
+            set(),
+            f"benchmark-baseline-refresh.yml schedule {refresh_crons} collides with opensim-live.yml {opensim_crons}",
+        )
+
+        dispatch_inputs = refresh_triggers["workflow_dispatch"]["inputs"]
+        self.assertEqual(dispatch_inputs["soft_threshold_pct"]["default"], "35")
+        self.assertEqual(dispatch_inputs["hard_threshold_pct"]["default"], "50")
+        self.assertEqual(dispatch_inputs["p95_hard_threshold_pct"]["default"], "75")
+        self.assertEqual(dispatch_inputs["min_samples"]["default"], "15")
+        self.assertEqual(dispatch_inputs["opensim_samples"]["default"], "5")
+
+        jvm_steps = refresh_wf["jobs"]["refresh-baseline"]["steps"]
+        jvm_runs = "\n".join(str(s.get("run") or "") for s in jvm_steps if isinstance(s, dict))
+        self.assertIn("--dependency-verification=strict", jvm_runs)
+        self.assertIn("--write-baseline build/reports/benchmark_baseline_candidate.json", jvm_runs)
+        self.assertIn("--validate-baseline build/reports/benchmark_baseline_candidate.json", jvm_runs)
+
+        opensim_refresh_steps = refresh_wf["jobs"]["refresh-opensim-baseline"]["steps"]
+        opensim_refresh_runs = "\n".join(
+            str(s.get("run") or "") for s in opensim_refresh_steps if isinstance(s, dict)
+        )
+        self.assertIn("python3 tools/opensim/live.py", opensim_refresh_runs)
+        self.assertIn("--strict-budgets", opensim_refresh_runs)
+        self.assertIn("--write-baseline build/reports/opensim_workload_baseline_candidate.json", opensim_refresh_runs)
+        self.assertIn("--validate-baseline build/reports/opensim_workload_baseline_candidate.json", opensim_refresh_runs)
+
+        # opensim-live.yml must not duplicate baseline refresh or PR opt-in workload jobs.
+        opensim_dispatch_inputs = opensim_triggers.get("workflow_dispatch", {}).get("inputs", {})
+        self.assertNotIn("refresh_baseline", opensim_dispatch_inputs)
+        opensim_jobs = opensim_wf["jobs"]
+        self.assertNotIn("opensim-workload-baseline-refresh", opensim_jobs)
+        self.assertNotIn("opensim-workload-pr", opensim_jobs)
+        opensim_raw = opensim_wf_path.read_text(encoding="utf-8")
+        self.assertNotIn("run-opensim-workload", opensim_raw)
+        self.assertIn("run-opensim-benchmarks", str(opensim_jobs["opensim-workload-benchmarks"].get("if") or ""))
 
 
 if __name__ == "__main__":
