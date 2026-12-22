@@ -48,6 +48,8 @@ import app.linkpoint.core.scene.effectiveBaseColorTexture
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.data.HydratedOfflineAvatar
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Box
 import com.google.android.filament.Camera
@@ -68,6 +70,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
@@ -327,37 +330,6 @@ internal data class DressingRoomTextureBudget(
 }
 
 /**
- * Pure-Kotlin render quality and frame-pacing profile for [OfflineDressingRoomRenderer], matching
- * [PlanetRendererConfig] on [DeviceTier.CONSTRAINED].
- */
-internal data class DressingRoomRenderProfile(
-    val deviceTier: DeviceTier,
-    val capTo30Fps: Boolean,
-    val resolutionProfile: WorldRenderOptimization.RenderResolutionProfile,
-)
-
-internal fun resolveDressingRoomRenderProfile(
-    deviceTier: DeviceTier,
-    postProcessingSupported: Boolean,
-): DressingRoomRenderProfile {
-    val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
-    val isConstrained = deviceTier == DeviceTier.CONSTRAINED
-    val resolutionProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
-        dynamicResolutionEnabled = isConstrained,
-        drawDistanceMeters = tierDefaults.drawDistanceMeters,
-        maxDrawnObjects = tierDefaults.maxDrawnObjects,
-        batterySaverEnabled = false,
-        deviceTier = deviceTier,
-        dynamicResolutionSupported = postProcessingSupported,
-    )
-    return DressingRoomRenderProfile(
-        deviceTier = deviceTier,
-        capTo30Fps = isConstrained,
-        resolutionProfile = resolutionProfile,
-    )
-}
-
-/**
  * Decoded offline assets resolved purely from [AssetCacheManager] buckets for one outfit snapshot.
  */
 internal data class OfflineDecodedOutfitAssets(
@@ -383,208 +355,6 @@ internal fun maxOfflineGpuTexturesForTier(deviceTier: DeviceTier): Int = when (d
     DeviceTier.CONSTRAINED -> 16
     DeviceTier.STANDARD -> 32
     DeviceTier.HIGH_END -> 48
-}
-
-/**
- * Pure-Kotlin dirty-driven frame scheduler for [OfflineDressingRoomRenderer] that posts a
- * `Choreographer` callback only when at least one dirty flag is set and paces active gesture
- * frames via [AdaptiveVSyncController.shouldRenderFrame].
- */
-internal class DressingRoomFrameScheduler(
-    private val postFrameCallback: () -> Unit,
-    private val removeFrameCallback: () -> Unit,
-) {
-    @Volatile
-    var cameraDirty: Boolean = true
-        private set
-
-    @Volatile
-    var surfaceDirty: Boolean = true
-        private set
-
-    @Volatile
-    var poseDirty: Boolean = true
-        private set
-
-    @Volatile
-    var lightingDirty: Boolean = true
-        private set
-
-    @Volatile
-    var sceneDirty: Boolean = false
-        private set
-
-    @Volatile
-    var started: Boolean = false
-        private set
-
-    @Volatile
-    var destroyed: Boolean = false
-        private set
-
-    @Volatile
-    var hasValidSurface: Boolean = false
-        private set
-
-    @Volatile
-    var isFrameCallbackScheduled: Boolean = false
-        private set
-
-    var lastRenderedFrameNanos: Long = 0L
-        private set
-
-    val isAnyDirty: Boolean
-        get() = cameraDirty || surfaceDirty || poseDirty || lightingDirty || sceneDirty
-
-    fun markCameraDirty() {
-        cameraDirty = true
-        requestRender()
-    }
-
-    fun markSurfaceDirty() {
-        surfaceDirty = true
-        cameraDirty = true
-        requestRender()
-    }
-
-    fun markPoseDirty() {
-        poseDirty = true
-        requestRender()
-    }
-
-    fun markLightingDirty() {
-        lightingDirty = true
-        requestRender()
-    }
-
-    fun markSceneDirty() {
-        sceneDirty = true
-        requestRender()
-    }
-
-    fun onStarted() {
-        if (destroyed) return
-        started = true
-        requestRender()
-    }
-
-    fun onSurfaceReady() {
-        if (destroyed) return
-        hasValidSurface = true
-        surfaceDirty = true
-        cameraDirty = true
-        requestRender()
-    }
-
-    fun onSurfaceDestroyed() {
-        hasValidSurface = false
-        if (isFrameCallbackScheduled) {
-            isFrameCallbackScheduled = false
-            removeFrameCallback()
-        }
-    }
-
-    fun onDestroyed() {
-        destroyed = true
-        started = false
-        hasValidSurface = false
-        if (isFrameCallbackScheduled) {
-            isFrameCallbackScheduled = false
-            removeFrameCallback()
-        }
-    }
-
-    fun requestRender() {
-        if (destroyed || !started || !hasValidSurface || !isAnyDirty || isFrameCallbackScheduled) return
-        isFrameCallbackScheduled = true
-        postFrameCallback()
-    }
-
-    /**
-     * Executes one `Choreographer.doFrame` step. Returns `true` if a frame was submitted via
-     * [renderFrame], or `false` if skipped (idle, surface unavailable, or paced by
-     * [AdaptiveVSyncController]).
-     */
-    fun onDoFrame(
-        frameTimeNanos: Long,
-        vsyncDecision: VSyncDecision,
-        renderFrame: (
-            lightingDirty: Boolean,
-            poseDirty: Boolean,
-            sceneDirty: Boolean,
-            cameraDirty: Boolean,
-            surfaceDirty: Boolean,
-        ) -> Boolean,
-    ): Boolean {
-        isFrameCallbackScheduled = false
-        if (destroyed || !started || !hasValidSurface || !isAnyDirty) return false
-
-        if (!AdaptiveVSyncController.shouldRenderFrame(
-                frameTimeNanos = frameTimeNanos,
-                lastRenderedFrameNanos = lastRenderedFrameNanos,
-                decision = vsyncDecision,
-            )
-        ) {
-            requestRender()
-            return false
-        }
-
-        val needLighting = lightingDirty
-        val needPose = poseDirty
-        val needScene = sceneDirty
-        val needCamera = cameraDirty
-        val needSurface = surfaceDirty
-        lightingDirty = false
-        poseDirty = false
-        sceneDirty = false
-        cameraDirty = false
-        surfaceDirty = false
-
-        val submitted = renderFrame(needLighting, needPose, needScene, needCamera, needSurface)
-        if (submitted) {
-            lastRenderedFrameNanos = frameTimeNanos
-            if (isAnyDirty) {
-                requestRender()
-            }
-            return true
-        }
-
-        surfaceDirty = true
-        requestRender()
-        return false
-    }
-
-    /** Renders a synchronous frame for portrait capture even when all dirty flags are clear. */
-    fun renderForCapture(
-        frameTimeNanos: Long,
-        renderFrame: (
-            lightingDirty: Boolean,
-            poseDirty: Boolean,
-            sceneDirty: Boolean,
-            cameraDirty: Boolean,
-            surfaceDirty: Boolean,
-        ) -> Boolean,
-    ): Boolean {
-        if (destroyed || !hasValidSurface) return false
-        val needLighting = lightingDirty
-        val needPose = poseDirty
-        val needScene = sceneDirty
-        val needCamera = cameraDirty
-        val needSurface = surfaceDirty
-        lightingDirty = false
-        poseDirty = false
-        sceneDirty = false
-        cameraDirty = false
-        surfaceDirty = false
-
-        val submitted = renderFrame(needLighting, needPose, needScene, needCamera, needSurface)
-        if (submitted) {
-            lastRenderedFrameNanos = frameTimeNanos
-            return true
-        }
-        surfaceDirty = true
-        return false
-    }
 }
 
 /**
@@ -1159,6 +929,7 @@ internal class OfflineDressingRoomRenderer(
     deviceTier: DeviceTier,
     private val memoryBudgetProfile: MemoryBudgetProfile,
     requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
+    settings: DressingRoomRenderSettings = DressingRoomRenderSettings(),
     private val gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
     private val onAssetsLoaded: (DressingRoomAssetAudit) -> Unit = {},
 ) : SurfaceHolder.Callback,
@@ -1189,15 +960,18 @@ internal class OfflineDressingRoomRenderer(
     private val pendingTrim = PendingTrimSignal()
     private val pendingDeviceTier = PendingDeviceTierSignal()
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
-    private val vsyncController = AdaptiveVSyncController()
-    private var appliedDisplayTelemetry: DisplayPowerTelemetry? = null
+    private val pacingCoordinator = SharedFramePacingCoordinator(deviceTier = deviceTier)
+    private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
+    private val performanceHintController = RenderPerformanceHintController.create(context)
+
+    @Volatile
+    private var currentSettings: DressingRoomRenderSettings = settings
+
+    @Volatile
+    private var viewQualityDirty: Boolean = true
+
+    @Volatile
     private var vsyncDirty: Boolean = true
-    private var currentVSyncDecision: VSyncDecision = vsyncController.resolve(
-        mode = VSyncMode.ADAPTIVE,
-        displayRefreshHz = AdaptiveVSyncController.DEFAULT_REFRESH_HZ,
-        power = DevicePowerState(),
-        deviceTier = deviceTier,
-    )
 
     private val frameScheduler = DressingRoomFrameScheduler(
         postFrameCallback = { Choreographer.getInstance().postFrameCallback(this) },
@@ -1239,10 +1013,13 @@ internal class OfflineDressingRoomRenderer(
 
     private val litMaterialSupported: Boolean = postProcessingSupported
 
-    private val renderProfile: DressingRoomRenderProfile = resolveDressingRoomRenderProfile(
+    private var renderProfile: DressingRoomRenderProfile = resolveDressingRoomRenderProfile(
         deviceTier = deviceTier,
         postProcessingSupported = postProcessingSupported,
+        batterySaverEnabled = settings.batterySaverEnabled,
     )
+    private var appliedRenderProfile: DressingRoomRenderProfile? = null
+    private val dynResOptions = View.DynamicResolutionOptions()
 
     private val offlineScene = SceneStore()
     private val hydrated: HydratedOfflineAvatar = snapshot.hydrateIntoScene(offlineScene)
@@ -1312,6 +1089,7 @@ internal class OfflineDressingRoomRenderer(
             targetApi = targetApi,
             deviceTier = deviceTier,
         )
+        displayPowerMonitor.updateAppBatterySaver(currentSettings.batterySaverEnabled)
         view?.apply {
             this.scene = this@OfflineDressingRoomRenderer.scene
             this.camera = this@OfflineDressingRoomRenderer.camera
@@ -1322,21 +1100,20 @@ internal class OfflineDressingRoomRenderer(
                     .build(engine)
                 this.colorGrading = this@OfflineDressingRoomRenderer.colorGrading
             }
-            antiAliasing = if (postProcessingSupported && deviceTier != DeviceTier.CONSTRAINED) {
-                View.AntiAliasing.FXAA
-            } else {
-                View.AntiAliasing.NONE
-            }
-            val resProfile = renderProfile.resolutionProfile
-            dynamicResolutionOptions = View.DynamicResolutionOptions().apply {
-                enabled = resProfile.enabled
-                minScale = resProfile.minScale
-                maxScale = resProfile.maxScale
-                quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
-            }
         }
+        val _ = syncViewQuality()
         applyStudioLighting(lightingPreset)
         avatarRenderer.selfPoserOverrides = posePreset.resolveBoneOverrides()
+        val _ = loadScope.launch(Dispatchers.Main) {
+            displayPowerMonitor.telemetry.drop(1).collect { telemetry ->
+                if (!destroyed) {
+                    val qualityChanged = syncVSyncAndDisplayInfo(telemetry)
+                    if (qualityChanged) {
+                        frameScheduler.markViewQualityDirty()
+                    }
+                }
+            }
+        }
         startOfflineAssetLoad()
     }
 
@@ -1386,6 +1163,31 @@ internal class OfflineDressingRoomRenderer(
             val _ = mainHandler.post {
                 if (!destroyed) {
                     drainPendingDeviceTier()
+                    if (!frameScheduler.isFrameCallbackScheduled) {
+                        val _ = syncVSyncAndDisplayInfo()
+                    }
+                }
+            }
+        }
+    }
+
+    fun updateSettings(settings: DressingRoomRenderSettings) {
+        if (destroyed || settings == currentSettings) return
+        val vsyncChanged = settings.vsyncMode != currentSettings.vsyncMode ||
+            settings.batterySaverEnabled != currentSettings.batterySaverEnabled ||
+            settings.frameRateCap != currentSettings.frameRateCap
+        currentSettings = settings
+        displayPowerMonitor.updateAppBatterySaver(settings.batterySaverEnabled)
+        viewQualityDirty = true
+        if (vsyncChanged) {
+            val _ = pacingCoordinator.resetLoadState()
+            vsyncDirty = true
+        }
+        frameScheduler.markViewQualityDirty()
+        if (!frameScheduler.isFrameCallbackScheduled) {
+            val _ = mainHandler.post {
+                if (!destroyed && !frameScheduler.isFrameCallbackScheduled) {
+                    val _ = syncVSyncAndDisplayInfo()
                 }
             }
         }
@@ -1396,8 +1198,11 @@ internal class OfflineDressingRoomRenderer(
         if (nextTier == deviceTier) return
         deviceTier = nextTier
         materials?.updateDeviceTier(nextTier)
-        vsyncController.resetLoadState()
+        val _ = pacingCoordinator.updateDeviceTier(nextTier)
+        val _ = pacingCoordinator.resetLoadState()
+        viewQualityDirty = true
         vsyncDirty = true
+        frameScheduler.markViewQualityDirty()
     }
 
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
@@ -1430,35 +1235,88 @@ internal class OfflineDressingRoomRenderer(
         )
     }
 
-    private fun syncVSyncAndDisplayInfo() {
-        val r = renderer ?: return
-        val telemetry = displayPowerMonitor.telemetry.value
-        val telemetryChanged = telemetry != appliedDisplayTelemetry
-        if (!telemetryChanged && !vsyncDirty) return
-        if (telemetryChanged) {
+    private fun syncViewQuality(
+        telemetry: DisplayPowerTelemetry = displayPowerMonitor.telemetry.value,
+    ): Boolean {
+        val v = view ?: return false
+        val powerState = telemetry.powerState
+        val effectiveBatterySaver = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+            batterySaverEnabled = currentSettings.batterySaverEnabled,
+            powerState = powerState,
+        )
+        val nextProfile = resolveDressingRoomRenderProfile(
+            deviceTier = deviceTier,
+            postProcessingSupported = postProcessingSupported,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalTier = powerState.thermalTier,
+            gameMode = powerState.gameMode,
+        )
+        renderProfile = nextProfile
+        val profileChanged = appliedRenderProfile != nextProfile
+        if (!viewQualityDirty && !profileChanged) return false
+        viewQualityDirty = false
+        appliedRenderProfile = nextProfile
+
+        v.antiAliasing = if (nextProfile.antiAliasingEnabled) {
+            View.AntiAliasing.FXAA
+        } else {
+            View.AntiAliasing.NONE
+        }
+        val resProfile = nextProfile.resolutionProfile
+        dynResOptions.enabled = resProfile.enabled
+        dynResOptions.minScale = resProfile.minScale
+        dynResOptions.maxScale = resProfile.maxScale
+        dynResOptions.quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
+        v.dynamicResolutionOptions = dynResOptions
+        return profileChanged
+    }
+
+    private fun syncVSyncAndDisplayInfo(
+        telemetry: DisplayPowerTelemetry = displayPowerMonitor.telemetry.value,
+    ): Boolean {
+        val r = renderer ?: return false
+        val settings = currentSettings
+        val telemetryChanged = telemetry != pacingCoordinator.appliedDisplayTelemetry
+        val qualityChanged = if (telemetryChanged || viewQualityDirty) {
+            syncViewQuality(telemetry)
+        } else {
+            false
+        }
+        val forceSync = vsyncDirty
+        val effectiveFrameRateCap = PlanetRendererConfig.resolveEffectiveFrameRateCap(
+            userFrameRateCap = settings.frameRateCap,
+            capTo30Fps = renderProfile.capTo30Fps,
+        )
+        val sync = pacingCoordinator.syncDisplayTelemetry(
+            telemetry = telemetry,
+            vsyncMode = settings.vsyncMode,
+            frameRateCap = effectiveFrameRateCap,
+            batterySaverEnabled = settings.batterySaverEnabled,
+            forceSync = forceSync,
+        )
+        vsyncDirty = false
+        if (sync.displayInfoDirty) {
             r.displayInfo = Renderer.DisplayInfo(
                 telemetry.refreshRateHz,
                 telemetry.presentationDeadlineNanos,
                 telemetry.appVsyncOffsetNanos,
             )
-            appliedDisplayTelemetry = telemetry
         }
-        val decision = vsyncController.resolve(
-            mode = VSyncMode.ADAPTIVE,
-            displayRefreshHz = telemetry.refreshRateHz,
-            power = telemetry.powerState,
-            deviceTier = deviceTier,
-        )
-        if (decision != currentVSyncDecision || vsyncDirty) {
-            currentVSyncDecision = decision
+        if (sync.vsyncDirty) {
+            val decision = sync.decision
             r.frameRateOptions = Renderer.FrameRateOptions(
                 decision.headRoomRatio,
                 decision.scaleRate,
                 decision.historySize,
                 decision.vsyncInterval,
             )
+            surfaceFrameRateApplier.apply(attachedHolder?.surface, decision)
+            performanceHintController.updateTargetFps(decision.targetFps)
         }
-        vsyncDirty = false
+        if (sync.preferPowerEfficiencyChanged || forceSync) {
+            performanceHintController.setPreferPowerEfficiency(sync.preferPowerEfficiency)
+        }
+        return qualityChanged
     }
 
     fun attach(surfaceView: SurfaceView) {
@@ -1553,6 +1411,7 @@ internal class OfflineDressingRoomRenderer(
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (destroyed) return
         displayPowerMonitor.start(attachedSurface?.display)
+        surfaceFrameRateApplier.reset()
         vsyncDirty = true
         recreateSwapChain(holder)
     }
@@ -1570,6 +1429,8 @@ internal class OfflineDressingRoomRenderer(
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         displayPowerMonitor.stop()
+        surfaceFrameRateApplier.reset()
+        val _ = pacingCoordinator.resetOnLifecycleTransition(resetRenderedTimestamp = false, resetLoadState = true)
         frameScheduler.onSurfaceDestroyed()
         swapChainCoordinator.onSurfaceDestroyed()
         trimDispatcher.onStopped()
@@ -1584,7 +1445,7 @@ internal class OfflineDressingRoomRenderer(
             drainPendingTrim(fromStoppedHandler = false)
         }
         drainPendingDeviceTier()
-        syncVSyncAndDisplayInfo()
+        val _ = syncVSyncAndDisplayInfo()
         val sc = swapChainCoordinator.windowSwapChain
         val r = renderer
         val v = view
@@ -1599,7 +1460,7 @@ internal class OfflineDressingRoomRenderer(
         )
         val _ = frameScheduler.onDoFrame(
             frameTimeNanos = frameTimeNanos,
-            vsyncDecision = currentVSyncDecision,
+            vsyncDecision = pacingCoordinator.currentVSyncDecision,
         ) { needLighting, needPose, needScene, needCamera, needSurface ->
             renderSingleFrame(
                 frameTimeNanos = frameTimeNanos,
@@ -1643,6 +1504,7 @@ internal class OfflineDressingRoomRenderer(
         needScene: Boolean,
         needCamera: Boolean,
     ): Boolean {
+        val workStartNs = System.nanoTime()
         val dt = if (lastFrameNs == 0L) {
             1f / 60f
         } else {
@@ -1677,6 +1539,14 @@ internal class OfflineDressingRoomRenderer(
         if (r.beginFrame(sc, frameTimeNanos)) {
             r.render(v)
             r.endFrame()
+            val workNanos = (System.nanoTime() - workStartNs).coerceAtLeast(1L)
+            performanceHintController.reportActualWorkDuration(
+                totalDurationNanos = workNanos,
+                cpuDurationNanos = workNanos,
+                gpuDurationNanos = 0L,
+                workPeriodStartTimestampNanos = workStartNs,
+                targetFps = pacingCoordinator.currentVSyncDecision.targetFps,
+            )
             return true
         }
         return false
@@ -2114,6 +1984,8 @@ internal class OfflineDressingRoomRenderer(
         trimDispatcher.cancel()
         frameScheduler.onDestroyed()
         displayPowerMonitor.stop()
+        performanceHintController.close()
+        surfaceFrameRateApplier.reset()
         loadJob?.cancel()
         loadJob = null
         loadScope.cancel()

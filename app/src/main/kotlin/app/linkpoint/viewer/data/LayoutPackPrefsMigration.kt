@@ -1,0 +1,45 @@
+package app.linkpoint.viewer.data
+
+import android.content.SharedPreferences
+import androidx.core.content.edit
+
+internal object LayoutPackPrefsMigration {
+    const val KEY_LAYOUT = "layout"
+    const val DEFAULT_LAYOUT_KEY = "m3_expressive"
+    const val LEGACY_DEFAULT_LAYOUT_KEY = "polished"
+    const val KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3 = "default_layout_migrated_to_m3"
+
+    fun readLayoutKey(
+        sp: SharedPreferences,
+        startedWithEmptyPrefs: Boolean,
+    ): String {
+        if (sp.contains(KEY_LAYOUT)) {
+            return sp.getString(KEY_LAYOUT, DEFAULT_LAYOUT_KEY) ?: DEFAULT_LAYOUT_KEY
+        }
+        if (sp.contains(KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3)) {
+            return DEFAULT_LAYOUT_KEY
+        }
+        if (sp.all.orEmpty().isNotEmpty()) {
+            if (startedWithEmptyPrefs) {
+                sp.edit { putBoolean(KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3, true) }
+                return DEFAULT_LAYOUT_KEY
+            }
+            sp.edit {
+                putString(KEY_LAYOUT, LEGACY_DEFAULT_LAYOUT_KEY)
+                putBoolean(KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3, true)
+            }
+            return LEGACY_DEFAULT_LAYOUT_KEY
+        }
+        return DEFAULT_LAYOUT_KEY
+    }
+
+    fun writeLayoutKey(
+        sp: SharedPreferences,
+        value: String,
+    ) {
+        sp.edit {
+            putString(KEY_LAYOUT, value)
+            putBoolean(KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3, true)
+        }
+    }
+}
