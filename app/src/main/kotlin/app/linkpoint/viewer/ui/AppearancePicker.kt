@@ -1021,7 +1021,8 @@ internal fun previewCardBorder(
 
     PreviewCardChrome.LCARS_CAP -> previewLook.borderStroke(previewLook.cardAccentBarColor, width = 2.dp)
 
-    PreviewCardChrome.CRT_TERMINAL -> previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.85f), width = 1.5.dp)
+    PreviewCardChrome.CRT_TERMINAL ->
+        previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.85f), width = previewLook.controlBorderWidth)
 
     PreviewCardChrome.MAC_AQUA_PINSTRIPE -> previewLook.borderStroke(previewLook.controlBorder, width = 1.dp)
 
