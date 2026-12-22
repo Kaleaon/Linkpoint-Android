@@ -143,7 +143,7 @@ class RespectfulUiNamesAndLabelsTest {
         )
         assertTrue(
             "WorldScreen stats must use Particles label resource",
-            statsSection.contains("R.string.world_hud_stats_particles"),
+            statsSection.contains("R.plurals.world_hud_stats_particles"),
         )
         assertFalse("WorldScreen stats must not expose raw CSM token", statsSection.contains("CSM"))
         assertFalse("WorldScreen stats must not expose raw ptcl token", statsSection.contains("ptcl"))
