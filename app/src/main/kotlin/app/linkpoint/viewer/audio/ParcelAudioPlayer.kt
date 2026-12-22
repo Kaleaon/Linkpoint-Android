@@ -15,6 +15,7 @@ import app.linkpoint.viewer.data.StreamLibrarySnapshot
 import app.linkpoint.viewer.data.StreamLibraryStore
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.TrackJournalEntry
+import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
 import app.linkpoint.viewer.media.MediaPlayerFactory
 import kotlinx.coroutines.CoroutineDispatcher
@@ -188,6 +189,9 @@ class ParcelAudioPlayer(
     private val streamLibraryStore: StreamLibraryStore = StreamLibraryStore(
         StreamLibraryStore.defaultFile(context.applicationContext),
     ),
+    private val trackJournalStore: TrackJournalStore = TrackJournalStore(
+        TrackJournalStore.defaultRootDir(context.applicationContext),
+    ),
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val autoReconnectActive: StateFlow<Boolean> = MutableStateFlow(false),
 ) {
@@ -205,11 +209,11 @@ class ParcelAudioPlayer(
     private val _state = MutableStateFlow(ParcelAudioState(customMusicUrl = prefs.customMusicUrl))
     val state: StateFlow<ParcelAudioState> = _state
     private val libraryLock = Any()
+    private var boundAccountScope: String? = null
+    private var trackJournalGeneration: Long = 0L
     private val libraryIoDispatcher: CoroutineDispatcher = ioDispatcher.limitedParallelism(1)
     private var libraryHydrated = false
     private var libraryDirty = false
-    private var journalClearedBeforeHydration = false
-    private val removedJournalEntryIdsBeforeHydration = mutableSetOf<String>()
     private val removedBookmarkIdsBeforeHydration = mutableSetOf<String>()
     private val _trackJournal = MutableStateFlow<List<TrackJournalEntry>>(emptyList())
     val trackJournal: StateFlow<List<TrackJournalEntry>> = _trackJournal
@@ -555,15 +559,80 @@ class ParcelAudioPlayer(
         )
     }
 
+    /** Returns the currently bound canonical account scope for track history, or `null` when unbound. */
+    fun activeAccountScope(): String? = synchronized(libraryLock) { boundAccountScope }
+
     /**
-     * Records a non-empty [StreamMeta.nowPlaying] title into the bounded persistent track journal,
+     * Binds [accountScope] as the active track-journal owner and loads that account's persisted
+     * track history into [trackJournal]. Passing a blank scope clears the active binding.
+     */
+    fun bindAccountScope(accountScope: String) {
+        val normalized = accountScope.trim().takeIf { it.isNotEmpty() }
+        if (normalized == null) {
+            clearAccountScope()
+            return
+        }
+        synchronized(libraryLock) {
+            boundAccountScope = normalized
+            trackJournalGeneration += 1L
+            _trackJournal.value = trackJournalStore.load(normalized)
+        }
+    }
+
+    /** Unbinds the active track-journal account scope and clears in-memory [trackJournal] entries. */
+    fun clearAccountScope() {
+        synchronized(libraryLock) {
+            boundAccountScope = null
+            trackJournalGeneration += 1L
+            _trackJournal.value = emptyList()
+        }
+    }
+
+    /** Clears in-memory [trackJournal] entries without unbinding an active connected session. */
+    fun clearInMemoryTrackJournal() {
+        synchronized(libraryLock) {
+            trackJournalGeneration += 1L
+            _trackJournal.value = emptyList()
+        }
+    }
+
+    /** Clears in-memory [trackJournal] entries when the currently bound scope matches [accountScope]. */
+    fun clearInMemoryTrackJournalIfAccountMatches(accountScope: String) {
+        val clean = accountScope.trim()
+        if (clean.isEmpty()) return
+        val targetSanitized = TrackJournalStore.sanitizeScope(clean)
+        synchronized(libraryLock) {
+            val active = boundAccountScope ?: return
+            if (TrackJournalStore.sanitizeScope(active) == targetSanitized) {
+                trackJournalGeneration += 1L
+                _trackJournal.value = emptyList()
+            }
+        }
+    }
+
+    /** Clears in-memory [trackJournal] entries when the currently bound scope belongs to [gridKey]. */
+    fun clearInMemoryTrackJournalIfGridMatches(gridKey: String) {
+        if (gridKey.isBlank()) return
+        synchronized(libraryLock) {
+            val active = boundAccountScope ?: return
+            if (TrackJournalStore.matchesGrid(active, gridKey)) {
+                trackJournalGeneration += 1L
+                _trackJournal.value = emptyList()
+            }
+        }
+    }
+
+    /**
+     * Records a non-empty [StreamMeta.nowPlaying] title into the bounded per-account track journal,
      * deduplicating consecutive identical titles on the same stream URL and omitting parcel/region
-     * names whenever Privacy Shield (`hideLocation`) is active.
+     * names whenever Privacy Shield (`hideLocation`) is active. Never records while disconnected
+     * or when no account scope is bound.
      */
     internal fun recordTrackFromStream(
         meta: StreamMeta,
         fallbackStreamUrl: String?,
     ) {
+        if (!ParcelAudioPlaybackControlLogic.allowsParcelStreams(session.state.value)) return
         val rawTitle = meta.nowPlaying?.trim()?.takeIf { it.isNotEmpty() } ?: return
         val streamUrl = meta.resolvedUrl?.trim()?.takeIf { it.isNotEmpty() }
             ?: fallbackStreamUrl?.trim()?.takeIf { it.isNotEmpty() }
@@ -572,7 +641,8 @@ class ParcelAudioPlayer(
         val parcelName = if (locationHidden) null else session.parcel.value?.name?.takeIf { it.isNotBlank() }
         val regionName = if (locationHidden) null else session.region.value?.name?.takeIf { it.isNotBlank() }
         val now = clockMs()
-        val shouldPersist = synchronized(libraryLock) {
+        val writePlan = synchronized(libraryLock) {
+            val accountScope = boundAccountScope ?: return@synchronized null
             val current = _trackJournal.value
             val next = StreamLibraryCodec.appendTrack(
                 journal = current,
@@ -583,53 +653,42 @@ class ParcelAudioPlayer(
                 parcelName = parcelName,
                 regionName = regionName,
             )
-            if (next === current || next == current) return@synchronized false
+            if (next === current || next == current) return@synchronized null
             _trackJournal.value = next
-            libraryDirty = true
-            libraryHydrated
+            trackJournalGeneration += 1L
+            Triple(accountScope, next, trackJournalGeneration)
         }
-        if (shouldPersist) {
-            persistLibrarySnapshot()
+        if (writePlan != null) {
+            persistTrackJournal(writePlan.first, writePlan.second, writePlan.third)
         }
     }
 
-    /** Clears all entries from the local track journal. */
+    /** Clears all entries from the active account's local track journal. */
     fun clearTrackJournal() {
-        val shouldPersist = synchronized(libraryLock) {
-            if (!libraryHydrated) {
-                _trackJournal.value = emptyList()
-                journalClearedBeforeHydration = true
-                removedJournalEntryIdsBeforeHydration.clear()
-                libraryDirty = true
-                return@synchronized false
-            }
-            if (_trackJournal.value.isEmpty()) return@synchronized false
+        val writePlan = synchronized(libraryLock) {
+            val accountScope = boundAccountScope
+            if (_trackJournal.value.isEmpty()) return@synchronized null
             _trackJournal.value = emptyList()
-            libraryDirty = true
-            true
+            trackJournalGeneration += 1L
+            accountScope?.let { Triple(it, emptyList<TrackJournalEntry>(), trackJournalGeneration) }
         }
-        if (shouldPersist) {
-            persistLibrarySnapshot()
+        if (writePlan != null) {
+            persistTrackJournal(writePlan.first, writePlan.second, writePlan.third)
         }
     }
 
-    /** Removes a single entry from the local track journal by [entryId]. */
+    /** Removes a single entry from the active account's local track journal by [entryId]. */
     fun removeTrackJournalEntry(entryId: String): Boolean {
-        val (removed, shouldPersist) = synchronized(libraryLock) {
+        val writePlan = synchronized(libraryLock) {
+            val accountScope = boundAccountScope ?: return@synchronized null
             val current = _trackJournal.value
             val next = current.filterNot { it.id == entryId }
-            if (next.size == current.size) return@synchronized false to false
+            if (next.size == current.size) return@synchronized null
             _trackJournal.value = next
-            if (!libraryHydrated) {
-                removedJournalEntryIdsBeforeHydration += entryId
-            }
-            libraryDirty = true
-            true to libraryHydrated
-        }
-        if (!removed) return false
-        if (shouldPersist) {
-            persistLibrarySnapshot()
-        }
+            trackJournalGeneration += 1L
+            Triple(accountScope, next, trackJournalGeneration)
+        } ?: return false
+        persistTrackJournal(writePlan.first, writePlan.second, writePlan.third)
         return true
     }
 
@@ -746,32 +805,6 @@ class ParcelAudioPlayer(
     private fun hydrateLibrary() {
         val persisted = streamLibraryStore.load()
         val snapshotToSave = synchronized(libraryLock) {
-            val preJournal = _trackJournal.value
-            val mergedJournal = if (journalClearedBeforeHydration) {
-                preJournal.take(StreamLibraryCodec.MAX_JOURNAL_ENTRIES)
-            } else {
-                val preIds = preJournal.mapTo(HashSet(preJournal.size)) { it.id }
-                val filteredPersisted = persisted.trackJournal.filterNot {
-                    it.id in removedJournalEntryIdsBeforeHydration || it.id in preIds
-                }
-                if (preJournal.isNotEmpty() && filteredPersisted.isNotEmpty()) {
-                    val seamPre = preJournal.last()
-                    val seamDisk = filteredPersisted.first()
-                    if (seamPre.title == seamDisk.title && seamPre.streamUrl == seamDisk.streamUrl) {
-                        val updatedPre = if (seamPre.station == null && seamDisk.station != null) {
-                            preJournal.dropLast(1) + seamPre.copy(station = seamDisk.station)
-                        } else {
-                            preJournal
-                        }
-                        (updatedPre + filteredPersisted.drop(1)).take(StreamLibraryCodec.MAX_JOURNAL_ENTRIES)
-                    } else {
-                        (preJournal + filteredPersisted).take(StreamLibraryCodec.MAX_JOURNAL_ENTRIES)
-                    }
-                } else {
-                    (preJournal + filteredPersisted).take(StreamLibraryCodec.MAX_JOURNAL_ENTRIES)
-                }
-            }
-
             val preBookmarks = _bookmarks.value
             val persistedByUrl = persisted.bookmarks.associateBy { it.url }
             val reconciledPreBookmarks = preBookmarks.map { pre ->
@@ -792,15 +825,12 @@ class ParcelAudioPlayer(
             val mergedBookmarks = (reconciledPreBookmarks + filteredPersistedBookmarks)
                 .take(StreamLibraryCodec.MAX_BOOKMARKS)
 
-            _trackJournal.value = mergedJournal
             _bookmarks.value = mergedBookmarks
             libraryHydrated = true
-            journalClearedBeforeHydration = false
-            removedJournalEntryIdsBeforeHydration.clear()
             removedBookmarkIdsBeforeHydration.clear()
             if (libraryDirty) {
                 libraryDirty = false
-                StreamLibrarySnapshot(trackJournal = mergedJournal, bookmarks = mergedBookmarks)
+                StreamLibrarySnapshot(trackJournal = emptyList(), bookmarks = mergedBookmarks)
             } else {
                 null
             }
@@ -815,9 +845,23 @@ class ParcelAudioPlayer(
             val snapshot = synchronized(libraryLock) {
                 if (!libraryHydrated || !libraryDirty) return@synchronized null
                 libraryDirty = false
-                StreamLibrarySnapshot(trackJournal = _trackJournal.value, bookmarks = _bookmarks.value)
+                StreamLibrarySnapshot(trackJournal = emptyList(), bookmarks = _bookmarks.value)
             } ?: return@launch
             val _ = streamLibraryStore.save(snapshot)
+        }
+    }
+
+    private fun persistTrackJournal(
+        accountScope: String,
+        entries: List<TrackJournalEntry>,
+        generation: Long,
+    ) {
+        scope.launch(libraryIoDispatcher) {
+            val stillCurrent = synchronized(libraryLock) {
+                boundAccountScope == accountScope && trackJournalGeneration == generation
+            }
+            if (!stillCurrent) return@launch
+            val _ = trackJournalStore.save(accountScope, entries)
         }
     }
 

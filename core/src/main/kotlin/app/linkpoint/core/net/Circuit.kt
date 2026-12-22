@@ -69,6 +69,7 @@ class Circuit @JvmOverloads constructor(
 
     private val socketLock = Any()
     private val pingLock = Any()
+    private val sendLock = Any()
 
     private fun newDatagramSocket(): DatagramSocket = DatagramSocket().apply {
         val _ = runCatching {
@@ -375,21 +376,30 @@ class Circuit @JvmOverloads constructor(
 
     fun send(msg: Outgoing) {
         if (closed) return
-        val seq = sequence.incrementAndGet()
         val flags = if (msg.reliable) PacketFlags.RELIABLE else 0
-        val bytes = if (msg.zeroCoded) {
-            PacketCodec.encodeZeroCoded(seq, flags, msg.id, msg.body)
-        } else {
-            PacketCodec.encode(seq, flags, msg.id, msg.body)
+        val shouldWake = synchronized(sendLock) {
+            if (closed) return
+            val seq = sequence.incrementAndGet()
+            val bytes = if (msg.zeroCoded) {
+                PacketCodec.encodeZeroCoded(seq, flags, msg.id, msg.body)
+            } else {
+                PacketCodec.encode(seq, flags, msg.id, msg.body)
+            }
+            val now = monotonicClock()
+            val wake = if (msg.reliable) {
+                pending[seq] = Pending(bytes, now, 0, msg.id)
+                true
+            } else {
+                false
+            }
+            val _ = packetsSentCount.incrementAndGet()
+            recordWindowSample(now, sent = 1L)
+            transmit(bytes)
+            wake
         }
-        val now = monotonicClock()
-        if (msg.reliable) {
-            pending[seq] = Pending(bytes, now, 0, msg.id)
+        if (shouldWake) {
             wakeMaintenance()
         }
-        val _ = packetsSentCount.incrementAndGet()
-        recordWindowSample(now, sent = 1L)
-        transmit(bytes)
     }
 
     private fun transmit(bytes: ByteArray) {
