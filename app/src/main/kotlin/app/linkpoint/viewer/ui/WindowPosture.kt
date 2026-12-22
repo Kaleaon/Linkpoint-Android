@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
@@ -92,8 +93,10 @@ data class ModalSafePanePx(
     val bottomPx: Float get() = topPx + heightPx
 }
 
-internal const val TWO_PANE_MIN_WIDTH_DP = 600f
-internal const val WIDE_SPLIT_MIN_WIDTH_DP = 840f
+internal const val MEDIUM_WIDTH_BREAKPOINT_DP = 600f
+internal val MEDIUM_WIDTH_BREAKPOINT: Dp = MEDIUM_WIDTH_BREAKPOINT_DP.dp
+internal const val TWO_PANE_MIN_WIDTH_DP = MEDIUM_WIDTH_BREAKPOINT_DP
+internal const val WIDE_SPLIT_MIN_WIDTH_DP = MEDIUM_WIDTH_BREAKPOINT_DP
 internal const val DESKTOP_FLOATERS_MIN_WIDTH_DP = 1440f
 internal const val COMPACT_HEIGHT_MIN_DP = 480f
 internal const val DEFAULT_MIN_CREASE_GAP_DP = 16f
@@ -222,8 +225,8 @@ internal fun classifyWindowLayoutInfo(layoutInfo: WindowLayoutInfo): WindowPostu
  * Separating tabletop and book postures take precedence regardless of flat-screen thresholds.
  * On flat viewports with `availHeightDp >= 480dp`, widths `>= 1440dp` route to
  * [SplitCockpitMode.DESKTOP_FLOATERS] when [desktopFloatersEnabled] is true; otherwise widths
- * `>= 840dp` activate [SplitCockpitMode.WIDE_HORIZONTAL], keeping compact-height landscape
- * phones single-pane.
+ * `>= 600dp` ([WIDE_SPLIT_MIN_WIDTH_DP]) activate [SplitCockpitMode.WIDE_HORIZONTAL], keeping
+ * compact-height landscape phones single-pane.
  */
 internal fun resolveSplitCockpitMode(
     availWidthDp: Float,

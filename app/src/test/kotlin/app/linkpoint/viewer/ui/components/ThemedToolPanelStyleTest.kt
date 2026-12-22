@@ -360,6 +360,11 @@ class ThemedToolPanelStyleTest {
                         overrideColor,
                         resolveChromeSurfaceContainerColor(pack, overrideColor, hasContainerColorOverride = true),
                     )
+                    assertEquals(
+                        "${pack.key} FROSTED with override must keep Surface border",
+                        glassOffStyle.border,
+                        resolveChromeSurfaceBorder(pack, glassOffStyle.border, hasContainerColorOverride = true, glassEnabled = true),
+                    )
                     val fallbackBorder = resolved.panelBorder ?: BorderStroke(1.dp, cs.outlineVariant)
                     val defaultHudBorder = resolveHudSurfaceBorderPolicy(
                         pack = pack,

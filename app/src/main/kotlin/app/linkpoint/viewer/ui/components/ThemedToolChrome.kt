@@ -1278,7 +1278,7 @@ fun ThemedHudSurface(
     )
     val effectiveContainerColor = resolveChromeSurfaceContainerColor(
         pack = pack,
-        fallbackContainerColor = containerColorOverride ?: style.containerColor,
+        fallbackContainerColor = containerColorOverride ?: resolvedLook.panelSurface,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
     )
@@ -1566,6 +1566,11 @@ fun ThemedToolPanel(
             content = panelColumn,
         )
     } else {
+        val effectiveContainerColor = resolveChromeSurfaceContainerColor(
+            pack = pack,
+            fallbackContainerColor = resolvedLook.panelSurface,
+            glassEnabled = glassEnabled,
+        )
         val effectiveBorder = resolveChromeSurfaceBorder(
             pack = pack,
             border = style.border,
@@ -1575,14 +1580,14 @@ fun ThemedToolPanel(
             shadowPolicy = style.shadowPolicy,
             elevatedShadow = 8.dp,
             bevelShadow = 2.dp,
-            isTransparentSurface = style.containerColor == Color.Transparent,
+            isTransparentSurface = effectiveContainerColor == Color.Transparent,
             cardStyle = pack.look.card,
             resolvedCardElevation = resolvedLook.cardElevation,
         )
         Surface(
             modifier = surfaceModifier,
             shape = style.shape,
-            color = style.containerColor,
+            color = effectiveContainerColor,
             border = effectiveBorder,
             tonalElevation = elevation.tonal,
             shadowElevation = elevation.shadow,
