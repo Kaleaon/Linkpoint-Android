@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
@@ -50,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.AvatarClassifiedSummary
 import app.linkpoint.core.model.AvatarGroupEntry
@@ -375,6 +375,7 @@ internal fun ProfileExtrasDialog(
         val avatarNames by host.session.avatarNames.collectAsState()
         val avatarGroupsMap by host.session.avatarGroups.collectAsState()
         val friends by host.session.friends.collectAsState()
+        val outgoingFriendRequests by host.session.outgoingFriendRequests.collectAsStateWithLifecycle()
         val mutedIds by host.session.mutedIds.collectAsState()
         val currentRegion by host.session.region.collectAsState()
         val sessionState by host.session.state.collectAsState()
@@ -382,6 +383,7 @@ internal fun ProfileExtrasDialog(
         val shareFeedbackEvent by host.inventoryShareFeedback.collectAsState()
         var lastShareFeedbackSeq by remember(id) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
         val friendRecord = remember(friends, id) { friends.firstOrNull { it.id == id } }
+        val isFriendOfferSent = remember(outgoingFriendRequests, id) { id in outgoingFriendRequests }
         val isBlocked = remember(mutedIds, id) { id in mutedIds }
         val avatarNameEntry = avatarNames[id]
         val publicGroups = avatarGroupsMap[id].orEmpty()
@@ -663,6 +665,7 @@ internal fun ProfileExtrasDialog(
                 isConnected = isConnected,
                 isBlocked = isBlocked,
                 friendRecord = friendRecord,
+                isFriendOfferSent = isFriendOfferSent,
                 resolvedTitle = resolvedTitle,
                 onSendIm = onSendIm,
                 onPayResident = onPayResident,
@@ -2193,6 +2196,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
     isConnected: Boolean,
     isBlocked: Boolean,
     friendRecord: Friend?,
+    isFriendOfferSent: Boolean,
     resolvedTitle: String,
     onSendIm: (() -> Unit)?,
     onPayResident: (() -> Unit)?,
@@ -2284,23 +2288,14 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                 }
             }
             if (friendRecord == null) {
-                ThemedButton(
-                    enabled = isConnected,
-                    onClick = {
-                        val res = runCatching { host.session.sendFriendRequest(id) }
-                        if (res.isSuccess) {
-                            setStatus(context.getString(R.string.social_profile_status_sent_friend_request, resolvedTitle))
-                        } else {
-                            setStatus(res.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_send_friend_request), isError = true)
-                        }
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_add_friend_btn"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.social_profile_extras_add_friend))
-                }
+                ProfileAddFriendActionButton(
+                    host = host,
+                    id = id,
+                    isConnected = isConnected,
+                    isFriendOfferSent = isFriendOfferSent,
+                    resolvedTitle = resolvedTitle,
+                    setStatus = { msg, err -> setStatus(msg, isError = err) },
+                )
             } else {
                 ThemedButton(
                     enabled = isConnected && canLocateFriendOnMap(friendRecord, host.session.selfId),
