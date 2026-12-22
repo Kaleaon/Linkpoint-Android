@@ -121,6 +121,7 @@ internal fun SwissGridShell(
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val swissSpacing = resolveSwissGridSpacing(spacingUnit = spacingUnit, panelGap = panelGap)
     val wordmarkColor = resolveSwissGridWordmarkColor(cs)
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
 
     Row(
         modifier = Modifier
@@ -128,7 +129,7 @@ internal fun SwissGridShell(
             .background(cs.background)
             .testTag("shell_swiss_root"),
     ) {
-        if (state.isWide) {
+        if (compactPolicy.useStartRail) {
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
@@ -140,6 +141,10 @@ internal fun SwissGridShell(
                 verticalArrangement = Arrangement.spacedBy(swissSpacing.railItemSpacing),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    ShellCompactRailHeaderSection(state = state)
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth)
+                }
                 val wordmarkContentDescription = stringResource(R.string.shell_logo_content_description)
                 val wordmarkStyle = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = state.layout.displayFontFamily,
@@ -227,17 +232,21 @@ internal fun SwissGridShell(
                     host = state.host,
                     modifier = Modifier.background(cs.surface),
                 ) {
-                    ShellHeaderRow(
-                        state = state,
-                        modifier = Modifier.padding(
-                            horizontal = swissSpacing.headerHorizontalPadding,
-                            vertical = swissSpacing.headerVerticalPadding,
-                        ),
-                        titleStyle = MaterialTheme.typography.titleLarge,
-                        titleColor = cs.onSurface,
-                        titleFontWeight = FontWeight.SemiBold,
-                    )
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth)
+                    ShellHeaderWithBottomRule(
+                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth) },
+                    ) {
+                        ShellHeaderRow(
+                            state = state,
+                            modifier = Modifier.padding(
+                                horizontal = swissSpacing.headerHorizontalPadding,
+                                vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else swissSpacing.headerVerticalPadding,
+                            ),
+                            titleStyle = MaterialTheme.typography.titleLarge,
+                            titleColor = cs.onSurface,
+                            titleFontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             },
             bottomBar = {
@@ -329,6 +338,7 @@ internal fun BrutalistShell(
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
 
     Row(
         modifier = Modifier
@@ -336,7 +346,7 @@ internal fun BrutalistShell(
             .background(cs.background)
             .testTag("shell_brutalist_root"),
     ) {
-        if (state.isWide) {
+        if (compactPolicy.useStartRail) {
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
@@ -347,6 +357,10 @@ internal fun BrutalistShell(
                 contentPadding = PaddingValues(vertical = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)),
                 verticalArrangement = Arrangement.spacedBy((panelGap * 0.5f).coerceIn(0.dp, 4.dp)),
             ) {
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    ShellCompactRailHeaderSection(state = state)
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.outline)
+                }
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     ShellTabSurface(
@@ -399,16 +413,23 @@ internal fun BrutalistShell(
                     host = state.host,
                     modifier = Modifier.background(cs.surface),
                 ) {
-                    ShellHeaderRow(
-                        state = state,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        titleText = state.title.uppercase(),
-                        subtitleText = state.subtitle.uppercase(),
-                        titleStyle = MaterialTheme.typography.titleMedium,
-                        titleColor = cs.onSurface,
-                        titleFontWeight = FontWeight.Bold,
-                    )
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.outline)
+                    ShellHeaderWithBottomRule(
+                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.outline) },
+                    ) {
+                        ShellHeaderRow(
+                            state = state,
+                            modifier = Modifier.padding(
+                                horizontal = 12.dp,
+                                vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 8.dp,
+                            ),
+                            titleText = state.title.uppercase(),
+                            subtitleText = state.subtitle.uppercase(),
+                            titleStyle = MaterialTheme.typography.titleMedium,
+                            titleColor = cs.onSurface,
+                            titleFontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             },
             bottomBar = {
@@ -493,6 +514,7 @@ internal fun SkeuomorphShell(
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
 
     Row(
         modifier = Modifier
@@ -500,7 +522,7 @@ internal fun SkeuomorphShell(
             .background(cs.background)
             .testTag("shell_skeuomorph_root"),
     ) {
-        if (state.isWide) {
+        if (compactPolicy.useStartRail) {
             DecoratedScrollableShellRail(
                 color = cs.surfaceContainerHigh,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
@@ -514,6 +536,10 @@ internal fun SkeuomorphShell(
                 contentPadding = PaddingValues((spacingUnit * 0.6f).coerceIn(6.dp, 10.dp)),
                 verticalArrangement = Arrangement.spacedBy((panelGap * 0.75f).coerceIn(4.dp, 8.dp)),
             ) {
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    ShellCompactRailHeaderSection(state = state)
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth)
+                }
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     ShellTabSurface(
@@ -573,7 +599,10 @@ internal fun SkeuomorphShell(
                 ) {
                     ShellHeaderRow(
                         state = state,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(
+                            horizontal = 12.dp,
+                            vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 8.dp,
+                        ),
                         titleStyle = MaterialTheme.typography.titleMedium,
                         titleColor = cs.onSurface,
                         titleFontWeight = FontWeight.SemiBold,
@@ -670,6 +699,7 @@ internal fun CyberpunkShell(
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
 
     Row(
         modifier = Modifier
@@ -677,7 +707,7 @@ internal fun CyberpunkShell(
             .background(cs.background)
             .testTag("shell_cyberpunk_root"),
     ) {
-        if (state.isWide) {
+        if (compactPolicy.useStartRail) {
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
@@ -698,6 +728,10 @@ internal fun CyberpunkShell(
                         .height(3.dp)
                         .background(cs.primary),
                 )
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    ShellCompactRailHeaderSection(state = state)
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.45f))
+                }
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     ShellTabSurface(
@@ -753,17 +787,24 @@ internal fun CyberpunkShell(
                     host = state.host,
                     modifier = Modifier.background(cs.surfaceContainerLow),
                 ) {
-                    ShellHeaderRow(
-                        state = state,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        titleText = state.title.uppercase(),
-                        subtitleText = state.subtitle.uppercase(),
-                        titleStyle = MaterialTheme.typography.titleMedium,
-                        titleColor = cs.primary,
-                        titleFontWeight = FontWeight.Bold,
-                        subtitleColor = cs.secondary,
-                    )
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
+                    ShellHeaderWithBottomRule(
+                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f)) },
+                    ) {
+                        ShellHeaderRow(
+                            state = state,
+                            modifier = Modifier.padding(
+                                horizontal = 12.dp,
+                                vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 8.dp,
+                            ),
+                            titleText = state.title.uppercase(),
+                            subtitleText = state.subtitle.uppercase(),
+                            titleStyle = MaterialTheme.typography.titleMedium,
+                            titleColor = cs.primary,
+                            titleFontWeight = FontWeight.Bold,
+                            subtitleColor = cs.secondary,
+                        )
+                    }
                 }
             },
             bottomBar = {

@@ -41,6 +41,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -54,8 +59,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -125,6 +132,9 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.OverflowMenuAction
+import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
@@ -729,6 +739,67 @@ internal fun Modifier.shellTabSelectable(
 internal val SHELL_COMPACT_HEIGHT_BREAKPOINT = 500.dp
 
 /**
+ * Minimum viewport width at which a compact-height shell switches primary navigation from a
+ * bottom bar to a scrollable start rail so landscape phones maximize vertical viewport height.
+ */
+internal val SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH: Dp = 560.dp
+
+/** Minimum height for a single-line compact-height shell header strip. */
+internal val SHELL_COMPACT_HEADER_MIN_HEIGHT: Dp = 40.dp
+
+/** Maximum height for a single-line compact-height shell header strip (matching 48dp touch targets). */
+internal val SHELL_COMPACT_HEADER_MAX_HEIGHT: Dp = 48.dp
+
+/**
+ * Shared compact-height chrome adaptation policy derived from [ShellChromeState.isCompactHeight]
+ * and viewport width across all 21 Linkpoint layout shells.
+ */
+internal data class ShellCompactHeightPolicy(
+    val isCompactHeight: Boolean,
+    val useStartRail: Boolean,
+    val hideBottomBar: Boolean,
+    val collapseHeaderToSingleLine: Boolean,
+    val mergeHeaderIntoRail: Boolean,
+)
+
+/**
+ * Resolves the shared compact-height chrome policy for a shell viewport:
+ * - Portrait phones (`isWide = false, isCompactHeight = false`) keep bottom bars and full headers.
+ * - Narrow landscape phones (`isCompactHeight = true, windowWidthDp >= 560.dp, isWide = false`)
+ *   switch primary navigation to a scrollable start rail, suppress the bottom bar, and collapse
+ *   the top header into a single-line `40-48.dp` strip.
+ * - Wide landscape phones (`isWide = true, isCompactHeight = true`) keep the start rail, fold
+ *   header actions into the rail, and omit the top bar.
+ * - Tablets (`isWide = true, isCompactHeight = false`) keep their standard wide rail and top bar.
+ */
+internal fun resolveShellCompactHeightPolicy(
+    isWide: Boolean,
+    isCompactHeight: Boolean,
+    windowWidthDp: Dp,
+): ShellCompactHeightPolicy {
+    val compactLandscapeRail = isCompactHeight && windowWidthDp >= SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH
+    val useStartRail = isWide || compactLandscapeRail
+    val mergeHeaderIntoRail = isWide && isCompactHeight
+    return ShellCompactHeightPolicy(
+        isCompactHeight = isCompactHeight,
+        useStartRail = useStartRail,
+        hideBottomBar = useStartRail,
+        collapseHeaderToSingleLine = isCompactHeight && !mergeHeaderIntoRail,
+        mergeHeaderIntoRail = mergeHeaderIntoRail,
+    )
+}
+
+@Composable
+internal fun rememberShellCompactHeightPolicy(state: ShellChromeState): ShellCompactHeightPolicy {
+    val resolvedWidth = state.viewportWidthDp ?: rememberWindowWidthDp()
+    return resolveShellCompactHeightPolicy(
+        isWide = state.isWide,
+        isCompactHeight = state.isCompactHeight,
+        windowWidthDp = resolvedWidth,
+    )
+}
+
+/**
  * Lightweight HUD telemetry snapshot passed through [ShellChromeState] for shells that display
  * compact live status readouts (such as the Cyberpunk wide navigation rail).
  */
@@ -893,6 +964,7 @@ internal data class ShellChromeState(
     val look: ResolvedLook = LookResolver.default(),
     val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
     val telemetry: ShellTelemetrySummary? = null,
+    val viewportWidthDp: Dp? = null,
 ) {
     fun badgeCount(destination: NavDestination): Int = (destinationBadges[destination] ?: 0).coerceAtLeast(0)
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
@@ -990,8 +1062,8 @@ internal fun ShellTabBadge(
         contentColor = contentColor,
         modifier = modifier
             .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
-            .clearAndSetSemantics { contentDescription = unreadSemantics }
-            .testTag("nav_tab_badge_${destination.testTagKey}"),
+            .testTag("nav_tab_badge_${destination.testTagKey}")
+            .clearAndSetSemantics { contentDescription = unreadSemantics },
     ) {
         Box(
             contentAlignment = Alignment.Center,
@@ -1322,6 +1394,142 @@ internal fun ScrollableShellRail(
 }
 
 /**
+ * Shared rail-header action section for wide compact-height viewports (`state.isWide &&
+ * state.isCompactHeight`) where the top header bar is omitted and global header actions
+ * (Balance, Notifications, Theme & Layout, My Profile, Log Out) fold into the start rail.
+ */
+@Composable
+internal fun ShellCompactRailHeaderSection(
+    state: ShellChromeState,
+    modifier: Modifier = Modifier,
+    headerTestTag: String = "shell_compact_rail_header",
+    triggerTestTag: String = "shell_rail_header_actions_button",
+    menuTestTag: String = "shell_rail_header_actions_menu",
+    leadingContent: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val unreadCount by state.host.session.unreadNotificationCount.collectAsStateWithLifecycle()
+    var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
+
+    val notificationsLabel = if (unreadCount > 0) {
+        stringResource(R.string.shell_topbar_notifications_count, unreadCount)
+    } else {
+        stringResource(R.string.shell_notification_center_notifications)
+    }
+    val railHeaderActions = listOf(
+        OverflowMenuAction(
+            label = state.balance,
+            icon = Icons.Filled.AccountBalanceWallet,
+            onClick = state.onOpenBalance,
+            testTag = "topbar_balance_pill",
+        ),
+        OverflowMenuAction(
+            label = notificationsLabel,
+            icon = Icons.Filled.Notifications,
+            onClick = state.host::openNotificationDrawer,
+            testTag = "topbar_notifications_menu_item",
+        ),
+        OverflowMenuAction(
+            label = stringResource(R.string.shell_root_theme_and_layout),
+            icon = Icons.Filled.Palette,
+            onClick = state.onOpenAppearance,
+            testTag = "topbar_appearance_button",
+        ),
+        OverflowMenuAction(
+            label = stringResource(R.string.shell_root_my_profile),
+            icon = Icons.Filled.AccountCircle,
+            onClick = state.onOpenMyProfile,
+            testTag = "topbar_my_profile_button",
+        ),
+        OverflowMenuAction(
+            label = stringResource(R.string.shell_root_log_out),
+            icon = Icons.AutoMirrored.Filled.Logout,
+            onClick = { showLogoutConfirm = true },
+            destructive = true,
+            testTag = "topbar_logout_button",
+        ),
+    )
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(headerTestTag),
+        horizontalArrangement = if (leadingContent != null) Arrangement.SpaceEvenly else Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        leadingContent?.invoke(this)
+        ThemedOverflowActionMenu(
+            actions = railHeaderActions,
+            contentDescription = stringResource(R.string.inventory_preview_more_actions),
+            triggerTestTag = triggerTestTag,
+            menuTestTag = menuTestTag,
+        )
+    }
+
+    if (showLogoutConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.shell_root_confirm_logout_title),
+            message = stringResource(R.string.shell_root_confirm_logout_message),
+            confirmLabel = stringResource(R.string.shell_root_log_out),
+            onConfirm = {
+                showLogoutConfirm = false
+                state.onLogout()
+            },
+            onDismiss = { showLogoutConfirm = false },
+            confirmTestTag = "topbar_logout_confirm",
+        )
+    }
+}
+
+/**
+ * Preserves [ErrorRecoveryBanner] at the top of the shell body whenever the top bar is omitted
+ * because header actions were merged into the start rail.
+ */
+@Composable
+internal fun ShellCompactMergedHeaderContent(
+    host: ViewerHost,
+    merged: Boolean,
+    content: @Composable () -> Unit,
+) {
+    if (merged) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight()) {
+            ShellTopBarFrame(
+                host = host,
+                applyStatusBarsPadding = false,
+            ) {}
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                content()
+            }
+        }
+    } else {
+        content()
+    }
+}
+
+/**
+ * Renders a shell header alongside its bottom hairline divider. In compact height ([overlayRule]
+ * true), the divider overlays the bottom edge of the header box so the total top bar height stays
+ * at or below `48.dp` without shrinking `48.dp` interactive touch targets.
+ */
+@Composable
+internal fun ShellHeaderWithBottomRule(
+    overlayRule: Boolean,
+    rule: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    if (overlayRule) {
+        Box(Modifier.fillMaxWidth()) {
+            content()
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                rule()
+            }
+        }
+    } else {
+        content()
+        rule()
+    }
+}
+
+/**
  * Shared top-bar frame that anchors [ErrorRecoveryBanner] inside the `Scaffold` `topBar` slot
  * with top and horizontal safe-area insets (status bar, desktop caption bar, and display cutouts)
  * across all 17 shells.
@@ -1440,78 +1648,6 @@ internal fun ShellTabSurface(
     ) {
         CompositionLocalProvider(LocalContentColor provides contentColor) {
             content()
-        }
-    }
-}
-
-/**
- * Global outer-shell Lovense consent banner is suppressed on [NavDestination.WORLD] where
- * [WorldHudBannerQueue] renders a single coordinated top-center banner, while remaining
- * active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
- */
-internal fun shouldShowRootLovenseConsentBanner(
-    isZen: Boolean,
-    destination: NavDestination,
-): Boolean = !isZen && destination != NavDestination.WORLD
-
-/**
- * Global outer-shell Auto-Pilot chip is suppressed on [NavDestination.WORLD] (handled by
- * [WorldHudBannerQueue]), as well as RADAR and FRIENDS where inline navigation strips exist,
- * while remaining active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
- */
-internal fun shouldShowRootAutoPilotChip(
-    isZen: Boolean,
-    destination: NavDestination,
-): Boolean = !isZen &&
-    destination != NavDestination.WORLD &&
-    destination != NavDestination.RADAR &&
-    destination != NavDestination.FRIENDS
-
-/**
- * Global outer-shell [PlacesDrawer] modal overlay is suppressed on [NavDestination.WORLD] where
- * [WorldScreen] hosts [PlacesDrawer] non-modally inside `world_docked_tool_host`, while remaining
- * active as a modal fallback on non-World destinations (MAP, MORE, etc.).
- */
-internal fun shouldShowRootPlacesDrawerOverlay(
-    placesDrawerOpen: Boolean,
-    destination: NavDestination,
-): Boolean = placesDrawerOpen && destination != NavDestination.WORLD
-
-/**
- * Determines whether `worldViewport` should remain composed in `Root`.
- * Unmounts the 3D viewport once the background grace timer expires while [appInForeground] is false
- * and [keepWorldInBackground] is false, so `WorldScreen`'s `DisposableEffect(renderer)` invokes
- * `renderer.destroy()` for both Filament and OpenGL ES backends.
- */
-internal fun shouldMountWorldViewport(
-    isWorldDestination: Boolean,
-    worldVisited: Boolean,
-    keepWorldInBackground: Boolean,
-    appInForeground: Boolean,
-    backgroundWorldTeardownActive: Boolean,
-): Boolean {
-    if (!appInForeground && !keepWorldInBackground && backgroundWorldTeardownActive) {
-        return false
-    }
-    return isWorldDestination || (keepWorldInBackground && worldVisited)
-}
-
-/**
- * Consumes leftover [PointerEventType.Scroll] events on [PointerEventPass.Main] after child
- * scrollables have had a chance to scroll, preventing mouse-wheel gestures over docked panel
- * headers, drag handles, padding, or overscrolled list edges from leaking to `WorldSurfaceView`.
- */
-internal fun Modifier.consumeUnconsumedScrollEvents(): Modifier = pointerInput(Unit) {
-    awaitPointerEventScope {
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Main)
-            if (event.type == PointerEventType.Scroll) {
-                event.changes.forEach { change ->
-                    if (!change.isConsumed) {
-                        change.consume()
-                    }
-                }
-            }
         }
     }
 }

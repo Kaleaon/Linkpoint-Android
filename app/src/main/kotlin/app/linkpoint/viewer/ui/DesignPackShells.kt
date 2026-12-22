@@ -179,8 +179,9 @@ internal fun PipBoyConsoleShell(
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.5.dp)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
-    val dockTelemetryInRail = state.isWide && state.isCompactHeight
-    val linkStatusLabel = presence.status.localizedLabel().uppercase(Locale.getDefault())
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val dockTelemetryInRail = compactPolicy.useStartRail && compactPolicy.isCompactHeight
+    val linkStatusLabel = presence.status.localizedShortLabel().uppercase(Locale.getDefault())
     val formattedBalance = formatPipBoyBalanceValue(state.balance)
     val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
 
@@ -191,7 +192,7 @@ internal fun PipBoyConsoleShell(
             .testTag("shell_pipboy_root"),
     ) {
         Row(Modifier.fillMaxSize()) {
-            if (state.isWide) {
+            if (compactPolicy.useStartRail) {
                 ScrollableShellRail(
                     baseWidth = resolvePackRailBaseWidth(packGeometry),
                     modifier = Modifier
@@ -205,6 +206,10 @@ internal fun PipBoyConsoleShell(
                     ),
                     verticalArrangement = Arrangement.spacedBy((panelGap * 0.5f).coerceIn(2.dp, 6.dp)),
                 ) {
+                    if (compactPolicy.mergeHeaderIntoRail) {
+                        ShellCompactRailHeaderSection(state = state)
+                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
+                    }
                     Text(
                         text = stringResource(R.string.shell_design_pack_pip_os),
                         style = MaterialTheme.typography.labelMedium,
@@ -263,7 +268,9 @@ internal fun PipBoyConsoleShell(
                             color = cs.primary.copy(alpha = 0.7f),
                         )
                         PipBoyRailTelemetryBlock(
+                            status = presence.status,
                             statusLabel = linkStatusLabel,
+                            simTelemetry = simTelemetry,
                             balanceValue = formattedBalance,
                             crtStateLabel = crtStateLabel,
                             borderWidth = chromeRuleWidth,
@@ -287,37 +294,45 @@ internal fun PipBoyConsoleShell(
                         modifier = Modifier.background(cs.surface),
                     ) {
                         // Top phosphor bezel hairline + status row
-                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary)
-                        ShellHeaderRow(
-                            state = state,
-                            titleText = "[ ${state.title} ]",
-                            subtitleText = state.subtitle.uppercase(),
-                            titleStyle = MaterialTheme.typography.titleMedium,
-                            titleColor = cs.primary,
-                            titleFontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(
-                                start = 10.dp,
-                                end = 4.dp,
-                                top = if (dockTelemetryInRail) 0.dp else 4.dp,
-                                bottom = if (dockTelemetryInRail) 0.dp else 2.dp,
-                            ),
-                        )
-                        // Compact mode relocates read-only telemetry beneath the header so primary tabs stay in the bottom thumb dock.
-                        if (!state.isWide) {
-                            PipBoyTelemetryStrip(
-                                agentPosition = agentPosition,
-                                presenceStatus = presence.status,
-                                presenceStatusLabel = presence.status.localizedShortLabel().uppercase(Locale.getDefault()),
-                                simTelemetry = simTelemetry,
-                                balance = state.balance,
-                                crtEnabled = crtEnabled,
-                                borderWidth = chromeRuleWidth,
-                                modifier = Modifier
-                                    .padding(horizontal = 6.dp, vertical = 3.dp)
-                                    .testTag("shell_pipboy_telemetry_bar"),
+                        if (!compactPolicy.collapseHeaderToSingleLine) {
+                            ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary)
+                        }
+                        ShellHeaderWithBottomRule(
+                            overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                            rule = {
+                                // Compact mode relocates read-only telemetry beneath the header so primary tabs stay in the bottom thumb dock.
+                                if (!compactPolicy.useStartRail && !compactPolicy.collapseHeaderToSingleLine) {
+                                    PipBoyTelemetryStrip(
+                                        agentPosition = agentPosition,
+                                        presenceStatus = presence.status,
+                                        presenceStatusLabel = presence.status.localizedShortLabel().uppercase(Locale.getDefault()),
+                                        simTelemetry = simTelemetry,
+                                        balance = state.balance,
+                                        crtEnabled = crtEnabled,
+                                        borderWidth = chromeRuleWidth,
+                                        modifier = Modifier
+                                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                                            .testTag("shell_pipboy_telemetry_bar"),
+                                    )
+                                }
+                                ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
+                            },
+                        ) {
+                            ShellHeaderRow(
+                                state = state,
+                                titleText = "[ ${state.title} ]",
+                                subtitleText = state.subtitle.uppercase(),
+                                titleStyle = MaterialTheme.typography.titleMedium,
+                                titleColor = cs.primary,
+                                titleFontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(
+                                    start = 10.dp,
+                                    end = 4.dp,
+                                    top = if (dockTelemetryInRail || compactPolicy.collapseHeaderToSingleLine) 0.dp else 4.dp,
+                                    bottom = if (dockTelemetryInRail || compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
+                                ),
                             )
                         }
-                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
                     }
                 },
                 bottomBar = {
@@ -572,7 +587,9 @@ internal fun resolvePipBoyLinkGaugeBars(
 
 @Composable
 private fun PipBoyRailTelemetryBlock(
+    status: PresenceStatus,
     statusLabel: String,
+    simTelemetry: SimTelemetry,
     balanceValue: String,
     crtStateLabel: String,
     borderWidth: Dp,
@@ -583,7 +600,9 @@ private fun PipBoyRailTelemetryBlock(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         PipBoyLinkGaugeCell(
+            status = status,
             statusLabel = statusLabel,
+            simTelemetry = simTelemetry,
             borderWidth = borderWidth,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -765,6 +784,7 @@ internal fun StargateCommandShell(
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.25.dp)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
 
     Row(
         modifier = Modifier
@@ -772,7 +792,7 @@ internal fun StargateCommandShell(
             .background(cs.background)
             .testTag("shell_stargate_root"),
     ) {
-        if (state.isWide) {
+        if (compactPolicy.useStartRail) {
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
@@ -787,6 +807,10 @@ internal fun StargateCommandShell(
                 verticalArrangement = Arrangement.spacedBy((panelGap * 0.75f).coerceIn(4.dp, 8.dp)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    ShellCompactRailHeaderSection(state = state)
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f))
+                }
                 Text(
                     text = stringResource(R.string.shell_design_pack_sgc),
                     style = MaterialTheme.typography.labelLarge,
@@ -852,54 +876,65 @@ internal fun StargateCommandShell(
                     modifier = Modifier.background(cs.surfaceContainerLow),
                 ) {
                     // 7-chevron telemetry strip + technical coordinate lock readout
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        StargateChevronStrip(
-                            activeSector = activeSector,
-                            destinationLabel = destinationLabel,
+                    if (!compactPolicy.collapseHeaderToSingleLine) {
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(10.dp),
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.shell_design_pack_chv_0_locked,
-                                activeSector.chevronNumber,
-                                sectorLabelUpper,
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp,
-                            color = cs.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("stargate_chevron_readout"),
-                        )
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            StargateChevronStrip(
+                                activeSector = activeSector,
+                                destinationLabel = destinationLabel,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(10.dp),
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.shell_design_pack_chv_0_locked,
+                                    activeSector.chevronNumber,
+                                    sectorLabelUpper,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp,
+                                color = cs.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("stargate_chevron_readout"),
+                            )
+                        }
                     }
                     val chevronSectorSubtitle = if (state.subtitle.isNotBlank()) {
                         "$sectorLabelUpper · ${state.subtitle.uppercase(Locale.getDefault())}"
                     } else {
                         sectorLabelUpper
                     }
-                    ShellHeaderRow(
-                        state = state,
-                        subtitleText = stringResource(
-                            R.string.shell_design_pack_chevron,
-                            activeSector.chevronNumber,
-                            chevronSectorSubtitle,
-                        ),
-                        titleStyle = MaterialTheme.typography.titleMedium,
-                        titleColor = cs.primary,
-                        titleFontWeight = FontWeight.Bold,
-                        titleLetterSpacing = 1.4.sp,
-                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 6.dp),
-                    )
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f))
+                    ShellHeaderWithBottomRule(
+                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f)) },
+                    ) {
+                        ShellHeaderRow(
+                            state = state,
+                            subtitleText = stringResource(
+                                R.string.shell_design_pack_chevron,
+                                activeSector.chevronNumber,
+                                chevronSectorSubtitle,
+                            ),
+                            titleStyle = MaterialTheme.typography.titleMedium,
+                            titleColor = cs.primary,
+                            titleFontWeight = FontWeight.Bold,
+                            titleLetterSpacing = 1.4.sp,
+                            modifier = Modifier.padding(
+                                start = 12.dp,
+                                end = 4.dp,
+                                top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
+                                bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
+                            ),
+                        )
+                    }
                 }
             },
             bottomBar = {
@@ -1099,6 +1134,7 @@ internal fun LiquidGlassShell(
         glassEnabled = glassEnabled,
     )
     val glassContainerShape = RoundedCornerShape(layout.cornerLarge)
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
 
     Row(
         modifier = Modifier
@@ -1106,7 +1142,7 @@ internal fun LiquidGlassShell(
             .background(cs.background)
             .testTag("shell_liquid_glass_root"),
     ) {
-        if (state.isWide) {
+        if (compactPolicy.useStartRail) {
             Box(
                 modifier = Modifier
                     .safeStartRailPadding()
@@ -1134,6 +1170,10 @@ internal fun LiquidGlassShell(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy((panelGap * 0.6f).coerceIn(4.dp, 8.dp)),
                     ) {
+                        if (compactPolicy.mergeHeaderIntoRail) {
+                            ShellCompactRailHeaderSection(state = state)
+                            ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
+                        }
                         NavDestination.ALL_ITEMS.forEach { dest ->
                             val active = state.isDestinationActive(dest)
                             Column(
@@ -1198,7 +1238,10 @@ internal fun LiquidGlassShell(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(
+                                horizontal = 10.dp,
+                                vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
+                            ),
                     ) {
                         Box(
                             modifier = Modifier
@@ -1216,7 +1259,12 @@ internal fun LiquidGlassShell(
                                 titleStyle = MaterialTheme.typography.titleMedium,
                                 titleColor = cs.onSurface,
                                 titleFontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                modifier = Modifier.padding(
+                                    start = 16.dp,
+                                    end = 6.dp,
+                                    top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 4.dp,
+                                    bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 4.dp,
+                                ),
                             )
                         }
                     }
@@ -1348,6 +1396,7 @@ internal fun M3ExpressiveShell(
     val bodySheetShape = resolveM3ExpressiveBodySheetShape(state.selectedDestination, layout.cornerLarge)
     val selectedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainer)
     val selectedBarTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainerHigh)
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
 
     Row(
         modifier = Modifier
@@ -1355,7 +1404,7 @@ internal fun M3ExpressiveShell(
             .background(cs.surfaceContainerLow)
             .testTag("shell_m3_expressive_root"),
     ) {
-        if (state.isWide) {
+        if (compactPolicy.useStartRail) {
             NavigationRail(
                 containerColor = cs.surfaceContainer,
                 contentColor = cs.onSurface,
@@ -1373,6 +1422,10 @@ internal fun M3ExpressiveShell(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Spacer(Modifier.height((spacingUnit * 0.6f).coerceIn(6.dp, 10.dp)))
+                    if (compactPolicy.mergeHeaderIntoRail) {
+                        ShellCompactRailHeaderSection(state = state)
+                        ThemedHorizontalDivider(thickness = chromeRuleWidth)
+                    }
                     NavDestination.ALL_ITEMS.forEach { dest ->
                         val active = state.isDestinationActive(dest)
                         val interactionSource = remember { MutableInteractionSource() }
@@ -1428,36 +1481,46 @@ internal fun M3ExpressiveShell(
                     host = state.host,
                     modifier = Modifier.background(cs.surfaceContainerLow),
                 ) {
-                    TopAppBar(
-                        modifier = Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = cs.surfaceContainerLow,
-                            titleContentColor = cs.onSurface,
-                        ),
-                        title = {
-                            Column {
-                                ShellTitleHeading(
-                                    text = state.title,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                if (state.subtitle.isNotBlank()) {
-                                    Text(
-                                        text = state.subtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.primary,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                    if (compactPolicy.collapseHeaderToSingleLine) {
+                        ShellHeaderRow(
+                            state = state,
+                            titleStyle = MaterialTheme.typography.titleMedium,
+                            titleColor = cs.onSurface,
+                            titleFontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 12.dp, end = 4.dp),
+                        )
+                    } else {
+                        TopAppBar(
+                            modifier = Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp),
+                            windowInsets = WindowInsets(0, 0, 0, 0),
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = cs.surfaceContainerLow,
+                                titleContentColor = cs.onSurface,
+                            ),
+                            title = {
+                                Column {
+                                    ShellTitleHeading(
+                                        text = state.title,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
                                     )
+                                    if (state.subtitle.isNotBlank()) {
+                                        Text(
+                                            text = state.subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.primary,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
-                            }
-                        },
-                        actions = {
-                            HeaderActionIcons(state)
-                        },
-                    )
+                            },
+                            actions = {
+                                HeaderActionIcons(state)
+                            },
+                        )
+                    }
                 }
             },
             bottomBar = {
