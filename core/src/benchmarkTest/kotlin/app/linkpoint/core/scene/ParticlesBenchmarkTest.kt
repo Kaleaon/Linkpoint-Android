@@ -72,7 +72,7 @@ class ParticlesBenchmarkTest {
                     emitters[i].step(dt, origins[i], rot)
                     if (frame % 3 == 0 && emitters[i].count > 0) {
                         val p = emitters[i].params
-                        val buf = batchSet.getOrCreate(p.textureId, p.emissive, emitters[i].count)
+                        val buf = batchSet.getOrCreate(p.textureId, p.blendMode, emitters[i].count)
                         val written = emitters[i].packSprites(buf, emitters[i].count)
                         spriteChecksum += written
                         if (buf.isNotEmpty) {
@@ -225,7 +225,7 @@ class ParticlesBenchmarkTest {
                     if (live <= 0) continue
                     val toPack = minOf(live, remaining)
                     val p = emitters[i].params
-                    val buf = batchSet.getOrCreate(p.textureId, p.emissive, toPack)
+                    val buf = batchSet.getOrCreate(p.textureId, p.blendMode, toPack)
                     totalPacked += emitters[i].packSprites(buf, toPack)
                 }
                 return totalPacked

@@ -118,7 +118,7 @@ internal fun modalChromeTokens(
     val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
     val baseSurfaceRef = when {
         resolved.chromeProfile == ChromeProfile.TERMINAL_CRT -> colorScheme.background
-        pack.navChrome == NavChrome.LIQUID_GLASS || isGloss -> colorScheme.surfaceContainerHigh
+        pack.navChrome == NavChrome.LIQUID_GLASS || pack.navChrome == NavChrome.ORBITAL_HUD || isGloss -> colorScheme.surfaceContainerHigh
         else -> resolved.panelSurface.copy(alpha = 1f)
     }
     val opaqueSurfaceRef = if (isGloss) {
