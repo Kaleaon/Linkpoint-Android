@@ -671,4 +671,33 @@ class LitShaderContractTest {
         state.onProjectorTextureReplaced(null, replacementRequiresShaderSrgbDecode = true)
         assertFalse(state.currentProjectorRequiresShaderSrgbDecode)
     }
+
+    @Test
+    fun allLitShadersApplyAnalyticSplitSumDfgBrdfToBoxProbeWithoutAddingLutSampler() {
+        val paramsSrc = File(File(materialsDir(), "include"), "pbr_lit_params.glsl").readText()
+        val samplerCount = Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(paramsSrc).count()
+        assertEquals(
+            "pbr_lit_params.glsl must not add a new DFG LUT sampler slot (keep exact sampler budget)",
+            8,
+            samplerCount,
+        )
+
+        for (spec in litShaders) {
+            val src = mat(spec.fileName)
+            assertTrue(
+                "${spec.fileName}: must compute analytic split-sum DFG envBrdf from probeRoughness and probeNdotV",
+                src.contains("exp2(-9.28 * probeNdotV)") &&
+                    src.contains("vec3 probeBrdf = probeF0 * envBrdf.x + vec3(envBrdf.y);") &&
+                    src.contains("vec3 probeContribution = probeBoxRadiance * probeBrdf * probeIblIntensity * material.ambientOcclusion * probeBlend;"),
+            )
+            assertFalse(
+                "${spec.fileName}: must not use unattenuated Schlick Fresnel for box probe radiance",
+                src.contains("pow(1.0 - probeNdotV, 5.0)"),
+            )
+            assertTrue(
+                "${spec.fileName}: must attenuate metallic ambientOcclusion by (1.0 - probeBlend) without 15% residual double-count",
+                src.contains("material.ambientOcclusion *= mix(1.0, max(1.0 - probeBlend, 0.0), material.metallic);"),
+            )
+        }
+    }
 }

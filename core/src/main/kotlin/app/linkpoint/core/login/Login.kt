@@ -139,7 +139,9 @@ data class Grid(
             worldSeed = 42L,
         )
         const val LEGACY_MOCK_KEY = "mock"
-        val ALL = listOf(AGNI, ADITI, OSGRID, KITELY, LOCAL, MY_WORLD)
+        val ONLINE_PRESETS = listOf(AGNI, ADITI, OSGRID, KITELY, LOCAL)
+        val OFFLINE_PRESETS = listOf(MY_WORLD)
+        val ALL = ONLINE_PRESETS + OFFLINE_PRESETS
         val PRESET_KEYS = setOf(AGNI.key, ADITI.key, OSGRID.key, KITELY.key, LOCAL.key, MY_WORLD.key, LEGACY_MOCK_KEY)
 
         fun byKey(key: String, customGrids: Iterable<Grid> = emptyList()): Grid {

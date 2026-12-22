@@ -1873,8 +1873,11 @@
     <string name="world_gesture_editor_error_capability_unavailable">Этот регион не поддерживает загрузку жестов.</string>
     <string name="world_gesture_editor_error_create_timeout">Истекло время ожидания создания жеста «%1$s» симулятором. Повторите попытку.</string>
     <string name="world_gesture_editor_error_gestures_disabled">Жесты отключены. Включите жесты для трансляции предпросмотра в регион.</string>
+    <string name="world_gesture_editor_error_in_trash">Восстановите этот жест из Корзины перед редактированием.</string>
+    <string name="world_gesture_editor_error_invalid_asset_id">Регион вернул недопустимый идентификатор ресурса жеста.</string>
     <string name="world_gesture_editor_error_library_folder">Нельзя создавать жесты в Библиотеке.</string>
     <string name="world_gesture_editor_error_library_readonly">Жесты из Библиотеки доступны только для чтения. Скопируйте жест в инвентарь перед редактированием.</string>
+    <string name="world_gesture_editor_error_link_not_loaded">Исходный элемент этого связанного жеста ещё не загружен.</string>
     <string name="world_gesture_editor_error_load_animations">Не удалось загрузить папку «Анимации».</string>
     <string name="world_gesture_editor_error_load_metadata">Не удалось загрузить метаданные инвентаря для «%1$s».</string>
     <string name="world_gesture_editor_error_load_sounds">Не удалось загрузить папку «Звуки».</string>
@@ -1883,6 +1886,7 @@
     <string name="world_gesture_editor_error_preview_failed">Не удалось выполнить предпросмотр жеста.</string>
     <string name="world_gesture_editor_error_save_failed">Не удалось сохранить жест.</string>
     <string name="world_gesture_editor_error_save_state">Ошибка сохранения жеста (%1$s).</string>
+    <string name="world_gesture_editor_error_trash_folder">Нельзя создавать жесты в Корзине.</string>
     <string name="world_gesture_editor_error_update_request_http">Ошибка запроса обновления жеста (HTTP %1$d).</string>
     <string name="world_gesture_editor_error_upload_denied">Регион отклонил загрузку жеста.</string>
     <string name="world_gesture_editor_error_upload_denied_detail">Регион отклонил загрузку жеста: %1$s</string>
@@ -2956,6 +2960,8 @@
     <string name="world_poser_section_quick_presets">Быстрые заготовки поз</string>
     <string name="world_posture_controls_cd">Управление позой</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · масштаб %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s не продаётся</string>
+    <string name="world_quick_buy_sale_details_failed">Не удалось загрузить сведения о продаже %1$s</string>
     <string name="world_quick_prefs_always_run">Всегда бежать</string>
     <string name="world_quick_prefs_audio_camera">Камера</string>
     <string name="world_quick_prefs_audio_chat">Чат</string>
