@@ -2354,8 +2354,8 @@ exit 2
             msg=f"Valid merge push should pass.\nstdout:\n{res_valid.stdout}\nstderr:\n{res_valid.stderr}",
         )
         self.assertIn(f"{valid_merge_sha} is a merge commit with 2 parents", res_valid.stdout)
-        self.assertNotIn("Loaded audited baseline SHA", res_valid.stdout)
-        self.assertEqual(requests, [])
+        self.assertIn(f"keeping {historical_direct_push_sha}", res_valid.stdout)
+        self.assertEqual([r for r in requests if "/commits/" in r["path"]], [])
 
         # 2. Manual workflow_dispatch without baseline_sha STILL loads baseline file and audits full range
         api_url_audit, audit_requests = self._start_stub_github_api_by_sha(
