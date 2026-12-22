@@ -487,6 +487,12 @@ class BackgroundAssetCacheEngine(
             val dirName = managed.dirName
             val cache = managed.cache
             cache.pendingReader = { key -> pendingWrites[PendingKey(cacheGeneration.get(), bucket, dirName, key)] }
+            cache.pendingRemover = { key ->
+                val removed = pendingWrites.remove(PendingKey(cacheGeneration.get(), bucket, dirName, key))
+                if (removed != null) {
+                    val _ = pendingWriteBytes.addAndGet(-removed.size.toLong())
+                }
+            }
             cache.backgroundWriter = { key, data, ts, expectedDirGen ->
                 enqueueWrite(bucket, dirName, cache, key, data, ts, expectedDirGen)
             }
@@ -497,6 +503,7 @@ class BackgroundAssetCacheEngine(
     private fun detachCacheHooks() {
         for (managed in cacheManager.allManagedDiskCaches()) {
             managed.cache.pendingReader = null
+            managed.cache.pendingRemover = null
             managed.cache.backgroundWriter = null
             managed.cache.onBytesWritten = null
         }
