@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_eep_lighting_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا لأخذ عينة من الإضاءة الواقعية لسماء EEP.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">الوصول إلى الكاميرا لمطابقة إضاءة EEP</string>
     <string name="camera_permission_recovery_live_face_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من بث تعبيرات الوجه مباشرة إلى صورتك الرمزية.</string>
     <string name="camera_permission_recovery_live_face_title">الوصول إلى الكاميرا لتحريك الوجه المباشر</string>
     <string name="camera_permission_recovery_passthrough_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من استخدام تمرير الكاميرا في أدوات التصوير.</string>
@@ -629,7 +631,6 @@
     <string name="social_chat_announce_you_sender">أنت</string>
     <string name="social_chat_auto_replace_banner_summary">تم التوسيع «%1$s» ← «%2$s»</string>
     <string name="social_chat_auto_replace_undo">تراجع</string>
-    <string name="social_chat_auto_translate_cd">ترجمة الرسائل الواردة تلقائيًا</string>
     <string name="social_chat_auto_translate_chip">ترجمة تلقائية</string>
     <string name="social_chat_auto_translate_pair">ترجمة تلقائية: %1$s ← %2$s</string>
     <string name="social_chat_auto_translate_target">ترجمة تلقائية ← %1$s</string>

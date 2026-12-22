@@ -1,0 +1,305 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.SubViewEntry
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class MetroShellCompactChromeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+
+    @Composable
+    private fun makeState(
+        isWide: Boolean,
+        selected: NavDestination,
+        balance: String = "L$1,250",
+        onSelect: (NavDestination) -> Unit = {},
+        onOpenBalance: () -> Unit = {},
+        onOpenMyProfile: () -> Unit = {},
+        onOpenAppearance: () -> Unit = {},
+        onLogout: () -> Unit = {},
+    ): ShellChromeState = ShellChromeState(
+        title = "Welcome Island",
+        subtitle = "Welcome Island · 128,128",
+        balance = balance,
+        isWide = isWide,
+        snack = SnackbarHostState(),
+        host = testHost(),
+        onOpenBalance = onOpenBalance,
+        onOpenMyProfile = onOpenMyProfile,
+        onOpenAppearance = onOpenAppearance,
+        onLogout = onLogout,
+        selectedDestination = selected,
+        onSelectDestination = onSelect,
+        layout = LocalLinkpointLayout.current,
+        look = LocalLinkpointLook.current,
+    )
+
+    @Test
+    fun compactPhoneWorldView_collapsesHeaderAndKeepsTotalChromeAtOrUnder96Dp() {
+        testHost().networkMonitor.setOnlineStatus(true)
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.TOP_PIVOT,
+                        state = makeState(
+                            isWide = false,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("World viewport")
+                    }
+                }
+            }
+        }
+
+        // ShellHeaderRow is omitted on compact phone World view
+        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_account_hub_button").assertDoesNotExist()
+
+        // Total chrome height (top pivot + bottom app bar) before system bars <= 96.dp
+        val topPivotBounds = composeRule.onNodeWithTag("shell_metro_pivot").getUnclippedBoundsInRoot()
+        val bottomAppBarBounds = composeRule.onNodeWithTag("shell_metro_appbar").getUnclippedBoundsInRoot()
+        val totalChromeHeight = topPivotBounds.height + bottomAppBarBounds.height
+        assertTrue(
+            "Expected top pivot height <= 48.5.dp, got ${topPivotBounds.height}",
+            topPivotBounds.height <= 48.5.dp,
+        )
+        assertTrue(
+            "Expected bottom app bar height <= 48.5.dp, got ${bottomAppBarBounds.height}",
+            bottomAppBarBounds.height <= 48.5.dp,
+        )
+        assertTrue(
+            "Expected total Metro phone World chrome <= 96.dp, got $totalChromeHeight " +
+                "(top=${topPivotBounds.height}, bottom=${bottomAppBarBounds.height})",
+            totalChromeHeight <= 96.5.dp,
+        )
+
+        // All 5 primary compact pivot tabs remain visible and >= 48.dp touch height
+        for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+            val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue("Tab ${dest.testTagKey} width ${tabBounds.width} >= 48.dp", tabBounds.width >= 47.5.dp)
+            assertTrue("Tab ${dest.testTagKey} height ${tabBounds.height} >= 48.dp", tabBounds.height >= 47.5.dp)
+        }
+
+        // Switching to Chat restores ShellHeaderRow
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, selected)
+        val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
+    }
+
+    @Test
+    fun compactPhoneWorldView_exposesHeaderActionsInAppBarOverflowMenu() {
+        var balanceClicks = 0
+        var profileClicks = 0
+        var appearanceClicks = 0
+        var logoutClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.TOP_PIVOT,
+                        state = makeState(
+                            isWide = false,
+                            selected = NavDestination.WORLD,
+                            onOpenBalance = { balanceClicks++ },
+                            onOpenMyProfile = { profileClicks++ },
+                            onOpenAppearance = { appearanceClicks++ },
+                            onLogout = { logoutClicks++ },
+                        ),
+                    ) {
+                        Text("World viewport")
+                    }
+                }
+            }
+        }
+
+        val actionTags = listOf(
+            "metro_appbar_action_balance",
+            "metro_appbar_action_profile",
+            "metro_appbar_action_appearance",
+            "metro_appbar_action_logout",
+        )
+        for (tag in actionTags) {
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(tag).assertExists().performClick()
+            composeRule.waitForIdle()
+        }
+
+        assertEquals(1, balanceClicks)
+        assertEquals(1, profileClicks)
+        assertEquals(1, appearanceClicks)
+        assertEquals(1, logoutClicks)
+    }
+
+    @Test
+    fun compactPhoneAppBar_truncatesLongStatusAndPreservesMoreButtonBoundsAt15xAnd20xFontScale() {
+        var activeFontScale by mutableStateOf(1.5f)
+        val longBalance = "L$999,999,999 · Very Long Second Life Region Name With Extra Telemetry Details"
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.TOP_PIVOT,
+                            state = makeState(
+                                isWide = false,
+                                selected = NavDestination.WORLD,
+                                balance = longBalance,
+                            ),
+                        ) {
+                            Text("World viewport")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (scale in listOf(1.5f, 2.0f)) {
+            composeRule.runOnUiThread { activeFontScale = scale }
+            composeRule.waitForIdle()
+
+            val moreBounds = composeRule.onNodeWithTag("metro_appbar_more_button").getUnclippedBoundsInRoot()
+            val statusBounds = composeRule.onNodeWithTag("metro_appbar_status_text").getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "At ${scale}x fontScale, more button width ${moreBounds.width} >= 48.dp",
+                moreBounds.width >= 47.5.dp,
+            )
+            assertTrue(
+                "At ${scale}x fontScale, more button height ${moreBounds.height} >= 48.dp",
+                moreBounds.height >= 47.5.dp,
+            )
+            assertTrue(
+                "At ${scale}x fontScale, more button right ${moreBounds.right} must stay inside 360.dp viewport",
+                moreBounds.right <= 360.5.dp,
+            )
+            assertTrue(
+                "At ${scale}x fontScale, status text right ${statusBounds.right} must not overlap more button left ${moreBounds.left}",
+                statusBounds.right <= moreBounds.left + 0.5.dp,
+            )
+        }
+    }
+
+    @Test
+    fun metroSubViewBar_rendersCompactSecondaryTierWith48DpTouchTargets() {
+        var selectedSubView by mutableStateOf("local")
+        val subViews = listOf(
+            SubViewEntry(id = "local", label = "Local Chat", shortLabel = "LOCAL"),
+            SubViewEntry(id = "im", label = "Instant Messages", shortLabel = "IM"),
+            SubViewEntry(id = "groups", label = "Groups", shortLabel = "GRP"),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.TOP_PIVOT,
+                        state = makeState(
+                            isWide = false,
+                            selected = NavDestination.CHAT,
+                        ),
+                    ) {
+                        Column {
+                            ThemedSegmentedSubViewBar(
+                                entries = subViews,
+                                selectedId = selectedSubView,
+                                onSelect = { selectedSubView = it },
+                            )
+                            Text("Chat sub-view body")
+                        }
+                    }
+                }
+            }
+        }
+
+        val subViewBarBounds = composeRule.onNodeWithTag("themed_segmented_subview_bar").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact Metro sub-view bar height ${subViewBarBounds.height} should stay compact (<= 56.dp)",
+            subViewBarBounds.height <= 56.dp,
+        )
+
+        for (entry in subViews) {
+            val tabBounds = composeRule.onNodeWithTag("subview_tab_${entry.id}").getUnclippedBoundsInRoot()
+            assertTrue("Sub-view ${entry.id} height ${tabBounds.height} >= 48.dp", tabBounds.height >= 47.5.dp)
+        }
+
+        val _ = composeRule.onNodeWithTag("subview_tab_im").performClick()
+        composeRule.waitForIdle()
+        assertEquals("im", selectedSubView)
+    }
+
+    @Test
+    fun wideScreenMetroWorldView_preservesRailHeaderAndHidesCompactAppBar() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                Box(Modifier.size(width = 840.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.TOP_PIVOT,
+                        state = makeState(
+                            isWide = true,
+                            selected = NavDestination.WORLD,
+                        ),
+                    ) {
+                        Text("Wide world viewport")
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("shell_metro_rail").assertExists()
+        val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
+        composeRule.onNodeWithTag("shell_metro_appbar").assertDoesNotExist()
+    }
+}
