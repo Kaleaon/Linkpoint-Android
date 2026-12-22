@@ -691,6 +691,7 @@
     <string name="world_action_creator_fallback">Creator</string>
     <string name="world_action_derender_perm">Derender (Perm)</string>
     <string name="world_action_derender_temp">Derender (Temp)</string>
+    <string name="world_action_drop_desc">Drop onto land in world</string>
     <string name="world_action_error_request_failed">Request failed</string>
     <string name="world_action_object_blocked">Object blocked</string>
     <string name="world_action_object_unblocked">Object unblocked</string>
@@ -2138,12 +2139,16 @@
     <string name="world_highlight_transparent_title">Highlight Transparent</string>
     <string name="world_hud_action_adjust">Adjust</string>
     <string name="world_hud_action_detach">Detach</string>
+    <string name="world_hud_action_drop">Drop</string>
     <string name="world_hud_action_front">Front</string>
     <string name="world_hud_action_front_cd">Bring %1$s to front</string>
     <string name="world_hud_action_reattach">Re-attach</string>
     <string name="world_hud_attached_section">Attached</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Detached</string>
+    <string name="world_hud_drop_confirm_action">Drop HUD</string>
+    <string name="world_hud_drop_confirm_body">Drop \"%1$s\" onto the ground? You can pick it up or attach it again in world if the parcel allows building.</string>
+    <string name="world_hud_drop_confirm_title">Drop HUD onto land?</string>
     <string name="world_hud_empty_attached">No HUDs currently attached</string>
     <string name="world_hud_exit_stereo_chip">Exit Stereo</string>
     <string name="world_hud_front_badge">Front</string>
@@ -2183,6 +2188,7 @@
         <item quantity="other">%1$d particles</item>
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · shadows</string>
+    <string name="world_hud_status_drop_requested">Drop requested for %1$s.</string>
     <string name="world_hud_toggle_cd">Toggle %1$s visibility</string>
     <string name="world_inspector_action_derender">Derender</string>
     <string name="world_inspector_action_reset_scripts">Reset Scripts</string>
