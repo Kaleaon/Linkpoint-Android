@@ -6,6 +6,7 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
@@ -252,4 +253,78 @@ internal object GlesSceneDiagnostics {
         maxDistanceMeters = maxDistanceMeters,
         strings = strings,
     )
+}
+
+/**
+ * Pure-Kotlin coordinator for [GlesWorldRenderer.drainPendingTrimWhenStopped].
+ *
+ * Ensures that when a stopped GLES renderer drains an `onTrimMemory` / `onLowMemory` request on
+ * the offscreen EGL context, all queued `glDelete*` commands complete synchronously via
+ * [finishGl] (`GLES20.glFinish()`) before returning so software and hardware GL drivers release
+ * backing native/GPU allocations promptly.
+ */
+internal fun runGlesStoppedTrimDrain(
+    destroyed: Boolean,
+    isPending: Boolean,
+    glInitialized: Boolean,
+    consumePendingTier: () -> Unit,
+    makeCurrentOffscreenStatus: () -> GlesEglStatus,
+    drainTrim: () -> Unit,
+    finishGl: () -> Unit,
+    onContextLost: () -> Unit,
+) {
+    if (destroyed || !isPending) return
+    if (!glInitialized) {
+        consumePendingTier()
+        return
+    }
+    when (makeCurrentOffscreenStatus()) {
+        GlesEglStatus.OK -> {
+            drainTrim()
+            finishGl()
+        }
+
+        GlesEglStatus.CONTEXT_LOST -> {
+            consumePendingTier()
+            onContextLost()
+        }
+
+        GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> Unit
+    }
+}
+
+/**
+ * Pure-Kotlin coordinator for [GlesWorldRenderer.drainPendingTrim].
+ *
+ * Evicts GPU textures, sweeps inactive GPU geometry caches, releases direct native staging
+ * buffers (particle, weather, terrain, and geometry scratch pools), and under
+ * [MemoryTrimTier.AGGRESSIVE] releases offscreen bloom and shadow targets.
+ */
+internal fun runGlesMemoryTrim(
+    tier: MemoryTrimTier,
+    protectActiveFrame: Boolean,
+    trimTextures: (MemoryTrimTier, Boolean) -> Unit,
+    trimAndSweepGeometry: (Boolean) -> Unit,
+    releaseParticleBuffers: () -> Unit,
+    releaseWeatherBuffers: () -> Unit,
+    releaseTerrainStagingBuffers: () -> Unit,
+    releaseGeometryScratchBuffers: () -> Unit,
+    clearSculptFaceCache: () -> Unit,
+    releasePostTargets: () -> Unit,
+    releaseShadowTargets: () -> Unit,
+    refreshGpuMemoryStats: () -> Unit = {},
+) {
+    val aggressive = tier.isAggressive
+    trimTextures(tier, protectActiveFrame)
+    trimAndSweepGeometry(aggressive)
+    releaseParticleBuffers()
+    releaseWeatherBuffers()
+    releaseTerrainStagingBuffers()
+    releaseGeometryScratchBuffers()
+    if (aggressive) {
+        clearSculptFaceCache()
+        releasePostTargets()
+        releaseShadowTargets()
+    }
+    refreshGpuMemoryStats()
 }
