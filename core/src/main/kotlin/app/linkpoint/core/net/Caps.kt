@@ -87,6 +87,7 @@ object Caps {
         "RegionExperiences",
         "FindExperienceByName",
         "EstateChangeInfo",
+        "ModifyRegion",
     )
 
     private val LOCAL_WANTED = listOf(

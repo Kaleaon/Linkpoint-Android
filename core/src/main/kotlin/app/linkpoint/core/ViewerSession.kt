@@ -9063,14 +9063,26 @@ class ViewerSession(
             is Incoming.GenericMessage -> onGenericMessage(m)
 
             is Incoming.RequestXfer -> {
-                udpAssetUploader.onRequestXfer(m)
+                if (!terrainRawXferManager.onRequestXfer(m)) {
+                    val _ = udpAssetUploader.onRequestXfer(m)
+                }
             }
 
             is Incoming.ConfirmXferPacket -> {
-                udpAssetUploader.onConfirmXferPacket(m)
+                if (!terrainRawXferManager.onConfirmXferPacket(m)) {
+                    val _ = udpAssetUploader.onConfirmXferPacket(m)
+                }
             }
 
-            is Incoming.SendXferPacket -> onSendXferPacket(m)
+            is Incoming.SendXferPacket -> {
+                if (!terrainRawXferManager.onSendXferPacket(m)) {
+                    onSendXferPacket(m)
+                }
+            }
+
+            is Incoming.InitiateDownload -> {
+                val _ = terrainRawXferManager.onInitiateDownload(m)
+            }
 
             is Incoming.TransferInfo -> onTransferInfo(m)
 
@@ -9085,6 +9097,7 @@ class ViewerSession(
             is Incoming.ImageNotInDatabase -> onImageNotInDatabase(m)
 
             is Incoming.AbortXfer -> {
+                val _ = terrainRawXferManager.onAbortXfer(m)
                 udpAssetUploader.onAbortXfer(m)
                 activeMuteXfers.remove(m.xferId)?.timeoutJob?.cancel()
                 val abortedTask = activeTaskInvXfers.remove(m.xferId)
@@ -21165,6 +21178,13 @@ class ViewerSession(
         xferMaxRetries = udpXferMaxRetries,
     )
 
+    private val terrainRawXferManager = TerrainRawXferManager(
+        scope = scope,
+        sendPacket = { packet -> circuit?.send(packet) },
+        xferRetryIntervalMs = udpXferRetryIntervalMs,
+        xferMaxRetries = udpXferMaxRetries,
+    )
+
     @Volatile private var hoverPreferencesJob: Job? = null
 
     private fun selfAvatarBoundingSize(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 {
@@ -31400,6 +31420,206 @@ class ViewerSession(
         )
     }
 
+    /** True when the current region advertises the `ModifyRegion` HTTPS capability (PBR terrain). */
+    fun hasModifyRegionCapability(): Boolean = !_capabilities.value["ModifyRegion"].isNullOrBlank()
+
+    /**
+     * Stage the 4 diffuse terrain detail texture UUIDs via `EstateOwnerMessage("texturedetail", ...)`
+     * matching Firestorm / Official Viewer `LLPanelRegionTerrainInfo::sendUpdate`.
+     * Call [commitRegionTerrainTextures] after staging textures and/or elevation heights.
+     */
+    fun setRegionTerrainTextures(textureIds: List<UUID>) {
+        require(textureIds.size == 4) { "Expected exactly 4 terrain detail textures (got ${textureIds.size})." }
+        val params = textureIds.mapIndexed { slot, id -> "$slot $id" }
+        sendEstateOwnerMessage(method = "texturedetail", params = params)
+    }
+
+    /**
+     * Stage the 4-corner terrain elevation start heights and height ranges (SW, NW, SE, NE) via
+     * `EstateOwnerMessage("textureheights", ...)` formatted with `Locale.US`.
+     * Height ranges are clamped to non-negative values.
+     */
+    fun setRegionTerrainHeights(
+        startHeights: FloatArray,
+        heightRanges: FloatArray,
+    ) {
+        require(startHeights.size == 4 && heightRanges.size == 4) {
+            "Expected 4 corner start heights and 4 height ranges."
+        }
+        val params = List(4) { corner ->
+            val start = startHeights[corner].takeIf { it.isFinite() } ?: 10f
+            val range = (heightRanges[corner].takeIf { it.isFinite() } ?: 40f).coerceAtLeast(0f)
+            String.format(java.util.Locale.US, "%d %.2f %.2f", corner, start, range)
+        }
+        sendEstateOwnerMessage(method = "textureheights", params = params)
+    }
+
+    /** Commit staged `texturedetail` and `textureheights` changes on the simulator (`texturecommit`). */
+    fun commitRegionTerrainTextures() {
+        sendEstateOwnerMessage(method = "texturecommit", params = emptyList())
+    }
+
+    /** Convenience helper sending `texturedetail`, `textureheights`, and `texturecommit` in order. */
+    fun applyRegionTerrainTexturesAndHeights(
+        textureIds: List<UUID>,
+        startHeights: FloatArray,
+        heightRanges: FloatArray,
+    ) {
+        setRegionTerrainTextures(textureIds)
+        setRegionTerrainHeights(startHeights, heightRanges)
+        commitRegionTerrainTextures()
+    }
+
+    /**
+     * Update region water height and terraform raise/lower limits via the 9-parameter
+     * `EstateOwnerMessage("setregionterrain", ...)` matching Firestorm `LLRegionInfoModel::sendRegionTerrain`.
+     *
+     * Existing `RegionInfo` and `EstateSettingsState` sun settings are preserved so terrain saves
+     * never clobber region or estate sun configuration.
+     */
+    fun setRegionTerrain(
+        waterHeight: Float,
+        terrainRaiseLimit: Float,
+        terrainLowerLimit: Float,
+    ) {
+        fun yn(v: Boolean): String = if (v) "Y" else "N"
+        fun fmt(v: Float): String = String.format(java.util.Locale.US, "%.2f", v)
+
+        val clampedWater = (waterHeight.takeIf { it.isFinite() } ?: 20f).coerceIn(0f, 100f)
+        val clampedRaise = (terrainRaiseLimit.takeIf { it.isFinite() } ?: 4f).coerceIn(-100f, 100f)
+        val clampedLower = (terrainLowerLimit.takeIf { it.isFinite() } ?: -4f).coerceIn(-100f, 100f)
+
+        val reg = _region.value
+        val estate = _estateSettings.value
+        val useEstateTime = reg?.useEstateSun ?: true
+        val regionFixedSun = ((reg?.effectiveRegionFlags ?: 0L) and RegionFlags.SUN_FIXED) != 0L
+        val regionSunHour = (reg?.sunHour ?: 0f).takeIf { it.isFinite() } ?: 0f
+        val estateFixedSun = estate.sunFixed
+        val estateGlobalTime = !estateFixedSun
+        val estateSunHour = estate.sunHour.takeIf { it.isFinite() } ?: 0f
+
+        sendEstateOwnerMessage(
+            method = "setregionterrain",
+            params = listOf(
+                fmt(clampedWater),
+                fmt(clampedRaise),
+                fmt(clampedLower),
+                yn(useEstateTime),
+                yn(regionFixedSun),
+                fmt(regionSunHour),
+                yn(estateGlobalTime),
+                yn(estateFixedSun),
+                fmt(estateSunHour),
+            ),
+        )
+    }
+
+    /**
+     * Update the 4 PBR terrain material UUIDs and UV transforms via the `ModifyRegion` HTTPS capability.
+     * Returns `false` cleanly (without throwing) on grids that do not advertise `ModifyRegion`.
+     */
+    suspend fun setRegionTerrainMaterials(
+        materialIds: List<UUID?>,
+        transforms: List<TextureTransform>,
+    ): Boolean {
+        requireConnected()
+        require(materialIds.size == 4 && transforms.size == 4) {
+            "Expected 4 PBR terrain materials and 4 UV transforms."
+        }
+        val capUrl = _capabilities.value["ModifyRegion"]
+        if (capUrl.isNullOrBlank()) return false
+
+        val materialUuids = materialIds.map { it ?: Messages.NULL_UUID }
+        val transformMaps = transforms.map { xf ->
+            val scaleU = (xf.scaleU.takeIf { it.isFinite() } ?: 1f).toDouble()
+            val scaleV = (xf.scaleV.takeIf { it.isFinite() } ?: 1f).toDouble()
+            val offsetU = (xf.offsetU.takeIf { it.isFinite() } ?: 0f).toDouble()
+            val offsetV = (xf.offsetV.takeIf { it.isFinite() } ?: 0f).toDouble()
+            val rotation = (xf.rotation.takeIf { it.isFinite() } ?: 0f).toDouble()
+            linkedMapOf<String, Any>(
+                "scale" to listOf(scaleU, scaleV),
+                "offset" to listOf(offsetU, offsetV),
+                "rotation" to rotation,
+            )
+        }
+        val payload = linkedMapOf<String, Any>(
+            "terrain_material_ids" to materialUuids,
+            "terrain_material_transforms" to transformMaps,
+        )
+        return try {
+            val resp = http.post(
+                capUrl,
+                Llsd.toXml(payload).toByteArray(Charsets.UTF_8),
+                "application/llsd+xml",
+                mapOf("Accept" to "application/llsd+xml"),
+                30_000,
+            )
+            if (!resp.ok) {
+                false
+            } else {
+                val replyMap = runCatching { Llsd.parseXml(resp.body).asLlsdMap() }.getOrNull()
+                val explicitSuccess = replyMap?.get("success") as? Boolean
+                if (explicitSuccess != false) {
+                    system("Updated region PBR terrain materials via ModifyRegion capability")
+                    true
+                } else {
+                    false
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /** Bake the current region terrain sculpt as the revert baseline (`EstateOwnerMessage("terrain", ["bake"])`). */
+    fun bakeRegionTerrain() {
+        sendEstateOwnerMessage(method = "terrain", params = listOf("bake"))
+    }
+
+    /** Download the current region's RAW heightmap file via `EstateOwnerMessage("terrain", ["download filename", ...])` + Xfer. */
+    suspend fun downloadRawTerrain(
+        filename: String,
+        onProgress: (Float) -> Unit = {},
+    ): Result<ByteArray> = try {
+        requireConnected()
+        val bytes = terrainRawXferManager.downloadRawTerrain(
+            filename = filename,
+            sendEstateDownloadRequest = { cleanName ->
+                sendEstateOwnerMessage(method = "terrain", params = listOf("download filename", cleanName))
+            },
+            onProgress = onProgress,
+        )
+        Result.success(bytes)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Result.failure(e)
+    }
+
+    /** Upload a validated 851,968-byte RAW heightmap file via `EstateOwnerMessage("terrain", ["upload filename", ...])` + Xfer. */
+    suspend fun uploadRawTerrain(
+        filename: String,
+        payload: ByteArray,
+        onProgress: (Float) -> Unit = {},
+    ): Result<Unit> = try {
+        requireConnected()
+        terrainRawXferManager.uploadRawTerrain(
+            filename = filename,
+            payload = payload,
+            sendEstateUploadRequest = { cleanName ->
+                sendEstateOwnerMessage(method = "terrain", params = listOf("upload filename", cleanName))
+            },
+            onProgress = onProgress,
+        )
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Result.failure(e)
+    }
+
     /** Kick a resident from the estate via `kickuser`. */
     fun kickEstateUser(targetId: UUID) {
         sendEstateOwnerMessage("kickuser", listOf(targetId.toString()))
@@ -35533,8 +35753,10 @@ class ViewerSession(
         clearTaskInventoryXfers()
         if (uploadCancelReason != null) {
             udpAssetUploader.cancelAll(uploadCancelReason)
+            terrainRawXferManager.cancelAll(uploadCancelReason)
         } else {
             udpAssetUploader.cancelAll()
+            terrainRawXferManager.cancelAll()
         }
         cancelAllUdpDownloads()
         clearOfferProvenance()
