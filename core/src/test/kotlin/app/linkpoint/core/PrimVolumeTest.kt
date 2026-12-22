@@ -153,20 +153,105 @@ class PrimVolumeTest {
     }
 
     @Test fun torusHasOuterRadiusHalfAndAHole() {
-        val m = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 0, pathScaleX = 1f, pathScaleY = 0.25f))
+        val m = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 0, pathScaleX = 1f, pathScaleY = 0.25f), detail = 48)
         val b = m.bounds()!!
-        near(b[3], 0.5f, 0.02f)
-        near(b[0], -0.5f, 0.02f)
-        assertTrue(b[5] < 0.2f)
+        // Default SL torus: holeX=1.0 -> Z in [-0.5, +0.5]; holeY=0.25 -> outerR=0.5, innerR=0.25.
+        near(b[0], -0.5f, 0.01f)
+        near(b[3], 0.5f, 0.01f)
+        near(b[1], -0.5f, 0.01f)
+        near(b[4], 0.5f, 0.01f)
+        near(b[2], -0.5f, 0.01f)
+        near(b[5], 0.5f, 0.01f)
         var minR = Float.MAX_VALUE
+        var maxR = 0f
         for (f in m.faces) {
             for (i in 0 until f.vertexCount) {
                 val x = f.positions[i * 3]
                 val y = f.positions[i * 3 + 1]
-                minR = minOf(minR, sqrt(x * x + y * y))
+                val r = sqrt(x * x + y * y)
+                minR = minOf(minR, r)
+                maxR = maxOf(maxR, r)
             }
         }
-        assertTrue("torus should have a hole", minR > 0.1f)
+        near(maxR, 0.5f, 0.01f)
+        near(minR, 0.25f, 0.01f)
+    }
+
+    @Test fun circularPathTorusTubeAndRingMatchLLPathGenNGonHoleSizes() {
+        data class Case(
+            val label: String,
+            val profileCurve: Int,
+            val holeX: Float,
+            val holeY: Float,
+            val expectedOuterR: Float,
+            val expectedInnerR: Float,
+            val expectedHalfZ: Float,
+        )
+
+        val cases = listOf(
+            // Default Torus (circle profile), Tube (square profile), Ring (triangle profile): hole=(1.0, 0.25)
+            Case("default torus", 0, 1.0f, 0.25f, 0.5f, 0.25f, 0.5f),
+            Case("default tube", 1, 1.0f, 0.25f, 0.5f, 0.25f, 0.5f),
+            Case("default ring", 2, 1.0f, 0.25f, 0.5f, 0.25f, 0.5f),
+            // Thin ring: hole=(0.4, 0.1) -> innerR = 0.5 - 0.1 = 0.4, Z in [-0.2, +0.2]
+            Case("thin torus", 0, 0.4f, 0.1f, 0.5f, 0.4f, 0.2f),
+            Case("thin tube", 1, 0.4f, 0.1f, 0.5f, 0.4f, 0.2f),
+            Case("thin ring", 2, 0.4f, 0.1f, 0.5f, 0.4f, 0.2f),
+            // Closed-hole max holeY=0.5, min holeX=0.05
+            Case("closed-hole torus", 0, 0.05f, 0.5f, 0.5f, 0.0f, 0.025f),
+            // Out-of-range values clamp to SL valid bounds [0.05, 1.0] for X and [0.05, 0.5] for Y
+            Case("clamped-low torus", 0, 0.0f, -0.2f, 0.5f, 0.45f, 0.025f),
+            Case("clamped-high tube", 1, 2.5f, 1.5f, 0.5f, 0.0f, 0.5f),
+        )
+
+        for (c in cases) {
+            val mesh = PrimVolume.build(
+                PrimParams(
+                    pathCurve = 0x20,
+                    profileCurve = c.profileCurve,
+                    pathScaleX = c.holeX,
+                    pathScaleY = c.holeY,
+                ),
+                detail = 48,
+            )
+            val b = mesh.bounds()!!
+            var minR = Float.MAX_VALUE
+            var maxR = 0f
+            for (f in mesh.faces) {
+                assertTrue("${c.label}: non-finite positions", f.positions.all { it.isFinite() })
+                assertTrue("${c.label}: non-finite normals", f.normals.all { it.isFinite() })
+                for (i in 0 until f.vertexCount) {
+                    val x = f.positions[i * 3]
+                    val y = f.positions[i * 3 + 1]
+                    val r = sqrt(x * x + y * y)
+                    minR = minOf(minR, r)
+                    maxR = maxOf(maxR, r)
+                }
+            }
+            near(maxR, c.expectedOuterR, 0.01f)
+            near(minR, c.expectedInnerR, 0.01f)
+            near(b[2], -c.expectedHalfZ, 0.01f)
+            near(b[5], c.expectedHalfZ, 0.01f)
+        }
+
+        // Non-finite circular path parameters stay finite and clamped.
+        val adversarial = PrimVolume.build(
+            PrimParams(
+                pathCurve = 0x30,
+                profileCurve = 0,
+                pathScaleX = Float.NaN,
+                pathScaleY = Float.POSITIVE_INFINITY,
+                radiusOffset = Float.NaN,
+                skew = Float.NEGATIVE_INFINITY,
+                taperX = Float.NaN,
+                taperY = Float.POSITIVE_INFINITY,
+            ),
+        )
+        assertTrue(adversarial.faces.isNotEmpty())
+        for (f in adversarial.faces) {
+            assertTrue(f.positions.all { it.isFinite() })
+            assertTrue(f.normals.all { it.isFinite() })
+        }
     }
 
     @Test fun circle2AlternatesItsPathAcrossThePrimAxis() {

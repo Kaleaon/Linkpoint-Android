@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +50,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -97,6 +99,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
@@ -261,7 +264,11 @@ internal fun panelChromeStyle(
     val shape: Shape = resolved.panelShape
     val containerColor = resolveChromeSurfaceContainerColor(
         pack = pack,
-        fallbackContainerColor = resolved.panelSurface,
+        fallbackContainerColor = if (look.card == CardStyle.FLAT) {
+            resolved.viewportOverlaySurface
+        } else {
+            resolved.panelSurface
+        },
         glassEnabled = glassEnabled,
     )
     val border: BorderStroke? = when {
@@ -275,6 +282,8 @@ internal fun panelChromeStyle(
             BorderStroke(pack.borderWidth.coerceAtLeast(1.dp), accentColor.copy(alpha = 0.78f))
 
         look.card == CardStyle.CHAMFER -> BorderStroke(1.25.dp, accentColor.copy(alpha = 0.65f))
+
+        look.card == CardStyle.FLAT -> resolved.viewportOverlayBorder
 
         look.card == CardStyle.BEVEL || look.card == CardStyle.GLOSS -> resolved.panelBorder
 
@@ -390,7 +399,11 @@ internal fun panelChromeStyle(
     val subtitleColor = when {
         look.card == CardStyle.CAP || pack.navChrome == NavChrome.WINAMP_CLASSIC -> colorScheme.secondary
 
-        look.card == CardStyle.FLAT -> ColorContrast.ensureMinContrast(accentColor, colorScheme.surface, ColorContrast.WCAG_AA_TEXT)
+        look.card == CardStyle.FLAT -> ColorContrast.ensureMinContrast(
+            accentColor,
+            resolved.viewportOverlaySurface.copy(alpha = 1f),
+            ColorContrast.WCAG_AA_TEXT,
+        )
 
         look.head == HeadStyle.TITLEBAR -> headerFg
 
@@ -413,7 +426,7 @@ internal fun panelChromeStyle(
         else -> colorScheme.onSurfaceVariant
     }
     val bodyPad = pack.spacingUnit.coerceIn(8.dp, 16.dp)
-    val bodyGap = resolved.look.gap.coerceIn(6.dp, 14.dp)
+    val bodyGap = if (resolved.look.gap <= 0.dp) 0.dp else resolved.look.gap.coerceIn(6.dp, 14.dp)
     val resolvedDivider = resolveThemedDividerStyle(
         look = resolved,
         style = when (divider) {
@@ -520,7 +533,13 @@ internal fun ToolPanelCloseButton(
         }
 
         PanelCloseStyle.BEVELED_SQUARE -> {
+            val look = LocalLinkpointLook.current
+            val retroBevel = look.retroControlBevel
             val interactionSource = remember { MutableInteractionSource() }
+            val isPressed by interactionSource.collectIsPressedAsState()
+            val squareSize = if (retroBevel.enabled) retroBevel.closeButtonSize else 28.dp
+            val bevelThickness = if (retroBevel.enabled) retroBevel.thickness else 2.dp
+            val raised = resolveRetroCloseBevelRaised(isPressed = isPressed, tokens = retroBevel)
             Box(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -538,10 +557,12 @@ internal fun ToolPanelCloseButton(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(22.dp)
+                        .size(squareSize)
+                        .clip(RectangleShape)
                         .themedEnabledState(closeEnabled)
-                        .bevel3DFrame(raised = true, thickness = 1.5.dp)
-                        .background(cs.surfaceContainer),
+                        .bevel3DFrame(raised = raised, thickness = bevelThickness)
+                        .background(cs.surfaceContainer)
+                        .testTag("tool_panel_close_bevel_square"),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -556,6 +577,11 @@ internal fun ToolPanelCloseButton(
     }
 }
 
+internal fun resolveRetroCloseBevelRaised(
+    isPressed: Boolean,
+    tokens: RetroControlBevelTokens,
+): Boolean = if (isPressed) tokens.sunkenPolarity else tokens.raisedPolarity
+
 @Composable
 internal fun PanelSpineDecoration(
     spine: PanelSpineStyle,
@@ -565,34 +591,11 @@ internal fun PanelSpineDecoration(
     when (spine) {
         PanelSpineStyle.NONE -> Unit
 
-        PanelSpineStyle.LCARS_ELBOW -> Column(
-            modifier = Modifier
-                .width(14.dp)
-                .fillMaxHeight()
-                .padding(vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1.4f)
-                    .clip(RoundedCornerShape(topStart = 20.dp))
-                    .background(accentColor),
-            )
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(0.6f)
-                    .background(cs.secondary),
-            )
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(0.8f)
-                    .clip(RoundedCornerShape(bottomStart = 20.dp))
-                    .background(cs.tertiary),
-            )
-        }
+        PanelSpineStyle.LCARS_ELBOW -> LcarsPanelSpine(
+            accentColor = accentColor,
+            secondaryColor = cs.secondary,
+            tertiaryColor = cs.tertiary,
+        )
 
         PanelSpineStyle.ART_DECO_RULE -> Box(
             Modifier
@@ -661,6 +664,7 @@ internal fun PanelSpineContainer(
 internal enum class ChromeSurfaceDecorationKind {
     FROSTED,
     GLOSS,
+    AQUA_PORCELAIN,
     BEVEL,
     STANDARD,
 }
@@ -681,6 +685,8 @@ internal fun resolveChromeSurfaceDecorationKind(
     } else {
         ChromeSurfaceDecorationKind.STANDARD
     }
+
+    SurfaceTreatment.AQUA_PORCELAIN -> ChromeSurfaceDecorationKind.AQUA_PORCELAIN
 
     SurfaceTreatment.BEVEL -> ChromeSurfaceDecorationKind.BEVEL
 
@@ -712,6 +718,7 @@ internal fun chromeSurfaceUsesShaderBackdrop(
     ChromeSurfaceDecorationKind.GLOSS,
     -> true
 
+    ChromeSurfaceDecorationKind.AQUA_PORCELAIN,
     ChromeSurfaceDecorationKind.BEVEL,
     ChromeSurfaceDecorationKind.STANDARD,
     -> false
@@ -751,7 +758,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     containerColorOverride: Color? = null,
     bottomCornerRadius: Dp? = null,
     cornerRadius: Dp? = null,
-    drawRimStroke: Boolean = true,
+    drawRim: Boolean = true,
     glassEnabled: Boolean = true,
 ): Modifier {
     val treatmentModifier = when (
@@ -762,24 +769,31 @@ internal fun Modifier.themedChromeSurfaceDecoration(
         )
     ) {
         ChromeSurfaceDecorationKind.FROSTED -> {
-            val resolvedTopCorner = cornerRadius ?: pack.cornerLarge
+            val effectiveCornerRadius = cornerRadius ?: pack.cornerLarge
             themedLiquidGlass(
-                cornerRadius = resolvedTopCorner,
+                cornerRadius = effectiveCornerRadius,
                 alpha = glassAlpha,
                 refractionStrength = 0.95f,
-                bottomCornerRadius = bottomCornerRadius ?: resolvedTopCorner,
-                drawRimStroke = drawRimStroke,
+                bottomCornerRadius = bottomCornerRadius ?: effectiveCornerRadius,
+                drawRim = drawRim,
             )
         }
 
         ChromeSurfaceDecorationKind.GLOSS -> {
-            val defaultGlossCorner = if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp
-            val glossCornerRadius = cornerRadius ?: defaultGlossCorner
+            val glossCornerRadius = cornerRadius ?: if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp
             frutigerAeroGloss(
                 cornerRadius = glossCornerRadius,
                 tint = containerColorOverride ?: colorScheme.surfaceContainerHigh,
                 bottomCornerRadius = bottomCornerRadius ?: glossCornerRadius,
-                drawRimStroke = drawRimStroke,
+                drawRim = drawRim,
+            )
+        }
+
+        ChromeSurfaceDecorationKind.AQUA_PORCELAIN -> {
+            val porcelainCornerRadius = cornerRadius ?: if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp
+            macAquaPorcelainSurface(
+                cornerRadius = porcelainCornerRadius,
+                bottomCornerRadius = bottomCornerRadius ?: porcelainCornerRadius,
             )
         }
 
@@ -887,20 +901,37 @@ internal fun hudSurfaceColors(
     resolvedLook: ResolvedLook? = null,
 ): Pair<Color, Color> {
     val resolved = resolveLookOrDefault(pack, colorScheme, extra, resolvedLook)
-    val refBg = when {
+    val isGloss = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS
+    val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+    val baseBg = when {
         containerColorOverride != null -> containerColorOverride.copy(alpha = 1f)
         pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> colorScheme.background
         pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> colorScheme.background
-        pack.navChrome == NavChrome.LIQUID_GLASS -> colorScheme.surfaceContainerHigh
-        else -> resolved.panelSurface.copy(alpha = 1f)
+        pack.navChrome == NavChrome.LIQUID_GLASS || isGloss -> colorScheme.surfaceContainerHigh
+        else -> resolved.viewportOverlaySurface.copy(alpha = 1f)
+    }
+    val refBg = if (isGloss) {
+        ColorContrast.aeroGlossCompositedSurface(base = baseBg, highlight = glossHighlight)
+    } else {
+        baseBg
     }
     val preferredFg = contentColorOverride ?: colorScheme.onSurface
-    val fg = ColorContrast.bestOnColor(
-        container = refBg,
-        preferred = preferredFg,
-        alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
+    val fg = if (isGloss) {
+        ColorContrast.bestOnGlossedColor(
+            base = baseBg,
+            highlight = glossHighlight,
+            preferred = preferredFg,
+            alternate = colorScheme.onSurface,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    } else {
+        ColorContrast.bestOnColor(
+            container = refBg,
+            preferred = preferredFg,
+            alternate = colorScheme.onSurface,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    }
     return fg to refBg
 }
 
@@ -1517,7 +1548,7 @@ internal fun hudChipBackgroundColor(
     if (hudChipUsesShaderBackdrop(navChrome, isActive)) return Color.Transparent
     val bg = when {
         isActive -> activeBaseBg
-        resolvedLook.look.card == CardStyle.CAP -> colorScheme.background.copy(alpha = 0.85f)
+        resolvedLook.look.card == CardStyle.CAP -> colorScheme.background.copy(alpha = resolvedLook.lcars.hudChipInactiveAlpha)
         else -> resolvedLook.chipInactiveContainer.copy(alpha = 0.88f)
     }
     return if (enabled || bg == Color.Transparent) bg else bg.copy(alpha = bg.alpha * 0.38f)
@@ -1837,12 +1868,15 @@ fun ThemedSectionTitle(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             when (pack.navChrome) {
-                NavChrome.LCARS_SPLIT_FRAME -> Box(
-                    Modifier
-                        .size(width = 18.dp, height = 8.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(cs.secondary),
-                )
+                NavChrome.LCARS_SPLIT_FRAME -> {
+                    val lcars = LocalLinkpointLook.current.lcars
+                    LcarsPillCap(
+                        color = cs.secondary,
+                        width = lcars.sectionCapWidth,
+                        height = lcars.sectionCapHeight,
+                        shape = lcars.pillShape,
+                    )
+                }
 
                 NavChrome.ORBITAL_HUD, NavChrome.PSP_XMB -> Box(
                     Modifier

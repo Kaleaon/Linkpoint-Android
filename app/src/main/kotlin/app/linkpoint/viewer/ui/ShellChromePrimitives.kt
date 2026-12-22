@@ -126,6 +126,9 @@ internal val SHELL_ADAPTIVE_RAIL_MAX_WIDTH: Dp = 148.dp
 internal const val SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION: Float = 0.35f
 internal val SHELL_PACK_RAIL_MIN_WIDTH: Dp = 68.dp
 internal val SHELL_PACK_RAIL_MAX_BASE_WIDTH: Dp = 120.dp
+internal val SHELL_TEXT_RAIL_MIN_WIDTH: Dp = 148.dp
+internal val SHELL_TEXT_RAIL_MAX_BASE_WIDTH: Dp = 180.dp
+internal val SHELL_TEXT_RAIL_MAX_WIDTH: Dp = 220.dp
 
 /**
  * Shared responsive scaling policy matching [shouldCollapseHeaderActions] in `Root.kt`.
@@ -154,6 +157,13 @@ internal fun rememberWindowWidthDp(): Dp {
     val density = LocalDensity.current
     val containerWidthPx = LocalWindowInfo.current.containerSize.width
     return with(density) { containerWidthPx.toDp() }
+}
+
+@Composable
+internal fun rememberWindowHeightDp(): Dp {
+    val density = LocalDensity.current
+    val containerHeightPx = LocalWindowInfo.current.containerSize.height
+    return with(density) { containerHeightPx.toDp() }
 }
 
 @Composable
@@ -220,6 +230,23 @@ internal fun resolvePackRailBaseWidth(packGeometry: LpPackGeometry): Dp {
     return (declared / 3f).roundToInt().dp.coerceIn(
         SHELL_PACK_RAIL_MIN_WIDTH,
         SHELL_PACK_RAIL_MAX_BASE_WIDTH,
+    )
+}
+
+/**
+ * Maps a layout pack's declared [LpPackGeometry.dockRailWidthDp] into a wider text-only
+ * navigation rail band (`[SHELL_TEXT_RAIL_MIN_WIDTH, SHELL_TEXT_RAIL_MAX_BASE_WIDTH]`) for
+ * shells that render text-only labels without icons (such as Metro's `320dp` dock width, which
+ * resolves to `160.dp`).
+ */
+internal fun resolveTextOnlyPackRailBaseWidth(packGeometry: LpPackGeometry): Dp {
+    val declared = packGeometry.dockRailWidthDp
+    if (declared <= SHELL_ADAPTIVE_RAIL_MAX_WIDTH.value.toInt()) {
+        return declared.dp.coerceIn(SHELL_TEXT_RAIL_MIN_WIDTH, SHELL_TEXT_RAIL_MAX_BASE_WIDTH)
+    }
+    return (declared / 2f).roundToInt().dp.coerceIn(
+        SHELL_TEXT_RAIL_MIN_WIDTH,
+        SHELL_TEXT_RAIL_MAX_BASE_WIDTH,
     )
 }
 
@@ -594,6 +621,7 @@ internal data class ShellChromeState(
     val subtitle: String,
     val balance: String,
     val isWide: Boolean,
+    val isCompactHeight: Boolean = false,
     val snack: SnackbarHostState,
     val host: ViewerHost,
     val destinationBadges: Map<NavDestination, Int> = emptyMap(),
@@ -838,12 +866,14 @@ private fun DecoratedChromeSurface(
     applySurfaceTreatment: Boolean,
     glassAlpha: Float,
     modifier: Modifier = Modifier,
+    cornerRadius: Dp? = null,
     content: @Composable () -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val isRectangularEdgeChrome = shape == RectangleShape
+    val resolvedCornerRadius = if (isRectangularEdgeChrome) 0.dp else cornerRadius
     val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(
         pack = pack,
         glassEnabled = glassEnabled,
@@ -862,15 +892,15 @@ private fun DecoratedChromeSurface(
     val decoratedModifier = modifier.then(
         if (applySurfaceTreatment) {
             Modifier
-                .clip(shape)
+                .then(if (usesShaderBackdrop) Modifier.clip(shape) else Modifier)
                 .themedChromeSurfaceDecoration(
                     pack = pack,
                     accentColor = cs.primary,
                     colorScheme = cs,
                     glassAlpha = glassAlpha,
-                    cornerRadius = if (isRectangularEdgeChrome) 0.dp else null,
+                    cornerRadius = resolvedCornerRadius,
                     bottomCornerRadius = if (isRectangularEdgeChrome) 0.dp else null,
-                    drawRimStroke = !isRectangularEdgeChrome,
+                    drawRim = border == null && !isRectangularEdgeChrome,
                     glassEnabled = glassEnabled,
                 )
         } else {
@@ -909,6 +939,7 @@ internal fun ShellBottomBarContainer(
     applySystemBarPadding: Boolean = true,
     applySurfaceTreatment: Boolean = false,
     glassAlpha: Float = 0.82f,
+    cornerRadius: Dp? = null,
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     content: @Composable ColumnScope.() -> Unit,
@@ -922,6 +953,7 @@ internal fun ShellBottomBarContainer(
         shadowElevation = shadowElevation,
         applySurfaceTreatment = applySurfaceTreatment,
         glassAlpha = glassAlpha,
+        cornerRadius = cornerRadius,
         modifier = Modifier
             .fillMaxWidth()
             .then(containerModifier),
@@ -1000,6 +1032,7 @@ internal fun DecoratedScrollableShellRail(
 internal fun ScrollableShellRail(
     modifier: Modifier = Modifier,
     baseWidth: Dp? = null,
+    maxWidth: Dp = SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
     packGeometry: LpPackGeometry? = null,
     applySystemBarPadding: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(
@@ -1013,7 +1046,7 @@ internal fun ScrollableShellRail(
 ) {
     val resolvedBaseWidth = packGeometry?.let(::resolvePackRailBaseWidth) ?: baseWidth
     val adaptiveWidthModifier = if (resolvedBaseWidth != null) {
-        Modifier.width(rememberAdaptiveRailWidth(resolvedBaseWidth))
+        Modifier.width(rememberAdaptiveRailWidth(resolvedBaseWidth, maxWidth = maxWidth))
     } else {
         Modifier
     }
@@ -1055,6 +1088,7 @@ internal fun ShellTopBarFrame(
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
     glassAlpha: Float = 0.82f,
+    cornerRadius: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (!applySurfaceTreatment) {
@@ -1080,6 +1114,7 @@ internal fun ShellTopBarFrame(
         shadowElevation = shadowElevation,
         applySurfaceTreatment = true,
         glassAlpha = glassAlpha,
+        cornerRadius = cornerRadius,
         modifier = Modifier
             .fillMaxWidth()
             .then(containerModifier),
