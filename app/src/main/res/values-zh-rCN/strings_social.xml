@@ -1347,6 +1347,8 @@
     <string name="social_voice_captions_copy_action">复制文字记录</string>
     <string name="social_voice_captions_copy_cd">复制语音文字记录</string>
     <string name="social_voice_captions_cycle_position_cd">切换实时字幕位置</string>
+    <string name="social_voice_captions_display_bilingual">双语</string>
+    <string name="social_voice_captions_display_translated_only">仅译文</string>
     <string name="social_voice_captions_drag_cd">拖动实时字幕浮层</string>
     <string name="social_voice_captions_error_audio_interrupted">语音字幕音频流已中断。</string>
     <string name="social_voice_captions_error_language_unavailable">设备端语音语言包不可用。</string>
@@ -1354,6 +1356,11 @@
     <string name="social_voice_captions_error_unavailable">实时字幕暂时不可用。</string>
     <string name="social_voice_captions_hide_cd">隐藏实时字幕</string>
     <string name="social_voice_captions_listening">正在监听远端语音…</string>
+    <string name="social_voice_captions_model_download_confirm">下载</string>
+    <string name="social_voice_captions_model_download_dismiss">忽略</string>
+    <string name="social_voice_captions_model_download_low_storage">可用存储空间不足，无法下载此离线语言包。</string>
+    <string name="social_voice_captions_model_download_metered">计费网络下已启用仅通过 Wi-Fi 下载。</string>
+    <string name="social_voice_captions_model_download_title">需要离线语言包（%1$s → %2$s，约 %3$d MB）</string>
     <string name="social_voice_captions_move_down">向下移动字幕</string>
     <string name="social_voice_captions_move_up">向上移动字幕</string>
     <string name="social_voice_captions_position_bottom">底部位置</string>
@@ -1365,8 +1372,14 @@
     <string name="social_voice_captions_save_cd">保存语音文字记录</string>
     <string name="social_voice_captions_save_failed">无法保存文字记录</string>
     <string name="social_voice_captions_saved">已保存文字记录</string>
+    <string name="social_voice_captions_spoken_language_auto">应用默认</string>
+    <string name="social_voice_captions_spoken_language_chip">语音：%1$s</string>
+    <string name="social_voice_captions_spoken_language_label">语音语言</string>
     <string name="social_voice_captions_subtitle">用于远端语音的设备端实时字幕</string>
     <string name="social_voice_captions_title">实时字幕</string>
+    <string name="social_voice_captions_translate_cd">切换字幕翻译</string>
+    <string name="social_voice_captions_translate_subtitle">在设备上翻译已完成的字幕</string>
+    <string name="social_voice_captions_translate_title">翻译字幕</string>
     <string name="social_voice_channel_nearby_spatial">近空间</string>
     <string name="social_voice_chat_bar_action_mute">静音</string>
     <string name="social_voice_chat_bar_action_unmute">取消静音</string>
