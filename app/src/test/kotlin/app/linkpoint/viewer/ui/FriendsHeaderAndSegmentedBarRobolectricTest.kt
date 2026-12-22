@@ -214,9 +214,10 @@ class FriendsHeaderAndSegmentedBarRobolectricTest {
                 headerLetterSpacing = 0f,
             ),
         )
-        // Uppercase SegStyle.TEXT (Brutalist, Rule Rail) keeps 0.8.sp
+        // Uppercase SegStyle.TEXT with 0.0f headerLetterSpacing (Brutalist) resolves 0.sp;
+        // positive headerLetterSpacing uppercase SegStyle.TEXT (Rule Rail) keeps 0.8.sp.
         assertEquals(
-            0.8.sp,
+            0.sp,
             segmentedSubViewLetterSpacing(
                 segStyle = LayoutPacks.BRUTALIST.look.seg,
                 uppercaseLabels = LayoutPacks.BRUTALIST.uppercaseHeaders,
@@ -298,5 +299,15 @@ class FriendsHeaderAndSegmentedBarRobolectricTest {
         assertTrue(polishedAction.action?.invoke(polishedLayouts) == true)
         assertTrue(polishedLayouts.isNotEmpty())
         assertEquals(0.sp, polishedLayouts.first().layoutInput.style.letterSpacing)
+        // Switching to Brutalist (SegStyle.TEXT, uppercaseLabels = true, headerLetterSpacing = 0.0f) renders 0.sp.
+        activeLayout = LayoutPacks.BRUTALIST
+        composeRule.waitForIdle()
+        val brutalistLabelNode = composeRule.onNodeWithText("ALL FRIENDS", useUnmergedTree = true)
+        val _ = brutalistLabelNode.assertIsDisplayed()
+        val brutalistLayouts = mutableListOf<TextLayoutResult>()
+        val brutalistAction = brutalistLabelNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+        assertTrue(brutalistAction.action?.invoke(brutalistLayouts) == true)
+        assertTrue(brutalistLayouts.isNotEmpty())
+        assertEquals(0.sp, brutalistLayouts.first().layoutInput.style.letterSpacing)
     }
 }
