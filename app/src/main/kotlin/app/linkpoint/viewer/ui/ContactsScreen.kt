@@ -136,6 +136,7 @@ import app.linkpoint.viewer.LocalGridService
 import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.KeyChord
@@ -175,6 +176,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -340,27 +342,32 @@ internal fun ContactsScreen(host: ViewerHost) {
                                 },
                                 modifier = Modifier.audioClickable(role = Role.Button) { editing = c },
                             )
-                            Row(
-                                Modifier.padding(start = 16.dp, bottom = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ThemedFlowActionRow(
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                                horizontalSpacing = 8.dp,
+                                verticalSpacing = 6.dp,
                             ) {
                                 for (l in c.links.filter { it.url != null }) {
-                                    ThemedChip(onClick = {
-                                        // Only validated http(s) links are ever stored, so this cannot open anything else.
-                                        val intent = Intent(
-                                            Intent.ACTION_VIEW,
-                                            checkNotNull(l.url).toUri(),
-                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        try {
-                                            ctx.startActivity(intent)
-                                        } catch (_: ActivityNotFoundException) {
-                                            val msg = ctx.getString(R.string.contacts_open_link_failed)
-                                            scope.launch { val _ = snack.showSnackbar(msg) }
-                                        } catch (_: SecurityException) {
-                                            val msg = ctx.getString(R.string.contacts_open_link_failed)
-                                            scope.launch { val _ = snack.showSnackbar(msg) }
-                                        }
-                                    }, label = { Text(l.label) })
+                                    ThemedChip(
+                                        onClick = {
+                                            // Only validated http(s) links are ever stored, so this cannot open anything else.
+                                            val intent = Intent(
+                                                Intent.ACTION_VIEW,
+                                                checkNotNull(l.url).toUri(),
+                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            try {
+                                                ctx.startActivity(intent)
+                                            } catch (_: ActivityNotFoundException) {
+                                                val msg = ctx.getString(R.string.contacts_open_link_failed)
+                                                scope.launch { val _ = snack.showSnackbar(msg) }
+                                            } catch (_: SecurityException) {
+                                                val msg = ctx.getString(R.string.contacts_open_link_failed)
+                                                scope.launch { val _ = snack.showSnackbar(msg) }
+                                            }
+                                        },
+                                        label = { Text(l.label) },
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    )
                                 }
                             }
                         }
@@ -404,16 +411,22 @@ private fun ContactEditor(
                 ThemedButton({ links = links - l }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.shell_more_remove)) }
             }
         }
-        Row(
-            modifier = Modifier.selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            for (s in LinkService.entries) {
-                ThemedChip(selected = service == s, onClick = {
-                    service = s
-                }, label = { Text(stringResource(s.labelRes())) })
-            }
+        val linkServiceEntries = LinkService.entries.map { s ->
+            SubViewEntry(
+                id = s.name.lowercase(),
+                label = stringResource(s.labelRes()),
+            )
         }
+        ThemedSegmentedSubViewBar(
+            entries = linkServiceEntries,
+            selectedId = service.name.lowercase(),
+            onSelect = { id ->
+                LinkService.entries.firstOrNull { it.name.lowercase() == id }?.let { service = it }
+            },
+            compact = true,
+            hideOnLcars = false,
+            testTagProvider = { entry -> "contact_link_service_${entry.id}" },
+        )
         ThemedTextField(
             value = input,
             onValueChange = {

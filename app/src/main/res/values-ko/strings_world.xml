@@ -674,14 +674,19 @@
     <string name="world_action_status_detach_blocked_rlva">RLVa에 의해 분리가 차단됨</string>
     <string name="world_action_status_friend_request_sent">친구 요청 전송됨</string>
     <string name="world_action_status_move_to_trash_sent">휴지통 이동 요청 전송됨</string>
+    <string name="world_action_status_no_textures_to_refresh">새로 고칠 텍스처가 없습니다</string>
     <string name="world_action_status_return_sent">반환 요청 전송됨</string>
     <string name="world_action_status_take_copy_sent">복사본 가져오기 요청 전송됨</string>
     <string name="world_action_status_take_sent">가져오기 요청 전송됨</string>
+    <plurals name="world_action_status_textures_refreshed">
+        <item quantity="other">텍스처 %1$d개를 새로 고쳤습니다</item>
+    </plurals>
     <string name="world_action_status_touched_object">%1$s 터치함</string>
     <string name="world_action_status_tp_offer_sent">텔레포트 제안 전송됨</string>
     <string name="world_action_status_updated_name_desc">이름 및 설명 업데이트됨</string>
     <string name="world_action_take_chip">가져오기</string>
     <string name="world_action_take_copy_chip">사본 가져오기</string>
+    <string name="world_action_texture_refresh">텍스처 새로 고침</string>
     <string name="world_action_touch_fallback">터치</string>
     <string name="world_action_touched_object">오브젝트를 터치했습니다</string>
     <string name="world_action_unpack_chip">압축 풀기</string>
@@ -918,6 +923,8 @@
     <string name="world_avatar_health_offline_hint">오프라인 — 스켈레톤 초기화는 로컬에서 실행됩니다. 스크립트 철회 또는 재베이크하려면 연결하세요</string>
     <string name="world_avatar_health_refresh_attachments_subtitle">착용 중인 메시 및 스크립트 부착물을 지역과 다시 동기화</string>
     <string name="world_avatar_health_refresh_attachments_title">부착물 새로고침</string>
+    <string name="world_avatar_health_refresh_textures_subtitle">아바타 및 착용 중인 부착물 텍스처 다시 불러오기</string>
+    <string name="world_avatar_health_refresh_textures_title">텍스처 새로 고침</string>
     <string name="world_avatar_health_reset_skeleton_subtitle">포저 오프셋을 지우고 아바타 관절을 기본 자세로 복원</string>
     <string name="world_avatar_health_reset_skeleton_title">스켈레톤 초기화 및 변형 복구</string>
     <string name="world_avatar_health_scripts_empty">스크립트가 포함된 부착물이 없습니다.</string>
