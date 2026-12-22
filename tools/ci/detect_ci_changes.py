@@ -31,6 +31,7 @@ _CI_DIR = str(Path(__file__).resolve().parent)
 if _CI_DIR not in sys.path:
     sys.path.insert(0, _CI_DIR)
 
+from import_build_manifest import is_import_build_path  # noqa: E402
 from sensitive_paths import (  # noqa: E402
     DEFAULT_POLICY_REL_PATH,
     REQUIRED_SENSITIVE_CATEGORIES,
@@ -149,6 +150,7 @@ APP_BUILD_RE = re.compile(
     r"|tools/compile_materials\.sh$"
     r"|tools/ci/setup_filament_matc\.sh$"
     r"|tools/ci/filament_matc\.sha256$"
+    r"|tools/ci/install_ccache\.sh$"
     r"|\.github/actions/setup-(android-sdk|filament-matc)/"
     r"|tools/ci/verify_apk_native_alignment\.py$"
     r"|compose_stability\.conf$"
@@ -171,12 +173,16 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|tools/compile_materials\.sh$"
     r"|tools/ci/setup_filament_matc\.sh$"
     r"|tools/ci/filament_matc\.sha256$"
+    r"|tools/ci/install_ccache\.sh$"
     r"|tools/ci/macrobenchmark_baseline\.json$"
     r"|tools/ci/pss_soak_baseline\.json$"
     r"|tools/ci/report_pss_soak\.py$"
     r"|tools/ci/thermal_stability_baseline\.json$"
     r"|tools/ci/verify_thermal_stability_report\.py$"
     r"|\.github/workflows/thermal-stability-baseline-refresh\.yml$"
+    r"|\.github/workflows/macrobenchmark-baseline-refresh\.yml$"
+    r"|\.github/workflows/baseline-profile-refresh\.yml$"
+    r"|\.github/workflows/pss-soak-baseline-refresh\.yml$"
     r"|tools/ci/report_benchmarks\.py$"
     r"|core/src/main/kotlin/app/linkpoint/core/[^/]+\.kt$"
     r"|core/src/main/kotlin/app/linkpoint/core/(appearance|audio|cache|env|image|inventory|net|scene|sim|terrain)/"
@@ -206,6 +212,7 @@ OPENSIM_RE = re.compile(
     r"|mockgrid/"
     r"|tools/opensim/"
     r"|tools/ci/opensim_workload_baseline\.json$"
+    r"|tools/ci/opensim_live_latency_baseline\.json$"
     r"|tools/ci/report_benchmarks\.py$"
     r"|tools/ci/report_junit\.py$"
     r"|tools/ci/detect_ci_changes\.py$"
@@ -238,7 +245,6 @@ IMPORT_BUILD_RE = re.compile(
     r"|tools/ci/setup_filament_matc\.sh$"
     r"|tools/ci/filament_matc\.sha256$"
     r"|tools/ci/import_build_manifest\.py$"
-    r"|tools/ci/check_import_build_budget\.py$"
     r"|tools/ci/export_sync_branches\.py$"
     r"|\.github/workflows/sync-branches\.yml$"
     r"|\.github/actions/setup-android-sdk/"
@@ -253,9 +259,6 @@ BENCHMARKS_RE = re.compile(
     r"tools/ci/benchmark_baseline\.json$"
     r"|tools/ci/report_benchmarks\.py$"
     r"|\.github/workflows/benchmark-baseline-refresh\.yml$"
-    r"|\.github/workflows/macrobenchmark-baseline-refresh\.yml$"
-    r"|\.github/workflows/baseline-profile-refresh\.yml$"
-    r"|\.github/workflows/pss-soak-baseline-refresh\.yml$"
     r")"
 )
 
@@ -339,7 +342,10 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
     filament_matc = any(FILAMENT_MATC_RE.search(path) for path in non_doc_files)
     app_build = shared_build or any(APP_BUILD_RE.search(path) for path in non_doc_files)
     app_instrumentation = shared_build or any(APP_INSTRUMENTATION_RE.search(path) for path in non_doc_files)
-    import_build = shared_build or any(IMPORT_BUILD_RE.search(path) for path in non_doc_files)
+    import_build = shared_build or any(
+        is_import_build_path(path) or IMPORT_BUILD_RE.search(path)
+        for path in non_doc_files
+    )
     benchmarks = core or app or any(BENCHMARKS_RE.search(path) for path in non_doc_files)
     opensim = any(OPENSIM_RE.search(path) for path in non_doc_files)
 

@@ -28,6 +28,8 @@ import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.AisLinkRequest
 import app.linkpoint.core.inventory.AisOperations
+import app.linkpoint.core.inventory.DirectDeliverySessionDelegate
+import app.linkpoint.core.inventory.DirectDeliveryTransport
 import app.linkpoint.core.inventory.HttpAisTransport
 import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.InventoryLinkManagerCoordinator
@@ -35,6 +37,8 @@ import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.LinkBulkOperationResult
 import app.linkpoint.core.inventory.LinkBulkProgress
+import app.linkpoint.core.inventory.MarketplaceListing
+import app.linkpoint.core.inventory.MarketplaceListingsState
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.ParsedNotecard
@@ -112,6 +116,7 @@ import app.linkpoint.core.tools.LovenseEffect
 import app.linkpoint.core.tools.LovenseEngine
 import app.linkpoint.core.tools.LovenseStandardApiClient
 import app.linkpoint.core.tools.LovenseStatusSnapshot
+import app.linkpoint.core.tools.LureReplyEvent
 import app.linkpoint.core.tools.MapBlockChunkScheduler
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.ParsedLandmarkAsset
@@ -340,6 +345,7 @@ class ViewerSession(
     internal val eventQueueHttp: Http = http,
     initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
     initialTypingSettings: OutgoingTypingSettings = OutgoingTypingSettings.DEFAULT,
+    val studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
 ) {
     @Volatile
     private var chatOutboundOptionsBacking: ChatOutboundOptions = initialChatOutboundOptions
@@ -582,6 +588,11 @@ class ViewerSession(
 
         val localTextureBudget = app.linkpoint.core.image.LocalTextureRegistry.budgetForTier(newTier)
         val _ = localTextures.updateBudget(
+            maxDimension = localTextureBudget.maxDimension,
+            maxEntries = localTextureBudget.maxEntries,
+            maxTotalBytes = localTextureBudget.maxTotalBytes,
+        )
+        val _ = studioLocalAssets?.updateBudget(
             maxDimension = localTextureBudget.maxDimension,
             maxEntries = localTextureBudget.maxEntries,
             maxTotalBytes = localTextureBudget.maxTotalBytes,
@@ -840,58 +851,20 @@ class ViewerSession(
 
     @Volatile private var lastEventQueueError: String = ""
     private val eventQueuePollCount = AtomicLong(0)
-    private val eventQueueElapsedPollCount = AtomicLong(0L)
-    private val eventQueueElapsedTotalMs = AtomicLong(0L)
-    private val eventQueueElapsedLastMs = AtomicLong(-1L)
-    private val eventQueueElapsedMaxMs = AtomicLong(-1L)
-    private val eventQueueIdleTimeoutCount = AtomicLong(0L)
-
-    private fun recordEventQueuePollElapsed(elapsedMs: Long) {
-        val clamped = elapsedMs.coerceAtLeast(0L)
-        val _ = eventQueueElapsedPollCount.incrementAndGet()
-        val _ = eventQueueElapsedTotalMs.addAndGet(clamped)
-        eventQueueElapsedLastMs.set(clamped)
-        var prev = eventQueueElapsedMaxMs.get()
-        while (clamped > prev && !eventQueueElapsedMaxMs.compareAndSet(prev, clamped)) {
-            prev = eventQueueElapsedMaxMs.get()
-        }
-    }
-
-    private fun recordEventQueueIdleTimeout() {
-        val _ = eventQueueIdleTimeoutCount.incrementAndGet()
-    }
+    internal val eventQueueTelemetry = EventQueueTelemetryTracker()
 
     /**
      * Compute an immutable [NetworkTelemetry] snapshot combining the active UDP [Circuit]
      * counters (bandwidth, lifetime + sliding-window loss, resends, ping RTT) with EventQueue
      * poll latency counters. Returns `null` only when neither a circuit nor any poll sample exists.
      */
-    fun networkTelemetrySnapshot(): NetworkTelemetry? {
-        val activeCircuit = circuit
-        val eqCount = eventQueueElapsedPollCount.get()
-        val idleTimeouts = eventQueueIdleTimeoutCount.get()
-        if (activeCircuit == null && eqCount <= 0L && idleTimeouts <= 0L) return null
-        val base = activeCircuit?.telemetrySnapshot() ?: NetworkTelemetry()
-        if (eqCount <= 0L) {
-            return if (idleTimeouts > 0L) base.copy(eventQueueIdleTimeouts = idleTimeouts) else base
-        }
-        val last = eventQueueElapsedLastMs.get().takeIf { it >= 0L }
-        val max = eventQueueElapsedMaxMs.get().takeIf { it >= 0L }
-        val avg = (eventQueueElapsedTotalMs.get().toDouble() / eqCount.toDouble()).toFloat()
-        return base.copy(
-            eventQueuePollCount = eqCount,
-            eventQueueLastPollMs = last,
-            eventQueueAvgPollMs = avg,
-            eventQueueMaxPollMs = max,
-            eventQueueIdleTimeouts = idleTimeouts,
-        )
-    }
+    fun networkTelemetrySnapshot(): NetworkTelemetry? = eventQueueTelemetry.overlayOnto(circuit?.telemetrySnapshot())
 
     /** Latest measured EventQueueGet poll latency in milliseconds, or `null` when unmeasured. */
-    val eventQueueLatencyMs: Long? get() = eventQueueElapsedLastMs.get().takeIf { it >= 0L }
+    val eventQueueLatencyMs: Long? get() = eventQueueTelemetry.lastLatencyMs
 
     internal fun recordEventQueueLatencyForTest(latencyMs: Long) {
-        eventQueueElapsedLastMs.set(latencyMs)
+        eventQueueTelemetry.setLatencyForTest(latencyMs)
     }
 
     @Volatile private var currentCircuitCode: Int = 0
@@ -963,6 +936,8 @@ class ViewerSession(
     val unreadGroupNoticeCounts: StateFlow<Map<UUID, Int>> = _unreadGroupNoticeCounts
     internal val _friends = MutableStateFlow<List<Friend>>(emptyList())
     val friends: StateFlow<List<Friend>> = _friends
+    internal val _outgoingFriendRequests = MutableStateFlow<Set<UUID>>(emptySet())
+    val outgoingFriendRequests: StateFlow<Set<UUID>> = _outgoingFriendRequests
     internal val _nearby = MutableStateFlow<List<NearbyAvatar>>(emptyList())
     val nearby: StateFlow<List<NearbyAvatar>> = _nearby
     private val radarPresenceTracker = RadarPresenceTracker()
@@ -970,6 +945,10 @@ class ViewerSession(
 
     /** Live enter/leave transitions for nearby avatars across chat range, draw distance, and region. */
     val radarPresenceEvents: SharedFlow<RadarPresenceEvent> = _radarPresenceEvents.asSharedFlow()
+    internal val _lureReplyEvents = MutableSharedFlow<LureReplyEvent>(extraBufferCapacity = 64)
+
+    /** Incoming `ACCEPT_LURE` and `DENY_LURE` responses to outgoing teleport offers. */
+    val lureReplyEvents: SharedFlow<LureReplyEvent> = _lureReplyEvents.asSharedFlow()
     private val recentPeopleTracker = RecentPeopleTracker()
     private val _recentPeople = MutableStateFlow<List<RecentPerson>>(emptyList())
 
@@ -1108,6 +1087,11 @@ class ViewerSession(
     val rawMessages: SharedFlow<Received> = _raw
     internal val _inventory = MutableStateFlow(InventoryState())
     val inventory: StateFlow<InventoryState> = _inventory
+    internal val _marketplaceListings = MutableStateFlow(MarketplaceListingsState())
+
+    /** Reactive Second Life Marketplace Direct Delivery merchant status and listings snapshot. */
+    val marketplaceListings: StateFlow<MarketplaceListingsState> = _marketplaceListings
+    internal var directDeliveryTransportOverride: DirectDeliveryTransport? = null
     internal val inventoryLock = Any()
     internal val itemParentIndex = HashMap<UUID, UUID>()
     internal val folderChildrenIndex = HashMap<UUID, LinkedHashSet<UUID>>()
@@ -1404,9 +1388,49 @@ class ViewerSession(
         val type = folder?.typeDefault ?: return false
         return type == FT_CURRENT_OUTFIT ||
             type == FT_INBOX ||
+            type == FT_MARKETPLACE_LISTINGS ||
             type == FT_FAVORITES ||
             type == FT_LANDMARK
     }
+
+    private val directDeliveryDelegate by lazy {
+        DirectDeliverySessionDelegate(
+            http = http,
+            endpointPolicy = endpointPolicy,
+            gridCapabilityProfile = { gridCapabilityProfile.value },
+            transportOverride = { directDeliveryTransportOverride },
+            state = _marketplaceListings,
+        )
+    }
+
+    /**
+     * Queries SLM `/merchant` and `/listings` via the `DirectDelivery` capability on Second Life grids.
+     * No-op on `GridPlatform.LOCAL` and `GridPlatform.OPENSIM` so non-Second Life grids never receive SLM calls.
+     */
+    suspend fun refreshMarketplaceListings(force: Boolean = false) = directDeliveryDelegate.refreshMarketplaceListings(force)
+
+    /** Activates or unlists an existing Marketplace listing via `PUT /listing/{id}` and updates state. */
+    suspend fun setMarketplaceListingActive(
+        listingId: Int,
+        active: Boolean,
+        listingFolderId: UUID? = null,
+        versionFolderId: UUID? = null,
+    ): MarketplaceListing = directDeliveryDelegate.setMarketplaceListingActive(listingId, active, listingFolderId, versionFolderId)
+
+    /** Synchronizes a no-copy listing's stock count via `PUT /listing/{id}` and updates state. */
+    suspend fun syncMarketplaceListingStock(
+        listingId: Int,
+        stockCount: Int,
+        listingFolderId: UUID? = null,
+        versionFolderId: UUID? = null,
+    ): MarketplaceListing = directDeliveryDelegate.syncMarketplaceListingStock(listingId, stockCount, listingFolderId, versionFolderId)
+
+    /** Associates an unassociated inventory folder with a numeric Marketplace listing ID via `PUT /associate_inventory/{id}`. */
+    suspend fun associateMarketplaceListing(
+        listingId: Int,
+        listingFolderId: UUID,
+        versionFolderId: UUID? = null,
+    ): MarketplaceListing = directDeliveryDelegate.associateMarketplaceListing(listingId, listingFolderId, versionFolderId)
 
     /**
      * Pin the currently visible inventory navigation path so LRU eviction never drops
@@ -2620,7 +2644,7 @@ class ViewerSession(
 
     /** Reactive estate access lists (`setaccess`, `setmanagers`, `setallowedgroups`, `setbanned`). */
     val estateAccess: StateFlow<EstateAccessState> = _estateAccess.asStateFlow()
-    private val _estateSettings = MutableStateFlow(EstateSettingsState())
+    internal val _estateSettings = MutableStateFlow(EstateSettingsState())
 
     /** Reactive estate-level settings from incoming `estateupdateinfo` replies. */
     val estateSettings: StateFlow<EstateSettingsState> = _estateSettings.asStateFlow()
@@ -2706,6 +2730,78 @@ class ViewerSession(
     private val activeTaskInvXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingTaskInvXfer>()
     private val scriptRunningQueryJobs = ConcurrentHashMap<UUID, Job>()
     private val taskInventoryRefreshJobs = ConcurrentHashMap<Long, Job>()
+
+    private class PendingTerrainDownload(
+        val filename: String,
+        val onProgress: (receivedBytes: Int, totalBytes: Int?) -> Unit,
+        val completion: CompletableDeferred<ByteArray> = CompletableDeferred(),
+    ) {
+        @Volatile var activeXferId: Long? = null
+    }
+
+    private class ActiveTerrainDownloadXfer(
+        val xferId: Long,
+        val download: PendingTerrainDownload,
+        var expectedPacket: Int = 0,
+        var declaredSize: Int = -1,
+        val buffer: java.io.ByteArrayOutputStream = java.io.ByteArrayOutputStream(),
+        val futurePackets: MutableMap<Int, Incoming.SendXferPacket> = HashMap(),
+    )
+
+    private class PendingTerrainUpload(
+        val filename: String,
+        val payload: ByteArray,
+        val onProgress: (sentBytes: Int, totalBytes: Int) -> Unit,
+        val completion: CompletableDeferred<Unit> = CompletableDeferred(),
+    ) {
+        @Volatile var activeXferId: Long? = null
+    }
+
+    private class ActiveTerrainUploadXfer(
+        val xferId: Long,
+        val upload: PendingTerrainUpload,
+        val chunkSize: Int,
+        val totalPackets: Int,
+    ) {
+        var currentPacket: Int = 0
+        var retryJob: Job? = null
+    }
+
+    private val pendingTerrainDownloads = ConcurrentHashMap<String, PendingTerrainDownload>()
+    private val activeTerrainDownloadXfers = ConcurrentHashMap<Long, ActiveTerrainDownloadXfer>()
+    private val pendingTerrainUploads = ConcurrentHashMap<String, PendingTerrainUpload>()
+    private val activeTerrainUploadXfers = ConcurrentHashMap<Long, ActiveTerrainUploadXfer>()
+    internal var terrainRawXferTimeoutMs: Long = DEFAULT_TERRAIN_RAW_XFER_TIMEOUT_MS
+    internal var terrainRawRetryIntervalMs: Long = UdpAssetUploader.DEFAULT_XFER_RETRY_INTERVAL_MS
+    internal var terrainRawMaxRetries: Int = UdpAssetUploader.DEFAULT_XFER_MAX_RETRIES
+
+    private fun clearTerrainXfers(reason: String = "Connection closed during terrain RAW transfer.") {
+        val error = java.io.IOException(reason)
+        val downloadXfers = activeTerrainDownloadXfers.values.toList()
+        activeTerrainDownloadXfers.clear()
+        val downloads = pendingTerrainDownloads.values.toList()
+        pendingTerrainDownloads.clear()
+        for (d in downloads) {
+            val _ = d.completion.completeExceptionally(error)
+        }
+        for (x in downloadXfers) {
+            val _ = x.download.completion.completeExceptionally(error)
+        }
+        val uploadXfers = activeTerrainUploadXfers.values.toList()
+        activeTerrainUploadXfers.clear()
+        for (x in uploadXfers) {
+            synchronized(x) {
+                x.retryJob?.cancel()
+                x.retryJob = null
+            }
+            val _ = x.upload.completion.completeExceptionally(error)
+        }
+        val uploads = pendingTerrainUploads.values.toList()
+        pendingTerrainUploads.clear()
+        for (u in uploads) {
+            val _ = u.completion.completeExceptionally(error)
+        }
+    }
 
     internal fun activeTaskInventoryXferCount(): Int = activeTaskInvXfers.size
 
@@ -3626,6 +3722,7 @@ class ViewerSession(
             InventoryState()
         }
         _friends.value = emptyList()
+        _outgoingFriendRequests.value = emptySet()
         _groups.value = emptyList()
         names.clear()
         requestedNames.clear()
@@ -4817,6 +4914,7 @@ class ViewerSession(
     val localTextures = app.linkpoint.core.image.LocalTextureRegistry.forDeviceTier(
         deviceTier = deviceTier,
         onEvictedFaces = ::restoreLocalTextureFaces,
+        externalTextureExists = { id -> studioLocalAssets?.contains(id) == true },
         onEvictedPbrFaces = ::restoreLocalPbrFaces,
     )
 
@@ -5050,6 +5148,7 @@ class ViewerSession(
         _parcel.value = null
         _parcelOverlay.value = ParcelOverlayGrid.EMPTY
         _offers.value = emptyList()
+        _outgoingFriendRequests.value = emptySet()
         _dialogs.value = emptyList()
         _meanCollisions.value = emptyList()
         meanCollisionCooldowns.clear()
@@ -6110,7 +6209,9 @@ class ViewerSession(
         if (expectedCircuit != null && root !== expectedCircuit) return@withLock null
         if (snapshotSessionIdentity() == null) return@withLock null
         val rebindStartedAt = monotonicClock()
-        if (!root.rebind()) return@withLock null
+        if (!root.rebindSafely(errorRecoveryManager, "ROOT_CIRCUIT_REBIND_FAILED", "Root UDP circuit rebind")) {
+            return@withLock null
+        }
         if (tearingDown) return@withLock null
         if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) return@withLock null
         if (circuit !== root) return@withLock null
@@ -6146,12 +6247,25 @@ class ViewerSession(
         root.send(buildAgentUpdate(identity, snapshot, effectiveFlags))
         root.send(Messages.startPingCheck(pingSeq.incrementAndGet()))
         val rootHandle = currentRootRegionHandle()
-        for (child in children.values) {
-            if (child.circuit.rebind()) {
+        for ((childKey, child) in children) {
+            val childRebound = child.circuit.rebindSafely(
+                errorRecoveryManager = errorRecoveryManager,
+                telemetryCode = "CHILD_CIRCUIT_REBIND_FAILED",
+                failureContext = "Child UDP circuit $childKey rebind",
+                details = mapOf("child" to childKey),
+            )
+            if (childRebound) {
                 child.circuit.send(Messages.useCircuitCode(child.circuitCode, identity.sessionId, identity.agentId))
                 child.circuit.send(Messages.agentThrottle(identity.agentId, identity.sessionId, child.circuitCode, throttleBps))
                 child.circuit.send(buildChildAgentUpdate(identity, snapshot, child, rootHandle))
                 child.circuit.send(Messages.startPingCheck(pingSeq.incrementAndGet()))
+            } else {
+                val _ = errorRecoveryManager?.logTelemetry(
+                    "session",
+                    "CHILD_CIRCUIT_REBIND_SKIPPED",
+                    "Skipped child UDP circuit $childKey after rebind failure",
+                    mapOf("child" to childKey),
+                )
             }
         }
         agentUpdateCoordinator.recordSent(snapshot)
@@ -6295,6 +6409,19 @@ class ViewerSession(
                     }
                     if (done) break
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Exception) {
+                transportRecoveryCoordinator.reset()
+                val _ = errorRecoveryManager?.logTelemetry(
+                    "session",
+                    "TRANSPORT_RECOVERY_FAILED",
+                    "Transport recovery failed with ${t::class.simpleName ?: "Exception"}: ${t.message ?: "unknown error"}",
+                )
+                if (_state.value == ConnectionState.RECONNECTING && !tearingDown) {
+                    teardown(preserveVoiceIntent = true)
+                    val _ = _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+                }
             } finally {
                 synchronized(transportRecoveryJobLock) {
                     if (transportRecoveryJob === selfJob) {
@@ -6344,15 +6471,7 @@ class ViewerSession(
             }
             _state.value = ConnectionState.RECONNECTING
             if (!recovery.isOnline.value) {
-                val _ = withTimeoutOrNull(silenceTimeoutMs.coerceAtLeast(0L)) {
-                    combine(
-                        recovery.isOnline,
-                        _state,
-                        transportRecoveryCoordinator.interruptActiveProbeFlow,
-                    ) { online, state, interrupted ->
-                        online || state != ConnectionState.RECONNECTING || interrupted
-                    }.first { it }
-                }
+                transportRecoveryCoordinator.awaitOnlineForRecovery(silenceTimeoutMs, recovery.isOnline, _state, wakeOnConnected = true)
             }
             if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
                 return TransportRecoveryCycleResult.INTERRUPTED
@@ -6384,12 +6503,7 @@ class ViewerSession(
                             return TransportRecoveryCycleResult.DISCONNECTED
                         }
                         if (targetCircuit != null && live !== targetCircuit && !live.isClosed) {
-                            if (_state.value == ConnectionState.RECONNECTING) {
-                                _state.value = ConnectionState.CONNECTED
-                                recovery.clearActiveError()
-                                syncAgentPauseOnConnected()
-                                syncSimulatorAlwaysRun()
-                            }
+                            markTransportRecovered()
                             return TransportRecoveryCycleResult.RECOVERED
                         }
                     } else {
@@ -6416,19 +6530,11 @@ class ViewerSession(
                             if (live == null || live.isClosed) {
                                 return TransportRecoveryCycleResult.DISCONNECTED
                             }
-                            if (_state.value == ConnectionState.RECONNECTING) {
-                                _state.value = ConnectionState.CONNECTED
-                                recovery.clearActiveError()
-                                syncAgentPauseOnConnected()
-                                syncSimulatorAlwaysRun()
-                            }
+                            markTransportRecovered()
                             return TransportRecoveryCycleResult.RECOVERED
                         }
                         if (probed.lastReceivedOnCurrentSocketAt != 0L) {
-                            _state.value = ConnectionState.CONNECTED
-                            recovery.clearActiveError()
-                            syncAgentPauseOnConnected()
-                            syncSimulatorAlwaysRun()
+                            markTransportRecovered()
                             val _ = recovery.logTelemetry(
                                 "session",
                                 "CIRCUIT_TIMEOUT_SUCCESS",
@@ -6451,12 +6557,7 @@ class ViewerSession(
                 if (liveAfterAttempts == null || liveAfterAttempts.isClosed) {
                     return TransportRecoveryCycleResult.DISCONNECTED
                 }
-                if (_state.value == ConnectionState.RECONNECTING) {
-                    _state.value = ConnectionState.CONNECTED
-                    recovery.clearActiveError()
-                    syncAgentPauseOnConnected()
-                    syncSimulatorAlwaysRun()
-                }
+                markTransportRecovered()
                 return TransportRecoveryCycleResult.RECOVERED
             }
             if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
@@ -6478,7 +6579,14 @@ class ViewerSession(
         if (onlineFlow != null && !onlineFlow.value) {
             awaitOnlineForTransportRecovery(trigger, onlineFlow)?.let { return it }
         }
-        val probed = rebindActiveTransportCircuit() ?: return TransportRecoveryCycleResult.DISCONNECTED
+        val probed = rebindActiveTransportCircuit()
+        if (probed == null) {
+            escalateFailedTransportRebind(
+                trigger = trigger,
+                reason = "Failed to rebind active transport circuit; escalating to full reconnect",
+            )
+            return TransportRecoveryCycleResult.DISCONNECTED
+        }
         val deadline = lastRebindStartedAt + reconnectProbeMs
         while (
             !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
@@ -6500,21 +6608,11 @@ class ViewerSession(
             if (liveAfterFirstProbe == null || liveAfterFirstProbe.isClosed) {
                 return TransportRecoveryCycleResult.DISCONNECTED
             }
-            if (_state.value == ConnectionState.RECONNECTING) {
-                _state.value = ConnectionState.CONNECTED
-                errorRecoveryManager?.clearActiveError()
-                syncAgentPauseOnConnected()
-                syncSimulatorAlwaysRun()
-            }
+            markTransportRecovered()
             return TransportRecoveryCycleResult.RECOVERED
         }
         if (probed.lastReceivedOnCurrentSocketAt != 0L) {
-            if (_state.value == ConnectionState.RECONNECTING) {
-                _state.value = ConnectionState.CONNECTED
-                errorRecoveryManager?.clearActiveError()
-                syncAgentPauseOnConnected()
-                syncSimulatorAlwaysRun()
-            }
+            markTransportRecovered()
             return TransportRecoveryCycleResult.RECOVERED
         }
 
@@ -6545,6 +6643,10 @@ class ViewerSession(
             return TransportRecoveryCycleResult.DISCONNECTED
         }
         if (retryProbed == null) {
+            escalateFailedTransportRebind(
+                trigger = trigger,
+                reason = "Failed to rebind active transport circuit on retry; escalating to full reconnect",
+            )
             return TransportRecoveryCycleResult.DISCONNECTED
         }
         val liveAfterRetry = circuit
@@ -6552,64 +6654,58 @@ class ViewerSession(
             if (liveAfterRetry == null || liveAfterRetry.isClosed) {
                 return TransportRecoveryCycleResult.DISCONNECTED
             }
-            if (_state.value == ConnectionState.RECONNECTING) {
-                _state.value = ConnectionState.CONNECTED
-                errorRecoveryManager?.clearActiveError()
-                syncAgentPauseOnConnected()
-                syncSimulatorAlwaysRun()
-            }
+            markTransportRecovered()
             return TransportRecoveryCycleResult.RECOVERED
         }
         if (retryProbed.lastReceivedOnCurrentSocketAt != 0L || _state.value == ConnectionState.CONNECTED) {
-            if (_state.value == ConnectionState.RECONNECTING) {
-                _state.value = ConnectionState.CONNECTED
-                errorRecoveryManager?.clearActiveError()
-                syncAgentPauseOnConnected()
-                syncSimulatorAlwaysRun()
-            }
+            markTransportRecovered()
             return TransportRecoveryCycleResult.RECOVERED
         }
-        if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
-            errorRecoveryManager?.logTelemetry(
+        escalateFailedTransportRebind(
+            trigger = trigger,
+            reason = "Simulator did not answer after network handover; escalating to full reconnect",
+        )
+        return TransportRecoveryCycleResult.DISCONNECTED
+    }
+
+    private fun markTransportRecovered() {
+        if (_state.value == ConnectionState.RECONNECTING) {
+            _state.value = ConnectionState.CONNECTED
+            errorRecoveryManager?.clearActiveError()
+            syncAgentPauseOnConnected()
+            syncSimulatorAlwaysRun()
+        }
+    }
+
+    private suspend fun escalateFailedTransportRebind(
+        trigger: TransportRecoveryTrigger,
+        reason: String,
+    ) {
+        if (
+            !tearingDown &&
+            (_state.value == ConnectionState.CONNECTED || _state.value == ConnectionState.RECONNECTING)
+        ) {
+            val _ = errorRecoveryManager?.logTelemetry(
                 "session",
                 if (trigger == TransportRecoveryTrigger.MANUAL) "MANUAL_RECONNECT_ESCALATED" else "HANDOVER_RECONNECT_ESCALATED",
-                "Simulator did not answer after network handover; escalating to full reconnect",
+                reason,
             )
             teardown(preserveVoiceIntent = true)
-            _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+            val _ = _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
         }
-        return TransportRecoveryCycleResult.DISCONNECTED
     }
 
     private suspend fun awaitOnlineForTransportRecovery(
         trigger: TransportRecoveryTrigger,
         onlineFlow: StateFlow<Boolean>,
     ): TransportRecoveryCycleResult? {
-        val _ = withTimeoutOrNull(silenceTimeoutMs.coerceAtLeast(0L)) {
-            combine(
-                onlineFlow,
-                _state,
-                transportRecoveryCoordinator.interruptActiveProbeFlow,
-            ) { online, state, interrupted ->
-                online ||
-                    (state != ConnectionState.CONNECTED && state != ConnectionState.RECONNECTING) ||
-                    interrupted
-            }.first { it }
-        }
-        if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
-            return TransportRecoveryCycleResult.INTERRUPTED
-        }
+        transportRecoveryCoordinator.awaitOnlineForRecovery(silenceTimeoutMs, onlineFlow, _state)
+        if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) return TransportRecoveryCycleResult.INTERRUPTED
         if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) {
             return TransportRecoveryCycleResult.DISCONNECTED
         }
         if (!onlineFlow.value) {
-            val _ = errorRecoveryManager?.logTelemetry(
-                "session",
-                if (trigger == TransportRecoveryTrigger.MANUAL) "MANUAL_RECONNECT_ESCALATED" else "HANDOVER_RECONNECT_ESCALATED",
-                "Device remained offline past silence timeout; escalating to full reconnect",
-            )
-            teardown(preserveVoiceIntent = true)
-            val _ = _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+            escalateFailedTransportRebind(trigger, "Device remained offline past silence timeout; escalating to full reconnect")
             return TransportRecoveryCycleResult.DISCONNECTED
         }
         return null
@@ -6838,7 +6934,7 @@ class ViewerSession(
                         lastEventQueueAck = null
                     }
                     eventQueueStartedAt = monotonicClock()
-                    val exit = EventQueue(
+                    val eventQueue = EventQueue(
                         http = eventQueueHttp,
                         url = eq,
                         isOnline = networkMonitor?.isOnline,
@@ -6846,62 +6942,75 @@ class ViewerSession(
                         initialAck = lastEventQueueAck,
                         clock = monotonicClock,
                         minHeldPollMs = eventQueueMinHeldPollMs,
-                    ).run(
-                        this,
-                        ::onEvent,
-                        onError = { err ->
-                            // MAX_FAILURES is recovered below (restart, then caps-expired
-                            // escalation); surfacing it here filed a bug report per cycle
-                            // even when recovery then worked (issue #32 repeat, 2026-12-11).
-                            if (!err.contains("HTTP 404") && !err.contains("HTTP 410") && !err.contains("keeps failing")) {
-                                _notices.tryEmit(
-                                    ViewerNotice.Error(
-                                        text = err,
-                                        typedReason = SessionNoticeReason.EventQueueError(err),
-                                    ),
-                                )
-                            }
-                        },
-                        onPollSuccess = {
-                            lastEventQueueOkAt = monotonicClock()
-                            eventQueueRecoveryAttempts = 0
-                            lastEventQueueError = ""
-                            eventQueuePollCount.incrementAndGet()
-                        },
-                        onTransientFailure = { failures, message ->
-                            lastEventQueueError = message.orEmpty()
-                            // Log every transient failure (issue #32): gating at 1/%5 hid the
-                            // real count because each watchdog restart resets failures to 0,
-                            // so telemetry always read failures=1. recoveries= carries the
-                            // watchdog restart count across those resets.
-                            errorRecoveryManager?.logTelemetry(
-                                "caps",
-                                "EVENT_QUEUE_FAILURE",
-                                "failures=$failures recoveries=$eventQueueRecoveryAttempts " +
-                                    "error=$message seedConsumed=$seedCapabilityConsumed " +
-                                    "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else monotonicClock() - lastEventQueueOkAt}",
-                            )
-                        },
-                        onAck = { ackId ->
-                            lastEventQueueAck = ackId
-                        },
-                        onStatus = { status ->
-                            lastEventQueueStatus = status
-                        },
-                        onEventError = { messageName, err ->
-                            errorRecoveryManager?.logTelemetry(
-                                "caps",
-                                "EVENT_QUEUE_DISPATCH_ERROR",
-                                "message=$messageName error=${err.message ?: err::class.simpleName}",
-                            )
-                        },
-                        onPollElapsed = { elapsedMs, _ ->
-                            recordEventQueuePollElapsed(elapsedMs)
-                        },
-                        onIdleTimeout = { _, _ ->
-                            recordEventQueueIdleTimeout()
-                        },
                     )
+                    activeEventQueue = eventQueue
+                    val exit = try {
+                        eventQueue.run(
+                            this,
+                            ::onEvent,
+                            onError = { err ->
+                                // MAX_FAILURES is recovered below (restart, then caps-expired
+                                // escalation); surfacing it here filed a bug report per cycle
+                                // even when recovery then worked (issue #32 repeat, 2026-12-11).
+                                if (!err.contains("HTTP 404") && !err.contains("HTTP 410") && !err.contains("keeps failing")) {
+                                    _notices.tryEmit(
+                                        ViewerNotice.Error(
+                                            text = err,
+                                            typedReason = SessionNoticeReason.EventQueueError(err),
+                                        ),
+                                    )
+                                }
+                            },
+                            onPollSuccess = {
+                                lastEventQueueOkAt = monotonicClock()
+                                eventQueueRecoveryAttempts = 0
+                                lastEventQueueError = ""
+                                eventQueuePollCount.incrementAndGet()
+                            },
+                            onTransientFailure = { failures, message ->
+                                lastEventQueueError = message.orEmpty()
+                                // Log every transient failure (issue #32): gating at 1/%5 hid the
+                                // real count because each watchdog restart resets failures to 0,
+                                // so telemetry always read failures=1. recoveries= carries the
+                                // watchdog restart count across those resets.
+                                errorRecoveryManager?.logTelemetry(
+                                    "caps",
+                                    "EVENT_QUEUE_FAILURE",
+                                    "failures=$failures recoveries=$eventQueueRecoveryAttempts " +
+                                        "error=$message seedConsumed=$seedCapabilityConsumed " +
+                                        "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else monotonicClock() - lastEventQueueOkAt}",
+                                )
+                            },
+                            onAck = { ackId ->
+                                lastEventQueueAck = ackId
+                            },
+                            onStatus = { status ->
+                                lastEventQueueStatus = status
+                            },
+                            onEventError = { messageName, err ->
+                                errorRecoveryManager?.logTelemetry(
+                                    "caps",
+                                    "EVENT_QUEUE_DISPATCH_ERROR",
+                                    "message=$messageName error=${err.message ?: err::class.simpleName}",
+                                )
+                            },
+                            onPollElapsed = { elapsedMs, status ->
+                                if (status in 200..299) {
+                                    eventQueueTelemetry.recordPollElapsed(elapsedMs)
+                                }
+                            },
+                            onIdleTimeout = { _, _ ->
+                                eventQueueTelemetry.recordIdleTimeout()
+                            },
+                            onErrorPoll = { _, _ ->
+                                eventQueueTelemetry.recordErrorPoll()
+                            },
+                        )
+                    } finally {
+                        if (activeEventQueue === eventQueue) {
+                            activeEventQueue = null
+                        }
+                    }
                     when (exit) {
                         EventQueueExit.GONE_404 -> {
                             if (!isActive || capsGeneration.get() != myCapsGen || currentSeedCapability != seed) {
@@ -8642,18 +8751,7 @@ class ViewerSession(
                         m.hoverHeight
                     }
                     val effectiveVisualParams = if (isSelf) {
-                        val dirtyState = currentAppearanceDirtyState()
-                        when {
-                            dirtyState.allSlotsLegacy -> ByteArray(0)
-
-                            dirtyState.slots.isNotEmpty() -> mergeIncomingVisualParamsForDirtySlots(
-                                incoming = m.visualParams,
-                                local = scene.avatarAppearance(m.avatarId)?.visualParams,
-                                dirtySlots = dirtyState.slots,
-                            )
-
-                            else -> m.visualParams
-                        }
+                        resolveSelfPreviewVisualParams(avatarId = m.avatarId, incoming = m.visualParams)
                     } else {
                         m.visualParams
                     }
@@ -8890,14 +8988,32 @@ class ViewerSession(
             is Incoming.GenericMessage -> onGenericMessage(m)
 
             is Incoming.RequestXfer -> {
-                udpAssetUploader.onRequestXfer(m)
+                if (!terrainRawXferManager.onRequestXfer(m)) {
+                    if (!udpAssetUploader.onRequestXfer(m)) {
+                        val _ = onTerrainUploadRequestXfer(m)
+                    }
+                }
             }
 
             is Incoming.ConfirmXferPacket -> {
-                udpAssetUploader.onConfirmXferPacket(m)
+                if (!terrainRawXferManager.onConfirmXferPacket(m)) {
+                    if (!udpAssetUploader.onConfirmXferPacket(m)) {
+                        val _ = onTerrainUploadConfirmXferPacket(m)
+                    }
+                }
             }
 
-            is Incoming.SendXferPacket -> onSendXferPacket(m)
+            is Incoming.SendXferPacket -> {
+                if (!terrainRawXferManager.onSendXferPacket(m)) {
+                    onSendXferPacket(m)
+                }
+            }
+
+            is Incoming.InitiateDownload -> {
+                if (!terrainRawXferManager.onInitiateDownload(m)) {
+                    onInitiateDownload(m)
+                }
+            }
 
             is Incoming.TransferInfo -> onTransferInfo(m)
 
@@ -8912,7 +9028,9 @@ class ViewerSession(
             is Incoming.ImageNotInDatabase -> onImageNotInDatabase(m)
 
             is Incoming.AbortXfer -> {
-                udpAssetUploader.onAbortXfer(m)
+                val _ = terrainRawXferManager.onAbortXfer(m)
+                val _ = udpAssetUploader.onAbortXfer(m)
+                onTerrainAbortXfer(m)
                 activeMuteXfers.remove(m.xferId)?.timeoutJob?.cancel()
                 val abortedTask = activeTaskInvXfers.remove(m.xferId)
                 if (abortedTask != null) {
@@ -9927,6 +10045,7 @@ class ViewerSession(
         require(toId != agentId) { "You cannot befriend yourself" }
         // The transaction id of a friendship offer is carried in the IM session id field.
         circuit!!.send(Messages.instantMessage(agentId, sessionId, login!!.fullName, toId, message.trim(), dialog = 38, sessionIdForIm = UUID.randomUUID()))
+        _outgoingFriendRequests.update { it + toId }
         system("Friend request sent")
     }
 
@@ -14539,7 +14658,11 @@ class ViewerSession(
                 swallowCofErrors = true,
                 mutateLocalState = {
                     if (wearablesChanged) {
-                        val snapshot = wornWearablesStore.updateAndTransmit(transmit = ::sendWornWearablesLocked) { current ->
+                        val snapshot = commitWearableUpdateAndTransmit(
+                            invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.DiffBased(
+                                forcedFullSlots = touchedWearableSlots,
+                            ),
+                        ) { current ->
                             val merged = LinkedHashMap(current)
                             for (slot in touchedWearableSlots) {
                                 val layers = updatedWearables[slot].orEmpty()
@@ -14691,7 +14814,9 @@ class ViewerSession(
             swallowCofErrors = true,
             mutateLocalState = {
                 if (wearablesChanged) {
-                    val snapshot = wornWearablesStore.updateAndTransmit(transmit = ::sendWornWearablesLocked) { current ->
+                    val snapshot = commitWearableUpdateAndTransmit(
+                        invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.DiffBased(),
+                    ) { current ->
                         val merged = LinkedHashMap<WearableType, List<WornWearable>>(current.size)
                         for ((slot, layers) in current) {
                             if (layers.isEmpty()) continue
@@ -14977,7 +15102,9 @@ class ViewerSession(
             timeoutMs = rlvaCofSyncTimeoutMs,
             swallowCofErrors = true,
             mutateLocalState = {
-                removedItemIds = wornWearablesStore.mutate(transmit = ::sendWornWearablesLocked) { current, _ ->
+                removedItemIds = commitWearableMutation(
+                    invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.DiffBased(),
+                ) { current, _ ->
                     val slotsToRemove = if (eff.layerName.isEmpty()) {
                         current.keys.filter { slot ->
                             !slot.isMandatoryBodyPart &&
@@ -14999,7 +15126,7 @@ class ViewerSession(
                         }
                     }
                     if (slotsToRemove.isEmpty()) {
-                        return@mutate WornWearablesStore.MutationDecision(
+                        return@commitWearableMutation WornWearablesStore.MutationDecision(
                             nextWearables = current,
                             result = emptySet(),
                             commit = false,
@@ -15268,6 +15395,10 @@ class ViewerSession(
         c.send(Messages.agentRequestSit(agentId, sessionId, targetId, offset.x, offset.y, offset.z))
     }
 
+    private fun resolveSitTargetWorldPosition(targetId: UUID, sitPosition: Vec3): Vec3? = scene.findByFullId(targetId)
+        ?.let { scene.worldTransform(it) }
+        ?.let { (worldPos, worldRot) -> worldPos + worldRot.rotate(sitPosition) }
+
     private fun onAvatarSitResponse(m: Incoming.AvatarSitResponse) {
         if (m.targetId == Messages.NULL_UUID) {
             synchronized(sitStateLock) {
@@ -15280,9 +15411,7 @@ class ViewerSession(
             return
         }
         if (m.autoPilot) {
-            val targetPos = scene.findByFullId(m.targetId)
-                ?.let { scene.worldTransform(it) }
-                ?.let { (worldPos, worldRot) -> worldPos + worldRot.rotate(m.sitPosition) }
+            val targetPos = resolveSitTargetWorldPosition(m.targetId, m.sitPosition)
             if (targetPos != null) {
                 val now = monotonicClock()
                 val priorRequest = pendingSitRequest
@@ -16948,11 +17077,13 @@ class ViewerSession(
                 if (appliedAnyWearable) {
                     val myId = selfId
                     if (myId != null) {
-                        val preserveDirtyPreview = dirtyAppearanceSlots.value.isNotEmpty() || isAppearanceEditingDirty.value
                         scene.commitPersistedVisualParams(
                             avatarId = myId,
                             persistedVisualParams = params,
-                            previewVisualParams = if (preserveDirtyPreview) ByteArray(0) else params,
+                            previewVisualParams = resolveSelfPreviewVisualParams(
+                                avatarId = myId,
+                                incoming = params,
+                            ),
                         )
                     }
                 }
@@ -18303,7 +18434,7 @@ class ViewerSession(
                                     }
 
                                     is WearingLinkResolution.Resolved -> {
-                                        val _ = wearResolvedItem(refreshed.targetItem, replace)
+                                        val _ = wearResolvedItem(refreshed.targetItem, replace, sourceItemId = item.id)
                                     }
 
                                     is WearingLinkResolution.Broken,
@@ -18336,16 +18467,20 @@ class ViewerSession(
                     _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.ItemInTrashBeforeAction(resolved.name, TrashBlockedAction.WEAR)))
                     return OutfitActionResult.Failed(msg)
                 }
-                return wearResolvedItem(resolved, replace)
+                return wearResolvedItem(resolved, replace, sourceItemId = item.id)
             }
 
             is WearingLinkResolution.Resolved -> {
-                return wearResolvedItem(resolution.targetItem, replace)
+                return wearResolvedItem(resolution.targetItem, replace, sourceItemId = item.id)
             }
         }
     }
 
-    private fun wearResolvedItem(resolved: InventoryItem, replace: Boolean = false): OutfitActionResult {
+    private fun wearResolvedItem(
+        resolved: InventoryItem,
+        replace: Boolean = false,
+        sourceItemId: UUID? = null,
+    ): OutfitActionResult {
         val slot = resolveWearableType(resolved)
         if (slot == null) {
             return if (resolved.assetType == 6 || resolved.assetType == 49) {
@@ -18467,7 +18602,13 @@ class ViewerSession(
             guardLayerOrder = slot.allowsMultipleLayers,
             triggerSync = true,
             mutateLocalState = {
-                wornWearablesStore.mutate(transmit = ::sendWornWearablesLocked) { current, syncedFromServer ->
+                commitWearableMutation(
+                    invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.forWearItem(
+                        slot = slot,
+                        replace = effectiveReplace,
+                        itemIds = setOfNotNull(sourceItemId, resolved.id),
+                    ),
+                ) { current, syncedFromServer ->
                     val existingList = current[slot].orEmpty()
                     val replacedIds = if (effectiveReplace) {
                         existingList.map { it.itemId }.filter { it != resolved.id }.toSet()
@@ -18479,7 +18620,7 @@ class ViewerSession(
                         val msg = "Outfit changes are restricted by RLVa"
                         noticeToEmit = ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaOutfitRestricted)
                         failureResult = OutfitActionResult.BlockedByRlva(msg)
-                        return@mutate WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
+                        return@commitWearableMutation WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
                     }
                     val resolvedAssetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID }
                     val matchingExisting = existingList.firstOrNull { it.itemId == resolved.id }
@@ -18490,14 +18631,14 @@ class ViewerSession(
                         noticeToEmit = ViewerNotice.Error(msg, typedReason = SessionNoticeReason.LinkedItemLoadFailed(resolved.name))
                         requestWearablesAfterLock = true
                         failureResult = OutfitActionResult.Failed(msg)
-                        return@mutate WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
+                        return@commitWearableMutation WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
                     }
                     if (!syncedFromServer) {
                         val msg = "Syncing current wearables from server; try again in a moment"
                         noticeToEmit = ViewerNotice.Error(msg, typedReason = SessionNoticeReason.WearablesSyncingFromServer)
                         sendInitialWearablesRequestAfterLock = true
                         failureResult = OutfitActionResult.Failed(msg)
-                        return@mutate WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
+                        return@commitWearableMutation WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
                     }
                     val alreadyInSlot = existingList.any { it.itemId == resolved.id }
                     val currentTotal = current.values.sumOf { it.size }
@@ -18510,7 +18651,7 @@ class ViewerSession(
                             expectedUserError = true,
                         )
                         failureResult = OutfitActionResult.Failed(msg)
-                        return@mutate WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
+                        return@commitWearableMutation WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
                     }
                     val newWorn = WornWearable(
                         wearableType = slot,
@@ -18534,7 +18675,6 @@ class ViewerSession(
                         emptyMap()
                     }
                     committedStackableOrder = buildStackableOrderBySlot(updated, setOf(slot))
-                    clearDirtyAppearanceSlots(setOf(slot))
                     WornWearablesStore.MutationDecision(updated, Unit, commit = true, transmit = true)
                 }
             },
@@ -18592,14 +18732,15 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaRemoveWearableRestricted(wearableType)))
             return OutfitActionResult.BlockedByRlva(msg)
         }
-        val existingList = wornWearablesStore.mutate(transmit = ::sendWornWearablesLocked) { current, _ ->
+        val existingList = commitWearableMutation(
+            invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.DiffBased(),
+        ) { current, _ ->
             val layers = current[wearableType].orEmpty()
             if (layers.isEmpty()) {
                 WornWearablesStore.MutationDecision(current, null, commit = false, transmit = false)
             } else {
                 val updated = LinkedHashMap(current)
                 updated.remove(wearableType)
-                clearDirtyAppearanceSlots(setOf(wearableType))
                 WornWearablesStore.MutationDecision(updated, layers, commit = true, transmit = true)
             }
         } ?: return OutfitActionResult.NotWorn("${wearableType.label} is not currently worn.")
@@ -18649,26 +18790,30 @@ class ViewerSession(
         var earlyFailure: OutfitActionResult? = null
         var noticeToEmit: ViewerNotice? = null
         var mutationToken: Any? = null
-        val committedMatched = wornWearablesStore.mutate(transmit = ::sendWornWearablesLocked) { current, _ ->
+        val committedMatched = commitWearableMutation(
+            invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.DiffBased(
+                extraPartialItemIds = setOfNotNull(itemId, unwrappedId),
+            ),
+        ) { current, _ ->
             val matched = current.entries.firstNotNullOfOrNull { (slot, layers) ->
                 layers.firstOrNull { it.itemId == itemId }?.let { slot to it }
             } ?: unwrappedId?.let { target ->
                 current.entries.firstNotNullOfOrNull { (slot, layers) ->
                     layers.firstOrNull { it.itemId == target }?.let { slot to it }
                 }
-            } ?: return@mutate WornWearablesStore.MutationDecision(current, false, commit = false, transmit = false)
+            } ?: return@commitWearableMutation WornWearablesStore.MutationDecision(current, false, commit = false, transmit = false)
 
             val (slot, targetWearable) = matched
             if (slot.isBodyPart) {
                 noticeToEmit = ViewerNotice.Error("Cannot remove required body part (${slot.label}) without a replacement", typedReason = SessionNoticeReason.CannotRemoveRequiredBodyPart(slot))
                 earlyFailure = OutfitActionResult.MandatoryBodyPart(slot)
-                return@mutate WornWearablesStore.MutationDecision(current, false, commit = false, transmit = false)
+                return@commitWearableMutation WornWearablesStore.MutationDecision(current, false, commit = false, transmit = false)
             }
             if (!rlva.canRemoveOutfit(slot.rlvaName)) {
                 val msg = "Removing ${slot.label} is restricted by RLVa"
                 noticeToEmit = ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaRemoveWearableRestricted(slot))
                 earlyFailure = OutfitActionResult.BlockedByRlva(msg)
-                return@mutate WornWearablesStore.MutationDecision(current, false, commit = false, transmit = false)
+                return@commitWearableMutation WornWearablesStore.MutationDecision(current, false, commit = false, transmit = false)
             }
             val remaining = current[slot].orEmpty().filterNot { it.itemId == targetWearable.itemId }
             val updated = LinkedHashMap(current)
@@ -18686,12 +18831,6 @@ class ViewerSession(
             matchedSlot = slot
             matchedTargetWearable = targetWearable
             matchedStackableOrder = stackableOrderBySlot
-            val removedItemIds = if (slot.allowsMultipleLayers && remaining.isNotEmpty()) {
-                setOfNotNull(itemId, targetWearable.itemId, unwrappedId)
-            } else {
-                emptySet()
-            }
-            clearDirtyAppearanceSlots(setOf(slot), itemIds = removedItemIds)
             WornWearablesStore.MutationDecision(updated, true, commit = true, transmit = true)
         }
         noticeToEmit?.let { val _ = _notices.tryEmit(it) }
@@ -18821,7 +18960,9 @@ class ViewerSession(
         var failureResult: OutfitActionResult? = null
         var noticeToEmit: ViewerNotice? = null
         var mutationToken: Any? = null
-        wornWearablesStore.mutate(transmit = ::sendWornWearablesLocked) { current, syncedFromServer ->
+        commitWearableMutation(
+            invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.Preserve,
+        ) { current, syncedFromServer ->
             val liveMatch = current.entries.firstNotNullOfOrNull { (slot, layers) ->
                 layers.firstOrNull { it.itemId == itemId }?.let { slot to it.itemId }
             } ?: unwrappedId?.let { target ->
@@ -18846,7 +18987,7 @@ class ViewerSession(
             }
             if (matched == null) {
                 failureResult = OutfitActionResult.NotWorn("Wearable layer is not currently worn.")
-                return@mutate WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
+                return@commitWearableMutation WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
             }
 
             val (slot, targetItemId) = matched
@@ -18892,23 +19033,23 @@ class ViewerSession(
             val index = layers.indexOfFirst { it.itemId == targetItemId }
             if (index < 0) {
                 failureResult = OutfitActionResult.NotWorn("Wearable layer is not currently worn.")
-                return@mutate WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
+                return@commitWearableMutation WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
             }
             if (!slot.allowsMultipleLayers || layers.size < 2) {
                 failureResult = OutfitActionResult.Failed("${slot.label} cannot be reordered without multiple worn layers.")
-                return@mutate WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
+                return@commitWearableMutation WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
             }
             val targetIndex = (index + delta).coerceIn(0, layers.lastIndex)
             if (targetIndex == index) {
                 val edge = if (delta > 0) "top" else "bottom"
                 failureResult = OutfitActionResult.Failed("Layer is already at the $edge of ${slot.label}.")
-                return@mutate WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
+                return@commitWearableMutation WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
             }
             if (!rlva.canModifyOutfit() || !rlva.canAddOutfit(slot.rlvaName) || !rlva.canRemoveOutfit(slot.rlvaName)) {
                 val detail = "Reordering ${slot.label} layers is restricted by RLVa"
                 noticeToEmit = ViewerNotice.Error(detail, typedReason = SessionNoticeReason.RlvaReorderWearableRestricted(slot))
                 failureResult = OutfitActionResult.BlockedByRlva(detail)
-                return@mutate WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
+                return@commitWearableMutation WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
             }
             val reordered = layers.toMutableList()
             val moved = reordered.removeAt(index)
@@ -19208,12 +19349,15 @@ class ViewerSession(
         val cofId = currentOutfitFolderId()
         val removedTargetIds = LinkedHashSet<UUID>()
         val cofLinkIdsToRemove = LinkedHashSet<UUID>()
-        val removedSlots = LinkedHashSet<WearableType>()
+        val cofOnlyRemovedSlots = LinkedHashSet<WearableType>()
         var removedCount = 0
         var skippedRlvaCount = 0
 
-        wornWearablesStore.mutate(transmit = ::sendWornWearablesLocked) { current, _ ->
+        commitWearableMutation(
+            invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.DiffBased(),
+        ) { current, _ ->
             val updated = LinkedHashMap<WearableType, List<WornWearable>>(current.size)
+            val removedFromWornSlots = LinkedHashSet<WearableType>()
             for ((slot, layers) in current.entries.sortedBy { it.key.code }) {
                 if (layers.isEmpty()) continue
                 if (slot.isBodyPart) {
@@ -19225,7 +19369,7 @@ class ViewerSession(
                     skippedRlvaCount += layers.size
                     continue
                 }
-                val _ = removedSlots.add(slot)
+                val _ = removedFromWornSlots.add(slot)
                 for (worn in layers) {
                     val _ = removedTargetIds.add(worn.itemId)
                     removedCount++
@@ -19246,7 +19390,9 @@ class ViewerSession(
                         skippedRlvaCount++
                         continue
                     }
-                    val _ = removedSlots.add(slot)
+                    if (slot !in removedFromWornSlots) {
+                        val _ = cofOnlyRemovedSlots.add(slot)
+                    }
                     val _ = cofLinkIdsToRemove.add(item.id)
                     val _ = removedTargetIds.add(targetId)
                     removedCount++
@@ -19270,7 +19416,9 @@ class ViewerSession(
             }
             return OutfitActionResult.NotWorn("No removable clothing is currently worn.")
         }
-        clearDirtyAppearanceSlots(removedSlots)
+        if (cofOnlyRemovedSlots.isNotEmpty()) {
+            clearDirtyAppearanceSlots(cofOnlyRemovedSlots)
+        }
         val allCofRemovalTargets = LinkedHashSet<UUID>(removedTargetIds.size + cofLinkIdsToRemove.size).apply {
             addAll(removedTargetIds)
             addAll(cofLinkIdsToRemove)
@@ -20450,7 +20598,16 @@ class ViewerSession(
                 triggerSync = true,
                 mutateLocalState = {
                     if (effectiveWearableItems.isNotEmpty() || removedWearableIds.isNotEmpty()) {
-                        val snapshot = wornWearablesStore.updateAndTransmit(transmit = ::sendWornWearablesLocked) { current ->
+                        val invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.forWearOutfit(
+                            replace = replace,
+                            touchedSlots = touchedWearableSlots,
+                            appliedStackableItemIds = plan.appliedWearableEntries.asSequence()
+                                .filter { (slot, _) -> slot.allowsMultipleLayers }
+                                .flatMap { (_, item) -> sequenceOf(item.id, activeInv.linkTargetId(item)) }
+                                .filter { it != Messages.NULL_UUID }
+                                .toSet(),
+                        )
+                        val snapshot = commitWearableUpdateAndTransmit(invalidationPolicy = invalidationPolicy) { current ->
                             if (replace) {
                                 updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
                             } else {
@@ -20465,11 +20622,6 @@ class ViewerSession(
                         val committedPlan = WearableLayerOrderPlanner.plan(snapshot)
                         stackableOrderDescriptions = committedPlan.descriptionsByTargetId
                         committedStackableOrder = committedPlan.orderedTargetIdsBySlot
-                        if (replace) {
-                            resetAppearanceEditingDirty()
-                        } else {
-                            clearDirtyAppearanceSlots(touchedWearableSlots)
-                        }
                     }
 
                     if (effectiveAttachmentItems.isNotEmpty()) {
@@ -20688,6 +20840,9 @@ class ViewerSession(
         }
 
         val cofWearableLinkIds = LinkedHashSet<UUID>()
+        val cofOnlyRemovedWearableSlots = LinkedHashSet<WearableType>()
+        val cofOnlyModifiedStackableSlots = LinkedHashSet<WearableType>()
+        val cofOnlyRemovedWearableTargetIds = LinkedHashSet<UUID>()
         val cofItems = cofId?.let { inv.items[it].orEmpty() }.orEmpty()
         for (item in cofItems) {
             if (item.assetType == AT_LINK_FOLDER) continue
@@ -20717,12 +20872,15 @@ class ViewerSession(
             }
             cofWearableLinkIds += item.id
             removedWearableTargetIds += targetId
+            cofOnlyRemovedWearableTargetIds += targetId
             if (slot != null) {
                 removedWearableSlots += slot
+                cofOnlyRemovedWearableSlots += slot
             }
             removedWearableCount++
             if (slot != null && slot.allowsMultipleLayers && !updatedWearables[slot].isNullOrEmpty()) {
                 modifiedStackableSlots += slot
+                cofOnlyModifiedStackableSlots += slot
             }
         }
 
@@ -20906,7 +21064,9 @@ class ViewerSession(
             triggerSync = true,
             mutateLocalState = {
                 if (wearablesChanged) {
-                    val snapshot = wornWearablesStore.updateAndTransmit(transmit = ::sendWornWearablesLocked) { current ->
+                    val snapshot = commitWearableUpdateAndTransmit(
+                        invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.DiffBased(),
+                    ) { current ->
                         val merged = LinkedHashMap<WearableType, List<WornWearable>>(current.size)
                         for ((slot, layers) in current) {
                             if (layers.isEmpty()) continue
@@ -20919,13 +21079,13 @@ class ViewerSession(
                     }
                     committedStackableOrder = buildStackableOrderBySlot(snapshot, modifiedStackableSlots)
                 }
-                if (removedWearableSlots.isNotEmpty()) {
-                    val fullyRemovedSlots = removedWearableSlots - modifiedStackableSlots
-                    if (fullyRemovedSlots.isNotEmpty()) {
-                        clearDirtyAppearanceSlots(fullyRemovedSlots)
+                if (cofOnlyRemovedWearableSlots.isNotEmpty()) {
+                    val cofOnlyFullSlots = cofOnlyRemovedWearableSlots - cofOnlyModifiedStackableSlots
+                    if (cofOnlyFullSlots.isNotEmpty()) {
+                        clearDirtyAppearanceSlots(cofOnlyFullSlots)
                     }
-                    if (modifiedStackableSlots.isNotEmpty()) {
-                        clearDirtyAppearanceSlots(modifiedStackableSlots, itemIds = removedWearableTargetIds)
+                    if (cofOnlyModifiedStackableSlots.isNotEmpty()) {
+                        clearDirtyAppearanceSlots(cofOnlyModifiedStackableSlots, itemIds = cofOnlyRemovedWearableTargetIds)
                     }
                 }
 
@@ -21039,6 +21199,13 @@ class ViewerSession(
         xferMaxRetries = udpXferMaxRetries,
     )
 
+    internal val terrainRawXferManager = TerrainRawXferManager(
+        scope = scope,
+        sendPacket = { packet -> circuit?.send(packet) },
+        xferRetryIntervalMs = udpXferRetryIntervalMs,
+        xferMaxRetries = udpXferMaxRetries,
+    )
+
     @Volatile private var hoverPreferencesJob: Job? = null
 
     private fun selfAvatarBoundingSize(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 {
@@ -21059,12 +21226,19 @@ class ViewerSession(
     }
 
     private data class AppearanceDirtyState(
-        val slots: Set<WearableType> = emptySet(),
+        val layers: Set<Pair<WearableType, UUID?>> = emptySet(),
         val allSlotsLegacy: Boolean = false,
-    )
+    ) {
+        val slots: Set<WearableType> = layers.mapTo(LinkedHashSet()) { it.first }
+    }
 
     private val appearanceDirtyLock = Any()
     private var appearanceDirtyState = AppearanceDirtyState()
+
+    private val _dirtyAppearanceLayers = MutableStateFlow<Set<Pair<WearableType, UUID?>>>(emptySet())
+
+    /** Wearable layers (`(WearableType, itemId?)`) currently holding unsaved local edits in the Appearance Editor. */
+    val dirtyAppearanceLayers: StateFlow<Set<Pair<WearableType, UUID?>>> = _dirtyAppearanceLayers.asStateFlow()
 
     private val _dirtyAppearanceSlots = MutableStateFlow<Set<WearableType>>(emptySet())
 
@@ -21110,15 +21284,21 @@ class ViewerSession(
 
     private fun updateAppearanceDirtyStateLocked(next: AppearanceDirtyState) {
         appearanceDirtyState = next
+        _dirtyAppearanceLayers.value = next.layers
         _dirtyAppearanceSlots.value = next.slots
-        _appearanceEditingDirty.value = next.slots.isNotEmpty() || next.allSlotsLegacy
+        _appearanceEditingDirty.value = next.layers.isNotEmpty() || next.allSlotsLegacy
+    }
+
+    /** Synchronize the active dirty wearable layers from the Appearance Editor draft controller. */
+    fun setDirtyAppearanceLayers(layers: Set<Pair<WearableType, UUID?>>) {
+        synchronized(appearanceDirtyLock) {
+            updateAppearanceDirtyStateLocked(AppearanceDirtyState(layers = layers.toSet(), allSlotsLegacy = false))
+        }
     }
 
     /** Synchronize the active dirty wearable slots from the Appearance Editor draft controller. */
     fun setDirtyAppearanceSlots(slots: Set<WearableType>) {
-        synchronized(appearanceDirtyLock) {
-            updateAppearanceDirtyStateLocked(AppearanceDirtyState(slots = slots.toSet(), allSlotsLegacy = false))
-        }
+        setDirtyAppearanceLayers(slots.mapTo(LinkedHashSet()) { it to null })
     }
 
     /**
@@ -21136,10 +21316,28 @@ class ViewerSession(
         }
     }
 
-    private fun clearDirtyAppearanceSlot(slot: WearableType) {
+    private fun shouldClearDirtyLayer(
+        entry: Pair<WearableType, UUID?>,
+        slots: Set<WearableType>,
+        itemIds: Set<UUID>,
+    ): Boolean {
+        val (slot, itemId) = entry
+        if (slot !in slots) return false
+        if (itemIds.isEmpty() || !slot.allowsMultipleLayers) return true
+        return itemId == null || itemId in itemIds
+    }
+
+    private fun clearDirtyAppearanceSlot(
+        slot: WearableType,
+        itemIds: Set<UUID> = emptySet(),
+    ) {
+        val slots = setOf(slot)
+        val normalizedItemIds = itemIds.toSet()
         synchronized(appearanceDirtyLock) {
-            val nextSlots = appearanceDirtyState.slots - slot
-            updateAppearanceDirtyStateLocked(AppearanceDirtyState(slots = nextSlots, allSlotsLegacy = false))
+            val nextLayers = appearanceDirtyState.layers.filterNotTo(LinkedHashSet()) { entry ->
+                shouldClearDirtyLayer(entry, slots, normalizedItemIds)
+            }
+            updateAppearanceDirtyStateLocked(AppearanceDirtyState(layers = nextLayers, allSlotsLegacy = false))
         }
     }
 
@@ -21151,8 +21349,10 @@ class ViewerSession(
         val normalizedSlots = slots.toSet()
         val normalizedItemIds = itemIds.toSet()
         synchronized(appearanceDirtyLock) {
-            val nextSlots = appearanceDirtyState.slots - normalizedSlots
-            updateAppearanceDirtyStateLocked(AppearanceDirtyState(slots = nextSlots, allSlotsLegacy = false))
+            val nextLayers = appearanceDirtyState.layers.filterNotTo(LinkedHashSet()) { entry ->
+                shouldClearDirtyLayer(entry, normalizedSlots, normalizedItemIds)
+            }
+            updateAppearanceDirtyStateLocked(AppearanceDirtyState(layers = nextLayers, allSlotsLegacy = false))
         }
         val _ = _appearanceDraftSlotInvalidations.tryEmit(
             AppearanceSlotInvalidation(
@@ -21167,6 +21367,56 @@ class ViewerSession(
             updateAppearanceDirtyStateLocked(AppearanceDirtyState())
         }
         _appearanceDraftResetRevision.update { it + 1L }
+    }
+
+    /**
+     * Atomically commit a local wearable mutation under [WornWearablesStore]'s lock and apply
+     * [invalidationPolicy] immediately after the lock is released whenever the mutation commits.
+     */
+    private fun <T> commitWearableMutation(
+        invalidationPolicy: WornWearablesStore.DirtyAppearanceInvalidationPolicy,
+        transform: (
+            current: Map<WearableType, List<WornWearable>>,
+            syncedFromServer: Boolean,
+        ) -> WornWearablesStore.MutationDecision<T>,
+    ): T = wornWearablesStore.commitMutation(
+        invalidationPolicy = invalidationPolicy,
+        transmit = ::sendWornWearablesLocked,
+        onResetAllDirty = ::resetAppearanceEditingDirty,
+        onClearDirtySlots = ::clearDirtyAppearanceSlots,
+        transform = transform,
+    )
+
+    /**
+     * Unconditionally transform and transmit the latest committed wearable snapshot via
+     * [commitWearableMutation], applying [invalidationPolicy] after releasing the wearable store lock.
+     */
+    private fun commitWearableUpdateAndTransmit(
+        invalidationPolicy: WornWearablesStore.DirtyAppearanceInvalidationPolicy,
+        transform: (current: Map<WearableType, List<WornWearable>>) -> Map<WearableType, List<WornWearable>>,
+    ): Map<WearableType, List<WornWearable>> = commitWearableMutation(
+        invalidationPolicy = invalidationPolicy,
+    ) { current, _ ->
+        val next = transform(current)
+        WornWearablesStore.MutationDecision(nextWearables = next, result = next, commit = true, transmit = true)
+    }
+
+    private fun resolveSelfPreviewVisualParams(
+        avatarId: UUID,
+        incoming: ByteArray,
+    ): ByteArray {
+        val dirtyState = currentAppearanceDirtyState()
+        return when {
+            dirtyState.allSlotsLegacy -> ByteArray(0)
+
+            dirtyState.slots.isNotEmpty() -> mergeIncomingVisualParamsForDirtySlots(
+                incoming = incoming,
+                local = scene.avatarAppearance(avatarId)?.visualParams,
+                dirtySlots = dirtyState.slots,
+            )
+
+            else -> incoming
+        }
     }
 
     private fun mergeIncomingVisualParamsForDirtySlots(
@@ -21617,7 +21867,9 @@ class ViewerSession(
                 // Upload confirmed: any later failure (COF sync, transmit,
                 // bake) is post-upload, so persisted must already be true.
                 persisted = true
-                wornWearablesStore.mutate(transmit = ::sendWornWearablesLocked) { current, _ ->
+                commitWearableMutation(
+                    invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.Preserve,
+                ) { current, _ ->
                     val prevList = current[WearableType.SHAPE].orEmpty()
                     if (prevList.isEmpty()) {
                         WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
@@ -21647,7 +21899,9 @@ class ViewerSession(
                 val previousShapeId = shapeItem?.id ?: wornShape?.itemId?.takeUnless { it == Messages.NULL_UUID }
                 val replacedIds = previousShapeId?.takeIf { it != newItem.id }?.let { setOf(it) }.orEmpty()
                 syncWearableCofLinks(newItem, replacedIds)
-                val _ = wornWearablesStore.updateAndTransmit(transmit = ::sendWornWearablesLocked) { current ->
+                val _ = commitWearableUpdateAndTransmit(
+                    invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.Preserve,
+                ) { current ->
                     val updatedWearables = LinkedHashMap(current)
                     updatedWearables[WearableType.SHAPE] = listOf(
                         WornWearable(
@@ -22080,7 +22334,9 @@ class ViewerSession(
                 payload = payload,
             )
             persisted = true
-            val _ = wornWearablesStore.updateAndTransmit(transmit = ::sendWornWearablesLocked) { current ->
+            val _ = commitWearableUpdateAndTransmit(
+                invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.Preserve,
+            ) { current ->
                 val updatedWearables = LinkedHashMap(current)
                 updatedWearables[WearableType.SHAPE] = listOf(
                     WornWearable(
@@ -22195,7 +22451,9 @@ class ViewerSession(
             val replacedIds = previousShapeId?.takeIf { it != savedItem.id }?.let { setOf(it) } ?: emptySet()
             syncWearableCofLinks(savedItem, replacedIds)
 
-            val _ = wornWearablesStore.updateAndTransmit(transmit = ::sendWornWearablesLocked) { current ->
+            val _ = commitWearableUpdateAndTransmit(
+                invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.Preserve,
+            ) { current ->
                 val updatedWearables = LinkedHashMap(current)
                 updatedWearables[WearableType.SHAPE] = listOf(
                     WornWearable(
@@ -22382,7 +22640,9 @@ class ViewerSession(
             assetId = newAssetId,
             name = wearable.name.ifBlank { worn.name.ifBlank { wearableType.label } },
         )
-        val _ = wornWearablesStore.updateAndTransmit(transmit = ::sendWornWearablesLocked) { current ->
+        val _ = commitWearableUpdateAndTransmit(
+            invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.Preserve,
+        ) { current ->
             val updatedWearables = LinkedHashMap(current)
             val latestLayers = updatedWearables[wearableType].orEmpty()
             updatedWearables[wearableType] = if (latestLayers.any { it.itemId == worn.itemId }) {
@@ -22407,7 +22667,12 @@ class ViewerSession(
         if (syncState is AppearanceSyncState.Succeeded ||
             (syncState is AppearanceSyncState.Failed && syncState.persisted)
         ) {
-            clearDirtyAppearanceSlot(wearableType)
+            val savedItemIds = if (wearableType.allowsMultipleLayers) {
+                setOfNotNull(itemId, worn.itemId, targetItemId)
+            } else {
+                emptySet()
+            }
+            clearDirtyAppearanceSlot(wearableType, itemIds = savedItemIds)
         }
         system("Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"")
         newAssetId
@@ -22499,7 +22764,9 @@ class ViewerSession(
                     preSyncSlotOrder?.let { slot to it }
                 },
             )
-            val updatedWearables = wornWearablesStore.updateAndTransmit(transmit = ::sendWornWearablesLocked) { current ->
+            val updatedWearables = commitWearableUpdateAndTransmit(
+                invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.Preserve,
+            ) { current ->
                 WearableLayerOrderPlanner.planReplacement(
                     currentWearables = current,
                     slot = wearableType,
@@ -22545,7 +22812,12 @@ class ViewerSession(
         if (syncState is AppearanceSyncState.Succeeded ||
             (syncState is AppearanceSyncState.Failed && syncState.persisted)
         ) {
-            clearDirtyAppearanceSlot(wearableType)
+            val savedItemIds = if (wearableType.allowsMultipleLayers) {
+                setOfNotNull(itemId, existingInSlot?.itemId, newItem.id)
+            } else {
+                emptySet()
+            }
+            clearDirtyAppearanceSlot(wearableType, itemIds = savedItemIds)
         }
         system("Saved copy \"$cleanName\" and equipped it")
         newWorn
@@ -24692,7 +24964,11 @@ class ViewerSession(
             triggerSync = true,
             mutateLocalState = {
                 if (appliedWearables.isNotEmpty()) {
-                    val committedSnapshot = wornWearablesStore.updateAndTransmit(transmit = ::sendWornWearablesLocked) { current ->
+                    val committedSnapshot = commitWearableUpdateAndTransmit(
+                        invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.DiffBased(
+                            forcedFullSlots = appliedWearableSlots,
+                        ),
+                    ) { current ->
                         val merged = LinkedHashMap(current)
                         for (slot in appliedWearableSlots) {
                             val layers = wearableSnapshot[slot].orEmpty()
@@ -27292,6 +27568,12 @@ class ViewerSession(
     }
 
     private fun onSendXferPacket(m: Incoming.SendXferPacket) {
+        val terrainXfer = activeTerrainDownloadXfers[m.xferId]
+        if (terrainXfer != null) {
+            onTerrainDownloadSendXferPacket(terrainXfer, m)
+            return
+        }
+
         val taskXfer = activeTaskInvXfers[m.xferId]
         if (taskXfer != null) {
             synchronized(taskXfer) {
@@ -28784,6 +29066,7 @@ class ViewerSession(
      */
     fun removeLocalTexture(localTextureId: UUID) {
         val restores = localTextures.removeTexture(localTextureId)
+        val _ = studioLocalAssets?.removeTexture(localTextureId)
         restoreLocalTextureFaces(restores)
     }
 
@@ -28797,7 +29080,12 @@ class ViewerSession(
         val result = localTextures.trimMemory(aggressive = aggressive)
         restoreLocalTextureFaces(result.faceRestores)
         restoreLocalPbrFaces(result.pbrFaceRestores)
-        return result.evictedTextureIds
+        val studioResult = studioLocalAssets?.trimMemory(aggressive = aggressive)
+        return if (studioResult == null || studioResult.evictedTextureIds.isEmpty()) {
+            result.evictedTextureIds
+        } else {
+            (result.evictedTextureIds + studioResult.evictedTextureIds).distinct()
+        }
     }
 
     /**
@@ -28952,6 +29240,12 @@ class ViewerSession(
         }
         return updatedObjects
     }
+
+    /**
+     * Clear only transient online prim-face local texture bindings without deleting persisted
+     * [studioLocalAssets] files on disk.
+     */
+    fun clearLocalTextureBindings(): Set<UUID> = localTextures.clearFaceBindings()
 
     /** Clear all session-scoped local textures and return their synthetic UUIDs for GPU eviction. */
     fun clearLocalTextures(): Set<UUID> = localTextures.clear()
@@ -29620,6 +29914,9 @@ class ViewerSession(
                 else ->
                     "$capitalizedNoun transfer failed (status $status)"
             }
+            if (status == Messages.TRANSFER_STATUS_INSUFFICIENT_PERMISSIONS) {
+                throw InsufficientTransferPermissionsException(message)
+            }
             throw java.io.IOException(message)
         } finally {
             val _ = activeUdpTransfers.remove(transferId, pending)
@@ -29856,6 +30153,28 @@ class ViewerSession(
         )
     }
 
+    /**
+     * Sequentially fetch and recompile all [scripts] inside task object [taskId] to [target].
+     *
+     * Delegates to [BulkScriptRecompiler.recompileTaskScripts].
+     */
+    suspend fun recompileTaskScripts(
+        taskId: UUID,
+        scripts: List<TaskInventoryItem>,
+        target: ScriptTarget,
+        onProgress: (BulkScriptRecompileProgress) -> Unit = {},
+    ): BulkScriptRecompileProgress {
+        requireConnected()
+        return BulkScriptRecompiler.recompileTaskScripts(
+            session = this,
+            taskId = taskId,
+            scripts = scripts,
+            target = target,
+            propertiesLookup = { objectPropertiesBacking[taskId] ?: _objectProperties.value[taskId] },
+            onProgress = onProgress,
+        )
+    }
+
     /** Backward-compatible overload accepting [isMono] for legacy LSL Mono / LSL2 callers. */
     suspend fun saveTaskScript(
         taskId: UUID,
@@ -30081,6 +30400,14 @@ class ViewerSession(
                     ),
                 )
             }
+            formatSkippedLibraryOutfitItems(plan.skippedLibraryItemCount)?.let { skippedLibraryNote ->
+                val _ = _notices.tryEmit(
+                    ViewerNotice.Info(
+                        text = skippedLibraryNote,
+                        typedReason = SessionNoticeReason.LibraryOutfitItemsSkipped(plan.skippedLibraryItemCount),
+                    ),
+                )
+            }
             val reason = linkOutcome.firstError?.message?.takeIf { it.isNotBlank() }
             val warning = "Partially saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked, ${linkOutcome.failedCount} failed)"
             _notices.tryEmit(ViewerNotice.Error(warning, typedReason = SessionNoticeReason.SaveOutfitPartiallySaved(cleanName, linkOutcome.savedCount, linkOutcome.failedCount)))
@@ -30100,15 +30427,27 @@ class ViewerSession(
         appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
             cofUpdated = cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = savedFolder)
         }
-        val skippedNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
-        if (skippedNote != null) {
+        val skippedBrokenNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
+        if (skippedBrokenNote != null) {
             val _ = _notices.tryEmit(
                 ViewerNotice.Info(
-                    text = skippedNote,
+                    text = skippedBrokenNote,
                     typedReason = SessionNoticeReason.BrokenOutfitLinksSkipped(plan.skippedBrokenLinkCount),
                 ),
             )
-            system("Saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked items; $skippedNote)")
+        }
+        val skippedLibraryNote = formatSkippedLibraryOutfitItems(plan.skippedLibraryItemCount)
+        if (skippedLibraryNote != null) {
+            val _ = _notices.tryEmit(
+                ViewerNotice.Info(
+                    text = skippedLibraryNote,
+                    typedReason = SessionNoticeReason.LibraryOutfitItemsSkipped(plan.skippedLibraryItemCount),
+                ),
+            )
+        }
+        val skippedNotes = listOfNotNull(skippedBrokenNote, skippedLibraryNote).joinToString(" ")
+        if (skippedNotes.isNotEmpty()) {
+            system("Saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked items; $skippedNotes)")
         } else {
             system("Saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked items)")
         }
@@ -30119,6 +30458,7 @@ class ViewerSession(
             unconfirmedItemCount = linkOutcome.unconfirmedCount,
             cofUpdated = cofUpdated,
             skippedBrokenLinkCount = plan.skippedBrokenLinkCount,
+            skippedLibraryItemCount = plan.skippedLibraryItemCount,
         )
     }
 
@@ -30337,17 +30677,27 @@ class ViewerSession(
             }
         }
         val totalLinked = desiredLinksByTarget.size
-        val skippedNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
-        val detail = if (skippedNote != null) {
-            "Updated \"${targetFolder.name}\" ($totalLinked linked items; $skippedNote)"
+        val skippedBrokenNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
+        val skippedLibraryNote = formatSkippedLibraryOutfitItems(plan.skippedLibraryItemCount)
+        val skippedNotes = listOfNotNull(skippedBrokenNote, skippedLibraryNote).joinToString(" ")
+        val detail = if (skippedNotes.isNotEmpty()) {
+            "Updated \"${targetFolder.name}\" ($totalLinked linked items; $skippedNotes)"
         } else {
             "Updated \"${targetFolder.name}\" ($totalLinked linked items)"
         }
-        if (skippedNote != null) {
+        if (skippedBrokenNote != null) {
             val _ = _notices.tryEmit(
                 ViewerNotice.Info(
-                    text = skippedNote,
+                    text = skippedBrokenNote,
                     typedReason = SessionNoticeReason.BrokenOutfitLinksSkipped(plan.skippedBrokenLinkCount),
+                ),
+            )
+        }
+        if (skippedLibraryNote != null) {
+            val _ = _notices.tryEmit(
+                ViewerNotice.Info(
+                    text = skippedLibraryNote,
+                    typedReason = SessionNoticeReason.LibraryOutfitItemsSkipped(plan.skippedLibraryItemCount),
                 ),
             )
         }
@@ -30359,6 +30709,12 @@ class ViewerSession(
         null
     } else {
         "Skipped $skippedCount broken link${if (skippedCount == 1) "" else "s"} in outfit."
+    }
+
+    private fun formatSkippedLibraryOutfitItems(skippedCount: Int): String? = if (skippedCount <= 0) {
+        null
+    } else {
+        "Skipped $skippedCount Library item${if (skippedCount == 1) "" else "s"} that cannot be linked in an outfit."
     }
 
     // ---- Profile Updates, Picks, Classifieds, Private Notes, Estate & Parcel Actions -----------
@@ -31415,6 +31771,420 @@ class ViewerSession(
         )
     }
 
+    /** True when the connected simulator advertised the `ModifyRegion` capability for PBR terrain materials. */
+    val hasModifyRegionCapability: Boolean
+        get() = !_capabilities.value["ModifyRegion"].isNullOrBlank()
+
+    /**
+     * Update the 4 region ground diffuse detail textures via `EstateOwnerMessage("texturedetail", ...)`.
+     * Follow with [commitTerrainTextures] to publish the change to the region.
+     */
+    fun setTerrainDetailTextures(textureIds: List<UUID>) {
+        val normalized = List(4) { idx -> textureIds.getOrNull(idx) ?: Messages.NULL_UUID }
+        sendEstateOwnerMessage(
+            method = "texturedetail",
+            params = normalized.mapIndexed { idx, id -> "$idx $id" },
+        )
+    }
+
+    /**
+     * Update the 4 corner terrain elevation start heights and height ranges (SW, NW, SE, NE)
+     * via `EstateOwnerMessage("textureheights", ...)`, clamping negative values to `0f`.
+     * Follow with [commitTerrainTextures] to publish the change to the region.
+     */
+    fun setTerrainElevationRanges(
+        startHeights: FloatArray,
+        heightRanges: FloatArray,
+    ) {
+        val params = List(4) { idx ->
+            val rawStart = startHeights.getOrNull(idx) ?: 10f
+            val rawRange = heightRanges.getOrNull(idx) ?: 40f
+            val start = (if (rawStart.isFinite()) rawStart else 10f).coerceAtLeast(0f)
+            val range = (if (rawRange.isFinite()) rawRange else 40f).coerceAtLeast(0f)
+            String.format(java.util.Locale.US, "%d %.4f %.4f", idx, start, range)
+        }
+        sendEstateOwnerMessage(
+            method = "textureheights",
+            params = params,
+        )
+    }
+
+    /** Commit pending `texturedetail` and `textureheights` updates via `EstateOwnerMessage("texturecommit")`. */
+    fun commitTerrainTextures() {
+        sendEstateOwnerMessage(
+            method = "texturecommit",
+            params = emptyList(),
+        )
+    }
+
+    /**
+     * Commit 4 PBR terrain materials and their UV transforms via the `ModifyRegion` HTTPS capability.
+     * Returns `false` cleanly when the grid does not advertise `ModifyRegion` or rejects the request.
+     */
+    suspend fun setTerrainPbrMaterials(
+        materialIds: List<UUID?>,
+        transforms: List<TextureTransform>,
+    ): Boolean {
+        requireConnected()
+        val capUrl = _capabilities.value["ModifyRegion"]
+        if (capUrl.isNullOrBlank()) return false
+        val entries = List(4) { idx ->
+            val assetId = materialIds.getOrNull(idx) ?: Messages.NULL_UUID
+            val xf = transforms.getOrNull(idx) ?: TextureTransform()
+            val scaleU = if (xf.scaleU.isFinite() && xf.scaleU != 0f) xf.scaleU else 1f
+            val scaleV = if (xf.scaleV.isFinite() && xf.scaleV != 0f) xf.scaleV else 1f
+            val offsetU = if (xf.offsetU.isFinite()) xf.offsetU else 0f
+            val offsetV = if (xf.offsetV.isFinite()) xf.offsetV else 0f
+            val rotation = if (xf.rotation.isFinite()) xf.rotation else 0f
+            linkedMapOf<String, Any>(
+                "asset_id" to assetId,
+                "scale_u" to scaleU.toDouble(),
+                "scale_v" to scaleV.toDouble(),
+                "offset_u" to offsetU.toDouble(),
+                "offset_v" to offsetV.toDouble(),
+                "rotation" to rotation.toDouble(),
+            )
+        }
+        val payload = linkedMapOf<String, Any>("terrain_materials" to entries)
+        return try {
+            val resp = http.post(
+                capUrl,
+                Llsd.toXml(payload).toByteArray(Charsets.UTF_8),
+                "application/llsd+xml",
+                mapOf("Accept" to "application/llsd+xml"),
+                30_000,
+            )
+            resp.ok
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /** Bake the region's current terrain heightmap as the revert baseline via `EstateOwnerMessage("terrain", ["bake"])`. */
+    fun bakeTerrain() {
+        sendEstateOwnerMessage(
+            method = "terrain",
+            params = listOf("bake"),
+        )
+    }
+
+    /**
+     * Request and download the region's `.raw` terrain file via `EstateOwnerMessage("terrain", ["download filename", filename])`
+     * followed by `InitiateDownload` -> `RequestXfer` -> `SendXferPacket` / `ConfirmXferPacket`.
+     */
+    suspend fun downloadTerrainRaw(
+        filename: String = defaultTerrainRawFilename(),
+        onProgress: (receivedBytes: Int, totalBytes: Int?) -> Unit = { _, _ -> },
+    ): ByteArray {
+        requireConnected()
+        val cleanName = filename.substringAfterLast('/').substringAfterLast('\\').trim()
+            .ifBlank { defaultTerrainRawFilename() }
+        val pending = PendingTerrainDownload(filename = cleanName, onProgress = onProgress)
+        pendingTerrainDownloads[cleanName] = pending
+        try {
+            sendEstateOwnerMessage(
+                method = "terrain",
+                params = listOf("download filename", cleanName),
+            )
+            return withTimeoutOrNull(terrainRawXferTimeoutMs) { pending.completion.await() }
+                ?: throw java.io.IOException("Timed out waiting for terrain RAW download.")
+        } finally {
+            pendingTerrainDownloads.remove(cleanName, pending)
+            pending.activeXferId?.let { activeTerrainDownloadXfers.remove(it) }
+        }
+    }
+
+    /**
+     * Validate and upload a 256×256 `.raw` terrain file (`851,968` bytes) via
+     * `EstateOwnerMessage("terrain", ["upload filename", filename])` and outbound Xfer
+     * (`RequestXfer` -> `SendXferPacket` / `ConfirmXferPacket`).
+     */
+    suspend fun uploadTerrainRaw(
+        payload: ByteArray,
+        filename: String = defaultTerrainRawFilename(),
+        onProgress: (sentBytes: Int, totalBytes: Int) -> Unit = { _, _ -> },
+    ) {
+        require(payload.size == TERRAIN_RAW_SIZE_BYTES) {
+            "Terrain RAW file must be exactly $TERRAIN_RAW_SIZE_BYTES bytes (256x256x13), got ${payload.size} bytes."
+        }
+        requireConnected()
+        val cleanName = filename.substringAfterLast('/').substringAfterLast('\\').trim()
+            .ifBlank { defaultTerrainRawFilename() }
+        val pending = PendingTerrainUpload(
+            filename = cleanName,
+            payload = payload,
+            onProgress = onProgress,
+        )
+        pendingTerrainUploads[cleanName] = pending
+        try {
+            sendEstateOwnerMessage(
+                method = "terrain",
+                params = listOf("upload filename", cleanName),
+            )
+            withTimeoutOrNull(terrainRawXferTimeoutMs) { pending.completion.await() }
+                ?: throw java.io.IOException("Timed out waiting for terrain RAW upload.")
+        } finally {
+            pendingTerrainUploads.remove(cleanName, pending)
+            pending.activeXferId?.let { xferId ->
+                activeTerrainUploadXfers.remove(xferId)?.let { active ->
+                    synchronized(active) {
+                        active.retryJob?.cancel()
+                        active.retryJob = null
+                    }
+                }
+            }
+        }
+    }
+
+    private fun defaultTerrainRawFilename(): String = "terrain_${UUID.randomUUID().toString().take(8)}.raw"
+
+    private fun onInitiateDownload(m: Incoming.InitiateDownload) {
+        val viewerClean = m.viewerFilename.substringAfterLast('/').substringAfterLast('\\').trim()
+        val simClean = m.simFilename.substringAfterLast('/').substringAfterLast('\\').trim()
+        val pending = pendingTerrainDownloads[m.viewerFilename]
+            ?: pendingTerrainDownloads[viewerClean]
+            ?: pendingTerrainDownloads[m.simFilename]
+            ?: pendingTerrainDownloads[simClean]
+            ?: pendingTerrainDownloads.values.singleOrNull()
+            ?: return
+        if (pending.activeXferId != null) return
+        val xferId = nextXferId.getAndIncrement()
+        val active = ActiveTerrainDownloadXfer(xferId = xferId, download = pending)
+        pending.activeXferId = xferId
+        activeTerrainDownloadXfers[xferId] = active
+        circuit?.send(
+            Messages.requestXfer(
+                xferId = xferId,
+                filename = m.simFilename.ifBlank { pending.filename },
+                filePath = Messages.XFER_FILE_PATH_NONE,
+                deleteOnCompletion = true,
+                useBigPackets = false,
+            ),
+        )
+    }
+
+    private fun onTerrainDownloadSendXferPacket(
+        xfer: ActiveTerrainDownloadXfer,
+        m: Incoming.SendXferPacket,
+    ) {
+        synchronized(xfer) {
+            if (activeTerrainDownloadXfers[m.xferId] !== xfer) return
+            val pktNum = m.packetNum
+            if (pktNum < xfer.expectedPacket) {
+                circuit?.send(Messages.confirmXferPacket(m.xferId, pktNum.toLong()))
+                return
+            }
+            if (pktNum > xfer.expectedPacket) {
+                val distance = pktNum - xfer.expectedPacket
+                if (distance <= MAX_BUFFERED_TASK_XFER_PACKETS &&
+                    xfer.futurePackets.size < MAX_BUFFERED_TASK_XFER_PACKETS
+                ) {
+                    xfer.futurePackets.putIfAbsent(pktNum, m)
+                }
+                return
+            }
+            var current: Incoming.SendXferPacket? = m
+            while (current != null) {
+                if (current.packetNum == 0) {
+                    if (current.data.size < 4) {
+                        activeTerrainDownloadXfers.remove(m.xferId, xfer)
+                        val _ = xfer.download.completion.completeExceptionally(
+                            java.io.IOException("Terrain RAW download packet 0 was truncated."),
+                        )
+                        return
+                    }
+                    val declaredSize = WireReader(current.data).s32()
+                    val payloadLen = current.data.size - 4
+                    if (declaredSize < 0 || declaredSize > MAX_TERRAIN_RAW_DOWNLOAD_BYTES || payloadLen > MAX_TERRAIN_RAW_DOWNLOAD_BYTES) {
+                        activeTerrainDownloadXfers.remove(m.xferId, xfer)
+                        val _ = xfer.download.completion.completeExceptionally(
+                            java.io.IOException("Terrain RAW download exceeded maximum allowed size."),
+                        )
+                        return
+                    }
+                    xfer.declaredSize = declaredSize
+                    xfer.buffer.write(current.data, 4, payloadLen)
+                } else {
+                    if (current.data.size > MAX_TERRAIN_RAW_DOWNLOAD_BYTES - xfer.buffer.size()) {
+                        activeTerrainDownloadXfers.remove(m.xferId, xfer)
+                        val _ = xfer.download.completion.completeExceptionally(
+                            java.io.IOException("Terrain RAW download exceeded maximum allowed size."),
+                        )
+                        return
+                    }
+                    xfer.buffer.write(current.data)
+                }
+                xfer.expectedPacket++
+                circuit?.send(Messages.confirmXferPacket(m.xferId, current.packetNum.toLong()))
+                val totalHint = xfer.declaredSize.takeIf { it > 0 }
+                xfer.download.onProgress(xfer.buffer.size(), totalHint)
+                if (current.isLastPacket) {
+                    activeTerrainDownloadXfers.remove(m.xferId, xfer)
+                    val assembled = xfer.buffer.toByteArray().let { bytes ->
+                        if (xfer.declaredSize in 0 until bytes.size) bytes.copyOf(xfer.declaredSize) else bytes
+                    }
+                    val _ = xfer.download.completion.complete(assembled)
+                    return
+                }
+                current = xfer.futurePackets.remove(xfer.expectedPacket)
+            }
+        }
+    }
+
+    private fun onTerrainUploadRequestXfer(m: Incoming.RequestXfer): Boolean {
+        val cleanName = m.filename.substringAfterLast('/').substringAfterLast('\\').trim()
+        val pending = pendingTerrainUploads[m.filename]
+            ?: pendingTerrainUploads[cleanName]
+            ?: return false
+        if (pending.activeXferId == m.xferId && activeTerrainUploadXfers.containsKey(m.xferId)) {
+            return true
+        }
+        val chunkSize = if (m.useBigPackets) {
+            UdpAssetUploader.BIG_XFER_CHUNK_BYTES
+        } else {
+            UdpAssetUploader.DEFAULT_XFER_CHUNK_BYTES
+        }
+        val totalPackets = maxOf(1, (pending.payload.size + chunkSize - 1) / chunkSize)
+        val active = ActiveTerrainUploadXfer(
+            xferId = m.xferId,
+            upload = pending,
+            chunkSize = chunkSize,
+            totalPackets = totalPackets,
+        )
+        pending.activeXferId = m.xferId
+        activeTerrainUploadXfers[m.xferId] = active
+        synchronized(active) {
+            if (activeTerrainUploadXfers[m.xferId] === active) {
+                sendTerrainUploadPacketLocked(active)
+            }
+        }
+        return true
+    }
+
+    private fun onTerrainUploadConfirmXferPacket(m: Incoming.ConfirmXferPacket): Boolean {
+        val active = activeTerrainUploadXfers[m.xferId] ?: return false
+        synchronized(active) {
+            if (activeTerrainUploadXfers[m.xferId] !== active) return false
+            if (m.packetNum != active.currentPacket) return true
+            active.retryJob?.cancel()
+            active.retryJob = null
+            val confirmedBytes = minOf((active.currentPacket + 1) * active.chunkSize, active.upload.payload.size)
+            active.upload.onProgress(confirmedBytes, active.upload.payload.size)
+            if (active.currentPacket + 1 >= active.totalPackets) {
+                activeTerrainUploadXfers.remove(m.xferId, active)
+                val _ = active.upload.completion.complete(Unit)
+            } else {
+                active.currentPacket++
+                sendTerrainUploadPacketLocked(active)
+            }
+        }
+        return true
+    }
+
+    private fun sendTerrainUploadPacketLocked(active: ActiveTerrainUploadXfer) {
+        val pktNum = active.currentPacket
+        val payload = active.upload.payload
+        val offset = pktNum * active.chunkSize
+        val end = minOf(offset + active.chunkSize, payload.size)
+        val chunk = if (offset < end) payload.copyOfRange(offset, end) else ByteArray(0)
+        val isLast = pktNum == active.totalPackets - 1
+        val totalSizePrefix = if (pktNum == 0) payload.size else null
+        val outgoing = Messages.sendXferPacket(
+            xferId = active.xferId,
+            packetNum = pktNum,
+            payload = chunk,
+            isLast = isLast,
+            totalSizePrefix = totalSizePrefix,
+        )
+        circuit?.send(outgoing)
+        active.retryJob?.cancel()
+        val retryInterval = terrainRawRetryIntervalMs
+        val maxRetries = terrainRawMaxRetries
+        active.retryJob = scope.launch {
+            repeat(maxRetries) {
+                delay(retryInterval)
+                val shouldResend = synchronized(active) {
+                    activeTerrainUploadXfers[active.xferId] === active && active.currentPacket == pktNum
+                }
+                if (!shouldResend) return@launch
+                circuit?.send(outgoing)
+            }
+            delay(retryInterval)
+            val exhausted = synchronized(active) {
+                if (activeTerrainUploadXfers[active.xferId] === active && active.currentPacket == pktNum) {
+                    activeTerrainUploadXfers.remove(active.xferId, active)
+                    active.retryJob = null
+                    true
+                } else {
+                    false
+                }
+            }
+            if (exhausted) {
+                try {
+                    circuit?.send(Messages.abortXfer(active.xferId, -1))
+                } catch (_: Exception) {
+                    // Best-effort abort notification.
+                }
+                val _ = active.upload.completion.completeExceptionally(
+                    java.io.IOException("Timed out waiting for simulator to confirm terrain RAW packet $pktNum."),
+                )
+            }
+        }
+    }
+
+    private fun onTerrainAbortXfer(m: Incoming.AbortXfer) {
+        val dl = activeTerrainDownloadXfers.remove(m.xferId)
+        if (dl != null) {
+            val _ = dl.download.completion.completeExceptionally(
+                java.io.IOException("Simulator aborted terrain RAW download (code ${m.result})."),
+            )
+        }
+        val ul = activeTerrainUploadXfers.remove(m.xferId)
+        if (ul != null) {
+            synchronized(ul) {
+                ul.retryJob?.cancel()
+                ul.retryJob = null
+            }
+            val _ = ul.upload.completion.completeExceptionally(
+                java.io.IOException("Simulator aborted terrain RAW upload (code ${m.result})."),
+            )
+        }
+    }
+
+    fun hasModifyRegionCapability(): Boolean = !_capabilities.value["ModifyRegion"].isNullOrBlank()
+
+    fun setRegionTerrainTextures(textureIds: List<UUID>) = setRegionTerrainTexturesInternal(textureIds)
+
+    fun setRegionTerrainHeights(startHeights: FloatArray, heightRanges: FloatArray) = setRegionTerrainHeightsInternal(startHeights, heightRanges)
+
+    fun commitRegionTerrainTextures() = sendEstateOwnerMessage(method = "texturecommit", params = emptyList())
+
+    fun applyRegionTerrainTexturesAndHeights(
+        textureIds: List<UUID>,
+        startHeights: FloatArray,
+        heightRanges: FloatArray,
+    ) {
+        setRegionTerrainTextures(textureIds)
+        setRegionTerrainHeights(startHeights, heightRanges)
+        commitRegionTerrainTextures()
+    }
+
+    fun setRegionTerrain(waterHeight: Float, terrainRaiseLimit: Float, terrainLowerLimit: Float) = setRegionTerrainInternal(waterHeight, terrainRaiseLimit, terrainLowerLimit)
+
+    suspend fun setRegionTerrainMaterials(materialIds: List<UUID?>, transforms: List<TextureTransform>): Boolean = setRegionTerrainMaterialsInternal(materialIds, transforms)
+
+    fun bakeRegionTerrain() = sendEstateOwnerMessage(method = "terrain", params = listOf("bake"))
+
+    suspend fun downloadRawTerrain(filename: String, onProgress: (Float) -> Unit = {}): Result<ByteArray> = downloadRawTerrainInternal(filename, onProgress)
+
+    suspend fun uploadRawTerrain(
+        filename: String,
+        payload: ByteArray,
+        onProgress: (Float) -> Unit = {},
+    ): Result<Unit> = uploadRawTerrainInternal(filename, payload, onProgress)
+
     /**
      * Return objects owned by [targetId] across the current region (`SimWideDeletes`, Low 129) or
      * across every region in the estate (`EstateOwnerMessage("estateobjectreturn", ...)`).
@@ -31424,21 +32194,7 @@ class ViewerSession(
         scriptedOnly: Boolean = false,
         othersLandOnly: Boolean = false,
         allEstateRegions: Boolean = false,
-    ) {
-        requireConnected()
-        var flags = SimWideDeletesFlags.ALWAYS_RETURN_OBJECTS
-        if (scriptedOnly) flags = flags or SimWideDeletesFlags.SCRIPTED_ONLY
-        if (othersLandOnly) flags = flags or SimWideDeletesFlags.OTHERS_LAND_ONLY
-        if (allEstateRegions) {
-            sendEstateOwnerMessage(
-                method = "estateobjectreturn",
-                params = listOf((flags.toLong() and 0xFFFFFFFFL).toString(), targetId.toString()),
-            )
-        } else {
-            circuit!!.send(Messages.simWideDeletes(agentId, sessionId, targetId, flags))
-            system("Requested sim-wide object return for $targetId")
-        }
-    }
+    ) = returnEstateObjectsInternal(targetId, scriptedOnly, othersLandOnly, allEstateRegions)
 
     /** Kick a resident from the estate via `kickuser`. */
     fun kickEstateUser(targetId: UUID) {
@@ -31465,64 +32221,7 @@ class ViewerSession(
         estateFlags: Long,
         sunHour: Float = _estateSettings.value.sunHour,
         invoice: UUID = UUID.randomUUID(),
-    ): Boolean {
-        requireConnected()
-        val capUrl = _capabilities.value["EstateChangeInfo"]
-        if (!capUrl.isNullOrBlank()) {
-            val payload = linkedMapOf<String, Any>(
-                "estate_name" to estateName,
-                "invoice" to invoice,
-                "sun_hour" to sunHour.toDouble(),
-                "is_sun_fixed" to ((estateFlags and RegionFlags.SUN_FIXED) != 0L),
-                "is_externally_visible" to ((estateFlags and RegionFlags.EXTERNALLY_VISIBLE) != 0L),
-                "allow_direct_teleport" to ((estateFlags and RegionFlags.ALLOW_DIRECT_TELEPORT) != 0L),
-                "deny_anonymous" to ((estateFlags and RegionFlags.DENY_ANONYMOUS) != 0L),
-                "deny_age_unverified" to ((estateFlags and RegionFlags.DENY_AGEUNVERIFIED) != 0L),
-                "allow_voice_chat" to ((estateFlags and RegionFlags.ALLOW_VOICE) != 0L),
-                "override_public_access" to ((estateFlags and RegionFlags.ALLOW_ACCESS_OVERRIDE) != 0L),
-                "block_fly_over" to ((estateFlags and RegionFlags.BLOCK_FLYOVER) != 0L),
-            )
-            try {
-                val resp = http.post(
-                    capUrl,
-                    Llsd.toXml(payload).toByteArray(Charsets.UTF_8),
-                    "application/llsd+xml",
-                    mapOf("Accept" to "application/llsd+xml"),
-                    30_000,
-                )
-                if (resp.ok) {
-                    _estateSettings.update {
-                        it.copy(
-                            estateName = estateName,
-                            estateFlags = estateFlags,
-                            sunHour = sunHour,
-                            loaded = true,
-                        )
-                    }
-                    system("Updated estate settings via EstateChangeInfo capability")
-                    return true
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                // Fall back to UDP estatechangeinfo below.
-            }
-        }
-        val sunHourScaled = (sunHour * 1024f).toInt()
-        sendEstateOwnerMessage(
-            method = "estatechangeinfo",
-            params = listOf(estateName, estateFlags.toString(), sunHourScaled.toString()),
-        )
-        _estateSettings.update {
-            it.copy(
-                estateName = estateName,
-                estateFlags = estateFlags,
-                sunHour = sunHour,
-                loaded = true,
-            )
-        }
-        return true
-    }
+    ): Boolean = updateEstateInfoInternal(estateName, estateFlags, sunHour, invoice)
 
     private fun handleEstateOwnerReply(reply: EstateOwnerReply) {
         when (reply) {
@@ -35122,9 +35821,23 @@ class ViewerSession(
             val tz: Float?
             when (ap) {
                 is AutoPilotState.WalkingTo -> {
-                    tx = ap.targetX
-                    ty = ap.targetY
-                    tz = ap.targetZ
+                    val sitResp = activeSitWalk?.response
+                    if (sitResp != null) {
+                        val liveTargetPos = resolveSitTargetWorldPosition(activeSitWalk.targetId, sitResp.sitPosition)
+                        if (liveTargetPos == null) {
+                            if (initialState != null) _autoPilot.value = initialState
+                            stopAutoPilot()
+                            systemMessage = "${ap.label} is no longer nearby"
+                            return@synchronized
+                        }
+                        tx = liveTargetPos.x.coerceIn(0f, 256f)
+                        ty = liveTargetPos.y.coerceIn(0f, 256f)
+                        tz = liveTargetPos.z.coerceIn(0f, 4096f)
+                    } else {
+                        tx = ap.targetX
+                        ty = ap.targetY
+                        tz = ap.targetZ
+                    }
                 }
 
                 is AutoPilotState.Following -> {
@@ -35173,7 +35886,12 @@ class ViewerSession(
                             }
                             return@synchronized
                         }
-                        ap.copy(distanceMeters = totalDist)
+                        ap.copy(
+                            targetX = tx,
+                            targetY = ty,
+                            targetZ = tz,
+                            distanceMeters = totalDist,
+                        )
                     }
 
                     is AutoPilotState.Following -> {
@@ -35350,7 +36068,14 @@ class ViewerSession(
             inventoryFetchHandler.cancelPendingUdpFolderFetches()
             _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
             settingsAssets.clear()
-            val _ = localTextures.clear()
+            // Logout clears only transient online face bindings (and transient session-only
+            // entries when no persistent studio store is attached), never deleting persisted
+            // StudioLocalAssetStore files on disk.
+            val _ = if (studioLocalAssets != null) {
+                localTextures.clearFaceBindings()
+            } else {
+                localTextures.clear()
+            }
             rlvaSharedEffectsChannel?.close()
             rlvaSharedEffectsChannel = null
             val drainedSessionJobs = drainSessionJobs()
@@ -35436,10 +36161,7 @@ class ViewerSession(
         lastEventQueueStatus = 0
         lastEventQueueError = ""
         eventQueuePollCount.set(0L)
-        eventQueueElapsedPollCount.set(0L)
-        eventQueueElapsedTotalMs.set(0L)
-        eventQueueElapsedLastMs.set(-1L)
-        eventQueueElapsedMaxMs.set(-1L)
+        eventQueueTelemetry.reset()
         teleportAskedAt = 0L
         teleportRetriesLeft = 0
         awaitingRetryStart = false
@@ -35538,6 +36260,7 @@ class ViewerSession(
         cancelInFlightLandmarkFetches()
         cancelGestureFetchJobs()
         serverDmFetched.set(false)
+        _marketplaceListings.value = MarketplaceListingsState()
         cancelAndClearServerDmHistory()
         clearLandmarkAssetCache()
         _resolvedFavoriteLandmarks.value = ResolvedFavoritesSnapshot()
@@ -35588,10 +36311,13 @@ class ViewerSession(
         activeSearchQueryId = null
         clearMuteXfers()
         clearTaskInventoryXfers()
+        clearTerrainXfers(uploadCancelReason ?: "Connection closed during terrain RAW transfer.")
         if (uploadCancelReason != null) {
             udpAssetUploader.cancelAll(uploadCancelReason)
+            terrainRawXferManager.cancelAll(uploadCancelReason)
         } else {
             udpAssetUploader.cancelAll()
+            terrainRawXferManager.cancelAll()
         }
         cancelAllUdpDownloads()
         clearOfferProvenance()
@@ -35788,6 +36514,9 @@ class ViewerSession(
 
     @Volatile private var pendingSitRequest: PendingSitRequest? = null
     private val agentUpdateWake = Channel<Unit>(Channel.CONFLATED)
+    private val immediateAgentUpdateWake = AtomicBoolean(false)
+
+    @Volatile private var activeEventQueue: EventQueue? = null
 
     @Volatile private var pendingFlyState: Boolean? = null
 
@@ -36748,6 +37477,10 @@ class ViewerSession(
         const val FT_FAVORITES = 23
         const val FT_CURRENT_OUTFIT = 46
         const val FT_INBOX = 50
+        const val FT_OUTBOX = 51
+        const val FT_MARKETPLACE_LISTINGS = 53
+        const val FT_MARKETPLACE_STOCK = 54
+        const val FT_MARKETPLACE_VERSION = 55
         const val AT_GESTURE = 21
         const val AT_LINK = 24
         const val AT_LINK_FOLDER = 25
@@ -36775,6 +37508,24 @@ class ViewerSession(
 
         /** Maximum concurrent landmark resolution / `ViewerAsset` landmark HTTP fetches. */
         internal const val LANDMARK_FETCH_CONCURRENCY = 6
+
+        /** Standard Second Life 256×256 13-channel RAW terrain file dimensions and exact byte length. */
+        const val TERRAIN_RAW_WIDTH: Int = 256
+        const val TERRAIN_RAW_HEIGHT: Int = 256
+        const val TERRAIN_RAW_CHANNELS: Int = 13
+        const val TERRAIN_RAW_SIZE_BYTES: Int = TERRAIN_RAW_WIDTH * TERRAIN_RAW_HEIGHT * TERRAIN_RAW_CHANNELS
+
+        /** Maximum inbound RAW terrain Xfer size accepted (16 MiB, accommodates varregions safely). */
+        const val MAX_TERRAIN_RAW_DOWNLOAD_BYTES: Int = 16 * 1024 * 1024
+
+        /** Simulator bounds for region water height and terraform raise/lower limits (metres). */
+        const val TERRAIN_WATER_HEIGHT_MIN: Float = 0f
+        const val TERRAIN_WATER_HEIGHT_MAX: Float = 100f
+        const val TERRAIN_LIMIT_MIN: Float = -100f
+        const val TERRAIN_LIMIT_MAX: Float = 100f
+
+        /** Default timeout for RAW terrain Xfer download/upload operations. */
+        internal const val DEFAULT_TERRAIN_RAW_XFER_TIMEOUT_MS: Long = 60_000L
 
         /** Maximum recent one-to-one DM threads hydrated automatically on connect on STANDARD/HIGH_END tiers. */
         internal const val MAX_INITIAL_SERVER_DM_THREADS = DeviceTierDefaults.STANDARD_SERVER_DM_INITIAL_PREFETCH_THREADS
@@ -36977,6 +37728,27 @@ class ViewerSession(
             val _ = agentUpdateWake.trySend(Unit)
             val _ = watchdogWake.trySend(Unit)
         }
+    }
+
+    /**
+     * Wakes suspended background keepalive and liveness loops after an OS wakeup (such as Android
+     * `AlarmManager` `ELAPSED_REALTIME_WAKEUP`) so coroutine timers that paused during CPU sleep
+     * immediately flush due `AgentUpdate`s, `StartPingCheck` probes, watchdog checks, and
+     * backed-off `EventQueue` retries.
+     */
+    fun onBackgroundHeartbeat() {
+        val st = _state.value
+        if (tearingDown || (st != ConnectionState.CONNECTED && st != ConnectionState.RECONNECTING)) {
+            return
+        }
+        immediateAgentUpdateWake.set(true)
+        val _ = agentUpdateWake.trySend(Unit)
+        val _ = watchdogWake.trySend(Unit)
+        circuit?.wakeMaintenance()
+        for (child in children.values) {
+            child.circuit.wakeMaintenance()
+        }
+        activeEventQueue?.wakeBackoff()
     }
 
     private fun activeThrottleBps(): List<Float> = _powerProfile.value.throttleBps
@@ -37222,8 +37994,9 @@ class ViewerSession(
                 sendAgentUpdate()
             }
             val woken = withTimeoutOrNull(agentUpdateDelayMs()) { agentUpdateWake.receive() } != null
+            val immediate = immediateAgentUpdateWake.getAndSet(false)
             _agentUpdateLoopWakeCount.update { it + 1L }
-            if (woken) {
+            if (woken && !immediate) {
                 delay(AGENT_UPDATE_ACTIVE_MS)
             }
         }

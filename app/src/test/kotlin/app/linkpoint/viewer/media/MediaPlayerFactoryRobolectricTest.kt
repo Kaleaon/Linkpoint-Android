@@ -207,4 +207,50 @@ class MediaPlayerFactoryRobolectricTest {
         }
         assertEquals(0, registry.activeCount())
     }
+
+    @Test
+    fun `createPlayer attaches custom AudioProcessor for AUDIO_STREAM while preserving noisy handling and registry`() {
+        val registry = ActiveExoPlayerRegistry(runOnMainThread = { it.run() })
+        val factory = MediaPlayerFactory(
+            deviceTierProvider = { DeviceTier.STANDARD },
+            memoryBudgetProvider = { MemoryBudgetProfile.forDevice(512L * MIB, 6L * GIB) },
+            registry = registry,
+        )
+        val processor = app.linkpoint.viewer.audio.ParcelAudioBeatProcessor(
+            isAnalysisEnabled = { false },
+            onBeatDetected = {},
+        )
+        val player = factory.createPlayer(
+            context = context,
+            role = MediaPlayerRole.AUDIO_STREAM,
+            dataSourceFactory = DefaultDataSource.Factory(context),
+            handleAudioBecomingNoisy = true,
+            isPrimaryAudio = true,
+            audioProcessors = listOf(processor),
+        )
+        try {
+            assertEquals(1, registry.activeCount())
+            var noisyPauseReason: Int? = null
+            player.addListener(
+                object : Player.Listener {
+                    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                        if (!playWhenReady) {
+                            noisyPauseReason = reason
+                        }
+                    }
+                },
+            )
+            player.playWhenReady = true
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            context.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            assertFalse(player.playWhenReady)
+            assertEquals(Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY, noisyPauseReason)
+        } finally {
+            factory.releasePlayer(player)
+        }
+        assertEquals(0, registry.activeCount())
+    }
 }
