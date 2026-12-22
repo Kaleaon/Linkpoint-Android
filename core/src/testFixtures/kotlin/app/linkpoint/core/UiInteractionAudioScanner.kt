@@ -3,9 +3,9 @@ package app.linkpoint.core
 import java.io.File
 
 /**
- * Static scanner enforcing zero raw Compose `.clickable`, `.selectable`, and `.toggleable`
- * modifiers across `app/src/main/kotlin/app/linkpoint/viewer/ui/` outside the core audio
- * primitive files.
+ * Static scanner enforcing zero raw Compose `.clickable`, `.combinedClickable`, `.selectable`,
+ * and `.toggleable` modifiers across `app/src/main/kotlin/app/linkpoint/viewer/ui/` outside the
+ * core audio primitive files.
  *
  * Interactive controls in screen and component code must route through `Modifier.audioClickable`,
  * `Modifier.audioCombinedClickable`, `Modifier.audioSelectable`, `Modifier.audioToggleable`,
@@ -31,7 +31,7 @@ object UiInteractionAudioScanner {
             "or a shared Themed* control -> ${line.trim()}"
     }
 
-    private val RAW_MODIFIER_REGEX = Regex("""\.(clickable|selectable|toggleable)\s*[\(\{]""")
+    private val RAW_MODIFIER_REGEX = Regex("""\.(clickable|combinedClickable|selectable|toggleable)\s*[\(\{]""")
 
     fun resolveUiRoot(): File {
         val candidates = listOf(

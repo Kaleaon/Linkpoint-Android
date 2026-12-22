@@ -1,14 +1,18 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.AvatarBodyMesh
+import app.linkpoint.core.scene.AvatarMotionPose
+import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,13 +60,15 @@ class AvatarBoneStagingBufferTest {
 
         val initialScratch = staging.scratch
         val initialBuffer = staging.directBuffer
+        val initialFloatView = staging.floatView
         assertNotNull(initialScratch)
+        assertNotNull(initialFloatView)
         assertSame(buf26, initialBuffer)
 
         val expected26 = MeshSkinner.paletteInto(skin26, pose)
         assertArrayEquals(expected26, readFloats(buf26, count26 * 16), 1e-6f)
 
-        // Smaller bone count must reuse both FloatArray and direct ByteBuffer with updated limit.
+        // Smaller bone count must reuse FloatArray, direct ByteBuffer, and FloatBuffer view with updated limit.
         val skin12 = syntheticSkin(12)
         val buf12 = staging.stage(12) { scratch ->
             coordinator.flattenBonePalette(skin12, pose, scratch)
@@ -71,6 +77,7 @@ class AvatarBoneStagingBufferTest {
         buf12!!
         assertSame("FloatArray scratch must be reused for smaller bone count", initialScratch, staging.scratch)
         assertSame("Direct ByteBuffer must be reused for smaller bone count", initialBuffer, staging.directBuffer)
+        assertSame("FloatBuffer view must be reused for smaller bone count", initialFloatView, staging.floatView)
         assertSame(initialBuffer, buf12)
         assertEquals(0, buf12.position())
         assertEquals(12 * 64, buf12.limit())
@@ -79,12 +86,13 @@ class AvatarBoneStagingBufferTest {
         val expected12 = MeshSkinner.paletteInto(skin12, pose)
         assertArrayEquals(expected12, readFloats(buf12, 12 * 16), 1e-6f)
 
-        // Uploading original bone count again continues to reuse the same pair.
+        // Uploading original bone count again continues to reuse the same tuple.
         val buf26Again = staging.stage(count26) { scratch ->
             coordinator.flattenBonePalette(skin26, pose, scratch)
         }
         assertSame(initialScratch, staging.scratch)
         assertSame(initialBuffer, buf26Again)
+        assertSame(initialFloatView, staging.floatView)
         assertEquals(count26 * 64, buf26Again!!.limit())
     }
 
@@ -145,19 +153,23 @@ class AvatarBoneStagingBufferTest {
             coordinator.flattenBonePalette(skin, pose, scratch)
         }!!
         val firstScratch = staging.scratch!!
+        val firstFloatView = staging.floatView!!
         val firstFloats = readFloats(firstBuf, boneCount * 16)
 
         staging.clear()
         assertNull("Trim/clear must null shared FloatArray", staging.scratch)
         assertNull("Trim/clear must null shared direct ByteBuffer", staging.directBuffer)
+        assertNull("Trim/clear must null cached FloatBuffer view", staging.floatView)
 
         val secondBuf = staging.stage(boneCount) { scratch ->
             coordinator.flattenBonePalette(skin, pose, scratch)
         }!!
         assertNotNull(staging.scratch)
         assertNotNull(staging.directBuffer)
+        assertNotNull(staging.floatView)
         assertNotSame(firstScratch, staging.scratch)
         assertNotSame(firstBuf, secondBuf)
+        assertNotSame(firstFloatView, staging.floatView)
         assertArrayEquals(firstFloats, readFloats(secondBuf, boneCount * 16), 1e-6f)
     }
 
@@ -428,7 +440,7 @@ class AvatarBoneStagingBufferTest {
     fun uploadResolvedBonesToEntityWithCompactedActiveJointIndicesStagesOnlyCompactedMatrices() {
         val coordinator = SharedAvatarPoseCoordinator()
         val staging = SharedBoneStagingBuffer()
-        val compactedBody = AvatarBodyMesh.COMPACTED!!
+        val compactedBody = AvatarBodyMesh.COMPACTED
         val fallbackScaleZ = 1.92f
         val expectedPose = AvatarRig.computePose(fallbackScaleZ)
         val expectedCompacted = MeshSkinner.paletteInto(
@@ -468,11 +480,11 @@ class AvatarBoneStagingBufferTest {
         val skinScratch = MeshSkinner.CpuSkinScratch()
         var paletteScratch: FloatArray? = null
 
-        val pose1 = AvatarRig.computePose(avatarScaleZ = 1.85f, motion = app.linkpoint.core.scene.AvatarMotionPose.WALK, phaseSeconds = 0.2f)
-        val pose2 = AvatarRig.computePose(avatarScaleZ = 1.85f, motion = app.linkpoint.core.scene.AvatarMotionPose.RUN, phaseSeconds = 0.8f)
+        val pose1 = AvatarRig.computePose(avatarScaleZ = 1.85f, motion = AvatarMotionPose.WALK, phaseSeconds = 0.2f)
+        val pose2 = AvatarRig.computePose(avatarScaleZ = 1.85f, motion = AvatarMotionPose.RUN, phaseSeconds = 0.8f)
 
         // 1. System avatar body CPU fallback (compacted faces + activeJointIndices)
-        val compactedBody = AvatarBodyMesh.COMPACTED!!
+        val compactedBody = AvatarBodyMesh.COMPACTED
         val bodyUpdatedPos = ArrayList<FloatArray>()
         val bodyUpdatedNrm = ArrayList<FloatArray>()
         var bodyBounds: FloatArray? = null
@@ -545,7 +557,7 @@ class AvatarBoneStagingBufferTest {
 
         // 2. Rigged attachment CPU fallback (uncompacted faces, activeJointIndices = null)
         val attachmentSkin = syntheticSkin(12)
-        val attachmentFace = app.linkpoint.core.scene.MeshFace(
+        val attachmentFace = MeshFace(
             faceIndex = 0,
             positions = floatArrayOf(0f, 0f, 0f, 0.2f, 0.1f, 0.4f, -0.1f, 0.3f, 0.2f),
             normals = floatArrayOf(0f, 0f, 1f, 1f, 0f, 0f, 0f, 1f, 0f),
@@ -607,6 +619,173 @@ class AvatarBoneStagingBufferTest {
         out[3] = maxX
         out[4] = maxY
         out[5] = maxZ
+    }
+
+    @Test
+    fun uploadResolvedBonesToEntityWithCompactedJointsUploadsOnlyActiveMatrices() {
+        val coordinator = SharedAvatarPoseCoordinator()
+        val staging = SharedBoneStagingBuffer()
+        val compacted = AvatarBodyMesh.COMPACTED_MESH
+
+        var uploadedCount = 0
+        var uploadedFloats: FloatArray? = null
+        assertTrue(
+            AvatarRenderer.uploadResolvedBonesToEntity(
+                coordinator = coordinator,
+                staging = staging,
+                isGpuSkinned = true,
+                boneCount = compacted.boneCount,
+                isSystemAvatar = true,
+                isAnimesh = false,
+                riggedSkin = null,
+                objectLocalId = 42L,
+                animeshRootLocalId = null,
+                ownerAvatarLocalId = 42L,
+                fallbackScaleZ = 1.85f,
+                activeJointIndices = compacted.activeJointIndices,
+            ) { buf, count ->
+                uploadedCount = count
+                uploadedFloats = readFloats(buf, count * 16)
+            },
+        )
+        assertEquals(compacted.boneCount, uploadedCount)
+        assertTrue(uploadedCount < AvatarBodyMesh.SKIN.jointNames.size)
+        val expected = MeshSkinner.paletteCompactedInto(
+            AvatarBodyMesh.SKIN,
+            AvatarRig.computePose(1.85f),
+            compacted.activeJointIndices,
+        )
+        assertArrayEquals(expected, uploadedFloats, 1e-6f)
+    }
+
+    @Test
+    fun cpuFallbackSkinningReusesScratchAndMatchesReferenceForAvatarBodyAndRiggedAttachment() {
+        val skinScratch = MeshSkinner.CpuSkinScratch()
+        var paletteScratch: FloatArray? = null
+
+        // 1. System AvatarBodyMesh over two distinct poses
+        val compactedBody = AvatarBodyMesh.COMPACTED_MESH
+        val poseA = AvatarRig.computePose(1.8f, 0f, AvatarMotionPose.STAND, 0f)
+        val poseB = AvatarRig.computePose(1.8f, 0f, AvatarMotionPose.WALK, 0.35f)
+
+        fun runBodyPass(pose: AvatarPose): List<Pair<FloatArray, FloatArray>> {
+            val captured = ArrayList<Pair<FloatArray, FloatArray>>(compactedBody.faces.size)
+            var unionCalled = false
+            val ok = AvatarRenderer.skinFacesCpuInto(
+                skin = AvatarBodyMesh.SKIN,
+                pose = pose,
+                cpuFaces = compactedBody.faces,
+                paletteScratch = paletteScratch,
+                skinScratch = skinScratch,
+                activeJointIndices = compactedBody.activeJointIndices,
+                onPaletteScratch = { paletteScratch = it },
+                updateFace = { _, vertexCount, positions, normals, _, _, outBounds ->
+                    var minX = Float.MAX_VALUE
+                    var minY = Float.MAX_VALUE
+                    var minZ = Float.MAX_VALUE
+                    var maxX = -Float.MAX_VALUE
+                    var maxY = -Float.MAX_VALUE
+                    var maxZ = -Float.MAX_VALUE
+                    for (v in 0 until vertexCount) {
+                        val p3 = v * 3
+                        minX = minOf(minX, positions[p3])
+                        minY = minOf(minY, positions[p3 + 1])
+                        minZ = minOf(minZ, positions[p3 + 2])
+                        maxX = maxOf(maxX, positions[p3])
+                        maxY = maxOf(maxY, positions[p3 + 1])
+                        maxZ = maxOf(maxZ, positions[p3 + 2])
+                    }
+                    outBounds[0] = minX
+                    outBounds[1] = minY
+                    outBounds[2] = minZ
+                    outBounds[3] = maxX
+                    outBounds[4] = maxY
+                    outBounds[5] = maxZ
+                    captured += positions.copyOf(vertexCount * 3) to normals.copyOf(vertexCount * 3)
+                    true
+                },
+                onUnionBounds = { _, _, _, _, _, _ -> unionCalled = true },
+            )
+            assertTrue(ok)
+            assertTrue(unionCalled)
+            return captured
+        }
+
+        val bodyA = runBodyPass(poseA)
+        val posRefAfterA = skinScratch.positions
+        val nrmRefAfterA = skinScratch.normals
+        val nrmMatRefAfterA = skinScratch.normalMatrices
+        val palRefAfterA = paletteScratch!!
+
+        val bodyB = runBodyPass(poseB)
+        assertSame("CpuSkinScratch.positions must be reused across poses", posRefAfterA, skinScratch.positions)
+        assertSame("CpuSkinScratch.normals must be reused across poses", nrmRefAfterA, skinScratch.normals)
+        assertSame("CpuSkinScratch.normalMatrices must be reused across poses", nrmMatRefAfterA, skinScratch.normalMatrices)
+        assertSame("CPU palette scratch must be reused across poses", palRefAfterA, paletteScratch)
+
+        val expectedBodyA = AvatarBodyMesh.skinFor(poseA)
+        val expectedBodyB = AvatarBodyMesh.skinFor(poseB)
+        for (i in expectedBodyA.indices) {
+            assertArrayEquals(expectedBodyA[i].positions, bodyA[i].first, 1e-4f)
+            assertArrayEquals(expectedBodyA[i].normals, bodyA[i].second, 1e-4f)
+            assertArrayEquals(expectedBodyB[i].positions, bodyB[i].first, 1e-4f)
+            assertArrayEquals(expectedBodyB[i].normals, bodyB[i].second, 1e-4f)
+        }
+
+        // 2. Rigged attachment face over two poses reuses the same CpuSkinScratch and paletteScratch
+        val attachmentSkin = syntheticSkin(16)
+        val attachmentFace = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(0f, 0f, 1f, 0.1f, 0f, 1.1f, 0f, 0.1f, 1.2f),
+            normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2),
+            skinJoints = intArrayOf(0, 1, 0, 0, 1, 2, 0, 0, 2, 3, 0, 0),
+            skinWeights = floatArrayOf(0.5f, 0.5f, 0f, 0f, 0.7f, 0.3f, 0f, 0f, 0.4f, 0.6f, 0f, 0f),
+        )
+        var capturedAttPos: FloatArray? = null
+        var capturedAttNrm: FloatArray? = null
+        assertTrue(
+            AvatarRenderer.skinFacesCpuInto(
+                skin = attachmentSkin,
+                pose = poseB,
+                cpuFaces = listOf(attachmentFace),
+                paletteScratch = paletteScratch,
+                skinScratch = skinScratch,
+                activeJointIndices = null,
+                onPaletteScratch = { paletteScratch = it },
+                updateFace = { _, vertexCount, positions, normals, _, _, outBounds ->
+                    outBounds[0] = -1f
+                    outBounds[1] = -1f
+                    outBounds[2] = -1f
+                    outBounds[3] = 1f
+                    outBounds[4] = 1f
+                    outBounds[5] = 1f
+                    capturedAttPos = positions.copyOf(vertexCount * 3)
+                    capturedAttNrm = normals.copyOf(vertexCount * 3)
+                    true
+                },
+                onUnionBounds = { _, _, _, _, _, _ -> },
+            ),
+        )
+        assertSame("Smaller attachment must reuse CpuSkinScratch.positions", posRefAfterA, skinScratch.positions)
+        assertSame("Smaller attachment must reuse CpuSkinScratch.normals", nrmRefAfterA, skinScratch.normals)
+        assertSame("Smaller attachment must reuse paletteScratch", palRefAfterA, paletteScratch)
+        val expectedAtt = MeshSkinner.skinFace(attachmentFace, attachmentSkin, poseB)
+        assertArrayEquals(expectedAtt.positions, capturedAttPos, 1e-4f)
+        assertArrayEquals(expectedAtt.normals, capturedAttNrm, 1e-4f)
+    }
+
+    @Test
+    fun riggedMeshCacheKeysSeparateMeshLevelCompactedFromPerFaceOrUncompacted() {
+        val assetId = UUID.randomUUID()
+        val sharedCompacted = SharedGeometryKey.RiggedMesh(assetId, "high_lod", maxBoneIndex = 23, maxBonesLimit = 255, meshLevelCompacted = true)
+        val sharedPerFace = SharedGeometryKey.RiggedMesh(assetId, "high_lod", maxBoneIndex = 23, maxBonesLimit = 255, meshLevelCompacted = false)
+        assertFalse("SharedGeometryKey.RiggedMesh must not collide across compaction modes", sharedCompacted == sharedPerFace)
+
+        val cacheCompacted = RiggedMeshCacheKey(assetId, "high_lod", maxBoneIndex = 23, maxBonesLimit = 255, meshLevelCompacted = true)
+        val cacheUncompacted = RiggedMeshCacheKey(assetId, "high_lod", maxBoneIndex = 23, maxBonesLimit = 255, meshLevelCompacted = false)
+        assertFalse("RiggedMeshCacheKey must not collide across compaction modes", cacheCompacted == cacheUncompacted)
     }
 
     private fun readFloats(buf: ByteBuffer, count: Int): FloatArray {

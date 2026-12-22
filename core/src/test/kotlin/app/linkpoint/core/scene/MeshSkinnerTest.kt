@@ -428,8 +428,6 @@ class MeshSkinnerTest {
     @Test
     fun avatarBodyMeshCompactedReducesJointsAndMatchesUncompactedSkinning() {
         val compacted = AvatarBodyMesh.COMPACTED
-        assertTrue("AvatarBodyMesh.COMPACTED must be non-null", compacted != null)
-        compacted!!
         assertTrue(
             "AvatarBodyMesh compacted bone count (${compacted.boneCount}) must be much smaller than full skeleton (${AvatarBodyMesh.SKIN.jointNames.size})",
             compacted.boneCount < AvatarBodyMesh.SKIN.jointNames.size / 2,

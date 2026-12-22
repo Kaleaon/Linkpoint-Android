@@ -383,10 +383,6 @@ class SkinJointBoundsTest {
         // 1. AvatarBodyMesh compacted joint bounds vs full-palette bounds across standing and seated poses.
         val compactedBody = AvatarBodyMesh.COMPACTED
         val compactedBodyBounds = AvatarBodyMesh.COMPACTED_JOINT_BOUNDS
-        assertNotNull(compactedBody)
-        assertNotNull(compactedBodyBounds)
-        compactedBody!!
-        compactedBodyBounds!!
 
         val poses = listOf(
             AvatarRig.computePose(avatarScaleZ = 2.15f),
