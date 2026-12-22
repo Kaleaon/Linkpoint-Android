@@ -1,0 +1,207 @@
+package app.linkpoint.viewer.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.DEFAULT_MIN_CREASE_GAP_DP
+import app.linkpoint.viewer.ui.DEFAULT_MIN_PANE_SIZE_DP
+import app.linkpoint.viewer.ui.DevicePostureKind
+import app.linkpoint.viewer.ui.LocalWindowPosture
+import app.linkpoint.viewer.ui.ModalSafePanePx
+import app.linkpoint.viewer.ui.resolveHingeSafeModalPane
+import kotlin.math.roundToInt
+
+/**
+ * Resolved hinge-safe modal pane metrics in pixels and `Dp`, exposed to children of
+ * [HingeSafeModalFrame].
+ */
+data class HingeSafeModalPaneMetrics(
+    val safePanePx: ModalSafePanePx,
+    val paneWidthDp: Dp,
+    val paneHeightDp: Dp,
+) {
+    val isConstrained: Boolean get() = safePanePx.isConstrained
+    val postureKind: DevicePostureKind get() = safePanePx.postureKind
+}
+
+/**
+ * Resolves the active [HingeSafeModalPaneMetrics] from [LocalWindowPosture],
+ * [LocalWindowInfo], [LocalLayoutDirection], and [LocalDensity].
+ */
+@Composable
+internal fun rememberHingeSafeModalPaneMetrics(): HingeSafeModalPaneMetrics {
+    val posture = LocalWindowPosture.current
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val containerSize = LocalWindowInfo.current.containerSize
+    return remember(posture, density, layoutDirection, containerSize) {
+        val minHingeGapPx = with(density) { DEFAULT_MIN_CREASE_GAP_DP.dp.toPx() }
+        val minPaneSizePx = with(density) { DEFAULT_MIN_PANE_SIZE_DP.dp.toPx() }
+        val safePanePx = resolveHingeSafeModalPane(
+            posture = posture,
+            windowWidthPx = containerSize.width.toFloat(),
+            windowHeightPx = containerSize.height.toFloat(),
+            layoutDirection = layoutDirection,
+            minHingeGapPx = minHingeGapPx,
+            minPaneSizePx = minPaneSizePx,
+        )
+        HingeSafeModalPaneMetrics(
+            safePanePx = safePanePx,
+            paneWidthDp = with(density) { safePanePx.widthPx.toDp() },
+            paneHeightDp = with(density) { safePanePx.heightPx.toDp() },
+        )
+    }
+}
+
+/**
+ * Shared hinge-safe placement container for modal dialogs, adaptive sheets, and system dialog
+ * sheets.
+ *
+ * - In [DevicePostureKind.BOOK] posture, constrains [content] to the trailing half-pane clear of
+ *   the vertical hinge (physical right in LTR, physical left in RTL).
+ * - In [DevicePostureKind.TABLETOP] posture, constrains [content] to the lower half-pane below the
+ *   horizontal crease.
+ * - In [DevicePostureKind.FLAT] posture (or when hinge bounds do not divide the container into two
+ *   usable panes), preserves the unconstrained layout verbatim.
+ *
+ * Uses [movableContentOf] so child scroll state, focus, and unsaved form inputs survive live
+ * transitions between flat, book, and tabletop postures.
+ */
+@Composable
+fun HingeSafeModalFrame(
+    modifier: Modifier = Modifier,
+    paneContentAlignment: Alignment = Alignment.Center,
+    fillWindowWhenUnconstrained: Boolean = false,
+    scrimColor: Color = Color.Unspecified,
+    scrimTestTag: String? = null,
+    onScrimClick: (() -> Unit)? = null,
+    paneTestTag: String? = null,
+    metrics: HingeSafeModalPaneMetrics = rememberHingeSafeModalPaneMetrics(),
+    content: @Composable BoxScope.(HingeSafeModalPaneMetrics) -> Unit,
+) {
+    val currentContent by rememberUpdatedState(content)
+    val currentAlignment by rememberUpdatedState(paneContentAlignment)
+    val currentPaneTestTag by rememberUpdatedState(paneTestTag)
+    val currentOnScrimClick by rememberUpdatedState(onScrimClick)
+
+    val stablePaneContent = remember {
+        movableContentOf<HingeSafeModalPaneMetrics> { activeMetrics ->
+            Box(
+                modifier = Modifier
+                    .then(if (activeMetrics.isConstrained) Modifier.fillMaxSize() else Modifier)
+                    .then(
+                        currentPaneTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                    ),
+                contentAlignment = currentAlignment,
+            ) {
+                currentContent(activeMetrics)
+            }
+        }
+    }
+
+    if (!metrics.isConstrained) {
+        if (!fillWindowWhenUnconstrained) {
+            Box(
+                modifier = modifier,
+                contentAlignment = paneContentAlignment,
+            ) {
+                stablePaneContent(metrics)
+            }
+        } else {
+            Box(
+                modifier = modifier.fillMaxSize(),
+                contentAlignment = paneContentAlignment,
+            ) {
+                if (scrimColor != Color.Unspecified || onScrimClick != null) {
+                    HingeSafeModalScrim(
+                        scrimColor = scrimColor,
+                        scrimTestTag = scrimTestTag,
+                        onScrimClick = if (onScrimClick != null) {
+                            { currentOnScrimClick?.invoke() }
+                        } else {
+                            null
+                        },
+                    )
+                }
+                stablePaneContent(metrics)
+            }
+        }
+        return
+    }
+
+    val safePanePx = metrics.safePanePx
+    Box(modifier = modifier.fillMaxSize()) {
+        if (scrimColor != Color.Unspecified || onScrimClick != null) {
+            HingeSafeModalScrim(
+                scrimColor = scrimColor,
+                scrimTestTag = scrimTestTag,
+                onScrimClick = if (onScrimClick != null) {
+                    { currentOnScrimClick?.invoke() }
+                } else {
+                    null
+                },
+            )
+        }
+        Layout(
+            content = { stablePaneContent(metrics) },
+            modifier = Modifier.fillMaxSize(),
+        ) { measurables, constraints ->
+            val maxW = constraints.maxWidth
+            val maxH = constraints.maxHeight
+            val paneWidth = safePanePx.widthPx.roundToInt().coerceIn(0, maxW)
+            val paneHeight = safePanePx.heightPx.roundToInt().coerceIn(0, maxH)
+            val paneLeft = safePanePx.leftPx.roundToInt().coerceIn(0, (maxW - paneWidth).coerceAtLeast(0))
+            val paneTop = safePanePx.topPx.roundToInt().coerceIn(0, (maxH - paneHeight).coerceAtLeast(0))
+            val placeable = measurables.first().measure(
+                Constraints.fixed(width = paneWidth, height = paneHeight),
+            )
+            layout(maxW, maxH) {
+                placeable.place(x = paneLeft, y = paneTop)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HingeSafeModalScrim(
+    scrimColor: Color,
+    scrimTestTag: String?,
+    onScrimClick: (() -> Unit)?,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (scrimColor != Color.Unspecified) Modifier.background(scrimColor) else Modifier)
+            .then(
+                if (onScrimClick != null) {
+                    Modifier.pointerInput(Unit) {
+                        detectTapGestures {
+                            onScrimClick()
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .then(scrimTestTag?.let { Modifier.testTag(it) } ?: Modifier),
+    )
+}
