@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.rememberCameraPermissionRequester
 import app.linkpoint.viewer.ui.safeLaunch
@@ -516,15 +517,19 @@ private fun CaptureModeAndCameraRow(
     onToggleCamera: () -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    Row(
+    ThemedFlowActionRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalSpacing = density.listSpacing,
+        verticalSpacing = 6.dp,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         if (showFaceMode) {
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                horizontalSpacing = density.listSpacing,
+                verticalSpacing = 6.dp,
+                itemVerticalAlignment = Alignment.CenterVertically,
+                fillMaxWidth = false,
             ) {
                 ThemedChip(
                     selected = captureMode == PoseCaptureMode.BODY,
@@ -544,7 +549,6 @@ private fun CaptureModeAndCameraRow(
                 )
             }
         }
-        Spacer(Modifier.weight(1f))
         ThemedButton(
             onClick = onToggleCamera,
             variant = ThemedButtonVariant.OUTLINED,

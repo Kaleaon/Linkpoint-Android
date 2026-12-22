@@ -1334,7 +1334,6 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
             activeTool = ActiveWorldTool.NONE
             hudMenuOpen = false
             selectedPick = null
-            radialProfileTarget = null
             sharedMediaTarget = null
             quickBuyTarget = null
             hudEditLayoutMode = false
@@ -1365,7 +1364,6 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
                     setFreezeFrameEnabled(false)
                 }
                 selectedPick = null
-                radialProfileTarget = null
                 sharedMediaTarget = null
                 host.session.clearObjectMediaFocus()
                 quickBuyTarget = null
@@ -1384,7 +1382,6 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
     LaunchedEffect(connectionState) {
         if (connectionState == ConnectionState.DISCONNECTED || connectionState == ConnectionState.LOGGING_OUT) {
             applyOverlayState(WorldHudOverlayState(), nextPick = null)
-            radialProfileTarget = null
             buildStudioTarget = null
             selectedScriptDebugObjectId = null
             buildMultiSelectMode = false
@@ -2099,8 +2096,8 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
         }
     }
 
-    // Back button closes diagnostic pick mode, 2D HUD layout edit mode, 3D HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, profile dialog, buy sheet, pick sheet, active bottom sheet, or expanded chat mini-feed first, then resets a decoupled camera.
-    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || visualLensTarget != null || radialProfileTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded || isCameraDecoupled)) { progressFlow ->
+    // Back button closes diagnostic pick mode, 2D HUD layout edit mode, 3D HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, buy sheet, pick sheet, active bottom sheet, or expanded chat mini-feed first, then resets a decoupled camera.
+    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || visualLensTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded || isCameraDecoupled)) { progressFlow ->
         try {
             progressFlow.collect { event ->
                 worldBackPreviewState.onEvent(
@@ -2132,8 +2129,6 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
                     sharedMediaTarget = null
                     host.session.clearObjectMediaFocus()
                 }
-
-                radialProfileTarget != null -> radialProfileTarget = null
 
                 quickBuyTarget != null -> quickBuyTarget = null
 
@@ -4138,7 +4133,8 @@ private fun WorldScreenState.WorldRadialAndCaptureOverlays(
                 hit = radialPick,
                 onOpenMoreActions = { selectedPickPresentation = WorldPickPresentation.ACTION_SHEET },
                 onOpenProfile = { profileId, profileName ->
-                    radialProfileTarget = profileId to profileName
+                    selectedPick = null
+                    host.openProfile(profileId, profileName)
                 },
                 onDismiss = { selectedPick = null },
                 modifier = Modifier.fillMaxSize(),
@@ -4393,14 +4389,6 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
             studioBackdropMode = snapshotPreviewStudioBackdrop,
             motionReplayClip = snapshotPreviewMotionClip,
             onStatusMessage = { captureStatus = it },
-        )
-    }
-    radialProfileTarget?.let { (profileId, profileName) ->
-        ProfileDialog(
-            host = host,
-            id = profileId,
-            name = profileName,
-            onDismiss = { radialProfileTarget = null },
         )
     }
 }
