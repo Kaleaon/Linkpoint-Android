@@ -4029,8 +4029,8 @@ internal fun ContextualFireButton(
         containerColor = if (pressed) cs.primary else cs.hudOverlaySurface(),
         contentColor = if (pressed) cs.onPrimary else cs.primary,
         border = look.borderStroke(cs.primary, width = 2.dp),
-        tonalElevation = look.cardElevation,
-        shadowElevation = look.cardElevation,
+        tonalElevation = look.cardTonalElevation,
+        shadowElevation = look.cardShadowElevation,
         modifier = modifier
             .defaultMinSize(minWidth = 64.dp, minHeight = 64.dp)
             .testTag("world_fire_button"),
