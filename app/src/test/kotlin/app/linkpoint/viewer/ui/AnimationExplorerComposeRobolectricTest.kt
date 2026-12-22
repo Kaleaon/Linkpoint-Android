@@ -45,6 +45,16 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -828,6 +838,153 @@ class AnimationExplorerComposeRobolectricTest {
             "Status text should not truncate to maxLines = 1 at 200% font scale",
             Int.MAX_VALUE,
             statusLayouts.first().layoutInput.maxLines,
+        )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun fetchMissingAnimationsFansOutAllRequestsBeforeFirstCompletionAndRefreshesIncrementally() = runTest {
+        val ids = List(4) { UUID.randomUUID() }
+        val requestedIds = mutableListOf<UUID>()
+        val deferreds = mapOf(
+            ids[0] to CompletableDeferred<Result<Int>>(),
+            ids[1] to CompletableDeferred<Result<Int>>(),
+            ids[3] to CompletableDeferred<Result<Int>>(),
+        )
+        var decodedCount = 0
+
+        val job = launch {
+            AnimationExplorerLogic.fetchMissingAnimations(
+                missingIds = ids,
+                request = { animId ->
+                    requestedIds += animId
+                    deferreds[animId] // ids[2] returns null (e.g., unavailable capability)
+                },
+                onDecoded = { decodedCount++ },
+            )
+        }
+        runCurrent()
+
+        assertEquals("All missing UUIDs must be requested before any deferred completes", ids, requestedIds)
+        assertEquals(0, decodedCount)
+
+        assertTrue(deferreds.getValue(ids[3]).complete(Result.success(4)))
+        runCurrent()
+        assertEquals("onDecoded must fire incrementally on first completion", 1, decodedCount)
+
+        assertTrue(deferreds.getValue(ids[0]).complete(Result.success(2)))
+        runCurrent()
+        assertEquals("onDecoded must fire incrementally on second completion", 2, decodedCount)
+
+        assertTrue(deferreds.getValue(ids[1]).complete(Result.success(3)))
+        runCurrent()
+        assertEquals(3, decodedCount)
+
+        job.join()
+    }
+
+    @Test
+    fun fetchMissingAnimationsIsolatesPerItemFailuresFromSiblings() = runTest {
+        val ids = List(4) { UUID.randomUUID() }
+        val failureDeferred = CompletableDeferred<Result<Int>>().apply {
+            assertTrue(complete(Result.failure(IllegalStateException("decode failed"))))
+        }
+        val throwingDeferred = CompletableDeferred<Result<Int>>().apply {
+            assertTrue(completeExceptionally(RuntimeException("transport error")))
+        }
+        val successA = CompletableDeferred<Result<Int>>().apply {
+            assertTrue(complete(Result.success(4)))
+        }
+        val successB = CompletableDeferred<Result<Int>>().apply {
+            assertTrue(complete(Result.success(2)))
+        }
+        val map = mapOf(
+            ids[0] to failureDeferred,
+            ids[1] to throwingDeferred,
+            ids[2] to successA,
+            ids[3] to successB,
+        )
+        var decodedCount = 0
+
+        AnimationExplorerLogic.fetchMissingAnimations(
+            missingIds = ids,
+            request = { map[it] },
+            onDecoded = { decodedCount++ },
+        )
+
+        assertEquals("Only successful decodes should trigger onDecoded without failing siblings", 2, decodedCount)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun fetchMissingAnimationsCancellationPreservesEarlierUpdates() = runTest {
+        val ids = List(3) { UUID.randomUUID() }
+        val deferreds = ids.associateWith { CompletableDeferred<Result<Int>>() }
+        var decodedCount = 0
+
+        val job = launch {
+            AnimationExplorerLogic.fetchMissingAnimations(
+                missingIds = ids,
+                request = { deferreds[it] },
+                onDecoded = { decodedCount++ },
+            )
+        }
+        runCurrent()
+
+        assertTrue(deferreds.getValue(ids[0]).complete(Result.success(4)))
+        runCurrent()
+        assertEquals(1, decodedCount)
+
+        job.cancel()
+        job.join()
+        assertTrue(job.isCancelled)
+
+        // Subsequent completions after parent cancellation must not trigger onDecoded
+        assertTrue(deferreds.getValue(ids[1]).complete(Result.success(3)))
+        assertTrue(deferreds.getValue(ids[2]).complete(Result.success(2)))
+        runCurrent()
+        assertEquals("Earlier incremental updates must be preserved after cancellation", 1, decodedCount)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun fetchMissingAnimationsAchievesParallelSpeedupBehindFourPermitGate() = runTest {
+        val ids = List(16) { UUID.randomUUID() }
+        val gate = Semaphore(permits = 4)
+        val perFetchMs = 100L
+        var inFlight = 0
+        var peakConcurrency = 0
+        var decodedCount = 0
+
+        val startMs = currentTime
+        AnimationExplorerLogic.fetchMissingAnimations(
+            missingIds = ids,
+            request = { _ ->
+                async {
+                    gate.withPermit {
+                        inFlight++
+                        if (inFlight > peakConcurrency) {
+                            peakConcurrency = inFlight
+                        }
+                        try {
+                            delay(perFetchMs)
+                            Result.success(4)
+                        } finally {
+                            inFlight--
+                        }
+                    }
+                }
+            },
+            onDecoded = { decodedCount++ },
+        )
+        val elapsedMs = currentTime - startMs
+
+        assertEquals(16, decodedCount)
+        assertEquals("Should saturate all 4 concurrency gate permits", 4, peakConcurrency)
+        assertEquals(
+            "16 fetches of ${perFetchMs}ms behind a 4-permit gate should complete in 400ms (vs 1600ms serial)",
+            4 * perFetchMs,
+            elapsedMs,
         )
     }
 

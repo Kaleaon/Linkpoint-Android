@@ -199,8 +199,8 @@ object PrimforgeProjectCodec {
         val manifestBytes = json.encodeToString(finalManifest).toByteArray(Charsets.UTF_8)
         val sceneBytes = json.encodeToString(sceneDoc).toByteArray(Charsets.UTF_8)
 
-        val buffer = ByteArrayOutputStream()
-        ZipOutputStream(buffer).use { zip ->
+        val countingOutput = NonClosingCountingOutputStream(output)
+        ZipOutputStream(countingOutput).use { zip ->
             writeZipEntry(zip, MANIFEST_ENTRY, manifestBytes)
             writeZipEntry(zip, SCENE_ENTRY, sceneBytes)
             for (assetId in sortedAssetIds) {
@@ -209,15 +209,47 @@ object PrimforgeProjectCodec {
                 writeZipEntry(zip, entryPath, asset.bytes)
             }
         }
-
-        val zipBytes = buffer.toByteArray()
-        output.write(zipBytes)
         output.flush()
         return PfsExportResult(
             primCount = project.prims.size,
             assetCount = mergedAssets.size,
-            bytesWritten = zipBytes.size.toLong(),
+            bytesWritten = countingOutput.bytesWritten,
         )
+    }
+
+    /**
+     * Streams ZIP bytes directly to [delegate] while counting written bytes and suppressing
+     * `close()` on [delegate] so callers such as `StudioProjectStore.saveAtomic` can still call
+     * `FileOutputStream.fd.sync()` before closing the file descriptor.
+     */
+    private class NonClosingCountingOutputStream(
+        private val delegate: OutputStream,
+    ) : OutputStream() {
+        var bytesWritten: Long = 0L
+            private set
+
+        override fun write(b: Int) {
+            delegate.write(b)
+            bytesWritten += 1L
+        }
+
+        override fun write(b: ByteArray) {
+            delegate.write(b)
+            bytesWritten += b.size.toLong()
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            delegate.write(b, off, len)
+            bytesWritten += len.toLong()
+        }
+
+        override fun flush() {
+            delegate.flush()
+        }
+
+        override fun close() {
+            delegate.flush()
+        }
     }
 
     fun read(
