@@ -1186,9 +1186,9 @@ internal fun WorldDockedViewportHostFrame(
     onDockedDragEnded: () -> Unit,
     onApplyDetent: (DockedViewportDetent) -> Unit,
     onDismissDockedTool: () -> Unit,
+    modifier: Modifier = Modifier,
     backPreviewProgress: Float = 0f,
     reducedMotion: Boolean = false,
-    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme

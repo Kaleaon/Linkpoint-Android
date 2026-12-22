@@ -814,7 +814,6 @@
     <string name="inbound_share_login_ready_text_choose">Shared text ready to route after sign-in.</string>
     <string name="inbound_share_login_ready_texture_mode">Texture upload studio will open after sign-in.</string>
     <string name="inbound_share_preview_quoted">“%1$s”</string>
-    <string name="inbound_share_queue_complete">Batch finished (%1$d/%2$d).</string>
     <string name="inbound_share_queue_progress">Photo %1$d/%2$d · Done: %3$d</string>
     <string name="inbound_share_queue_skip">Skip</string>
     <string name="inbound_share_queue_uploaded_cd">Uploaded</string>
