@@ -1589,10 +1589,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_checking">Checking for updates…</string>
     <string name="shell_update_dismiss">Dismiss</string>
     <string name="shell_update_download_detail_checksum">Download failed its SHA-256 checksum check</string>
-    <string name="shell_update_download_detail_exceeded">Download exceeded maximum allowed size of %1$d bytes</string>
-    <string name="shell_update_download_detail_exceeds">Download exceeds maximum allowed size of %1$d bytes</string>
+    <string name="shell_update_download_detail_exceeded" tools:ignore="PluralsCandidate">Download exceeded maximum allowed size of %1$d bytes</string>
+    <string name="shell_update_download_detail_exceeds" tools:ignore="PluralsCandidate">Download exceeds maximum allowed size of %1$d bytes</string>
     <string name="shell_update_download_detail_http">Download failed (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">Download incomplete: got %1$d of %2$d bytes</string>
+    <string name="shell_update_download_detail_incomplete" tools:ignore="PluralsCandidate">Download incomplete: got %1$d of %2$d bytes</string>
     <string name="shell_update_downloading_indeterminate">Downloading Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% of Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Downloading update</string>

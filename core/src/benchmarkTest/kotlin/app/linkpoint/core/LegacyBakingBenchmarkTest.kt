@@ -398,7 +398,7 @@ class LegacyBakingBenchmarkTest {
             InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
         )
 
-        for (sampleIdx in 0 until sampleCount) {
+        suspend fun runBakeCycle(circuitCode: Int): Pair<Double, Double> {
             wearableGets.set(0)
             textureGets.set(0)
             uploadStep1Posts.set(0)
@@ -409,7 +409,7 @@ class LegacyBakingBenchmarkTest {
             val assetDiskCache = DiskByteCache(assetCacheDir, initialMaxBytes = 16L * 1024L * 1024L)
             val textureDiskCache = DiskByteCache(textureCacheDir, initialMaxBytes = 16L * 1024L * 1024L)
 
-            BenchmarkSim().use { sim ->
+            return BenchmarkSim().use { sim ->
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                 val session = ViewerSession(
                     http = http,
@@ -425,7 +425,7 @@ class LegacyBakingBenchmarkTest {
                             agentId = sim.agent.toString(),
                             sessionId = sim.sessionId.toString(),
                             secureSessionId = UUID.randomUUID().toString(),
-                            circuitCode = 99 + sampleIdx,
+                            circuitCode = circuitCode,
                             simIp = "127.0.0.1",
                             simPort = sim.socket.localPort,
                             seedCapability = "",
@@ -471,8 +471,6 @@ class LegacyBakingBenchmarkTest {
                         sim.appearanceTextureEntries.size > beforeColdCount
                     }
                     val parallelColdMs = (System.nanoTime() - coldStartNs) / 1_000_000.0
-                    coldLatenciesMs[sampleIdx] = parallelColdMs
-                    coldSpeedups[sampleIdx] = sequentialMs / parallelColdMs
 
                     assertTrue("Expected AgentSetAppearance after cold bake", sim.appearanceTextureEntries.size > beforeColdCount)
                     assertEquals(8, wearableGets.get())
@@ -499,13 +497,14 @@ class LegacyBakingBenchmarkTest {
                     sim.appearanceSignal.awaitCondition(timeoutMs = 8_000L, what = "warm rebake AgentSetAppearance") {
                         sim.appearanceTextureEntries.size > beforeWarmCount
                     }
-                    warmLatenciesMs[sampleIdx] = (System.nanoTime() - warmStartNs) / 1_000_000.0
+                    val warmMs = (System.nanoTime() - warmStartNs) / 1_000_000.0
 
                     assertTrue("Expected AgentSetAppearance after warm rebake", sim.appearanceTextureEntries.size > beforeWarmCount)
                     assertEquals("Warm rebake must issue zero wearable GETs", 0, wearableGets.get())
                     assertEquals("Warm rebake must issue zero texture GETs", 0, textureGets.get())
                     assertEquals(6, uploadStep1Posts.get())
                     assertEquals(6, uploadStep2Posts.get())
+                    parallelColdMs to warmMs
                 } finally {
                     session.logout()
                     scope.cancel()
@@ -513,6 +512,17 @@ class LegacyBakingBenchmarkTest {
                     val _ = textureCacheDir.deleteRecursively()
                 }
             }
+        }
+
+        // Explicit full-pipeline warmup pass so coroutine dispatch, UDP circuit, and J2K/compositor JIT
+        // settle before timed samples are collected.
+        val _ = runBakeCycle(circuitCode = 90)
+
+        for (sampleIdx in 0 until sampleCount) {
+            val (parallelColdMs, warmMs) = runBakeCycle(circuitCode = 99 + sampleIdx)
+            coldLatenciesMs[sampleIdx] = parallelColdMs
+            coldSpeedups[sampleIdx] = sequentialMs / parallelColdMs
+            warmLatenciesMs[sampleIdx] = warmMs
         }
 
         BenchmarkReporter.recordSamples(
@@ -536,7 +546,16 @@ class LegacyBakingBenchmarkTest {
         )
 
         val medianColdMs = coldLatenciesMs.sorted()[sampleCount / 2]
+        val medianWarmMs = warmLatenciesMs.sorted()[sampleCount / 2]
         val medianSpeedup = coldSpeedups.sorted()[sampleCount / 2]
+        assertTrue(
+            "Expected 6-layer cold bake median < 400.0 ms, was ${"%.1f".format(medianColdMs)} ms",
+            medianColdMs < 400.0,
+        )
+        assertTrue(
+            "Expected 6-layer warm rebake median < 400.0 ms, was ${"%.1f".format(medianWarmMs)} ms",
+            medianWarmMs < 400.0,
+        )
         if (Runtime.getRuntime().availableProcessors() >= 2) {
             assertTrue(
                 "Expected parallel 6-layer cold bake to beat sequential CPU-bound baking " +
