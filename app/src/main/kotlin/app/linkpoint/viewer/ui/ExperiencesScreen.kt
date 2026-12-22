@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -118,7 +117,7 @@ internal fun filterExperienceItems(
  * `GetExperienceInfo` cache, and supports searching, inspecting details, and running
  * `Forget`, `Block`, or `Allow` actions against `UpdateAgentExperiences`.
  */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ExperiencesScreen(
     host: ViewerHost,
@@ -476,7 +475,6 @@ internal fun ExperiencesScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExperienceRowCard(
     item: ExperienceDisplayItem,
@@ -590,7 +588,6 @@ private fun ExperienceRowCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExperienceDetailSheetContent(
     item: ExperienceDisplayItem,

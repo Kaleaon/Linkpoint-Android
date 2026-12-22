@@ -80,8 +80,11 @@ fragment {
         // (the C++ only ever sets 0.0, so this is the current texture),
         // then decode sRGB and multiply by the linearised per-star vertex colour.
         vec4 colA = texture(materialParams_uBloom, getUV0());
-        vec4 colB = texture(materialParams_uBloomNext, getUV0());
-        vec4 col = mix(colA, colB, materialParams.uBlendFactor);
+        vec4 col = colA;
+        if (materialParams.uBlendFactor > 0.001) {
+            vec4 colB = texture(materialParams_uBloomNext, getUV0());
+            col = mix(colA, colB, materialParams.uBlendFactor);
+        }
         if (materialParams.uUseTexture > 1.5) {
             col.rgb = srgbToLinear(col.rgb);
         }
