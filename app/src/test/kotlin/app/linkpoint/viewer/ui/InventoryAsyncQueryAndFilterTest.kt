@@ -296,7 +296,7 @@ class InventoryAsyncQueryAndFilterTest {
         val infoSrc = listOf(
             infoFile,
             File(infoFile.parentFile, "InventoryContextualActionSheetHost.kt"),
-        ).joinToString(separator = "\n") { it.readText() }
+        ).joinToString("") { it.readText() }
 
         assertTrue("InventoryScreen must detect browse mode via isBrowseMode", infoSrc.contains("InventoryActionLogic.isBrowseMode("))
         assertTrue("InventoryScreen browse mode must use directChildren", infoSrc.contains("InventoryActionLogic.directChildren(inv, current)"))
