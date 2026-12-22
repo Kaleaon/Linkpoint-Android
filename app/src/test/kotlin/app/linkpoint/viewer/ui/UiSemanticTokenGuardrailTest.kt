@@ -608,7 +608,6 @@ class UiSemanticTokenGuardrailTest {
         "AssetUploadPreviewCards.kt" to 2,
         "BuildStudioMediaSection.kt" to 1,
         "BuildStudioSheet.kt" to 1,
-        "ClassicAppShells.kt" to 3,
         "CockpitDragAndDrop.kt" to 1,
         "ContactSetsUi.kt" to 2,
         "ControllerMappingDiagram.kt" to 1,

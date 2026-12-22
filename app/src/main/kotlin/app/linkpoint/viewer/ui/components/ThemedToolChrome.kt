@@ -293,7 +293,8 @@ internal fun panelChromeStyle(
         glassEnabled = glassEnabled,
     )
     val border: BorderStroke? = when {
-        LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && glassEnabled -> null
+        (LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && glassEnabled) ||
+            look.card == CardStyle.GLOSS -> null
 
         pack.navChrome == NavChrome.LIQUID_GLASS ||
             pack.navChrome == NavChrome.BOTTOM_DOCK ||
@@ -315,7 +316,7 @@ internal fun panelChromeStyle(
 
         look.card == CardStyle.FLAT -> resolved.viewportOverlayBorder
 
-        look.card == CardStyle.BEVEL || look.card == CardStyle.GLOSS -> resolved.panelBorder
+        look.card == CardStyle.BEVEL -> resolved.panelBorder
 
         else -> resolved.panelBorder
     }
