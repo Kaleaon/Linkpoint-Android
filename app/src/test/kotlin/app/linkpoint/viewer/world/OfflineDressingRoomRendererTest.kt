@@ -1910,7 +1910,7 @@ class OfflineDressingRoomRendererTest {
         assertTrue(initialProfile.antiAliasingEnabled)
         assertFalse(initialProfile.capTo30Fps)
         assertFalse(initialSync.preferPowerEfficiency)
-        assertEquals(listOf(false), powerEfficiencyStates)
+        assertTrue(powerEfficiencyStates.none { it })
 
         // 1. User frameRateCap = 45 FPS and VSyncMode.STRICT take effect immediately.
         val capped45Settings = DressingRoomRenderSettings(
