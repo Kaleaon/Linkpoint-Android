@@ -2,9 +2,12 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -18,9 +21,18 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -219,5 +231,106 @@ class MoreHubNavigationComposeRobolectricTest {
             assertEquals("Expected pendingMoreNavigation token to be consumed for $routeName", null, host.pendingMoreNavigation.value)
             val _ = composeRule.onNodeWithTag("more_back_button").assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun frutigerAeroHubChromeUsesTransparentBackdropPackRadiiAndMediumIconBadgesWhenGlassEnabled() {
+        val palette = Palettes.ALL.first()
+        val pack = LayoutPacks.FRUTIGER_AERO
+        val look = LookResolver.resolve(
+            pack,
+            buildLinkpointColorScheme(palette, pack),
+            buildLinkpointExtraColors(palette, pack),
+        )
+        val shapes = LayoutPacks.shapesFor(pack)
+
+        val glossConfig = resolveMoreHubChromeConfig(
+            layout = pack,
+            look = look,
+            glassEnabled = true,
+        )
+        assertEquals(Color.Transparent, glossConfig.profileSurfaceColor)
+        assertEquals(Color.Transparent, glossConfig.tileSurfaceColor)
+        assertNull(glossConfig.profileAndTileBorder)
+        assertNotNull(glossConfig.sectionCardBorder)
+        assertTrue(glossConfig.useAeroProfileGloss)
+        assertTrue(glossConfig.useAeroTileGloss)
+        assertEquals(pack.cornerMedium, glossConfig.profileGlossCornerRadius)
+        assertEquals(pack.cornerMedium, glossConfig.tileGlossCornerRadius)
+        assertEquals(
+            shapes.medium,
+            resolveMoreQuickTileIconBadgeShape(NavChrome.FRUTIGER_AERO, shapes),
+        )
+
+        val fallbackConfig = resolveMoreHubChromeConfig(
+            layout = pack,
+            look = look,
+            glassEnabled = false,
+        )
+        assertEquals(look.cardSurface, fallbackConfig.profileSurfaceColor)
+        assertEquals(look.tileSurface, fallbackConfig.tileSurfaceColor)
+        assertEquals(1f, fallbackConfig.profileSurfaceColor.alpha, 0.001f)
+        assertEquals(1f, fallbackConfig.tileSurfaceColor.alpha, 0.001f)
+        assertEquals(look.cardBorder, fallbackConfig.profileAndTileBorder)
+        assertFalse(fallbackConfig.useAeroProfileGloss)
+        assertFalse(fallbackConfig.useAeroTileGloss)
+
+        // Non-Aero packs keep their existing badge geometry and opaque surface colors.
+        assertEquals(
+            RectangleShape,
+            resolveMoreQuickTileIconBadgeShape(NavChrome.WIN95_CLASSIC, shapes),
+        )
+        assertEquals(
+            shapes.small,
+            resolveMoreQuickTileIconBadgeShape(NavChrome.BOTTOM_DOCK, shapes),
+        )
+    }
+
+    @Test
+    fun moreHubRendersProfileAndQuickTilesUnderFrutigerAeroWithGlassEnabledAndDisabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.FRUTIGER_AERO,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    Box(Modifier.fillMaxSize()) {
+                        MoreScreen(host = host)
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("more_quick_tiles").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("more_item_outfits").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("more_item_settings").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun moreHubRendersProfileAndQuickTilesUnderFrutigerAeroWithGlassDisabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.FRUTIGER_AERO,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                    Box(Modifier.fillMaxSize()) {
+                        MoreScreen(host = host)
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("more_quick_tiles").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("more_item_outfits").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("more_item_settings").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
     }
 }

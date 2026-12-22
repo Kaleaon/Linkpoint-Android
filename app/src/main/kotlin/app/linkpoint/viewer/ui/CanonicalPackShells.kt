@@ -585,7 +585,7 @@ internal fun CyberpunkShell(
                 modifier = Modifier
                     .fillMaxHeight()
                     .background(cs.surfaceContainerLowest)
-                    .shadow(chromeElevation, RectangleShape)
+                    .shadow(chromeElevation, state.look.panelShape)
                     .testTag("shell_cyberpunk_rail"),
                 contentPadding = PaddingValues(
                     horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),

@@ -417,7 +417,7 @@ private fun resolveInventorySubViewTab(activeSubView: String): InventoryTab = wh
     else -> InventoryTab.ALL
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun InventoryScreen(
     host: ViewerHost,
@@ -1556,7 +1556,7 @@ private fun InventoryScreenModalsHost(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun InventoryHeaderAndBreadcrumbs(
     uiState: InventoryUiState,
@@ -2091,7 +2091,7 @@ private fun InventoryHeaderToolbarActions(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun InventorySearchAndStatusSection(
     host: ViewerHost,
@@ -2692,7 +2692,7 @@ private fun InventorySearchAndStatusSection(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun ColumnScope.InventoryContentListSection(
     host: ViewerHost,
@@ -4701,7 +4701,7 @@ internal fun FolderRow(
             }
         },
         containerColor = when {
-            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f)
+            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
             isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
             else -> Color.Transparent
         },
@@ -4717,6 +4717,8 @@ internal fun FolderRow(
                 Modifier.audioCombinedClickable(
                     enabled = !busy,
                     role = Role.Button,
+                    onClickLabel = stringResource(R.string.inventory_open_folder_action),
+                    onLongClickLabel = stringResource(R.string.inventory_multi_select_toggle),
                     onClick = onOpen,
                     onLongClick = onEnterMultiSelect,
                 )
@@ -4854,7 +4856,7 @@ internal fun ItemRow(
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
                             shape = LocalLinkpointLook.current.badgeShape,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f),
+                            containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f),
                             borderColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
                             modifier = Modifier.testTag("inventory_item_attached_badge"),
                         ) {
@@ -4877,7 +4879,7 @@ internal fun ItemRow(
             }
         },
         containerColor = when {
-            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f)
+            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
             isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
             else -> Color.Transparent
         },
@@ -4893,6 +4895,8 @@ internal fun ItemRow(
                 Modifier.audioCombinedClickable(
                     enabled = !busy,
                     role = Role.Button,
+                    onClickLabel = stringResource(R.string.inventory_open_item_action),
+                    onLongClickLabel = if (enableCrossPaneDrag) null else stringResource(R.string.inventory_multi_select_toggle),
                     onClick = onPrimaryTap,
                     onLongClick = if (enableCrossPaneDrag) null else onEnterMultiSelect,
                 )
@@ -5109,7 +5113,7 @@ internal fun InventoryCreateMenuBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InventoryFilterSheet(
     filterState: InventoryFilterState,
@@ -6049,7 +6053,7 @@ private fun InventoryActionSheetWornBadge(layerLabel: String) {
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         shape = LocalLinkpointLook.current.badgeShape,
-        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
+        containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f),
         borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
         modifier = Modifier
             .padding(top = 6.dp)
@@ -6599,7 +6603,7 @@ internal fun InventoryActionBottomSheet(
                                         )
                                     },
                                     containerColor = if (isAttachedItem) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
+                                        MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                                     } else {
                                         Color.Transparent
                                     },
@@ -6844,7 +6848,7 @@ internal fun InventoryActionBottomSheet(
                                         )
                                     },
                                     containerColor = if (isActiveGesture) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
+                                        MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                                     } else {
                                         Color.Transparent
                                     },
@@ -7539,7 +7543,7 @@ private enum class GroupDetailTab {
     LAND_AND_MONEY,
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupsScreen(host: ViewerHost) {
     val groups by host.session.groups.collectAsStateWithLifecycle()
@@ -9775,7 +9779,6 @@ private fun GroupsListAndNoticesView(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GroupsActiveTitleBanner(
     groups: List<GroupInfo>,
@@ -9880,7 +9883,6 @@ private fun GroupsActiveTitleBanner(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GroupListCard(
     group: GroupInfo,

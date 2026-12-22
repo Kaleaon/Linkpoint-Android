@@ -1,0 +1,528 @@
+package app.linkpoint.viewer.ui.components
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.LightImageParams
+import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.sim.StudioJournalEntry
+import app.linkpoint.core.sim.StudioProjectStore
+import app.linkpoint.viewer.LocalGridRuntime
+import app.linkpoint.viewer.ui.BuildEditKind
+import app.linkpoint.viewer.ui.BuildFeaturesSnapshot
+import app.linkpoint.viewer.ui.BuildObjectFlagsSnapshot
+import app.linkpoint.viewer.ui.BuildObjectSnapshot
+import app.linkpoint.viewer.ui.BuildSaleSnapshot
+import app.linkpoint.viewer.ui.BuildTextureSnapshot
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * Persists [EditHistoryStack] edit transitions from `BuildStudioSheet` into [StudioProjectStore]'s
+ * companion JSON Lines undo journal (`journal.jsonl`) after each debounced edit, and rehydrates
+ * per-object undo stacks on relaunch / crash recovery.
+ */
+internal class BuildStudioUndoJournal(
+    private val store: StudioProjectStore,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val debounceMs: Long = DEFAULT_DEBOUNCE_MS,
+) {
+    private val sequenceCounter = AtomicLong(0L)
+    private val pendingJobs = ConcurrentHashMap<Long, Job>()
+    private val pendingBefore = ConcurrentHashMap<Long, BuildObjectSnapshot>()
+
+    init {
+        val existingMaxSeq = runCatching {
+            store.readJournal().entries.maxOfOrNull { it.sequence } ?: 0L
+        }.getOrDefault(0L)
+        sequenceCounter.set(existingMaxSeq)
+    }
+
+    /**
+     * Debounces rapid edits for [localId] and flushes the coalesced `(before -> after)` transition
+     * to `journal.jsonl` off the main thread.
+     */
+    fun enqueueTransition(
+        scope: CoroutineScope,
+        localId: Long,
+        before: BuildObjectSnapshot,
+        after: BuildObjectSnapshot,
+    ) {
+        if (before == after) return
+        val _ = pendingBefore.putIfAbsent(localId, before)
+        pendingJobs[localId]?.cancel()
+        pendingJobs[localId] = scope.launch {
+            if (debounceMs > 0L) {
+                delay(debounceMs)
+            }
+            val coalescedBefore = pendingBefore.remove(localId) ?: before
+            val _ = pendingJobs.remove(localId)
+            try {
+                withContext(ioDispatcher) {
+                    appendTransition(localId, coalescedBefore, after)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort disk journaling must never crash live editing.
+            }
+        }
+    }
+
+    /** Synchronously serializes and appends one transition to `journal.jsonl`. */
+    fun appendTransition(
+        localId: Long,
+        before: BuildObjectSnapshot,
+        after: BuildObjectSnapshot,
+    ) {
+        if (before == after) return
+        val seq = sequenceCounter.incrementAndGet()
+        store.appendJournalEntry(
+            StudioJournalEntry(
+                sequence = seq,
+                localId = localId,
+                editKind = after.kind.name,
+                beforeJson = encodeSnapshot(before),
+                afterJson = encodeSnapshot(after),
+            ),
+        )
+    }
+
+    /** Replays all valid `journal.jsonl` entries into per-object [EditHistoryStack] instances. */
+    fun restoreAllHistories(
+        maxCapacity: Int = EditHistoryStack.DEFAULT_CAPACITY,
+    ): MutableMap<Long, EditHistoryStack<BuildObjectSnapshot>> {
+        val restored = LinkedHashMap<Long, EditHistoryStack<BuildObjectSnapshot>>()
+        val readResult = runCatching { store.readJournal() }.getOrNull() ?: return restored
+        for (entry in readResult.entries) {
+            val before = decodeSnapshot(entry.beforeJson) ?: continue
+            val after = decodeSnapshot(entry.afterJson) ?: continue
+            val stack = restored.getOrPut(entry.localId) { EditHistoryStack(maxCapacity = maxCapacity) }
+            stack.recordTransition(before, after)
+        }
+        return restored
+    }
+
+    /** Replays all valid `journal.jsonl` entries for [localId] into [stack]. */
+    fun restoreHistoryForObject(
+        localId: Long,
+        stack: EditHistoryStack<BuildObjectSnapshot>,
+    ): Int {
+        val readResult = runCatching { store.readJournal() }.getOrNull() ?: return 0
+        var count = 0
+        for (entry in readResult.entries) {
+            if (entry.localId != localId) continue
+            val before = decodeSnapshot(entry.beforeJson) ?: continue
+            val after = decodeSnapshot(entry.afterJson) ?: continue
+            stack.recordTransition(before, after)
+            count++
+        }
+        return count
+    }
+
+    companion object {
+        const val DEFAULT_DEBOUNCE_MS = 250L
+
+        private val json = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+            explicitNulls = false
+        }
+
+        internal fun encodeSnapshot(snapshot: BuildObjectSnapshot): String = json.encodeToString(snapshotToDto(snapshot))
+
+        internal fun decodeSnapshot(rawJson: String): BuildObjectSnapshot? = runCatching {
+            dtoToSnapshot(json.decodeFromString<JournalBuildObjectSnapshotDto>(rawJson))
+        }.getOrNull()
+
+        private fun snapshotToDto(s: BuildObjectSnapshot): JournalBuildObjectSnapshotDto = JournalBuildObjectSnapshotDto(
+            position = JournalVec3Dto(s.position.x, s.position.y, s.position.z),
+            rotationEulerDeg = JournalVec3Dto(s.rotationEulerDeg.x, s.rotationEulerDeg.y, s.rotationEulerDeg.z),
+            scale = JournalVec3Dto(s.scale.x, s.scale.y, s.scale.z),
+            params = JournalPrimParamsDto(
+                pathCurve = s.params.pathCurve,
+                profileCurve = s.params.profileCurve,
+                pathBegin = s.params.pathBegin,
+                pathEnd = s.params.pathEnd,
+                pathScaleX = s.params.pathScaleX,
+                pathScaleY = s.params.pathScaleY,
+                shearX = s.params.shearX,
+                shearY = s.params.shearY,
+                twist = s.params.twist,
+                twistBegin = s.params.twistBegin,
+                radiusOffset = s.params.radiusOffset,
+                taperX = s.params.taperX,
+                taperY = s.params.taperY,
+                revolutions = s.params.revolutions,
+                skew = s.params.skew,
+                profileBegin = s.params.profileBegin,
+                profileEnd = s.params.profileEnd,
+                profileHollow = s.params.profileHollow,
+            ),
+            texture = JournalTextureSnapshotDto(
+                defaultFace = faceToDto(s.texture.default),
+                explicitFaces = s.texture.explicitFaces.entries.associate { (k, v) -> k.toString() to faceToDto(v) },
+            ),
+            features = JournalFeaturesSnapshotDto(
+                light = s.features.light?.let {
+                    JournalLightDto(it.colorR, it.colorG, it.colorB, it.intensity, it.radius, it.falloff, it.cutoff)
+                },
+                lightImage = s.features.lightImage?.let {
+                    JournalLightImageDto(it.texture.toString(), it.fov, it.focus, it.ambiance)
+                },
+                flexible = s.features.flexible?.let {
+                    JournalFlexibleDto(
+                        softness = it.softness,
+                        gravity = it.gravity,
+                        drag = it.drag,
+                        wind = it.wind,
+                        tension = it.tension,
+                        force = JournalVec3Dto(it.force.x, it.force.y, it.force.z),
+                    )
+                },
+                physicsData = s.features.physicsData?.let {
+                    JournalPhysicsDto(it.physicsShapeType, it.density, it.friction, it.restitution, it.gravityMultiplier)
+                },
+            ),
+            flags = JournalFlagsDto(
+                physics = s.flags.physics,
+                temporary = s.flags.temporary,
+                phantom = s.flags.phantom,
+                castShadows = s.flags.castShadows,
+            ),
+            sale = JournalSaleDto(
+                saleType = s.sale.saleType,
+                salePrice = s.sale.salePrice,
+            ),
+            kind = s.kind.name,
+        )
+
+        private fun dtoToSnapshot(dto: JournalBuildObjectSnapshotDto): BuildObjectSnapshot = BuildObjectSnapshot(
+            position = Vec3(dto.position.x, dto.position.y, dto.position.z),
+            rotationEulerDeg = Vec3(dto.rotationEulerDeg.x, dto.rotationEulerDeg.y, dto.rotationEulerDeg.z),
+            scale = Vec3(dto.scale.x, dto.scale.y, dto.scale.z),
+            params = PrimParams(
+                pathCurve = dto.params.pathCurve,
+                profileCurve = dto.params.profileCurve,
+                pathBegin = dto.params.pathBegin,
+                pathEnd = dto.params.pathEnd,
+                pathScaleX = dto.params.pathScaleX,
+                pathScaleY = dto.params.pathScaleY,
+                shearX = dto.params.shearX,
+                shearY = dto.params.shearY,
+                twist = dto.params.twist,
+                twistBegin = dto.params.twistBegin,
+                radiusOffset = dto.params.radiusOffset,
+                taperX = dto.params.taperX,
+                taperY = dto.params.taperY,
+                revolutions = dto.params.revolutions,
+                skew = dto.params.skew,
+                profileBegin = dto.params.profileBegin,
+                profileEnd = dto.params.profileEnd,
+                profileHollow = dto.params.profileHollow,
+            ),
+            texture = BuildTextureSnapshot(
+                default = dtoToFace(dto.texture.defaultFace),
+                explicitFaces = dto.texture.explicitFaces.entries.mapNotNull { (k, v) ->
+                    k.toIntOrNull()?.let { idx -> idx to dtoToFace(v) }
+                }.toMap(),
+            ),
+            features = BuildFeaturesSnapshot(
+                light = dto.features.light?.let {
+                    LightParams(it.colorR, it.colorG, it.colorB, it.intensity, it.radius, it.falloff, it.cutoff)
+                },
+                lightImage = dto.features.lightImage?.let {
+                    LightImageParams(UUID.fromString(it.texture), it.fov, it.focus, it.ambiance)
+                },
+                flexible = dto.features.flexible?.let {
+                    FlexibleParams(
+                        softness = it.softness,
+                        gravity = it.gravity,
+                        drag = it.drag,
+                        wind = it.wind,
+                        tension = it.tension,
+                        force = Vec3(it.force.x, it.force.y, it.force.z),
+                    )
+                },
+                physicsData = dto.features.physicsData?.let {
+                    ObjectPhysicsData(it.physicsShapeType, it.density, it.friction, it.restitution, it.gravityMultiplier)
+                },
+            ),
+            flags = BuildObjectFlagsSnapshot(
+                physics = dto.flags.physics,
+                temporary = dto.flags.temporary,
+                phantom = dto.flags.phantom,
+                castShadows = dto.flags.castShadows,
+            ),
+            sale = BuildSaleSnapshot(
+                saleType = dto.sale.saleType,
+                salePrice = dto.sale.salePrice,
+            ),
+            kind = runCatching { BuildEditKind.valueOf(dto.kind) }.getOrDefault(BuildEditKind.TRANSFORM),
+        )
+
+        private fun faceToDto(f: FaceAppearance): JournalFaceDto = JournalFaceDto(
+            textureId = f.textureId.toString(),
+            color = f.color.toList(),
+            repeatU = f.repeatU,
+            repeatV = f.repeatV,
+            glow = f.glow,
+            offsetU = f.offsetU,
+            offsetV = f.offsetV,
+            rotation = f.rotation,
+            fullbright = f.fullbright,
+            materialId = f.materialId.toString(),
+            bumpiness = f.bumpiness,
+            shininess = f.shininess,
+            texGen = f.texGen,
+            hasMedia = f.hasMedia,
+            mediaReservedFlags = f.mediaReservedFlags,
+        )
+
+        private fun dtoToFace(dto: JournalFaceDto): FaceAppearance = FaceAppearance(
+            textureId = UUID.fromString(dto.textureId),
+            color = FloatArray(4) { i -> dto.color.getOrNull(i) ?: 1f },
+            repeatU = dto.repeatU,
+            repeatV = dto.repeatV,
+            glow = dto.glow,
+            offsetU = dto.offsetU,
+            offsetV = dto.offsetV,
+            rotation = dto.rotation,
+            fullbright = dto.fullbright,
+            materialId = dto.materialId?.let(UUID::fromString) ?: FaceAppearance.NULL_ID,
+            bumpiness = dto.bumpiness,
+            shininess = dto.shininess,
+            texGen = dto.texGen,
+            hasMedia = dto.hasMedia,
+            mediaReservedFlags = dto.mediaReservedFlags,
+        )
+    }
+}
+
+@Composable
+internal fun rememberBuildStudioUndoJournal(context: Context): BuildStudioUndoJournal {
+    val filesDir = context.filesDir
+    return remember(filesDir) {
+        BuildStudioUndoJournal(store = LocalGridRuntime.studioProjectStore(filesDir))
+    }
+}
+
+@Serializable
+private data class JournalVec3Dto(val x: Float = 0f, val y: Float = 0f, val z: Float = 0f)
+
+@Serializable
+private data class JournalPrimParamsDto(
+    val pathCurve: Int = 0x10,
+    val profileCurve: Int = 1,
+    val pathBegin: Float = 0f,
+    val pathEnd: Float = 1f,
+    val pathScaleX: Float = 1f,
+    val pathScaleY: Float = 1f,
+    val shearX: Float = 0f,
+    val shearY: Float = 0f,
+    val twist: Float = 0f,
+    val twistBegin: Float = 0f,
+    val radiusOffset: Float = 0f,
+    val taperX: Float = 0f,
+    val taperY: Float = 0f,
+    val revolutions: Float = 1f,
+    val skew: Float = 0f,
+    val profileBegin: Float = 0f,
+    val profileEnd: Float = 1f,
+    val profileHollow: Float = 0f,
+)
+
+@Serializable
+private data class JournalFaceDto(
+    val textureId: String = FaceAppearance.BLANK_ID.toString(),
+    val color: List<Float> = listOf(1f, 1f, 1f, 1f),
+    val repeatU: Float = 1f,
+    val repeatV: Float = 1f,
+    val glow: Float = 0f,
+    val offsetU: Float = 0f,
+    val offsetV: Float = 0f,
+    val rotation: Float = 0f,
+    val fullbright: Boolean = false,
+    val materialId: String? = null,
+    val bumpiness: Int = 0,
+    val shininess: Int = 0,
+    val texGen: Int = FaceAppearance.TEX_GEN_DEFAULT,
+    val hasMedia: Boolean = false,
+    val mediaReservedFlags: Int = 0,
+)
+
+@Serializable
+private data class JournalTextureSnapshotDto(
+    val defaultFace: JournalFaceDto,
+    val explicitFaces: Map<String, JournalFaceDto> = emptyMap(),
+)
+
+@Serializable
+private data class JournalLightDto(
+    val colorR: Float,
+    val colorG: Float,
+    val colorB: Float,
+    val intensity: Float,
+    val radius: Float,
+    val falloff: Float,
+    val cutoff: Float,
+)
+
+@Serializable
+private data class JournalLightImageDto(
+    val texture: String,
+    val fov: Float,
+    val focus: Float,
+    val ambiance: Float,
+)
+
+@Serializable
+private data class JournalFlexibleDto(
+    val softness: Int = 2,
+    val gravity: Float = 0.3f,
+    val drag: Float = 2.0f,
+    val wind: Float = 0.0f,
+    val tension: Float = 1.0f,
+    val force: JournalVec3Dto = JournalVec3Dto(),
+)
+
+@Serializable
+private data class JournalPhysicsDto(
+    val physicsShapeType: Int = ObjectPhysicsData.PHYSICS_SHAPE_PRIM,
+    val density: Float = ObjectPhysicsData.DEFAULT_DENSITY,
+    val friction: Float = ObjectPhysicsData.DEFAULT_FRICTION,
+    val restitution: Float = ObjectPhysicsData.DEFAULT_RESTITUTION,
+    val gravityMultiplier: Float = ObjectPhysicsData.DEFAULT_GRAVITY_MULTIPLIER,
+)
+
+@Serializable
+private data class JournalFeaturesSnapshotDto(
+    val light: JournalLightDto? = null,
+    val lightImage: JournalLightImageDto? = null,
+    val flexible: JournalFlexibleDto? = null,
+    val physicsData: JournalPhysicsDto? = null,
+)
+
+@Serializable
+private data class JournalFlagsDto(
+    val physics: Boolean = false,
+    val temporary: Boolean = false,
+    val phantom: Boolean = false,
+    val castShadows: Boolean = true,
+)
+
+@Serializable
+private data class JournalSaleDto(
+    val saleType: Int = 0,
+    val salePrice: Int = 0,
+)
+
+@Serializable
+private data class JournalBuildObjectSnapshotDto(
+    val position: JournalVec3Dto,
+    val rotationEulerDeg: JournalVec3Dto,
+    val scale: JournalVec3Dto,
+    val params: JournalPrimParamsDto,
+    val texture: JournalTextureSnapshotDto,
+    val features: JournalFeaturesSnapshotDto,
+    val flags: JournalFlagsDto,
+    val sale: JournalSaleDto,
+    val kind: String,
+)
+
+internal class BuildStudioExtendedFields(
+    initialFlags: BuildObjectFlagsSnapshot,
+    initialSaleType: Int,
+    initialSalePrice: Int,
+    initialTexture: BuildTextureSnapshot,
+    initialFeatures: BuildFeaturesSnapshot,
+    initialSnapshot: BuildObjectSnapshot?,
+) {
+    var historyRevision by mutableIntStateOf(0)
+    var physics by mutableStateOf(initialFlags.physics)
+    var phantom by mutableStateOf(initialFlags.phantom)
+    var temporary by mutableStateOf(initialFlags.temporary)
+    var castShadows by mutableStateOf(initialFlags.castShadows)
+    var saleType by mutableIntStateOf(initialSaleType)
+    var salePrice by mutableStateOf(initialSalePrice.toString())
+    var textureSnapshot by mutableStateOf(initialTexture)
+    var featuresSnapshot by mutableStateOf(initialFeatures)
+    var lastAppliedSnapshot by mutableStateOf(initialSnapshot)
+
+    fun currentFlags(): BuildObjectFlagsSnapshot = BuildObjectFlagsSnapshot(
+        physics = physics,
+        temporary = temporary,
+        phantom = phantom,
+        castShadows = castShadows,
+    )
+
+    fun applyExtended(snapshot: BuildObjectSnapshot) {
+        physics = snapshot.flags.physics
+        temporary = snapshot.flags.temporary
+        phantom = snapshot.flags.phantom
+        castShadows = snapshot.flags.castShadows
+        saleType = snapshot.sale.saleType
+        salePrice = snapshot.sale.salePrice.toString()
+        textureSnapshot = snapshot.texture
+        featuresSnapshot = snapshot.features
+        lastAppliedSnapshot = snapshot
+    }
+
+    fun recordTransition(
+        history: EditHistoryStack<BuildObjectSnapshot>?,
+        baselineObject: SimObject?,
+        initialEuler: Vec3,
+        shapeParams: PrimParams,
+        kind: BuildEditKind,
+        beforeTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot = { it },
+        afterTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot,
+        onRecorded: ((BuildObjectSnapshot, BuildObjectSnapshot) -> Unit)? = null,
+    ) {
+        val base = lastAppliedSnapshot ?: baselineObject?.let { obj ->
+            BuildObjectSnapshot(
+                position = obj.position,
+                rotationEulerDeg = initialEuler,
+                scale = obj.scale,
+                params = shapeParams,
+                texture = textureSnapshot,
+                features = featuresSnapshot,
+                flags = currentFlags(),
+                sale = BuildSaleSnapshot(
+                    saleType = saleType,
+                    salePrice = salePrice.toIntOrNull() ?: 0,
+                ),
+                kind = kind,
+            )
+        } ?: return
+        val preSnapshot = beforeTransform(base)
+        val afterState = afterTransform(preSnapshot)
+        if (afterState == preSnapshot) return
+        val postSnapshot = afterState.copy(kind = kind)
+        history?.recordTransition(preSnapshot, postSnapshot)
+        onRecorded?.invoke(preSnapshot, postSnapshot)
+        lastAppliedSnapshot = postSnapshot
+        historyRevision += 1
+    }
+}

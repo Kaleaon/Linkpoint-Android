@@ -74,7 +74,7 @@ class AeroGlossContrastContractTest {
     }
 
     @Test
-    fun glossPackSetCoversFrutigerAeroAndMacAqua() {
+    fun glossPackSetCoversFrutigerAero() {
         assertEquals(64, Palettes.ALL.size)
         val paletteKeys = Palettes.ALL.map { it.key }.toSet()
         assertTrue("aero palette must be present", "aero" in paletteKeys)
@@ -83,8 +83,8 @@ class AeroGlossContrastContractTest {
 
         val navChromes = glossPacks.map { it.navChrome }.toSet()
         assertEquals(
-            "SurfaceTreatment.GLOSS must cover exactly FRUTIGER_AERO and MAC_AQUA",
-            setOf(NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA),
+            "SurfaceTreatment.GLOSS must cover FRUTIGER_AERO",
+            setOf(NavChrome.FRUTIGER_AERO),
             navChromes,
         )
     }
