@@ -367,6 +367,7 @@ import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
+import app.linkpoint.viewer.voice.createVoiceLiveCaptionController
 import app.linkpoint.viewer.wear.WearCompanionPublisher
 import app.linkpoint.viewer.wear.WearCompanionSnapshotMapper
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
@@ -653,14 +654,6 @@ internal fun hasRetainedLiveChat(
     groupChat.values.any { entries -> entries.any { !it.isHistorical } } ||
     conferenceChat.values.any { it.isNotEmpty() }
 
-/** One sub-view entry inside a screen's CSUB sub-view list. */
-data class SubViewEntry(
-    val id: String,
-    val label: String,
-    val shortLabel: String = label,
-    val code: String = "",
-)
-
 /**
  * Shared sub-view registry (`CSUB`) driving both indented LCARS spine sub-segments
  * and [app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar] across all
@@ -805,7 +798,8 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "recent", label = "Recent", shortLabel = "RECENT", code = "02"),
                 SubViewEntry(id = "worn", label = "Worn", shortLabel = "WORN", code = "03"),
                 SubViewEntry(id = "inbox", label = "Inbox", shortLabel = "INBOX", code = "04"),
-                SubViewEntry(id = "library", label = "Library", shortLabel = "LIB", code = "05"),
+                SubViewEntry(id = "marketplace", label = "Marketplace", shortLabel = "MKT", code = "05"),
+                SubViewEntry(id = "library", label = "Library", shortLabel = "LIB", code = "06"),
             ),
             SCREEN_PROFILE to listOf(
                 SubViewEntry(id = "2nd_life", label = "2nd Life", shortLabel = "2ND LIFE", code = "01"),
@@ -1167,7 +1161,7 @@ class ViewerHost(
     private var parcelAudioRef: ParcelAudioPlayer? = null
     private var backgroundCacheRef: BackgroundAssetCacheEngine? = null
     private var webViewStorageRef: GridWebViewStorageManager? = null
-    private var chatTranslationControllerRef: ChatTranslationController? = null
+    internal var chatTranslationControllerRef: ChatTranslationController? = null
     private var chatLogStoreRef: ChatLogStore? = null
     private var outfitLookbookStoreRef: OutfitLookbookStore? = null
     private var notecardDraftStoreRef: NotecardDraftStore? = null
@@ -1454,7 +1448,7 @@ class ViewerHost(
     private fun localRegionStartQuantityMessage(resId: Int, quantity: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).resources.getQuantityString(resId, quantity, *args)
 
     /** Localized host-level label (notification titles, fallback names). */
-    private fun localizedHostString(resId: Int): String = LocalizedContextProvider.wrap(app).getString(resId)
+    internal fun localizedHostString(resId: Int): String = LocalizedContextProvider.wrap(app).getString(resId)
 
     /** Localized cache-bucket name for cache-operation messages. */
     private fun cacheBucketLabel(bucket: CacheBucket): String = cacheOperationMessage(
@@ -1849,13 +1843,7 @@ class ViewerHost(
     )
 
     /** Opt-in API 33+ on-device live captions and transcript controller for incoming WebRTC voice. */
-    val voiceLiveCaptions = VoiceLiveCaptionController(
-        context = app,
-        voiceEngine = voiceEngine,
-        resolveSpeakerName = { session.knownName(it) },
-        localAgentIdProvider = { session.selfId },
-        initialEnabled = prefs.voiceLiveCaptionsEnabled,
-    )
+    val voiceLiveCaptions: VoiceLiveCaptionController = createVoiceLiveCaptionController()
 
     /** Shared coordinator tracking busy state and inline failure feedback for all voice UI controls. */
     val voiceActionCoordinator = VoiceActionCoordinator()
@@ -4449,20 +4437,18 @@ class ViewerHost(
         buildGridSettings.value = next
     }
 
-    /**
-     * Session-scoped inventory clipboard (Copy/Paste/Paste as Link): the
-     * entries from the last Copy, single item or multi-selection; empty
-     * when nothing is copied. Never persisted.
-     */
+    /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
     private val navigationRequestSeq = java.util.concurrent.atomic.AtomicLong(0L)
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
+    val pendingTabReturnPreserve = MutableStateFlow<Long?>(null)
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
     val pendingWearableEdit = MutableStateFlow<PendingWearableEditRequest?>(null)
     val pendingBuildStudioEdit = MutableStateFlow<PendingBuildStudioEditRequest?>(null)
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
+    val pendingMorePush = MutableStateFlow<Long?>(null)
     val activeWorldToolName = MutableStateFlow("NONE")
     val pendingWorldToolNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingHud2dEditLayoutRequest = MutableStateFlow<Long?>(null)
@@ -6623,11 +6609,6 @@ class ViewerHost(
         session.voice.setPttToggleMode(toggle)
     }
 
-    fun setVoiceLiveCaptionsEnabled(enabled: Boolean) {
-        prefs.voiceLiveCaptionsEnabled = enabled
-        voiceLiveCaptions.setEnabled(enabled)
-    }
-
     fun login(
         grid: Grid,
         name: String,
@@ -8135,6 +8116,8 @@ class ViewerHost(
         clearDiagnosticOverlays()
         paymentTarget.value = null
         profileTarget.value = null
+        pendingTabReturnPreserve.value = null
+        pendingMorePush.value = null
         imTarget.value = null
         inventoryShareTarget.value = null
         pendingChatDropPayload.value = null
@@ -8259,16 +8242,25 @@ class ViewerHost(
         paymentTarget.value = null
     }
 
-    /** Open the full tabbed resident profile dialog for [id]. */
+    /** Open the unified full-screen resident profile for [id]. */
     fun openProfile(id: UUID, name: String) {
         profileTarget.value = id to name.ifBlank { session.knownName(id) ?: "Resident" }
+        notificationDrawerOpen.value = false
+        placesDrawerOpen.value = false
+        val _ = requestAppNavigation(
+            tab = "MORE",
+            moreScreen = "PROFILE",
+            zenMode = false,
+            preserveReturnDestination = true,
+            pushMoreScreen = true,
+        )
     }
 
-    /** Open the signed-in resident's own editable profile dialog. */
+    /** Open the signed-in resident's own unified full-screen profile. */
     fun openOwnProfile() {
         val self = session.selfId ?: return
         val label = session.selfName?.takeIf { it.isNotBlank() } ?: session.knownName(self) ?: "My Profile"
-        profileTarget.value = self to label
+        openProfile(self, label)
     }
 
     fun dismissProfile() {
@@ -9066,7 +9058,6 @@ class ViewerHost(
                 bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Open Friend Profile (${action.friendName})")
                 if (session.state.value == ConnectionState.CONNECTED) {
                     openProfile(action.agentId, action.friendName)
-                    requestAppNavigation(tab = "PEOPLE")
                 } else {
                     pendingShortcutAction.value =
                         PendingShortcutAction.OpenFriendProfile(
@@ -9148,7 +9139,6 @@ class ViewerHost(
 
             is PendingShortcutAction.OpenFriendProfile -> {
                 openProfile(shortcut.agentId, shortcut.friendName)
-                requestAppNavigation(tab = "PEOPLE")
             }
         }
     }
@@ -11440,16 +11430,21 @@ class ViewerHost(
         worldTool: String? = null,
         zenMode: Boolean? = null,
         startupOverlay: String? = null,
+        preserveReturnDestination: Boolean = false,
+        pushMoreScreen: Boolean = false,
     ): Long {
         val stamp = navigationRequestSeq.incrementAndGet()
         if (!tab.isNullOrBlank()) {
             val cleanTab = tab.trim().uppercase()
+            pendingTabReturnPreserve.value = if (preserveReturnDestination) stamp else null
             pendingTabNavigation.value = stamp to cleanTab
         }
         if (clearMoreScreen) {
+            pendingMorePush.value = null
             pendingMoreNavigation.value = stamp to null
         } else if (!moreScreen.isNullOrBlank()) {
             val cleanMore = moreScreen.trim().uppercase()
+            pendingMorePush.value = if (pushMoreScreen) stamp else null
             pendingMoreNavigation.value = stamp to cleanMore
         }
         if (!worldTool.isNullOrBlank()) {
@@ -11477,6 +11472,7 @@ class ViewerHost(
 
     fun consumeTabNavigation(requestId: Long) {
         if (pendingTabNavigation.value?.first == requestId) pendingTabNavigation.value = null
+        if (pendingTabReturnPreserve.value == requestId) pendingTabReturnPreserve.value = null
     }
 
     /**
@@ -11549,6 +11545,7 @@ class ViewerHost(
 
     fun consumeMoreNavigation(requestId: Long) {
         if (pendingMoreNavigation.value?.first == requestId) pendingMoreNavigation.value = null
+        if (pendingMorePush.value == requestId) pendingMorePush.value = null
     }
 
     fun reportWorldTool(toolName: String) {
