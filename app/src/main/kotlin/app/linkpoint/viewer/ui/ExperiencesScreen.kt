@@ -52,6 +52,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ExperienceSummary
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -462,6 +463,7 @@ internal fun ExperiencesScreen(
             paneTitleText = stringResource(R.string.experiences_detail_title),
             sheetState = sheetState,
             delegateHeaderFocus = true,
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
             ExperienceDetailSheetContent(
                 item = detailItem,

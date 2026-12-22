@@ -41,12 +41,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.resolveStargateTacticalColors
+import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 
 internal const val NON_WORLD_SPLIT_PRIMARY_WEIGHT = 0.56f
 internal const val NON_WORLD_SPLIT_SECONDARY_WEIGHT = 0.44f
@@ -130,25 +136,31 @@ internal fun isSwitchableSecondaryPaneVisible(
     availWidthDp: Float,
     posture: WindowPostureState,
     sidePaneVisible: Boolean,
+    availHeightDp: Float = COMPACT_HEIGHT_MIN_DP,
 ): Boolean = destination != NavDestination.WORLD &&
     sidePaneVisible &&
-    resolveNonWorldSplitMode(availWidthDp, posture) != SplitCockpitMode.NONE
+    resolveNonWorldSplitMode(availWidthDp, posture, availHeightDp) != SplitCockpitMode.NONE
 
 /**
  * Resolves the active split mode for non-world destinations.
  *
  * Tabletop-posture foldables activate a vertical hinge-aligned split; book-posture foldables
- * (including `600..839.dp`) and wide flat viewports (`>= 840.dp`) activate the horizontal
- * split. Narrow phone layouts (`< 600.dp`) and flat portrait layouts below `840.dp` remain
- * single-pane.
+ * (including `600..839.dp`) and wide flat viewports (`>= 840.dp` wide and `>= 480.dp` tall)
+ * activate the horizontal split. Compact-height landscape phones (`< 480.dp` tall), narrow phone
+ * layouts (`< 600.dp`), and flat portrait layouts below `840.dp` remain single-pane.
  */
 internal fun resolveNonWorldSplitMode(
     availWidthDp: Float,
     posture: WindowPostureState,
+    availHeightDp: Float = COMPACT_HEIGHT_MIN_DP,
 ): SplitCockpitMode = when {
     posture.isTabletop -> SplitCockpitMode.TABLETOP
+
     posture.isBook -> SplitCockpitMode.BOOK
-    availWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP -> SplitCockpitMode.WIDE_HORIZONTAL
+
+    availWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP && availHeightDp >= COMPACT_HEIGHT_MIN_DP ->
+        SplitCockpitMode.WIDE_HORIZONTAL
+
     else -> SplitCockpitMode.NONE
 }
 
@@ -202,6 +214,19 @@ internal fun NonWorldSplitHost(
     primaryContent: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
+    val pack = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
+    val stargateColors = if (isStargate) {
+        resolveStargateTacticalColors(
+            accentColor = cs.primary,
+            containerColor = look.panelSurface,
+            colorScheme = cs,
+        )
+    } else {
+        null
+    }
     var localExplicitMode by remember(destination) { mutableStateOf(false) }
     var lastObservedPaneMode by remember(destination) { mutableStateOf(paneMode) }
     if (hasExplicitPaneMode == null && paneMode != lastObservedPaneMode) {
@@ -261,30 +286,58 @@ internal fun NonWorldSplitHost(
     }
 
     val sidePaneToggleRail: @Composable () -> Unit = {
+        val railContainerColor = if (isStargate) look.panelSurface else cs.surfaceContainerLow
+        val railIconTint = stargateColors?.chevronActive ?: cs.onSurfaceVariant
+        val railModifier = Modifier
+            .width(48.dp)
+            .fillMaxHeight()
+            .background(railContainerColor)
+            .then(
+                if (stargateColors != null) {
+                    Modifier.stargateTacticalFrame(
+                        borderColor = stargateColors.border,
+                        chevronColor = stargateColors.chevronActive,
+                        chamferSize = 6.dp,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .audioClickable(role = Role.Button) { onToggleSidePaneVisible() }
+            .testTag("non_world_side_pane_toggle")
         Box(
-            modifier = Modifier
-                .width(48.dp)
-                .fillMaxHeight()
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .audioClickable(role = Role.Button) { onToggleSidePaneVisible() }
-                .testTag("non_world_side_pane_toggle"),
+            modifier = railModifier,
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = if (sidePaneVisible) {
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight
-                } else {
-                    Icons.AutoMirrored.Filled.KeyboardArrowLeft
-                },
-                contentDescription = stringResource(
-                    if (sidePaneVisible) {
-                        R.string.shell_side_pane_hide
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing / 2),
+            ) {
+                if (isStargate) {
+                    StargateChevronTelemetryAccent(
+                        accentColor = cs.primary,
+                        containerColor = railContainerColor,
+                        chevronCount = 3,
+                        activeIndex = if (sidePaneVisible) 0 else 2,
+                        compact = true,
+                    )
+                }
+                Icon(
+                    imageVector = if (sidePaneVisible) {
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight
                     } else {
-                        R.string.shell_side_pane_show
+                        Icons.AutoMirrored.Filled.KeyboardArrowLeft
                     },
-                ),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+                    contentDescription = stringResource(
+                        if (sidePaneVisible) {
+                            R.string.shell_side_pane_hide
+                        } else {
+                            R.string.shell_side_pane_show
+                        },
+                    ),
+                    tint = railIconTint,
+                )
+            }
         }
     }
 
@@ -330,7 +383,11 @@ internal fun NonWorldSplitHost(
             ) {
                 primaryContent()
             }
-            ThemedVerticalDivider()
+            if (stargateColors != null) {
+                ThemedVerticalDivider(color = stargateColors.border)
+            } else {
+                ThemedVerticalDivider()
+            }
             sidePaneToggleRail()
         }
         return
@@ -384,15 +441,26 @@ internal fun NonWorldSplitHost(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(hingeGapDp)
-                        .background(MaterialTheme.colorScheme.background)
+                        .background(cs.background)
                         .testTag("posture_hinge_spacer"),
                 ) {
+                    val hingeDividerColor = stargateColors?.border ?: cs.outlineVariant
                     ThemedHorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
+                        color = hingeDividerColor,
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
+                    if (isStargate) {
+                        StargateChevronTelemetryAccent(
+                            accentColor = cs.primary,
+                            containerColor = cs.background,
+                            chevronCount = 3,
+                            activeIndex = 1,
+                            compact = true,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    }
                     ThemedHorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
+                        color = hingeDividerColor,
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
@@ -444,22 +512,33 @@ internal fun NonWorldSplitHost(
                     modifier = Modifier
                         .width(hingeGapDp)
                         .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.background)
+                        .background(cs.background)
                         .testTag("posture_hinge_spacer"),
                 ) {
-                    ThemedVerticalDivider(
-                        modifier = Modifier.align(Alignment.CenterStart),
-                    )
-                    ThemedVerticalDivider(
-                        modifier = Modifier.align(Alignment.CenterEnd),
-                    )
+                    if (stargateColors != null) {
+                        ThemedVerticalDivider(
+                            color = stargateColors.border,
+                            modifier = Modifier.align(Alignment.CenterStart),
+                        )
+                        ThemedVerticalDivider(
+                            color = stargateColors.border,
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                        )
+                    } else {
+                        ThemedVerticalDivider(
+                            modifier = Modifier.align(Alignment.CenterStart),
+                        )
+                        ThemedVerticalDivider(
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                        )
+                    }
                 }
                 secondaryContent(Modifier.weight(1f).fillMaxHeight())
                 sidePaneToggleRail()
             }
         }
 
-        SplitCockpitMode.WIDE_HORIZONTAL, SplitCockpitMode.NONE -> {
+        SplitCockpitMode.WIDE_HORIZONTAL, SplitCockpitMode.DESKTOP_FLOATERS, SplitCockpitMode.NONE -> {
             Row(
                 modifier = modifier
                     .fillMaxSize()
@@ -473,7 +552,11 @@ internal fun NonWorldSplitHost(
                 ) {
                     primaryContent()
                 }
-                ThemedVerticalDivider()
+                if (stargateColors != null) {
+                    ThemedVerticalDivider(color = stargateColors.border)
+                } else {
+                    ThemedVerticalDivider()
+                }
                 secondaryContent(
                     Modifier
                         .weight(NON_WORLD_SPLIT_SECONDARY_WEIGHT)

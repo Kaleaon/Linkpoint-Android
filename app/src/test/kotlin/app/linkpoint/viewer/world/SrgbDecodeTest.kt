@@ -176,12 +176,14 @@ class SrgbDecodeTest {
             "emissiveTex",
             "projPlcol.rgb",
             "projAmbTex.rgb",
+            "projPlcol1.rgb",
+            "projAmbTex1.rgb",
             "materialParams.uWaterFogColor",
         ).sorted()
         for ((name, src) in allLitMats()) {
             val calls = callPattern.findAll(src).map { it.groupValues[1].trim() }.toList().sorted()
             assertEquals(
-                "$name: srgbToLinear must be called strictly for fallback-guarded tex.rgb/emissiveTex/projPlcol.rgb/projAmbTex.rgb and uWaterFogColor",
+                "$name: srgbToLinear must be called strictly for fallback-guarded tex.rgb/emissiveTex/projPlcol*.rgb/projAmbTex*.rgb and uWaterFogColor",
                 expectedCalls,
                 calls,
             )

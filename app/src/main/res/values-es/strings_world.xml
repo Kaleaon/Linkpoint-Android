@@ -376,9 +376,27 @@
     <string name="outfits_remove_folder_failed_fallback">No se pudo quitar %1$s</string>
     <string name="outfits_remove_folder_success_fallback">Se quitó %1$s</string>
     <string name="phototools_camera_rail_default_name">Riel %1$d (%2$ds)</string>
+    <string name="phototools_clear_reference_a">Quitar A</string>
+    <string name="phototools_clear_reference_a_cd">Quitar la referencia A fijada</string>
+    <string name="phototools_compare_after_badge">Después</string>
+    <string name="phototools_compare_before_badge">Antes</string>
+    <string name="phototools_compare_divider_cd">Divisor de comparación dividida</string>
+    <string name="phototools_compare_divider_state">%1$d%% antes</string>
+    <string name="phototools_compare_hold">Comparar</string>
+    <string name="phototools_compare_hold_active_state">Mostrando aspecto anterior</string>
+    <string name="phototools_compare_hold_cd">Mantén pulsado para comparar con la escena original</string>
+    <string name="phototools_compare_hold_inactive_state">Mostrando aspecto activo</string>
     <string name="phototools_lens_caption">Encuadra cualquier cartel, póster o código QR en la vista para extraer texto, abrir enlaces de forma segura o traducir sin conexión.</string>
     <string name="phototools_lens_capture">Encuadrar y escanear vista</string>
     <string name="phototools_mode_lens">Lente</string>
+    <string name="phototools_pin_reference_a">Fijar A</string>
+    <string name="phototools_pin_reference_a_cd">Fijar el aspecto actual como referencia A para comparar A/B</string>
+    <string name="phototools_split_compare">Dividir</string>
+    <string name="phototools_split_compare_cd">Alternar comparación en pantalla dividida en vivo</string>
+    <string name="phototools_split_fallback_battery">División en vivo pausada en Ahorro de batería; mantén pulsado Comparar para previsualizar.</string>
+    <string name="phototools_split_fallback_gles">La división en vivo requiere Filament; mantén pulsado Comparar para previsualizar.</string>
+    <string name="phototools_split_fallback_stereo">División en vivo no disponible en vista estéreo; mantén pulsado Comparar para previsualizar.</string>
+    <string name="phototools_split_fallback_thermal">División en vivo pausada durante enfriamiento; mantén pulsado Comparar para previsualizar.</string>
     <string name="planet_action_backward_cd">Retroceder</string>
     <string name="planet_action_fly">Volar</string>
     <string name="planet_action_fly_active">Volar ✓</string>
@@ -443,6 +461,8 @@
     <string name="render_auto_reason_driver_denylisted">El modo automático eligió OpenGL ES porque este controlador de GPU (%1$s) está en la lista de exclusión de estabilidad de Vulkan.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">El modo automático eligió OpenGL ES porque el controlador de GPU de este dispositivo está en la lista de exclusión de estabilidad de Vulkan.</string>
     <string name="render_auto_reason_gpu_unverified">El modo automático eligió OpenGL ES porque aún no se pudo verificar el nombre del controlador de GPU.</string>
+    <string name="render_auto_reason_init_failure_latched">El modo automático cambió a OpenGL ES tras un error al inicializar Vulkan en esta versión del sistema y de la aplicación (%1$s). Toca Reintentar Vulkan para probarlo de nuevo.</string>
+    <string name="render_auto_reason_init_failure_latched_generic">El modo automático cambió a OpenGL ES tras un error al inicializar Vulkan en esta versión del sistema y de la aplicación. Toca Reintentar Vulkan para probarlo de nuevo.</string>
     <string name="render_auto_reason_runtime_crash_latched">El modo automático cambió a OpenGL ES tras un fallo nativo previo de Vulkan en esta compilación del sistema. Toca Reintentar Vulkan para probarlo de nuevo.</string>
     <string name="render_auto_reason_sdk_too_old">El modo automático eligió OpenGL ES porque Vulkan automático requiere Android API %1$d+ (el dispositivo usa API %2$d).</string>
     <string name="render_auto_reason_vulkan_unavailable">El modo automático eligió OpenGL ES porque el soporte de hardware Vulkan 1.1+ no está disponible en este dispositivo.</string>
@@ -457,6 +477,8 @@
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan no pudo inicializar en esta GPU (%1$s). Filament cambió automáticamente a OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">El soporte de hardware Vulkan 1.1+ no está disponible en este dispositivo. Filament automáticamente se cambió a OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">Este dispositivo informa Vulkan %1$d.%2$d, mientras que Linkpoint requiere Vulkan 1.1+. Filament se cambió automáticamente a OpenGL ES.</string>
+    <string name="snapshot_preview_split_compare_cd">Alternar cortina dividida de antes y después</string>
+    <string name="snapshot_preview_split_compare_toggle">División A/B</string>
     <string name="sound_audio_profile_glass_aqua">Cristal y agua</string>
     <string name="sound_audio_profile_minimal_editorial">Editorial minimalista</string>
     <string name="sound_audio_profile_neutral">Neutro</string>
@@ -660,6 +682,11 @@
         <item quantity="many">ARC %1$d · %2$d adjuntos (JellyDoll)</item>
         <item quantity="other">ARC %1$d · %2$d adjuntos (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
+    <string name="world_action_arc_triage_near_limit">Cerca del límite</string>
+    <string name="world_action_arc_triage_over_limit">Sobre el límite</string>
+    <string name="world_action_arc_triage_title">Complejidad de render (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">Dentro del límite</string>
     <string name="world_action_attach_blocked_rlva">Acoplamiento bloqueado por RLVa</string>
     <string name="world_action_attached_object">Acoplado %1$s</string>
     <string name="world_action_build_chip">Construir</string>
@@ -803,12 +830,10 @@
     <string name="world_ao_transport_off">AO del cliente desactivado</string>
     <string name="world_ao_yield_hud_summary">Pausa el AO del cliente cuando un HUD con script anima tu avatar</string>
     <string name="world_ao_yield_hud_title">Ceder al AO del HUD equipado</string>
-    <string name="world_area_search_action_beacon">Baliza</string>
     <string name="world_area_search_action_clear_beacon">Quitar baliza</string>
     <string name="world_area_search_action_derez">Retirar</string>
     <string name="world_area_search_action_deselect">Deseleccionar</string>
     <string name="world_area_search_action_focus">Enfocar</string>
-    <string name="world_area_search_action_inspect">Inspeccionar objeto</string>
     <string name="world_area_search_action_inspect_short">Inspeccionar</string>
     <string name="world_area_search_action_more">Más acciones</string>
     <string name="world_area_search_action_owner_profile">Perfil del propietario</string>
@@ -2181,6 +2206,8 @@
     <string name="world_hud_action_front_cd">Traer %1$s al frente</string>
     <string name="world_hud_action_reattach">Volver a adjuntar</string>
     <string name="world_hud_attached_section">Adjuntados</string>
+    <string name="world_hud_complexity_xray_cd">Alternar insignias de complejidad ARC en vivo</string>
+    <string name="world_hud_complexity_xray_chip">Rayos X ARC</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Desacoplados</string>
     <string name="world_hud_drop_confirm_action">Soltar HUD</string>
@@ -2197,6 +2224,7 @@
     <string name="world_hud_live_face_inactive_cd">Iniciar animación facial en vivo con cámara</string>
     <string name="world_hud_live_face_on">Rostro vivo · CÁM</string>
     <string name="world_hud_menu_scale_padding">Escala global y relleno…</string>
+    <string name="world_hud_mouselook_hidden_notice">Los HUD puestos están ocultos en vista subjetiva. Sal de la vista subjetiva o activa Mostrar HUD en vista subjetiva en los ajustes de controles.</string>
     <string name="world_hud_pan_down_cd">Mueva HUD hacia abajo</string>
     <string name="world_hud_pan_left_cd">Mueve HUD izquierda</string>
     <string name="world_hud_pan_right_cd">Mover HUD derecho</string>
@@ -3620,6 +3648,12 @@
     <string name="world_world_up">Arriba</string>
     <string name="world_xr_head_track_off">Tema de la cabeza: fuera</string>
     <string name="world_xr_head_track_on">Tema de la cabeza:</string>
+    <string name="world_xray_badge_arc_anon_cd">Residente cercano, ARC %1$s, toca para ajustar</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">Residente cercano, ARC %1$s, JellyDoll activo, toca para ajustar</string>
+    <string name="world_xray_badge_arc_cd">%1$s, ARC %2$s, toca para ajustar</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s, ARC %2$s, JellyDoll activo, toca para ajustar</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">Entrar en modo Zen 3D</string>
     <string name="world_zen_mode_exit_cd">Salir del modo Zen 3D</string>
 </resources>
