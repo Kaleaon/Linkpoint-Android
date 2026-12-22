@@ -213,14 +213,14 @@ fun ThemedButton(
     val resolvedShape = shape ?: look.buttonShape
     val isRetroBevel = look.navChrome == NavChrome.WIN95_CLASSIC || look.navChrome == NavChrome.WINAMP_CLASSIC
     val applyRetroBevel = isRetroBevel && variant != ThemedButtonVariant.TEXT
+    val isBevelButton = look.surfaceTreatment == SurfaceTreatment.BEVEL && variant != ThemedButtonVariant.TEXT
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-    val isPressed = if (applyRetroBevel) {
+    val isPressed = if (isBevelButton) {
         resolvedInteractionSource.collectIsPressedAsState().value
     } else {
         false
     }
     val highlightColor = if (lp.isLight) cs.surfaceContainerLowest else cs.onSurface
-    val shadowColor = cs.scrim
     val stateTokens = ThemedControlStateTokens.resolve(look, cs)
     val outlinedBorderPolicy = if (variant == ThemedButtonVariant.OUTLINED) {
         resolveThemedOutlinedButtonBorderPolicy(
@@ -242,29 +242,11 @@ fun ThemedButton(
             SurfaceTreatment.BEVEL ->
                 Modifier
                     .clip(resolvedShape)
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0.0f to highlightColor.copy(alpha = 0.14f),
-                                    0.5f to Color.Transparent,
-                                    1.0f to shadowColor.copy(alpha = 0.12f),
-                                ),
-                            ),
-                        )
-                        val edgePx = 1.dp.toPx()
-                        drawRect(
-                            color = highlightColor.copy(alpha = if (lp.isLight) 0.42f else 0.24f),
-                            topLeft = Offset.Zero,
-                            size = Size(size.width, edgePx),
-                        )
-                        drawRect(
-                            color = shadowColor.copy(alpha = 0.28f),
-                            topLeft = Offset(0f, size.height - edgePx),
-                            size = Size(size.width, edgePx),
-                        )
-                    }
+                    .roundedTactileBevel(
+                        cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                        raised = !isPressed,
+                        drawRim = border == null && variant != ThemedButtonVariant.OUTLINED,
+                    )
 
             SurfaceTreatment.GLOSS -> {
                 val glossBase = when (variant) {
@@ -432,74 +414,6 @@ fun ThemedButton(
                 content = content,
             )
         }
-    }
-}
-
-@Composable
-internal fun resolveThemedButtonColors(
-    variant: ThemedButtonVariant,
-    look: ResolvedLook,
-    colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
-): ButtonColors {
-    val isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS
-    val glossHighlight = if (isGloss) {
-        if (ColorContrast.relativeLuminance(colorScheme.surface) > 0.35) {
-            colorScheme.surfaceContainerLowest
-        } else {
-            colorScheme.onSurface
-        }
-    } else {
-        Color.Transparent
-    }
-    return when (variant) {
-        ThemedButtonVariant.PRIMARY -> ButtonDefaults.buttonColors(
-            containerColor = look.primaryButtonContainer,
-            contentColor = if (isGloss) {
-                ColorContrast.bestOnGlossedColor(
-                    base = look.primaryButtonContainer,
-                    highlight = glossHighlight,
-                    preferred = look.primaryButtonContent,
-                    alternate = colorScheme.onSurface,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
-                )
-            } else {
-                look.primaryButtonContent
-            },
-            disabledContainerColor = stateTokens.buttonPrimaryDisabledContainerColor,
-            disabledContentColor = stateTokens.buttonPrimaryDisabledContentColor,
-        )
-
-        ThemedButtonVariant.TONAL -> ButtonDefaults.filledTonalButtonColors(
-            containerColor = look.tonalButtonContainer,
-            contentColor = if (isGloss) {
-                ColorContrast.bestOnGlossedColor(
-                    base = look.tonalButtonContainer,
-                    highlight = glossHighlight,
-                    preferred = look.tonalButtonContent,
-                    alternate = colorScheme.onSurface,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
-                )
-            } else {
-                look.tonalButtonContent
-            },
-            disabledContainerColor = stateTokens.buttonTonalDisabledContainerColor,
-            disabledContentColor = stateTokens.buttonTonalDisabledContentColor,
-        )
-
-        ThemedButtonVariant.OUTLINED -> ButtonDefaults.outlinedButtonColors(
-            containerColor = Color.Transparent,
-            contentColor = look.outlinedButtonContent,
-            disabledContainerColor = stateTokens.buttonOutlinedDisabledContainerColor,
-            disabledContentColor = stateTokens.buttonOutlinedDisabledContentColor,
-        )
-
-        ThemedButtonVariant.TEXT -> ButtonDefaults.textButtonColors(
-            containerColor = Color.Transparent,
-            contentColor = look.textButtonContent,
-            disabledContainerColor = stateTokens.buttonTextDisabledContainerColor,
-            disabledContentColor = stateTokens.buttonTextDisabledContentColor,
-        )
     }
 }
 
@@ -1583,8 +1497,12 @@ internal data class ThemedSurfaceStyle(
     val containerColor: Color,
     val contentColor: Color,
     val border: BorderStroke?,
-    val elevation: Dp,
-)
+    val tonalElevation: Dp,
+    val shadowElevation: Dp,
+) {
+    val elevation: Dp
+        get() = shadowElevation
+}
 
 internal fun resolveThemedSurfaceStyle(
     look: ResolvedLook,
@@ -1597,6 +1515,8 @@ internal fun resolveThemedSurfaceStyle(
     borderColor: Color? = null,
     useDefaultBorder: Boolean = true,
     elevation: Dp? = null,
+    tonalElevation: Dp? = null,
+    shadowElevation: Dp? = null,
 ): ThemedSurfaceStyle {
     val resolvedShape = shape ?: when (role) {
         ThemedSurfaceRole.CARD -> look.cardShape
@@ -1647,17 +1567,35 @@ internal fun resolveThemedSurfaceStyle(
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> look.cardBorder
     }
     val resolvedBorder = border ?: borderColor?.let { look.borderStroke(it) } ?: if (useDefaultBorder) defaultBorder else null
-    val resolvedElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
+    val resolvedTonalElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
         0.dp
     } else {
-        elevation ?: when (role) {
-            ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL -> look.cardElevation
+        tonalElevation ?: elevation ?: when (role) {
+            ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL -> look.cardTonalElevation
 
             ThemedSurfaceRole.TILE -> if (
                 look.surfaceTreatment == SurfaceTreatment.FROSTED ||
                 look.surfaceTreatment == SurfaceTreatment.GLOSS
             ) {
-                look.cardElevation
+                look.cardTonalElevation
+            } else {
+                0.dp
+            }
+
+            ThemedSurfaceRole.BADGE -> 0.dp
+        }
+    }
+    val resolvedShadowElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
+        0.dp
+    } else {
+        shadowElevation ?: elevation ?: when (role) {
+            ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL -> look.cardShadowElevation
+
+            ThemedSurfaceRole.TILE -> if (
+                look.surfaceTreatment == SurfaceTreatment.FROSTED ||
+                look.surfaceTreatment == SurfaceTreatment.GLOSS
+            ) {
+                look.cardShadowElevation
             } else {
                 0.dp
             }
@@ -1670,7 +1608,8 @@ internal fun resolveThemedSurfaceStyle(
         containerColor = resolvedContainer,
         contentColor = resolvedContent,
         border = resolvedBorder,
-        elevation = resolvedElevation,
+        tonalElevation = resolvedTonalElevation,
+        shadowElevation = resolvedShadowElevation,
     )
 }
 
@@ -1682,9 +1621,9 @@ private fun bevelThicknessFor(look: ResolvedLook, layout: LayoutPack): Dp = when
 
 internal fun resolveThemedSurfaceTonalElevation(
     look: ResolvedLook,
-    styleElevation: Dp,
-    tonalElevation: Dp?,
-    useShaderBackdrop: Boolean,
+    styleElevation: Dp = look.cardTonalElevation,
+    tonalElevation: Dp? = null,
+    useShaderBackdrop: Boolean = false,
 ): Dp = when {
     useShaderBackdrop -> 0.dp
     look.shadowPolicy == ShadowPolicy.NONE -> 0.dp
@@ -1693,9 +1632,9 @@ internal fun resolveThemedSurfaceTonalElevation(
 
 internal fun resolveThemedSurfaceShadowElevation(
     look: ResolvedLook,
-    styleElevation: Dp,
-    shadowElevation: Dp?,
-    useShaderBackdrop: Boolean,
+    styleElevation: Dp = look.cardShadowElevation,
+    shadowElevation: Dp? = null,
+    useShaderBackdrop: Boolean = false,
 ): Dp = when {
     useShaderBackdrop -> 0.dp
     look.shadowPolicy == ShadowPolicy.NONE -> 0.dp
@@ -1898,6 +1837,7 @@ fun ThemedSurface(
                     overlayOpacity = look.paletteOverlayOpacity,
                     overlayBlendMode = look.paletteOverlayBlendMode,
                     isSharpBevel = LookResolver.isSharpBevel(layout),
+                    drawRim = surfacePolicy.surfaceBorder == null,
                 )
                 .then(ruleDecorationModifier)
                 .padding(contentPadding),
@@ -2012,6 +1952,7 @@ fun ThemedCard(
                     overlayOpacity = look.paletteOverlayOpacity,
                     overlayBlendMode = look.paletteOverlayBlendMode,
                     isSharpBevel = LookResolver.isSharpBevel(layout),
+                    drawRim = surfacePolicy.surfaceBorder == null,
                 )
                 .then(decorationModifier)
                 .padding(start = accentWidth)
@@ -2350,6 +2291,7 @@ private fun Modifier.themedDropdownSurfaceTreatment(
         overlayOpacity = look.paletteOverlayOpacity,
         overlayBlendMode = look.paletteOverlayBlendMode,
         isSharpBevel = LookResolver.isSharpBevel(layout),
+        drawRim = surfacePolicy.surfaceBorder == null,
     )
     val decorated = if (style.showCrtBrackets) {
         treatmentModifier.pipBoyCornerBrackets(color = cs.primary)
@@ -2676,6 +2618,7 @@ fun ThemedClickableSurface(
                             overlayOpacity = look.paletteOverlayOpacity,
                             overlayBlendMode = look.paletteOverlayBlendMode,
                             isSharpBevel = LookResolver.isSharpBevel(layout),
+                            drawRim = resolvedSurfaceColors.border == null,
                         )
                         .then(if (contentPadding != null) Modifier.padding(contentPadding) else Modifier),
                     propagateMinConstraints = true,

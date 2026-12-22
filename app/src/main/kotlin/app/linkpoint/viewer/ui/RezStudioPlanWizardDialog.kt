@@ -39,6 +39,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.StudioPlan
 import app.linkpoint.core.scene.StudioPlanCodec
+import app.linkpoint.core.scene.StudioPlanParseException
 import app.linkpoint.core.scene.StudioPlanPreflightBlocker
 import app.linkpoint.core.scene.StudioPlanPreflightResult
 import app.linkpoint.core.scene.StudioPlanRezCoordinator
@@ -153,16 +154,28 @@ internal fun RezStudioPlanWizardDialog(
             try {
                 val raw = withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                        ?: throw IllegalStateException("Unable to open file stream")
                 }
-                selectedPlan = StudioPlanCodec.parse(raw)
+                if (raw == null) {
+                    selectedPlan = null
+                    loadError = resources.getString(
+                        R.string.world_build_rez_studio_plan_load_error,
+                        resources.getString(R.string.world_build_rez_studio_plan_error_open_file),
+                    )
+                } else {
+                    selectedPlan = StudioPlanCodec.parse(raw)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 selectedPlan = null
+                val detail = if (e is StudioPlanParseException) {
+                    e.formatLocalized(context)
+                } else {
+                    e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard")
+                }
                 loadError = resources.getString(
                     R.string.world_build_rez_studio_plan_load_error,
-                    e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName,
+                    detail,
                 )
             }
         }
@@ -316,7 +329,7 @@ internal fun RezStudioPlanWizardDialog(
                                 } catch (e: Exception) {
                                     quoteError = resources.getString(
                                         R.string.world_build_rez_studio_plan_quote_error,
-                                        e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName,
+                                        e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard"),
                                     )
                                 } finally {
                                     isQuoting = false
@@ -735,7 +748,7 @@ private fun RezStudioPlanOutcomeSection(
                         R.plurals.world_build_rez_studio_plan_interrupted_summary,
                         outcome.rezzedCount,
                         outcome.rezzedCount,
-                        outcome.reason,
+                        outcome.formatLocalized(),
                     ),
                     tone = StatusBadgeTone.ERROR,
                     modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),
@@ -762,7 +775,7 @@ private fun RezStudioPlanOutcomeSection(
                         R.plurals.world_build_rez_studio_plan_failed_summary,
                         outcome.rezzedCount,
                         outcome.rezzedCount,
-                        outcome.message,
+                        outcome.formatLocalized(),
                     ),
                     tone = StatusBadgeTone.ERROR,
                     modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),

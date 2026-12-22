@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
@@ -8,12 +9,14 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.ParticleEmitter
 import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
@@ -667,5 +670,112 @@ class SharedParticleStepCoordinatorTest {
         assertEquals("Expected 2 batches: default blend (emissive + non-emissive) and additive blend", 2, result.batches.batchCount)
         assertEquals(2, result.batches.find(defaultTex, ParticleParams.DEFAULT_BLEND_MODE)!!.size)
         assertEquals(1, result.batches.find(defaultTex, addBlend)!!.size)
+    }
+
+    @Test
+    fun `suppresses rigged-head linkset particles on non-head slots in HIDE_HEAD_ONLY mouselook while keeping body attachment particles active`() {
+        val scene = SceneStore()
+        val selfAv = testAvatar(localId = 100L, position = Vec3(0f, 5f, 0f))
+        val otherAv = testAvatar(localId = 200L, position = Vec3(2f, 5f, 0f))
+        val headMeshId = UUID(0x7001L, 1L)
+        val headRootTex = UUID(0x8001L, 1L)
+        val headChildTex = UUID(0x8001L, 2L)
+        val handTex = UUID(0x8001L, 3L)
+        val otherHeadTex = UUID(0x8001L, 4L)
+
+        // Self rigged mesh head worn on Avatar Center (non-head slot 40) + unrigged child prim emitter.
+        val selfHeadRoot = SimObject(
+            localId = 101L,
+            fullId = UUID(0L, 101L),
+            pcode = PCode.PRIM,
+            parentId = selfAv.localId,
+            attachmentPoint = 40,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.3f, 0.3f, 0.3f),
+            sculpt = SculptInfo(assetId = headMeshId, type = 5),
+            particles = testParams(textureId = headRootTex),
+        )
+        val selfHeadChild = testPrim(
+            localId = 102L,
+            position = Vec3.ZERO,
+            parentId = selfHeadRoot.localId,
+            attachmentPoint = 0,
+            particles = testParams(textureId = headChildTex),
+        )
+        // Self non-head body attachment on Right Hand (slot 6) must keep emitting.
+        val selfHand = testPrim(
+            localId = 103L,
+            position = Vec3.ZERO,
+            parentId = selfAv.localId,
+            attachmentPoint = 6,
+            particles = testParams(textureId = handTex),
+        )
+        // Other avatar's rigged mesh head on Avatar Center (slot 40) must keep emitting.
+        val otherHead = SimObject(
+            localId = 201L,
+            fullId = UUID(0L, 201L),
+            pcode = PCode.PRIM,
+            parentId = otherAv.localId,
+            attachmentPoint = 40,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.3f, 0.3f, 0.3f),
+            sculpt = SculptInfo(assetId = headMeshId, type = 5),
+            particles = testParams(textureId = otherHeadTex),
+        )
+
+        scene.putForTest(selfAv)
+        scene.putForTest(otherAv)
+        scene.putForTest(selfHeadRoot)
+        scene.putForTest(selfHeadChild)
+        scene.putForTest(selfHand)
+        scene.putForTest(otherHead)
+
+        val filter = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.HIDE_HEAD_ONLY)
+        val snapshot = MouselookSelfVisibilitySnapshot.resolve(
+            scene = scene,
+            isMouselook = true,
+            visibility = MouselookSelfVisibility.HIDE_HEAD_ONLY,
+            selfLocalId = selfAv.localId,
+            selfAvatarId = selfAv.fullId,
+            isHeadRiggedMesh = { it == headMeshId },
+        )
+
+        val coordinator = newCoordinator()
+        val result = coordinator.step(
+            dt = 0.5f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = filter,
+            isMouselook = true,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            ownLocalId = selfAv.localId,
+            selfUuid = selfAv.fullId,
+            mouselookSelfVisibility = snapshot,
+        )
+
+        assertTrue(
+            "Self rigged-head root particles must be suppressed in HIDE_HEAD_ONLY mouselook",
+            !result.batches.contains(headRootTex, ParticleParams.DEFAULT_BLEND_MODE),
+        )
+        assertTrue(
+            "Self rigged-head unrigged sibling particles must be suppressed in HIDE_HEAD_ONLY mouselook",
+            !result.batches.contains(headChildTex, ParticleParams.DEFAULT_BLEND_MODE),
+        )
+        assertTrue(
+            "Self non-head body attachment particles must continue emitting",
+            result.batches.contains(handTex, ParticleParams.DEFAULT_BLEND_MODE),
+        )
+        assertTrue(
+            "Other avatar rigged-head particles must continue emitting",
+            result.batches.contains(otherHeadTex, ParticleParams.DEFAULT_BLEND_MODE),
+        )
+        assertEquals(2, coordinator.activeEmitterCount)
     }
 }
