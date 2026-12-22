@@ -1522,6 +1522,7 @@ class RetainedGlesDrawCache<T>(
         cachedOpaque?.let { opaque ->
             if (rebindOrClearDrawItemsTexture(opaque, oldGlId, replacement, whiteTextureId, replacementFlipY, replacementIsSrgb)) {
                 matched = true
+                refreshOpaqueBatchesInPlace(opaque)
             }
         }
         cachedTransparent?.let { transparent ->

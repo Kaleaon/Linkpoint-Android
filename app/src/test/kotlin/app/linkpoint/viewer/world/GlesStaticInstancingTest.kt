@@ -297,6 +297,59 @@ class GlesStaticInstancingTest {
     }
 
     @Test
+    fun retainedDrawCacheRefreshesOpaqueBatchesOnBeforeDestroyTexture() {
+        val cache = RetainedGlesDrawCache<String>()
+        val texId = UUID.randomUUID()
+        val initial = listOf(
+            staticItem(1, mesh = "crate", textureGlId = 42, diffuseTextureId = texId),
+            staticItem(2, mesh = "crate", textureGlId = 42, diffuseTextureId = texId),
+        )
+        val built = cache.getOrRebuild(
+            sceneVersion = 1L,
+            glowOn = false,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            hasPendingTextures = false,
+        ) { initial }
+        assertEquals(1, built.opaqueBatches.size)
+        assertTrue(built.opaqueBatches[0].isInstanced)
+        assertEquals(42, built.opaqueBatches[0].representative.textureGlId)
+
+        // Preview-mip promotion / media replacement must rebind opaqueBatches in place without invalidating.
+        cache.onBeforeDestroyTexture(
+            oldGlId = 42,
+            replacementGlId = 99,
+            whiteTextureId = 1,
+            replacementFlipY = true,
+            replacementIsSrgb = true,
+        )
+        val afterPromotion = cache.getOrRebuild(
+            sceneVersion = 1L,
+            glowOn = false,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            hasPendingTextures = false,
+        ) { error("Expected cache hit after non-null replacement") }
+        assertEquals(1, afterPromotion.opaqueBatches.size)
+        assertTrue(afterPromotion.opaqueBatches[0].isInstanced)
+        assertEquals(listOf(99, 99), afterPromotion.opaqueBatches[0].items.map { it.textureGlId })
+        assertEquals(listOf(true, true), afterPromotion.opaqueBatches[0].items.map { it.textureFlipY })
+        assertEquals(listOf(true, true), afterPromotion.opaqueBatches[0].items.map { it.textureIsSrgb })
+
+        // Eviction (null replacement) must immediately drop the destroyed handle from opaqueBatches and mark dirty.
+        cache.onBeforeDestroyTexture(
+            oldGlId = 99,
+            replacementGlId = null,
+            whiteTextureId = 1,
+        )
+        assertEquals(1, afterPromotion.opaqueBatches.size)
+        assertEquals(listOf(1, 1), afterPromotion.opaqueBatches[0].items.map { it.textureGlId })
+        assertEquals(listOf(false, false), afterPromotion.opaqueBatches[0].items.map { it.textureFlipY })
+    }
+
+    @Test
     fun shadowBatchingGroupsUnmaskedByMeshAndCullAndSeparatesMaskedMaterialState() {
         val casters = listOf(
             // Unmasked static casters with different diffuse textures & colors still batch by (mesh, doubleSided)
