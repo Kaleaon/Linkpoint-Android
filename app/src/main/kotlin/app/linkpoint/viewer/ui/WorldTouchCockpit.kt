@@ -364,7 +364,8 @@ private fun TouchCockpitSeatedStandBanner(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(look.panelSurface)
+            .background(look.viewportOverlaySurface)
+            .then(look.viewportOverlayBorder?.let { Modifier.border(it) } ?: Modifier)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -498,7 +499,8 @@ private fun TouchCockpitHeader(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(look.panelSurface)
+            .background(look.viewportOverlaySurface)
+            .then(look.viewportOverlayBorder?.let { Modifier.border(it) } ?: Modifier)
             .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {

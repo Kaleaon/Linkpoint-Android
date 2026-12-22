@@ -494,6 +494,7 @@ internal class WorldScreenState(
     var onToggleZen: () -> Unit = {}
     var onFocusChat: () -> Unit = {}
     var onOpenGraphicsSettings: () -> Unit = {}
+    var onOpenHudLayoutSettings: () -> Unit = {}
     var onOpenMoreDestination: (String) -> Unit = {}
     var onOpenWorldMap: () -> Unit = {}
     var isSplitCockpitDocked by mutableStateOf(false)
@@ -1042,6 +1043,27 @@ internal class WorldScreenState(
         touchJoystickState = TouchJoystickState.NEUTRAL
         host.worldInput.clearHeld()
         host.session.haltMovement()
+    }
+
+    fun setTouchFirePressedWithHaptic(pressed: Boolean) {
+        if (pressed && !touchFirePressed) {
+            performHaptic(HapticEffect.CHIP_TAP)
+        }
+        touchFirePressed = pressed
+    }
+
+    fun releaseScriptControlsWithHaptic() {
+        if (host.session.state.value == ConnectionState.CONNECTED) {
+            performHaptic(HapticEffect.CHIP_TAP)
+            host.session.releaseScriptControls()
+        }
+    }
+
+    fun toggleMouselookWithHaptic() {
+        if (!rlvaMouselookForced && !renderer.cameraRig.isMouselookForced()) {
+            performHaptic(HapticEffect.CHIP_TAP)
+            renderer.cameraRig.toggleMouselook(host.session.bodyYawRadians)
+        }
     }
 
     fun pulseForwardStep(dir: Int, durationMs: Long = STEP_NUDGE_MS) {

@@ -32,6 +32,7 @@ import app.linkpoint.viewer.widgets.PresenceGlanceWidgetReceiver
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -413,6 +414,7 @@ class LazyViewerHostAndBootReceiverRobolectricTest {
 
         assertNull(app.hostOrNull)
         app.onConfigurationChanged(frConfig)
+        runBlocking { app.awaitPendingLocaleRefreshForTesting() }
 
         assertNull(nm.getNotificationChannel(BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(1)))
         assertNull(nm.getNotificationChannel(BackgroundNotificationChannel.GROUP_CHAT.versionedChannelId(1)))

@@ -185,7 +185,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -556,6 +555,7 @@ fun WorldScreen(
     onToggleZen: () -> Unit = {},
     onFocusChat: () -> Unit = {},
     onOpenGraphicsSettings: () -> Unit = {},
+    onOpenHudLayoutSettings: () -> Unit = {},
     onOpenMoreDestination: (String) -> Unit = {},
     onOpenWorldMap: () -> Unit = {},
     isSplitCockpitDocked: Boolean = false,
@@ -781,6 +781,7 @@ fun WorldScreen(
         onToggleZen = onToggleZen,
         onFocusChat = onFocusChat,
         onOpenGraphicsSettings = onOpenGraphicsSettings,
+        onOpenHudLayoutSettings = onOpenHudLayoutSettings,
         onOpenMoreDestination = onOpenMoreDestination,
         onOpenWorldMap = onOpenWorldMap,
         isSplitCockpitDocked = isSplitCockpitDocked,
@@ -804,6 +805,7 @@ internal fun WorldScreenHudTestHost(
     onToggleZen: () -> Unit = {},
     onFocusChat: () -> Unit = {},
     onOpenGraphicsSettings: () -> Unit = {},
+    onOpenHudLayoutSettings: () -> Unit = {},
     onOpenMoreDestination: (String) -> Unit = {},
     onOpenWorldMap: () -> Unit = {},
     isSplitCockpitDocked: Boolean = false,
@@ -848,6 +850,7 @@ internal fun WorldScreenHudTestHost(
             onToggleZen = onToggleZen,
             onFocusChat = onFocusChat,
             onOpenGraphicsSettings = onOpenGraphicsSettings,
+            onOpenHudLayoutSettings = onOpenHudLayoutSettings,
             onOpenMoreDestination = onOpenMoreDestination,
             onOpenWorldMap = onOpenWorldMap,
             isSplitCockpitDocked = isSplitCockpitDocked,
@@ -877,6 +880,7 @@ private fun WorldScreenActiveContent(
     onToggleZen: () -> Unit,
     onFocusChat: () -> Unit,
     onOpenGraphicsSettings: () -> Unit,
+    onOpenHudLayoutSettings: () -> Unit,
     onOpenMoreDestination: (String) -> Unit,
     onOpenWorldMap: () -> Unit,
     isSplitCockpitDocked: Boolean,
@@ -971,6 +975,7 @@ private fun WorldScreenActiveContent(
     state.onToggleZen = onToggleZen
     state.onFocusChat = onFocusChat
     state.onOpenGraphicsSettings = onOpenGraphicsSettings
+    state.onOpenHudLayoutSettings = onOpenHudLayoutSettings
     state.onOpenMoreDestination = onOpenMoreDestination
     state.onOpenWorldMap = onOpenWorldMap
     state.isSplitCockpitDocked = isSplitCockpitDocked
@@ -4287,24 +4292,9 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                             host.setJoystickHorizontalMode(nextMode)
                         }
                     },
-                    onTouchFirePressedChange = { pressed ->
-                        if (pressed && !touchFirePressed) {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                        }
-                        touchFirePressed = pressed
-                    },
-                    onReleaseScriptControls = {
-                        if (host.session.state.value == ConnectionState.CONNECTED) {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            host.session.releaseScriptControls()
-                        }
-                    },
-                    onToggleMouselook = {
-                        if (!rlvaMouselookForced && !renderer.cameraRig.isMouselookForced()) {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            renderer.cameraRig.toggleMouselook(host.session.bodyYawRadians)
-                        }
-                    },
+                    onTouchFirePressedChange = ::setTouchFirePressedWithHaptic,
+                    onReleaseScriptControls = ::releaseScriptControlsWithHaptic,
+                    onToggleMouselook = ::toggleMouselookWithHaptic,
                 ),
                 driveInteractions = cockpitInteractions,
                 phototoolsContent = {
@@ -6113,16 +6103,17 @@ internal fun WorldStatsAndPerformanceOverlay(
     } else if (showRenderStats) {
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
+        val look = LocalLinkpointLook.current
         // Compact telemetry strip (toggled via World Tools -> Stats)
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
             shape = MaterialTheme.shapes.small,
-            containerColor = cs.surface.copy(alpha = 0.78f),
+            containerColor = look.viewportOverlaySurface.copy(alpha = 0.78f),
             contentColor = cs.onSurface,
             border = if (layout.borderWidth > 0.dp) {
-                LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.75f), width = layout.borderWidth)
+                look.borderStroke(cs.outlineVariant.copy(alpha = 0.75f), width = layout.borderWidth)
             } else {
-                null
+                look.viewportOverlayBorder
             },
             useDefaultBorder = false,
             modifier = modifier
@@ -9697,25 +9688,5 @@ internal fun syncCameraRigForCreatedEngine(
         cameraRig.copyFrom(previousCameraRig)
     } else if (previousCameraRig == null) {
         cameraRig.applyForcedAvatarYaw(CameraRig.wrapAngle(sessionBodyYawRadians))
-    }
-}
-
-/**
- * Consumes leftover [PointerEventType.Scroll] events on [PointerEventPass.Main] after child
- * scrollables have had a chance to scroll, preventing mouse-wheel gestures over docked panel
- * headers, drag handles, padding, or overscrolled list edges from leaking to `WorldSurfaceView`.
- */
-internal fun Modifier.consumeUnconsumedScrollEvents(): Modifier = pointerInput(Unit) {
-    awaitPointerEventScope {
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Main)
-            if (event.type == PointerEventType.Scroll) {
-                event.changes.forEach { change ->
-                    if (!change.isConsumed) {
-                        change.consume()
-                    }
-                }
-            }
-        }
     }
 }
