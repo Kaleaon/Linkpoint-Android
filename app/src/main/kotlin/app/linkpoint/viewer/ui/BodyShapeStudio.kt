@@ -57,6 +57,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -75,6 +76,8 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -525,25 +528,27 @@ internal fun BodyShapeStudioContent(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    LazyRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("shape_category_row"),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(categories, key = { it }) { category ->
-                            val count = allGrouped[category]?.size ?: 0
-                            ThemedChip(
-                                selected = trimmedQuery.isEmpty() && selectedCategory == category,
-                                onClick = {
-                                    selectedCategory = category
-                                    if (searchQuery.isNotEmpty()) searchQuery = ""
-                                },
-                                label = { Text("${shapeCategoryLabel(category)} ($count)") },
-                                modifier = Modifier.testTag("shape_cat_chip_$category"),
-                            )
-                        }
+                    val categoryEntries = categories.map { category ->
+                        val count = allGrouped[category]?.size ?: 0
+                        SubViewEntry(
+                            id = category,
+                            label = "${shapeCategoryLabel(category)} ($count)",
+                        )
                     }
+                    ThemedSegmentedSubViewBar(
+                        entries = categoryEntries,
+                        selectedId = if (trimmedQuery.isEmpty()) selectedCategory else "",
+                        onSelect = { category ->
+                            selectedCategory = category
+                            if (searchQuery.isNotEmpty()) searchQuery = ""
+                        },
+                        hideOnLcars = false,
+                        rowTestTag = "shape_category_row",
+                        testTagProvider = { entry ->
+                            val category = entry.id
+                            "shape_cat_chip_$category"
+                        },
+                    )
                     Text(
                         text = stringResource(BodyShapeEditorLogic.sexFilterCaptionRes(isMale)),
                         style = MaterialTheme.typography.bodySmall,
@@ -1070,10 +1075,10 @@ private fun BodyShapeStatusBanner(
         }
     }
     xmlError?.let { errorText ->
-        Surface(
+        ThemedSurface(
             shape = MaterialTheme.shapes.small,
-            color = cs.subtleContainerTint(ContainerTone.ERROR),
-            border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
+            containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+            borderColor = cs.error.copy(alpha = 0.55f),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("shape_xml_error_banner"),

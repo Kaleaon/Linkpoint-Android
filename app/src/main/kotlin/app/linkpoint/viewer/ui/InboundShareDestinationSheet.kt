@@ -289,7 +289,7 @@ internal fun InboundShareDestinationSheetContent(
                 ShareDestinationRow(
                     title = stringResource(R.string.inbound_share_dest_local_chat),
                     subtitle = stringResource(R.string.inbound_share_dest_local_chat_subtitle),
-                    badgeBackground = cs.primaryContainer.copy(alpha = 0.22f),
+                    badgeBackground = cs.subtleContainerTint(ContainerTone.PRIMARY),
                     badgeBorder = cs.primary.copy(alpha = 0.4f),
                     badgeContent = {
                         Icon(

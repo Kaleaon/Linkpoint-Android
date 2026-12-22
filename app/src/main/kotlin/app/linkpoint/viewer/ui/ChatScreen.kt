@@ -4729,9 +4729,9 @@ internal fun TranscriptList(
                 val bubbleBg = when {
                     isKeywordMatch && msg.isHistorical -> resolvedAlertStyle.historicalBubbleSurface
                     isKeywordMatch -> resolvedAlertStyle.bubbleSurface
-                    msg.isHistorical && msg.outgoing -> cs.primaryContainer.copy(alpha = 0.12f)
+                    msg.isHistorical && msg.outgoing -> cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.12f)
                     msg.isHistorical -> cs.surfaceContainerLow
-                    msg.outgoing -> cs.primaryContainer.copy(alpha = 0.22f)
+                    msg.outgoing -> cs.subtleContainerTint(ContainerTone.PRIMARY)
                     else -> cs.surfaceContainer
                 }
                 val bubbleBorder = when {
