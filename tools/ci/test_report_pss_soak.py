@@ -727,6 +727,41 @@ class ReportPssSoakTest(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn("unknown keys", stderr_buf.getvalue())
 
+    def test_load_baseline_and_cli_reject_duplicate_json_keys(self) -> None:
+        dup_json = """
+        {
+          "schemaVersion": 1,
+          "provenance": {
+            "commitSha": "25c1f4ddf9ed6700557d7abf6aa10fec586e92cb",
+            "timestampUtc": "2026-12-21T16:53:07Z",
+            "deviceProfile": "pixel6Api34Atd",
+            "gpuMode": "swiftshader_indirect"
+          },
+          "defaults": {
+            "softThresholdPct": 20.0,
+            "hardThresholdPct": 50.0,
+            "minDeltaAbs": {"peakTotalPssKb": 16384.0}
+          },
+          "backends": {
+            "filament": {"peakTotalPssKb": 300000.0},
+            "filament": {"peakTotalPssKb": 310000.0}
+          }
+        }
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_path = os.path.join(tmp, "dup_pss_baseline.json")
+            with open(bad_path, "w", encoding="utf-8") as fh:
+                fh.write(dup_json)
+            with self.assertRaises(ValueError) as ctx:
+                report_pss_soak.load_baseline(bad_path)
+            self.assertIn("Duplicate JSON key", str(ctx.exception))
+
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc = report_pss_soak.main(["--validate-baseline", bad_path])
+            self.assertEqual(rc, 1)
+            self.assertIn("Duplicate JSON key", stderr_buf.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
