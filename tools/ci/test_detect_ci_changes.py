@@ -3039,8 +3039,9 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
         for job_id, count in gradle_no_daemon_by_job.items():
-            # benchmarks has pass 1 plus a conditional single-pass p95-only confirmation rerun.
-            expected_count = 2 if job_id == "benchmarks" else 1
+            # benchmarks has pass 1 plus a conditional single-pass p95-only confirmation rerun;
+            # app-macrobenchmark has a blocking AAR/assemble check plus the GMD test step.
+            expected_count = 2 if job_id in {"benchmarks", "app-macrobenchmark"} else 1
             self.assertEqual(
                 count,
                 expected_count,
